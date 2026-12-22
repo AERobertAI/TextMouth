@@ -79,6 +79,18 @@ final class InterfaceNumberTests: XCTestCase {
         XCTAssertEqual([0, 42, 100].map { $0.interfacePercent(fractionDigits: 0) }, ["0%", "42%", "100%"])
     }
 
+    /// A field of a whole number shows it as the interface writes it, and reads back what it shows as well as plain digits,
+    /// after a switch of language too: the system's `.number` keeps the language TextMouth was opened in.
+    func testNumberFieldsFollowTheInterface() throws {
+        for (language, region, shown) in [("en", "US", "1,234"), ("de", "DE", "1.234"), ("ar", "EG", "١٬٢٣٤"), ("fa", "IR", "۱٬۲۳۴")] {
+            try InterfaceLanguage.withScope(language: language, region: region) {
+                XCTAssertEqual(1_234.formatted(.interfaceNumber), shown, "\(language)_\(region)")
+                XCTAssertEqual(try Int(shown, format: .interfaceNumber), 1_234, "\(language)_\(region)")
+                XCTAssertEqual(try Int("1234", format: .interfaceNumber), 1_234, "\(language)_\(region)")
+            }
+        }
+    }
+
     /// The wordings that wrote their decimals by hand write them through the formatter: a length to the tenth, the audio
     /// editor's lengths, and a time limit with a fraction, which kept the launch's language after a switch.
     func testLengthsInWordsHaveTheRegionsDecimals() {

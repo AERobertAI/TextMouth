@@ -1,4 +1,5 @@
 import SwiftUI
+import TextMouthBase
 import TextMouthParsers
 
 /// Book Info on the iPhone, whichever the book is: the Library's Book Info
@@ -424,7 +425,7 @@ private struct PhoneBookInfoFacts: View {
                 .accessibilityElement(children: .combine)
             }
             if let words = book.totalWordCount {
-                PhoneBookInfoRow(PhoneLibraryVocabulary.wordCountRow, value: "\(words)")
+                PhoneBookInfoRow(PhoneLibraryVocabulary.wordCountRow, value: words.interfaceFormatted())
             }
         }
         // A braille book's Braille Code and Braille File Characters, and a

@@ -24,4 +24,19 @@ package enum SavedFile {
             throw POSIXError(POSIXErrorCode(rawValue: failure) ?? .EIO)
         }
     }
+
+    /// Asks the file system to put the file at `url` on the disk now, before
+    /// it takes the place of the library's only copy of something: a power
+    /// loss just after must not leave a name over bytes never written.
+    /// - Throws: when the file cannot be opened or flushed.
+    package static func flushToDisk(_ url: URL) throws {
+        let handle = try FileHandle(forWritingTo: url)
+        do {
+            try handle.synchronize()
+            try handle.close()
+        } catch {
+            try? handle.close()
+            throw error
+        }
+    }
 }

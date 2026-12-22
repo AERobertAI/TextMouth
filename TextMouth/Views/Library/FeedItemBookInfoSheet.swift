@@ -190,7 +190,7 @@ enum FeedItemBookInfoWording {
             details.append(BookInfoDetail(label: formatLabel, value: book.format.displayName))
             if let words = book.totalWordCount {
                 // Translators: Label of a book's number of words in its read-only Book Information sheet.
-                details.append(BookInfoDetail(label: InterfaceText.line("feedItemBookInfo.wordCount", "Word count"), value: "\(words)"))
+                details.append(BookInfoDetail(label: InterfaceText.line("feedItemBookInfo.wordCount", "Word count"), value: words.interfaceFormatted()))
             }
         }
         // Translators: Label of when a feed episode or article was added to the library, in its read-only Book Information sheet.

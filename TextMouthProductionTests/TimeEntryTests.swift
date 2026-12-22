@@ -77,6 +77,55 @@ final class TimeEntryTests: XCTestCase {
         }
     }
 
+    /// A person may choose other marks than their region's (Number format, in the system's settings). The interface goes on
+    /// writing the region's, so a field reads both: with "1,234.5" chosen in Germany, the "12:04,3" Go to Time starts with
+    /// there, and the person's own "47.5". A whole number with its thousands marked in either way is refused. A test can't
+    /// choose a format for the whole process, so a locale with the chosen marks stands for the person's.
+    func testAPersonsOwnNumberFormatIsReadBesideTheRegions() {
+        for (region, chosen) in [("DE", "en_US"), ("US", "de_DE"), ("DE", "fr_FR"), ("US", "fr_FR"), ("DE", "de_CH")] {
+            let person = Locale(identifier: chosen)
+            InterfaceLanguage.withScope(language: "en", region: region) {
+                let name = "\(chosen)'s marks in \(region)"
+                let written = [AudioEditorWording.clock(724.3), 47.5.interfaceFormatted(fractionDigits: 1)]
+                XCTAssertEqual(written.map { InterfaceLanguage.decimalInput($0, person: person) }, ["12:04.3", "47.5"], name)
+                let own = [person.decimalSeparator ?? "", "."].map { "47\($0)5" }
+                XCTAssertEqual(own.map { InterfaceLanguage.decimalInput($0, person: person) }, ["47.5", "47.5"], name)
+                let thousands = [12_345.interfaceFormatted(), "12\(person.groupingSeparator ?? "")345"]
+                XCTAssertEqual(thousands.map { InterfaceLanguage.decimalInput($0, person: person) }, ["12,345", "12,345"], name)
+            }
+        }
+    }
+
+    /// Where a point marks thousands, a whole number written with one is refused, as "1,500" is in Mexico: "1.500" in
+    /// Germany is fifteen hundred, and must never move the reader to one and a half. A point is a decimal's there in every
+    /// number that can't be marked so: a time's seconds, and one that starts with 0 or hasn't three digits after its point.
+    func testAWholeNumberWithItsThousandsMarkedIsRefused() {
+        for (language, region) in [("de", "DE"), ("id", "ID"), ("tr", "TR"), ("pt-BR", "BR"), ("en", "DE")] {
+            InterfaceLanguage.withScope(language: language, region: region) {
+                let name = "\(language)_\(region)"
+                for typed in ["1.500", "12.345", "100.000"] {
+                    XCTAssertEqual(TimeEntry.reading(typed), .problem(TimeEntry.howToType), "\(typed) in \(name)")
+                    for percent in [typed, "\(typed) %", "%\(typed)"] {
+                        XCTAssertEqual(
+                            JumpInputValidator.percent(percent), .error(JumpInputValidator.notANumber(percent)), "\(percent) in \(name)"
+                        )
+                    }
+                }
+                for (typed, seconds) in [
+                    ("1,500", 1.5), ("1.5", 1.5), ("1.50", 1.5), ("0.250", 0.25), ("1500.250", 1_500.25), ("12:04.300", 724.3), ("1:02:03.500", 3_723.5)
+                ] {
+                    XCTAssertEqual(TimeEntry.reading(typed), .seconds(seconds), "\(typed) in \(name)")
+                }
+            }
+        }
+        for (language, region) in [("en", "US"), ("ja", "JP"), ("ar", "AE"), ("de", "CH")] {
+            InterfaceLanguage.withScope(language: language, region: region) {
+                XCTAssertEqual(TimeEntry.reading("1.500"), .seconds(1.5), "\(language)_\(region)")
+                XCTAssertEqual(JumpInputValidator.percent("1.500"), .value(1.5), "\(language)_\(region)")
+            }
+        }
+    }
+
     /// Both fields read the Arabic decimal mark in every region (B94), also where Arabic writes a point (the Emirates),
     /// since no region groups thousands with it. Two marks, the Arabic comma, and the Arabic thousands mark are refused.
     func testTheArabicDecimalMarkIsReadInEveryRegion() {

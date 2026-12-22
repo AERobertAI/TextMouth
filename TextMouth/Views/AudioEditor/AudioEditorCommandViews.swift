@@ -31,8 +31,9 @@ struct AudioEditorCommandList: Identifiable, Sendable {
     /// Its commands, in the order their buttons show.
     let actions: [ShortcutAction]
 
-    /// Groups are told apart by their headings.
-    var id: String { heading }
+    /// Groups are told apart by their first commands, which stay when the
+    /// headings change with the interface's language.
+    var id: ShortcutAction? { actions.first }
 }
 
 /// A group of the editor's command buttons under a heading (FR04), laid out
