@@ -54,6 +54,14 @@ enum WebContentType {
     /// naming which document format it holds (B156).
     static let xmlTypes: Set<String> = ["text/xml", "application/xml"]
 
+    /// Extensions of XML-based formats TextMouth imports that may override a
+    /// generic `text/xml` or `application/xml` Content-Type (B156). Non-XML
+    /// extensions such as `.html` are excluded so an RSS or Atom feed at a
+    /// `.html` address is never misread as a web page.
+    private static let xmlImportableExtensions: Set<String> = [
+        "ttml", "dfxp", "itt", "ssml", "pef", "fb2", "opf", "bopf", "fodt", "fodp", "fods", "xhtml", "xml",
+    ]
+
     /// The types a server gives a file it knows nothing about, or that only
     /// say plain text or XML without naming a specific format: the answer's
     /// name and bytes decide instead (B156).
@@ -156,14 +164,18 @@ enum WebContentType {
         if let fromType = extensionFromType(headers.mimeType) {
             return fromType
         }
+        let isGenericXML = bareType(headers.mimeType).map { xmlTypes.contains($0) } ?? false
+        func accepts(_ ext: String) -> Bool {
+            isImportable(ext) && (!isGenericXML || xmlImportableExtensions.contains(ext))
+        }
         if let named = dispositionFilename(headers.contentDisposition) {
             let fromName = (named as NSString).pathExtension.lowercased()
-            if isImportable(fromName) {
+            if accepts(fromName) {
                 return fromName
             }
         }
         let fromAddress = headers.finalURL.pathExtension.lowercased()
-        if !programExtensions.contains(fromAddress), isImportable(fromAddress) {
+        if !programExtensions.contains(fromAddress), accepts(fromAddress) {
             return fromAddress
         }
         return nil

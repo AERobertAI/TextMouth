@@ -160,6 +160,15 @@ final class WebContentTypeTests: XCTestCase {
             }
             let opmlURL = try headers(xmlType, address: "https://books.example/subscriptions.opml")
             XCTAssertEqual(WebContentType.fileExtension(headers: opmlURL, firstBytes: Array("<opml/>".utf8)), "xml", xmlType)
+            // A feed at a .html address sent as text/xml or application/xml stays "xml", never "html".
+            let feedAtHTML = try headers(xmlType, address: "https://books.example/podcast.html")
+            XCTAssertEqual(
+                WebContentType.fileExtension(
+                    headers: feedAtHTML,
+                    firstBytes: Array("<?xml version=\"1.0\"?><rss version=\"2.0\"><channel/></rss>".utf8)
+                ),
+                "xml", xmlType
+            )
             XCTAssertFalse(WebContentType.isKnownUnreadable(unnamed), xmlType)
         }
     }
