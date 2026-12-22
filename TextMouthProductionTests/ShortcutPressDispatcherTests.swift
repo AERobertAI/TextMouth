@@ -839,52 +839,6 @@ final class ShortcutPressDispatcherTests: XCTestCase {
         )
     }
 
-    // MARK: - A Panel's and an Alert's Own Keys (B170)
-
-    /// An alert keeps every key, on its own, over a reader, or over one of
-    /// TextMouth's own sheets there: each default key of each action,
-    /// pressed twice, goes on to it, and nothing is posted. In that sheet and
-    /// in the reader the same keys act, as Shift-Command-T, which closes the
-    /// sleep timer's sheet again, and New Folder's Shift-Command-N.
-    func testAnAlertKeepsEveryKey() throws {
-        let center = NotificationCenter()
-        let manager = KeyboardShortcutManager(
-            userDefaults: makeSandboxedPreferences("press-dispatcher-alert"),
-            installsEventMonitor: false,
-            notificationCenter: center
-        )
-        let posted = PostedShortcutActions(on: center)
-        let reader = makeShortcutWindow(.reader)
-        let sheet = makeShortcutSheet(on: reader)
-        let alerts = [
-            ("on its own", makeShortcutAlert()),
-            ("over a reader", makeShortcutAlert(over: reader)),
-            ("over a sheet", makeShortcutAlert(over: sheet)),
-        ]
-        let presses = try Set(manager.bindings.values.joined().map(\.stroke)).map { try ShortcutKeyPresses.keyPress(of: $0) }
-        XCTAssertGreaterThan(presses.count, 50, "too few keys to have checked anything")
-
-        for (place, alert) in alerts {
-            XCTAssertEqual(KeyboardShortcutManager.windowKind(ofKeyWindow: alert), .panelOrAlert, place)
-            for press in presses + presses {
-                XCTAssertFalse(
-                    manager.handleKeyEvent(press, keyWindow: alert, firstResponder: nil),
-                    "\(String(describing: KeyBinding.from(event: press))) in an alert \(place)"
-                )
-            }
-        }
-        XCTAssertEqual(posted.names, [])
-
-        for action in [ShortcutAction.showSleepTimer, .newFolder] {
-            let press = try ShortcutKeyPresses.keyPress(of: try XCTUnwrap(manager.bindingsFor(action).first))
-            for window in [sheet, reader] {
-                XCTAssertTrue(manager.handleKeyEvent(press, keyWindow: window, firstResponder: nil), action.rawValue)
-                XCTAssertEqual(posted.names.last, action.rawValue)
-            }
-        }
-        XCTAssertEqual(posted.names.count, 4)
-    }
-
     /// Shift never reaches a double press whose action takes no Shift along:
     /// with J twice Go to Library's, Shift-J acts at once as Skip Backward
     /// with Shift, waiting for nothing, and Shift-J twice skips back twice.
@@ -933,6 +887,52 @@ final class ShortcutPressDispatcherTests: XCTestCase {
         let actions: [ShortcutAction] = [.skipForward, .skipBackward, .increaseSpeed, .decreaseSpeed]
         XCTAssertEqual(posted.map(\.action), actions.map(\.rawValue))
         XCTAssertEqual(posted.map(\.shiftHeld), [true, true, true, false])
+    }
+
+    // MARK: - A Panel's and an Alert's Own Keys (B170)
+
+    /// An alert keeps every key, on its own, over a reader, or over one of
+    /// TextMouth's own sheets there: each default key of each action,
+    /// pressed twice, goes on to it, and nothing is posted. In that sheet and
+    /// in the reader the same keys act, as Shift-Command-T, which closes the
+    /// sleep timer's sheet again, and New Folder's Shift-Command-N.
+    func testAnAlertKeepsEveryKey() throws {
+        let center = NotificationCenter()
+        let manager = KeyboardShortcutManager(
+            userDefaults: makeSandboxedPreferences("press-dispatcher-alert"),
+            installsEventMonitor: false,
+            notificationCenter: center
+        )
+        let posted = PostedShortcutActions(on: center)
+        let reader = makeShortcutWindow(.reader)
+        let sheet = makeShortcutSheet(on: reader)
+        let alerts = [
+            ("on its own", makeShortcutAlert()),
+            ("over a reader", makeShortcutAlert(over: reader)),
+            ("over a sheet", makeShortcutAlert(over: sheet)),
+        ]
+        let presses = try Set(manager.bindings.values.joined().map(\.stroke)).map { try ShortcutKeyPresses.keyPress(of: $0) }
+        XCTAssertGreaterThan(presses.count, 50, "too few keys to have checked anything")
+
+        for (place, alert) in alerts {
+            XCTAssertEqual(KeyboardShortcutManager.windowKind(ofKeyWindow: alert), .panelOrAlert, place)
+            for press in presses + presses {
+                XCTAssertFalse(
+                    manager.handleKeyEvent(press, keyWindow: alert, firstResponder: nil),
+                    "\(String(describing: KeyBinding.from(event: press))) in an alert \(place)"
+                )
+            }
+        }
+        XCTAssertEqual(posted.names, [])
+
+        for action in [ShortcutAction.showSleepTimer, .newFolder] {
+            let press = try ShortcutKeyPresses.keyPress(of: try XCTUnwrap(manager.bindingsFor(action).first))
+            for window in [sheet, reader] {
+                XCTAssertTrue(manager.handleKeyEvent(press, keyWindow: window, firstResponder: nil), action.rawValue)
+                XCTAssertEqual(posted.names.last, action.rawValue)
+            }
+        }
+        XCTAssertEqual(posted.names.count, 4)
     }
 
     // MARK: - Try a Double Press

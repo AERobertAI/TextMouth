@@ -66,8 +66,8 @@ extension XCTestCase {
     /// of `kind` (`KeyboardShortcutManager.windowKind(of:)`, FR12's branch
     /// E): a reader's, an audio editor's, or the Record window by their
     /// identifiers, a Library window as any other titled window is taken,
-    /// an alert's own, and a panel for any other kind. It is closed when the
-    /// test ends.
+    /// an alert's own (`makeShortcutAlert(over:)`), and a panel for any other
+    /// kind. It is closed when the test ends.
     @MainActor
     func makeShortcutWindow(_ kind: ShortcutWindowKind) -> NSWindow {
         if kind == .panelOrAlert {
