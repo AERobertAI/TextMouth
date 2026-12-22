@@ -700,8 +700,11 @@ final class OnDiskContractTests: XCTestCase {
                     // widen the page (FMT56). At 1.2.0 (November 30, 2026) the
                     // page numbers are read where each layout puts them: on
                     // line 1 in a book that shows no print page, Roman
-                    // numerals included, and implied where left off (B25).
-                    "braille": "1.2.0",
+                    // numerals included, and implied where left off (B25). At
+                    // 1.3.0 (December 21, 2026) divided words are whole (DR07),
+                    // EBAE's numbers keep their digits (B147), and British
+                    // books are read with EBAE's table (B155).
+                    "braille": "1.3.0",
                     // B73 rebuilds Kindle text changed by a page file. At 1.1.2 such a
                     // page begins at its word in Chinese, Japanese, and Thai too (B81).
                     "mobi": "1.1.2",
