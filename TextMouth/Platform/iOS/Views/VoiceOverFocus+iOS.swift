@@ -593,14 +593,14 @@ extension View {
 
     /// Marks the row that VoiceOver lands on as its sheet opens (`voiceOverFocusID`), and tells `row` when the list
     /// shows it and when it doesn't: a list makes a row as it comes onto the screen and takes it away as it leaves.
-    @ViewBuilder
+    ///
+    /// Every row gets the same modifiers, and the mark is switched on for one. Were the marked row another kind of view,
+    /// by an `if`, the list would make all its rows, twice, to know how many there are: with 3,000 headings the sheet
+    /// stood still for over two seconds in GitHub's simulator (B221). An `.id` on the row does the same, so a list that
+    /// can grow long gives its `ForEach` the identity.
     func voiceOverLandingRow(_ row: VoiceOverLandingRow, isTarget: Bool) -> some View {
-        if isTarget {
-            modifier(InitialVoiceOverFocusModifier(isTarget: true))
-                .onAppear { row.isShown = true }
-                .onDisappear { row.isShown = false }
-        } else {
-            self
-        }
+        accessibilityIdentifier(voiceOverFocusID, isEnabled: isTarget)
+            .onAppear { if isTarget { row.isShown = true } }
+            .onDisappear { if isTarget { row.isShown = false } }
     }
 }

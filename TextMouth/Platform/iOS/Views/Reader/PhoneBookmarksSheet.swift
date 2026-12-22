@@ -93,9 +93,9 @@ struct PhoneBookmarksSheet: View {
                     if model.isEmpty {
                         PhoneEmptyBookmarks()
                     } else {
-                        ForEach(model.rows) { row in
+                        // Known by the list's own identity: with an `.id` on the row, the list would make every row as it opens (B221).
+                        ForEach(model.rows, id: \.focus) { row in
                             bookmarkRow(row)
-                                .id(Focus.bookmark(row.id))
                         }
                     }
                 }
@@ -388,4 +388,9 @@ private struct PhoneBookmarkNoteSheet: View {
         onDone(note)
         dismiss()
     }
+}
+
+private extension PhoneBookmarksRow {
+    /// What the sheet's list, its rotor and VoiceOver's landing know the row by.
+    var focus: PhoneBookmarksSheet.Focus { .bookmark(id) }
 }

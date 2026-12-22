@@ -175,9 +175,9 @@ struct PhoneHeadingsSheet: View {
             if model.headings.isEmpty {
                 Text(PhoneHeadingsVocabulary.empty)
             } else {
-                ForEach(rows) { row in
+                // Known by the list's own identity: with an `.id` on the row, the list would make every row as it opens (B221).
+                ForEach(rows, id: \.focus) { row in
                     headingRow(row)
-                        .id(Focus.heading(row.id))
                 }
             }
         }
@@ -243,4 +243,9 @@ struct PhoneHeadingsSheet: View {
         rows = model.rows(for: reader)
         PhoneAnnouncer.say(inOrder: said.map(\.message))
     }
+}
+
+private extension PhoneHeadingsRow {
+    /// What the sheet's list, its rotor and VoiceOver's landing know the row by.
+    var focus: PhoneHeadingsSheet.Focus { .heading(id) }
 }
