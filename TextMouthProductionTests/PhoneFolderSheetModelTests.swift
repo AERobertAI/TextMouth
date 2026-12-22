@@ -568,6 +568,23 @@ final class PhoneFolderSheetModelTests: XCTestCase {
         XCTAssertEqual(model.workLabel, "Moving the folder's contents...")
     }
 
+    /// Delete Everything's own question says last that a book anywhere inside
+    /// the folder stops playing (B192), and nothing of one elsewhere.
+    func testDeleteEverythingSaysThatABookInsideStopsPlaying() throws {
+        let library = Self.library(folders: ["A", "A/B"])
+        let inside = Self.book("Emma", in: "A/B")
+        let elsewhere = Self.book("Kim", in: "")
+        library.library.books = [inside, elsewhere]
+        let model = PhoneFolderSheetModel(task: .deleteFolder(Self.folder("A", in: library)), library: library)
+        let silent = try XCTUnwrap(model.deleteWording).confirmationMessage(syncIsOn: true)
+
+        XCTAssertEqual(model.deleteQuestion(syncIsOn: true), silent)
+        library.playingBookID = { elsewhere.id }
+        XCTAssertEqual(model.deleteQuestion(syncIsOn: true), silent)
+        library.playingBookID = { inside.id }
+        XCTAssertEqual(model.deleteQuestion(syncIsOn: true), "\(silent) “Emma” stops playing.")
+    }
+
     /// Move Contents offers every folder but the one deleted and those inside
     /// it, at any depth, and starts at the folder's parent.
     func testMoveContentsOffersEveryFolderButItselfAndWhatIsInsideIt() {

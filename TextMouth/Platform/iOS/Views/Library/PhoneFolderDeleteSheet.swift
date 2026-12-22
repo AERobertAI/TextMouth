@@ -73,7 +73,7 @@ struct PhoneFolderDeleteQuestion: View {
             }
             Button(PhoneAppWording.cancel, role: .cancel) {}
         } message: {
-            Text(wording?.confirmationMessage(syncIsOn: SyncCenter.shared.status.isOn) ?? "")
+            Text(model.deleteQuestion(syncIsOn: SyncCenter.shared.status.isOn))
         }
     }
 }

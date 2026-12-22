@@ -401,7 +401,8 @@ final class LibraryViewModel: ObservableObject {
     var closesReaders = false
     /// The book that plays now and that deleting it would stop, since
     /// `readerCloser` closes its reader: the iPhone's session sets this too
-    /// (`PhoneSession.playingBookID`), for the question before a deletion
+    /// (`PhoneSession.playingBookID`), for the question before a deletion and
+    /// the hints of the other commands that close it
     /// (`deletionMessage(_:deleting:)`). Nil on the Mac.
     var playingBookID: @MainActor () -> UUID? = { nil }
     /// Whether an import offers to transcribe the book it added (FR05):

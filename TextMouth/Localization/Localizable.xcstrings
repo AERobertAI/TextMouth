@@ -681098,7 +681098,7 @@
       }
     },
     "removal.playbackStops" : {
-      "comment" : "Last sentence of the iPhone's question before books, podcast episodes, or a whole podcast feed are deleted, while one of them is playing: deleting it stops the playback. %@ is the title of the one that is playing.",
+      "comment" : "Last sentence of the iPhone's question before books, podcast episodes, or a whole podcast feed are deleted, while one of them is playing: deleting it stops the playback. Also the last sentence of the VoiceOver hint of two buttons, Replace Existing and Remove Download, while the book in question is playing. %@ is the title of the one that is playing.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
