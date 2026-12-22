@@ -103,9 +103,12 @@ Which books go when, in `SyncCenter.backUpBooks`:
 - a manifest path must be plain names, never `..` or absolute (`StoreFetch.isSafe`), never the pointer's own name, and a blob named `<digest>.<ext>`;
 - each blob has 60 seconds, counting only time stalled; a cancelled fetch stops between files and the pointer says what is here, so the next fetch goes on;
 - each file is written at its manifest path, and the host sets the row's `filePath` (`syncDidFetch`); the device's own record is kept;
-- the row's name is the one an import gives, the file or folder at the top of the package, and for loose DAISY files the one that stands for the book (`StoreManifest.rowNames`);
+- the row's name is the one an import gives, the file or folder at the top of the package, and for loose DAISY files the one that stands for the book (`StoreManifest.rowNames(in:)`);
   the next scan mends a row that names a file no longer there (`nameMissed`);
 - on the iPhone the package is left out of iCloud Backup.
+
+A row never names a half-written EPUB that a stopped save left before 0.6.11 (`EPUBParser.withoutStrays`, B182).
+Its name tells such a copy until the file is here, and then what it holds, since a listener's own edition can have such a name.
 
 ### A local edit during a download
 <!-- id: store-interrupted-download; keys: kept download, pointer, digest; src: TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreBookStorage.swift -->

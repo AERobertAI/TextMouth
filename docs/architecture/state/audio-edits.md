@@ -150,7 +150,8 @@ The originals, and the original policy.
   It deletes only when the policy says its time is up, the book's file holds exactly the applied edits (AudioEditList.canForgetOriginal), and AudioEditActivity says the book is neither open in a reader nor being edited or rendered.
   Its open-in-reader mark is set at once as a reader registers or unregisters, and `openBookIDs` follows a turn later ([why](windows.md#the-registry-of-open-readers-and-when-it-publishes)).
   It asks under the history's lock, which a render takes only once its use has begun, so a render never loses the original it reads.
-  It also deletes the hidden files that renders were writing when TextMouth was stopped (`AudioEditBookRender.removeLeftovers`, B175), once they are an hour old: another TextMouth may still be writing a newer one.
+  It also deletes the hidden files that renders were writing when TextMouth was stopped (`AudioEditBookRender.removeLeftovers`, B175), or originals that were being copied (`AudioEditPackage.keepOriginal`, B182), once they are an hour old: another TextMouth may still be writing a newer one.
+  A book's own file with such a name stays.
 - How others observe it: the list notes when its original was deleted, and undo stops at the audio as last rendered.
   A sweep never downloads: a package whose history is only in the cloud waits for a later sweep, on this Mac or another, deleting an original reads none of it, and a history it can't read is left alone.
   It writes AUDIO_ORIGINALS_SWEPT, and AUDIO_ORIGINAL_REMOVAL_FAILED for an original the next sweep tries again.

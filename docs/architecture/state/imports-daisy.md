@@ -32,8 +32,9 @@ FeedTextConverter has no pages flag and stays as it is, since dropping page-brea
 The DTBook converter writes a picture and a link as the HTML converter does (`PictureMarkdown.image(_:source:)`, `MarkdownLiteral.destination(_:)`): the words escaped, the address in angle brackets.
 Written as the file has them, a bracket in a description or a space in an address ended the form early, and all of it was read aloud (B194).
 
-- The converter keeps a file's own indentation, which Markdown takes for code from four columns on.
-  A block of such lines that holds a picture or a link moves to the margin; lines of code without either stay, with the numbers heard there.
+- Every character of the file is a Markdown literal, each run of white space one space, and each block a paragraph (B201).
+  Items, quotations, comma-table cells, and notes are written in a Markdown of their own (`setMarkdownAside()`), so indentation never makes code.
+- A producer's note is a paragraph where it stands; in a picture's group it follows the picture and its caption, and one that repeats the picture's description is left out (B207).
 - A caption is a paragraph of its own, so it never runs into its picture's description.
 - A place that links lead to, a link without an address, is read without brackets.
 - Read without pages, the Markdown stays what cache format 3.0.7 wrote, since the launch compares it with the text of books from before pages.

@@ -225,6 +225,9 @@ The iPhone's is `.keepingBytes`, `EPUBPackageEditor`, since iOS has no tree that
 
 A save that changes nothing returns the document itself, and `writeMetadata` then leaves the file untouched.
 Both writers share the ZIP step: the package entry is removed and added again at the end, deflated if it was, in a copy beside the file that then replaces it, so `mimetype` stays first and stored and every other entry keeps its bytes.
+The copy has a hidden name, `.<UUID>.saving.epub`, which the sync leaves out (B182).
+A launch deletes one that a stop left more than an hour before (`EPUBParser.removeLeftovers`), but only beside a book whose every file reads against its checksum, since the copy could be the last good one.
+Before 0.6.11 the name was `<UUID>.epub`, and the sync sent it on: such a file goes only if the book holds all that is in it, and its deletion is noted for the listener's other devices (`StoreFetch.noteDeleted`, B203).
 Before copying, `writeMetadata` refuses a listing shorter than the end record's count (`ArchiveListing`) or a compressed size or stored entry's own size larger than the whole file (`recordsMoreThanFits`).
 It names the first missing or oversized entry when the directory can identify it.
 The iPhone's sheet saves through `PhoneEPUBDetailsSave`, which the Mac's tests run.
