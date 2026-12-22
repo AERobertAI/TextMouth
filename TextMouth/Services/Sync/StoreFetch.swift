@@ -127,12 +127,22 @@ extension StorePointer {
 }
 
 extension StoreManifest {
-    /// The file to open after a fetch or an update. Older backups marked a
-    /// Kindle page file as content too, and Harbour.apnx sorts before
-    /// Harbour.mobi. Fetch both files but never point the row at the pages.
-    var contentPath: String? {
-        files.lazy.filter { $0.role == "content" && !PackageFileNames.isKindlePageFile($0.path) }
-            .map(\.path).min()
+    /// The first of the book's own files, by path.
+    var contentPath: String? { bookPaths.min() }
+
+    /// What a library row can name to open the book, the first of them after a fetch or an update: one of its own files
+    /// at the top of the package, or the folder there that holds them, as an audiobook's tracks or an RTFD document's
+    /// files lie in one. Of a DAISY book kept as loose files, only a file that stands for the whole book.
+    var rowNames: Set<String> {
+        let names = Set(bookPaths.map(PackageFileNames.topLevelName))
+        let entries = names.filter(DAISYParser.isPackageEntryName)
+        return entries.isEmpty ? names : entries
+    }
+
+    /// The paths of the book's own files. Older backups marked a Kindle page file as content too, and Harbour.apnx sorts
+    /// before Harbour.mobi: both are fetched, but a row never names the pages.
+    private var bookPaths: [String] {
+        files.filter { $0.role == "content" && !PackageFileNames.isKindlePageFile($0.path) }.map(\.path)
     }
 }
 
@@ -327,8 +337,8 @@ struct StoreFetch: Sendable {
     /// what was moved in stays, and the pointer says so, so the next fetch goes on from there.
     ///
     /// Every file is written at its manifest `path`, so the book's content has the name it had where it was
-    /// backed up. Returns that content file's path (the first `content` file of the manifest, by path), which
-    /// the host sets as the row's `filePath` (`SyncLibraryHost.syncDidFetch`).
+    /// backed up. Returns the name that opens the book (`StoreManifest.rowNames`), which the host sets as the
+    /// row's `filePath` (`SyncLibraryHost.syncDidFetch`).
     @discardableResult
     func fetch(
         package: URL,
@@ -419,7 +429,7 @@ struct StoreFetch: Sendable {
             progress(completedFiles, completedBytes, manifest.files.count, totalBytes)
         }
         Self.excludeFromBackup(package)
-        return manifest.contentPath
+        return manifest.rowNames.min()
     }
 
     // MARK: The steps a fetch and an update share

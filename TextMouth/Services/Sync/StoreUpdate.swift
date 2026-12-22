@@ -5,9 +5,9 @@ import TextMouthParsers
 
 /// What bringing a book this device holds to another device's version did.
 struct StoreUpdateOutcome: Equatable, Sendable {
-    /// The content file's path in the package as the new version names it (the first `content` file of its
-    /// manifest, by path), which the host sets as the row's `filePath` when the book's own file changed; nil
-    /// when the manifest names none, and when the package was this version already, so nothing was read.
+    /// The name in the package that opens the new version (`StoreManifest.rowNames`), which the host sets as the
+    /// row's `filePath` when the book's own file changed; nil when the manifest names none, and when the package
+    /// was this version already, so nothing was read.
     var contentPath: String?
     /// The paths brought in or removed, in order.
     var changedPaths: [String] = []
@@ -400,7 +400,7 @@ extension StoreFetch {
         let original = source ?? StoredBookRecord.sourceName(in: package)
         let incoming = try await readManifest(named: manifestName, for: pointer, in: package, source: original)
         let manifest = incoming.manifest
-        var outcome = StoreUpdateOutcome(contentPath: manifest.contentPath)
+        var outcome = StoreUpdateOutcome(contentPath: manifest.rowNames.min())
         // Only a bare placeholder has no earlier paths to reconcile.
         // A stopped first fetch can have installed its first file before
         // recording it, leaving every entry marked away.
