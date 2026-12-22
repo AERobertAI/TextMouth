@@ -32,6 +32,11 @@ final class ComicPageTests: XCTestCase {
     /// The words of `oneInEach`, in the order of the story.
     private let conversation = ["WHERE IS THE FERRY?", "IT LEFT AT NOON", "THEN WE MUST WAIT", "OR WALK AROUND"]
 
+    /// Two panels one above the other, and the balloons of those and of a tall
+    /// panel to their right, whose balloon stands higher than the second's.
+    private let stack = [CGRect(x: 20, y: 20, width: 162, height: 240), CGRect(x: 20, y: 272, width: 162, height: 248)]
+    private let besideATallPanel: [Balloon] = [("FIRST", 95, 90), ("SECOND", 95, 340), ("LAST", 268, 120)]
+
     /// `page` with `balloons` drawn on it, their lines in the order text
     /// recognition gives them.
     private func lines(of balloons: [Balloon], on page: DrawnPage) -> [RecognizedTextLine] {
@@ -81,18 +86,23 @@ final class ComicPageTests: XCTestCase {
     /// Panels one above the other beside a tall one are read before the panel
     /// that follows them, and after the one they follow.
     func testPanelsBesideATallOneAreReadTogether() throws {
-        let tall = CGRect(x: 194, y: 20, width: 146, height: 500)
-        let stack = [CGRect(x: 20, y: 20, width: 162, height: 240), CGRect(x: 20, y: 272, width: 162, height: 248)]
-        let balloons: [Balloon] = [("FIRST", 95, 90), ("SECOND", 95, 340), ("LAST", 268, 120)]
+        let panels = stack + [CGRect(x: 194, y: 20, width: 146, height: 500)]
+        XCTAssertEqual(try read(besideATallPanel, on: page(panels)), ["FIRST", "SECOND", "LAST"])
+        XCTAssertEqual(try read(besideATallPanel, on: page(panels), reading: .rightToLeft), ["LAST", "FIRST", "SECOND"])
+    }
 
-        XCTAssertEqual(try read(balloons, on: page(stack + [tall])), ["FIRST", "SECOND", "LAST"])
-        XCTAssertEqual(try read(balloons, on: page(stack + [tall]), reading: .rightToLeft), ["LAST", "FIRST", "SECOND"])
+    /// A white panel that runs off the page is no gap: not where its border is
+    /// broken, nor where the white between a printer's dots reaches the page's
+    /// edge.
+    func testAWhitePanelIsNoGap() throws {
+        let tall = CGRect(x: 194, y: -4, width: 170, height: 548)
+        let broken = try page(stack), dotted = try page(stack)
+        for page in [broken, dotted] { page.panel(tall, ground: 1) }
+        broken.gap(from: CGPoint(x: 190, y: 300.5), to: CGPoint(x: 200, y: 300.5), width: 1)
+        dotted.drawScreen(in: tall.insetBy(dx: 3, dy: 3))
 
-        // The tall one white, running off the page, and in it a railing that does too: still a panel, and no gap.
-        let offThePage = try page(stack)
-        offThePage.panel(CGRect(x: 194, y: -4, width: 170, height: 548), ground: 1)
-        offThePage.gap(from: CGPoint(x: 362, y: 402), to: CGPoint(x: 260, y: 340), width: 1)
-        XCTAssertEqual(try read(balloons, on: offThePage), ["FIRST", "SECOND", "LAST"])
+        XCTAssertEqual(try read(besideATallPanel, on: broken), ["FIRST", "SECOND", "LAST"], "a broken border")
+        XCTAssertEqual(try read(besideATallPanel, on: dotted), ["FIRST", "SECOND", "LAST"], "a printer's dots")
     }
 
     /// Panels without a word among them change nothing: the gaps of the tiers
