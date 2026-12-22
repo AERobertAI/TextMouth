@@ -11,7 +11,7 @@ Feed records (FR03): each subscription and the episodes and articles it keeps.
 - Owner: FeedStore, on the main actor, inside FeedCenter.shared.
   Each subscription's record (FeedRecord, in format FeedRecord.currentFormatVersion, 1) holds the Feed:
   - its address, title, folder by ID, the newest item date, after which an item is new, whether it uses plain http, its size as its last read found it, its own List and download choice and delete-after override,
-  - the date the listener unsubscribed, nil while subscribed (Feed.unsubscribedDate, written only once set, read through Feed.isSubscribed; FR11's branch D),
+  - the date the listener unsubscribed, nil while subscribed (Feed.unsubscribedDate, written only once set, read through Feed.isSubscribed),
   - and, until the move to the choice clears it, a retired kept-entries number,
   - and its items, newest first (FeedItem, each with its download's state, who asked for its download last, when it played, when its download was deleted, and when the item was deleted).
   An item's state may be inLibrary(bookID:), once Move to Library… made its download a book of the library's own: FeedItemState.libraryBookID reads it, linkedBookID either kind, and bookID stays a download's alone.
@@ -32,7 +32,7 @@ Feed records (FR03): each subscription and the episodes and articles it keeps.
   - FeedCenter's operations (subscribing, unsubscribing and resubscribing, a feed's folder and its own settings, marking an item played or unplayed, or every item played, deleting a download or an item, and deleting the feed, below),
   - FeedReconciler's merges of a refresh,
     - each of which records the feed's size before the kept-entries rule, whose number is now the feed's listing ([List and download choice, newest-N rule](feeds-interface.md)),
-    - chooses the items kept, keeping beside the newest every item downloaded or downloading, every item played (board #1412), and every item whose row the library keeps after its file went (FeedReconciler.kept, keepingRecordsOf:, FR11's branch A2),
+    - chooses the items kept, keeping beside the newest every item downloaded or downloading, every item played, and every item whose row the library keeps after its file went (FeedReconciler.kept, keepingRecordsOf:),
   - the download manager,
   - the lifecycle (played downloads, below),
   - the newest-N rule and the move to the List and download choice ([List and download choice, newest-N rule](feeds-interface.md)),
@@ -82,8 +82,6 @@ Unsubscribe writes a record and keeps the feed.
 ## This Mac's fetch details
 <!-- id: this-mac-fetch-details; keys: ETag, Last-Modified, If-None-Match, 304, conditional request, machine-local; src: TextMouth/Services/Feeds/FeedFetchState.swift, TextMouth/Models/CloudStorageContract.swift, TextMouth/Services/Feeds/FeedRefresher.swift, TextMouth/Services/Feeds/FeedCenter.swift -->
 
-This Mac's fetch details.
-
 - Owner: FeedFetchStates, on the main actor: for each feed,
   - the ETag and Last-Modified date a refresh sends back, the SHA-256 digest of the body last read, the number of entries kept when it was merged,
   - the last check and the last success, the last failure's sentence, and whether the server said the feed is gone.
@@ -108,7 +106,7 @@ A refresh.
 - Who may write it: FeedCenter: at launch when feedRefreshAtLaunch is on, every feedRefreshIntervalHours hours while TextMouth runs (never while that is 0; a turn in Low Power Mode is skipped; `ScheduleLoop`, shared with web reloads), and when the listener asks (refresh(_:) and refreshAll(origin:)).
   The refreshes TextMouth makes by itself never use an expensive or constrained network, and skip a feed the server called gone (FeedRefreshOrigin.isDiscretionary).
   At most four feeds refresh at once; one feed's never overlap.
-  A feed the listener unsubscribed from is never refreshed (FR11's branch D; FeedRefresher.isChecked(_:)):
+  A feed the listener unsubscribed from is never refreshed (FeedRefresher.isChecked(_:)):
   - refreshAll(origin:) passes over it, with no report,
   - refresh(_:origin:) returns nil before fetching,
   - and a fetch under way as the listener unsubscribed changes nothing once it ends;
@@ -266,11 +264,12 @@ The feed downloads' progress (FR10's feed half): what each Library window's feed
 ## Played downloads and their deletion
 <!-- id: played-downloads-their-deletion; keys: playedDate, downloadDeletedDate, Delete Download, delete after, bookDidFinish, Trash; src: TextMouth/Services/Feeds/FeedLifecycle.swift, TextMouth/Services/Feeds/FeedItemPackage.swift, TextMouth/Services/ReadingStatsService.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouthProductionTests/FeedItemRecordTests.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Models/FeedBookUse.swift, TextMouth/Services/Feeds/FeedDownloadManager.swift, TextMouth/Services/StorageGeneration.swift, TextMouth/Services/Feeds/FeedReconciler.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/ViewModels/TranscribedBooks.swift, TextMouth/Phone/PhoneSession.swift -->
 
-- Owner: each item's playedDate and downloadDeletedDate, in its feed's record.
+- Owner: each item's playedDate, downloadedDate, and downloadDeletedDate, in its feed's record.
 - Who may write it: ReadingStatsService.markBookFinished posts bookDidFinish, and FeedCenter marks the item whose download finished played (FEED_ITEM_PLAYED), so a finished episode or article counts among Books Finished too.
-  The listener sets or clears it with markPlayed(_:of:) and markUnplayed(_:of:), and markAllPlayed(of:) sets it for every item of a feed not played yet, in one change of its record.
+  The listener sets or clears it with markPlayed(_:of:) and markUnplayed(_:of:), and markAllPlayed(of:) sets it for every unplayed item of a feed, in one change of its record.
   A sweep (requestSweep()) runs at launch, after each refresh, when an item plays to its end or is marked played, and whenever the books open in readers change, as when a reader closes.
   It deletes the file of each download played at least feedDeleteDownloadsDaysAfterPlayed days ago, or the feed's own number (0 at once, -1 never), for good, with dataless files left in the cloud.
+  One the listener asked for after the item had played (downloadedDate) isn't due until it plays anew (B215).
   It keeps the package, with an article's content.md in it (FeedItemPackage.staysWithoutTheFile(_:)), while it holds the listener's state, in the order the feed items entry gives ([Feed items](library-index-reading-feeds.md)).
   It deletes under these limits:
   - never a book in use, which the sweep leaves for its next pass (FeedLibraryHost.feedBooksInUse:
@@ -290,8 +289,7 @@ The feed downloads' progress (FR10's feed half): what each Library window's feed
   Each removal writes FEED_DOWNLOAD_DELETED, saying whether the package was kept and which rule removed it.
   A failed index write puts the sweep off (FEED_SWEEP_PUT_OFF), and the newest-N rule's removals (FEED_RULE_PUT_OFF), whose passes log what they asked for (FEED_RULE_DOWNLOADS) and the downloads they left in the cloud (FEED_RULE_LEFT_IN_CLOUD).
   An item whose book the library no longer lists is noted not downloaded (FEED_DOWNLOAD_FORGOTTEN), as is one In Library whose book has left the library (FEED_LIBRARY_BOOK_GONE).
-  A rule's removal notes its item not downloaded only while the item still names the book it removed (FeedCenter.noteDownloadGone(_:of:at:byListener:removing:)).
-  So an item asked for again meanwhile, as Open asks for one, says so for its whole transfer.
+  A rule's removal notes its item not downloaded only while the item still names the book it removed (FeedCenter.noteDownloadGone(_:of:at:byListener:removing:)), so one asked for again meanwhile shows its transfer.
   A book In Library is the library's own, which no rule of its feed removes.
 
 ### The listener's deletions

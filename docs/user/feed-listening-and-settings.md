@@ -86,6 +86,7 @@ A line under them, which VoiceOver reads, says "The list follows a change of Lis
 A feed's list follows a change at once, and TextMouth downloads and removes by it once it has stayed unchanged for ten seconds, so typing 15 never passes through 1.
 VoiceOver then says, as in "List and download is now in effect: Only the newest 3 listed.", after a change made in config.json too, and then says the same of each feed whose own choice you changed within those ten seconds.
 Then Delete downloads after playing, from 0, at once, to 365 days, 1 by default, or Never delete played downloads.
+One you download again after playing it stays until it has played again, whatever the number of days.
 On the iPhone an ended episode stays open, so that you can go back over its last minute.
 Its download goes once its days are over and you have left its reader; with 0 days, as you press Back.
 If it ends after you have left its reader, 0 days counts as 1, unless another book plays first.
