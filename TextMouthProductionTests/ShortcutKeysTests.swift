@@ -397,9 +397,10 @@ final class ShortcutKeysTests: XCTestCase {
 
     /// The iPhone's buttons whose hints name their keys take them from their
     /// screen, and each is dimmed outside that hint, so a dimmed one names
-    /// none: the audio editor's (FR111) and New Recording's (B200). Only
-    /// VoiceOver tells a test a hint there, in a run of
-    /// `ShortcutKeyNamesUITests` sent by hand, so this reads the app's source.
+    /// none: the audio editor's (FR111), New Recording's, and Add to
+    /// Library's, which are never dimmed (B200). Only VoiceOver tells a test a
+    /// hint there, in a run of `ShortcutKeyNamesUITests` sent by hand, so this
+    /// reads the app's source.
     func testTheIPhonesScreensHintTheirButtonsWithTheirKeys() throws {
         let screens: [(file: String, hints: [String])] = [
             ("AudioEditor/PhoneAudioEditorView.swift", [
@@ -410,6 +411,7 @@ final class ShortcutKeysTests: XCTestCase {
                 ".accessibilityHint(RecordingWording.stopHint(key: nil), naming: .recordingStop)\n            .disabled(!model.canStop)\n",
                 ".accessibilityHint(RecordingWording.addMarkerHint, naming: .recordingAddMarker)\n            .disabled(!model.canAddMarker)\n",
             ]),
+            ("Import/PhoneAddToLibrarySheet.swift", [".accessibilityHint(summary, naming: choice.action)\n"]),
         ]
         let sources = try AppSourceFile.all()
         for (file, hints) in screens {

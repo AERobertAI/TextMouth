@@ -125,6 +125,29 @@ final class PhoneShortcutKeysTests: XCTestCase {
         XCTAssertEqual(keys.words(for: .recordingAddMarker), "Command + K")
     }
 
+    /// Add to Library takes the Library's keys for its choices while it is
+    /// open, so each choice names its key, and the key chooses it. Add from
+    /// URL names one once the listener has given it one (B200).
+    func testAddToLibrarysChoicesNameTheKeysThatChooseThem() {
+        let keyboard = PhoneHardwareKeyboard(isConnected: true, center: NotificationCenter())
+        let manager = makeManager("add-to-library")
+        let choices = AddToLibraryChoice.allCases.map(\.action)
+        var chosen: [ShortcutAction] = []
+        let sheet = PhoneAddToLibrarySheet.shortcuts(available: { true }) { chosen.append($0) }
+        /// The key each choice names now, in the sheet's order.
+        func named() -> [String?] { choices.map { sheet.namedKeys(of: manager, on: keyboard).words(for: $0) } }
+
+        let keys: [String?] = [
+            "Command + O", "Shift + Command + O", "Shift + Command + T", "Option + Command + N", "Shift + Command + F",
+        ]
+        XCTAssertEqual(named(), keys + [nil])
+        XCTAssertNil(manager.updateBindings(for: .addFromURL, to: [controlCommandR]))
+        XCTAssertEqual(named(), keys + ["Control + Command + R"])
+
+        for choice in choices { sheet.handler(choice)?() }
+        XCTAssertEqual(chosen, choices)
+    }
+
     // MARK: - Which Key Runs a Command
 
     /// On every kind of row, each key the row takes is named by the command
