@@ -61,27 +61,13 @@ final class CleanUpTranscriptUITests: TextMouthUITestCase {
         return editor
     }
 
-    /// Types `text` in the place of everything the editor's text view holds: a tap gives the view the keyboard,
-    /// Command-A selects its text, and the typing replaces what is selected. `type(_:into:named:in:)` is no use here: it
-    /// taps the view again when a hardware key has put the keyboard on the screen away, and a tap lets the selection go.
-    private func replaceTheRules(with text: String, in app: XCUIApplication) throws {
-        try requireSound("Typing")
-        let area = textView(in: app)
-        XCTAssertTrue(area.appears(within: Self.patience), "The editor has no text view:\n\(app.debugDescription)")
-        area.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.appears(within: Self.patience), "The tap raised no keyboard")
-        dismissKeyboardIntroduction(in: app)
-        app.typeKey("a", modifierFlags: .command)
-        area.typeText(text)
-        XCTAssertEqual(area.value as? String, text, "The editor does not hold what was typed, and that alone")
-    }
-
     /// Opens the Clean Up sheet, types a rule over TextMouth's own file, and saves it. Returns the sheet's title bar once
     /// the sheet says what the rule changes.
     private func openTheSheetWithARule(in app: XCUIApplication) throws -> XCUIElement {
         let sheet = openTheSheet(in: app)
         let editor = openTheRules(in: app)
-        try replaceTheRules(
+        try replaceText(
+            of: textView(in: app), named: "text view in the editor",
             with: #"{"version":2,"date":"2026-12-21","rules":[{"pattern":"breakwater","replacement":"pier"}]}"#, in: app
         )
         editor.buttons["Save"].tap()
