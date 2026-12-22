@@ -115,11 +115,14 @@ struct PhoneHeadingsSheet: View {
 
     // MARK: Current Heading
 
-    /// Brings the list and VoiceOver to the heading being read (FR119). The book
-    /// may have played on since the sheet opened, so the rows are made anew.
+    /// Brings the list and VoiceOver to the heading being read (FR119). Where the
+    /// book has played on into another since, the rows are made anew.
     private func goToCurrentHeading(with proxy: ScrollViewProxy) {
-        model.currentHeadingIDs = PhoneHeadingsModel(reader: reader).currentHeadingIDs
-        rows = model.rows(for: reader)
+        let current = PhoneHeadingsModel(reader: reader).currentHeadingIDs
+        if current != model.currentHeadingIDs {
+            model.currentHeadingIDs = current
+            rows = model.rows(for: reader)
+        }
         guard let row = model.initialFocusID(in: rows) else { return }
         reveal(.heading(row), with: proxy)
         PhoneListFocus.focus(.heading(row), state: $focus)
