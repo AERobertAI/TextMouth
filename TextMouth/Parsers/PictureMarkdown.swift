@@ -6,11 +6,12 @@ import Foundation
 /// `HTMLToMarkdownConverter` writes every picture of an EPUB or HTML book as
 /// a Markdown image, `![alternative text](<source>)`, the alternative text
 /// escaped and the source in angle brackets, and writes one with no
-/// alternative text as `![](<source>)`, which reads as nothing. So the
-/// Markdown already holds each picture's place and its source, and a
-/// description needs no other anchor: it is written as the alternative text
-/// of a picture that has none, followed by the marker that says where the
-/// words came from (`MarkdownPictureMarker`).
+/// alternative text as `![](<source>)`, which reads as nothing
+/// (`image(_:source:)`). `DTBookToMarkdownConverter` does the same in the
+/// cells of a table read with commas. So the Markdown already holds each
+/// picture's place and its source, and a description needs no other anchor:
+/// it is written as the alternative text of a picture that has none, followed
+/// by the marker that says where the words came from (`MarkdownPictureMarker`).
 ///
 /// The author's own alternative text is never touched: only a picture
 /// whose alternative text is empty takes a description.
@@ -121,7 +122,7 @@ package enum PictureMarkdown {
     }
 
     /// A source as the book wrote it: the converter's backslash before each
-    /// `<`, `>`, and backslash removed (`HTMLToMarkdownConverter.destination`).
+    /// `<`, `>`, and backslash removed (`MarkdownLiteral.destination(_:)`).
     private static func unescapedDestination(_ escaped: ArraySlice<UInt8>) -> String {
         var plain: [UInt8] = []
         plain.reserveCapacity(escaped.count)

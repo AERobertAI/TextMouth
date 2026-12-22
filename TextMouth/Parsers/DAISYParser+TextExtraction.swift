@@ -462,7 +462,7 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
             if let cell = openCells.popLast() {
                 // The cell's own Markdown joins its row (`TableRowMarkdown`):
                 // after the separator, apart from the row's other words when
-                // it holds a block of lines of its own, or not at all when it
+                // it holds a block of lines of its own, or without one when it
                 // holds no words. The indentation between cells and the
                 // paragraph wrappers of a cell add nothing.
                 let written = markdown
