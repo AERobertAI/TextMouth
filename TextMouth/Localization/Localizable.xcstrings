@@ -139271,37 +139271,37 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "و%lld أخرى"
+                  "value" : "%lld أخرى"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "و%lld أخرى"
+                  "value" : "%lld أخرى"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "و%lld أخرى"
+                  "value" : "%lld أخرى"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "و%lld أخرى"
+                  "value" : "%lld أخرى"
                 }
               },
               "two" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "و%lld أخرى"
+                  "value" : "%lld أخرى"
                 }
               },
               "zero" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "و%lld أخرى"
+                  "value" : "%lld أخرى"
                 }
               }
             }
@@ -139523,7 +139523,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld개 더"
+                  "value" : "그 외 %lld개"
                 }
               }
             }
@@ -139655,7 +139655,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "อีก %lld"
+                  "value" : "อีก %lld รายการ"
                 }
               }
             }
@@ -139745,7 +139745,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "另有 %lld 个"
+                  "value" : "另外 %lld 个"
                 }
               }
             }
@@ -139757,7 +139757,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "另有 %lld 個"
+                  "value" : "另外 %lld 個"
                 }
               }
             }
@@ -353207,7 +353207,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "มีข้อความเกี่ยวกับหนังสืออีก %lld เล่ม บันทึกการทำงานสำหรับดีบักระบุชื่อหนังสือเหล่านั้นไว้"
+                  "value" : "มีข้อความเกี่ยวกับหนังสืออีก %lld เล่ม บันทึกการทำงานสำหรับดีบักระบุชื่อหนังสือไว้"
                 }
               }
             }
@@ -353219,13 +353219,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld kitap hakkında daha mesaj var. Kitabın adı hata ayıklama günlüğünde."
+                  "value" : "Ayrıca %lld kitap hakkında mesaj var. Kitabın adı hata ayıklama günlüğünde."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld kitap hakkında daha mesaj var. Kitapların adları hata ayıklama günlüğünde."
+                  "value" : "Ayrıca %lld kitap hakkında mesaj var. Kitapların adları hata ayıklama günlüğünde."
                 }
               }
             }
@@ -353285,7 +353285,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Có thông báo về %lld sách nữa. Nhật ký gỡ lỗi nêu tên các sách đó."
+                  "value" : "Có thông báo về %lld sách nữa. Nhật ký gỡ lỗi nêu tên sách."
                 }
               }
             }
@@ -353297,7 +353297,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "还有关于另外 %lld 本图书的信息。调试日志列出了这些图书的名称。"
+                  "value" : "还有关于另外 %lld 本图书的信息。调试日志中列有书名。"
                 }
               }
             }
@@ -353309,7 +353309,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "還有關於另外 %lld 本書的訊息。除錯記錄列出了這些書的名稱。"
+                  "value" : "還有關於另外 %lld 本書的訊息。除錯記錄中列有書名。"
                 }
               }
             }
