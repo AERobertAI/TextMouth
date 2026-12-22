@@ -188,6 +188,21 @@ final class FFmpegHelperHostileFileTests: XCTestCase {
         }
     }
 
+    /// The import of such a file with the session the app carries keeps the
+    /// original, the only copy of the refused sound, and says what the book
+    /// lacks (B165): what `FFmpegImportConversionTests` shows with a stand-in
+    /// that only says it refused packets, here with packets really refused.
+    func testTheOriginalOfAFileWithRefusedPacketsIsKept() throws {
+        let copy = try copyOfFormatSample("ffmpeg-edge/flac-900-bad-packets.mka")
+        let imported = try FFmpegAudioConverter.$tool.withValue(try bundledFFmpegTool()) {
+            try FileImportService.importFileWithReport(from: copy)
+        }
+        addTeardownBlock { try? FileManager.default.removeItem(at: imported.book.tmbDirectory) }
+        XCTAssertFalse(imported.mayDeleteOriginal)
+        XCTAssertEqual(imported.notice, FFmpegImportWording.partlyDecodedNotice([copy.lastPathComponent], keptAsSilence: true))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: copy.path))
+    }
+
     /// No decoded frame holds more than 16,777,216 samples over all its
     /// channels (`MAX_DECODED_SAMPLES` in session.c; the FMT54 review,
     /// finding 2, and its check, item 1): FFmpeg refuses a larger one before

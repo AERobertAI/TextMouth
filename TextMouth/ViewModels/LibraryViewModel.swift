@@ -764,6 +764,9 @@ final class LibraryViewModel: ObservableObject {
         /// An alert with its own buttons stays with its presenter. Only
         /// its place in this same queue belongs to the library (B101).
         var presenter: UUID?
+        /// The book whose import `message` tells of, so that several are
+        /// told of together (B166).
+        var notice: ImportedBookNotice?
     }
 
     /// Automatic news gets the next free turn only after the listener's
@@ -808,7 +811,22 @@ final class LibraryViewModel: ObservableObject {
     /// waits while an import question is asked (`alertAndQuestionsTakeTurns`),
     /// and while a sheet or an editor covers the screen (`isScreenCovered`).
     func presentAlert(_ message: String, title: String? = nil) {
-        waitingAlerts.append(WaitingAlert(message: message, title: title))
+        queue(WaitingAlert(message: message, title: title))
+    }
+
+    /// Says in the library alert, under "Book Imported", what the import of
+    /// one book had to tell. Those that wait are told together, as an
+    /// archive's are (`ImportedBookNotice.lines(for:)`, B166): of ten files
+    /// chosen together, the first is told of at once and the other nine in
+    /// the alert after it.
+    func presentAlert(_ notice: ImportedBookNotice) {
+        notice.log()
+        queue(WaitingAlert(message: notice.text, title: ImportProgressWording.bookImportedTitle, notice: notice))
+    }
+
+    /// Shows `alert` when its turn comes.
+    private func queue(_ alert: WaitingAlert) {
+        waitingAlerts.append(alert)
         // With others ahead of it, the alert they wait for brings it along.
         guard waitingAlerts.count == 1 else { return }
         presentWaiting()
@@ -937,12 +955,17 @@ final class LibraryViewModel: ObservableObject {
             phoneAlertPresenter = presenter
             return
         }
-        let together = waitingAlerts.prefix { $0.presenter == nil && $0.title == oldest.title }
+        let together = waitingAlerts.prefix {
+            $0.presenter == nil && $0.title == oldest.title && ($0.notice == nil) == (oldest.notice == nil)
+        }
         waitingAlerts.removeFirst(together.count)
         // Release the slice's backing storage when the queue drains.
         if waitingAlerts.isEmpty { waitingAlerts = [] }
-        errorTitle = oldest.title
-        errorMessage = together.map(\.message).joined(separator: "\n")
+        let notices = together.compactMap(\.notice)
+        // One book is told of in its import's own words, without its name.
+        let lines = notices.count > 1 ? ImportedBookNotice.lines(for: notices) : together.map(\.message)
+        errorTitle = notices.count > 1 ? ImportProgressWording.booksImportedTitle : oldest.title
+        errorMessage = lines.joined(separator: "\n")
         showError = true
     }
 
