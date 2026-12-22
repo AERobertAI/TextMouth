@@ -211,7 +211,7 @@ struct StoreFetch: Sendable {
     }
 
     /// The pointer as the file in the package at `package` has it, or nil for a book that has none.
-    private static func storedPointer(in package: URL) -> StorePointer? {
+    static func storedPointer(in package: URL) -> StorePointer? {
         // A folder that is dataless is not downloaded to look for the pointer.
         let data = DatalessFiles.withoutDownloading { try? Data(contentsOf: package.appendingPathComponent(StorePointer.fileName)) }
         return data.flatMap { try? SyncFormats.decodePointer($0) }

@@ -1217,6 +1217,10 @@ struct SyncCenterEnvironment {
             return
         }
         try? backup.markUploaded(package: waiting.package, bookID: id, result: waiting.result)
+        // Asked again: Replace Existing can have put a new package in its place while the engine was busy.
+        if let package = await package(of: id, with: engine), package != waiting.package {
+            try? backup.handOn(waiting.result, bookID: id, to: package)
+        }
         // Only blobs the drive reports uploaded are evicted; where it reports nothing the copy stays.
         if state == .uploaded { backup.evictBlobs(of: waiting.result, bookID: id) }
         await self.bookBackedUp(id, isFirstCopy: waiting.replaces == nil)
@@ -1226,8 +1230,13 @@ struct SyncCenterEnvironment {
     /// Existing puts a new package in its place: a copy of the old files, recorded after that, would come back as the
     /// book.
     private func stillBackingUp(_ id: UUID, in package: URL, with candidate: SyncEngine) -> Bool {
-        guard engine === candidate, let host, let book = host.bookByID(id) else { return false }
-        return host.syncPackage(of: book).url == package
+        self.package(of: id, with: candidate) == package
+    }
+
+    /// Where the book `id` is now, or nil once it is removed, or once another library than the scan's is here.
+    private func package(of id: UUID, with candidate: SyncEngine) -> URL? {
+        guard engine === candidate, let host, let book = host.bookByID(id) else { return nil }
+        return host.syncPackage(of: book).url
     }
 
     /// Stops awaiting the upload of the book `id`, whose copy is not recorded after all.
