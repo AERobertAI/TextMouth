@@ -85,19 +85,19 @@ A test that makes sound is never shared: the check in `test_run_ios_ui_tests.py`
 - **The planner** counts a unit test as 0.05 seconds (`SECONDS_PER_TEST` in `Scripts/agents/ios_ui_tests.py`) and an interface test as 25, from a run in which about 1,979 unit tests took 71 seconds, so a shared class is dealt out by its size and not as one second.
 
 ## Tests of New from Text…
-<!-- id: iphone-new-from-text-tests; keys: FR85, PhoneNewFromTextTests, PhoneNewFromTextImportTests, NewFromTextUITests, New Book from Text; src: TextMouthProductionTests/PhoneNewFromTextTests.swift, TextMouthProductionTests/PhoneNewFromTextImportTests.swift, TextMouthiOSUITests/NewFromTextUITests.swift -->
+<!-- id: iphone-new-from-text-tests; keys: FR85, PhoneNewFromTextTests, PhoneNewFromTextImportTests, NewFromTextUITests, New Book from Text; src: TextMouthProductionTests/PhoneNewFromTextTests.swift, TextMouthProductionTests/PhoneNewFromTextImportTests.swift, TextMouthiOSUITests/NewFromTextUITests.swift, TextMouthiOSUITests/TextDraftUITests.swift, TextMouthiOSUITests/ProtectedImportUITests.swift -->
 
 The two hosts share the model and import tests.
-- `PhoneNewFromTextTests` (22 tests, the Mac's host and `TextMouthiOSTests`): the screen's default Title and Author, the refusals in the Mac's words, a paste, the screen opening once, Cancel, Add to Library, and New from Text… third in the Add to Library sheet's list.
-  Tests also check the Reading List's answer, which the screen keeps and every way the sheet adds a book carries.
-- `PhoneNewFromTextImportTests` (12 tests, both hosts, including a refused index and draft retention through duplicate confirmation): the book made from the screen:
+- `PhoneNewFromTextTests` (the Mac's host and `TextMouthiOSTests`): the screen's default Title and Author, the refusals in the Mac's words, a paste, the screen opening once, Cancel, Add to Library, and New from Text… third in the Add to Library sheet's list.
+  Tests also check the Reading List's answer, which the screen keeps and every way the sheet adds a book carries, and which texts New from Text offers again after Not Now.
+- `PhoneNewFromTextImportTests` (both hosts, including a refused index and draft retention through duplicate confirmation): the book made from the screen:
   - has the typed title, author, and text, and is the same book the Mac's path makes;
   - takes the Mac's names for a blank title and an untouched author; and
   - brings the Mac's duplicate question for text the library holds.
-- `NewFromTextUITests` (4 tests, `TextMouthiOSUITests`): the sheet's choice and place, the screen's fields in the Mac's order with the audit, and typed text becoming a book in the Library.
-  A swipe down must keep typed text.
-- `TextDraftUITests` covers Continue, Not Now, waiting for index recovery and hearing the question.
-- `ProtectedImportUITests` covers Import Locked, large text, password masking, wrong answers and VoiceOver staying inside the question.
+- `NewFromTextUITests` (`TextMouthiOSUITests`): the sheet's choice and place, the screen's fields in the Mac's order with the audit, and typed text becoming a book in the Library.
+  A swipe down must keep typed text, and Cancel asks before it goes.
+- `TextDraftUITests` covers Continue, Not Now and the offer New from Text makes after it, waiting for index recovery and hearing the question.
+- `ProtectedImportTests` (the Mac's host) covers the order of password questions, and of a Library window's sheets, and `ProtectedImportUITests` covers Import Locked, large text, password masking, wrong answers and VoiceOver staying inside the question.
 - `ScreenOrderUITests`'s audit of the Add to Library sheet accepts the findings the new row and its summary share with the other rows.
 
 ## Recovery on each test host

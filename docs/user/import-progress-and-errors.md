@@ -233,14 +233,16 @@ How books are added is in [Adding books](adding-books.md).
 - Every other kind of document, Word 6 and Word 95 among them, is read inside TextMouth, never by textutil, and is not stopped this way.
 
 ### Documents protected by a password
-<!-- id: documents-protected-password; keys: encrypted, password, locked PDF, Save a copy without the password, protected collection, FR65; src: TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Parsers/TextutilSourceCheck.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Archives/EncryptedArchive.swift -->
+<!-- id: documents-protected-password; keys: encrypted, password, locked PDF, Save a copy without the password, protected collection, FR65; src: TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Parsers/TextutilSourceCheck.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Archives/EncryptedArchive.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift -->
 
 - A Word 97-2003 document (a Word 6 or Word 95 one too) or an OpenDocument document protected by a password is refused with "This document is protected by a password.
   Save a copy without the password, then import that copy."
 - A PDF, a Word (.docx) document, or a ZIP-based book (EPUB, DAISY, comic archive, KFX) that a password protects is added locked.
   One question first asks for the password of every protected book in the list, with Show password, Remember this password, Cancel, Import Locked and Unlock; on the iPhone a wrong password keeps it open and VoiceOver says "Wrong password.
   Try again."
-  A second list added while it waits gets its own question on the iPhone, and is added locked on the Mac.
+  When only one book is protected, the question's heading names it, as in "Add “Harbour Pilots”".
+  A second list added while it waits gets its own question afterwards.
+  On the Mac, books opened from Finder open their readers once the last password question has closed.
   On the iPhone, a shown password turns to dots when another app comes to the front.
   A locked book's row says "Locked".
   Opening it asks for the password, unless a remembered one fits; Remember this password keeps it in this device's Keychain, and Remove the password from this book rewrites the book's own file without it.

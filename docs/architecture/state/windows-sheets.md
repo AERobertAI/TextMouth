@@ -213,13 +213,16 @@ Text, Files and URL imports carry the folder and Reading List choice made when a
   Edits wait half a second, with a flush at backgrounding or quit.
   `TextDraftRecovery` waits for the library before restoring destinations, falling back to the root for a missing folder.
   A failed import reopens the editor.
-- Who may write it: the Add to Library sheet's row calls `request(folderPath:addsToReadingList:)` and closes; that sheet's `onDismiss` calls `showRequested()`, as for Add from URL….
+- Who may write it: the Add to Library sheet's row calls `request(folderPath:addsToReadingList:)` and closes; that sheet's `onDismiss` calls `showRequested(in:from:)`, as for Add from URL….
+  The texts that Not Now left are offered first (`TextDraftRecovery.offerAgain(before:from:in:otherwise:)`), and the empty screen opens after another Not Now, or at once when none is left.
+  On the Mac it opens at once too while a question or a returned text is up in any Library window, since the offer would wait behind it and the command would seem to do nothing.
   Add to Library calls `add(_:)`, which closes the screen and keeps its fields; `PhoneNewFromTextPresentation`'s `onDismiss` calls `screenClosed(in:)`, which hands them to `LibraryViewModel.createBookFromText`.
   The book is made only once the screen has gone, because a text's import ends within a moment and its "Finished importing …" would be said while VoiceOver is still leaving the screen.
 - Both apps read the clipboard through `TextImportPolicy.clipboardContents()`: text, empty, or refused.
   On iOS it asks `hasStrings` first, since reading is what brings iOS's paste question; text it holds and will not give (Don't Allow Paste) is refused, with a sentence of its own, not reported as an empty clipboard.
+- The question before typed text is discarded (`NewFromTextModel.discardTitle`) moves no focus, and on the Mac both Return and Escape press its Cancel.
 - The text area keeps iOS's own value, its text: the Mac's count of characters as the value would stand in place of the text for VoiceOver and braille.
-- Tests: `PhoneNewFromTextTests` (the fields, the refusals, the hub, the row's place; shared with `TextMouthiOSTests`), `PhoneNewFromTextImportTests` (the book, on both hosts), and `NewFromTextUITests` (the order, the audit, and a typed book, on GitHub).
+- Tests: `PhoneNewFromTextTests` (the fields, the refusals, the hub, the row's place; shared with `TextMouthiOSTests`), `PhoneNewFromTextImportTests` (the book, on both hosts), `NewFromTextUITests` (the order, the audit, and a typed book, on GitHub), and `TextDraftUITests` (text that comes back).
 
 ## Speak Info
 <!-- id: speak-info; keys: spoken summary, announce info, read info aloud, double press, say book info, VoiceOver speech; src: TextMouth/ViewModels/LibraryInfoSpeaker.swift, TextMouth/Models/SummaryPress.swift, TextMouth/Views/Library/LibraryInfoRow.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/App/MenuCommands.swift, TextMouthProductionTests/LibraryInfoSpeakerTests.swift, TextMouthProductionTests/LibraryInfoWordingTests.swift, TextMouthProductionTests/FullSummaryActionTests.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Services/SpeechMarkupGuard.swift, TextMouth/Services/SpeechService.swift, TextMouth/Views/Feeds/LibraryFeedFolders.swift, TextMouth/Views/Library/FeedItemBookInfoSheet.swift -->

@@ -72,7 +72,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - A package for a book the library lists opens that book, and a copy of the package, such as a Finder duplicate, or the old copy that Replace Existing left in the Trash and you put back, opens the listed book and never takes its place.
 
 ## New from Text…
-<!-- id: adding-new-from-text; keys: New Book from Text, TextInputView, paste, clipboard, editor, Shift-Command-T, Untitled; src: TextMouth/Views/Library/TextInputView.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Phone/PhoneNewFromText.swift, TextMouth/Platform/iOS/Views/Import/PhoneNewFromTextSheet.swift -->
+<!-- id: adding-new-from-text; keys: New Book from Text, TextInputView, paste, clipboard, editor, Shift-Command-T, Untitled; src: TextMouth/Views/Library/TextInputView.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Phone/PhoneNewFromText.swift -->
 
 - File menu, New from Text… makes a book from text you type or paste.
 - Its key, Shift-Command-T, works in Library windows, and with no window open, when it opens New from Text… in a new Library window.
@@ -96,13 +96,19 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
     - If it was read as Windows-1252 only for want of a better guess and holds characters beyond ASCII: "The text was reloaded, but the editor's file does not say what encoding it is in, so some characters may be wrong.
       Check the text, or save the file in the editor as UTF-8 and choose Reload from Editor again."
     - That note stays only while the text is as it was reloaded.
-- Cancel (and Escape on the Mac) asks "Discard your changes?" when the text area holds text, and closes at once otherwise; [unsaved drafts](this-macs-folders.md#text-drafts) return at startup unless you discard them.
+- Cancel (and Escape on the Mac) asks "Discard your changes?" when the text area holds text, and closes at once otherwise.
+  On the Mac, Return and Escape keep the text there, and only the Discard button gives it up.
+- [Unsaved drafts](this-macs-folders.md#text-drafts) come back at the next start, or when you next choose New from Text… after Not Now, unless you discard them.
   A failed save brings back your text and the reason.
   Try Add to Library again.
+
+### New from Text… on the iPhone
+<!-- id: adding-new-from-text-iphone; keys: New Book from Text, Paste from Clipboard, two-finger scrub, dictation, Discard your changes; src: TextMouth/Phone/PhoneNewFromText.swift, TextMouth/Platform/iOS/Views/Import/PhoneNewFromTextSheet.swift -->
+
 - On the iPhone, New from Text… is a row of the Add to Library sheet, and opens the New Book from Text screen.
   - VoiceOver reads its title, Cancel, the Title field, where its focus starts, the Author field, Save in, Paste from Clipboard, the text area, and Add to Library.
   - The text area takes typing, dictation, and the system's own Paste, and VoiceOver and braille read its text as its value.
-    A swipe down doesn't close it while it holds text, and Cancel or a two-finger scrub asks "Discard your changes?"
+    A swipe down doesn't close it while it holds text, and Cancel, Escape or a two-finger scrub asks "Discard your changes?"
   - The first Paste from Clipboard may bring iOS's question whether TextMouth may paste.
     No text on the clipboard brings the Mac's sentence above; a refusal (Don't Allow Paste, or Paste from Other Apps set to Deny) brings its own, which says what lets the paste through.
   - Add to Library is dimmed, with the hint "Enter some text first.", until there is text.
