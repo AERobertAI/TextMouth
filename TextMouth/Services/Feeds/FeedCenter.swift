@@ -99,6 +99,9 @@ protocol FeedLibraryHost: AnyObject {
     /// those whose files are here, and those kept after their files went
     /// (FR11).
     func feedItemRows(of feedID: UUID) -> FeedItemRows
+    /// The places with a voice, speed, and pitch of their own (FR23), for
+    /// the time left in an item.
+    var playbackPlaces: PlaybackPlaces { get }
     /// Lists a book a feed download published, and saves the library.
     func addFeedBook(_ book: Book)
     /// The transcript fetched with an episode was saved into its package
