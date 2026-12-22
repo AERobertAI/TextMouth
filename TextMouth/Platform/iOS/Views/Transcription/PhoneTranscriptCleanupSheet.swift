@@ -11,7 +11,8 @@ import SwiftUI
 ///
 /// Nothing is said as the sheet opens but what VoiceOver reads of it. Edit Rules… opens the person's copy in TextMouth's
 /// own editor over this sheet (`PhoneCleanupRulesEditing`). As it closes, VoiceOver returns to the button, as from every
-/// use of that editor, and then hears the sheet's lines if the rules changed them.
+/// use of that editor, and then hears the sheet's lines if the rules changed them. When a cleanup or its undo fails,
+/// VoiceOver goes to the reason, as in Transcribe Audio (the user's answer of December 21), and reads it there.
 struct PhoneTranscriptCleanupSheet: View {
     /// The sheet's state, and the cleanup: the Mac's.
     @ObservedObject var model: TranscriptCleanupSheetModel
@@ -22,6 +23,8 @@ struct PhoneTranscriptCleanupSheet: View {
     private enum Target: Hashable {
         /// Edit Rules…, as the editor it opened closes.
         case editRules
+        /// Why the cleanup or its undo failed, as it takes the place of the buttons it was asked with.
+        case reason
     }
 
     var body: some View {
@@ -38,14 +41,25 @@ struct PhoneTranscriptCleanupSheet: View {
         // Closed meanwhile, the sheet could not say that the work failed.
         .interactiveDismissDisabled(!model.isIdle)
         .task { await model.load() }
-        .onChange(of: model.phase) { old, new in
-            // Why a cleanup or its undo failed, or nothing can be cleaned up any more: the buttons it was asked with go.
-            // A sheet ready again says its own lines, once it has read them.
-            if old != .checking, new != .ready, let words = model.announcement { PhoneLibraryEdit.announceResult(words) }
-        }
+        .onChange(of: model.phase) { old, new in phaseChanged(from: old, to: new) }
         .onReceive(PhoneFileEditorHub.shared.closed) { closing in
             guard closing.kind == .cleanupRules else { return }
             PhoneListFocus.focus(Target.editRules, state: $focus, whenOver: { Task { await model.refresh() } })
+        }
+    }
+
+    /// The sheet's lines and buttons went, and why stands in their place. VoiceOver goes to why a cleanup or its undo
+    /// failed; that nothing can be cleaned up any more is said. A sheet ready again says its own lines, once it has read
+    /// them, and one that opens with a reason is read by VoiceOver.
+    private func phaseChanged(from old: TranscriptCleanupSheetModel.Phase, to new: TranscriptCleanupSheetModel.Phase) {
+        guard old != .checking else { return }
+        switch new {
+        case .failed(let reason):
+            PhoneListFocus.focus(Target.reason, saying: reason, state: $focus)
+        case .unavailable(let reason):
+            PhoneLibraryEdit.announceResult(reason)
+        case .checking, .ready, .working:
+            break
         }
     }
 
@@ -80,6 +94,7 @@ struct PhoneTranscriptCleanupSheet: View {
             ProgressView(TranscriptCleanupWording.checking)
         case .unavailable(let reason), .failed(let reason):
             line(reason)
+                .accessibilityFocused($focus, equals: .reason)
         case .ready, .working:
             rulesSection
             summarySection
