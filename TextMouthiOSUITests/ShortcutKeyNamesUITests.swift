@@ -88,8 +88,8 @@ final class ShortcutKeyNamesUITests: TextMouthUITestCase {
 
     /// A downloaded episode's row offers Delete Download in place of the
     /// library's removal, and names that command's key with it (B162). The key
-    /// asks, then deletes the download, though the reader still has the
-    /// episode open, and the feed's folder goes on listing the episode.
+    /// asks, then deletes the download, and the feed's folder goes on listing
+    /// the episode.
     ///
     /// The key is one of the listener's own: XCTest gets a letter with Command
     /// to the app, but not every other key (FU78). Command-Delete, the key it
