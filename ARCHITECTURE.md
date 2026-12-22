@@ -93,6 +93,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
   - [Feed options, interface, and arrivals](docs/architecture/state/feeds-interface.md)
 - [Recordings](docs/architecture/state/recordings.md)
 - [Transcription](docs/architecture/state/transcription.md)
+  - [Clean Up Transcript](docs/architecture/state/transcript-cleanup.md): the sheet, and the rules' file.
 - [Exports](docs/architecture/state/exports.md)
   - [A chapter nested too deeply](docs/architecture/state/exports-deep-chapter.md): the question, and the lines as written.
   - [Exports on the iPhone](docs/architecture/state/exports-iphone.md): the delivery seam, kept folder, memory check.

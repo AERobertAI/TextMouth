@@ -170,7 +170,7 @@ Transcripts (FR05): a transcribed audiobook's transcript.json, and the text writ
   It also keeps one that TextMouth wrote from an edited transcript but that reads differently from the text written from that transcript (unwrittenTextNeedsKeeping, which compares reading text, so escapes and paragraph breaks alone keep nothing).
   When that copy cannot be made it throws TranscriptTextError.textNotKept and leaves content.md as it is, as it leaves one only in the cloud (a rewrite so left is logged and tried again at the book's next open).
   TranscriptStore.takeEdit writes an edit of the text into transcript.json (see [Edited text](text-caches-rereads-edits.md)).
-  TranscriptStore.cleanUp(_:expecting:with:from:now:hasher:) and undoCleanup(of:hasher:) (Services/TranscriptCleanupStore.swift) clean a transcript up by rule, and undo that, as storage work, for the Clean Up sheet (see [A transcript's cleanup](transcription.md)).
+  TranscriptStore.cleanUp(_:expecting:with:from:now:hasher:) and undoCleanup(of:hasher:) (Services/TranscriptCleanupStore.swift) clean a transcript up by rule, and undo that, as storage work, for the Clean Up sheet (see [A transcript's cleanup](transcript-cleanup.md)).
   A cleanup reads transcript.json with dataless files left in the cloud, and goes on only while it still holds the transcript the sheet previewed (TranscriptCleanupError.transcriptChanged) and the rules change something.
   It writes the bytes it read to transcript.json.before-cleanup, replacing an earlier copy.
   It rewrites each sentence a rule changed (TranscriptCleanup, through TranscriptSentence.rewrite(as:), which TranscriptEditing.apply shares), records cleanedUp, and installs the result as a transcription installs one (install).
