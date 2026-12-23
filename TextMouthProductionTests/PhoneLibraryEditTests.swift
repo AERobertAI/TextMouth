@@ -437,6 +437,56 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(reports, Array(repeating: VoiceOverAnnouncement(message: "Report", priority: .low), count: 2))
     }
 
+    /// VoiceOver is on nothing from a menu's closing until it lands, and its
+    /// landing cuts off words already begun (B232). At times it lands a
+    /// second time half a second later, and drops what waits to be said. So
+    /// an answer waits until it stands still, over a playing book too, but
+    /// not for ever where VoiceOver lands on nothing.
+    func testAMenuResultWaitsUntilVoiceOverHasLanded() {
+        let (schedule, results, place) = (PhoneAnnouncer.schedule, VoiceOverAnnouncer.results, VoiceOverAnnouncer.place)
+        let lookLater = VoiceOverAnnouncer.lookLater
+        defer {
+            PhoneAnnouncer.schedule = schedule
+            VoiceOverAnnouncer.lookLater = lookLater
+            VoiceOverAnnouncer.results = results
+            VoiceOverAnnouncer.place = place
+        }
+        let ways: [(name: String, say: () -> Void)] = [
+            ("queued", { PhoneLibraryEdit.announceResult("Report") }),
+            ("over a playing book", { PhoneAnnouncer.say("Report", after: VoiceOverAnnouncer.afterSheetDelay) }),
+        ]
+        let (button, heading) = (NSObject(), NSObject())
+        for (name, say) in ways {
+            // When VoiceOver lands, and when it goes on to a second element, in seconds after the menu closed.
+            for (lands, goesOn, said) in [
+                (0.3, TimeInterval.infinity, 0.6), (0.9, .infinity, 1.6), (0.9, 1.4, 2.1), (1.5, .infinity, 2.1), (.infinity, .infinity, 3.6),
+            ] {
+                var (time, waiting) = (0.0, [@MainActor () -> Void]())
+                PhoneAnnouncer.schedule = { delay, work in
+                    waiting.append {
+                        time += delay
+                        work()
+                    }
+                }
+                // The first wait and the looks after it run on one clock.
+                VoiceOverAnnouncer.lookLater = PhoneAnnouncer.schedule
+                VoiceOverAnnouncer.place = {
+                    time < lands ? .nowhere : .element(ObjectIdentifier(time < goesOn ? button : heading))
+                }
+                VoiceOverAnnouncer.results = AnnouncementResults(
+                    reports: { true }, playing: { false }, wait: { _, done in done(true); return true }, settle: { $0() }
+                )
+                let reports = VoiceOverAnnouncer.collectingAnnouncements {
+                    say()
+                    // The last wait to end is the one that says it.
+                    while !waiting.isEmpty { waiting.removeFirst()() }
+                }
+                XCTAssertEqual(reports.map(\.message), ["Report"], "\(name), landing after \(lands) and \(goesOn)")
+                XCTAssertEqual(time, said, accuracy: 0.001, "\(name), landing after \(lands) and \(goesOn)")
+            }
+        }
+    }
+
     /// Let the menu say the result after dismissal. Exercise refusals so
     /// neither command writes an index or starts a cloud download.
     func testBothListCommandsHandTheMenuTheirOwnReport() {

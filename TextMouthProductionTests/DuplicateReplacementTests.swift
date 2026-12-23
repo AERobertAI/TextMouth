@@ -1518,8 +1518,9 @@ final class DuplicateReplacementTests: XCTestCase {
         let content = StorePointer.File(path: book.bookFileURL.lastPathComponent, sha256: digest,
                                         size: 10, modified: 0, onThisDevice: false)
         try FileManager.default.removeItem(at: book.bookFileURL)
+        // As `StoreFetch.write` marks each pointer, so that one read back can be compared whole.
         return StorePointer(formatVersion: SyncFormats.currentVersion, storeID: UUID(), bookID: book.id,
-                            manifest: SyncNames.manifestName(sha256: digest), uploaded: nil, files: [content])
+                            manifest: SyncNames.manifestName(sha256: digest), uploaded: nil, files: [content], notesDeletions: true)
     }
 
     /// Writes originals at `paths`, as an import that keeps them does, into

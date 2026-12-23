@@ -300,6 +300,15 @@ For a book backed up before, it also says which version of the book the files ar
 A new copy made by Replace Existing keeps it.
 Its leading dot keeps it out of export and out of the files a book is said to have.
 
+## storeCopy.edited- files kept beside the book
+<!-- id: storecopy-edited-kept-files; keys: kept copy, changed on two devices, conflict, earlier download, digest; src: TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Parsers/PackageFileNames.swift -->
+
+storeCopy.edited- followed by 64 letters and digits: a book file that a sync kept when another took its place, as after the book [changed on two devices at once](syncing-your-library.md#when-a-book-changes-later).
+It is the whole file, without its extension.
+To open it, copy it out of the package and add the extension of the book's file, such as .epub.
+It stays on this device until you delete it.
+On the iPhone, open [Kept Copies](book-information.md#kept-copies-on-the-iphone) to share or delete it.
+
 ## .import- folders, imports in progress
 <!-- id: import-folders-imports-progress; keys: import staging, interrupted import, leftover folder; src: TextMouth/Services/ImportStaging.swift -->
 

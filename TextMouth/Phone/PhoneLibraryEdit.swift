@@ -130,10 +130,10 @@ enum PhoneLibraryEditWording {
 
 extension PhoneLibraryEdit {
     /// Queue the result behind the menu or question's dismissal and
-    /// VoiceOver's return to the Library, which cut it off (run 50652592310):
-    /// then it is said again. Over a playing book, where the results' queue
-    /// says nothing, it is said once, since the listener asked for it. A
-    /// phone has no source window.
+    /// VoiceOver's return to the Library, which would cut it off (B232);
+    /// cut off all the same, it is said again. Over a playing book, where
+    /// the results' queue says nothing, it is said once, since the listener
+    /// asked for it. A phone has no source window.
     @MainActor
     static func announceResult(_ words: String, from _: PlatformWindow? = nil) {
         let wait = VoiceOverAnnouncer.afterSheetDelay

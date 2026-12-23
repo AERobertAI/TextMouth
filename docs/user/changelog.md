@@ -4,7 +4,7 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
-## 0.6.11 (date to come)
+## 0.6.11 (December 23, 2026)
 
 Update TextMouth on every device together.
 Older versions hide the new kinds of books (FictionBook, LRC and TTML), and they ignore the voices and speeds that feeds, folders and the Reading List have of their own.
@@ -27,7 +27,7 @@ A device that still has one can also bring back an earlier place in a book.
   Add one with an audio file of the same name, or choose Attach Transcript…, and it becomes the transcript.
   On its own it becomes a book of its words, without the times.
 - An audiobook in an M4A, M4B, MP4 or MOV file that holds Opus sound is converted as you add it, and one already in your library is [converted when you first play it](reader-speech-problems.md#audio-that-must-be-converted-before-it-plays).
-  The iPhone converts Vorbis sound in such a file too.
+  The iPhone converts Vorbis sound in such a file too, and MP2 sound as you add it.
   It keeps its name, your place and its chapters, and VoiceOver says when it is ready.
   On the iPhone, the Library shows how far the conversion has come. It pauses when you leave TextMouth and goes on when you return.
 - Book Information shows the genre and year of an M4B or M4A audiobook whose tags iTunes or a similar program wrote.
@@ -147,6 +147,7 @@ A device that still has one can also bring back an earlier place in a book.
 - On the iPhone, TextMouth no longer freezes now and then as the keyboard opens for a locked book's password.
 - On the iPhone, the lists of choices in Settings, the view editor, Book Information, Search in Book and the audio editor open with VoiceOver on the current choice.
 - On the iPhone, closing Add to Library without choosing anything returns VoiceOver to the Add to Library button.
+- On the iPhone, VoiceOver says what a command in a Library menu did, such as "Added to reading list", while a book plays too.
 - On the iPhone, Command-Delete and the other keys for a row no longer act on the book you left last while VoiceOver is on Back, the title or a heading.
 - On the iPhone, Command-Delete on a downloaded episode's or article's row asks, then deletes its download, as on the Mac.
 
@@ -229,6 +230,9 @@ A device that still has one can also bring back an earlier place in a book.
 - A file whose name changes only in its capitals, such as Book.MP3 for book.mp3, is renamed on your other devices.
   Before, a Mac could delete its only copy and pass the deletion on.
 - An audio file or transcript that TextMouth deletes or replaces while the book uploads stays deleted on all your devices, and the book's later changes keep syncing.
+- When you change a book's file on two devices before either has the other's change, [TextMouth keeps both](syncing-your-library.md#when-a-book-changes-later).
+  One is the book on every device, and VoiceOver says where the other one is: in Kept Copies on the iPhone, or in the book's package on the Mac.
+  Before, the earlier change was lost without a word, and it still is on a device with 0.6.10 or older.
 - A book's folder that can't be read, or a version that an older TextMouth sent without the book's files, no longer deletes them from your devices.
 - Replace Existing reaches your other devices even when the new file has the old one's name, size and date, or a name that starts with `content.md.`.
   A book that you replace while its old file is still uploading stays replaced, and so does one that you reload from the web.

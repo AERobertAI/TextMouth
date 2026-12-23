@@ -1539,6 +1539,7 @@
 		52BDF6BEE7C744668A471AFB /* MOBIBookStructureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32380021A079E8D0F0840AE7 /* MOBIBookStructureTests.swift */; };
 		52C13E9C172BB2A0D9876B3F /* SyncProjection.swift in Sources */ = {isa = PBXBuildFile; fileRef = D34B422262B810B8881D5BFD /* SyncProjection.swift */; };
 		52C3C48FD73DAB66F611E660 /* PerformanceBaselineFixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = C537AC64784F9B20577A60FA /* PerformanceBaselineFixtures.swift */; };
+		52D10EBEED731641B8822DBC /* SyncBothFilesKeptTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB7DA53BBB61D6D342A757BA /* SyncBothFilesKeptTests.swift */; };
 		52FFCCC8B85E716B7E2FEE33 /* PhoneFeedAnnouncements.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E394BA14268873556A496D4 /* PhoneFeedAnnouncements.swift */; };
 		53022732408B9695963F8637 /* WebSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20A16008FA3A3DF57040AECD /* WebSource.swift */; };
 		530526D01F4EF3BE23F2E0B6 /* LibraryComparisonModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFBEB5DD35EA3DEBB13446D2 /* LibraryComparisonModel.swift */; };
@@ -2177,6 +2178,7 @@
 		74305FA70C0AAA970ADA6746 /* BritishBraille.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5255C6DF173613261D50D20 /* BritishBraille.swift */; };
 		7438D54BDDB8CCCA40E9E6D6 /* Helpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 691C2328BAAD626794DE278D /* Helpers.swift */; };
 		743CD6E7002329D84EE09D21 /* TestDataFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 619598BFE272A013FB553109 /* TestDataFiles.swift */; };
+		7442AD6AE1C8EC960EF7B1A8 /* SyncBothFilesKeptTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB7DA53BBB61D6D342A757BA /* SyncBothFilesKeptTests.swift */; };
 		74647AB51A33DC943EB35C29 /* Mutex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 409A5599257D69243C5E0837 /* Mutex.swift */; };
 		7497E7D151A7ADE041794B1D /* AudioFilterPresetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C0300C325A52EC48826E704 /* AudioFilterPresetTests.swift */; };
 		74BBCEC9F16C1F1090CCA7BB /* CloudStorageContract.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE2B66EFF35A64B12E09E502 /* CloudStorageContract.swift */; };
@@ -7640,6 +7642,7 @@
 		AB2A169FCB01E92EBE0523B8 /* ReadingListImportRuleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingListImportRuleTests.swift; sourceTree = "<group>"; };
 		AB49574A27590D4D16102CE0 /* BrailleTranslator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrailleTranslator.swift; sourceTree = "<group>"; };
 		AB6A423633EFCCD2180C0D7B /* NewBookHandEditsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewBookHandEditsTests.swift; sourceTree = "<group>"; };
+		AB7DA53BBB61D6D342A757BA /* SyncBothFilesKeptTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncBothFilesKeptTests.swift; sourceTree = "<group>"; };
 		AB845412C7344F489B8B2258 /* BrailleFileCodeReplaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrailleFileCodeReplaceTests.swift; sourceTree = "<group>"; };
 		ABD02911CFAA200C7454DD7F /* TextMouth.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TextMouth.entitlements; sourceTree = "<group>"; };
 		ABD31B1554FE3BCF3339F3D2 /* ConflictCopies.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConflictCopies.swift; sourceTree = "<group>"; };
@@ -11921,6 +11924,7 @@
 				92EAA2A184222096B697B315 /* SwiftSoupCorpusTests.swift */,
 				ADA46CB4051EBE564665E0FA /* SyncApplyTests.swift */,
 				87D700D613D4CE925ABCDDC0 /* SyncBaselineTests.swift */,
+				AB7DA53BBB61D6D342A757BA /* SyncBothFilesKeptTests.swift */,
 				2C32498DC2ED439469C59284 /* SyncCenterTests.swift */,
 				706126BEC71941758B4FDECC /* SyncChangedContentTests.swift */,
 				1BD0748D9952ED6ACB8B3644 /* SyncConnectionTests.swift */,
@@ -14307,6 +14311,7 @@
 				DA5941B02C4A89B13B91332D /* SubstitutionFileSandbox.swift in Sources */,
 				2B1A53F6E1ACDBF13E8AC7A7 /* SyncApplyTests.swift in Sources */,
 				5C7C526A6DD673837C259068 /* SyncBaselineTests.swift in Sources */,
+				7442AD6AE1C8EC960EF7B1A8 /* SyncBothFilesKeptTests.swift in Sources */,
 				3D8E7D8838004B5880445474 /* SyncCenterTests.swift in Sources */,
 				AC86D2A8F3CECD764D79D5F3 /* SyncConnectionTests.swift in Sources */,
 				42EF60D7A658870C763C007E /* SyncEngineTests.swift in Sources */,
@@ -15345,6 +15350,7 @@
 				8B2E1959D3055F7540FE4031 /* SwiftSoupCorpusTests.swift in Sources */,
 				D05B364FA7503AA23069ED3E /* SyncApplyTests.swift in Sources */,
 				D762FEFF06C8307AE728BD05 /* SyncBaselineTests.swift in Sources */,
+				52D10EBEED731641B8822DBC /* SyncBothFilesKeptTests.swift in Sources */,
 				405962DAB5182C49DF8194B9 /* SyncCenterTests.swift in Sources */,
 				8FD5924207C311CC503B7FF3 /* SyncChangedContentTests.swift in Sources */,
 				824949BA9DF970F8FC8FE869 /* SyncConnectionTests.swift in Sources */,
@@ -19424,7 +19430,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.6.10;
+				MARKETING_VERSION = 0.6.11;
 				OTHER_LDFLAGS = "$(inherited) $(TEXTMOUTH_MODULES_LOAD)";
 				PRODUCT_BUNDLE_IDENTIFIER = com.textmouth.TextMouth.iOS;
 				PRODUCT_MODULE_NAME = TextMouth;
@@ -19695,7 +19701,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.6.10;
+				MARKETING_VERSION = 0.6.11;
 				OTHER_LDFLAGS = "$(inherited) $(TEXTMOUTH_MODULES_LOAD)";
 				PRODUCT_BUNDLE_IDENTIFIER = com.textmouth.TextMouth;
 				PRODUCT_NAME = TextMouth;
@@ -20330,7 +20336,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.6.10;
+				MARKETING_VERSION = 0.6.11;
 				OTHER_LDFLAGS = "$(inherited) $(TEXTMOUTH_MODULES_LOAD)";
 				PRODUCT_BUNDLE_IDENTIFIER = com.textmouth.TextMouth.iOS;
 				PRODUCT_MODULE_NAME = TextMouth;
@@ -20678,7 +20684,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.6.10;
+				MARKETING_VERSION = 0.6.11;
 				OTHER_LDFLAGS = "$(inherited) $(TEXTMOUTH_MODULES_LOAD)";
 				PRODUCT_BUNDLE_IDENTIFIER = com.textmouth.TextMouth;
 				PRODUCT_NAME = TextMouth;

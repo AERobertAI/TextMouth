@@ -220,6 +220,37 @@ final class ContentIndexFileTests: XCTestCase {
         XCTAssertEqual(embedded.info.contentIndex, older.index)
     }
 
+    /// A package alone tells which files its book opens: the one that its
+    /// record names, or, of a folder of tracks, each that the index's
+    /// chapters and their clips play, wherever the index is kept. An index
+    /// that can't be read leaves the folder, and no record leaves nothing.
+    func testThePackageTellsWhichFilesItsBookOpens() throws {
+        var book = try makePackagedBook(title: "Opened Files")
+        let package = book.tmbDirectory
+        XCTAssertEqual(StoredBookRecord.openedFiles(in: package), [])
+        try book.saveBookInfoThrowing(contentIndex: Self.index(of: "one file"))
+        XCTAssertEqual(StoredBookRecord.openedFiles(in: package), ["book.md"])
+
+        book.filePath = package.appendingPathComponent("audio", isDirectory: true).path
+        var index = Self.index(of: "tracks")
+        let whole = BookContentAudioChapterIndex(relativeFilePath: "1.mp3", startTime: 0, duration: 1)
+        let several = BookContentAudioChapterIndex(relativeFilePath: "Disc 2/1.mp3", startTime: 0, duration: 2, clips: [
+            BookContentAudioClipIndex(relativeFilePath: "Disc 2/1.mp3", startTime: 0, duration: 1),
+            BookContentAudioClipIndex(relativeFilePath: "Disc 2/2.mp3", startTime: 0, duration: 1),
+        ])
+        let chapter = try XCTUnwrap(index.chapters.first)
+        index.chapters = [whole, several].map { audio in
+            var played = chapter
+            played.audio = audio
+            return played
+        }
+        try book.saveBookInfoThrowing(contentIndex: index)
+        XCTAssertEqual(StoredBookRecord.openedFiles(in: package), ["audio/1.mp3", "audio/Disc 2/1.mp3", "audio/Disc 2/2.mp3"])
+
+        try Data("{\"version\": ".utf8).write(to: TextMouthPaths.contentIndexPath(in: package))
+        XCTAssertEqual(StoredBookRecord.openedFiles(in: package), ["audio"])
+    }
+
     /// contentIndex.json is a file TextMouth keeps beside a book, never the
     /// book's own content, so a package holding one still holds one book.
     func testTheIndexFileIsNeverTakenForTheBook() {

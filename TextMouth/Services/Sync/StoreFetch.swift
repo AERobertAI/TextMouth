@@ -93,13 +93,21 @@ extension StorePointer {
     ///
     /// What TextMouth itself deleted stays deleted (`deleted`), but not while the file that took its place is gone too.
     /// Nor does it once nothing is left of the book's own, since TextMouth never leaves a book so (B149).
+    /// What TextMouth 0.6.10 and earlier replaced stays deleted too: they noted nothing, so it is noted here
+    /// (`replacedUnnoted`, B235), while the pointer is still as one of them wrote it (`notesDeletions`).
     ///
     /// Every read of a pointer asks, so a book that is whole costs one look for each of its files, and no more.
     /// - Parameters:
     ///   - isGone: Whether the package certainly lacks the file at a path.
     ///   - holdsBookFile: Whether the package holds any file of the book's own, also one this pointer doesn't name, as
     ///     after Replace Existing. Asked only when one it names is gone.
-    func markingMissingFilesAway(isGone: (String) -> Bool, holdsBookFile: () -> Bool) -> StorePointer {
+    ///   - opened: The files that the book's own record says it opens (`StoredBookRecord.openedFiles`). Asked only when
+    ///     a file of the book's own is gone without a note.
+    ///   - isAsRecorded: Whether a file is still the one this pointer lists (`StoreBackup.isAsRecorded`). Asked only when
+    ///     the book opens a new file as well.
+    func markingMissingFilesAway(
+        isGone: (String) -> Bool, holdsBookFile: () -> Bool, opened: () -> Set<String>, isAsRecorded: (File) -> Bool
+    ) -> StorePointer {
         let missing = Set(files.indices.filter { index in
             let file = files[index]
             guard file.onThisDevice, isGone(file.path), file.travels else { return false }
@@ -109,21 +117,71 @@ extension StorePointer {
         guard !missing.isEmpty else { return self }
         let isBookless = missing.contains { files[$0].role == "content" } && !holdsBookFile()
         var pointer = self
+        let unnoted = isBookless ? [] : missing.map { files[$0] }.filter { deleted?[$0.path] == nil }
+        if notesDeletions != true, unnoted.contains(where: { $0.role == "content" }) {
+            let replaced = replacedUnnoted(among: unnoted, opened: opened(), isGone: isGone, isAsRecorded: isAsRecorded)
+            if !replaced.isEmpty { pointer.deleted = replaced.merging(deleted ?? [:]) { _, noted in noted } }
+        }
         for (index, file) in files.enumerated() {
             if isBookless {
                 guard file.role == "content" || missing.contains(index) else { continue }
             } else {
                 guard missing.contains(index) else { continue }
-                if let other = deleted?[file.path], other.isEmpty || !isGone(other) { continue }
+                if let other = pointer.deleted?[file.path], other.isEmpty || !isGone(other) { continue }
             }
             pointer.files[index].onThisDevice = false
         }
         return pointer
     }
 
+    /// Of the files `gone`, those that TextMouth 0.6.10 or earlier replaced, which left no note (B235), each with the path
+    /// of a file that took its place, as `deleted` has them. The book itself tells, by a file that its record or index
+    /// opens, that is here, and that this pointer doesn't list yet:
+    /// - An edit or a conversion of audio gives the new file the old one's name, with another extension. It took the place
+    ///   of one file. So it accounts for none of two that are gone, nor for another than the one noted.
+    /// - Replace Existing gives any names, and leaves nothing of the old book, a transcript that doesn't fit included. So
+    ///   the book opens nothing that is as this pointer lists it, and the files it no longer names went. A book with an
+    ///   edited track isn't taken for such a one.
+    ///
+    /// That the index doesn't name a track proves nothing alone. It is made afresh from the tracks that are here, as when
+    /// another one is edited, so one that was lost before is missing from it too. Nor does anything prove a replacement
+    /// while a new file is gone as well: whatever it replaced may be all that any device has of it.
+    private func replacedUnnoted(
+        among gone: [File], opened: Set<String>, isGone: (String) -> Bool, isAsRecorded: (File) -> Bool
+    ) -> [String: String] {
+        /// `path` and each folder it lies in, as a record can name either. Names that differ only in capitals can be one file.
+        func places(of path: String) -> [String] {
+            let parts = path.lowercased().split(separator: "/")
+            return parts.indices.map { parts[...$0].joined(separator: "/") }
+        }
+        /// `path` without its extension.
+        func stem(of path: String) -> String { (path.lowercased() as NSString).deletingPathExtension }
+        let listed = Set(files.flatMap { places(of: $0.path) }), names = Set(opened.map { $0.lowercased() })
+        let new = opened.filter { !listed.contains($0.lowercased()) }, here = new.filter { !isGone($0) }
+        let hereByStem = Dictionary(here.map { (stem(of: $0), $0) }, uniquingKeysWith: min)
+        // A new file can have been edited in its turn, and the index can still name it.
+        guard let first = here.min(), new.subtracting(here).allSatisfy({ hereByStem[stem(of: $0)] != nil }) else { return [:] }
+
+        let audio = Set(BookFormat.audio.fileExtensions), noted = Set((deleted ?? [:]).values)
+        let goneByStem = Dictionary(grouping: gone.filter { audio.contains(($0.path as NSString).pathExtension.lowercased()) }) { stem(of: $0.path) }
+        var replaced: [String: String] = [:]
+        for (stem, files) in goneByStem where files.count == 1 {
+            if let new = hereByStem[stem], !noted.contains(new) { replaced[files[0].path] = new }
+        }
+        let isEdited = goneByStem.keys.contains { hereByStem[$0] != nil } || !noted.isDisjoint(with: new)
+        guard !isEdited, !files.contains(where: { !names.isDisjoint(with: places(of: $0.path)) && isAsRecorded($0) }) else { return replaced }
+        for file in gone where names.isDisjoint(with: places(of: file.path)) { replaced[file.path] = first }
+        return replaced
+    }
+
     /// This pointer's files, as a manifest lists them.
     var contents: StoreManifest {
-        StoreManifest(formatVersion: SyncFormats.currentVersion, bookID: bookID, files: files.map(\.manifestEntry))
+        StoreManifest(formatVersion: SyncFormats.currentVersion, bookID: bookID, files: files.map(\.manifestEntry), madeFrom: madeFrom)
+    }
+
+    /// What a version made from the one this pointer names was made from (`StoreManifest.madeFrom`).
+    var versionsSoFar: [String] {
+        Array(([manifest] + (madeFrom ?? [])).prefix(StoreManifest.mostVersionsNamed))
     }
 
     /// The name that opens the book, whose files are all here, where its row's, `source`, doesn't. TextMouth was stopped
@@ -160,6 +218,22 @@ extension StorePointer {
 }
 
 extension StoreManifest {
+    /// Tells whether this version, called `name`, and the one `pointer` names were made at the same time on two devices,
+    /// neither from the other (B161): then the versions that both were made from, of which the newest is enough. Nil for
+    /// an ordinary next version, and where nothing tells.
+    ///
+    /// A version that TextMouth 0.6.10 or earlier made says nothing, the ones made from it can't say what came before it,
+    /// and none names every version of a long line. So that this one doesn't name the other proves nothing by itself.
+    /// Only a version both name does, or `beginning`: the list then reaches back past the other one, and would hold it.
+    /// Where the other can't say what it was made from, that is any of the versions named here.
+    func fork(named name: String, from pointer: StorePointer) -> [String]? {
+        guard let madeFrom, name != pointer.manifest, !madeFrom.contains(pointer.manifest) else { return nil }
+        let reachesBeginning = madeFrom.contains(Self.beginning)
+        guard let others = pointer.madeFrom else { return reachesBeginning ? madeFrom.filter { $0 != Self.beginning } : nil }
+        guard let shared = others.first(where: { $0 == name || madeFrom.contains($0) }) else { return reachesBeginning ? [] : nil }
+        return shared == Self.beginning ? [] : [shared]
+    }
+
     /// The first of the book's own files, by path.
     var contentPath: String? { bookPaths().min() }
 
@@ -206,7 +280,7 @@ struct StoreFetch: Sendable {
         StorePointer(
             formatVersion: SyncFormats.currentVersion, storeID: storeID, bookID: manifest.bookID,
             manifest: manifestName, uploaded: manifestName,
-            files: manifest.files.map { $0.pointerEntry(here: false) }
+            files: manifest.files.map { $0.pointerEntry(here: false) }, madeFrom: manifest.madeFrom
         )
     }
 
@@ -241,9 +315,13 @@ struct StoreFetch: Sendable {
         }
         let corrected = pointer.markingMissingFilesAway(
             isGone: { isGone($0, in: package) },
-            holdsBookFile: { DatalessFiles.withoutDownloading { StoreBackup.holdsBookFile(package) } }
+            holdsBookFile: { DatalessFiles.withoutDownloading { StoreBackup.holdsBookFile(package) } },
+            opened: { StoredBookRecord.openedFiles(in: package) },
+            isAsRecorded: { file in
+                DatalessFiles.withoutDownloading { StoreBackup.isAsRecorded(package.appendingPathComponent(file.path), by: file) }
+            }
         )
-        return (corrected, corrected != pointer)
+        return (corrected, corrected.files != pointer.files)
     }
 
     /// A fetch can finish before the library replaces its placeholder
@@ -300,9 +378,14 @@ struct StoreFetch: Sendable {
         }
     }
 
-    /// Writes `pointer` atomically in the package at `package`, with what TextMouth has deleted there meanwhile.
+    /// Writes `pointer` atomically in the package at `package`, with what TextMouth has deleted there meanwhile. It lists
+    /// what is there now, or was read by `pointer(in:)`, which has noted what an older TextMouth replaced: from here on a
+    /// file that goes without a note is lost (`StorePointer.notesDeletions`). A pointer written again as it was stored,
+    /// for a new note alone, says no more than it did.
     static func write(_ pointer: StorePointer, in package: URL) throws {
-        try justDeleted.withLock { try write(pointer, in: package, noting: &$0) }
+        var pointer = pointer
+        pointer.notesDeletions = true
+        try justDeleted.withLock { [pointer] in try write(pointer, in: package, noting: &$0) }
     }
 
     /// Does what `write(_:in:)` says, one pointer at a time. A deletion stays noted while the pointer lists the file as
@@ -422,6 +505,8 @@ struct StoreFetch: Sendable {
             defer { try? FileManager.default.removeItem(at: temporary) }
             try FileManager.default.copyItem(at: url, to: temporary)
             guard try FileDigest.sha256(of: temporary) == digest else { throw UpdateDeferred() }
+            // The file it was made from goes next, and a power cut must not leave this name over no bytes (B174).
+            try SavedFile.flushAllToDisk(at: temporary)
             // copyItem preserves the old download's date. This name has
             // only a digest, so record when we kept it on the copy itself.
             try FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: temporary.path)
@@ -442,7 +527,8 @@ struct StoreFetch: Sendable {
     ///
     /// Every file is written at its manifest `path`, so the book's content has the name it had where it was
     /// backed up. Returns the name that opens the book (`StoreManifest.rowNames`), which the host sets as the
-    /// row's `filePath` (`SyncLibraryHost.syncDidFetch`).
+    /// row's `filePath` (`SyncLibraryHost.syncDidFetch`). Returns nil when TextMouth has replaced that file here: the
+    /// row already names the new one, which goes up with the next version (B235).
     @discardableResult
     func fetch(
         package: URL,
@@ -488,6 +574,8 @@ struct StoreFetch: Sendable {
         // Counted before the entries join that no progress tells of.
         let here = pointer.files.filter(\.onThisDevice)
         pointer.files += unlisted
+        // A placeholder made from a row alone doesn't know it yet.
+        pointer.madeFrom = manifest.madeFrom
         try Self.write(pointer, in: package)
 
         let totalBytes = manifest.files.reduce(Int64(0)) { $0 + $1.size }
@@ -539,7 +627,7 @@ struct StoreFetch: Sendable {
             progress(completedFiles, completedBytes, manifest.files.count, totalBytes)
         }
         Self.excludeFromBackup(package)
-        return manifest.rowNames(in: package).min()
+        return manifest.rowNames(in: package).min().flatMap { Self.isGone($0, in: package) ? nil : $0 }
     }
 
     // MARK: The steps a fetch and an update share
@@ -552,10 +640,12 @@ struct StoreFetch: Sendable {
     /// different book, or hold a newer pointer. Leave either alone.
     static func requirePackage(_ package: URL, holding pointer: StorePointer) throws {
         guard let stored = storedPointer(in: package) else { throw PackageGone() }
-        /// Whether `current` is the pointer in hand, whatever TextMouth deleted meanwhile, which `write` keeps.
+        /// Whether `current` is the pointer in hand, whatever TextMouth deleted meanwhile, which `write` keeps, and
+        /// whichever TextMouth wrote it.
         func isInHand(_ current: StorePointer?) -> Bool {
             var current = current
             current?.deleted = pointer.deleted
+            current?.notesDeletions = pointer.notesDeletions
             return current == pointer
         }
         // As it is stored first, for which no file is looked at.
@@ -607,25 +697,31 @@ struct StoreFetch: Sendable {
         }
     }
 
-    /// Reads the manifest `name` of the book from the folder and checks it. The manifest's name is
+    /// Reads the manifest `name` of the book `bookID` from the folder and checks it. The manifest's name is
     /// the digest of its bytes, so a damaged or swapped file is refused (`.damaged`), and every path and blob
     /// name in it is checked (`isSafe`) before anything is written or read.
+    func storedManifest(named name: String, of bookID: UUID) async throws -> StoreManifest {
+        let data = try await folder.access.read(folder.bookFolder(bookID).appendingPathComponent(name), within: perFile)
+        guard StoreBackup.manifestName(for: data) == name,
+              let manifest = try? SyncFormats.decodeManifest(data, named: name),
+              manifest.bookID == bookID else {
+            throw SyncProblem.damaged(file: name)
+        }
+        if let unsafe = manifest.files.first(where: { !Self.isSafe($0) }) { throw SyncProblem.damaged(file: unsafe.path) }
+        return manifest
+    }
+
+    /// Reads the manifest `name` of the book from the folder (`storedManifest`), and settles what an older TextMouth
+    /// left unclear in it.
     /// An older writer may have sent a real revision or a stale download.
     /// Return every disputed blob separately so it can be kept before
     /// the caller commits to restoring the known version.
     func readManifest(
         named name: String, for pointer: StorePointer, in package: URL, source recorded: String? = nil
     ) async throws -> (manifest: StoreManifest, conflicts: [StoreManifest.File]) {
-        let bookID = pointer.bookID
-        let data = try await folder.access.read(folder.bookFolder(bookID).appendingPathComponent(name), within: perFile)
-        guard StoreBackup.manifestName(for: data) == name,
-              var manifest = try? SyncFormats.decodeManifest(data, named: name),
-              manifest.bookID == bookID else {
-            throw SyncProblem.damaged(file: name)
-        }
-        if let unsafe = manifest.files.first(where: { !Self.isSafe($0) }) { throw SyncProblem.damaged(file: unsafe.path) }
         // Validate the whole legacy manifest first. Neither an update nor
         // a full fetch should read, restore or track a local safety copy.
+        var manifest = try await storedManifest(named: name, of: pointer.bookID)
         // 0.6.9 could label the recorded source "other". The local
         // record resolves that ambiguity where one is available.
         // It calls the safety copies it doesn't know content, too, on a

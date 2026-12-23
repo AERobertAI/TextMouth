@@ -1,6 +1,7 @@
 import XCTest
 @testable import TextMouth
 @testable import TextMouthFeeds
+import TextMouthParsers
 
 /// A library host whose packages are in a folder of the test's own: it makes a
 /// placeholder for each book another device added and names each book's file in
@@ -340,39 +341,91 @@ final class SyncChangedContentTests: XCTestCase {
         XCTAssertEqual(world.phone.host.library.books[row].bookFileURL.lastPathComponent, book)
     }
 
-    /// A listener's own edition can be named as such a copy is. Here it takes the book's place on the Mac, as Replace
-    /// Existing does, while a change made on the iPhone brings the old file back beside it. What the two hold tells that
-    /// both are books, so every device opens the edition, one that downloads the book later too.
-    func testAnEditionNamedLikeSuchACopyIsStillOpened() async throws {
-        let old = "Harbour.epub", edition = "0B5F0C3E-6D0A-4A58-9C1B-2F1D7C9E5A11.epub"
-        /// An EPUB whose one chapter says `text`.
-        func epub(saying text: String) throws -> Data {
-            let container = "<container><rootfiles><rootfile full-path=\"book.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>"
-            let file = try makeTemporaryZip(prefix: "sync-content", entries: [
-                "META-INF/container.xml": Data(container.utf8), "book.opf": Data("<package/>".utf8), "chapter.xhtml": Data(text.utf8)
-            ])
-            defer { try? FileManager.default.removeItem(at: file) }
-            return try Data(contentsOf: file)
-        }
-        let world = try await makeWorld(source: old, content: epub(saying: "The first edition."))
-        let own = world.macPackage.appendingPathComponent(edition), theirs = try epub(saying: "The first edition, mended on the iPhone.")
-        try epub(saying: "The second edition.").write(to: own)
-        try deleteInTextMouth([old], replacedBy: edition, in: world.macPackage)
-        world.mac.host.library.books[0].filePath = own.path
-        try theirs.write(to: world.phonePackage.appendingPathComponent(old))
-        for _ in 0..<2 {
-            await sync(world.mac)
-            await sync(world.phone)
-        }
+    /// The book's first name in the tests of a listener's own edition, and that edition's, which is one that a stopped save
+    /// gave its copy before 0.6.11.
+    private enum EditionName {
+        static let old = "Harbour.epub"
+        static let own = "0B5F0C3E-6D0A-4A58-9C1B-2F1D7C9E5A11.epub"
+    }
+
+    /// An EPUB whose one chapter says `text`.
+    private func epub(saying text: String) throws -> Data {
+        let container = "<container><rootfiles><rootfile full-path=\"book.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>"
+        let file = try makeTemporaryZip(prefix: "sync-content", entries: [
+            "META-INF/container.xml": Data(container.utf8), "book.opf": Data("<package/>".utf8), "chapter.xhtml": Data(text.utf8)
+        ])
+        defer { try? FileManager.default.removeItem(at: file) }
+        return try Data(contentsOf: file)
+    }
+
+    /// Another device joins `world` and downloads its book. The device, and the book's package there.
+    private func addDevice(to world: World) async throws -> (device: Device, package: URL) {
         let drive = world.folder.deletingLastPathComponent()
-        let later = try makeDevice("Another Mac", in: drive.deletingLastPathComponent(), drive: drive)
-        try await later.center.join(world.folder)
-        await later.center.waitUntilIdle()
-        await sync(later)
-        let laterPackage = try await download(world.bookID, on: later, from: world.folder)
-        for (device, package) in [(world.mac, world.macPackage), (world.phone, world.phonePackage), (later, laterPackage)] {
-            XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(old)), theirs)
-            XCTAssertEqual(device.host.library.books.map(\.bookFileURL.lastPathComponent), [edition])
+        let device = try makeDevice("Another Mac", in: drive.deletingLastPathComponent(), drive: drive)
+        try await device.center.join(world.folder)
+        await device.center.waitUntilIdle()
+        await sync(device)
+        return (device, try await download(world.bookID, on: device, from: world.folder))
+    }
+
+    /// The EPUBs in `package` and what each holds, by name, without the copies kept beside them.
+    private func epubs(in package: URL) throws -> [String: Data] {
+        let names = try FileManager.default.contentsOfDirectory(atPath: package.path).filter { $0.hasSuffix(".epub") }
+        return try Dictionary(uniqueKeysWithValues: names.map { ($0, try Data(contentsOf: package.appendingPathComponent($0))) })
+    }
+
+    /// A listener's own edition can be named as such a copy is. Here it takes the book's place on the Mac, as Replace
+    /// Existing does, while the old file is changed on the iPhone. The device that syncs second meets the other's file with
+    /// its own change not sent yet, so its file stays the book (B161), and every device opens that one, one that downloads
+    /// the book later too. The other file is a kept copy on that device, which the iPhone's list shows, and which the
+    /// launch's sweep of such copies (B182) leaves alone, as it does the edition.
+    func testAnEditionNamedLikeSuchACopyIsStillOpened() async throws {
+        for isMacFirst in [true, false] {
+            let world = try await makeWorld(source: EditionName.old, content: epub(saying: "The first edition."))
+            let edition = try epub(saying: "The second edition."), mended = try epub(saying: "The first edition, mended on the iPhone.")
+            let own = world.macPackage.appendingPathComponent(EditionName.own)
+            try edition.write(to: own)
+            try deleteInTextMouth([EditionName.old], replacedBy: EditionName.own, in: world.macPackage)
+            world.mac.host.library.books[0].filePath = own.path
+            try mended.write(to: world.phonePackage.appendingPathComponent(EditionName.old))
+            for _ in 0..<2 {
+                for device in isMacFirst ? [world.mac, world.phone] : [world.phone, world.mac] { await sync(device) }
+            }
+            let later = try await addDevice(to: world)
+
+            let order = isMacFirst ? "the Mac synced first" : "the iPhone synced first"
+            let name = isMacFirst ? EditionName.old : EditionName.own, book = isMacFirst ? mended : edition
+            let devices = [(world.mac, world.macPackage), (world.phone, world.phonePackage), later]
+            for (device, package) in devices {
+                XCTAssertEqual(device.host.library.books.map(\.bookFileURL.lastPathComponent), [name], order)
+                XCTAssertEqual(try epubs(in: package), [name: book], order)
+                let names = try FileManager.default.contentsOfDirectory(atPath: package.path)
+                XCTAssertEqual(
+                    EPUBParser.removeLeftovers(among: names, ofSavesOf: package.appendingPathComponent(name), changedBefore: .distantFuture), [], order
+                )
+            }
+            // No edition is lost: the one not in use is whole on the device that was asked to take it, which tells of it.
+            let copies = try devices.map { device, package in
+                try PhoneKeptCopy.list(in: package).filter { $0.kind == .download }.map { try Data(contentsOf: $0.id) }
+            }
+            XCTAssertEqual(copies, isMacFirst ? [[], [edition], []] : [[mended], [], []], order)
+            XCTAssertEqual(devices.map { $0.0.host.updates.filter(\.keptBothFiles).count }, isMacFirst ? [0, 1, 0] : [1, 0, 0], order)
+        }
+    }
+
+    /// Two changes that met under TextMouth 0.6.10 left both files in the package. What the two hold tells that neither is
+    /// such a copy, so every device opens the edition and keeps the old file beside it, as they did then.
+    func testAnEditionLeftBesideTheOldFileIsStillOpened() async throws {
+        let world = try await makeWorld(source: EditionName.old, content: epub(saying: "The first edition."))
+        let files = try [EditionName.own: epub(saying: "The second edition."), EditionName.old: epub(saying: "The first edition, mended on the iPhone.")]
+        for (name, data) in files { try data.write(to: world.macPackage.appendingPathComponent(name)) }
+        world.mac.host.library.books[0].filePath = world.macPackage.appendingPathComponent(EditionName.own).path
+        for device in [world.mac, world.phone] { await sync(device) }
+        let later = try await addDevice(to: world)
+        for (device, package) in [(world.mac, world.macPackage), (world.phone, world.phonePackage), later] {
+            XCTAssertEqual(try epubs(in: package), files)
+            XCTAssertEqual(device.host.library.books.map(\.bookFileURL.lastPathComponent), [EditionName.own])
+            XCTAssertEqual(try keptFileNames(in: package), [])
         }
     }
 
@@ -762,6 +815,48 @@ final class SyncChangedContentTests: XCTestCase {
         XCTAssertEqual(manifests(world).count, 3, "at rest")
         XCTAssertEqual(world.mac.host.updates.count, 1)
         XCTAssertEqual(world.phone.host.updates.count, 1)
+    }
+
+    /// Both devices changed the book's own file before either had the other's change (B161), and the iPhone sent its change
+    /// before the drive brought it the Mac's, or after. Either way both end with one of the two files, the other is a kept
+    /// copy on the device that had made it or was asked to take it, that device tells of it once, and nothing goes on
+    /// being sent.
+    func testBothDevicesChangedTheBooksFile() async throws {
+        for isMacsChangeLate in [false, true] {
+            let world = try await makeWorld()
+            let devices = world.folder.appendingPathComponent("Devices", isDirectory: true)
+            let aside = world.folder.deletingLastPathComponent().appendingPathComponent("On its way", isDirectory: true)
+            let changes = ["The minutes, from the Mac.", "The minutes, from the iPhone."]
+            try write(changes[0], as: Name.book, in: world.macPackage)
+            try write(changes[1], as: Name.book, in: world.phonePackage)
+            let known = Set(try FileManager.default.subpathsOfDirectory(atPath: devices.path))
+            await sync(world.mac)
+            // What the drive has yet to bring to the iPhone.
+            let late = isMacsChangeLate ? try FileManager.default.subpathsOfDirectory(atPath: devices.path).filter { !known.contains($0) } : []
+            XCTAssertEqual(late.isEmpty, !isMacsChangeLate)
+            for path in late {
+                let place = aside.appendingPathComponent(path)
+                try FileManager.default.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try FileManager.default.moveItem(at: devices.appendingPathComponent(path), to: place)
+            }
+            await sync(world.phone)
+            for path in late { try FileManager.default.moveItem(at: aside.appendingPathComponent(path), to: devices.appendingPathComponent(path)) }
+            for _ in 0..<2 {
+                await sync(world.mac)
+                await sync(world.phone)
+            }
+
+            let packages = [world.macPackage, world.phonePackage]
+            let book = try XCTUnwrap(text(of: Name.book, in: world.macPackage))
+            XCTAssertEqual(text(of: Name.book, in: world.phonePackage), book)
+            XCTAssertTrue(changes.contains(book))
+            XCTAssertEqual(try packages.flatMap(keptFiles(in:)), changes.filter { $0 != book })
+            XCTAssertEqual([world.mac, world.phone].flatMap(\.host.updates).filter(\.keptBothFiles).count, 1)
+            XCTAssertEqual(manifests(world).count, 3, "the first copy and each device's version")
+            await sync(world.mac)
+            await sync(world.phone)
+            XCTAssertEqual(manifests(world).count, 3, "at rest")
+        }
     }
 
     /// The iPhone ran an older TextMouth when the Mac changed the book. It merged the Mac's record, and its record

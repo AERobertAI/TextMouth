@@ -140,15 +140,16 @@ package struct MPEG4SoundTracks: Equatable, Sendable {
 
     /// The codecs whose code is not the name `Codec.formatID` gives them:
     /// Vorbis as Apple and as Xiph's QuickTime components write it, and MP3
-    /// as QuickTime took it from Windows ("ms", then the number 0x55).
+    /// and MP2 as QuickTime took them from Windows ("ms", then the number 0x55
+    /// or 0x50).
     private static let namesOfCodes = [
-        "vorb": "vorbis", "xivs": "vorbis", "xovs": "vorbis", "mp4a": "aac", "ms\0u": ".mp3",
+        "vorb": "vorbis", "xivs": "vorbis", "xovs": "vorbis", "mp4a": "aac", "ms\0u": ".mp3", "ms\0p": ".mp2",
     ]
 
     /// The codecs of the MPEG-4 object types an `mp4a` description can name
     /// besides AAC: the registered ones (mp4ra.org), and Vorbis, 0xDD, which
     /// is not registered and which GPAC writes. MPEG audio's are MP3 here:
-    /// the number doesn't tell the layers apart.
+    /// the number doesn't tell the layers apart (`firstCodec(in:)` does).
     private static let namesOfObjectTypes: [UInt8: String] = [
         0x69: ".mp3", 0x6B: ".mp3", 0xA5: "ac-3", 0xA6: "ec-3", 0xAD: "opus", 0xDD: "vorbis",
     ]
@@ -203,5 +204,115 @@ package struct MPEG4SoundTracks: Equatable, Sendable {
             if flags & 0x20 != 0 { rest = rest.dropFirst(2) }
         }
         return enter(4) ? rest.first : nil
+    }
+}
+
+// MARK: - Telling MPEG Audio's Layers Apart
+
+extension MPEG4SoundTracks {
+    /// The most chunks of a track whose first frame is looked at, however many
+    /// lists or fragments a file has: enough for one damaged frame not to
+    /// matter.
+    private static let mostChunksRead = 8
+
+    /// The codec of the first sound track that names one, told to the layer
+    /// where it is MPEG audio. An MPEG-4 header has one name for MP1, MP2, and
+    /// MP3, which `tracks` calls MP3, so the sound itself is asked: ".mp1" or
+    /// ".mp2" when each frame read is of that layer, and ".mp3", as the header
+    /// says, when one is not or none can be read (B204).
+    /// - Parameter file: The file these tracks were read from.
+    package func firstCodec(in file: OwnAudioBytes) -> Codec? {
+        guard let index = tracks.firstIndex(where: { !$0.isEmpty }), let codec = tracks[index].first else { return nil }
+        guard codec.formatID == ".mp3" else { return codec }
+        let layers = Set(Self.chunkStarts(ofSoundTrack: index, in: file).prefix(Self.mostChunksRead).compactMap {
+            AudioContentSniffer.mpegLayer(startingAt: file.readUpTo(at: $0, count: 4))
+        })
+        guard layers.count == 1, let layer = layers.first else { return codec }
+        return Codec(formatID: ".mp\(layer)", bitsPerSample: nil)
+    }
+
+    /// Where the first chunks of a sound track of `file` start, `index`
+    /// counting its sound tracks: a chunk starts with a sample, which of MPEG
+    /// audio is a frame. They are read from the track's index, or from the
+    /// file's fragments when the index is empty, as a fragmented file's is.
+    /// None when the header is compressed, or doesn't say.
+    ///
+    /// The walk is a new one, so what it can't read never counts against
+    /// `isWhole`.
+    private static func chunkStarts(ofSoundTrack index: Int, in file: OwnAudioBytes) -> [Int] {
+        let boxes = MPEG4Boxes(file)
+        guard let movie = boxes.first(["moov"])?.content else { return [] }
+        let tracks = boxes.contents(["trak"], in: movie).filter { isSound($0, in: boxes) }
+        guard tracks.indices.contains(index) else { return [] }
+        let indexed = indexedChunkStarts(of: tracks[index], in: boxes)
+        return indexed.isEmpty ? fragmentStarts(of: tracks[index], in: boxes) : indexed
+    }
+
+    /// The first places the index of `track`, the content of a `trak`, lists:
+    /// a version and flags, then a count, four bytes each, then the places, of
+    /// four bytes (`stco`) or eight (`co64`).
+    private static func indexedChunkStarts(of track: Range<Int>, in boxes: MPEG4Boxes) -> [Int] {
+        [("stco", 4), ("co64", 8)].flatMap { type, width in
+            boxes.contents(["mdia", "minf", "stbl", type], in: track).flatMap { table -> [Int] in
+                let list = boxes.bytes.readUpTo(at: table.lowerBound, count: min(table.count, 8 + mostChunksRead * width))
+                guard list.count >= 8 else { return [] }
+                let count = min(Int(BigEndianBytes.uint32(list, at: 4)), (list.count - 8) / width)
+                return (0..<count).compactMap { entry -> Int? in
+                    let place = 8 + entry * width
+                    return width == 4 ? Int(BigEndianBytes.uint32(list, at: place)) : Int(exactly: BigEndianBytes.uint64(list, at: place))
+                }
+            }
+        }
+    }
+
+    /// Where the sound of `track`, the content of a `trak`, starts in each of
+    /// the file's first fragments (`moof`) that hold some of it.
+    private static func fragmentStarts(of track: Range<Int>, in boxes: MPEG4Boxes) -> [Int] {
+        // The track's number follows two dates, whose size the version gives.
+        guard let header = boxes.first(["tkhd"], in: track)?.content else { return [] }
+        let fields = boxes.bytes.readUpTo(at: header.lowerBound, count: min(header.count, 24))
+        let place = fields.first == 1 ? 20 : 12
+        guard fields.count >= place + 4 else { return [] }
+        let number = BigEndianBytes.uint32(fields, at: place)
+
+        var starts: [Int] = []
+        // Where the box looked at starts, header and all: a fragment's places count from there.
+        var boxStart = 0
+        for box in boxes.boxes() {
+            if box.type == "moof" {
+                for (index, part) in boxes.contents(["traf"], in: box.content).enumerated() {
+                    if let start = soundStart(in: part, ofTrack: number, isFirst: index == 0, fragmentStart: boxStart, boxes) { starts.append(start) }
+                }
+                if starts.count >= mostChunksRead { break }
+            }
+            boxStart = box.content.upperBound
+        }
+        return starts
+    }
+
+    /// Where the first sound of `part` starts: the content of a `traf`, one
+    /// track's part of the fragment that starts at `fragmentStart`, and
+    /// `isFirst` when it is the fragment's first. Nil when it is another
+    /// track's than `number`, or doesn't say where.
+    private static func soundStart(
+        in part: Range<Int>, ofTrack number: UInt32, isFirst: Bool, fragmentStart: Int, _ boxes: MPEG4Boxes
+    ) -> Int? {
+        guard let header = boxes.first(["tfhd"], in: part)?.content, let run = boxes.first(["trun"], in: part)?.content else { return nil }
+        // Flags, the track's number, and, if flagged, the place its runs count from.
+        let about = boxes.bytes.readUpTo(at: header.lowerBound, count: min(header.count, 16))
+        // Flags, the number of samples, and, if flagged, how far from that place the run starts.
+        let first = boxes.bytes.readUpTo(at: run.lowerBound, count: min(run.count, 12))
+        guard about.count >= 8, BigEndianBytes.uint32(about, at: 4) == number, first.count >= 8 else { return nil }
+        var base = fragmentStart
+        if about[3] & 1 != 0 {
+            guard about.count == 16, let stated = Int(exactly: BigEndianBytes.uint64(about, at: 8)) else { return nil }
+            base = stated
+        } else if !isFirst, about[1] & 2 == 0 {
+            // It counts from the end of the sound before it, which only every sample's size tells.
+            return nil
+        }
+        let distance = first[3] & 1 != 0 && first.count == 12 ? Int(Int32(bitPattern: BigEndianBytes.uint32(first, at: 8))) : 0
+        // Any number may stand in the file; one past its end reads as nothing.
+        return base &+ distance
     }
 }

@@ -10,7 +10,7 @@ A manifest's title and author (FR17): publishTracks and AudioBookParser take the
 The manifest's stored title and author keep every byte.
 
 ## Audio the import converts
-<!-- id: audio-import-converts; keys: convert audio, Ogg, MP2, AC-3, afinfo codec, sniffer, ZIP of tracks, feed episode; status: incomplete; issues: B204; src: TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/BookManifestEditing.swift, TextMouth/Services/ImportFailure.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Parsers/AudioContentSniffer.swift -->
+<!-- id: audio-import-converts; keys: convert audio, Ogg, MP2, AC-3, afinfo codec, sniffer, ZIP of tracks, feed episode; src: TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/BookManifestEditing.swift, TextMouth/Services/ImportFailure.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Parsers/AudioContentSniffer.swift, TextMouth/Parsers/MPEG4SoundTracks.swift -->
 
 `FileImportService.publishReadableBook` runs `convertImportedAudio(of:in:keepingOriginals:run:)` before reading a staged book (step .convertingImportedAudio).
 ZIPs, folders, files, playlists and feed episodes share this path, with `BookManifestFile.change` updating names.
@@ -20,7 +20,11 @@ Ogg, AC-3 and E-AC-3, CAF, AIFC, AU, Wave64, AMR, 3GPP audio, and MPEG layers I 
 WAVE (RIFF, RF64, BW64), AIFF, FLAC, MP3, and ADTS AAC are left.
 An MPEG-4, QuickTime, or unknown file goes by its first sound track (`playsAsIs(formatID:fileType:bitsPerSample:)`): AAC, Apple Lossless, and MP3 stay, but for Apple Lossless of 20 bits.
 The Mac asks afinfo what that track holds, and the iPhone reads it from the header (`isConvertedByItsHeader(_:)`).
-The iPhone leaves MP2, which the header doesn't tell from MP3, and every codec that isn't in `codecsConvertedFromMPEG4`.
+The iPhone leaves every codec that isn't in `codecsConvertedFromMPEG4`.
+An MPEG-4 header has one name for MP1, MP2, and MP3, so `MPEG4SoundTracks.firstCodec(in:)` tells them by the frames that start the track's first eight chunks, four bytes of each.
+Where those can't be read or don't agree, it is MP3, as the header says, and stays.
+On the Mac, Apple's readers find no sound in MPEG audio that the header names by MPEG-4's number (`mp4a` with object type 0x69 or 0x6B, as ffmpeg writes it), MP2 or MP3, so the check after the import refuses such a file.
+They read it under QuickTime's own codes, `.mp2` and `.mp3`.
 So an Ogg file named .m4a, an .m4b of Opus, or an MP2 feed episode named .mp3, is converted.
 Before its tags are read, a source that is only in the cloud is brought here, by reading a byte of it, since nothing can look inside it until then.
 A DAISY talking book's chapters are named from their audio before this conversion (see [Imports: DAISY 3 books](imports-daisy.md#naming-a-talking-books-chapters-at-import)).
