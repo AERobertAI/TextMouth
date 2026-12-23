@@ -94,7 +94,7 @@ extension StorePointer {
     /// What TextMouth itself deleted stays deleted (`deleted`), but not while the file that took its place is gone too.
     /// Nor does it once nothing is left of the book's own, since TextMouth never leaves a book so (B149).
     /// What TextMouth 0.6.10 and earlier replaced stays deleted too: they noted nothing, so it is noted here
-    /// (`replacedUnnoted`, B235).
+    /// (`replacedUnnoted`, B235), while the pointer is still as one of them wrote it (`notesDeletions`).
     ///
     /// Every read of a pointer asks, so a book that is whole costs one look for each of its files, and no more.
     /// - Parameters:
@@ -118,7 +118,7 @@ extension StorePointer {
         let isBookless = missing.contains { files[$0].role == "content" } && !holdsBookFile()
         var pointer = self
         let unnoted = isBookless ? [] : missing.map { files[$0] }.filter { deleted?[$0.path] == nil }
-        if unnoted.contains(where: { $0.role == "content" }) {
+        if notesDeletions != true, unnoted.contains(where: { $0.role == "content" }) {
             let replaced = replacedUnnoted(among: unnoted, opened: opened(), isGone: isGone, isAsRecorded: isAsRecorded)
             if !replaced.isEmpty { pointer.deleted = replaced.merging(deleted ?? [:]) { _, noted in noted } }
         }
@@ -137,7 +137,8 @@ extension StorePointer {
     /// Of the files `gone`, those that TextMouth 0.6.10 or earlier replaced, which left no note (B235), each with the path
     /// of a file that took its place, as `deleted` has them. The book itself tells, by a file that its record or index
     /// opens, that is here, and that this pointer doesn't list yet:
-    /// - An edit or a conversion of audio gives the new file the old one's name, with another extension.
+    /// - An edit or a conversion of audio gives the new file the old one's name, with another extension. It took the place
+    ///   of one file. So it accounts for none of two that are gone, nor for another than the one noted.
     /// - Replace Existing gives any names, and leaves nothing of the old book, a transcript that doesn't fit included. So
     ///   the book opens nothing that is as this pointer lists it, and the files it no longer names went. A book with an
     ///   edited track isn't taken for such a one.
@@ -161,12 +162,13 @@ extension StorePointer {
         // A new file can have been edited in its turn, and the index can still name it.
         guard let first = here.min(), new.subtracting(here).allSatisfy({ hereByStem[stem(of: $0)] != nil }) else { return [:] }
 
-        let audio = Set(BookFormat.audio.fileExtensions)
+        let audio = Set(BookFormat.audio.fileExtensions), noted = Set((deleted ?? [:]).values)
+        let goneByStem = Dictionary(grouping: gone.filter { audio.contains(($0.path as NSString).pathExtension.lowercased()) }) { stem(of: $0.path) }
         var replaced: [String: String] = [:]
-        for file in gone where audio.contains((file.path as NSString).pathExtension.lowercased()) {
-            replaced[file.path] = hereByStem[stem(of: file.path)]
+        for (stem, files) in goneByStem where files.count == 1 {
+            if let new = hereByStem[stem], !noted.contains(new) { replaced[files[0].path] = new }
         }
-        let isEdited = !replaced.isEmpty || (deleted ?? [:]).values.contains(where: new.contains)
+        let isEdited = goneByStem.keys.contains { hereByStem[$0] != nil } || !noted.isDisjoint(with: new)
         guard !isEdited, !files.contains(where: { !names.isDisjoint(with: places(of: $0.path)) && isAsRecorded($0) }) else { return replaced }
         for file in gone where names.isDisjoint(with: places(of: file.path)) { replaced[file.path] = first }
         return replaced
@@ -376,9 +378,14 @@ struct StoreFetch: Sendable {
         }
     }
 
-    /// Writes `pointer` atomically in the package at `package`, with what TextMouth has deleted there meanwhile.
+    /// Writes `pointer` atomically in the package at `package`, with what TextMouth has deleted there meanwhile. It lists
+    /// what is there now, or was read by `pointer(in:)`, which has noted what an older TextMouth replaced: from here on a
+    /// file that goes without a note is lost (`StorePointer.notesDeletions`). A pointer written again as it was stored,
+    /// for a new note alone, says no more than it did.
     static func write(_ pointer: StorePointer, in package: URL) throws {
-        try justDeleted.withLock { try write(pointer, in: package, noting: &$0) }
+        var pointer = pointer
+        pointer.notesDeletions = true
+        try justDeleted.withLock { [pointer] in try write(pointer, in: package, noting: &$0) }
     }
 
     /// Does what `write(_:in:)` says, one pointer at a time. A deletion stays noted while the pointer lists the file as
@@ -633,10 +640,12 @@ struct StoreFetch: Sendable {
     /// different book, or hold a newer pointer. Leave either alone.
     static func requirePackage(_ package: URL, holding pointer: StorePointer) throws {
         guard let stored = storedPointer(in: package) else { throw PackageGone() }
-        /// Whether `current` is the pointer in hand, whatever TextMouth deleted meanwhile, which `write` keeps.
+        /// Whether `current` is the pointer in hand, whatever TextMouth deleted meanwhile, which `write` keeps, and
+        /// whichever TextMouth wrote it.
         func isInHand(_ current: StorePointer?) -> Bool {
             var current = current
             current?.deleted = pointer.deleted
+            current?.notesDeletions = pointer.notesDeletions
             return current == pointer
         }
         // As it is stored first, for which no file is looked at.

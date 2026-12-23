@@ -1533,8 +1533,11 @@ final class StoreFetchTests: XCTestCase {
 
     // MARK: - Files deleted outside TextMouth
 
-    /// A book with files at `paths`, the first its own, whole on this device and backed up.
-    private func makeBook(of paths: [String]) throws -> (package: URL, backup: StoreBackup, sent: StoreBackupResult, drive: SyncTestDrive) {
+    /// A book with files at `paths`, the first its own, whole on this device and backed up. With `isOlder`, by TextMouth
+    /// 0.6.10, whose pointer doesn't say that deletions are noted (`StorePointer.notesDeletions`).
+    private func makeBook(
+        of paths: [String], isOlder: Bool = false
+    ) throws -> (package: URL, backup: StoreBackup, sent: StoreBackupResult, drive: SyncTestDrive) {
         let sandbox = try makeSandboxDirectory("store-fetch-tracks")
         let package = sandbox.appendingPathComponent("A.tmb", isDirectory: true)
         for path in paths {
@@ -1550,6 +1553,11 @@ final class StoreFetchTests: XCTestCase {
         let backup = StoreBackup(folder: SyncFolder(root: drive.root, access: drive), storeID: UUID(), staging: sandbox.appendingPathComponent("Staging"))
         let sent = try backup.back(up: package, bookID: bookID)
         try backup.markUploaded(package: package, bookID: bookID, result: sent)
+        if isOlder {
+            var pointer = try XCTUnwrap(StoreFetch.storedPointer(in: package))
+            pointer.notesDeletions = nil
+            try SyncFormats.encode(pointer).write(to: package.appendingPathComponent(StorePointer.fileName))
+        }
         return (package, backup, sent, drive)
     }
 
@@ -1676,7 +1684,7 @@ final class StoreFetchTests: XCTestCase {
         ]
         for (before, gone, new, source, tracks) in cases {
             for isLooseFileThere in [false, true] {
-                let (package, backup, sent, _) = try makeBook(of: before)
+                let (package, backup, sent, _) = try makeBook(of: before, isOlder: true)
                 if isLooseFileThere { try Data("Loose.".utf8).write(to: package.appendingPathComponent("loose.txt")) }
                 for path in new {
                     let file = package.appendingPathComponent(path)
@@ -1719,7 +1727,7 @@ final class StoreFetchTests: XCTestCase {
             (["minutes.mp3", transcript], "minutes.mp3", "zebra.m4a", "zebra.m4a", []),
             (["audio/1.mp3", "audio/2.mp3", transcript], "audio/2.mp3", "audio/2.m4a", "audio", ["1.mp3", "2.m4a"]),
         ] {
-            let (package, backup, _, _) = try makeBook(of: before)
+            let (package, backup, _, _) = try makeBook(of: before, isOlder: true)
             try Data("The new words.".utf8).write(to: package.appendingPathComponent(new))
             try writeRecord(naming: source, playing: tracks, in: package)
             for path in [old, transcript] { try FileManager.default.removeItem(at: package.appendingPathComponent(path)) }
@@ -1775,7 +1783,7 @@ final class StoreFetchTests: XCTestCase {
             (["Minutes.rtfd/TXT.rtf", "appendix.txt"], "appendix.txt", "notes.txt", "Minutes.rtfd", []),
         ]
         for (before, lost, loose, source, tracks) in cases {
-            let (package, backup, sent, _) = try makeBook(of: before)
+            let (package, backup, sent, _) = try makeBook(of: before, isOlder: true)
             try writeRecord(naming: source, playing: tracks, in: package)
             try Data("Loose.".utf8).write(to: package.appendingPathComponent(loose))
             try FileManager.default.removeItem(at: package.appendingPathComponent(lost))
@@ -1787,7 +1795,7 @@ final class StoreFetchTests: XCTestCase {
         }
 
         // Of two edited tracks, the new file of one is gone too: both old ones are away, since no device may have the other.
-        let tracks = ["audio/1.mp3", "audio/2.mp3"], (package, _, _, _) = try makeBook(of: tracks)
+        let tracks = ["audio/1.mp3", "audio/2.mp3"], (package, _, _, _) = try makeBook(of: tracks, isOlder: true)
         try writeRecord(naming: "audio", playing: ["1.m4a", "2.m4a"], in: package)
         try Data("The new words.".utf8).write(to: package.appendingPathComponent("audio/1.m4a"))
         for path in tracks { try FileManager.default.removeItem(at: package.appendingPathComponent(path)) }
@@ -1811,7 +1819,7 @@ final class StoreFetchTests: XCTestCase {
         ]
         for (before, lost, edited, new, added) in cases {
             for isNoted in [false, true] {
-                let (package, backup, _, _) = try makeBook(of: before)
+                let (package, backup, _, _) = try makeBook(of: before, isOlder: true)
                 try FileManager.default.removeItem(at: package.appendingPathComponent(lost))
                 for path in [new] + added { try Data("The new words of \(path)".utf8).write(to: package.appendingPathComponent(path)) }
                 let source = PackageFileNames.topLevelName(new)
@@ -1829,6 +1837,65 @@ final class StoreFetchTests: XCTestCase {
                 XCTAssertEqual(Set(next.map(\.path)), Set(before + [new] + added).subtracting([edited]), "noted: \(isNoted)")
             }
         }
+    }
+
+    /// A book has a track in two formats, and one of the two is lost. The other one's new file has the name that the lost
+    /// one's would have, and took the place of only one: the lost one is away. With no note to tell which, both are (B235).
+    func testANewFileTookThePlaceOfOneFileOnly() async throws {
+        let lost = "audio/2.flac", edited = "audio/2.mp3", new = "audio/2.m4a"
+        // With another track that is as it was sent, and with none, as Replace Existing would leave the book.
+        for (isOlder, isNoted, others) in [(true, false, ["1.flac"]), (true, false, []), (true, true, ["1.flac"]), (true, true, []), (false, true, [])] {
+            let (package, backup, _, _) = try makeBook(of: others.map { "audio/\($0)" } + [lost, edited], isOlder: isOlder)
+            try FileManager.default.removeItem(at: package.appendingPathComponent(lost))
+            try Data("The new words.".utf8).write(to: package.appendingPathComponent(new))
+            try writeRecord(naming: "audio", playing: others + ["2.m4a"], in: package)
+            try FileManager.default.removeItem(at: package.appendingPathComponent(edited))
+            if isNoted { StoreFetch.noteDeleted([edited], replacedBy: new, in: package) }
+
+            XCTAssertEqual(StoreFetch.pointer(in: package)?.files.filter { !$0.onThisDevice }.map(\.path), isNoted ? [lost] : [lost, edited])
+            XCTAssertThrowsError(try backup.back(up: package, bookID: bookID, source: "audio")) { XCTAssertTrue($0 is StoreBackup.FilesAreAway) }
+        }
+    }
+
+    /// Only a file that is gone under a pointer from TextMouth 0.6.10 or earlier can have been replaced without a note.
+    /// Since then each deletion is noted, so whatever else is gone was lost, even where the book opens another file in its
+    /// place: a loose one, once the library's index was made anew from the packages (B235).
+    func testAFileGoneWithoutANoteIsLostOnceDeletionsAreNoted() throws {
+        for (before, new, source, tracks) in [
+            (["minutes.epub"], "minutes 2.epub", "minutes 2.epub", []),
+            (["audio/1.mp3", "audio/2.mp3"], "audio/bonus.mp3", "audio", ["bonus.mp3"]),
+        ] {
+            for isOlder in [false, true] {
+                let (package, _, _, _) = try makeBook(of: before, isOlder: isOlder)
+                try Data("Loose.".utf8).write(to: package.appendingPathComponent(new))
+                try writeRecord(naming: source, playing: tracks, in: package)
+                for path in before { try FileManager.default.removeItem(at: package.appendingPathComponent(path)) }
+                XCTAssertEqual(StoreFetch.pointer(in: package)?.files.filter { !$0.onThisDevice }.map(\.path), isOlder ? [] : before)
+            }
+        }
+    }
+
+    /// TextMouth 0.6.10 replaced a track and was updated before it had sent that. Then another track is edited. The note
+    /// of that one, written into the pointer that 0.6.10 left, doesn't make the first one pass for lost, and the next
+    /// pointer that is written notes both (B235).
+    func testANoteLeavesWhatAnOlderVersionReplacedToBeFound() throws {
+        let (package, backup, _, _) = try makeBook(of: ["audio/1.flac", "audio/2.flac", "audio/3.flac"], isOlder: true)
+        for track in ["1", "2"] {
+            try Data("The new words.".utf8).write(to: package.appendingPathComponent("audio/\(track).m4a"))
+            try FileManager.default.removeItem(at: package.appendingPathComponent("audio/\(track).flac"))
+        }
+        try writeRecord(naming: "audio", playing: ["1.m4a", "2.m4a", "3.flac"], in: package)
+        StoreFetch.noteDeleted(["audio/2.flac"], replacedBy: "audio/2.m4a", in: package)
+        XCTAssertEqual(StoreFetch.storedPointer(in: package)?.deleted, ["audio/2.flac": "audio/2.m4a"])
+        XCTAssertNil(StoreFetch.storedPointer(in: package)?.notesDeletions)
+        XCTAssertFalse(StoreFetch.isMissingFiles(package))
+
+        try StoreFetch.write(try XCTUnwrap(StoreFetch.pointer(in: package)), in: package)
+        XCTAssertEqual(StoreFetch.storedPointer(in: package)?.deleted, ["audio/1.flac": "audio/1.m4a", "audio/2.flac": "audio/2.m4a"])
+        XCTAssertEqual(StoreFetch.storedPointer(in: package)?.notesDeletions, true)
+        XCTAssertFalse(StoreFetch.isMissingFiles(package))
+        let next = try backup.back(up: package, bookID: bookID, source: "audio").manifest.files.filter(\.isBookFile)
+        XCTAssertEqual(next.map(\.path), ["audio/1.m4a", "audio/2.m4a", "audio/3.flac"])
     }
 
     /// TextMouth deletes a transcript while the book's tracks arrive. The download goes on to its end, and the

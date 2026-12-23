@@ -563,5 +563,9 @@ struct StorePointer: Codable, Equatable, Sendable {
     /// True where this device made that version itself, and nil where it took it from another. So it is the one to keep a
     /// copy of a file that only the sync folder has any more (B161).
     var madeHere: Bool?
+    /// True once a TextMouth that notes what it deletes (`deleted`, B203) has written this pointer. One that 0.6.10 or
+    /// earlier wrote last hasn't got it, since they pass over a key they don't know, and only for that one may a file be
+    /// gone because TextMouth replaced it and didn't say (`replacedUnnoted`, B235).
+    var notesDeletions: Bool?
     static let fileName = ".storeCopy.json"
 }
