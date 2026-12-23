@@ -210,8 +210,9 @@ package struct MPEG4SoundTracks: Equatable, Sendable {
 // MARK: - Telling MPEG Audio's Layers Apart
 
 extension MPEG4SoundTracks {
-    /// The most chunks of a track whose first frame is looked at: enough for
-    /// one damaged frame not to matter.
+    /// The most chunks of a track whose first frame is looked at, however many
+    /// lists or fragments a file has: enough for one damaged frame not to
+    /// matter.
     private static let mostChunksRead = 8
 
     /// The codec of the first sound track that names one, told to the layer
@@ -223,7 +224,7 @@ extension MPEG4SoundTracks {
     package func firstCodec(in file: OwnAudioBytes) -> Codec? {
         guard let index = tracks.firstIndex(where: { !$0.isEmpty }), let codec = tracks[index].first else { return nil }
         guard codec.formatID == ".mp3" else { return codec }
-        let layers = Set(Self.chunkStarts(ofSoundTrack: index, in: file).compactMap {
+        let layers = Set(Self.chunkStarts(ofSoundTrack: index, in: file).prefix(Self.mostChunksRead).compactMap {
             AudioContentSniffer.mpegLayer(startingAt: file.readUpTo(at: $0, count: 4))
         })
         guard layers.count == 1, let layer = layers.first else { return codec }

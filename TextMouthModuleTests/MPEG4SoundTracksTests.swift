@@ -187,6 +187,10 @@ final class MPEG4SoundTracksTests: XCTestCase {
         XCTAssertEqual(firstCodec(File.fragmented(mp2, base: .stated, after: other)), ".mp2")
         // Without a flag, its own part counts from the end of the other's sound, which isn't worked out.
         XCTAssertEqual(firstCodec(File.fragmented(mp2, base: .unsaid, after: other)), ".mp3")
+
+        // Eight frames are read, however many places one fragment gives: the ninth here is MP3.
+        let eight = File.box("free", File.mpegFrame(layer: 2)) + Array(repeating: part(ofTrack: 1), count: 8).joined()
+        XCTAssertEqual(firstCodec(File.fragmented(mpegTrack([3]), after: eight)), ".mp2")
     }
 
     /// One damaged frame doesn't matter while others can be read. Where they
