@@ -147,6 +147,7 @@ A device that still has one can also bring back an earlier place in a book.
 - On the iPhone, TextMouth no longer freezes now and then as the keyboard opens for a locked book's password.
 - On the iPhone, the lists of choices in Settings, the view editor, Book Information, Search in Book and the audio editor open with VoiceOver on the current choice.
 - On the iPhone, closing Add to Library without choosing anything returns VoiceOver to the Add to Library button.
+- On the iPhone, VoiceOver says what a command in a Library menu did, such as "Added to reading list", while a book plays too.
 - On the iPhone, Command-Delete and the other keys for a row no longer act on the book you left last while VoiceOver is on Back, the title or a heading.
 - On the iPhone, Command-Delete on a downloaded episode's or article's row asks, then deletes its download, as on the Mac.
 
