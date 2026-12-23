@@ -93,13 +93,16 @@ extension StorePointer {
     ///
     /// What TextMouth itself deleted stays deleted (`deleted`), but not while the file that took its place is gone too.
     /// Nor does it once nothing is left of the book's own, since TextMouth never leaves a book so (B149).
+    /// What TextMouth 0.6.10 and earlier replaced stays deleted too, though they noted nothing (`replacedUnnoted`, B235).
     ///
     /// Every read of a pointer asks, so a book that is whole costs one look for each of its files, and no more.
     /// - Parameters:
     ///   - isGone: Whether the package certainly lacks the file at a path.
     ///   - holdsBookFile: Whether the package holds any file of the book's own, also one this pointer doesn't name, as
     ///     after Replace Existing. Asked only when one it names is gone.
-    func markingMissingFilesAway(isGone: (String) -> Bool, holdsBookFile: () -> Bool) -> StorePointer {
+    ///   - opened: The files that the book's own record says it opens (`StoredBookRecord.openedFiles`). Asked only when
+    ///     a file of the book's own is gone without a note.
+    func markingMissingFilesAway(isGone: (String) -> Bool, holdsBookFile: () -> Bool, opened: () -> Set<String>) -> StorePointer {
         let missing = Set(files.indices.filter { index in
             let file = files[index]
             guard file.onThisDevice, isGone(file.path), file.travels else { return false }
@@ -108,17 +111,34 @@ extension StorePointer {
         })
         guard !missing.isEmpty else { return self }
         let isBookless = missing.contains { files[$0].role == "content" } && !holdsBookFile()
+        let unnoted: Set<Int> = isBookless ? [] : missing.filter { files[$0].role == "content" && deleted?[files[$0].path] == nil }
+        let replaced = unnoted.isEmpty ? [] : replacedUnnoted(among: unnoted, opened: opened(), isGone: isGone)
         var pointer = self
         for (index, file) in files.enumerated() {
             if isBookless {
                 guard file.role == "content" || missing.contains(index) else { continue }
             } else {
-                guard missing.contains(index) else { continue }
+                guard missing.contains(index), !replaced.contains(index) else { continue }
                 if let other = deleted?[file.path], other.isEmpty || !isGone(other) { continue }
             }
             pointer.files[index].onThisDevice = false
         }
         return pointer
+    }
+
+    /// Which files of the book's own `among` those that are gone TextMouth replaced and left no note of, as 0.6.10 and
+    /// earlier did (B235). The book itself tells, whose record and index only TextMouth writes, before the old file goes:
+    /// they open a file that is here and that this pointer doesn't list yet, and the one that is gone no longer. A loose
+    /// file that they don't open proves nothing.
+    private func replacedUnnoted(among gone: Set<Int>, opened: Set<String>, isGone: (String) -> Bool) -> Set<Int> {
+        /// `path` and each folder it lies in, as a record can name either. Names that differ only in capitals can be one file.
+        func places(of path: String) -> [String] {
+            let parts = path.lowercased().split(separator: "/")
+            return parts.indices.map { parts[...$0].joined(separator: "/") }
+        }
+        let listed = Set(files.flatMap { places(of: $0.path) }), names = Set(opened.map { $0.lowercased() })
+        guard opened.contains(where: { !listed.contains($0.lowercased()) && !isGone($0) }) else { return [] }
+        return gone.filter { names.isDisjoint(with: places(of: files[$0].path)) }
     }
 
     /// This pointer's files, as a manifest lists them.
@@ -262,7 +282,8 @@ struct StoreFetch: Sendable {
         }
         let corrected = pointer.markingMissingFilesAway(
             isGone: { isGone($0, in: package) },
-            holdsBookFile: { DatalessFiles.withoutDownloading { StoreBackup.holdsBookFile(package) } }
+            holdsBookFile: { DatalessFiles.withoutDownloading { StoreBackup.holdsBookFile(package) } },
+            opened: { StoredBookRecord.openedFiles(in: package) }
         )
         return (corrected, corrected != pointer)
     }
