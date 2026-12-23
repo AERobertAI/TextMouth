@@ -214,8 +214,12 @@ func handOn(_ pointer: StorePointer?, to package: URL) throws {
 
 /// The texts of the files kept beside the book in `package` when another device's version took their place, sorted.
 func keptFiles(in package: URL) throws -> [String] {
+    try keptFileNames(in: package).map { try String(contentsOf: package.appendingPathComponent($0), encoding: .utf8) }.sorted()
+}
+
+/// The names of those files.
+func keptFileNames(in package: URL) throws -> [String] {
     try FileManager.default.contentsOfDirectory(atPath: package.path).filter(PackageFileNames.isKeptDownload)
-        .map { try String(contentsOf: package.appendingPathComponent($0), encoding: .utf8) }.sorted()
 }
 
 /// The library's cloud commands over a stand-in drive that holds a copy of some books. Their Remove Download is the app's
