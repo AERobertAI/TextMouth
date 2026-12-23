@@ -93,7 +93,8 @@ extension StorePointer {
     ///
     /// What TextMouth itself deleted stays deleted (`deleted`), but not while the file that took its place is gone too.
     /// Nor does it once nothing is left of the book's own, since TextMouth never leaves a book so (B149).
-    /// What TextMouth 0.6.10 and earlier replaced stays deleted too, though they noted nothing (`replacedUnnoted`, B235).
+    /// What TextMouth 0.6.10 and earlier replaced stays deleted too: they noted nothing, so it is noted here
+    /// (`replacedUnnoted`, B235).
     ///
     /// Every read of a pointer asks, so a book that is whole costs one look for each of its files, and no more.
     /// - Parameters:
@@ -111,34 +112,44 @@ extension StorePointer {
         })
         guard !missing.isEmpty else { return self }
         let isBookless = missing.contains { files[$0].role == "content" } && !holdsBookFile()
-        let unnoted: Set<Int> = isBookless ? [] : missing.filter { files[$0].role == "content" && deleted?[files[$0].path] == nil }
-        let replaced = unnoted.isEmpty ? [] : replacedUnnoted(among: unnoted, opened: opened(), isGone: isGone)
         var pointer = self
+        let unnoted = isBookless ? [] : missing.map { files[$0] }.filter { deleted?[$0.path] == nil }
+        if unnoted.contains(where: { $0.role == "content" }) {
+            let replaced = replacedUnnoted(among: unnoted, opened: opened(), isGone: isGone)
+            if !replaced.isEmpty { pointer.deleted = replaced.merging(deleted ?? [:]) { _, noted in noted } }
+        }
         for (index, file) in files.enumerated() {
             if isBookless {
                 guard file.role == "content" || missing.contains(index) else { continue }
             } else {
-                guard missing.contains(index), !replaced.contains(index) else { continue }
-                if let other = deleted?[file.path], other.isEmpty || !isGone(other) { continue }
+                guard missing.contains(index) else { continue }
+                if let other = pointer.deleted?[file.path], other.isEmpty || !isGone(other) { continue }
             }
             pointer.files[index].onThisDevice = false
         }
         return pointer
     }
 
-    /// Which files of the book's own `among` those that are gone TextMouth replaced and left no note of, as 0.6.10 and
-    /// earlier did (B235). The book itself tells, whose record and index only TextMouth writes, before the old file goes:
-    /// they open a file that is here and that this pointer doesn't list yet, and the one that is gone no longer. A loose
-    /// file that they don't open proves nothing.
-    private func replacedUnnoted(among gone: Set<Int>, opened: Set<String>, isGone: (String) -> Bool) -> Set<Int> {
+    /// Of the files `gone`, those that TextMouth 0.6.10 or earlier replaced, which left no note (B235), each with the path
+    /// of a file that took their place, as `deleted` has them. The book itself tells, whose record and index only TextMouth
+    /// writes, before the old file goes: they open a file that is here and that this pointer doesn't list yet, and the one
+    /// that is gone no longer. A loose file that they don't open proves nothing. Nor do they prove anything while such a
+    /// new file is gone too: whatever it replaced may be all that any device has of it.
+    ///
+    /// Once nothing of the old book's own is left, what else is gone went with it: a replacement drops a transcript or
+    /// picture descriptions that don't fit the new file.
+    private func replacedUnnoted(among gone: [File], opened: Set<String>, isGone: (String) -> Bool) -> [String: String] {
         /// `path` and each folder it lies in, as a record can name either. Names that differ only in capitals can be one file.
         func places(of path: String) -> [String] {
             let parts = path.lowercased().split(separator: "/")
             return parts.indices.map { parts[...$0].joined(separator: "/") }
         }
         let listed = Set(files.flatMap { places(of: $0.path) }), names = Set(opened.map { $0.lowercased() })
-        guard opened.contains(where: { !listed.contains($0.lowercased()) && !isGone($0) }) else { return [] }
-        return gone.filter { names.isDisjoint(with: places(of: files[$0].path)) }
+        let new = opened.filter { !listed.contains($0.lowercased()) }
+        guard let first = new.min(), !new.contains(where: isGone) else { return [:] }
+        let replaced = Set(gone.lazy.filter { $0.role == "content" && names.isDisjoint(with: places(of: $0.path)) }.map(\.path))
+        let isWhole = files.allSatisfy { $0.role != "content" || replaced.contains($0.path) || deleted?[$0.path] != nil }
+        return Dictionary(gone.lazy.filter { isWhole || replaced.contains($0.path) }.map { ($0.path, first) }, uniquingKeysWith: { path, _ in path })
     }
 
     /// This pointer's files, as a manifest lists them.
@@ -285,7 +296,7 @@ struct StoreFetch: Sendable {
             holdsBookFile: { DatalessFiles.withoutDownloading { StoreBackup.holdsBookFile(package) } },
             opened: { StoredBookRecord.openedFiles(in: package) }
         )
-        return (corrected, corrected != pointer)
+        return (corrected, corrected.files != pointer.files)
     }
 
     /// A fetch can finish before the library replaces its placeholder

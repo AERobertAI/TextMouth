@@ -1706,6 +1706,38 @@ final class StoreFetchTests: XCTestCase {
         }
     }
 
+    /// Replace Existing on TextMouth 0.6.10 left out a transcript that didn't fit the new audio, so it doesn't come back
+    /// beside it (B235). Beside one edited track of several it would fit, and one that is gone is away. A download then
+    /// brings only the transcript, even though the row takes the name that the version still gives the book.
+    func testWhatWentWithTheReplacedFileStaysDeleted() async throws {
+        let transcript = TextMouthPaths.transcriptFileName
+        for (before, old, new, source, tracks) in [
+            (["minutes.mp3", transcript], "minutes.mp3", "zebra.m4a", "zebra.m4a", []),
+            (["audio/1.mp3", "audio/2.mp3", transcript], "audio/2.mp3", "audio/2.m4a", "audio", ["1.mp3", "2.m4a"]),
+        ] {
+            let (package, backup, _, _) = try makeBook(of: before)
+            try Data("The new words.".utf8).write(to: package.appendingPathComponent(new))
+            try writeRecord(naming: source, playing: tracks, in: package)
+            for path in [old, transcript] { try FileManager.default.removeItem(at: package.appendingPathComponent(path)) }
+
+            let isWhole = tracks.isEmpty
+            XCTAssertEqual(StoreFetch.isMissingFiles(package), !isWhole)
+            XCTAssertEqual(StoreFetch.wereFilesDeleted(in: package), !isWhole)
+            if !isWhole {
+                let fetch = StoreFetch(folder: backup.folder, storeID: backup.storeID, staging: backup.staging)
+                let name = try await fetch.fetch(package: package)
+                try writeRecord(naming: try XCTUnwrap(name), playing: ["1.mp3"], in: package)
+                XCTAssertFalse(StoreFetch.isMissingFiles(package), "the replacement is noted")
+            }
+            XCTAssertFalse(FileManager.default.fileExists(atPath: package.appendingPathComponent(old).path))
+            let next = try backup.back(up: package, bookID: bookID, source: source)
+            let left = next.manifest.files.map(\.path)
+            XCTAssertFalse(left.contains(old))
+            XCTAssertTrue(left.contains(new))
+            XCTAssertEqual(left.contains(transcript), !isWhole)
+        }
+    }
+
     /// A file that is gone, and that nothing in the book itself says TextMouth replaced, is away: a loose file of the right
     /// kind in its package proves nothing. Nor does a new file that is gone as well, one that the index names where it
     /// names the lost one too, an index that only no longer names the lost one, a folder whose index can't be read, or a
@@ -1733,6 +1765,13 @@ final class StoreFetchTests: XCTestCase {
             XCTAssertEqual(try? Data(contentsOf: package.appendingPathComponent(lost)), Data("The words of \(lost)".utf8))
             XCTAssertEqual(StoreFetch.pointer(in: package)?.manifest, sent.manifestName)
         }
+
+        // Of two edited tracks, the new file of one is gone too: both old ones are away, since no device may have the other.
+        let tracks = ["audio/1.mp3", "audio/2.mp3"], (package, _, _, _) = try makeBook(of: tracks)
+        try writeRecord(naming: "audio", playing: ["1.m4a", "2.m4a"], in: package)
+        try Data("The new words.".utf8).write(to: package.appendingPathComponent("audio/1.m4a"))
+        for path in tracks { try FileManager.default.removeItem(at: package.appendingPathComponent(path)) }
+        XCTAssertEqual(StoreFetch.pointer(in: package)?.files.filter { !$0.onThisDevice }.map(\.path), tracks)
     }
 
     /// TextMouth deletes a transcript while the book's tracks arrive. The download goes on to its end, and the
