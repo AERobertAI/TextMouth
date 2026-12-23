@@ -1043,9 +1043,10 @@ final class OnDiskContractTests: XCTestCase {
         var made = pointer
         made.madeFrom = ["l"]
         made.madeHere = true
+        made.notesDeletions = true
         XCTAssertEqual(
             Set(try Self.object(from: SyncFormats.encode(made)).keys),
-            ["formatVersion", "storeID", "bookID", "manifest", "uploaded", "files", "madeFrom", "madeHere"]
+            ["formatVersion", "storeID", "bookID", "manifest", "uploaded", "files", "madeFrom", "madeHere", "notesDeletions"]
         )
         let pointerFile = try XCTUnwrap((pointerKeys["files"] as? [[String: Any]])?.first)
         XCTAssertEqual(Set(pointerFile.keys), ["path", "sha256", "size", "modified", "onThisDevice"])
