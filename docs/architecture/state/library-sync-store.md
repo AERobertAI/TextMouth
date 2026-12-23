@@ -14,7 +14,17 @@ The pointer (`StorePointer`) names the store, the book's manifest, the manifest'
 A file marked true that the package lacks counts as away too: `StoreFetch.pointer(in:)` corrects it at each read (`StorePointer.markingMissingFilesAway`, B149, B203), so no version goes up without it, and a download brings it back.
 Only what TextMouth itself deletes is a deletion that the book's next version uploads (B38).
 Code that deletes a file inside a package says so right after, with `StoreFetch.noteDeleted(_:replacedBy:in:)`: the pointer's `deleted` then holds the file's path, with the path of the file that took its place, or an empty string.
-A stop before the note leaves a file that comes back.
+A stop before the note leaves a file that comes back, unless the book itself tells that it was replaced.
+
+TextMouth 0.6.10 and earlier noted nothing, so an update can meet a book that one of them replaced or edited and had not sent (B235).
+`replacedUnnoted` then notes a missing file of the book's own as replaced when both hold:
+- the record, or the index of a book of several tracks, names new files, which the pointer doesn't list yet, and each of them is here (`StoredBookRecord.openedFiles`);
+- they no longer name the missing one.
+
+Only TextMouth writes those two, and it does so before the old file goes, so a loose file in the package proves nothing.
+Once none of the old files of the book's own is left, a missing transcript or picture description is noted too, since Replace Existing leaves out what doesn't fit the new file.
+Where the record and the index don't tell, the file is away and a download brings it back.
+
 A note ends once its file is back, once the file that took its place is gone too, or once none of the book's own files is left.
 Replace Existing, a saved audio edit, a conversion, the sweeps of kept originals, unused takes and stopped saves, podcast chapters set aside or put back, and the transcript's commands all note what they delete.
 Its dot keeps it out of `isPackageContentName`, export, and an older TextMouth's search.
@@ -107,7 +117,7 @@ Which books go when, in `SyncCenter.backUpBooks`:
 - a blob that doesn't match is `.damaged`, and what came of it is deleted at once;
 - a manifest path must be plain names, never `..` or absolute (`StoreFetch.isSafe`), never the pointer's own name, and a blob named `<digest>.<ext>`;
 - each blob has 60 seconds, counting only time stalled; a cancelled fetch stops between files and the pointer says what is here, so the next fetch goes on;
-- each file is written at its manifest path, and the host sets the row's `filePath` (`syncDidFetch`); the device's own record is kept;
+- each file is written at its manifest path, and the host sets the row's `filePath` (`syncDidFetch`), unless TextMouth has replaced the file of that name here (B235); the device's own record is kept;
 - the row's name is the one an import gives, the file or folder at the top of the package, and for loose DAISY files the one that stands for the book (`StoreManifest.rowNames(in:)`);
   the next scan mends a row that names a file no longer there (`nameMissed`);
 - on the iPhone the package is left out of iCloud Backup.

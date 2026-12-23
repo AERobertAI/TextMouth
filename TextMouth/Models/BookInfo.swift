@@ -767,6 +767,18 @@ struct StoredBookRecord {
         }
     }
 
+    /// What the book in `package` opens, by paths in the package, as its record and its content index name it: its one
+    /// file or folder, or each file that the chapters of a book of several tracks play. Empty for a record that can't be
+    /// read. Nothing is downloaded to look.
+    static func openedFiles(in package: URL) -> Set<String> {
+        guard let info = try? DatalessFiles.withoutDownloading({ try BookInfo.load(from: package) }) else { return [] }
+        let name = info.metadata.originalFileName
+        let tracks = (info.contentIndex?.chapters ?? []).flatMap { chapter in
+            [chapter.audioFilePath] + (chapter.audio?.clips ?? []).map(\.audioFilePath)
+        }.compactMap { $0 }
+        return tracks.isEmpty ? [name] : Set(tracks.map { "\(name)/\($0)" })
+    }
+
     /// The record in the package at `tmbDir`. Throws when bookInfo.json is
     /// missing or cannot be read, as `BookInfo.load(from:)` does.
     static func read(from tmbDir: URL) throws -> StoredBookRecord {

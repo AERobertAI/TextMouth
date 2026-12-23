@@ -93,13 +93,17 @@ extension StorePointer {
     ///
     /// What TextMouth itself deleted stays deleted (`deleted`), but not while the file that took its place is gone too.
     /// Nor does it once nothing is left of the book's own, since TextMouth never leaves a book so (B149).
+    /// What TextMouth 0.6.10 and earlier replaced stays deleted too: they noted nothing, so it is noted here
+    /// (`replacedUnnoted`, B235).
     ///
     /// Every read of a pointer asks, so a book that is whole costs one look for each of its files, and no more.
     /// - Parameters:
     ///   - isGone: Whether the package certainly lacks the file at a path.
     ///   - holdsBookFile: Whether the package holds any file of the book's own, also one this pointer doesn't name, as
     ///     after Replace Existing. Asked only when one it names is gone.
-    func markingMissingFilesAway(isGone: (String) -> Bool, holdsBookFile: () -> Bool) -> StorePointer {
+    ///   - opened: The files that the book's own record says it opens (`StoredBookRecord.openedFiles`). Asked only when
+    ///     a file of the book's own is gone without a note.
+    func markingMissingFilesAway(isGone: (String) -> Bool, holdsBookFile: () -> Bool, opened: () -> Set<String>) -> StorePointer {
         let missing = Set(files.indices.filter { index in
             let file = files[index]
             guard file.onThisDevice, isGone(file.path), file.travels else { return false }
@@ -109,16 +113,43 @@ extension StorePointer {
         guard !missing.isEmpty else { return self }
         let isBookless = missing.contains { files[$0].role == "content" } && !holdsBookFile()
         var pointer = self
+        let unnoted = isBookless ? [] : missing.map { files[$0] }.filter { deleted?[$0.path] == nil }
+        if unnoted.contains(where: { $0.role == "content" }) {
+            let replaced = replacedUnnoted(among: unnoted, opened: opened(), isGone: isGone)
+            if !replaced.isEmpty { pointer.deleted = replaced.merging(deleted ?? [:]) { _, noted in noted } }
+        }
         for (index, file) in files.enumerated() {
             if isBookless {
                 guard file.role == "content" || missing.contains(index) else { continue }
             } else {
                 guard missing.contains(index) else { continue }
-                if let other = deleted?[file.path], other.isEmpty || !isGone(other) { continue }
+                if let other = pointer.deleted?[file.path], other.isEmpty || !isGone(other) { continue }
             }
             pointer.files[index].onThisDevice = false
         }
         return pointer
+    }
+
+    /// Of the files `gone`, those that TextMouth 0.6.10 or earlier replaced, which left no note (B235), each with the path
+    /// of a file that took their place, as `deleted` has them. The book itself tells, whose record and index only TextMouth
+    /// writes, before the old file goes: they open a file that is here and that this pointer doesn't list yet, and the one
+    /// that is gone no longer. A loose file that they don't open proves nothing. Nor do they prove anything while such a
+    /// new file is gone too: whatever it replaced may be all that any device has of it.
+    ///
+    /// Once nothing of the old book's own is left, what else is gone went with it: a replacement drops a transcript or
+    /// picture descriptions that don't fit the new file.
+    private func replacedUnnoted(among gone: [File], opened: Set<String>, isGone: (String) -> Bool) -> [String: String] {
+        /// `path` and each folder it lies in, as a record can name either. Names that differ only in capitals can be one file.
+        func places(of path: String) -> [String] {
+            let parts = path.lowercased().split(separator: "/")
+            return parts.indices.map { parts[...$0].joined(separator: "/") }
+        }
+        let listed = Set(files.flatMap { places(of: $0.path) }), names = Set(opened.map { $0.lowercased() })
+        let new = opened.filter { !listed.contains($0.lowercased()) }
+        guard let first = new.min(), !new.contains(where: isGone) else { return [:] }
+        let replaced = Set(gone.lazy.filter { $0.role == "content" && names.isDisjoint(with: places(of: $0.path)) }.map(\.path))
+        let isWhole = files.allSatisfy { $0.role != "content" || replaced.contains($0.path) || deleted?[$0.path] != nil }
+        return Dictionary(gone.lazy.filter { isWhole || replaced.contains($0.path) }.map { ($0.path, first) }, uniquingKeysWith: { path, _ in path })
     }
 
     /// This pointer's files, as a manifest lists them.
@@ -262,9 +293,10 @@ struct StoreFetch: Sendable {
         }
         let corrected = pointer.markingMissingFilesAway(
             isGone: { isGone($0, in: package) },
-            holdsBookFile: { DatalessFiles.withoutDownloading { StoreBackup.holdsBookFile(package) } }
+            holdsBookFile: { DatalessFiles.withoutDownloading { StoreBackup.holdsBookFile(package) } },
+            opened: { StoredBookRecord.openedFiles(in: package) }
         )
-        return (corrected, corrected != pointer)
+        return (corrected, corrected.files != pointer.files)
     }
 
     /// A fetch can finish before the library replaces its placeholder
@@ -465,7 +497,8 @@ struct StoreFetch: Sendable {
     ///
     /// Every file is written at its manifest `path`, so the book's content has the name it had where it was
     /// backed up. Returns the name that opens the book (`StoreManifest.rowNames`), which the host sets as the
-    /// row's `filePath` (`SyncLibraryHost.syncDidFetch`).
+    /// row's `filePath` (`SyncLibraryHost.syncDidFetch`). Returns nil when TextMouth has replaced that file here: the
+    /// row already names the new one, which goes up with the next version (B235).
     @discardableResult
     func fetch(
         package: URL,
@@ -564,7 +597,7 @@ struct StoreFetch: Sendable {
             progress(completedFiles, completedBytes, manifest.files.count, totalBytes)
         }
         Self.excludeFromBackup(package)
-        return manifest.rowNames(in: package).min()
+        return manifest.rowNames(in: package).min().flatMap { Self.isGone($0, in: package) ? nil : $0 }
     }
 
     // MARK: The steps a fetch and an update share
