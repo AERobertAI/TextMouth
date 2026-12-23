@@ -2,15 +2,15 @@
 id: FMT37
 title: LRC and TTML timed text
 kind: format
-status: in-progress
+status: done
 priority: P2
 platform: both
 assignee: timedtext
 created: 2026-10-17
-updated: 2026-12-22
+updated: 2026-12-23
 found-by: the research of 2026-10-17
 branch: formats/lrc-ttml
-merged:
+merged: dfe1e685a
 reason:
 related: FMT23
 docs:
@@ -36,3 +36,7 @@ Built on formats/lrc-ttml for both apps, not merged.
 - Beside a track, or chosen in Attach Transcript…, a file becomes the track's transcript. WebVTT is preferred, then SubRip, TTML, and LRC.
 - Alone, it becomes a book without the times: each LRC line is a paragraph, and TTML's captions run on as WebVTT's do. The library saves the formats `lrc` and `ttml`, so TextMouth 0.2.1 to 0.6.10 opens the library without such a book.
 - Not read: TTML in an .xml file, and IMSC's image profile. Nothing uses a transcript's word times yet.
+
+### 2026-12-23, orchestrator, 1 line
+
+Closed as done: merged in dfe1e685a.

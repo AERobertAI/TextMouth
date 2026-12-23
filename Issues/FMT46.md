@@ -2,15 +2,15 @@
 id: FMT46
 title: EPUB 3 with Media Overlays (read-along books)
 kind: format
-status: in-progress
+status: done
 priority: P2
 platform: both
 assignee: overlays
 created: 2026-10-17
-updated: 2026-12-21
+updated: 2026-12-23
 found-by: the research of 2026-10-17
 branch: formats/media-overlays
-merged:
+merged: dfe1e685a
 reason:
 related:
 docs:
@@ -42,3 +42,7 @@ Checked by another agent, on the branch `formats/media-overlays-check`, which ho
 Tried with the W3C's 21 Media Overlays test books, nine of them with their recordings, with the text and overlays of three LibriVox read-along books, and with Moby-Dick, whose narration of its first pages alone is rightly refused.
 
 **Left:** a section that starts earlier in a file than the one before it still refuses the whole narration, though the standard allows it. Pictures, notes and print pages stay in the EPUB. A text copy's reading position and bookmarks aren't carried into the narration by Replace Existing.
+
+### 2026-12-23, orchestrator, 1 line
+
+Closed as done: merged in dfe1e685a.

@@ -2,15 +2,15 @@
 id: FMT26
 title: FictionBook (.fb2, .fb2.zip)
 kind: format
-status: in-progress
+status: done
 priority: P2
 platform: both
 assignee: fb2
 created: 2026-10-17
-updated: 2026-12-21
+updated: 2026-12-23
 found-by: the research of 2026-10-17
 branch: formats/fb2-fodt
-merged:
+merged: dfe1e685a
 reason:
 related:
 docs:
@@ -38,3 +38,7 @@ Built on `formats/fb2-fodt`, for both apps (the `platform` above says Mac only).
 - Tests: `FictionBookReaderTests` (host-free) and `FictionBookImportTests`, with a new sample, `fb2/tariff-office.fb2`.
 
 Left out: Describe Pictures, which reads EPUBs only (FR70); a FictionBook named `.xml`; and `.fbz`.
+
+### 2026-12-23, orchestrator, 1 line
+
+Closed as done: merged in dfe1e685a.
