@@ -160,16 +160,21 @@ FILE_READING = Allowance(
 # Every allowance. A file is in one at most.
 ALLOWANCES = (SPEECH_WRITING, FILE_READING)
 
-# The names-only allowance: a word of SOUND_PATTERN's that one file may name, since nothing plays through it there. Only that
-# word is taken out of that file's code, which is then read with the whole rule, so a call that plays is refused in it as
-# everywhere. Each entry says why, and is added on purpose.
+# The names-only allowance: the words of SOUND_PATTERN's that one file may name, since nothing plays through them there. Only
+# those words are taken out of that file's code, which is then read with the whole rule, so a call that plays is refused in it
+# as everywhere. Each entry says why, and is added on purpose.
 NAMES_ONLY = {
+    # The made-up book of the long lists' tests (B221), in a stopped reader over no file, whose speech is handed to nothing.
+    "LongBookSupport.swift": ("ReaderViewModel",),
     # A stopped reader held in memory, over a book without a file; what it would play is the test's own counter.
-    "PhoneBookTextViewTests.swift": "ReaderViewModel",
+    "PhoneBookTextViewTests.swift": ("ReaderViewModel",),
     # The name of a source file, which the test reads as text.
-    "PhoneLaunchRequestTests.swift": "PhoneAppModel",
+    "PhoneLaunchRequestTests.swift": ("PhoneAppModel",),
     # The Play or Pause command, a case of ShortcutAction: the test reads the words for its keys and runs no command.
-    "PhoneShortcutKeysTests.swift": "togglePlayback",
+    "PhoneShortcutKeysTests.swift": ("togglePlayback",),
+    # What keeps a test silent (B53): extensions of the two types that hand their speech to nothing, by the hooks that take it.
+    "SilentSpeechTestSupport.swift": ("ReaderViewModel", "SpeechService", "_directUtteranceRecorderForTesting",
+                                      "_whereAmIUtteranceRecorderForTesting"),
 }
 
 # A word of Swift code (a name, or a keyword).
@@ -259,11 +264,11 @@ def sound_in_source(text, name=""):
     Only code counts (`_code_of`). There are three kinds of allowance: the `makeReader() -> ReaderViewModel` helper (see
     _READER_HELPER_HEAD), whose body is read with the type's name removed; a file `name`d in one of ALLOWANCES, which
     may use the audio names its allowance lists and nothing else of SOUND_PATTERN's (`_first_refused`); and a file of
-    NAMES_ONLY, which is read without the one word listed for it."""
+    NAMES_ONLY, which is read without the words listed for it."""
     allowed = allowed_names(name)
     code = _code_of(text)
-    if name in NAMES_ONLY:
-        code = re.sub(rf"\b{NAMES_ONLY[name]}\b", "Named", code)
+    for word in NAMES_ONLY.get(name, ()):
+        code = re.sub(rf"\b{word}\b", "Named", code)
     helper, rest = _cut_reader_helper(code)
     # Outside the helper every name counts, ReaderViewModel included; inside it only that one name is let through.
     for part in (rest, re.sub(r"\bReaderViewModel\b", "Reader", helper)):

@@ -1055,13 +1055,15 @@ class TheUnitTestsMakeNoSoundTests(unittest.TestCase):
         self.assertEqual(uitests.ios_ui_tests.sound_in_files(files), {}, "a unit test names something that makes sound")
 
     def test_a_file_that_may_name_a_player_still_may_not_play(self):
-        """Each entry of the names-only list is needed (the rule refuses the file under another name), its file passes, and
-        a call that plays is refused in that file too."""
+        """Each entry of the names-only list is needed (the file uses each of its words, and the rule refuses the file under
+        another name), its file passes, and a call that plays is refused in that file too."""
         files = {path.name: path for path in uitests.ios_ui_tests.unit_source_files(ROOT)}
-        for name, word in uitests.ios_ui_tests.NAMES_ONLY.items():
+        for name, words in uitests.ios_ui_tests.NAMES_ONLY.items():
             with self.subTest(name):
                 text = files[name].read_text(encoding="utf-8")
-                self.assertRegex(text, rf"\b{word}\b", "the file no longer uses the word: take the entry out")
+                self.assertIsInstance(words, tuple, "a lone string would be read letter by letter")
+                for word in words:
+                    self.assertRegex(text, rf"\b{word}\b", "the file no longer uses the word: take it out")
                 self.assertEqual(uitests.ios_ui_tests.sound_in_source(text, name), "")
                 self.assertNotEqual(uitests.ios_ui_tests.sound_in_source(text, "OtherTests.swift"), "")
                 loud = text + "\nfunc loud() { player.play() }\n"
