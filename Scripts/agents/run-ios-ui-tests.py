@@ -168,9 +168,8 @@ CALM_SECONDS = 60
 CALM_FLOOR_MINUTES = 5
 # How often the wait reads the load, in seconds.
 CALM_POLL_SECONDS = 15
-# What an interface run takes besides its classes' recorded times, in minutes: xcodebuild's start-up and the app's install
-# (2 to 2.7 minutes), with a margin.
-INTERFACE_RUN_OVERHEAD_MINUTES = 4
+# What an interface run takes besides its classes' recorded times, in minutes.
+INTERFACE_RUN_OVERHEAD_MINUTES = ios_ui_tests.LATE_RUN_START_MINUTES
 # The interface classes' recorded times (ios-class-times.json) are multiplied by this for their run's share of the step: a
 # run is slower than its classes' sum when the runner is loaded.
 INTERFACE_TIME_MARGIN = 1.25

@@ -540,6 +540,23 @@ class ShardingTests(TreeCase):
                 self.assertEqual(sorted(name for one in slices for name in one), sorted(classes))
                 self.assertEqual(slices, [ui.slice_for(list(reversed(classes)), n, count, root, times={}) for n in range(1, count + 1)])
 
+    def test_the_interface_tests_are_dealt_evenly_whatever_the_unit_tests_take(self):
+        # Dealt together, the 300 seconds of unit tests would fill one job and leave both interface classes to the other.
+        root = self.sized()
+        times = {"BigUITests": 100.0, "SmallUITests": 90.0, "UnitsTests": 300.0}
+        slices = [ui.slice_for(list(times), number, 2, root, times) for number in (1, 2)]
+        self.assertEqual(slices, [["BigUITests"], ["SmallUITests", "UnitsTests"]],
+                         "one interface class each, and the unit tests with the shorter one")
+
+    def test_the_voice_tests_count_with_their_runs_start_up(self):
+        root = self.sized()
+        (root / ui.UNIT_FOLDER / sorted(ui.SPEECH_WRITE_FILES)[0]).write_text(
+            "final class VoiceTests: XCTestCase {\n    func testA() {}\n}\n")
+        times = {"BigUITests": 200.0, "SmallUITests": 60.0, "VoiceTests": 5.0}
+        slices = [ui.slice_for(list(times), number, 2, root, times) for number in (1, 2)]
+        # 5 seconds of tests and 4 minutes of start-up are more than the big class, so the voice tests have a job alone.
+        self.assertEqual(slices, [["VoiceTests"], ["BigUITests", "SmallUITests"]])
+
     def test_one_job_gets_every_class_in_the_order_given(self):
         root = self.sized()
         self.assertEqual(ui.slice_for(["UnitsTests", "BigUITests"], 1, 1, root, times={}), ["UnitsTests", "BigUITests"])
@@ -557,9 +574,10 @@ class ShardingTests(TreeCase):
         self.assertGreater(ui.shard_count(ui.all_classes(ROOT), ROOT), 1)
         self.assertIsInstance(ui.load_times(), dict)
 
-    def test_the_full_suite_is_dealt_into_jobs_that_end_within_ten_percent_of_each_other(self):
-        """The real tree's measured times (ios-class-times.json) are more than one job's share, and the jobs they are dealt
-        into end within 10 percent of each other, each class in exactly one. How many jobs is not pinned here, since every
+    def test_the_full_suite_is_dealt_into_jobs_whose_late_tests_end_within_ten_percent_of_each_other(self):
+        """The real tree's measured times (ios-class-times.json) are more than one job's share, and the tests that wait for a
+        calm simulator, which decide when a job ends, take about as long in each job (within 10 percent, the voice tests' own
+        start-up counted), and each class is in exactly one. How many jobs is not pinned here, since every
         branch that adds an iPhone test moves the total; the plan's tests pin counts on figures of their own
         (test_plan_shards.py)."""
         classes = ui.all_classes(ROOT)
@@ -568,7 +586,12 @@ class ShardingTests(TreeCase):
         self.assertLessEqual(count, ui.MAX_SHARDS)
         seconds = ui.estimated_seconds(classes, ROOT)
         jobs = range(1, count + 1)
-        shares = [sum(seconds[name] for name in ui.slice_for(classes, number, count, ROOT)) for number in jobs]
+        interface, voice = ui.test_counts(ROOT), ui.voice_classes(ROOT)
+        shares = []
+        for number in jobs:
+            names = ui.slice_for(classes, number, count, ROOT)
+            own_run = 60 * ui.LATE_RUN_START_MINUTES if set(voice) & set(names) else 0
+            shares.append(own_run + sum(seconds[name] for name in names if name in interface or name in voice))
         self.assertLess(max(shares) - min(shares), 0.10 * max(shares), shares)
         # Every class is in exactly one job.
         dealt = [name for number in jobs for name in ui.slice_for(classes, number, count, ROOT)]

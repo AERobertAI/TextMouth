@@ -663,6 +663,9 @@ MAX_SHARDS_INTERFACE = 11
 # idle macOS slot costs the Mac tests nothing, so the plan splits finer than TARGET_SHARD_SECONDS, which weighs a job against
 # the Mac shards it would displace. At 600 seconds a split saves about 5 minutes of the slowest job's tests.
 TARGET_SHARD_SECONDS_WITH_ROOM = 600
+# What a run of tests on the simulator takes besides its classes' recorded times, in minutes: xcodebuild's start-up and the
+# app's install (2 to 2.7 minutes), with a margin.
+LATE_RUN_START_MINUTES = 4
 
 
 def load_times(path=TIMES_FILE):
@@ -695,8 +698,32 @@ def shard_count(classes, root=ROOT, times=None, target=TARGET_SHARD_SECONDS, mos
 
 
 def slice_for(classes, number, count, root=ROOT, times=None):
-    """The classes of shard `number` of `count` (1-based): the classes dealt out by their estimated seconds (shard.split),
-    so every job computes the same slices from the same request. With a count of 1, all of them."""
+    """The classes of shard `number` of `count` (1-based), dealt out by their estimated seconds (shard.split), so every job
+    computes the same slices from the same request. With a count of 1, all of them.
+
+    The late classes (interface tests, and the voice classes) and the other unit tests are dealt separately. A job's unit
+    tests run while its simulator is still busy, so they cost no time of their own, and what the late ones take decides when
+    the job ends and how long it can wait for a calm simulator. Dealt together, a job with few unit tests got more interface
+    tests: 25.9 to 29.8 minutes of them in five jobs of the whole suite, and the longest had the voice tests' run as well."""
     if count <= 1:
         return list(classes)
-    return shard.split(list(classes), estimated_seconds(classes, root, times), count)[number - 1]
+    # One reading of the sources serves the estimate and the choice.
+    counts, voice = bundle_counts(root), set(voice_classes(root))
+    seconds = estimated_seconds(classes, root, times, counts=counts)
+    late, early = {}, []
+    for name in classes:
+        cls = shard.class_of(name)
+        if cls in voice:
+            # The voice tests are a run of their own, whose start-up the job that gets them pays for.
+            late[name] = seconds[name] + LATE_RUN_START_MINUTES * 60
+        elif cls in counts[UI_BUNDLE]:
+            late[name] = seconds[name]
+        else:
+            early.append(name)
+    late_slices = shard.split(list(late), late, count)
+    early_slices = shard.split(early, seconds, count)
+    # The heaviest late slice gets the lightest slice of unit tests, the next heaviest the next lightest, and so on.
+    heaviest_first = sorted(range(count), key=lambda i: (-sum(late[name] for name in late_slices[i]), i))
+    lightest_first = sorted(range(count), key=lambda i: (sum(seconds[name] for name in early_slices[i]), i))
+    place = heaviest_first.index(number - 1)
+    return sorted(late_slices[number - 1] + early_slices[lightest_first[place]])
