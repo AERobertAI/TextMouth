@@ -619,6 +619,11 @@ targets:
         CODE_SIGN_IDENTITY: "-"
         PRODUCT_NAME: TextMouth
         GENERATE_INFOPLIST_FILE: false
+        # The built Info.plist in binary form, as an iPhone app's always is:
+        # 14 KB for the 55 KB of its XML, most of which is indentation. The
+        # source stays XML. macOS, plutil, and Python's plistlib read either
+        # form. In Debug too, so the tests read the form that ships.
+        INFOPLIST_OUTPUT_FORMAT: binary
         # What the "Pack braille tables" phase packs (PackBrailleTables): the Mac's 20 files.
         BRAILLE_TABLES_PROFILE: mac
         # Where Swift finds the LAME module (Vendor/lame/include/module.modulemap),
