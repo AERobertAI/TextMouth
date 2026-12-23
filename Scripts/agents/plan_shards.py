@@ -14,7 +14,8 @@ as check.yml) and writes its lines to $GITHUB_OUTPUT:
                                     request's "ios_shards" when it has one, else one for each ios_ui_tests.TARGET_SHARD_SECONDS
                                     of the iPhone tests it asks for, at most ios_ui_tests.MAX_SHARDS (3); with one Mac shard and
                                     no size job (has_room), or interface tests to run (asks_interface_tests), one for each
-                                    TARGET_SHARD_SECONDS_WITH_ROOM, at most MAX_SHARDS_WITH_ROOM (4), but for interface tests up to MAX_SHARDS_INTERFACE (11);
+                                    TARGET_SHARD_SECONDS_WITH_ROOM, at most MAX_SHARDS_WITH_ROOM (4), but for interface tests up to MAX_SHARDS_INTERFACE (5),
+                                    and up to MAX_SHARDS_ASKED (11) when the request says how many;
   ios_size=true|false               whether the size job measures the iPhone app (the request says "ios_size": true, and
                                     builds the iPhone app at all);
   mac_size=true|false               whether the size job measures the Mac app ("mac_size": true);
@@ -83,21 +84,21 @@ def ios_shard_total(request, room=False):
     ios_ui_tests.shard_count says the iPhone tests it asks for need (1 when it asks for none, since the build alone is one
     job's work), one for each TARGET_SHARD_SECONDS, or the finer TARGET_SHARD_SECONDS_WITH_ROOM with room. There is room
     when `room` says the Mac leaves slots idle (has_room) or the request runs interface tests (asks_interface_tests).
-    Either count is at most ios_ui_tests.MAX_SHARDS, MAX_SHARDS_WITH_ROOM with room, or MAX_SHARDS_INTERFACE for
-    interface tests: 10 jobs asked for by hand are two rounds of the 5 slots, where the 11 planned ones are three."""
+    Either count is at most ios_ui_tests.MAX_SHARDS, or MAX_SHARDS_WITH_ROOM with room; for interface tests the planned one is
+    at most MAX_SHARDS_INTERFACE, and the request's own MAX_SHARDS_ASKED."""
     # One reading of the two bundles serves the choice of classes, the check for interface tests, and the estimate (Q67).
     counts = ios_ui_tests.bundle_counts()
     asked = ios_ui_tests.wanted(request, counts=counts)
     interface = asks_interface_tests(request, asked, counts=counts)
     room = room or interface
     most = ios_ui_tests.MAX_SHARDS_WITH_ROOM if room else ios_ui_tests.MAX_SHARDS
-    # B70: the count for interface tests may pass the macOS slots (see MAX_SHARDS_INTERFACE): the jobs past the 5 a free
-    # account runs at once queue for a free slot and start late, which is accepted, since the step's limit cannot rise
-    # without a push of main and a job short of room is cut off at its limit.
-    if interface:
-        most = ios_ui_tests.MAX_SHARDS_INTERFACE
     wanted = request.get("ios_shards")
-    if isinstance(wanted, int) and not isinstance(wanted, bool):
+    asked_for = isinstance(wanted, int) and not isinstance(wanted, bool)
+    # B70: with interface tests the jobs may leave the Mac none of the macOS slots, and those past the 5 a free account runs at
+    # once wait for a free one, which is accepted: a job short of room is cut off at its step's limit.
+    if interface:
+        most = ios_ui_tests.MAX_SHARDS_ASKED if asked_for else ios_ui_tests.MAX_SHARDS_INTERFACE
+    if asked_for:
         return max(1, min(most, wanted))
     target = ios_ui_tests.TARGET_SHARD_SECONDS_WITH_ROOM if room else ios_ui_tests.TARGET_SHARD_SECONDS
     return ios_ui_tests.shard_count(asked, most=most, target=target, counts=counts)

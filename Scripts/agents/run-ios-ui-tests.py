@@ -144,11 +144,12 @@ KEYBOARD_PROBE_KEY = "keyboard_probe"
 KEYBOARD_PROBE_SECONDS = range(10, 231)
 RUNNER_KEYBOARD_PROBE_VARIABLE = "TEST_RUNNER_TEXTMOUTH_KEYBOARD_PROBE"
 # The longest one xcodebuild run of the iPhone tests may take, in minutes; each run (the unit tests', then the interface
-# tests') has its own, within what the step leaves it (STEP_BUDGET_MINUTES). The slowest full run so far took 21.0 minutes
-# of interface tests (run 42968173876), so 35 leaves room for a slower runner without a false "stopped at its time limit".
+# tests') has its own, within what the step leaves it (STEP_BUDGET_MINUTES). Five jobs of the whole suite hold up to
+# 28.5 minutes of interface tests each, by their mean times on the runner; 40 is that times INTERFACE_TIME_MARGIN, and the
+# run's start-up, so that a slower runner gives no false "stopped at its time limit".
 # One limit for both runs let a unit run slowed by the simulator's first minutes take the interface run's time: in train
 # 1201-0948's first job a unit run of 14.5 minutes left the interface run 20.5 of the step's 28.6, and cut off its last test.
-DEFAULT_LIMIT_MINUTES = 35
+DEFAULT_LIMIT_MINUTES = 40
 # The whole step, in minutes, as the workflow's step limit (`timeout-minutes: 55` of "Run the iPhone interface tests")
 # less a minute of margin: the tests' limit is cut by what the simulator's set-up and the wait for its first minutes used,
 # so that this script always has time to write its results before the runner stops the step.

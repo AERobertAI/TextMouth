@@ -646,19 +646,16 @@ MAX_SHARDS = 3
 # November 23 to 25), is the same however few tests it holds, so a fourth job takes the tests' share from about 15 minutes
 # (unit tests 3.6, interface tests 11.3) down to about 11.
 MAX_SHARDS_WITH_ROOM = 4
-# B70: for a request that runs interface tests the plan may take more than MAX_SHARDS_WITH_ROOM. That was 4 for them too, until the interface classes were measured (ios-class-times.json, trains 1213-0129 to 1213-0535, 4,090
-# seconds of them in a full suite): four jobs then need 26.5 minutes each of the 28 their 55-minute step leaves after the
-# simulator's wait, where SPARE_MINUTES (test_plan_shards.py) asks for 10, and seven need 17.0. The workflow's step limit
-# cannot rise without a push of main (the workflow guard), so the plan takes more jobs instead, up to this many. The jobs past the
-# 5 macOS jobs a free account runs at once queue for a free slot, so they start late and end last: accepted, since each
-# job's own run fits its step either way, and a queued job costs only the minutes it waits, where a job cut off at its
-# limit costs a whole train. 9 since gate B2 (December 13, the orchestrator's change): with the seven interface classes
-# added since those trains (about 5,100 seconds of them in a full suite), 8 jobs left two of them 9.8 minutes of the 10,
-# and 9 left each 11.1 or more. 10 since the iPhone's import questions, storage screens, index recovery and Restart
-# gesture (December 19): with them a full suite has about 6,050 seconds of interface tests, 9 jobs would leave one of
-# them 9.1 minutes, and 10 leave each 10.8 or more. 11 since the tests of Kept Copies and of the screens no other test
-# opened (December 20, 411 seconds): 10 jobs would leave three of them 9.9 minutes.
-MAX_SHARDS_INTERFACE = 11
+# The most iPhone jobs the plan takes for a request that runs interface tests (B70, TL93): as many as the macOS jobs a free
+# account runs at once. More only wait in line, each with its own 20 minutes of building and booting before its first interface
+# test. Each job must fit in its 55-minute step: the boot, the wait for a calm simulator, and its tests, 28 minutes of them in
+# five jobs of the whole suite. That leaves the wait about 11 minutes after the boot (test_plan_shards.py holds the plan to
+# it), which is enough only because the simulator boots without the services that kept it busy for 20 (quiet_simulator.py).
+# When interface tests are added and that test fails, this must rise, or the step's limit, which takes a push of main (the
+# workflow guard). Six jobs leave the wait 17 minutes, seven 21.
+MAX_SHARDS_INTERFACE = 5
+# The most a request with interface tests may ask for itself ("ios_shards"), for a day when the simulators are slow to calm.
+MAX_SHARDS_ASKED = 11
 # One iPhone job's share of tests, in seconds, past which another job is taken when slots stand idle (the same room): an
 # idle macOS slot costs the Mac tests nothing, so the plan splits finer than TARGET_SHARD_SECONDS, which weighs a job against
 # the Mac shards it would displace. At 600 seconds a split saves about 5 minutes of the slowest job's tests.
