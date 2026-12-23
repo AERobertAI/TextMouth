@@ -339,7 +339,10 @@ final class StoreUpdateTests: XCTestCase {
         let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: true)
         XCTAssertEqual(outcome.changedPaths, ["Disc/01.MP3", "disc/03.mp3"])
         XCTAssertTrue(outcome.keptLocalChanges)
-        XCTAssertEqual(try spelledNames(in: world.second), [Name.book, "Disc"])
+        // Both devices changed track 4, so the first one's is a kept copy (B161).
+        XCTAssertTrue(outcome.keptBothFiles)
+        XCTAssertEqual(try keptFiles(in: world.second), ["Track 4, read again by the first device."])
+        XCTAssertEqual(try spelledNames(in: world.second).filter { !PackageFileNames.isKeptDownload($0) }, [Name.book, "Disc"])
         XCTAssertEqual(try spelledNames(in: world.second, folder: "Disc"), ["01.MP3", "02.MP3", "04.MP3"])
         XCTAssertEqual(text(of: "Disc/01.MP3", in: world.second), "Track 1, read again.")
         XCTAssertEqual(text(of: "Disc/02.MP3", in: world.second), "Track 2.")
@@ -380,7 +383,7 @@ final class StoreUpdateTests: XCTestCase {
         /// The plan where each path leads to the file `numbers` gives it, all of them with the first version's bytes.
         func plan(_ numbers: [String: UInt64]) -> StoreUpdatePlan {
             StoreUpdatePlan.make(
-                from: pointer, to: after, takesDerivedText: false, mayBeOlder: { _, _ in true }, fileNumber: { numbers[$0] }
+                from: pointer, to: after, takesDerivedText: false, mayBeOlder: { _, _ in true }, fileNumber: { numbers[$0] }, added: { [] }
             ) { path in
                 numbers[path] == nil ? .missing : .holding(sha256: "a")
             }

@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import TextMouth
+import TextMouthParsers
 
 extension SyncActivity {
     /// Puts sync's flags back to those of a device that never had sync on and has heard nothing of its network. The whole
@@ -209,6 +210,12 @@ func deleteInTextMouth(_ paths: [String], replacedBy other: String = "", in pack
 func handOn(_ pointer: StorePointer?, to package: URL) throws {
     try StoreFetch.carryPointer(pointer, to: package)
     StoreFetch.noteDeleted(pointer?.files.map(\.path) ?? [], in: package)
+}
+
+/// The texts of the files kept beside the book in `package` when another device's version took their place, sorted.
+func keptFiles(in package: URL) throws -> [String] {
+    try FileManager.default.contentsOfDirectory(atPath: package.path).filter(PackageFileNames.isKeptDownload)
+        .map { try String(contentsOf: package.appendingPathComponent($0), encoding: .utf8) }.sorted()
 }
 
 /// The library's cloud commands over a stand-in drive that holds a copy of some books. Their Remove Download is the app's
