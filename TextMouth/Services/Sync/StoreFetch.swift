@@ -103,7 +103,11 @@ extension StorePointer {
     ///     after Replace Existing. Asked only when one it names is gone.
     ///   - opened: The files that the book's own record says it opens (`StoredBookRecord.openedFiles`). Asked only when
     ///     a file of the book's own is gone without a note.
-    func markingMissingFilesAway(isGone: (String) -> Bool, holdsBookFile: () -> Bool, opened: () -> Set<String>) -> StorePointer {
+    ///   - isAsRecorded: Whether a file is still the one this pointer lists (`StoreBackup.isAsRecorded`). Asked only when
+    ///     the book opens a new file as well.
+    func markingMissingFilesAway(
+        isGone: (String) -> Bool, holdsBookFile: () -> Bool, opened: () -> Set<String>, isAsRecorded: (File) -> Bool
+    ) -> StorePointer {
         let missing = Set(files.indices.filter { index in
             let file = files[index]
             guard file.onThisDevice, isGone(file.path), file.travels else { return false }
@@ -115,7 +119,7 @@ extension StorePointer {
         var pointer = self
         let unnoted = isBookless ? [] : missing.map { files[$0] }.filter { deleted?[$0.path] == nil }
         if unnoted.contains(where: { $0.role == "content" }) {
-            let replaced = replacedUnnoted(among: unnoted, opened: opened(), isGone: isGone)
+            let replaced = replacedUnnoted(among: unnoted, opened: opened(), isGone: isGone, isAsRecorded: isAsRecorded)
             if !replaced.isEmpty { pointer.deleted = replaced.merging(deleted ?? [:]) { _, noted in noted } }
         }
         for (index, file) in files.enumerated() {
@@ -131,25 +135,41 @@ extension StorePointer {
     }
 
     /// Of the files `gone`, those that TextMouth 0.6.10 or earlier replaced, which left no note (B235), each with the path
-    /// of a file that took their place, as `deleted` has them. The book itself tells, whose record and index only TextMouth
-    /// writes, before the old file goes: they open a file that is here and that this pointer doesn't list yet, and the one
-    /// that is gone no longer. A loose file that they don't open proves nothing. Nor do they prove anything while such a
-    /// new file is gone too: whatever it replaced may be all that any device has of it.
+    /// of a file that took its place, as `deleted` has them. The book itself tells, by a file that its record or index
+    /// opens, that is here, and that this pointer doesn't list yet:
+    /// - An edit or a conversion of audio gives the new file the old one's name, with another extension.
+    /// - Replace Existing gives any names, and leaves nothing of the old book, a transcript that doesn't fit included. So
+    ///   the book opens nothing that is as this pointer lists it, and the files it no longer names went. A book with an
+    ///   edited track isn't taken for such a one.
     ///
-    /// Once nothing of the old book's own is left, what else is gone went with it: a replacement drops a transcript or
-    /// picture descriptions that don't fit the new file.
-    private func replacedUnnoted(among gone: [File], opened: Set<String>, isGone: (String) -> Bool) -> [String: String] {
+    /// That the index doesn't name a track proves nothing alone. It is made afresh from the tracks that are here, as when
+    /// another one is edited, so one that was lost before is missing from it too. Nor does anything prove a replacement
+    /// while a new file is gone as well: whatever it replaced may be all that any device has of it.
+    private func replacedUnnoted(
+        among gone: [File], opened: Set<String>, isGone: (String) -> Bool, isAsRecorded: (File) -> Bool
+    ) -> [String: String] {
         /// `path` and each folder it lies in, as a record can name either. Names that differ only in capitals can be one file.
         func places(of path: String) -> [String] {
             let parts = path.lowercased().split(separator: "/")
             return parts.indices.map { parts[...$0].joined(separator: "/") }
         }
+        /// `path` without its extension.
+        func stem(of path: String) -> String { (path.lowercased() as NSString).deletingPathExtension }
         let listed = Set(files.flatMap { places(of: $0.path) }), names = Set(opened.map { $0.lowercased() })
-        let new = opened.filter { !listed.contains($0.lowercased()) }
-        guard let first = new.min(), !new.contains(where: isGone) else { return [:] }
-        let replaced = Set(gone.lazy.filter { $0.role == "content" && names.isDisjoint(with: places(of: $0.path)) }.map(\.path))
-        let isWhole = files.allSatisfy { $0.role != "content" || replaced.contains($0.path) || deleted?[$0.path] != nil }
-        return Dictionary(gone.lazy.filter { isWhole || replaced.contains($0.path) }.map { ($0.path, first) }, uniquingKeysWith: { path, _ in path })
+        let new = opened.filter { !listed.contains($0.lowercased()) }, here = new.filter { !isGone($0) }
+        let hereByStem = Dictionary(here.map { (stem(of: $0), $0) }, uniquingKeysWith: min)
+        // A new file can have been edited in its turn, and the index can still name it.
+        guard let first = here.min(), new.subtracting(here).allSatisfy({ hereByStem[stem(of: $0)] != nil }) else { return [:] }
+
+        let audio = Set(BookFormat.audio.fileExtensions)
+        var replaced: [String: String] = [:]
+        for file in gone where audio.contains((file.path as NSString).pathExtension.lowercased()) {
+            replaced[file.path] = hereByStem[stem(of: file.path)]
+        }
+        let isEdited = !replaced.isEmpty || (deleted ?? [:]).values.contains(where: new.contains)
+        guard !isEdited, !files.contains(where: { !names.isDisjoint(with: places(of: $0.path)) && isAsRecorded($0) }) else { return replaced }
+        for file in gone where names.isDisjoint(with: places(of: file.path)) { replaced[file.path] = first }
+        return replaced
     }
 
     /// This pointer's files, as a manifest lists them.
@@ -294,7 +314,10 @@ struct StoreFetch: Sendable {
         let corrected = pointer.markingMissingFilesAway(
             isGone: { isGone($0, in: package) },
             holdsBookFile: { DatalessFiles.withoutDownloading { StoreBackup.holdsBookFile(package) } },
-            opened: { StoredBookRecord.openedFiles(in: package) }
+            opened: { StoredBookRecord.openedFiles(in: package) },
+            isAsRecorded: { file in
+                DatalessFiles.withoutDownloading { StoreBackup.isAsRecorded(package.appendingPathComponent(file.path), by: file) }
+            }
         )
         return (corrected, corrected.files != pointer.files)
     }
