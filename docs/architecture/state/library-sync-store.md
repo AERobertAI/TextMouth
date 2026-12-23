@@ -206,6 +206,7 @@ The pointer keeps the list of the version it names, and `madeHere` where this de
 - its list reaches back past it: both name an earlier version, or the list goes to `beginning`.
 
 `StoreUpdatePlan.make` then keeps each of the book's own files that would go, as a kept download, unless the version both were made from had it: that one was replaced knowingly.
+Where that version is damaged or not in the folder, each file that goes is kept.
 Every device that holds such a file keeps it.
 Of a file that Remove Download freed, only the device that made the version (`madeHere`) fetches a copy, since no device may have the file any more.
 
