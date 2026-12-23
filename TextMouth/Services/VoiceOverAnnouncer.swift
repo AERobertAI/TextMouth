@@ -184,6 +184,15 @@ enum VoiceOverAnnouncer {
     /// seconds.
     static let landingLook: TimeInterval = 0.25
 
+    /// Looks again after a wait (`onceLanded`): on the main queue, unless a
+    /// test keeps the time itself.
+    static var lookLater: @MainActor (_ wait: TimeInterval, _ look: @escaping @MainActor @Sendable () -> Void) -> Void = {
+        wait, look in
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
+            look()
+        }
+    }
+
     /// Runs `work`, which says an answer: at once, or while VoiceOver is
     /// nowhere, once three looks running have found it on one element
     /// (B232). Its landing cuts off what is being said, and drops without a
@@ -197,7 +206,7 @@ enum VoiceOverAnnouncer {
         /// Looks again in a moment: `last` is where VoiceOver was at the
         /// last look, and `stood` how many looks before it found it there.
         func look(_ number: Int, last: Place, stood: Int) {
-            PhoneAnnouncer.schedule(landingLook) {
+            lookLater(landingLook) {
                 let now = place()
                 let stands = now == last && now != .nowhere ? stood + 1 : 0
                 if stands == 2 || number == 12 { return work() }

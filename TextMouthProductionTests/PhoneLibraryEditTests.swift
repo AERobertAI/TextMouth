@@ -444,8 +444,10 @@ extension PhoneLibraryEditTests {
     /// not for ever where VoiceOver lands on nothing.
     func testAMenuResultWaitsUntilVoiceOverHasLanded() {
         let (schedule, results, place) = (PhoneAnnouncer.schedule, VoiceOverAnnouncer.results, VoiceOverAnnouncer.place)
+        let lookLater = VoiceOverAnnouncer.lookLater
         defer {
             PhoneAnnouncer.schedule = schedule
+            VoiceOverAnnouncer.lookLater = lookLater
             VoiceOverAnnouncer.results = results
             VoiceOverAnnouncer.place = place
         }
@@ -466,6 +468,8 @@ extension PhoneLibraryEditTests {
                         work()
                     }
                 }
+                // The first wait and the looks after it run on one clock.
+                VoiceOverAnnouncer.lookLater = PhoneAnnouncer.schedule
                 VoiceOverAnnouncer.place = {
                     time < lands ? .nowhere : .element(ObjectIdentifier(time < goesOn ? button : heading))
                 }
