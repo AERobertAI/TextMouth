@@ -300,6 +300,20 @@ enum SyncWording {
         InterfaceText.line("sync.fetch.cellularHint", "If iCloud Drive can't use cellular data, connect to Wi-Fi.")
     }
 
+    // MARK: - A book's file changed on two devices (B161)
+
+    /// Announced once when two devices changed a book's own file before either had the other's, and the file not in use
+    /// was kept beside it, with where to find that one on this device: "“Harbour Pilots” was changed on two devices at
+    /// once. The file not in use is in Book Information, under Kept Copies."
+    static func keptBothFiles(bookTitle: String, isPhone: Bool = ThisDevice.isPhone) -> String {
+        if isPhone {
+            // Translators: Said aloud on the iPhone when a sync finds that two of the listener's devices each changed a book's file before either had the other's change. One file is the book now, and the other was kept. %@ is the book's title. Book Information and Kept Copies are screen names.
+            return InterfaceText.line("sync.bothFiles.kept.phone", "“\(bookTitle)” was changed on two devices at once. The file not in use is in Book Information, under Kept Copies.")
+        }
+        // Translators: Said aloud on the Mac when a sync finds that two of the listener's devices each changed a book's file before either had the other's change. One file is the book now, and the other was kept. %@ is the book's title. The book's package is the folder that holds its files. storeCopy is the start of a file name and stays as written.
+        return InterfaceText.line("sync.bothFiles.kept.mac", "“\(bookTitle)” was changed on two devices at once. The file not in use was kept in the book's package. Its name begins with storeCopy.")
+    }
+
     // MARK: - A book's edited text (FU26)
 
     /// Announced when a sync replaced text edited on this device with Edit Text, by text edited on another

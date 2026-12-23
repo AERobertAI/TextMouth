@@ -805597,6 +805597,318 @@
         }
       }
     },
+    "sync.bothFiles.kept.mac" : {
+      "comment" : "Said aloud on the Mac when a sync finds that two of the listener's devices each changed a book's file before either had the other's change. One file is the book now, and the other was kept. %@ is the book's title. The book's package is the folder that holds its files. storeCopy is the start of a file name and stays as written.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تغيّر “%@” على جهازين في الوقت نفسه. حُفظ الملف غير المستخدم في حزمة الكتاب. يبدأ اسمه بـ storeCopy."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” একই সময়ে দুটি ডিভাইসে বদলানো হয়েছে। যে ফাইলটি ব্যবহার হচ্ছে না, সেটি বইয়ের প্যাকেজে রাখা হয়েছে। এর নাম storeCopy দিয়ে শুরু হয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "„%@“ wurde auf zwei Geräten gleichzeitig geändert. Die nicht verwendete Datei wurde im Paket des Buchs aufbewahrt. Ihr Name beginnt mit storeCopy."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” was changed on two devices at once. The file not in use was kept in the book's package. Its name begins with storeCopy."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” se cambió en dos dispositivos a la vez. El archivo que no se usa se conservó en el paquete del libro. Su nombre empieza por storeCopy."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«%@» هم‌زمان در دو دستگاه تغییر کرد. فایلی که استفاده نمی‌شود در بسته‌ی کتاب نگه داشته شد. نام آن با storeCopy شروع می‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "« %@ » a été modifié sur deux appareils en même temps. Le fichier non utilisé a été conservé dans le paquet du livre. Son nom commence par storeCopy."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” השתנה בשני מכשירים בו-זמנית. הקובץ שאינו בשימוש נשמר בחבילת הספר. שמו מתחיל ב-storeCopy."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” को एक ही समय में दो डिवाइस पर बदला गया। जो फ़ाइल इस्तेमाल में नहीं है, वह पुस्तक के पैकेज में रखी गई। उसका नाम storeCopy से शुरू होता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” diubah di dua perangkat secara bersamaan. File yang tidak digunakan disimpan di paket buku. Namanya diawali dengan storeCopy."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” è stato modificato su due dispositivi contemporaneamente. Il file non in uso è stato conservato nel pacchetto del libro. Il suo nome inizia con storeCopy."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」は2台のデバイスで同時に変更されました。使用されていないファイルは、ブックのパッケージ内に保存されました。名前はstoreCopyで始まります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”이(가) 두 기기에서 동시에 변경되었습니다. 사용하지 않는 파일은 책의 패키지에 보관되었습니다. 파일 이름은 storeCopy로 시작합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” is op twee apparaten tegelijk gewijzigd. Het bestand dat niet wordt gebruikt, is bewaard in het pakket van het boek. De naam begint met storeCopy."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Książka „%@” została zmieniona na dwóch urządzeniach jednocześnie. Nieużywany plik zachowano w pakiecie książki. Jego nazwa zaczyna się od storeCopy."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” foi alterado em dois dispositivos ao mesmo tempo. O arquivo que não está em uso foi guardado no pacote do livro. O nome dele começa com storeCopy."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Книга «%@» изменена на двух устройствах одновременно. Неиспользуемый файл сохранён в пакете книги. Его имя начинается с storeCopy."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "”%@” ändrades på två enheter samtidigt. Filen som inte används sparades i bokens paket. Dess namn börjar med storeCopy."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” ถูกเปลี่ยนแปลงบนอุปกรณ์สองเครื่องพร้อมกัน ไฟล์ที่ไม่ได้ใช้ถูกเก็บไว้ในแพ็กเกจของหนังสือ โดยชื่อไฟล์ขึ้นต้นด้วย storeCopy"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” kitabı aynı anda iki aygıtta değiştirildi. Kullanılmayan dosya kitabın paketinde saklandı. Adı storeCopy ile başlıyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Книгу «%@» змінено на двох пристроях одночасно. Файл, який не використовується, збережено в пакеті книги. Його назва починається зі storeCopy."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” کو ایک ہی وقت میں دو آلات پر تبدیل کیا گیا۔ جو فائل استعمال میں نہیں ہے اسے کتاب کے پیکیج میں رکھا گیا۔ اس کا نام storeCopy سے شروع ہوتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” đã được thay đổi trên hai thiết bị cùng lúc. Tệp không được sử dụng được giữ lại trong gói của sách. Tên tệp bắt đầu bằng storeCopy."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”在两台设备上同时被更改。未使用的文件已保留在图书包中，其名称以 storeCopy 开头。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」在兩部裝置上同時被變更。未使用的檔案已保留在書籍的套件中，其名稱以 storeCopy 開頭。"
+          }
+        }
+      }
+    },
+    "sync.bothFiles.kept.phone" : {
+      "comment" : "Said aloud on the iPhone when a sync finds that two of the listener's devices each changed a book's file before either had the other's change. One file is the book now, and the other was kept. %@ is the book's title. Book Information and Kept Copies are screen names.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تغيّر “%@” على جهازين في الوقت نفسه. الملف غير المستخدم موجود في «معلومات الكتاب» ضمن «النسخ المحفوظة»."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” একই সময়ে দুটি ডিভাইসে বদলানো হয়েছে। যে ফাইলটি ব্যবহার হচ্ছে না, সেটি “বইয়ের তথ্য”-এর “রাখা কপিগুলো” অংশে আছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "„%@“ wurde auf zwei Geräten gleichzeitig geändert. Die nicht verwendete Datei ist in den Buchinformationen unter „Aufbewahrte Kopien“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” was changed on two devices at once. The file not in use is in Book Information, under Kept Copies."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” se cambió en dos dispositivos a la vez. El archivo que no se usa está en Información del libro, en Copias guardadas."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«%@» هم‌زمان در دو دستگاه تغییر کرد. فایلی که استفاده نمی‌شود در «اطلاعات کتاب»، بخش «نسخه‌های نگه‌داشته‌شده» است."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "« %@ » a été modifié sur deux appareils en même temps. Le fichier non utilisé se trouve dans « Informations sur le livre », sous « Copies conservées »."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” השתנה בשני מכשירים בו-זמנית. הקובץ שאינו בשימוש נמצא ב״פרטי הספר״ תחת ״עותקים שנשמרו״."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” को एक ही समय में दो डिवाइस पर बदला गया। जो फ़ाइल इस्तेमाल में नहीं है, वह “पुस्तक की जानकारी” में “रखी गई प्रतियाँ” के तहत है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” diubah di dua perangkat secara bersamaan. File yang tidak digunakan ada di Informasi Buku, di bagian Salinan Tersimpan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” è stato modificato su due dispositivi contemporaneamente. Il file non in uso si trova in Informazioni sul libro, sotto Copie conservate."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」は2台のデバイスで同時に変更されました。使用されていないファイルは、「ブック情報」の「保存したコピー」にあります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”이(가) 두 기기에서 동시에 변경되었습니다. 사용하지 않는 파일은 ‘책 정보’의 ‘보관된 사본’에 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” is op twee apparaten tegelijk gewijzigd. Het bestand dat niet wordt gebruikt, staat in Boekinformatie onder ‘Bewaarde kopieën’."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Książka „%@” została zmieniona na dwóch urządzeniach jednocześnie. Nieużywany plik jest w sekcji „Zachowane kopie” na ekranie „Informacje o książce”."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” foi alterado em dois dispositivos ao mesmo tempo. O arquivo que não está em uso está em Informações do livro, em Cópias guardadas."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Книга «%@» изменена на двух устройствах одновременно. Неиспользуемый файл находится на экране «Сведения о книге» в разделе «Сохранённые копии»."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "”%@” ändrades på två enheter samtidigt. Filen som inte används finns i Bokinformation under Sparade kopior."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” ถูกเปลี่ยนแปลงบนอุปกรณ์สองเครื่องพร้อมกัน ไฟล์ที่ไม่ได้ใช้อยู่ในข้อมูลหนังสือใต้หัวข้อสำเนาที่เก็บไว้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” kitabı aynı anda iki aygıtta değiştirildi. Kullanılmayan dosya, Kitap Bilgileri ekranında Saklanan Kopyalar bölümünde."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Книгу «%@» змінено на двох пристроях одночасно. Файл, який не використовується, розташований на екрані «Інформація про книгу» в розділі «Збережені копії»."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” کو ایک ہی وقت میں دو آلات پر تبدیل کیا گیا۔ جو فائل استعمال میں نہیں ہے وہ ”کتاب کی معلومات“ میں ”محفوظ کاپیاں“ کے تحت ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” đã được thay đổi trên hai thiết bị cùng lúc. Tệp không được sử dụng nằm trong Thông tin sách, ở mục Bản sao đã giữ."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”在两台设备上同时被更改。未使用的文件位于“图书信息”的“保留的副本”中。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」在兩部裝置上同時被變更。未使用的檔案位於「書籍資訊」的「保留的副本」中。"
+          }
+        }
+      }
+    },
     "sync.changes" : {
       "comment" : "A plural phrase: how many changes, such as \"3 changes\". %lld is the count. It sits inside a longer sentence.",
       "extractionState" : "manual",
