@@ -196,15 +196,37 @@ final class SettingsTabFitTests: XCTestCase {
 
     // MARK: - Hosting and Measuring
 
+    /// How long what an accessibility client finds in a page must stay the
+    /// same before the page counts as drawn (`withSettingsPage`).
+    private static let steadyTime: TimeInterval = 0.5
+
     /// Hosts `view` offscreen in a frame of the window's fixed size, waits
-    /// for SwiftUI to draw its AppKit controls, and passes the hosting view
-    /// to `body` while the window is alive.
+    /// until it is drawn, and passes the hosting view to `body` while the
+    /// window is alive.
+    ///
+    /// A page is drawn once it shows an AppKit control. From macOS 27 on
+    /// SwiftUI draws most controls itself (TL33), and a tab with only those
+    /// never shows one: waiting for it took the whole five seconds, on five of
+    /// the eleven tabs. There a page is also drawn once an accessibility
+    /// client finds something in it, texts included (Stats has nothing else),
+    /// and has found as much for `steadyTime`, so that rows that come a
+    /// moment later are waited for.
     private func withSettingsPage<Content: View>(_ view: Content, _ body: (NSView) throws -> Void) rethrows {
+        // Asked before the page is hosted: the first call hosts a view of its own.
+        let mayDrawNoAppKitControl = !swiftUIDrawsAppKitControls()
         let hosted = hostOffscreen(view.frame(width: windowSize.width, height: windowSize.height), size: windowSize)
         defer { takeDown(hosted.window) }
+        var found = 0
+        var foundSince = Date()
         _ = waitUntil(timeout: 5) {
             hosted.hostingView.layoutSubtreeIfNeeded()
-            return !self.visibleControls(in: hosted.hostingView).isEmpty
+            if !self.visibleControls(in: hosted.hostingView).isEmpty { return true }
+            guard mayDrawNoAppKitControl else { return false }
+            let count = self.accessibleControls(in: hosted.hostingView).count
+            if count != found {
+                (found, foundSince) = (count, Date())
+            }
+            return found > 0 && Date().timeIntervalSince(foundSince) >= Self.steadyTime
         }
         // Rows that appear once their data loads are drawn too.
         settle(hosted.hostingView, seconds: 0.2)
