@@ -1738,6 +1738,21 @@ final class StoreFetchTests: XCTestCase {
         }
     }
 
+    /// The audio editor replaced a book's only audio, and its transcript was then deleted in Finder. A download brings the
+    /// transcript, and leaves the row at the new audio: the name that the version gives the book is gone (B235).
+    func testADownloadNamesNoFileThatWasReplaced() async throws {
+        let transcript = TextMouthPaths.transcriptFileName
+        let (package, backup, _, _) = try makeBook(of: ["minutes.mp3", transcript])
+        try Data("The new words.".utf8).write(to: package.appendingPathComponent("minutes.m4a"))
+        for path in ["minutes.mp3", transcript] { try FileManager.default.removeItem(at: package.appendingPathComponent(path)) }
+        StoreFetch.noteDeleted(["minutes.mp3"], replacedBy: "minutes.m4a", in: package)
+
+        let name = try await StoreFetch(folder: backup.folder, storeID: backup.storeID, staging: backup.staging).fetch(package: package)
+        XCTAssertNil(name)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: package.appendingPathComponent(transcript).path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: package.appendingPathComponent("minutes.mp3").path))
+    }
+
     /// A file that is gone, and that nothing in the book itself says TextMouth replaced, is away: a loose file of the right
     /// kind in its package proves nothing. Nor does a new file that is gone as well, one that the index names where it
     /// names the lost one too, an index that only no longer names the lost one, a folder whose index can't be read, or a

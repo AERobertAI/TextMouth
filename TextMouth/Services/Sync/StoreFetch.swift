@@ -495,7 +495,8 @@ struct StoreFetch: Sendable {
     ///
     /// Every file is written at its manifest `path`, so the book's content has the name it had where it was
     /// backed up. Returns the name that opens the book (`StoreManifest.rowNames`), which the host sets as the
-    /// row's `filePath` (`SyncLibraryHost.syncDidFetch`).
+    /// row's `filePath` (`SyncLibraryHost.syncDidFetch`). Returns nil when TextMouth has replaced that file here: the
+    /// row already names the new one, which goes up with the next version (B235).
     @discardableResult
     func fetch(
         package: URL,
@@ -594,7 +595,7 @@ struct StoreFetch: Sendable {
             progress(completedFiles, completedBytes, manifest.files.count, totalBytes)
         }
         Self.excludeFromBackup(package)
-        return manifest.rowNames(in: package).min()
+        return manifest.rowNames(in: package).min().flatMap { Self.isGone($0, in: package) ? nil : $0 }
     }
 
     // MARK: The steps a fetch and an update share
