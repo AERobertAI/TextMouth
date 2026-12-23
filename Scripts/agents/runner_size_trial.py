@@ -74,17 +74,16 @@ INTERNALIZE = "-internalize-at-link"
 Build = collections.namedtuple("Build", "name tree makes profile flags")
 
 # The four jobs' builds, in order. Times are only compared within a job, since two runners need not be equally fast: the
-# first job has the light build with and without ONE_UNIT.
+# first job has the light build with and without ONE_UNIT. The iPhone app of the base, light and full, was measured in run
+# 51460745053 on December 23, 2026 (32,033,417 and 25,698,857 bytes) and isn't built again.
 PLANS = {
-    1: [Build("light-base", BASE, IPHONE, "light", None),
-        Build("light-no-flags", BRANCH, IPHONE, "light", ()),
+    1: [Build("light-no-flags", BRANCH, IPHONE, "light", ()),
         Build("light-one-unit", BRANCH, IPHONE, "light", (ONE_UNIT,))],
     2: [Build("light-records", BRANCH, IPHONE, "light", (RECORDS,)),
         Build("light-branch", BRANCH, IPHONE, "light", None),
         Build("light-internalize", BRANCH, IPHONE, "light", (INTERNALIZE,)),
         Build("light-all-three", BRANCH, IPHONE, "light", (ONE_UNIT, RECORDS, INTERNALIZE))],
-    3: [Build("full-base", BASE, IPHONE, "full", None),
-        Build("full-branch", BRANCH, IPHONE, "full", None),
+    3: [Build("full-branch", BRANCH, IPHONE, "full", None),
         Build("simulator-branch", BRANCH, SIMULATOR, "light", None)],
     4: [Build("mac-base", BASE, MAC, "full", None),
         Build("mac-branch", BRANCH, MAC, "full", None)],

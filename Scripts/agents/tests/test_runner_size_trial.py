@@ -103,9 +103,10 @@ class PlanTests(unittest.TestCase):
         for flags in ((), (trial.ONE_UNIT,), (trial.RECORDS,), (trial.INTERNALIZE,), None):
             self.assertIn(flags, light)
 
-    def test_both_trees_are_built_full_for_both_platforms(self):
+    def test_the_branch_is_built_full_for_both_platforms_and_the_base_where_it_is_not_measured_yet(self):
         full = {(build.tree, build.makes) for builds in trial.PLANS.values() for build in builds if build.profile == "full"}
-        self.assertEqual(full, {(tree, makes) for tree in (trial.BASE, trial.BRANCH) for makes in (trial.IPHONE, trial.MAC)})
+        # The base's iPhone app is missing on purpose: run 51460745053 measured it (see PLANS).
+        self.assertEqual(full, {(trial.BRANCH, trial.IPHONE), (trial.BASE, trial.MAC), (trial.BRANCH, trial.MAC)})
 
 
 class CommandTests(unittest.TestCase):
