@@ -309,6 +309,13 @@ struct StoreUpdatePlan: Equatable, Sendable {
                 }
             }
         }
+        // Replace Existing takes a whole audiobook away here, with the tracks that the new version left as they were. The
+        // first one that is still here tells otherwise, and none is read where every name of the new version is known.
+        let known = Set(own.map(\.path)), here = own.filter(\.onThisDevice)
+        if !here.isEmpty, incoming.keys.contains(where: { !known.contains($0) }),
+           try here.allSatisfy({ try local($0.path) == .missing }) {
+            replacedHere.formUnion(here.map(\.path))
+        }
         // A pointer that lists no file of the book's own can come of a replaced content.md.* file, whose entry
         // Replace Existing doesn't hand on.
         var new: [String] = []
@@ -317,7 +324,6 @@ struct StoreUpdatePlan: Equatable, Sendable {
             new = try added().filter { !listed.contains($0) && !StoreBackup.couldBeCacheNamedSource($0) }
         }
         guard isReplacedThere || !new.isEmpty else { return (manifest, nil) }
-        let known = Set(own.map(\.path))
         let sharesFiles = own.contains { incoming[$0.path] != nil && !replacedHere.contains($0.path) }
         let rivals = try manifest.files.filter { file in
             guard file.isBookFile else { return false }

@@ -325,6 +325,29 @@ final class SyncBothFilesKeptTests: XCTestCase {
         XCTAssertEqual(try keptFiles(in: devices[1].package), ["Track 2, from the Mac.", "Track 3, from the Mac."])
     }
 
+    /// Replace Existing gave a whole audiobook other tracks here, while the other device gave one of its tracks a new name
+    /// and left the rest as they were. The two have no track in common then: the audiobook here stays, and the package never
+    /// holds both.
+    func testAnAudiobookReplacedHereTakesNoTrackOfTheOldOne() async throws {
+        let tracks = Dictionary(uniqueKeysWithValues: (1...3).map { ("Tapes/\($0).mp3", "Track \($0).") })
+        let devices = try await makeDevices(texts: tracks)
+        try replace("Tapes/1.mp3", with: "Track 1, from the Mac.", as: "Tapes/1.m4a", on: devices[0])
+        let first = try send(from: devices[0])
+        try deleteInTextMouth(tracks.keys.sorted(), replacedBy: "Reels/1.mp3", in: devices[1].package)
+        try write("Another reading.", as: "Reels/1.mp3", on: devices[1])
+
+        let outcome = try await take(first, on: devices[1], source: "Reels")
+        XCTAssertTrue(outcome.keptBothFiles)
+        XCTAssertEqual(outcome.contentPath, "Reels")
+        XCTAssertEqual(try files(on: devices[1]), ["Reels/1.mp3": "Another reading."])
+        XCTAssertEqual(try keptFiles(in: devices[1].package), ["Track 1, from the Mac."])
+        let next = try send(from: devices[1])
+        try await take(next, on: devices[0], source: "Tapes")
+        XCTAssertEqual(try files(on: devices[0]), ["Reels/1.mp3": "Another reading."])
+        XCTAssertFalse(hasChange(devices[0], since: next))
+        XCTAssertFalse(hasChange(devices[1], since: next))
+    }
+
     // MARK: - No conflict
 
     /// Changes made one after the other, each with the last one seen, keep no copy: not one version at a time, and not on a
