@@ -667,8 +667,13 @@ final class AudioOriginalPolicyTests: XCTestCase {
 
         model.choice = .deleteAfterDays
         let section = Form { AudioEditingSettingsSection(store: store) }
+        // Drawn once an accessibility client finds both controls, which are
+        // read below as it finds them. From macOS 27 on SwiftUI draws the
+        // pop-up button itself (TL33), so a wait for an `NSPopUpButton` ran
+        // its whole five seconds.
+        let wanted: Set = [AudioEditingSettingsWording.policyLabel, AudioEditingSettingsWording.daysLabel]
         try withHostedView(section, size: NSSize(width: 600, height: 400), until: {
-            !self.descendants(of: $0, as: NSPopUpButton.self).isEmpty && !self.descendants(of: $0, as: NSStepper.self).isEmpty
+            wanted.isSubset(of: self.accessibleControls(in: $0).map(\.label))
         }) { hosting in
             let controls = accessibleControls(in: hosting)
             let picker = try XCTUnwrap(
