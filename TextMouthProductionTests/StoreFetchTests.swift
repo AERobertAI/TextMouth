@@ -345,7 +345,7 @@ final class StoreFetchTests: XCTestCase {
         var omitted = next.manifest
         omitted.files.removeAll { $0.path == name }
         let current = try XCTUnwrap(StoreFetch.pointer(in: world.original))
-        let plan = StoreUpdatePlan.make(from: current, to: omitted, takesDerivedText: false, mayBeOlder: { _, _ in true }) { _ in
+        let plan = StoreUpdatePlan.make(from: current, to: omitted, takesDerivedText: false, mayBeOlder: { _, _ in true }, added: { [] }) { _ in
             .holding(sha256: current.files.first { $0.path == name }?.sha256 ?? "")
         }
         XCTAssertFalse(plan.remove.contains(name))
