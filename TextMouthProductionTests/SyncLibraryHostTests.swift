@@ -333,23 +333,25 @@ final class SyncLibraryHostTests: XCTestCase {
     }
 
     /// Two devices changed the book's file at once (B161): the listener hears it once, both where this device's file stays
-    /// the book, which changes nothing of the row, and where the other's takes its place. An ordinary update says nothing.
+    /// the book, which changes nothing of the row, and where the other's takes its place, which the row then opens. An
+    /// ordinary update says nothing.
     func testBothFilesKeptIsSaidOnce() throws {
         let model = LibraryViewModel(initializeServices: false)
-        let book = try makePlaceholder("Tides")
+        let book = try makePlaceholder("Tides"), content = makeNewBook("Tides").content
+        let own = book.bookFileURL.lastPathComponent, others = "Tides.txt"
+        XCTAssertNotEqual(own, others)
         model.library = Library(books: [book])
-        let content = makeNewBook("Tides").content
         let said = SyncWording.keptBothFiles(bookTitle: "Tides")
-        for (outcome, count) in [
-            (StoreUpdateOutcome(contentPath: "Tides.txt", keptLocalChanges: true, keptBothFiles: true), 1),
-            (StoreUpdateOutcome(contentPath: "Tides.txt", changedPaths: ["Tides.txt"], changedContent: true, keptBothFiles: true), 1),
-            (StoreUpdateOutcome(contentPath: "Tides.txt", changedPaths: ["Tides.txt"], changedContent: true), 0),
+        for (outcome, count, opened) in [
+            (StoreUpdateOutcome(contentPath: own, keptLocalChanges: true, keptBothFiles: true), 1, own),
+            (StoreUpdateOutcome(contentPath: others, changedPaths: [others], changedContent: true, keptBothFiles: true), 1, others),
+            (StoreUpdateOutcome(contentPath: others, changedPaths: [others], changedContent: true), 0, others),
         ] {
             let before = VoiceOverAnnouncer.recordedAnnouncements.count
             model.syncDidUpdateContent(bookID: book.id, content: content, outcome: outcome)
             XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.dropFirst(before).filter { $0.message == said }.count, count)
+            XCTAssertEqual(model.bookByID(book.id)?.filePath, book.tmbDirectory.appendingPathComponent(opened).path)
         }
-        XCTAssertEqual(model.bookByID(book.id)?.filePath, book.filePath)
     }
 
     /// Another edition's file can have another ISBN, and each device reads
