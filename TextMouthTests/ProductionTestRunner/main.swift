@@ -24,10 +24,21 @@ let derivedDataArguments: [String] = {
     return ["-derivedDataPath", URL(fileURLWithPath: folder, relativeTo: repositoryRoot).path]
 }()
 
+/// The words before the xcodebuild command: none, or, when
+/// TEXTMOUTH_TEST_BUNDLES_BESIDE is 1 (`make test BUNDLES_BESIDE=1`, as the
+/// gate has it), the tool that builds once and then runs the host-free test
+/// bundle beside the hosted one (TL93).
+let besideTool: [String] = {
+    guard ProcessInfo.processInfo.environment["TEXTMOUTH_TEST_BUNDLES_BESIDE"] == "1" else {
+        return []
+    }
+    return ["python3", "-I", "-B", "Scripts/agents/bundles_beside.py"]
+}()
+
 let process = Process()
 process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
 process.currentDirectoryURL = repositoryRoot
-process.arguments = [
+process.arguments = besideTool + [
     "xcodebuild",
     "test",
     "-project", "TextMouth.xcodeproj",

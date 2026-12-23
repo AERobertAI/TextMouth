@@ -333,10 +333,13 @@ uninstall:
 
 ## Run tests against the real application through the hosted test runner,
 ## building in TEST_DERIVED_DATA when it names a folder, with the performance
-## baselines tests strict when PERFORMANCE_STRICT is 1
+## baselines tests strict when PERFORMANCE_STRICT is 1, and with the host-free
+## tests beside the hosted ones (Scripts/agents/bundles_beside.py) when
+## BUNDLES_BESIDE is 1, not after them
 test:
 	@echo "==> Running hosted production tests..."
 	@cd TextMouthTests && TEXTMOUTH_TEST_DERIVED_DATA="$(TEST_DERIVED_DATA)" \
+		$(if $(filter 1,$(BUNDLES_BESIDE)),TEXTMOUTH_TEST_BUNDLES_BESIDE=1) \
 		$(if $(filter 1,$(PERFORMANCE_STRICT)),TEST_RUNNER_TEXTMOUTH_PERFORMANCE_STRICT=1) swift run 2>&1
 	@echo ""
 

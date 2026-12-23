@@ -42,7 +42,9 @@
 #      number more than twice its baseline fails the gate. The gate repeats
 #      each of their warnings (a number at 1.5 times its baseline or more)
 #      and why they skipped, if they did, as on a Mac other than the one the
-#      baselines were recorded on; neither fails it;
+#      baselines were recorded on; neither fails it. The host-free tests run
+#      beside the hosted ones (BUNDLES_BESIDE=1), and their lines follow the
+#      hosted ones' in the log (Scripts/agents/bundles_beside.py);
 # and finally confirms that no step changed the pins. It fails on any
 # generation, resolution, compile, or test error, on any Swift warning, on a
 # Release app larger than its limit, on an iPhone app larger than its limit,
@@ -997,7 +999,7 @@ main() {
     say "the hosted XCTest suite is not run by this gate (--without-tests)"
   else
     begin_step 4 "run the hosted XCTest suite"
-    run_step test make test "TEST_DERIVED_DATA=$DERIVED_DATA" PERFORMANCE_STRICT=1 || step_failed test $?
+    run_step test make test "TEST_DERIVED_DATA=$DERIVED_DATA" PERFORMANCE_STRICT=1 BUNDLES_BESIDE=1 || step_failed test $?
     report_tests
     report_performance
     report_xctest_runtime_warnings "$LOG_DIR/test.log"

@@ -299,6 +299,7 @@ STUB
 echo "swift $* in $(basename "$PWD")" >> "$STUB_LOG"
 echo "TEXTMOUTH_TEST_DERIVED_DATA=${TEXTMOUTH_TEST_DERIVED_DATA-(unset)}" >> "$STUB_LOG"
 echo "TEST_RUNNER_TEXTMOUTH_PERFORMANCE_STRICT=${TEST_RUNNER_TEXTMOUTH_PERFORMANCE_STRICT-(unset)}" >> "$STUB_LOG"
+echo "TEXTMOUTH_TEST_BUNDLES_BESIDE=${TEXTMOUTH_TEST_BUNDLES_BESIDE-(unset)}" >> "$STUB_LOG"
 exit 0
 STUB
   chmod +x "$SWIFT_RECORDER/swift"
@@ -724,7 +725,7 @@ dry_run_cases() {
   expect_report "would require build/TextMouth.app (light build) to be no larger than $APP_SIZE_LIMIT_MB MB, and warn above $APP_SIZE_WARNING_MB MB"
   expect_report "would run: $IOS_SIZE_RUN"
   expect_report "would require the iPhone app (light build) to be no larger than $APP_SIZE_LIMIT_MB MB, and warn above $APP_SIZE_WARNING_MB MB"
-  expect_report "would run: make test TEST_DERIVED_DATA=build/DerivedData PERFORMANCE_STRICT=1"
+  expect_report "would run: make test TEST_DERIVED_DATA=build/DerivedData PERFORMANCE_STRICT=1 BUNDLES_BESIDE=1"
   expect_report "would repeat the performance tests' warnings and skips from build/check/test.log"
   expect_report "would require no Swift warnings in build/check/test.log"
   expect_report "pins match Package.resolved: "
@@ -945,7 +946,7 @@ real_run_cases() {
     CLAUDE_CODE_SESSION_ID="$SESSION" TEXTMOUTH_CLAUDE_TMP_ROOT="$CLAUDE_TMP"
   expect_status 0
   expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:" \
-    "$IOS_SIZE_RECORD" "make test TEST_DERIVED_DATA=build/DerivedData PERFORMANCE_STRICT=1"
+    "$IOS_SIZE_RECORD" "make test TEST_DERIVED_DATA=build/DerivedData PERFORMANCE_STRICT=1 BUNDLES_BESIDE=1"
   expect_report "build slot: none, so builds run directly"
   expect_report "running: make build SIGN_APP=:"
   refute_report "in a build slot"
@@ -1025,7 +1026,7 @@ real_run_cases() {
   run_gate
   expect_status 0
   expect_report "the iPhone app holds 1 .lproj folders, each with an InfoPlist.strings, and no table of Apple's"
-  expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:" "$IOS_SIZE_RECORD" "make test TEST_DERIVED_DATA=build/DerivedData PERFORMANCE_STRICT=1"
+  expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:" "$IOS_SIZE_RECORD" "make test TEST_DERIVED_DATA=build/DerivedData PERFORMANCE_STRICT=1 BUNDLES_BESIDE=1"
   end_case
 
   begin_case "a Mac app that still ships a Localizable.strings fails the gate before the iPhone app is built, naming the file"
@@ -1434,7 +1435,7 @@ real_run_cases() {
   expect_status 0
   # The make stub would have recorded finding an earlier build.
   expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:" "$IOS_SIZE_RECORD" \
-    "make test TEST_DERIVED_DATA=build/DerivedData PERFORMANCE_STRICT=1"
+    "make test TEST_DERIVED_DATA=build/DerivedData PERFORMANCE_STRICT=1 BUNDLES_BESIDE=1"
   expect_report "removed the compiled code of earlier builds, so every source compiles: build/DerivedData/Build and TextMouthTests/.build"
   expect_absent build/DerivedData/Build
   expect_absent TextMouthTests/.build
@@ -1484,7 +1485,7 @@ real_run_cases() {
   run_gate STUB_BUILD_WRITES="$FIXTURES/revision-drift.resolved"
   expect_status 1
   expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:" "$IOS_SIZE_RECORD" \
-    "make test TEST_DERIVED_DATA=build/DerivedData PERFORMANCE_STRICT=1"
+    "make test TEST_DERIVED_DATA=build/DerivedData PERFORMANCE_STRICT=1 BUNDLES_BESIDE=1"
   expect_report "revision 000000000000"
   expect_verdict "check: FAILED: Package.resolved changed during the build or tests"
   end_case
@@ -1571,7 +1572,7 @@ catalog_check_cases() {
 run_make_test() {
   copy_makefile
   mkdir -p "$sandbox/TextMouthTests"
-  output=$(cd "$sandbox" && env -u TEST_RUNNER_TEXTMOUTH_PERFORMANCE_STRICT \
+  output=$(cd "$sandbox" && env -u TEST_RUNNER_TEXTMOUTH_PERFORMANCE_STRICT -u TEXTMOUTH_TEST_BUNDLES_BESIDE \
       PATH="$SWIFT_RECORDER:$PATH" STUB_LOG="$stub_log" \
       "$REAL_MAKE" -s test "$@" 2>&1)
   status=$?
@@ -1585,7 +1586,17 @@ makefile_cases() {
   expect_status 0
   expect_commands "swift run in TextMouthTests" \
     "TEXTMOUTH_TEST_DERIVED_DATA=build/DerivedData" \
-    "TEST_RUNNER_TEXTMOUTH_PERFORMANCE_STRICT=1"
+    "TEST_RUNNER_TEXTMOUTH_PERFORMANCE_STRICT=1" \
+    "TEXTMOUTH_TEST_BUNDLES_BESIDE=(unset)"
+  end_case
+
+  begin_case "make test BUNDLES_BESIDE=1 runs the host-free tests beside the hosted ones"
+  run_make_test BUNDLES_BESIDE=1
+  expect_status 0
+  expect_commands "swift run in TextMouthTests" \
+    "TEXTMOUTH_TEST_DERIVED_DATA=" \
+    "TEST_RUNNER_TEXTMOUTH_PERFORMANCE_STRICT=(unset)" \
+    "TEXTMOUTH_TEST_BUNDLES_BESIDE=1"
   end_case
 
   begin_case "make test without PERFORMANCE_STRICT leaves the performance tests free to skip"
@@ -1593,7 +1604,8 @@ makefile_cases() {
   expect_status 0
   expect_commands "swift run in TextMouthTests" \
     "TEXTMOUTH_TEST_DERIVED_DATA=" \
-    "TEST_RUNNER_TEXTMOUTH_PERFORMANCE_STRICT=(unset)"
+    "TEST_RUNNER_TEXTMOUTH_PERFORMANCE_STRICT=(unset)" \
+    "TEXTMOUTH_TEST_BUNDLES_BESIDE=(unset)"
   end_case
 
   # make -n prints the build's commands and runs none of them.
