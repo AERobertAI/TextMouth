@@ -120,7 +120,7 @@ Not yet checked:
   - An AC-3, MP2, or AMR file does not state its length, so the iPhone estimates it before converting, and the AAC bit rate can be one step from the Mac's.
 - The iPhone converts the same .m4a, .m4b, .mp4, .m4v, and .mov files as the Mac (see [What a file holds decides](#what-a-file-holds-decides)), with three differences:
   - Any kind its converter doesn't read stays as it is on the iPhone.
-  - MP2 sound in one is always converted on the iPhone.
+  - MP2 sound in one is converted on the iPhone however the file names it.
     The Mac converts it or refuses the file, by how the file names the sound.
   - Vorbis in one, which few programs write, is converted on the iPhone alone: the Mac's converter can't take it out.
 - A book already in the library whose file holds Ogg, Opus, or Vorbis is converted when you first play it, on the Mac and the iPhone (see [Audio that must be converted before it plays](reader-speech-problems.md#audio-that-must-be-converted-before-it-plays)).
