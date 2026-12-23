@@ -46,8 +46,15 @@ Only the files that changed upload, and a device that holds the book takes the n
 A change you made with Edit Text travels too: another device takes it, with your places moved to the same words, and keeps a copy of any text you had written there that it replaces.
 A device never replaces text you edited on it without keeping that copy.
 The text each device reads for itself, and its own record, do not travel.
-If you changed the book on two devices before either saw the other's change, the later version wins whole, and the earlier one's changed files stay in the sync folder, unlisted.
+If you changed the book on two devices before either had the other's change, both end with one version, and other files, such as picture descriptions, come from that one.
 If only one device has a change still waiting, the two are merged file by file.
+Of the book's own file, the one that isn't in use stays as a copy, and VoiceOver says once that the book was changed on two devices at once.
+- On the iPhone, the copy is in Book Information, under [Kept Copies](book-information.md#kept-copies-on-the-iphone).
+- On the Mac, it is in [the book's package](book-packages.md#storecopyedited--files-kept-beside-the-book).
+
+The copy is on the device that says so and doesn't sync.
+To use it, share it or copy it out, and choose Replace Existing for the book.
+A device with version 0.6.10 or earlier keeps no copy and doesn't say what its changes were based on, so update every device.
 A device that holds the book waits for Wi-Fi or Ethernet, as other downloads you didn't ask for do, before it takes a changed book, and a library restored from a backup takes the recorded version instead of putting an old one back.
 An older TextMouth on another device reads the book's record as before but has no part in this.
 

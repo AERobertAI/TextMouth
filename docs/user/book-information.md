@@ -27,6 +27,7 @@ Part of [TextMouth's documentation](../../README.md).
 - With sync on, the changed file travels to your other devices as any changed book file does (see [Syncing your library](syncing-your-library.md)).
   The details in the library travel apart from the file, each by its own latest change.
   So after two devices each save different details into the same book's file, both libraries agree on each detail, and the file may hold the other device's: save once more with the switch on to write the library's details into it.
+  If both saved before either had the other's file, the one not in use [stays as a copy](syncing-your-library.md#when-a-book-changes-later).
 
 ### Kept Copies on the iPhone
 <!-- id: phone-book-kept-copies; keys: Share, Delete, Put Back, earlier text; src: TextMouth/Platform/iOS/Views/Library/PhoneKeptCopies.swift, TextMouth/Phone/PhoneKeptCopy.swift, TextMouth/Phone/PhoneBookTextEditing.swift -->
@@ -43,6 +44,7 @@ Part of [TextMouth's documentation](../../README.md).
   It needs editable text within the editor's 8 MB limit.
   [Editing a transcript](editing-book-text.md#editing-a-transcribed-audiobooks-text) has the same rules here as in Edit Text.
   A transcript's timing file, book details, an index or an earlier download can only be shared or deleted.
+- "Earlier file from a download" is a book file that a sync kept when another took its place, as after the book [changed on two devices at once](syncing-your-library.md#when-a-book-changes-later).
 
 ### The rows that read a book again, on the iPhone
 <!-- id: book-information-iphone-reread-rows; keys: iPhone, Text Encoding, Braille Code, Braille File Characters, list of choices, Read Again, a Mac's own braille table; src: TextMouth/Platform/iOS/Views/Library/PhoneBookRereadRows.swift, TextMouth/Phone/PhoneBookRereadChoices.swift, TextMouth/ViewModels/BookInfoRereadModel.swift, TextMouth/ViewModels/BookRereadChoosing.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Models/LibraryInfoWording.swift -->
