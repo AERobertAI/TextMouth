@@ -1,6 +1,7 @@
 import XCTest
 @testable import TextMouth
 import TextMouthBase
+import TextMouthParsers
 
 /// Pins `SyncWording`'s English (FR43, rule R9): the lines the plan's sections
 /// 7 and 10 give, word for word.
@@ -67,6 +68,19 @@ final class SyncWordingTests: XCTestCase {
             SyncWording.takingEditedTextRefusal(bookTitle: "Harbour Pilots"),
             "TextMouth is updating “Harbour Pilots” with text edited on another device. Try again when that finishes."
         )
+    }
+
+    /// What VoiceOver hears when two devices changed one book's file at once, with where the other file is (B161).
+    func testBothFilesKeptSaysWhereTheOtherOneIs() {
+        XCTAssertEqual(
+            SyncWording.keptBothFiles(bookTitle: "Harbour Pilots", isPhone: true),
+            "“Harbour Pilots” was changed on two devices at once. The file not in use is in \(LibrarySheetWording.bookInformation), under \(KeptCopyWording.title)."
+        )
+        XCTAssertEqual(
+            SyncWording.keptBothFiles(bookTitle: "Harbour Pilots", isPhone: false),
+            "“Harbour Pilots” was changed on two devices at once. The file not in use was kept in the book's package. Its name begins with storeCopy."
+        )
+        XCTAssertTrue(PackageFileNames.keptDownloadPrefix.hasPrefix("storeCopy."))
     }
 
     /// Keep on All Devices (section 16 of the plan).

@@ -332,6 +332,28 @@ final class SyncLibraryHostTests: XCTestCase {
         XCTAssertEqual(row.format, book.format)
     }
 
+    /// Two devices changed the book's file at once (B161): the listener hears it once, both where this device's file stays
+    /// the book, which changes nothing of the row, and where the other's takes its place, which the row then opens. An
+    /// ordinary update says nothing.
+    func testBothFilesKeptIsSaidOnce() throws {
+        let model = LibraryViewModel(initializeServices: false)
+        let book = try makePlaceholder("Tides"), content = makeNewBook("Tides").content
+        let own = book.bookFileURL.lastPathComponent, others = "Tides.txt"
+        XCTAssertNotEqual(own, others)
+        model.library = Library(books: [book])
+        let said = SyncWording.keptBothFiles(bookTitle: "Tides")
+        for (outcome, count, opened) in [
+            (StoreUpdateOutcome(contentPath: own, keptLocalChanges: true, keptBothFiles: true), 1, own),
+            (StoreUpdateOutcome(contentPath: others, changedPaths: [others], changedContent: true, keptBothFiles: true), 1, others),
+            (StoreUpdateOutcome(contentPath: others, changedPaths: [others], changedContent: true), 0, others),
+        ] {
+            let before = VoiceOverAnnouncer.recordedAnnouncements.count
+            model.syncDidUpdateContent(bookID: book.id, content: content, outcome: outcome)
+            XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.dropFirst(before).filter { $0.message == said }.count, count)
+            XCTAssertEqual(model.bookByID(book.id)?.filePath, book.tmbDirectory.appendingPathComponent(opened).path)
+        }
+    }
+
     /// Another edition's file can have another ISBN, and each device reads
     /// that for itself. The old one goes with the old file: kept, it made the
     /// new edition a copy of any book with the old ISBN in Find Duplicate

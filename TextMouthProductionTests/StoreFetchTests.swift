@@ -345,7 +345,7 @@ final class StoreFetchTests: XCTestCase {
         var omitted = next.manifest
         omitted.files.removeAll { $0.path == name }
         let current = try XCTUnwrap(StoreFetch.pointer(in: world.original))
-        let plan = StoreUpdatePlan.make(from: current, to: omitted, takesDerivedText: false, mayBeOlder: { _, _ in true }) { _ in
+        let plan = StoreUpdatePlan.make(from: current, to: omitted, takesDerivedText: false, mayBeOlder: { _, _ in true }, added: { [] }) { _ in
             .holding(sha256: current.files.first { $0.path == name }?.sha256 ?? "")
         }
         XCTAssertFalse(plan.remove.contains(name))
@@ -484,6 +484,8 @@ final class StoreFetchTests: XCTestCase {
         // The host records the new source after applying the update.
         let update = try await world.fetch.update(package: peer, to: result.manifestName, takesDerivedText: false)
         XCTAssertEqual(update.contentPath, newName)
+        // A change made here since the file was checked is told; what an older TextMouth left unclear isn't (B161).
+        XCTAssertEqual(update.keptBothFiles, edition == .edited)
         XCTAssertEqual(update.changedPaths, [newName, name].sorted())
         let source = peer.appendingPathComponent(newName)
         XCTAssertEqual(try Data(contentsOf: source), revised)

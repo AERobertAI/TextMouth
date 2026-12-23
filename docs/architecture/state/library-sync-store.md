@@ -191,8 +191,37 @@ Taking it (`SyncCenter.updateContents`, `StoreFetch.update`, `StoreUpdatePlan.ma
 - the device's record is never touched, and a text book's text stays for the device to read again, which moves the saved places by the words around them; an audiobook takes the index too (`takesDerivedText`);
 - `syncDidUpdateContent` then sets the row from the content (format, checksum if free, counts, the file's path) and marks a text book's cache outdated when its file or descriptions changed.
 
-When two devices record versions before either sees the other's, the registers keep the later one whole (`SyncRegisters.merge`); the earlier one's blobs stay in the folder, named by no register.
+When two devices record versions before either sees the other's, the registers keep the later one whole (`SyncRegisters.merge`), and [the earlier one's book file is kept](#a-file-changed-on-two-devices-at-once).
 `.holdsAnotherVersion` asks for an update before backup when an older TextMouth may have taken another device's record without its files.
+
+### A file changed on two devices at once
+<!-- id: library-sync-both-files-kept; keys: B161, madeFrom, madeHere, StoreManifest.fork, withoutRivals, keptBothFiles, conflict, Kept Copies; src: TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Models/Sync/SyncWording.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouthProductionTests/SyncBothFilesKeptTests.swift -->
+
+A content register says which version is newest, not what it was made from, so the versions say it themselves (B161).
+A manifest's `madeFrom` names the versions before it, the newest first, at most 100, and `beginning` after the book's first.
+The pointer keeps the list of the version it names, and `madeHere` where this device made that version.
+
+`StoreManifest.fork(named:from:)` finds that the incoming version and the one held here were made at the same time:
+- the incoming one doesn't name the held one, and
+- its list reaches back past it: both name an earlier version, or the list goes to `beginning`.
+
+`StoreUpdatePlan.make` then keeps each of the book's own files that would go, as a kept download, unless the version both were made from had it: that one was replaced knowingly.
+Where that version is damaged or not in the folder, each file that goes is kept.
+Every device that holds such a file keeps it.
+Of a file that Remove Download freed, only the device that made the version (`madeHere`) fetches a copy, since no device may have the file any more.
+
+A change not uploaded yet needs no list, since the pointer already tells it from the version held.
+The file here stays the book, the incoming one becomes the kept download, and the next backup sends the file here to every device.
+Under two names the package would hold two books, so `withoutRivals` leaves the incoming file out and the row keeps its own.
+Where both versions still share a track of an audiobook, each side's new tracks join as before.
+
+`StoreUpdateOutcome.keptBothFiles` has `syncDidUpdateContent` announce once where the other file is (`SyncWording.keptBothFiles`).
+What [a pointer of an older TextMouth leaves unclear](#a-book-whose-own-file-has-such-a-name) is kept without that announcement, since there may have been only one change.
+A stop between the first file moved in and the last pointer write leaves the copy without the announcement.
+The copy is a whole file on that device, so nothing in the sync folder has to stay for it, and deleting it frees its space.
+
+TextMouth 0.6.10 and earlier pass over both keys, and leave them out of what they write.
+So a version from them is taken as an ordinary one, and a file it displaces is kept only where the change here wasn't uploaded yet.
 
 ### Dating an upload
 <!-- id: library-sync-upload-stamps; keys: B136, beginBackup, AwaitingBook, finishUpload, recordContent, joiningStamp; src: TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/SyncEngine.swift -->

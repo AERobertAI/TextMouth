@@ -123,7 +123,12 @@ extension StorePointer {
 
     /// This pointer's files, as a manifest lists them.
     var contents: StoreManifest {
-        StoreManifest(formatVersion: SyncFormats.currentVersion, bookID: bookID, files: files.map(\.manifestEntry))
+        StoreManifest(formatVersion: SyncFormats.currentVersion, bookID: bookID, files: files.map(\.manifestEntry), madeFrom: madeFrom)
+    }
+
+    /// What a version made from the one this pointer names was made from (`StoreManifest.madeFrom`).
+    var versionsSoFar: [String] {
+        Array(([manifest] + (madeFrom ?? [])).prefix(StoreManifest.mostVersionsNamed))
     }
 
     /// The name that opens the book, whose files are all here, where its row's, `source`, doesn't. TextMouth was stopped
@@ -160,6 +165,22 @@ extension StorePointer {
 }
 
 extension StoreManifest {
+    /// Tells whether this version, called `name`, and the one `pointer` names were made at the same time on two devices,
+    /// neither from the other (B161): then the versions that both were made from, of which the newest is enough. Nil for
+    /// an ordinary next version, and where nothing tells.
+    ///
+    /// A version that TextMouth 0.6.10 or earlier made says nothing, the ones made from it can't say what came before it,
+    /// and none names every version of a long line. So that this one doesn't name the other proves nothing by itself.
+    /// Only a version both name does, or `beginning`: the list then reaches back past the other one, and would hold it.
+    /// Where the other can't say what it was made from, that is any of the versions named here.
+    func fork(named name: String, from pointer: StorePointer) -> [String]? {
+        guard let madeFrom, name != pointer.manifest, !madeFrom.contains(pointer.manifest) else { return nil }
+        let reachesBeginning = madeFrom.contains(Self.beginning)
+        guard let others = pointer.madeFrom else { return reachesBeginning ? madeFrom.filter { $0 != Self.beginning } : nil }
+        guard let shared = others.first(where: { $0 == name || madeFrom.contains($0) }) else { return reachesBeginning ? [] : nil }
+        return shared == Self.beginning ? [] : [shared]
+    }
+
     /// The first of the book's own files, by path.
     var contentPath: String? { bookPaths().min() }
 
@@ -206,7 +227,7 @@ struct StoreFetch: Sendable {
         StorePointer(
             formatVersion: SyncFormats.currentVersion, storeID: storeID, bookID: manifest.bookID,
             manifest: manifestName, uploaded: manifestName,
-            files: manifest.files.map { $0.pointerEntry(here: false) }
+            files: manifest.files.map { $0.pointerEntry(here: false) }, madeFrom: manifest.madeFrom
         )
     }
 
@@ -422,6 +443,8 @@ struct StoreFetch: Sendable {
             defer { try? FileManager.default.removeItem(at: temporary) }
             try FileManager.default.copyItem(at: url, to: temporary)
             guard try FileDigest.sha256(of: temporary) == digest else { throw UpdateDeferred() }
+            // The file it was made from goes next, and a power cut must not leave this name over no bytes (B174).
+            try SavedFile.flushAllToDisk(at: temporary)
             // copyItem preserves the old download's date. This name has
             // only a digest, so record when we kept it on the copy itself.
             try FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: temporary.path)
@@ -488,6 +511,8 @@ struct StoreFetch: Sendable {
         // Counted before the entries join that no progress tells of.
         let here = pointer.files.filter(\.onThisDevice)
         pointer.files += unlisted
+        // A placeholder made from a row alone doesn't know it yet.
+        pointer.madeFrom = manifest.madeFrom
         try Self.write(pointer, in: package)
 
         let totalBytes = manifest.files.reduce(Int64(0)) { $0 + $1.size }
@@ -607,25 +632,31 @@ struct StoreFetch: Sendable {
         }
     }
 
-    /// Reads the manifest `name` of the book from the folder and checks it. The manifest's name is
+    /// Reads the manifest `name` of the book `bookID` from the folder and checks it. The manifest's name is
     /// the digest of its bytes, so a damaged or swapped file is refused (`.damaged`), and every path and blob
     /// name in it is checked (`isSafe`) before anything is written or read.
+    func storedManifest(named name: String, of bookID: UUID) async throws -> StoreManifest {
+        let data = try await folder.access.read(folder.bookFolder(bookID).appendingPathComponent(name), within: perFile)
+        guard StoreBackup.manifestName(for: data) == name,
+              let manifest = try? SyncFormats.decodeManifest(data, named: name),
+              manifest.bookID == bookID else {
+            throw SyncProblem.damaged(file: name)
+        }
+        if let unsafe = manifest.files.first(where: { !Self.isSafe($0) }) { throw SyncProblem.damaged(file: unsafe.path) }
+        return manifest
+    }
+
+    /// Reads the manifest `name` of the book from the folder (`storedManifest`), and settles what an older TextMouth
+    /// left unclear in it.
     /// An older writer may have sent a real revision or a stale download.
     /// Return every disputed blob separately so it can be kept before
     /// the caller commits to restoring the known version.
     func readManifest(
         named name: String, for pointer: StorePointer, in package: URL, source recorded: String? = nil
     ) async throws -> (manifest: StoreManifest, conflicts: [StoreManifest.File]) {
-        let bookID = pointer.bookID
-        let data = try await folder.access.read(folder.bookFolder(bookID).appendingPathComponent(name), within: perFile)
-        guard StoreBackup.manifestName(for: data) == name,
-              var manifest = try? SyncFormats.decodeManifest(data, named: name),
-              manifest.bookID == bookID else {
-            throw SyncProblem.damaged(file: name)
-        }
-        if let unsafe = manifest.files.first(where: { !Self.isSafe($0) }) { throw SyncProblem.damaged(file: unsafe.path) }
         // Validate the whole legacy manifest first. Neither an update nor
         // a full fetch should read, restore or track a local safety copy.
+        var manifest = try await storedManifest(named: name, of: pointer.bookID)
         // 0.6.9 could label the recorded source "other". The local
         // record resolves that ambiguity where one is available.
         // It calls the safety copies it doesn't know content, too, on a

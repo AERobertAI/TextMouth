@@ -433,7 +433,11 @@ struct StoreBackup: Sendable {
             do { try folder.access.copyIn(item.url, to: bookFolder.appendingPathComponent(item.blob)) } catch SyncProblem.exists {}
         }
 
-        let manifest = StoreManifest(formatVersion: SyncFormats.currentVersion, bookID: bookID, files: entries)
+        // It says which versions it was made from, so that a device holding another one, made meanwhile, can tell (B161).
+        let manifest = StoreManifest(
+            formatVersion: SyncFormats.currentVersion, bookID: bookID, files: entries,
+            madeFrom: pointer?.versionsSoFar ?? [StoreManifest.beginning]
+        )
         // An older TextMouth left a protected source out of its copies and
         // of this pointer. Another device can have removed the password
         // since, so send the file as that version would, without the mark:
@@ -452,7 +456,7 @@ struct StoreBackup: Sendable {
         // A first copy names itself at once, so a stop before its record finds it again without hashing it. A book
         // this store tracks keeps the pointer of the version it holds until this copy is recorded (`markUploaded`).
         if pointer == nil {
-            try writePointer(in: package, bookID: bookID, manifest: manifestName, entries: entries, files: files, times: modified, uploaded: nil)
+            try writePointer(in: package, bookID: bookID, manifest: manifestName, contents: manifest, files: files, times: modified, uploaded: nil)
         }
         return StoreBackupResult(
             manifestName: manifestName, manifest: manifest, bytesCopied: needed,
@@ -618,9 +622,10 @@ struct StoreBackup: Sendable {
     /// - Parameter times: each file's modification time in milliseconds when it was copied, which tells a later
     ///   edit from the copy made; a file with none is read again at the next look.
     private func writePointer(
-        in package: URL, bookID: UUID, manifest: String, entries: [StoreManifest.File],
+        in package: URL, bookID: UUID, manifest: String, contents: StoreManifest,
         files: [PackageFile], times: [String: Int64], uploaded: String?
     ) throws {
+        let entries = contents.files
         let found = Set(files.map(\.path))
         let previous = StoreFetch.pointer(in: package)
         let away = Set((previous?.files ?? []).filter { !$0.onThisDevice }.map(\.path))
@@ -634,7 +639,9 @@ struct StoreBackup: Sendable {
             manifest: manifest, uploaded: uploaded,
             files: entries.map { entry in
                 entry.pointerEntry(here: found.contains(entry.path) || !away.contains(entry.path), modified: times[entry.path] ?? 0)
-            } + retained
+            } + retained,
+            // A restored library's copy, which didn't change, stays the version of the device that made it.
+            madeFrom: contents.madeFrom, madeHere: previous?.manifest == manifest ? previous?.madeHere : true
         )
         try StoreFetch.write(pointer, in: package)
     }
@@ -667,7 +674,7 @@ struct StoreBackup: Sendable {
         let original = confirmed.map { PackageFileNames.topLevelName($0.path) }
         let files = try Self.files(of: package, source: original)
         try writePointer(
-            in: package, bookID: bookID, manifest: result.manifestName, entries: result.manifest.files,
+            in: package, bookID: bookID, manifest: result.manifestName, contents: result.manifest,
             files: files, times: result.modified, uploaded: result.manifestName
         )
     }
@@ -683,7 +690,8 @@ struct StoreBackup: Sendable {
               carried.allSatisfy({ $0.onThisDevice && $0.modified == 0 }) else { return }
         try StoreFetch.handOn(StorePointer(
             formatVersion: SyncFormats.currentVersion, storeID: storeID, bookID: bookID, manifest: result.manifestName,
-            uploaded: result.manifestName, files: result.manifest.files.map { $0.pointerEntry(here: true, modified: 0) }
+            uploaded: result.manifestName, files: result.manifest.files.map { $0.pointerEntry(here: true, modified: 0) },
+            madeFrom: result.manifest.madeFrom, madeHere: true
         ), to: new)
     }
 
