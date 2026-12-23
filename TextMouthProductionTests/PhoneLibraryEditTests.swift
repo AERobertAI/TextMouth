@@ -437,6 +437,48 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(reports, Array(repeating: VoiceOverAnnouncement(message: "Report", priority: .low), count: 2))
     }
 
+    /// VoiceOver is on nothing from a menu's closing until it lands, and its
+    /// landing cuts off words already begun (B232). So an answer waits for
+    /// it, over a playing book too, and a moment longer for the name of the
+    /// place, but not for ever where VoiceOver lands on nothing.
+    func testAMenuResultWaitsUntilVoiceOverHasLanded() {
+        let (schedule, results, isBetweenPlaces) = (
+            PhoneAnnouncer.schedule, VoiceOverAnnouncer.results, VoiceOverAnnouncer.isBetweenPlaces
+        )
+        defer {
+            PhoneAnnouncer.schedule = schedule
+            VoiceOverAnnouncer.results = results
+            VoiceOverAnnouncer.isBetweenPlaces = isBetweenPlaces
+        }
+        let ways: [(name: String, say: () -> Void)] = [
+            ("queued", { PhoneLibraryEdit.announceResult("Report") }),
+            ("over a playing book", { PhoneAnnouncer.say("Report", after: VoiceOverAnnouncer.afterSheetDelay) }),
+        ]
+        for (name, say) in ways {
+            // When VoiceOver lands, and when the answer is then said, in seconds after the menu closed.
+            for (lands, said) in [(0.3, 0.6), (0.9, 1.35), (1.5, 1.85), (TimeInterval.infinity, 3.1)] {
+                var (time, waiting) = (0.0, [@MainActor () -> Void]())
+                PhoneAnnouncer.schedule = { delay, work in
+                    waiting.append {
+                        time += delay
+                        work()
+                    }
+                }
+                VoiceOverAnnouncer.isBetweenPlaces = { time < lands }
+                VoiceOverAnnouncer.results = AnnouncementResults(
+                    reports: { true }, playing: { false }, wait: { _, done in done(true); return true }, settle: { $0() }
+                )
+                let reports = VoiceOverAnnouncer.collectingAnnouncements {
+                    say()
+                    // The last wait to end is the one that says it.
+                    while !waiting.isEmpty { waiting.removeFirst()() }
+                }
+                XCTAssertEqual(reports.map(\.message), ["Report"], "\(name), landing after \(lands)")
+                XCTAssertEqual(time, said, accuracy: 0.001, "\(name), landing after \(lands)")
+            }
+        }
+    }
+
     /// Let the menu say the result after dismissal. Exercise refusals so
     /// neither command writes an index or starts a cloud download.
     func testBothListCommandsHandTheMenuTheirOwnReport() {

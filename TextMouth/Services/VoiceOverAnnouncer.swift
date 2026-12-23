@@ -158,6 +158,38 @@ enum VoiceOverAnnouncer {
         }
     }
 
+    /// Whether VoiceOver is on nothing: on an iPhone it is, for most of a
+    /// second, from a menu's closing until it lands on the screen beneath
+    /// (B232). A test says so itself.
+    static var isBetweenPlaces: @MainActor () -> Bool = {
+        #if os(iOS)
+        return reportsCompletion && UIAccessibility.focusedElement(using: .notificationVoiceOver) == nil
+        #else
+        return false
+        #endif
+    }
+
+    /// How long an answer waits between two looks at where VoiceOver is, in
+    /// seconds. VoiceOver begins the name of the place it landed on at most
+    /// 0.2 seconds later (measured on iOS 27.2, B232).
+    static let landingLook: TimeInterval = 0.25
+
+    /// Runs `work`, which says an answer, at once, or when VoiceOver is
+    /// between two places, once it has landed and begun to name the new one:
+    /// words said before are cut off, and words said then follow the name
+    /// (B232). A screen may have nothing to land on, so after `looks` looks,
+    /// two and a half seconds, `work` runs all the same.
+    static func onceLanded(looks: Int = 10, _ work: @escaping @MainActor () -> Void) {
+        guard looks > 0, isBetweenPlaces() else { return work() }
+        PhoneAnnouncer.schedule(landingLook) {
+            if isBetweenPlaces() {
+                onceLanded(looks: looks - 1, work)
+            } else {
+                PhoneAnnouncer.schedule(landingLook) { work() }
+            }
+        }
+    }
+
     /// How long an announcement waits as a sheet opens, in seconds: until
     /// VoiceOver has landed in the sheet and named what it landed on, which
     /// cuts off whatever is said before. An iPhone takes up to 1.8 seconds
@@ -255,6 +287,8 @@ final class AnnouncementResults {
         var sentences: ArraySlice<String>
         let retries: Bool
         var attempts = 0
+        /// Whether it has waited for VoiceOver to land, which it does once.
+        var hasWaitedToLand = false
         let isCurrent: @MainActor () -> Bool
         let hold: (@MainActor (@escaping Work) -> Void)?
         let finished: Work
@@ -415,6 +449,11 @@ final class AnnouncementResults {
             return
         }
         guard !playing(), reports() else { return finish() }
+        // Everything above is asked again after the wait.
+        if !result.hasWaitedToLand, VoiceOverAnnouncer.isBetweenPlaces() {
+            active?.hasWaitedToLand = true
+            return VoiceOverAnnouncer.onceLanded { [weak self] in self?.speak() }
+        }
         active?.attempts += 1
         let waits = wait(sentence) { [weak self] whole in self?.ended(whole) }
         result.post(sentence)

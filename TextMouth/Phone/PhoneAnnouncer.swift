@@ -37,9 +37,12 @@ enum PhoneAnnouncer {
 
     /// Says `message` like `say(_:)`, after `wait` rather than the usual
     /// moment: words that must outlast a menu closing wait longer than the
-    /// moment VoiceOver takes to return its focus to the menu's button.
+    /// moment VoiceOver takes to return its focus to the menu's button, and
+    /// longer still while it is on its way (`VoiceOverAnnouncer.onceLanded`).
     static func say(_ message: String, after wait: TimeInterval) {
-        schedule(wait) { VoiceOverAnnouncer.announce(message, priority: .low) }
+        schedule(wait) {
+            VoiceOverAnnouncer.onceLanded { VoiceOverAnnouncer.announce(message, priority: .low) }
+        }
     }
 
     #if os(iOS)
