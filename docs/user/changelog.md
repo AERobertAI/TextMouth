@@ -4,7 +4,7 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
-## 0.6.11 (date to come)
+## 0.6.11 (December 23, 2026)
 
 Update TextMouth on every device together.
 Older versions hide the new kinds of books (FictionBook, LRC and TTML), and they ignore the voices and speeds that feeds, folders and the Reading List have of their own.
