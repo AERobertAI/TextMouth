@@ -156,6 +156,7 @@ final class MPEG4SoundTracksTests: XCTestCase {
                         ("eight bytes", File.file([track], index: .eightBytes)),
                     ]
                     files += File.FragmentBase.allCases.map { ("fragments, \($0)", File.fragmented(track, base: $0)) }
+                    files.append(("fragments, long times", File.fragmented(track, longTimes: true)))
                     for (form, bytes) in files {
                         XCTAssertEqual(firstCodec(bytes), ".mp\(layer)", "layer \(layer), version \(version), \(name), \(form)")
                     }
@@ -176,8 +177,12 @@ final class MPEG4SoundTracksTests: XCTestCase {
         XCTAssertEqual(firstCodec(File.file([pictures, mp3, mp2])), ".mp3")
         XCTAssertEqual(firstCodec(File.file([mpegTrack([2], entry: aac), mp2])), "aac")
 
-        // The other track's part gives a place that holds no frame.
-        let other = File.box("traf", File.box("tfhd", File.words(0x02_0000, 9)), File.box("trun", File.words(1, 1, 4)))
+        /// A track's part whose sound is the frame of a box that `others` starts with, 32 bytes into the fragment.
+        func part(ofTrack number: UInt32) -> [UInt8] {
+            File.box("traf", File.box("tfhd", File.words(0x02_0000, number)), File.box("trun", File.words(1, 1, 32)))
+        }
+        // The other track's part gives a place that holds MP3.
+        let other = File.box("free", File.mpegFrame(layer: 3)) + part(ofTrack: 9)
         XCTAssertEqual(firstCodec(File.fragmented(mp2, after: other)), ".mp2")
         XCTAssertEqual(firstCodec(File.fragmented(mp2, base: .stated, after: other)), ".mp2")
         // Without a flag, its own part counts from the end of the other's sound, which isn't worked out.
@@ -217,6 +222,10 @@ final class MPEG4SoundTracksTests: XCTestCase {
         XCTAssertEqual(firstCodec(lying), ".mp2")
         lying.replaceSubrange(list + 8..<list + 16, with: File.words(.max, .max))
         XCTAssertEqual(firstCodec(lying), ".mp3")
+        // What follows the last place counted is no place.
+        var short = file(frame, File.mpegFrame(layer: 3))
+        short.replaceSubrange(list + 4..<list + 8, with: File.words(1))
+        XCTAssertEqual(firstCodec(short), ".mp2")
     }
 
     /// Sound more than 4 GB into a file is found by its eight-byte place, and

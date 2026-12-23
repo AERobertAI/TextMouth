@@ -40,9 +40,12 @@ enum MPEG4TestFile {
     }
 
     /// A track of ID `id` holding `media`: enabled, in the movie and its
-    /// preview, at full volume, with no times, duration, or picture size.
-    static func track(id: UInt32, media: [UInt8]) -> [UInt8] {
-        box("trak", box("tkhd", words(7, 0, 0, id, 0, 0, 0, 0, 0, 0x0100_0000), unityMatrix, words(0, 0)), media)
+    /// preview, at full volume, with no times, duration, or picture size. Its
+    /// header is of version 1 with `longTimes`, whose two dates and duration
+    /// take eight bytes each, not four.
+    static func track(id: UInt32, media: [UInt8], longTimes: Bool = false) -> [UInt8] {
+        let start = longTimes ? words(0x0100_0007, 0, 0, 0, 0, id, 0, 0, 0) : words(7, 0, 0, id, 0, 0)
+        return box("trak", box("tkhd", start, words(0, 0, 0, 0x0100_0000), unityMatrix, words(0, 0)), media)
     }
 
     /// A track's media box: its header, with `rate` as its time scale and
@@ -231,30 +234,35 @@ enum MPEG4TestFile {
         case flagged
         /// From its own start, as its first track's do without a flag.
         case unsaid
-        /// From a place in the file it gives.
+        /// From a place in the file it gives, here where its sound starts.
         case stated
     }
 
     /// A fragmented file of `track`: a header that lists no sound, and ends
     /// with the boxes `rest`, then a fragment for each of its chunks, whose
-    /// track part follows the parts `others` in it.
-    static func fragmented(_ track: SoundTrack, base: FragmentBase = .flagged, after others: [UInt8] = [], rest: [UInt8] = []) -> [UInt8] {
+    /// track part follows the boxes `others` in it, which start 24 bytes into
+    /// the fragment. The track's header has `longTimes` as `track(...)` does.
+    static func fragmented(
+        _ track: SoundTrack, base: FragmentBase = .flagged, after others: [UInt8] = [], longTimes: Bool = false, rest: [UInt8] = []
+    ) -> [UInt8] {
         let empty = SoundTrack(entry: track.entry, rate: track.rate, frames: track.frames, chunks: [])
         let header = media(track.entry, rate: track.rate, links: ownSound, table: sampleTable(of: empty, chunksAt: [], index: .fourBytes))
         let defaults = box("mvex", box("trex", words(0, 1, 1, track.frames, 0, 0)))
-        var file = fileType("iso5") + box("moov", movieHeader(nextTrack: 2), self.track(id: 1, media: header), defaults, rest)
+        var file = fileType("iso5") + box("moov", movieHeader(nextTrack: 2), self.track(id: 1, media: header, longTimes: longTimes), defaults, rest)
         for (number, samples) in track.chunks.enumerated() {
             let place = file.count
-            /// The fragment whose sound starts `distance` bytes after its own start.
-            func fragment(soundAfter distance: Int) -> [UInt8] {
+            /// The fragment whose sound starts at `start` in the file.
+            func fragment(soundAt start: Int) -> [UInt8] {
                 let flags: UInt32 = base == .flagged ? 0x02_0000 : base == .stated ? 1 : 0
-                let about = box("tfhd", words(flags, 1), base == .stated ? words(0, UInt32(place)) : [])
+                let about = box("tfhd", words(flags, 1), base == .stated ? words(0, UInt32(start)) : [])
+                let distance = base == .stated ? 0 : start - place
                 let time = box("tfdt", words(0, track.frames * UInt32(track.chunks[..<number].joined().count)))
                 // The run says where it starts, and each sample's size.
                 let run = box("trun", words(0x201, UInt32(samples.count), UInt32(distance)), samples.flatMap { words(UInt32($0.count)) })
                 return box("moof", box("mfhd", words(0, UInt32(number + 1))), others, box("traf", about, time, run))
             }
-            file += fragment(soundAfter: fragment(soundAfter: 0).count + 8) + box("mdat", Array(samples.joined()))
+            // A fragment is as long wherever its sound starts.
+            file += fragment(soundAt: place + fragment(soundAt: place).count + 8) + box("mdat", Array(samples.joined()))
         }
         return file
     }
