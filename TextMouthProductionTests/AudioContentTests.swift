@@ -346,8 +346,8 @@ final class AudioContentTests: XCTestCase {
     }
 
     /// An MPEG-4 file (an `ftyp` box, named .m4a) is settled by what afinfo
-    /// says its first audio track holds: converted for AC-3, Opus, FLAC, or
-    /// PCM; left for AAC, Apple Lossless, or MP3; left when afinfo cannot
+    /// says its first audio track holds: converted for AC-3, Opus, FLAC, MP2,
+    /// or PCM; left for AAC, Apple Lossless, or MP3; left when afinfo cannot
     /// read it. Unrecognized content is settled the same way.
     func testAnMPEG4FileIsSettledByWhatItsFirstTrackHolds() async throws {
         // Each file is padded to 64 KiB, enough to hold the second the
@@ -359,7 +359,7 @@ final class AudioContentTests: XCTestCase {
         let unknown = folder.appendingPathComponent("odd.m4a")
         try Data(Array("no known signature here".utf8) + padding).write(to: unknown)
         for file in [mpeg4, unknown] {
-            for codec in ["ac-3", "ec-3", "opus", "flac", "lpcm", "samr"] {
+            for codec in ["ac-3", "ec-3", "opus", "flac", ".mp2", "lpcm", "samr"] {
                 let tool = try standInAfinfo(codec: codec)
                 let names = try await ImportAudioConverter.needsConversion(among: [file], using: tool)
                 XCTAssertEqual(names.count, 1, "\(file.lastPathComponent) holding \(codec)")
@@ -449,6 +449,36 @@ final class AudioContentTests: XCTestCase {
             XCTAssertEqual(ImportAudioConverter.isConvertedByItsHeader(url), file.converts, file.name)
         }
         XCTAssertFalse(ImportAudioConverter.isConvertedByItsHeader(folder.appendingPathComponent("missing.m4a")))
+    }
+
+    /// The iPhone converts MP2 and MP1 in an MPEG-4 file, and leaves MP3, by
+    /// the frames themselves, since the header has one name for the three
+    /// (B204). A file whose frames can't be read stays as its header says, and
+    /// one only in the cloud isn't looked into.
+    func testTheIPhoneConvertsMP2ByItsFrames() throws {
+        typealias File = MPEG4TestFile
+        /// A track of two chunks of `layer`, which its header calls `entry`.
+        func track(_ layer: UInt8, _ entry: [UInt8]) -> File.SoundTrack {
+            File.SoundTrack(entry: entry, chunks: Array(repeating: [File.mpegFrame(layer: layer)], count: 2))
+        }
+        for (name, entry) in [("0x6B", File.mp4a(object: 0x6B)), ("0x69", File.mp4a(object: 0x69)), (".mp3", File.sound(".mp3"))] {
+            for layer: UInt8 in 1...3 {
+                let track = track(layer, entry)
+                for (form, bytes) in [("indexed", File.file([track])), ("fragmented", File.fragmented(track))] {
+                    let url = folder.appendingPathComponent("\(form)-\(name)-\(layer).mp4")
+                    try Data(bytes).write(to: url)
+                    XCTAssertEqual(ImportAudioConverter.isConvertedByItsHeader(url), layer < 3, url.lastPathComponent)
+                    XCTAssertFalse(ImportAudioConverter.isConvertedByItsHeader(url, isDataless: { _ in true }), url.lastPathComponent)
+                    // Neither app converts such a book when it is first played, as it does Opus and Vorbis.
+                    XCTAssertFalse(ImportAudioConverter.mustBeConverted(url), url.lastPathComponent)
+                }
+            }
+        }
+        for (name, entry) in [(".mp2", File.sound(".mp2")), (".mp1", File.sound(".mp1"))] {
+            let url = folder.appendingPathComponent("named\(name).m4a")
+            try Data(File.header(entry)).write(to: url)
+            XCTAssertTrue(ImportAudioConverter.isConvertedByItsHeader(url), name)
+        }
     }
 
     /// A file only FFmpeg reads is converted under a name TextMouth plays

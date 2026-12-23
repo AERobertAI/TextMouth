@@ -293,6 +293,16 @@ package enum AudioContentSniffer {
         return FrameHeader(layer: layer, version: version, sampleRateIndex: sampleRateIndex, length: length)
     }
 
+    /// The layer, 1 to 3, of the MPEG audio frame whose header `bytes` start
+    /// with; nil when they start with none, or with one of free format, which
+    /// gives no length. It is for a caller that knows where a frame starts, as
+    /// an MPEG-4 file's index says: nothing is searched for, and four bytes
+    /// are enough.
+    package static func mpegLayer(startingAt bytes: [UInt8]) -> Int? {
+        guard let layer = frameHeader(in: bytes, at: 0)?.layer, layer > 0 else { return nil }
+        return layer
+    }
+
     /// Where the audio starts once the ID3v2 tags at the start of `bytes`
     /// are skipped: each tag is ten bytes of header, a size in four
     /// synchsafe bytes (seven bits each), and a ten-byte footer when its
