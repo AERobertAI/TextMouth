@@ -285,7 +285,8 @@ struct StoreUpdatePlan: Equatable, Sendable {
     ///
     /// So this device's file stays in use here too. The other's are left out, and are the second answer, to be kept
     /// beside it, except any that this device has under another name, or replaced knowingly (`shared`, as in `make`). The
-    /// files that went for them stay listed, as they were made to go for a file that isn't taken. The next backup sends what is in use here to every device.
+    /// files that went for them stay listed, as they were made to go for a file that isn't taken. The next backup sends
+    /// what is in use here to every device.
     ///
     /// An audiobook of which both still have some track takes the other's new tracks as before: all of them play.
     /// - Returns: `manifest` as it is, and nil, where the two versions don't meet so.
@@ -606,6 +607,14 @@ extension StoreFetch {
                 return found
             }
             plan.keepIncoming += incoming.conflicts
+            // Of a file to keep that a power cut emptied (B174), the store still has the bytes.
+            if shared != nil {
+                for known in pointer.files where plan.keepLocal[known.path] == known.sha256
+                    && StoreBackup.isEmptied(package.appendingPathComponent(known.path), size: known.size) {
+                    plan.keepLocal[known.path] = nil
+                    plan.keepIncoming.append(known.manifestEntry)
+                }
+            }
             return plan
         }
         let plan = try currentPlan()

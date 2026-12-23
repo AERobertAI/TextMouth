@@ -175,6 +175,19 @@ final class SyncBothFilesKeptTests: XCTestCase {
         XCTAssertTrue(devices.prefix(2).allSatisfy { StoreFetch.isMissingFiles($0.package) }, "the book itself stays freed")
     }
 
+    /// A power cut emptied the file that lost (B174). The store still has its bytes, so the copy comes from there.
+    func testAFileThatAPowerCutEmptiedIsKeptAsItWasSent() async throws {
+        let devices = try await makeDevices()
+        try replace(minutes, with: "The minutes, from the Mac.", as: minutes, on: devices[0])
+        try send(from: devices[0])
+        try write("", as: minutes, on: devices[0])
+        try replace(minutes, with: "The minutes, from the iPhone.", as: minutes, on: devices[1])
+        let outcome = try await take(try send(from: devices[1]), on: devices[0])
+        XCTAssertTrue(outcome.keptBothFiles)
+        XCTAssertEqual(try files(on: devices[0]), [minutes: "The minutes, from the iPhone."])
+        XCTAssertEqual(try keptFiles(in: devices[0].package), ["The minutes, from the Mac."])
+    }
+
     // MARK: - One change was not sent yet
 
     /// The other device's version comes before this one sent its own change: the file here stays the book, the other's is
