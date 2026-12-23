@@ -19,9 +19,9 @@ final class SyncBothFilesKeptTests: XCTestCase {
         let drive: SyncTestDrive
     }
 
-    /// `count` devices that hold the first version of the book, each package with the files of `texts`. The first one sent
-    /// it, and the others downloaded it into the placeholder made from the book's row.
-    private func makeDevices(_ count: Int = 2, texts: [String: String]? = nil) async throws -> [Device] {
+    /// `count` devices that hold the first version of the book, each package with the files of `texts`, of which the row
+    /// names `source`. The first one sent it, and the others downloaded it into the placeholder made from the book's row.
+    private func makeDevices(_ count: Int = 2, texts: [String: String]? = nil, source: String? = nil) async throws -> [Device] {
         let sandbox = try makeSandboxDirectory("both-files-kept"), storeID = UUID()
         let drive = SyncTestDrive(root: sandbox.appendingPathComponent("cloud", isDirectory: true))
         let folder = SyncFolder(root: drive.root, access: drive)
@@ -35,7 +35,7 @@ final class SyncBothFilesKeptTests: XCTestCase {
         }
         for device in devices { try write("{}", as: TextMouthPaths.bookInfoFileName, on: device) }
         for (path, text) in texts ?? [minutes: "The first minutes."] { try write(text, as: path, on: devices[0]) }
-        let first = try send(from: devices[0])
+        let first = try send(from: devices[0], source: source)
         for device in devices.dropFirst() {
             try StoreFetch.write(StorePointer(formatVersion: 1, storeID: storeID, bookID: bookID, manifest: first, files: []), in: device.package)
             try await device.fetch.fetch(package: device.package)
@@ -56,10 +56,10 @@ final class SyncBothFilesKeptTests: XCTestCase {
         try write(text, as: path, on: device)
     }
 
-    /// Sends what `device` holds as the book's next version, and records it. The version's name.
+    /// Sends what `device`, whose row names `source`, holds as the book's next version, and records it. The version's name.
     @discardableResult
-    private func send(from device: Device) throws -> String {
-        let result = try device.backup.back(up: device.package, bookID: bookID)
+    private func send(from device: Device, source: String? = nil) throws -> String {
+        let result = try device.backup.back(up: device.package, bookID: bookID, source: source)
         try device.backup.markUploaded(package: device.package, bookID: bookID, result: result)
         return result.manifestName
     }
@@ -375,6 +375,30 @@ final class SyncBothFilesKeptTests: XCTestCase {
             XCTAssertEqual(outcome.keptBothFiles, isChangedHere)
             XCTAssertEqual(try files(on: devices[1]), isChangedHere ? [minutes: "The minutes, from the Mac."] : ["report.txt": "The minutes, from the old iPhone."])
             XCTAssertEqual(try keptFiles(in: devices[1].package), isChangedHere ? ["The minutes, from the old iPhone."] : [])
+        }
+    }
+
+    /// A file named like the text cache, changed on a device whose pointer 0.6.10 wrote, can also be an older download. It
+    /// is kept, whether it stays or goes, but nobody is told of two devices, and the update ends at once.
+    func testWhatAnOlderTextMouthLeftUnclearIsKeptWithoutAWord() async throws {
+        let cached = "content.md.notes.txt"
+        for other in [cached, "report.txt"] {
+            let devices = try await makeDevices(texts: [cached: "The first notes."], source: cached)
+            try replace(cached, with: "The notes, from the Mac.", as: other, on: devices[0])
+            let later = try send(from: devices[0], source: other)
+            try write("The notes, from the iPhone.", as: cached, on: devices[1])
+            var pointer = try XCTUnwrap(StoreFetch.pointer(in: devices[1].package))
+            for index in pointer.files.indices { pointer.files[index].cacheNamedSource = nil }
+            try StoreFetch.write(pointer, in: devices[1].package)
+
+            let outcome = try await take(later, on: devices[1], source: cached)
+            XCTAssertFalse(outcome.keptBothFiles)
+            let here = try files(on: devices[1]), kept = try keptFiles(in: devices[1].package)
+            XCTAssertEqual(Set(here.values).union(kept), ["The notes, from the Mac.", "The notes, from the iPhone."])
+            XCTAssertEqual(here.count, 1)
+            let again = try await take(later, on: devices[1], source: outcome.contentPath)
+            XCTAssertEqual(again.changedPaths, [])
+            XCTAssertFalse(again.keptLocalChanges)
         }
     }
 

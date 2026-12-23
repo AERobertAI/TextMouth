@@ -192,10 +192,11 @@ struct StoreUpdatePlan: Equatable, Sendable {
             case .holding(let sha256) where sha256 != known?.sha256 && !mayBeOlderDownload:
                 // Changed here and not uploaded: kept, under the new version's entry, whose digest it does not
                 // match, so the backup finds it and uploads it.
-                // Not one both versions started from: this device replaced that one knowingly.
+                // Not one both versions started from: this device replaced that one knowingly. What an older TextMouth
+                // left unclear is kept too, without a word of two devices, since there may have been one.
                 if file.isBookFile, isUnsure || known?.sha256 != file.sha256, shared?.contains(file.sha256) != true {
                     plan.keepIncoming.append(file)
-                    plan.keepsBothFiles = true
+                    if !isUnsure { plan.keepsBothFiles = true }
                 }
                 plan.entries.append(kept(file))
                 plan.keptLocalChanges = true
@@ -303,7 +304,9 @@ struct StoreUpdatePlan: Equatable, Sendable {
             switch try local(file.path) {
             case .missing: replacedHere.insert(file.path)
             case .holding(let sha256):
-                if sha256 != file.sha256, incoming[file.path] == nil, !file.isCacheNamedSource { isReplacedThere = true }
+                if sha256 != file.sha256, incoming[file.path] == nil, !StoreBackup.couldBeCacheNamedSource(file.path) {
+                    isReplacedThere = true
+                }
             }
         }
         // A pointer that lists no file of the book's own can come of a replaced content.md.* file, whose entry
