@@ -71,12 +71,17 @@ minutes were harmless. So the unit tests, which need nothing of XCTest's accessi
 and the interface tests wait until the simulator is calm before theirs: until the runner's load has stayed under CALM_LOAD
 for a minute (wait_until_calm), and at the latest until SETTLE_MINUTES after the boot, as long as the step leaves their run
 the time its classes take (interface_need_seconds). Before December 23, 2026 the wait always ran to SETTLE_MINUTES (TL93).
-The unit tests that write with the system's voices (the classes of
-ios_ui_tests.SPEECH_WRITE_FILES) wait with them: their voice lookups wait on the same stuck service, and in the merge suite
-of December 1, 2026 one began 9.6 minutes after the boot and waited 6.6 minutes for it (TL38). The second run's start-up,
-2 to 2.7 minutes, comes out of that wait. The
-log says when the boot began and ended (SIMULATOR_BOOT), how long the wait was and why it ended (SETTLE), and the runner's one-minute load
-each minute after the boot (RUNNER_LOAD), against which each test's "Start Test at" time is read.
+The unit tests that write with the system's voices (the classes of ios_ui_tests.SPEECH_WRITE_FILES) wait with them: their
+voice lookups wait on the same stuck service, and in the merge suite of December 1, 2026 one began 9.6 minutes after the
+boot and waited 6.6 minutes for it (TL38). The second run's start-up, 2 to 2.7 minutes, comes out of that wait.
+
+The simulator boots with the services that no test uses switched off, so that it has less work of its own to do
+(quiet_simulator.py says which, and why). A request with "ios_services": "all" leaves them on.
+
+The log says when the boot began and ended (SIMULATOR_BOOT), what came of switching the services off (QUIET_SERVICES), how
+long the wait was and why it ended (SETTLE), which programs kept the runner busy before the wait, and after one that ended
+without a calm simulator (BUSIEST), and the runner's one-minute load each minute after the boot (RUNNER_LOAD), against which
+each test's "Start Test at" time is read.
 
 **The handoff (TL51).** xcodebuild leaves the unit tests' host app running when its run ends, and the first launch of the app by
 an interface test has to end it. In train 1206-2321 it could not ("Failed to get background assertion for target app with
@@ -112,6 +117,7 @@ AGENTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTS))
 import app_log_lines  # noqa: E402
 import ios_ui_tests  # noqa: E402
+import quiet_simulator  # noqa: E402
 import runner_voiceover_probe  # noqa: E402
 import test_tries  # noqa: E402
 
@@ -328,10 +334,11 @@ def wait_for_boot(udid, seconds, log):
         raise SimulatorFailure(f"the simulator {udid} did not boot: {(booted.stderr or booted.stdout).strip()[-300:]}")
 
 
-def ready_simulator(log):
-    """Finds or makes an iPhone 17 on the best iOS runtime, and boots it. Returns
-    (its UDID, a sentence naming it). Every `simctl` call is written to `log`. A step that cannot finish raises
-    SimulatorFailure, naming it. The seconds each phase took are printed, so that a run's log says where a slow set-up went."""
+def ready_simulator(log, quiet=False):
+    """Finds or makes an iPhone 17 on the best iOS runtime, and boots it, with the services no test uses switched off when
+    `quiet` (quiet_simulator.switch_off). Returns (its UDID, a sentence naming it). Every `simctl` call is written to `log`.
+    A step that cannot finish raises SimulatorFailure, naming it. The seconds each phase took are printed, so that a run's log
+    says where a slow set-up went."""
     began = time.monotonic()
 
     def lap(label):
@@ -350,6 +357,13 @@ def ready_simulator(log):
         if made.returncode != 0 or not udid:
             raise SimulatorFailure(f"could not make an {DEVICE_NAME} on {runtime['identifier']}: {made.stderr.strip()[:300]}")
     lap("the device is chosen")
+
+    def switch_off_services(udid):
+        """Switches the idle services off in the simulator `udid`, which is about to boot, when they are to be."""
+        if quiet:
+            log.write(f"QUIET_SERVICES {quiet_simulator.switch_off(udid)}\n")
+
+    switch_off_services(udid)
     try:
         wait_for_boot(udid, FIRST_BOOT_SECONDS, log)
         lap("the first boot finished")
@@ -363,6 +377,7 @@ def ready_simulator(log):
         log.write(f"$ xcrun simctl create (a new device) -> {made.returncode}: {made.stdout}{made.stderr}\n")
         if made.returncode != 0 or not udid:
             raise SimulatorFailure(f"the first boot did not finish ({stuck}) and a new device could not be made: {made.stderr.strip()[:300]}")
+        switch_off_services(udid)
         wait_for_boot(udid, BOOT_SECONDS, log)
     sentence = f"{DEVICE_NAME}, iOS {runtime.get('version', '?')} ({udid})"
     if not str(runtime.get("version", "")).startswith(RUNTIME_VERSION):
@@ -950,6 +965,11 @@ class Settled(NamedTuple):
     load: Optional[float]
 
 
+def busiest_line(after_boot):
+    """The log's line of the runner's busiest programs, `after_boot` seconds after the simulator's boot."""
+    return f"BUSIEST {after_boot / 60:.1f} minutes after the boot: {quiet_simulator.busiest()}"
+
+
 def wait_until_calm(limit_seconds, floor_seconds=0.0, read=os.getloadavg, clock=time.monotonic, pause=time.sleep):
     """Waits until the simulator is calm: until the runner's one-minute load has stayed under CALM_LOAD for CALM_SECONDS, read
     every CALM_POLL_SECONDS, with no reading before `floor_seconds` counted. It ends at `limit_seconds` whatever the load is.
@@ -1258,6 +1278,7 @@ def main(argv):
         request = json.loads((ROOT / args.request).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         request = {}
+    quiet = quiet_simulator.wanted_off(request)
     classes = ios_ui_tests.wanted(request if isinstance(request, dict) else {}, ROOT)
     if not classes:
         return finish(not_run_lines("NOT ASKED", "the request does not ask for the iPhone tests (a full suite, "
@@ -1282,7 +1303,7 @@ def main(argv):
     # to write, not to append, so that a folder used before cannot lend this run an old run's results.
     with open(out / "ios-ui.log", "w", encoding="utf-8") as log:
         try:
-            udid, simulator = ready_simulator(log)
+            udid, simulator = ready_simulator(log, quiet)
         except SimulatorFailure as failure:
             log.write(f"simulator set-up failed: {failure}\n")
             # What the devices were doing when it failed.
@@ -1293,6 +1314,8 @@ def main(argv):
             return finish(not_run_lines("FAILED", f"the simulator could not be made ready: {failure}"), 1)
         boot_done = time.time()
         log.write(boot_line(boot_began, boot_done) + "\n")
+        log.write("QUIET_SERVICES after the boot: " + (quiet_simulator.stop_running(udid, simctl) if quiet else
+                                                       "all are on, as the request asks") + "\n")
         log.flush()
         setup_seconds = time.monotonic() - started
         # The tests get what the step has left, never more than they were asked to take.
@@ -1321,10 +1344,13 @@ def main(argv):
             remaining = STEP_BUDGET_MINUTES * 60 - (time.monotonic() - started) - KILL_GRACE_SECONDS
             if run.late and not settled:
                 # The first late run waits until the simulator is calm, as long as the step leaves room.
+                log.write(busiest_line(time.time() - boot_done) + "\n")
                 limit = settle_limit(boot_done, time.time(), remaining, need, settle_minutes=SETTLE_MINUTES)
                 wait = wait_until_calm(limit.seconds, boot_done + CALM_FLOOR_MINUTES * 60 - time.time())
                 remaining -= wait.waited
                 log.write(settle_line(wait, limit, time.time() - boot_done, remaining) + "\n")
+                if not wait.calm:
+                    log.write(busiest_line(time.time() - boot_done) + "\n")
                 log.flush()
                 settled = True
             # A run leaves the late runs after it the time they need.

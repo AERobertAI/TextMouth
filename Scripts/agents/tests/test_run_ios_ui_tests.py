@@ -59,6 +59,15 @@ def setUpModule():
     patcher = mock.patch.object(uitests, "hand_off", lambda udid, log: True)
     patcher.start()
     unittest.addModuleCleanup(patcher.stop)
+    # Nor does any test ask that simulator which services run, read this Mac's own programs, or write into the folder where the
+    # Mac keeps its simulators' switched-off services (test_quiet_simulator.py tests all three).
+    overrides = tempfile.TemporaryDirectory()
+    unittest.addModuleCleanup(overrides.cleanup)
+    for name, stand_in in (("stop_running", lambda udid, simctl: "none of them runs"), ("busiest", lambda: "nothing 0 %"),
+                           ("OVERRIDES_ROOT", Path(overrides.name))):
+        patcher = mock.patch.object(uitests.quiet_simulator, name, stand_in)
+        patcher.start()
+        unittest.addModuleCleanup(patcher.stop)
     crashes = tempfile.TemporaryDirectory()
     unittest.addModuleCleanup(crashes.cleanup)
     patcher = mock.patch.object(uitests, "CRASH_REPORTS", Path(crashes.name))
@@ -1522,8 +1531,8 @@ class SettingUpTheSimulatorTests(unittest.TestCase):
 
     RUNTIME = {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-27-2", "version": "27.2.1", "isAvailable": True}
 
-    def run_setup(self, devices=None, runtimes=None, boot_status=0, create=("NEWUDID\n", 0)):
-        """Runs ready_simulator; returns (its answer, the simctl calls made, the log text)."""
+    def run_setup(self, devices=None, runtimes=None, boot_status=0, create=("NEWUDID\n", 0), quiet=False):
+        """Runs ready_simulator, with the idle services switched off when `quiet`; returns (its answer, the simctl calls made, the log text)."""
         calls = []
         listing = {"runtimes": [self.RUNTIME] if runtimes is None else runtimes,
                    "devices": devices if devices is not None else {self.RUNTIME["identifier"]: [{"name": "iPhone 17", "udid": "OLDUDID", "isAvailable": True}]}}
@@ -1544,7 +1553,7 @@ class SettingUpTheSimulatorTests(unittest.TestCase):
         log = io.StringIO()
         with mock.patch.object(uitests, "simctl", fake_simctl), mock.patch.object(uitests, "simctl_json", fake_json):
             try:
-                answer = uitests.ready_simulator(log)
+                answer = uitests.ready_simulator(log, quiet)
             except uitests.SimulatorFailure as failure:
                 answer = failure
         return answer, calls, log.getvalue()
@@ -1556,6 +1565,18 @@ class SettingUpTheSimulatorTests(unittest.TestCase):
         self.assertNotIn("create", [call[0] for call in calls])
         self.assertIn(("bootstatus", "OLDUDID", "-b"), calls)
         self.assertNotIn("spawn", [call[0] for call in calls], "no `defaults write` goes into the simulator")
+
+    def test_the_idle_services_are_switched_off_only_when_asked_and_before_the_boot(self):
+        order = []
+        real = uitests.wait_for_boot
+        with mock.patch.object(uitests.quiet_simulator, "switch_off", lambda udid: order.append(("off", udid)) or "14 off"), \
+                mock.patch.object(uitests, "wait_for_boot", lambda udid, *rest: order.append(("boot", udid)) or real(udid, *rest)):
+            _, _, log = self.run_setup()
+            self.assertEqual((order, "QUIET_SERVICES" in log), ([("boot", "OLDUDID")], False))
+            order.clear()
+            _, _, log = self.run_setup(quiet=True)
+            self.assertEqual(order, [("off", "OLDUDID"), ("boot", "OLDUDID")])
+            self.assertIn("QUIET_SERVICES 14 off\n", log)
 
     def test_with_no_iphone_17_one_is_made_on_the_runtime(self):
         (udid, _), calls, _ = self.run_setup(devices={})
@@ -1606,9 +1627,11 @@ class SettingUpTheSimulatorTests(unittest.TestCase):
 
         log = io.StringIO()
         with mock.patch.object(uitests, "simctl", fake_simctl), mock.patch.object(uitests, "simctl_json", fake_json):
-            udid, sentence = uitests.ready_simulator(log)
+            udid, sentence = uitests.ready_simulator(log, quiet=True)
         self.assertEqual(udid, "NEWUDID")
         self.assertIn("NEWUDID", sentence)
+        self.assertEqual(log.getvalue().count("QUIET_SERVICES 14 idle services switched off before the boot"), 2,
+                         "the new device boots with its services off too")
         self.assertEqual(boots, ["OLDUDID", "NEWUDID"])
         names = [name for name, _ in calls]
         self.assertEqual(names[names.index("bootstatus"):names.index("bootstatus") + 4], ["bootstatus", "shutdown", "create", "bootstatus"])
@@ -2137,6 +2160,30 @@ class RunningTheScriptTests(unittest.TestCase):
         self.assertAlmostEqual(limit, uitests.SETTLE_MINUTES * 60, delta=5)
         self.assertAlmostEqual(floor, uitests.CALM_FLOOR_MINUTES * 60, delta=5)
         self.assertRegex((self.out / "ios-ui.log").read_text(), r"SETTLE waited 4\.0 minutes: the simulator was calm .*9\.5\)")
+
+    def test_the_services_no_test_uses_are_off_unless_the_request_asks_for_all_and_the_log_says_which(self):
+        for request, off in (({"full": True}, True), ({"full": True, "ios_services": "all"}, False)):
+            with self.subTest(request=request):
+                self.request(request)
+                asked = []
+                with mock.patch.object(uitests, "run_tests", return_value=(0, False)), \
+                        mock.patch.object(uitests, "ready_simulator", lambda log, quiet: asked.append(quiet) or ("U", "sim")), \
+                        mock.patch.object(uitests, "ROOT", self.root), contextlib.redirect_stdout(io.StringIO()):
+                    uitests.main(["--out", "out"])
+                self.assertEqual(asked, [off])
+                log = (self.out / "ios-ui.log").read_text()
+                self.assertIn("QUIET_SERVICES after the boot: " + ("none of them runs" if off else "all are on, as the request asks"), log)
+
+    def test_the_log_says_what_kept_the_runner_busy_before_the_wait_and_after_one_without_a_calm_simulator(self):
+        for calm, lines in ((True, 1), (False, 2)):
+            with self.subTest(calm=calm), \
+                    mock.patch.object(uitests, "wait_until_calm", lambda limit, floor: uitests.Settled(limit, calm, 9.0)), \
+                    mock.patch.object(uitests, "run_tests", return_value=(0, False)), \
+                    mock.patch.object(uitests, "ready_simulator", return_value=("U", "sim")), \
+                    mock.patch.object(uitests, "ROOT", self.root), contextlib.redirect_stdout(io.StringIO()):
+                uitests.main(["--out", "out"])
+                found = re.findall(r"^BUSIEST [\d.]+ minutes after the boot: nothing 0 %$", (self.out / "ios-ui.log").read_text(), re.M)
+                self.assertEqual(len(found), lines)
 
     def test_a_slow_unit_run_leaves_the_interface_run_what_the_step_has_left(self):
         # Train 1201-0948's first job: a unit run of 14.5 minutes on a runner the simulator kept busy left the interface

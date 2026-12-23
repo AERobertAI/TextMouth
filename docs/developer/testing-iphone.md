@@ -214,6 +214,18 @@ A `RESULT_BUNDLES` line says what the merge held, or why the first bundle stands
 A test past its time allowance is failed in the summary even when it printed "passed" after, as is any test in xcodebuild's closing `Failing tests:` list.
 Each run's `-only-testing` names come from one reading of each bundle's sources (`ios_ui_tests.bundles_of`): read again for each class, a job's 70 to 75 classes took 5 to 6.4 minutes after the boot (train 1201-0330).
 
+## The simulator's services that are off
+<!-- id: simulator-idle-services; keys: ios_services, QUIET_SERVICES, BUSIEST, PosterBoard, launchd, disabled.plist, simslim; src: Scripts/agents/quiet_simulator.py, Scripts/agents/run-ios-ui-tests.py, Scripts/agents/tests/test_quiet_simulator.py -->
+
+The simulator on GitHub boots with 14 of iOS's services switched off, so that it is calm sooner: wallpapers, widgets, push messages, Siri's suggestions, photo analysis, and others that no test uses.
+`IDLE_SERVICES` in `Scripts/agents/quiet_simulator.py` lists them with what each does.
+An app that begins to use one of them (a widget, a Shortcuts action, the photo picker, Health, push) needs its service taken off the list; `test_quiet_simulator.py` fails when the app imports such a framework.
+
+- The services are written into the file from which the simulator's launchd reads what is off, before the boot.
+  Apple does not document that file, so after the boot the script asks which of them run anyway and stops those.
+- `ios-ui.log` says what came of both (`QUIET_SERVICES`), and which programs kept the runner busy before the wait and after one that ended without a calm simulator (`BUSIEST`).
+- To learn whether a failure comes from a service that is off, send the same request with `"ios_services": "all"`.
+
 ## SpringBoard's crash and the second try
 <!-- id: springboard-crash-second-try; keys: TL49, RETRIED, Critical process SpringBoard crashed, DiagnosticReports, RERUN_SPRINGBOARD, SPRINGBOARD_REPORT, ios-ui-rerun.xcresult, install progress; src: Scripts/agents/run-ios-ui-tests.py, Scripts/agents/merge_ios_shards.py, Scripts/agents/merge_shards.py, Scripts/agents/build-train.py, Scripts/agents/run_suite.py -->
 
