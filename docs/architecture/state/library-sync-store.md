@@ -215,6 +215,7 @@ Under two names the package would hold two books, so `withoutRivals` leaves the 
 Where both versions still share a track of an audiobook, each side's new tracks join as before.
 
 `StoreUpdateOutcome.keptBothFiles` has `syncDidUpdateContent` announce once where the other file is (`SyncWording.keptBothFiles`).
+What [a pointer of an older TextMouth leaves unclear](#a-book-whose-own-file-has-such-a-name) is kept without that announcement, since there may have been only one change.
 A stop between the first file moved in and the last pointer write leaves the copy without the announcement.
 The copy is a whole file on that device, so nothing in the sync folder has to stay for it, and deleting it frees its space.
 
