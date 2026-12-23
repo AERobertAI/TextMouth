@@ -63,6 +63,7 @@ Not yet checked:
 - An Ogg file named .m4a, or an MP2 feed episode saved as .mp3, is converted all the same.
 - So is an .m4a, .m4b, .mp4, .m4v, or .mov file with Opus or Vorbis in any of its sound tracks.
   In any other such file the first sound track decides: AAC, Apple Lossless, and MP3 stay as they are, and other sound, such as AC-3, DTS, AMR, FLAC, or PCM, is converted.
+- The Mac refuses a file whose MP2 or MP3 sound is named by MPEG-4's own number, as ffmpeg writes an .mp4, since Apple's software finds no sound in it.
 - Apple's audio code never opens a file with Ogg, Opus, or Vorbis sound inside TextMouth, whatever its name, not even for its tags: TextMouth reads them from the file's own bytes, and names the book for the file when they can't be read.
 - An audio file whose header claims an absurd length, past a year, or an absurd sample rate is refused rather than crashing the import.
 
@@ -101,7 +102,7 @@ Not yet checked:
 - A file that is valid, but whose samples are 64-bit integers or another form no decoder reads, is refused with that form and what to convert it to, not as damaged (see [Adding books](import-progress-and-errors.md#audio-whose-samples-textmouth-cant-decode)).
 
 ### Converted audio on the iPhone
-<!-- id: converted-audio-on-iphone; keys: iPhone, Ogg, Opus, AC-3, AMR, CAF, Add it on your Mac, same book; status: incomplete; issues: B204; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Parsers/AIFFMarkerReader.swift, TextMouth/Phone/PhoneImportWording.swift -->
+<!-- id: converted-audio-on-iphone; keys: iPhone, Ogg, Opus, AC-3, AMR, CAF, Add it on your Mac, same book; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Parsers/AIFFMarkerReader.swift, TextMouth/Phone/PhoneImportWording.swift -->
 
 - The iPhone converts every format above too, and each file becomes the same book as on the Mac: the same title and author, the same chapters, and an .m4a of the same kind.
 - An iPhone can start no separate program, so the converter built into the app does the work: the one that reads [the formats only ffmpeg reads](#formats-only-ffmpeg-reads).
@@ -117,9 +118,10 @@ Not yet checked:
   - Sound of more than two channels is mixed to stereo by TextMouth's own mix, not Apple's, so its loudness can differ from the Mac's.
     A file of more than two channels that does not say which is which is refused on the Mac, and on the iPhone is mixed as the usual layout for that many channels.
   - An AC-3, MP2, or AMR file does not state its length, so the iPhone estimates it before converting, and the AAC bit rate can be one step from the Mac's.
-- The iPhone converts the same .m4a, .m4b, .mp4, .m4v, and .mov files as the Mac (see [What a file holds decides](#what-a-file-holds-decides)), with two differences:
+- The iPhone converts the same .m4a, .m4b, .mp4, .m4v, and .mov files as the Mac (see [What a file holds decides](#what-a-file-holds-decides)), with three differences:
   - Any kind its converter doesn't read stays as it is on the iPhone.
-    Known wrong (B204): so does MP2 sound, which the Mac converts.
+  - MP2 sound in one is always converted on the iPhone.
+    The Mac converts it or refuses the file, by how the file names the sound.
   - Vorbis in one, which few programs write, is converted on the iPhone alone: the Mac's converter can't take it out.
 - A book already in the library whose file holds Ogg, Opus, or Vorbis is converted when you first play it, on the Mac and the iPhone (see [Audio that must be converted before it plays](reader-speech-problems.md#audio-that-must-be-converted-before-it-plays)).
 
