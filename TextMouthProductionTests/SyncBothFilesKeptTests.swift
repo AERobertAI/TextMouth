@@ -242,6 +242,23 @@ final class SyncBothFilesKeptTests: XCTestCase {
         }
     }
 
+    /// The other device's file is a download like any other, even where it is only to be a copy: on a connection that
+    /// costs, the update waits, and the change made here stays as it is.
+    func testTheOthersFileIsNotFetchedUnasked() async throws {
+        let devices = try await makeDevices()
+        try replace(minutes, with: "The minutes, from the Mac.", as: minutes, on: devices[0])
+        let first = try send(from: devices[0])
+        try replace(minutes, with: "The minutes, from the iPhone.", as: minutes, on: devices[1])
+        let before = StoreFetch.pointer(in: devices[1].package)
+        do {
+            _ = try await devices[1].fetch.update(package: devices[1].package, to: first, takesDerivedText: false, source: minutes, mayFetch: { _ in false })
+            XCTFail("a copy was fetched unasked")
+        } catch is StoreFetch.UpdateDeferred {}
+        XCTAssertEqual(try files(on: devices[1]), [minutes: "The minutes, from the iPhone."])
+        XCTAssertEqual(try keptFiles(in: devices[1].package), [])
+        XCTAssertEqual(StoreFetch.pointer(in: devices[1].package), before)
+    }
+
     /// Two devices that replaced the file by the very same one have nothing to keep.
     func testTheSameNewFileOnBothDevicesIsNoConflict() async throws {
         for isSent in [false, true] {
@@ -362,6 +379,18 @@ final class SyncBothFilesKeptTests: XCTestCase {
         let old = (1...StoreManifest.mostVersionsNamed).map { "version \($0)" }
         let pointer = StorePointer(formatVersion: 1, storeID: bookID, bookID: bookID, manifest: "last", files: [], madeFrom: old)
         XCTAssertEqual(pointer.versionsSoFar, ["last"] + old.dropLast())
+    }
+
+    /// A placeholder, which holds none of the book's files, goes on to a later version with that version's list, so a change
+    /// made on it after its download names every version before it.
+    func testAPlaceholderTakesTheLaterVersionsList() async throws {
+        let devices = try await makeDevices()
+        let first = try XCTUnwrap(StoreFetch.pointer(in: devices[0].package)).manifest
+        try StoreFetch.write(StorePointer(formatVersion: 1, storeID: devices[1].fetch.storeID, bookID: bookID, manifest: first, files: []), in: devices[1].package)
+        try replace(minutes, with: "The minutes, from the Mac.", as: minutes, on: devices[0])
+        let second = try send(from: devices[0])
+        try await take(second, on: devices[1])
+        XCTAssertEqual(StoreFetch.pointer(in: devices[1].package)?.versionsSoFar, [second, first, StoreManifest.beginning])
     }
 
     // MARK: - With TextMouth 0.6.10 and earlier
