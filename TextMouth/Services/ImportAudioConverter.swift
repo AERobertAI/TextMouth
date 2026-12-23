@@ -357,23 +357,26 @@ enum ImportAudioConverter {
     }
 
     /// Whether the iPhone converts the MPEG-4 or QuickTime file at `url`, by
-    /// the codec its header gives its first sound track (`MPEG4SoundTracks`):
+    /// the codec of its first sound track (`MPEG4SoundTracks.firstCodec(in:)`):
     /// it converts what the Mac does (`playsAsIs`), as far as its FFmpeg
     /// decodes it (FU69). Any other codec stays as it is, for the player to
-    /// try, and so does MP2, which the header doesn't tell from MP3. False
-    /// for any other file.
-    static func isConvertedByItsHeader(_ url: URL) -> Bool {
-        guard let codec = OwnAudioBytes(path: url.path).flatMap({ MPEG4SoundTracks($0) })?.tracks.joined().first else { return false }
+    /// try. False for any other file, and for one only in the cloud, which is
+    /// never downloaded for the question.
+    /// - Parameter isDataless: Whether a file is only in the cloud.
+    static func isConvertedByItsHeader(_ url: URL, isDataless: (URL) -> Bool = DatalessFiles.isDataless) -> Bool {
+        guard !isDataless(url), let file = OwnAudioBytes(path: url.path),
+              let codec = MPEG4SoundTracks(file)?.firstCodec(in: file) else { return false }
         return codecsConvertedFromMPEG4.contains(codec.formatID)
             && !playsAsIs(formatID: codec.formatID, fileType: nil, bitsPerSample: codec.bitsPerSample)
     }
 
     /// The codecs, as `MPEG4SoundTracks` names them, that the iPhone's FFmpeg
     /// decodes out of an MPEG-4 or QuickTime file, besides Opus and Vorbis,
-    /// AAC, and MP3: AC-3 and Enhanced AC-3, DTS, TrueHD, AMR, FLAC and Apple
-    /// Lossless, QuickTime's ADPCM, and linear, A-law, and mu-law PCM.
+    /// AAC, and MP3: MP1 and MP2, AC-3 and Enhanced AC-3, DTS, TrueHD, AMR,
+    /// FLAC and Apple Lossless, QuickTime's ADPCM, and linear, A-law, and
+    /// mu-law PCM.
     private static let codecsConvertedFromMPEG4: Set<String> = [
-        "ac-3", "ec-3", "dtsc", "dtsh", "dtsl", "dtse", "mlpa", "samr", "sawb", "flac", "alac", "ima4",
+        ".mp1", ".mp2", "ac-3", "ec-3", "dtsc", "dtsh", "dtsl", "dtse", "mlpa", "samr", "sawb", "flac", "alac", "ima4",
         "lpcm", "ipcm", "fpcm", "sowt", "twos", "raw ", "in24", "in32", "fl32", "fl64", "alaw", "ulaw",
     ]
 
