@@ -12,8 +12,10 @@ import SwiftSoup
 // a name something uses, and nothing names a conformance that a cast finds, so
 // there it was left out of the program. The apps and the test bundles load every
 // object of Parsers (TEXTMOUTH_MODULES_LOAD).
+//
+// It needs no @retroactive: the compiler takes the two modules for one package, and refuses the attribute there.
 
-extension SwiftSoup.Exception: @retroactive CustomStringConvertible {
+extension SwiftSoup.Exception: CustomStringConvertible {
     /// The case with its two values, exactly as the metadata printed it: the kind of
     /// error, then the message, quoted.
     public var description: String {
