@@ -19436,6 +19436,7 @@
 				PRODUCT_MODULE_NAME = TextMouth;
 				PRODUCT_NAME = TextMouth;
 				SDKROOT = iphoneos;
+				STRIPFLAGS = "-N";
 				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Vendor/lame/include $(SRCROOT)/Vendor/ObjCExceptionCatcher/include $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(SRCROOT)/TextMouthFFmpeg/include $(TEXTMOUTH_CMARK_INCLUDES)";
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEXTMOUTH_VERSION_SUFFIX = "";
@@ -20689,6 +20690,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.textmouth.TextMouth;
 				PRODUCT_NAME = TextMouth;
 				SDKROOT = macosx;
+				STRIPFLAGS = "-N";
 				STRIP_INSTALLED_PRODUCT = YES;
 				STRIP_STYLE = all;
 				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Vendor/lame/include $(SRCROOT)/Vendor/ObjCExceptionCatcher/include $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(SRCROOT)/TextMouthFFmpeg/include $(TEXTMOUTH_CMARK_INCLUDES)";

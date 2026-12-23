@@ -653,6 +653,13 @@ targets:
           DEPLOYMENT_POSTPROCESSING: true
           STRIP_INSTALLED_PRODUCT: true
           STRIP_STYLE: all
+          # Strip the symbol table whole (strip -N). An ordinary strip still
+          # keeps an entry for each symbol dyld binds and a "redacted" one for
+          # each function start, about 0.24 MB of this app. dyld has not read
+          # them since chained fixups (macOS 12, iOS 15): the fixups name what
+          # they bind. This is the app's own setting, so the two helpers, which
+          # are targets of their own, are stripped as before.
+          STRIPFLAGS: -N
           # Leave out of the link the code and data that nothing in the app
           # can reach, such as the parts of the Swift packages' public API
           # that TextMouth never calls.
@@ -1233,6 +1240,11 @@ targets:
         # Every object of TextMouth's own modules, loaded whole, as in the
         # Mac target (TEXTMOUTH_MODULES_LOAD).
         OTHER_LDFLAGS: $(inherited) $(TEXTMOUTH_MODULES_LOAD)
+      configs:
+        Release:
+          # Strip the symbol table whole, as the Mac app's Release build does
+          # (see the TextMouth target).
+          STRIPFLAGS: -N
     dependencies:
       - package: ZIPFoundation
       - target: SwiftSoup_iOS
