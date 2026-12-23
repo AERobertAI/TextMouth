@@ -1,4 +1,7 @@
 import XCTest
+// The two of SwiftSoup's types a test here names, and no more: the module has names the libraries have too.
+import enum SwiftSoup.Exception
+import enum SwiftSoup.ExceptionType
 @testable import TextMouthArchives
 @testable import TextMouthBase
 @testable import TextMouthExport
@@ -517,6 +520,23 @@ final class CaseDescriptionTests: XCTestCase {
         XCTAssertEqual(String(describing: withValue), "unsupported(reason: \"it is locked with a password\")")
         XCTAssertEqual(String(describing: plain), "malformed")
         XCTAssertEqual(String(reflecting: plain), "TextMouthParsers.IWorkDamage.malformed")
+    }
+
+    /// SwiftSoup's error, whose module has no reflection metadata either, prints its case and both its values as the
+    /// metadata printed them, held as `any Error` too, and `Mirror` finds nothing in it.
+    func testSwiftSoupsErrorPrintsItsKindAndMessage() {
+        let kinds: [(ExceptionType, String)] = [
+            (.IllegalArgumentException, "IllegalArgumentException"), (.IOException, "IOException"),
+            (.XmlDeclaration, "XmlDeclaration"), (.MalformedURLException, "MalformedURLException"),
+            (.CloneNotSupportedException, "CloneNotSupportedException"), (.SelectorParseException, "SelectorParseException")
+        ]
+        for (kind, name) in kinds {
+            let thrown: any Error = Exception.Error(type: kind, Message: "Could not parse \"p[\"")
+            XCTAssertEqual(
+                String(describing: thrown), "Error(type: SwiftSoup.ExceptionType.\(name), Message: \"Could not parse \\\"p[\\\"\")"
+            )
+            XCTAssertTrue(Mirror(reflecting: thrown).children.isEmpty, "the module has its reflection metadata again")
+        }
     }
 
     /// The one case of `SheetCellMap.Refusal`, which prints its name.

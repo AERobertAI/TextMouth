@@ -380,6 +380,13 @@ targetTemplates:
         PRODUCT_MODULE_NAME: SwiftSoup
         SWIFT_SUPPRESS_WARNINGS: YES
         SKIP_INSTALL: YES
+        # No reflection metadata, in Debug too, as in the six libraries below
+        # (TextMouthModuleLibrary says what that changes). Neither SwiftSoup nor
+        # SwiftReadability reads it: they use no Mirror, and what they print by
+        # String(describing:) is a type's name, which is not in the metadata.
+        # TextMouth gives SwiftSoup's error its text
+        # (TextMouth/Parsers/SwiftSoupErrorText.swift).
+        SWIFT_REFLECTION_METADATA_LEVEL: none
       configs:
         Release:
           SWIFT_COMPILATION_MODE: wholemodule
