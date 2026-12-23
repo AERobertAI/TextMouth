@@ -10,7 +10,7 @@ with all of them against the baseline of -Osize alone: the Mac app 22,295,720 to
 app 17,171,842 to 13,834,194.
 
 A build takes them by its profile (PROFILES, below): "full" takes every setting; "light" takes only those that
-cost no memory at link time, and a compiler flag of its own (LIGHT_FLAGS); "auto", the default, is full on GitHub
+cost no memory at link time, and the compiler flags of LIGHT_FLAGS; "auto", the default, is full on GitHub
 Actions and light anywhere else. Full
 link-time optimization's last step, the link, takes several GB of memory, which can freeze a Mac with 8 GB, so
 the Makefile builds full only for `make install` and `make release`, the app that ships.
@@ -78,8 +78,8 @@ PROFILES = (FULL, LIGHT, AUTO)
 # What a light build keeps of SETTINGS: what makes no work at link time.
 LIGHT_SETTINGS = ("GCC_OPTIMIZATION_LEVEL",)
 
-# The frontend flags of a light build, each passed as FRONTEND_FLAGS' are. Those above were measured and tested
-# (release-goldens.sh) only with full link-time optimization, so a light build leaves them out.
+# The frontend flags of a light build, each passed as FRONTEND_FLAGS' are. -internalize-at-link, above, is left out until
+# it is measured on a light build of the apps.
 LIGHT_FLAGS = (
     # Generate each module's machine code as one unit. A whole-module build optimizes a module's Swift as one, then
     # hands LLVM one unit for each source file, on several threads; the code every unit needs for itself (the copies
@@ -91,6 +91,11 @@ LIGHT_FLAGS = (
     # only -num-threads 1, which still makes one object for each file: tried with Xcode 27.2 on a library of three
     # files, it left the code the same size, and this flag took it from 31,276 bytes to 14,736.
     "-enable-single-module-llvm-emission",
+    # As in a full build: a record of a type or a conformance that nothing refers to is not kept, and so keeps no code
+    # alive. It takes no memory. Until December 23, 2026 a light build left it out, because it had been tried only with
+    # full link-time optimization. Without it, only the compiler's own passes over one module can act on the records, not
+    # the link: it took a program holding the whole SwiftSoup module from 1,133,392 bytes to 1,115,408.
+    "-conditional-runtime-records",
 )
 
 
@@ -128,7 +133,7 @@ USAGE = """usage: size_settings.py [--list] [--without NAME[,NAME...]] [--profil
 Prints the Release size settings of a profile, as shell-quoted words on one line (the Makefile's form), or one
 NAME=VALUE per line with --list. --without leaves out settings by name (SWIFT_LTO) and frontend flags by flag
 (-internalize-at-link), joined by commas. --profile chooses the profile: full takes every setting, light only
-those that cost no memory at link time, with a flag of its own, and auto (the default) is full on GitHub Actions and light anywhere
+those that cost no memory at link time, with flags of its own, and auto (the default) is full on GitHub Actions and light anywhere
 else. --which prints the profile the build would take, full or light, in place of the settings. The value of
 --without and of --profile is the next argument, or follows an equals sign."""
 

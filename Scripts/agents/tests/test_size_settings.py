@@ -112,6 +112,17 @@ class SizeSettingsTests(unittest.TestCase):
         self.assertNotIn(flag, " ".join(size_settings.settings(without=(flag,), profile=LIGHT)))
         self.assertIn(flag, size_settings.known_names())
 
+    def test_a_light_build_keeps_no_runtime_record_that_nothing_refers_to(self):
+        flag = "-conditional-runtime-records"
+        found = size_settings.settings(profile=LIGHT)
+        self.assertIn(f"-Xfrontend {flag}", found[1])
+        # Not measured on a light build of the apps yet, so it stays the full build's alone.
+        self.assertNotIn("-internalize-at-link", found[1])
+        # Leaving it out leaves the light build's other flag in.
+        left = size_settings.settings(without=(flag,), profile=LIGHT)
+        self.assertNotIn(flag, " ".join(left))
+        self.assertIn("-enable-single-module-llvm-emission", left[1])
+
     def test_swift_builds_own_setting_is_not_mistaken_for_it(self):
         # SWIFT_USE_PARALLEL_WHOLE_MODULE_OPTIMIZATION=NO only passes -num-threads 1, which still makes one object for
         # each file: measured with Xcode 27.2, it changes no size.
