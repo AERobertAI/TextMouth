@@ -3,9 +3,10 @@ import XCTest
 @testable import TextMouthParsers
 
 /// What an MPEG-4 or QuickTime file's sound tracks are coded in, read from
-/// its own bytes (`MPEG4SoundTracks`, B88). Every file is a header built here
-/// (`MPEG4TestFile`), with no sound in it, and only the reader sees it: no
-/// Apple audio framework opens one, and nothing plays.
+/// its own bytes (`MPEG4SoundTracks`, B88). Every file is built here
+/// (`MPEG4TestFile`), a header alone or with empty frames of MPEG audio, and
+/// only the reader sees it: no Apple audio framework opens one, and nothing
+/// plays.
 final class MPEG4SoundTracksTests: XCTestCase {
     /// What the reader makes of the file `bytes`.
     private func read(_ bytes: [UInt8]) -> MPEG4SoundTracks? {
@@ -93,7 +94,7 @@ final class MPEG4SoundTracksTests: XCTestCase {
         let forms: [(entry: [UInt8], codec: String, bits: Int?)] = [
             (aac, "aac", nil), (File.sound("mp4a"), "aac", nil), (File.mp4a(object: 0x67), "aac", nil),
             (File.mp4a(object: 0x6B), ".mp3", nil), (File.mp4a(object: 0x69), ".mp3", nil), (File.sound(".mp3"), ".mp3", nil),
-            (File.sound("ms\0U"), ".mp3", nil), (File.sound("ac-3"), "ac-3", nil), (File.sound("ec-3"), "ec-3", nil),
+            (File.sound("ms\0U"), ".mp3", nil), (File.sound("ms\0P"), ".mp2", nil), (File.sound(".mp2"), ".mp2", nil), (File.sound("ac-3"), "ac-3", nil), (File.sound("ec-3"), "ec-3", nil),
             (File.mp4a(object: 0xA5), "ac-3", nil), (File.mp4a(object: 0xA6), "ec-3", nil), (File.sound("fLaC"), "flac", nil),
             (File.sound("sowt"), "sowt", nil), (File.sound("raw "), "raw ", nil),
             (File.appleLossless(bits: 16), "alac", 16), (File.appleLossless(bits: 20), "alac", 20), (quickTimeLossless, "alac", 20),
@@ -123,6 +124,119 @@ final class MPEG4SoundTracksTests: XCTestCase {
             XCTAssertEqual(file.tracks.map { $0.map(\.formatID) }, [["aac"], []])
             XCTAssertTrue(file.mustNotReachApple)
         }
+    }
+
+    // MARK: - The Layers of MPEG Audio (B204)
+
+    /// A track of MPEG audio whose chunks each hold two frames of the layer
+    /// that `layers` gives for it.
+    private func mpegTrack(_ layers: [UInt8], entry: [UInt8] = MPEG4TestFile.mp4a(object: 0x6B)) -> MPEG4TestFile.SoundTrack {
+        MPEG4TestFile.SoundTrack(entry: entry, chunks: layers.map { Array(repeating: MPEG4TestFile.mpegFrame(layer: $0), count: 2) })
+    }
+
+    /// The codec the import goes by for the file `bytes`.
+    private func firstCodec(_ bytes: [UInt8]) -> String? {
+        let file = OwnAudioBytes(bytes)
+        return MPEG4SoundTracks(file)?.firstCodec(in: file)?.formatID
+    }
+
+    /// MP1, MP2, and MP3 are told apart by their frames, of each version of
+    /// MPEG, under each name a header has for them all, and wherever the sound
+    /// lies: before the header or after it, in places of four or eight bytes,
+    /// and in fragments, whatever their places count from.
+    func testTheLayersOfMPEGAudioAreToldByTheirFrames() {
+        typealias File = MPEG4TestFile
+        for layer: UInt8 in 1...3 {
+            for version: UInt8 in [3, 2, 0] {
+                let chunks = Array(repeating: Array(repeating: File.mpegFrame(layer: layer, version: version), count: 3), count: 10)
+                for (name, entry) in [("0x69", File.mp4a(object: 0x69)), ("0x6B", File.mp4a(object: 0x6B)), (".mp3", File.sound(".mp3")), ("ms", File.sound("ms\0U"))] {
+                    let track = File.SoundTrack(entry: entry, chunks: chunks)
+                    var files = [
+                        ("header last", File.file([track])), ("header first", File.file([track], headerFirst: true)),
+                        ("eight bytes", File.file([track], index: .eightBytes)),
+                    ]
+                    files += File.FragmentBase.allCases.map { ("fragments, \($0)", File.fragmented(track, base: $0)) }
+                    for (form, bytes) in files {
+                        XCTAssertEqual(firstCodec(bytes), ".mp\(layer)", "layer \(layer), version \(version), \(name), \(form)")
+                    }
+                }
+            }
+        }
+    }
+
+    /// The first sound track decides, as for every codec: not the pictures
+    /// before it, nor the sound after it, though their chunks take turns with
+    /// its own. In a fragment, another track's part is passed over.
+    func testTheFirstSoundTracksFramesAreRead() {
+        typealias File = MPEG4TestFile
+        let (mp2, mp3) = (mpegTrack([2, 2, 2]), mpegTrack([3, 3, 3]))
+        var pictures = mpegTrack([3, 3], entry: File.sound("avc1"))
+        pictures.kind = "vide"
+        XCTAssertEqual(firstCodec(File.file([pictures, mp2, mp3])), ".mp2")
+        XCTAssertEqual(firstCodec(File.file([pictures, mp3, mp2])), ".mp3")
+        XCTAssertEqual(firstCodec(File.file([mpegTrack([2], entry: aac), mp2])), "aac")
+
+        // The other track's part gives a place that holds no frame.
+        let other = File.box("traf", File.box("tfhd", File.words(0x02_0000, 9)), File.box("trun", File.words(1, 1, 4)))
+        XCTAssertEqual(firstCodec(File.fragmented(mp2, after: other)), ".mp2")
+        XCTAssertEqual(firstCodec(File.fragmented(mp2, base: .stated, after: other)), ".mp2")
+        // Without a flag, its own part counts from the end of the other's sound, which isn't worked out.
+        XCTAssertEqual(firstCodec(File.fragmented(mp2, base: .unsaid, after: other)), ".mp3")
+    }
+
+    /// One damaged frame doesn't matter while others can be read. Where they
+    /// don't agree, or none can be read, the header's word stands, and the
+    /// file is treated as any MP3: cut off before its sound, with places past
+    /// its end, or with something else where its frames should be.
+    func testFramesThatDoNotTellLeaveTheHeadersWord() throws {
+        typealias File = MPEG4TestFile
+        let frame = File.mpegFrame(layer: 2)
+        /// A file whose chunks hold these samples, one each.
+        func file(_ samples: [UInt8]...) -> [UInt8] {
+            File.file([File.SoundTrack(entry: File.mp4a(object: 0x6B), chunks: samples.map { [$0] })], headerFirst: true)
+        }
+        let empty = [UInt8](repeating: 0, count: 64)
+        XCTAssertEqual(firstCodec(file(empty, frame, empty)), ".mp2")
+
+        XCTAssertEqual(firstCodec(File.file([mpegTrack([2, 2, 3])])), ".mp3")
+        XCTAssertEqual(firstCodec(File.file([mpegTrack([])])), ".mp3")
+        let freeFormat = [frame[0], frame[1], 0x00, frame[3]] + empty
+        let adts: [UInt8] = [0xFF, 0xF1, 0x50, 0x80, 0x0B, 0x1F, 0xFC] + empty
+        for (name, sample) in [("nothing", []), ("zeros", empty), ("two bytes", Array(frame.prefix(2))), ("free format", freeFormat), ("ADTS", adts)] {
+            XCTAssertEqual(firstCodec(file(sample)), ".mp3", name)
+        }
+
+        let whole = file(frame, frame)
+        let sound = try XCTUnwrap(whole.firstRange(of: Array("mdat".utf8))).upperBound
+        XCTAssertEqual(firstCodec(Array(whole.prefix(sound))), ".mp3", "cut off before the sound")
+        XCTAssertEqual(firstCodec(Array(whole.prefix(sound + 4))), ".mp2", "cut off after the first header")
+        // A count that lies takes no reader past the list, and a place past the file's end holds nothing.
+        let list = try XCTUnwrap(whole.firstRange(of: Array("stco".utf8))).upperBound
+        var lying = whole
+        lying.replaceSubrange(list + 4..<list + 8, with: File.words(.max))
+        XCTAssertEqual(firstCodec(lying), ".mp2")
+        lying.replaceSubrange(list + 8..<list + 16, with: File.words(.max, .max))
+        XCTAssertEqual(firstCodec(lying), ".mp3")
+    }
+
+    /// Sound more than 4 GB into a file is found by its eight-byte place, and
+    /// nothing before it is read. The file is all but empty: it takes a few
+    /// kilobytes of the disk.
+    func testSoundPastFourGigabytesIsFound() throws {
+        typealias File = MPEG4TestFile
+        let place: UInt64 = 5 << 30
+        var bytes = File.file([mpegTrack([3])], index: .eightBytes, headerFirst: true)
+        let list = try XCTUnwrap(bytes.firstRange(of: Array("co64".utf8))).upperBound
+        bytes.replaceSubrange(list + 8..<list + 16, with: File.words(UInt32(place >> 32), UInt32(truncatingIfNeeded: place)))
+        let url = try makeSandboxDirectory("mpeg4-long").appendingPathComponent("Long.mp4")
+        try Data(bytes).write(to: url)
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.seek(toOffset: place)
+        try handle.write(contentsOf: File.mpegFrame(layer: 2))
+        try handle.close()
+
+        let file = try XCTUnwrap(OwnAudioBytes(path: url.path))
+        XCTAssertEqual(MPEG4SoundTracks(file)?.firstCodec(in: file)?.formatID, ".mp2")
     }
 
     // MARK: - Where the Header Lies
@@ -290,24 +404,32 @@ final class MPEG4SoundTracksTests: XCTestCase {
         }
     }
 
-    /// Damage never traps or hangs either reader: a header cut at every byte,
-    /// and one with a few bytes changed at random, 4,000 times.
-    func testDamagedHeadersAreReadToAnEnd() {
+    /// Damage never traps or hangs either reader, nor the look at the first
+    /// frames: each file cut at every byte, and with a few bytes changed at
+    /// random, 4,000 times.
+    func testDamagedFilesAreReadToAnEnd() {
         typealias File = MPEG4TestFile
-        let rest = packed(File.movie([aac])) + File.box("udta", File.box("©nam", [0, 5, 0, 0], Array("Title".utf8)))
-        let whole = File.fileType() + File.movie([aac, File.opus(), File.appleLossless(bits: 24)], rest: rest)
-        for length in 0..<whole.count {
-            let bytes = OwnAudioBytes(Array(whole.prefix(length)))
-            _ = (MPEG4SoundTracks(bytes), MPEG4Tags(bytes))
+        /// Has each reader read `bytes`.
+        func read(_ bytes: [UInt8]) {
+            let file = OwnAudioBytes(bytes)
+            _ = (MPEG4SoundTracks(file)?.firstCodec(in: file), MPEG4Tags(file))
         }
+        let rest = packed(File.movie([aac])) + File.box("udta", File.box("©nam", [0, 5, 0, 0], Array("Title".utf8)))
+        let whole = [
+            File.fileType() + File.movie([aac, File.opus(), File.appleLossless(bits: 24)], rest: rest),
+            File.file([mpegTrack([2, 2])], index: .eightBytes, headerFirst: true),
+            File.fragmented(mpegTrack([2, 2])), File.fragmented(mpegTrack([2, 2]), base: .stated),
+        ]
         var generator = SplitMix64(seed: 88)
-        for _ in 0..<4_000 {
-            var damaged = whole
-            for _ in 0..<Int.random(in: 1...6, using: &generator) {
-                damaged[Int.random(in: 0..<damaged.count, using: &generator)] = UInt8.random(in: .min ... .max, using: &generator)
+        for file in whole {
+            for length in 0..<file.count { read(Array(file.prefix(length))) }
+            for _ in 0..<4_000 {
+                var damaged = file
+                for _ in 0..<Int.random(in: 1...6, using: &generator) {
+                    damaged[Int.random(in: 0..<damaged.count, using: &generator)] = UInt8.random(in: .min ... .max, using: &generator)
+                }
+                read(damaged)
             }
-            let bytes = OwnAudioBytes(damaged)
-            _ = (MPEG4SoundTracks(bytes), MPEG4Tags(bytes))
         }
     }
 }

@@ -4,8 +4,9 @@ import Foundation
 /// of what reads such a file by hand (`MPEG4SoundTracks`, `MPEG4Tags`,
 /// `XiphAudio`), of the readers' guard, and of the iPhone's import. The files
 /// of `header(...)` hold no sound, so a test that goes wrong hands a decoder
-/// nothing to decode (the Ogg rule, B06). It needs Foundation alone, so every
-/// test bundle compiles it.
+/// nothing to decode (the Ogg rule, B06); those of `file(...)` and
+/// `fragmented(...)` hold what a test gives them. It needs Foundation alone,
+/// so every test bundle compiles it.
 enum MPEG4TestFile {
     // MARK: - Boxes
 
@@ -46,14 +47,16 @@ enum MPEG4TestFile {
 
     /// A track's media box: its header, with `rate` as its time scale and
     /// `duration` in it, its handler, which says the track holds `kind`
-    /// ("soun" for sound), and its sample table of the sample descriptions
-    /// `entries` and the boxes `table`.
-    static func media(_ entries: [UInt8]..., kind: String = "soun", rate: UInt32 = 48_000, duration: UInt32 = 0, table: [UInt8] = []) -> [UInt8] {
+    /// ("soun" for sound), the boxes `links`, and its sample table of the
+    /// sample descriptions `entries` and the boxes `table`.
+    static func media(
+        _ entries: [UInt8]..., kind: String = "soun", rate: UInt32 = 48_000, duration: UInt32 = 0, links: [UInt8] = [], table: [UInt8] = []
+    ) -> [UInt8] {
         let descriptions = box("stsd", words(0, UInt32(entries.count)), Array(entries.joined()))
         return box(
             "mdia", box("mdhd", words(0, 0, 0, rate, duration, 0x55c4_0000)),
             box("hdlr", words(0, 0), Array(kind.utf8), words(0, 0, 0), [0]),
-            box("minf", box("stbl", descriptions, table))
+            box("minf", links, box("stbl", descriptions, table))
         )
     }
 
@@ -150,5 +153,118 @@ enum MPEG4TestFile {
     /// each sample description of `tracks`, and no sound.
     static func header(_ tracks: [UInt8]..., brand: String = "M4A ") -> [UInt8] {
         fileType(brand) + movie(tracks)
+    }
+
+    // MARK: - Files with Sound
+
+    /// How a file's tracks say where their sound lies: in four bytes, or in
+    /// eight.
+    enum ChunkIndex: String {
+        case fourBytes = "stco", eightBytes = "co64"
+    }
+
+    /// One track of a file that holds its sound: its sample description, its
+    /// rate, its chunks of samples, `frames` long each, and the kind of track
+    /// it is.
+    struct SoundTrack {
+        var entry: [UInt8]
+        var rate: UInt32 = 48_000
+        var frames: UInt32 = 1_152
+        var chunks: [[[UInt8]]]
+        var kind = "soun"
+
+        /// Its samples, one after another.
+        var samples: [[UInt8]] { Array(chunks.joined()) }
+    }
+
+    /// The boxes that say a track is sound, and that it lies in the file
+    /// itself: AVFoundation finds no track without the first, and no sound
+    /// without the second (measured on December 23, 2026).
+    private static let ownSound = box("smhd", words(0, 0)) + box("dinf", box("dref", words(0, 1), box("url ", words(1))))
+
+    /// A file of `tracks` with their sound, the chunks of all tracks taking
+    /// turns, as a film's do. The header, which ends with the boxes `rest`,
+    /// comes last, as most writers leave it, or before the sound.
+    static func file(_ tracks: [SoundTrack], index: ChunkIndex = .fourBytes, headerFirst: Bool = false, rest: [UInt8] = []) -> [UInt8] {
+        // The chunks in their order in the file, and how far into the sound each track's start.
+        var sound: [UInt8] = []
+        var starts = tracks.map { _ in [Int]() }
+        for turn in 0..<(tracks.map(\.chunks.count).max() ?? 0) {
+            for (number, track) in tracks.enumerated() where turn < track.chunks.count {
+                starts[number].append(sound.count)
+                sound += track.chunks[turn].joined()
+            }
+        }
+        /// The movie box for sound that starts `place` bytes into the file.
+        func header(soundAt place: Int) -> [UInt8] {
+            let boxes = tracks.enumerated().map { number, track -> [UInt8] in
+                let table = sampleTable(of: track, chunksAt: starts[number].map { place + $0 }, index: index)
+                let length = track.frames * UInt32(track.samples.count)
+                let media = media(track.entry, kind: track.kind, rate: track.rate, duration: length, links: ownSound, table: table)
+                return self.track(id: UInt32(number + 1), media: media)
+            }
+            return box("moov", movieHeader(nextTrack: UInt32(tracks.count + 1)), Array(boxes.joined()), rest)
+        }
+        let type = fileType()
+        // A header is as long whatever places it names.
+        let before = headerFirst ? type.count + header(soundAt: 0).count : type.count
+        let movie = header(soundAt: before + 8)
+        return headerFirst ? type + movie + box("mdat", sound) : type + box("mdat", sound) + movie
+    }
+
+    /// The sample table's boxes after the descriptions for `track`, whose
+    /// chunks lie at `places`.
+    private static func sampleTable(of track: SoundTrack, chunksAt places: [Int], index: ChunkIndex) -> [UInt8] {
+        let samples = track.samples
+        // A run of the chunks for each: its first chunk, the samples in it, and its description.
+        let runs = track.chunks.enumerated().flatMap { words(UInt32($0.offset + 1), UInt32($0.element.count), 1) }
+        let listed = places.flatMap { index == .fourBytes ? words(UInt32($0)) : words(UInt32($0 >> 32), UInt32(truncatingIfNeeded: $0)) }
+        return box("stts", words(0, 1, UInt32(samples.count), track.frames))
+            + box("stsc", words(0, UInt32(track.chunks.count)), runs)
+            + box("stsz", words(0, 0, UInt32(samples.count)), samples.flatMap { words(UInt32($0.count)) })
+            + box(index.rawValue, words(0, UInt32(places.count)), listed)
+    }
+
+    /// How a fragment says what its places count from (ISO 14496-12, 8.8.7).
+    enum FragmentBase: CaseIterable {
+        /// From its own start, as a flag says.
+        case flagged
+        /// From its own start, as its first track's do without a flag.
+        case unsaid
+        /// From a place in the file it gives.
+        case stated
+    }
+
+    /// A fragmented file of `track`: a header that lists no sound, and ends
+    /// with the boxes `rest`, then a fragment for each of its chunks, whose
+    /// track part follows the parts `others` in it.
+    static func fragmented(_ track: SoundTrack, base: FragmentBase = .flagged, after others: [UInt8] = [], rest: [UInt8] = []) -> [UInt8] {
+        let empty = SoundTrack(entry: track.entry, rate: track.rate, frames: track.frames, chunks: [])
+        let header = media(track.entry, rate: track.rate, links: ownSound, table: sampleTable(of: empty, chunksAt: [], index: .fourBytes))
+        let defaults = box("mvex", box("trex", words(0, 1, 1, track.frames, 0, 0)))
+        var file = fileType("iso5") + box("moov", movieHeader(nextTrack: 2), self.track(id: 1, media: header), defaults, rest)
+        for (number, samples) in track.chunks.enumerated() {
+            let place = file.count
+            /// The fragment whose sound starts `distance` bytes after its own start.
+            func fragment(soundAfter distance: Int) -> [UInt8] {
+                let flags: UInt32 = base == .flagged ? 0x02_0000 : base == .stated ? 1 : 0
+                let about = box("tfhd", words(flags, 1), base == .stated ? words(0, UInt32(place)) : [])
+                let time = box("tfdt", words(0, track.frames * UInt32(track.chunks[..<number].joined().count)))
+                // The run says where it starts, and each sample's size.
+                let run = box("trun", words(0x201, UInt32(samples.count), UInt32(distance)), samples.flatMap { words(UInt32($0.count)) })
+                return box("moof", box("mfhd", words(0, UInt32(number + 1))), others, box("traf", about, time, run))
+            }
+            file += fragment(soundAfter: fragment(soundAfter: 0).count + 8) + box("mdat", Array(samples.joined()))
+        }
+        return file
+    }
+
+    // MARK: - MPEG Audio
+
+    /// A frame of MPEG audio with no sound in it: its header, which says its
+    /// `layer`, 1 to 3, and the version of MPEG (3 for 1, 2 for 2, and 0 for
+    /// 2.5, as the header writes them), and then zeros.
+    static func mpegFrame(layer: UInt8, version: UInt8 = 3) -> [UInt8] {
+        [0xFF, 0xE1 | version << 3 | (4 - layer) << 1, 0x50, 0xC0] + [UInt8](repeating: 0, count: 60)
     }
 }
