@@ -158,8 +158,8 @@ class TheShardTimesTests(unittest.TestCase):
 
     def test_each_bundles_classes_are_timed(self):
         import class_times
-        self.assertEqual(class_times.class_times(bundle_logs.HOSTED_BUNDLE_FAILED),
-                         {"ModuleTests": 0.003, "HostedTests": 0.478})
+        runs = class_times.class_runs(bundle_logs.HOSTED_BUNDLE_FAILED)
+        self.assertEqual({name: run.seconds for name, run in runs.items()}, {"ModuleTests": 0.003, "HostedTests": 0.478})
 
 
 class LogReaderTestCase(unittest.TestCase):
