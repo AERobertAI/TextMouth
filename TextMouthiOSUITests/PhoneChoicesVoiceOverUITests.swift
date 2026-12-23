@@ -170,9 +170,10 @@ final class PhoneChoicesVoiceOverUITests: TextMouthUITestCase {
         )
     }
 
-    /// Select only the bundled test book in this launch's empty sandbox.
-    private func selectBook() throws -> XCUIApplication {
+    /// Select only the bundled test book in this launch's empty sandbox, which plays on in the Library when `playing`.
+    private func selectBook(playing: Bool = false) throws -> XCUIApplication {
         let app = try launchIntoTheReader()
+        if playing { try pressPlay(in: app) }
         tap(app.navigationBars.buttons.element(boundBy: 0), until: app.navigationBars["Library"], in: app, what: "Back")
         let select = app.buttons["Select all 1 book"]
         tap(app.buttons["Enter edit mode"], until: select, in: app, what: "Enter edit mode")
@@ -183,8 +184,20 @@ final class PhoneChoicesVoiceOverUITests: TextMouthUITestCase {
     /// The menu at the end of Edit Mode's bottom bar.
     func testMeasureBookActions() throws {
         guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
-        let (service, record) = try voiceOver(place: "choices-edit")
-        let app = try selectBook()
+        try measureBookActions(place: "choices-edit")
+    }
+
+    /// Over a playing book the answer is said only once, so it must come after VoiceOver's landing (B232).
+    func testMeasureBookActionsWhileABookPlays() throws {
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        try measureBookActions(place: "choices-edit-playing", playing: true)
+    }
+
+    /// Adds the book to the reading list by the menu, and hears the answer.
+    @available(iOS 27.0, *)
+    private func measureBookActions(place: String, playing: Bool = false) throws {
+        let (service, record) = try voiceOver(place: place)
+        let app = try selectBook(playing: playing)
         try turnOn(service, record: record)
         try measureMenu(
             button(beginning: "Book Actions", in: app), choosing: "Add 1 book to the reading list",

@@ -356,6 +356,7 @@ Reading progress alone cannot invalidate a selection.
 Export is offered for any checked books, those in the cloud too, since its sheet dims what isn't downloaded and names the books (B187).
 It checks the selection once more before it writes or shares, through `BookExportModel`'s `checkSelection`.
 A sync command runs only if `checkedCloudCommand` finds the same kind for the same books after the menu has closed.
-`PhoneLibraryEdit.announceResult` says a command's result through `AnnouncementResults`, since VoiceOver's return from the menu cuts it off; over a playing book it says it once.
+`PhoneLibraryEdit.announceResult` says a command's result through `AnnouncementResults`, which says it again when it is cut off; over a playing book it says it once.
+VoiceOver is on nothing for most of a second after a menu closes, and its landing cuts off or drops an answer, so both ways wait until it stands still (`VoiceOverAnnouncer.onceLanded`, B232).
 `PhoneViewTarget` compares the definition and stored sort before using a menu command.
 `PhoneViewDraft` also checks the target at save so an outdated editor cannot overwrite a newer choice.
