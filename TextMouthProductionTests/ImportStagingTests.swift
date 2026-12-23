@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// The pieces every import is built from (TODO S02): the failure that names
@@ -17,10 +18,12 @@ final class ImportStagingTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
-        // Some tests take write permission away; give it back so the folder
-        // can be removed whatever a test left behind.
+        // Some tests take write permission away, and some lock files; give
+        // it back, and unlock them, so the folder can be removed whatever a
+        // test left behind.
         if let items = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil) {
             for case let item as URL in items {
+                SavedFile.unlock(item)
                 chmod(item.path, 0o755)
             }
         }
@@ -277,6 +280,30 @@ final class ImportStagingTests: XCTestCase {
         XCTAssertEqual(try entries(), ["Taken.tmb"])
     }
 
+    /// A book joins the library only once its files are on the disk, those in
+    /// its folders too: a power cut must not leave it with empty ones (B174).
+    /// A file that can't be put there, as one nobody may read can't, stops the
+    /// import. One nobody may write to, a copy of a locked book, does not.
+    func testABookIsPublishedOnlyOnceItsFilesAreOnTheDisk() throws {
+        let destination = folder.appendingPathComponent("Harbour.tmb", isDirectory: true)
+        let staging = try ImportStaging.makeEmpty(publishingTo: destination)
+        defer { staging.discard() }
+        let audio = staging.directory.appendingPathComponent("audio", isDirectory: true)
+        try FileManager.default.createDirectory(at: audio, withIntermediateDirectories: true)
+        let track = audio.appendingPathComponent("01.mp3")
+        try Data("track".utf8).write(to: track)
+        try Data("record".utf8).write(to: staging.directory.appendingPathComponent("bookInfo.json"))
+        XCTAssertEqual(chmod(track.path, 0o000), 0)
+
+        XCTAssertThrowsError(try staging.publish())
+        XCTAssertFalse(staging.isPublished)
+        XCTAssertFalse(exists(destination))
+
+        XCTAssertEqual(chmod(track.path, 0o444), 0)
+        try staging.publish()
+        XCTAssertEqual(try String(contentsOf: destination.appendingPathComponent("audio/01.mp3"), encoding: .utf8), "track")
+    }
+
     /// A staged package's copy of another package holds every item of the
     /// source, hidden ones and folders included, and leaves the source as
     /// it was; a copy that fails leaves nothing behind once discarded.
@@ -305,6 +332,52 @@ final class ImportStagingTests: XCTestCase {
         XCTAssertThrowsError(try failed.copyContents(of: missing))
         failed.discard()
         XCTAssertEqual(try entries(), [staging.name])
+    }
+
+    // MARK: - Copies of Locked Files
+
+    /// Unlocking a copy and dating it now changes the copy alone. The copy of
+    /// a symbolic link is a link to the listener's own file, which stays
+    /// locked and keeps its date (B205).
+    func testUnlockingACopyNeverReachesTheListenersOwnFile() throws {
+        let original = try makeLockedFile("original.mp3")
+        let copy = folder.appendingPathComponent("copy.mp3")
+        let link = folder.appendingPathComponent("link.mp3")
+        try FileManager.default.copyItem(at: original, to: copy)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: original)
+        XCTAssertTrue(SavedFile.isLocked(copy), "a copy of a locked file is locked")
+
+        SavedFile.prepareCopy(at: copy)
+        SavedFile.prepareCopy(at: link)
+
+        XCTAssertFalse(SavedFile.isLocked(copy))
+        XCTAssertNotEqual(try modificationDate(of: copy), Self.lockedDate)
+        XCTAssertTrue(SavedFile.isLocked(original))
+        // Only an unlocked file could take the date.
+        SavedFile.unlock(original)
+        SavedFile.prepareCopy(at: link)
+        XCTAssertEqual(try modificationDate(of: original), Self.lockedDate)
+    }
+
+    /// Nothing an import copies is locked, though the listener's files and
+    /// folders are, and stay so: a locked copy could be neither changed, nor
+    /// backed up, nor deleted (B205). So for a package and for tracks.
+    func testNothingAnImportCopiesIsLocked() throws {
+        let track = try makeLockedFile("Harbour.tmb/audio/01.mp3")
+        let audio = track.deletingLastPathComponent()
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: audio.path)
+        let staging = try ImportStaging.makeEmpty(publishingTo: folder.appendingPathComponent("Copy.tmb"))
+        defer { staging.discard() }
+        let tracks = folder.appendingPathComponent("Tracks", isDirectory: true)
+
+        try staging.copyContents(of: audio.deletingLastPathComponent())
+        try FileImportService.copyTracks([(path: "CD 1/01.mp3", source: track)], into: tracks)
+
+        let copies = [staging.directory.appendingPathComponent("audio"), staging.directory.appendingPathComponent("audio/01.mp3"),
+                      tracks.appendingPathComponent("CD 1/01.mp3")]
+        XCTAssertTrue(copies.allSatisfy(exists))
+        XCTAssertEqual(copies.filter(SavedFile.isLocked), [])
+        XCTAssertTrue([track, audio].allSatisfy(SavedFile.isLocked))
     }
 
     /// A staged book's paths move with the package: its package name
@@ -376,6 +449,25 @@ final class ImportStagingTests: XCTestCase {
     /// The names in this test's folder.
     private func entries() throws -> Set<String> {
         Set(try FileManager.default.contentsOfDirectory(atPath: folder.path))
+    }
+
+    /// The date of every file `makeLockedFile(_:)` makes.
+    private static let lockedDate = Date(timeIntervalSince1970: 1_500_000_000)
+
+    /// Creates the file at `path` in this test's folder, dated long ago and
+    /// locked, as the Finder's Get Info locks one.
+    private func makeLockedFile(_ path: String) throws -> URL {
+        let file = folder.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("locked".utf8).write(to: file)
+        try FileManager.default.setAttributes([.modificationDate: Self.lockedDate], ofItemAtPath: file.path)
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: file.path)
+        return file
+    }
+
+    /// When the file at `url` was last modified, asked of the disk.
+    private func modificationDate(of url: URL) throws -> Date? {
+        try FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date
     }
 
     /// Creates the directory `name` in this test's folder holding one file

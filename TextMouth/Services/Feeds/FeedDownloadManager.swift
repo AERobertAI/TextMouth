@@ -27,7 +27,7 @@ enum FeedDownloadError: Error, Equatable, Sendable {
         switch self {
         case .transfer(let error): return error.logName
         case .folderMissing: return "the feed's folder is no longer in the library" // l10n: no (debug log text)
-        case .notEnoughSpace(let bytes): return "no room for \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))" // l10n: no (debug log text)
+        case .notEnoughSpace(let bytes): return "no room for \(bytes) bytes" // l10n: no (debug log text)
         case .unsupportedFile(let kind): return "unsupported kind of file (\(kind))" // l10n: no (debug log text)
         case .importFailed(let reason): return reason
         }
@@ -44,11 +44,11 @@ enum FeedDownloadError: Error, Equatable, Sendable {
             // Translators: Why a feed's episode could not be downloaded: the feed's folder was removed from the library.
             return InterfaceText.line("feedDownloadError.message.folderMissing", "The folder for this feed is no longer in the library. Choose another folder for it.")
         case .notEnoughSpace(let bytes) where isPhone:
-            let size = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+            let size = bytes.interfaceFileSize()
             // Translators: Why a feed's episode could not be downloaded on an iPhone: its storage is too full. %@ is the file's size with its unit, such as 61 MB.
             return InterfaceText.line("feedDownloadError.message.notEnoughSpacePhone", "There isn't room on this iPhone for this episode (\(size)).")
         case .notEnoughSpace(let bytes):
-            let size = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+            let size = bytes.interfaceFileSize()
             // Translators: Why a feed's episode could not be downloaded: the disk is too full. %@ is the file's size with its unit, such as 61 MB.
             return InterfaceText.line("feedDownloadError.message.notEnoughSpace", "There isn't room on this Mac for this episode (\(size)).")
         case .unsupportedFile(let kind):
@@ -95,7 +95,7 @@ enum FeedDownloadWait: Equatable, Sendable {
     var logName: String {
         switch self {
         case .network: return "it downloads once this Mac is on a network without data limits" // l10n: no (debug log text)
-        case .room(let bytes): return "it needs room for \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)) on this Mac" // l10n: no (debug log text)
+        case .room(let bytes): return "it needs room for \(bytes) bytes on this Mac" // l10n: no (debug log text)
         }
     }
 
@@ -116,13 +116,13 @@ enum FeedDownloadWait: Equatable, Sendable {
             return InterfaceText.line("feedDownloadWait.reason.networkPhone", "it downloads once this iPhone is on a network without data limits")
         case .room(let bytes) where isPhone:
             // Translators: Why a feed item's download waits on an iPhone, after the note "Waiting to Download" on its row: its storage lacks room. %@ is the size needed with its unit, such as 61 MB. Lower case, without a full stop.
-            return InterfaceText.line("feedDownloadWait.reason.roomPhone", "it needs room for \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)) on this iPhone")
+            return InterfaceText.line("feedDownloadWait.reason.roomPhone", "it needs room for \(bytes.interfaceFileSize()) on this iPhone")
         case .network:
             // Translators: Why a feed item's download waits, after the note "Waiting to Download" on its row. Lower case, without a full stop.
             return InterfaceText.line("feedDownloadWait.reason.network", "it downloads once this Mac is on a network without data limits")
         case .room(let bytes):
             // Translators: Why a feed item's download waits, after the note "Waiting to Download" on its row: the disk lacks room. %@ is the size needed with its unit, such as 61 MB. Lower case, without a full stop.
-            return InterfaceText.line("feedDownloadWait.reason.room", "it needs room for \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)) on this Mac")
+            return InterfaceText.line("feedDownloadWait.reason.room", "it needs room for \(bytes.interfaceFileSize()) on this Mac")
         }
     }
 }
@@ -1025,6 +1025,7 @@ final class FeedDownloadManager {
         let origin = latest(request).origin
         store.updateItem(request.itemID, of: request.feedID) { item in
             item.state = .downloaded(bookID: book.id)
+            item.downloadedDate = environment.now()
             item.downloadDeletedDate = nil
             item.downloadOrigin = FeedDownloadOrigin.after(origin, given: item.downloadOrigin)
         }

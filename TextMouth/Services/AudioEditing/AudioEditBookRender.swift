@@ -1,4 +1,5 @@
 import AVFoundation
+import TextMouthBase
 import TextMouthParsers
 
 /// Renders the edits of one audio file of a book into that file, replacing
@@ -155,7 +156,7 @@ enum AudioEditBookRender {
         let destination = newName == bookFileURL.lastPathComponent
             ? bookFileURL
             : freeURL(named: newName, in: folder)
-        let staged = folder.appendingPathComponent(".\(UUID().uuidString).editing.\(format.fileExtension)")
+        let staged = stagedFile(beside: bookFileURL, extension: format.fileExtension)
         defer { try? FileManager.default.removeItem(at: staged) }
         let outcome = try await AudioEditRenderer.render(
             timeline,
@@ -181,9 +182,10 @@ enum AudioEditBookRender {
             )
         }
 
-        // 4. In the book file's place.
+        // 4. In the book file's place, once it is on the disk (B174).
         guard request.mayReplace() else { throw AudioEditError.bookIsOpen }
         do {
+            try SavedFile.flushAllToDisk(at: staged)
             if destination == bookFileURL {
                 _ = try FileManager.default.replaceItemAt(bookFileURL, withItemAt: staged)
             } else {
@@ -212,6 +214,42 @@ enum AudioEditBookRender {
             appliedEditCount: renderedIDs.count,
             chapterMarkersLeftOut: outcome.chapterMarkersLeftOut
         )
+    }
+
+    /// What follows the UUID in the hidden name of the file that a render writes.
+    private static let stagedMark = ".editing."
+
+    /// Where a render writes a file of the type `fileExtension` for the audio file at `url`: beside it, under a new
+    /// hidden name. A stop of TextMouth leaves it there (`removeLeftovers(beside:inPackage:writtenBefore:)`).
+    static func stagedFile(beside url: URL, extension fileExtension: String) -> URL {
+        url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString)\(stagedMark)\(fileExtension)")
+    }
+
+    /// Deletes the files, last written before `limit`, that renders were writing beside the audio files `audioFiles` of
+    /// the package at `package` when TextMouth was stopped (B175). Each can be as large as the book. Every other file
+    /// stays, and nothing is downloaded.
+    ///
+    /// Call it under the history store's lock, for a book that nothing uses. A render notes its use of the book before
+    /// it takes that lock, and writes only after it.
+    /// - Returns: How many were deleted.
+    static func removeLeftovers(beside audioFiles: [String], inPackage package: URL, writtenBefore limit: Date) -> Int {
+        let folders = Set(audioFiles.compactMap { AudioEditPackage.url(of: $0, in: package)?.deletingLastPathComponent() })
+        // A book's own file can have such a name, imported from what a stop left.
+        let own = Set(audioFiles.map { ($0 as NSString).lastPathComponent })
+        return DatalessFiles.withoutDownloading {
+            var removed = 0
+            for folder in folders {
+                let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+                // Only the very names `run` gives: a dot and a UUID, 37 characters, then the mark.
+                for name in names where StoreBackup.isHalfWritten(name) && name.dropFirst(37).hasPrefix(stagedMark) && !own.contains(name) {
+                    let file = folder.appendingPathComponent(name)
+                    guard let values = try? file.resourceValues(forKeys: [.contentModificationDateKey, .isRegularFileKey]),
+                          values.isRegularFile == true, let written = values.contentModificationDate, written < limit else { continue }
+                    if (try? FileManager.default.removeItem(at: file)) != nil { removed += 1 }
+                }
+            }
+            return removed
+        }
     }
 
     /// Follows a track of the book `bookID`, a book of several, renamed by a

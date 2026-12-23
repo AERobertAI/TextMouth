@@ -458,11 +458,10 @@ final class ShortcutPressDispatcherTests: XCTestCase {
         XCTAssertNil(index.actions(for: plainJ, in: .library), "a letter alone is the Library list's letter navigation")
         XCTAssertEqual(index.actions(for: plainJ, in: .audioEditor), .init(single: .editorSkipBack, double: nil, singleWaits: false))
         XCTAssertNil(index.actions(for: plainK, in: .library))
-        // J waits in every kind of window the app's actions reach, but a
-        // Library window, where a letter alone is the list's.
-        XCTAssertEqual(index.waitingKeys, [ShortcutWindowKind.reader, .recording, .other].map {
-            .init(kind: $0, stroke: plainJ, single: .skipBackward, double: .goToLibrary)
-        })
+        // J waits in a reader alone: a letter alone is the list's in a Library
+        // window, and it skips nothing where no book is in front (B229).
+        XCTAssertEqual(index.waitingKeys, [.init(kind: .reader, stroke: plainJ, single: .skipBackward, double: .goToLibrary)])
+        XCTAssertEqual(index.actions(for: plainJ, in: .readerSheet), .init(single: nil, double: .goToLibrary, singleWaits: false))
     }
 
     // MARK: - Through the Manager
@@ -537,9 +536,9 @@ final class ShortcutPressDispatcherTests: XCTestCase {
 
         XCTAssertEqual(index.waitingKeys, [])
         for action in ShortcutAction.allCases {
-            // In every kind of window the action's default scope reaches.
+            // In every kind of window where the action's default scope has it act.
             for binding in defaults[action] ?? [] {
-                for kind in ShortcutWindowKind.allCases where action.defaultScope.reaches(kind) {
+                for kind in ShortcutWindowKind.allCases where action.defaultScope.windowKinds(of: action).contains(kind) {
                     let label = "\(action.rawValue)'s \(binding.configText) in \(kind)"
                     // A letter alone in a Library window is the list's letter
                     // navigation: no index holds it there (October 17).
@@ -685,15 +684,19 @@ final class ShortcutPressDispatcherTests: XCTestCase {
             KeyBinding(key: "e", command: true, shift: true),
             KeyBinding(key: "a", command: true, shift: true),
         ]
+        // In the windows where the keys without Shift act.
+        let library = makeShortcutWindow(.library)
+        let reader = makeShortcutWindow(.reader)
         for (offset, key) in ignored.enumerated() {
             let event = try ShortcutKeyPresses.keyPress(of: key, at: Double(10 + offset))
-            XCTAssertFalse(manager.handleKeyEvent(event, keyWindow: nil, firstResponder: nil), key.configText)
+            for window in [library, reader] {
+                XCTAssertFalse(manager.handleKeyEvent(event, keyWindow: window, firstResponder: nil), key.configText)
+            }
         }
         XCTAssertEqual(posted.names, [])
 
         // Shift-Command-I is Speak Info's own key, not Book Info's with Shift
         // along: it acts in a Library window.
-        let library = makeShortcutWindow(.library)
         let speakInfoKey = try ShortcutKeyPresses.keyPress(of: KeyBinding(key: "i", command: true, shift: true), at: 20)
         XCTAssertTrue(manager.handleKeyEvent(speakInfoKey, keyWindow: library, firstResponder: nil))
         XCTAssertEqual(posted.names, [ShortcutAction.speakInfo.rawValue])
@@ -707,7 +710,7 @@ final class ShortcutPressDispatcherTests: XCTestCase {
         ]
         for (offset, press) in acting.enumerated() {
             let event = try keyDown(press.characters, keyCode: press.keyCode, at: Double(30 + offset), modifiers: press.modifiers)
-            XCTAssertTrue(manager.handleKeyEvent(event, keyWindow: nil, firstResponder: nil), press.action.rawValue)
+            XCTAssertTrue(manager.handleKeyEvent(event, keyWindow: reader, firstResponder: nil), press.action.rawValue)
         }
         XCTAssertEqual(posted.names, [ShortcutAction.speakInfo.rawValue] + acting.map(\.action.rawValue), "Speak Info first, then the Shift ones")
     }
@@ -741,13 +744,13 @@ final class ShortcutPressDispatcherTests: XCTestCase {
 
     // MARK: - A Dialog's Own Keys (Review Item B)
 
-    /// While a sheet or an alert is the key window, no shortcut takes the
-    /// keys its own buttons answer: Return, Open Selected Book's elsewhere,
-    /// and the keypad's Enter go on to its default button, and Escape and
+    /// While a sheet is the key window, no shortcut takes the keys its own
+    /// buttons answer: Return, Open Selected Book's elsewhere, and the
+    /// keypad's Enter go on to its default button, and Escape and
     /// Command-Period, given to actions here, to its Cancel button. In any
-    /// other window the same keys act, and in the dialog every other key
+    /// other window the same keys act, and in the sheet every other key
     /// still reaches its shortcut. Each press goes through the manager's own
-    /// event handling; the dialog is a panel styled as AppKit styles every
+    /// event handling; the sheet is a panel styled as AppKit styles every
     /// sheet, never shown.
     func testADialogKeepsReturnAndEscapeForItsButtons() throws {
         let center = NotificationCenter()
@@ -794,11 +797,49 @@ final class ShortcutPressDispatcherTests: XCTestCase {
         XCTAssertTrue(manager.handleKeyEvent(bookInfo, keyWindow: dialog, firstResponder: nil))
         XCTAssertEqual(posted.names.last, ShortcutAction.showBookInfo.rawValue)
         // Control-Tab and Control-Shift-Tab are a dialog's too (FR78;
-        // `FormattedTextCommandsTests.testASheetKeepsControlTab`).
+        // `FormattedTextCommandsTests.testASheetKeepsControlTab`), and so is
+        // Space (B229; `SheetKeysTests`).
         XCTAssertEqual(
             KeyBinding.dialogKeys,
-            Set([KeyBinding(key: "return"), keypadEnter, KeyBinding(key: "escape"), KeyBinding(key: ".", command: true)]
+            Set([KeyBinding(key: "return"), keypadEnter, KeyBinding(key: "escape"), KeyBinding(key: ".", command: true), .space]
                 + KeyBinding.contentAndControlsKeys)
+        )
+    }
+
+    /// An ordinary window keeps the keys a view in it says its buttons
+    /// answer (B143), while that view is there: Escape, given to Go to
+    /// Library, goes on to the window, once a single press still waiting has
+    /// acted, and every other key still reaches its shortcut. No view marks
+    /// an audio editor's window, where Escape stays Clear Selection's, which
+    /// also discards a punch-in.
+    func testAnOrdinaryWindowKeepsTheKeysItsViewsSay() throws {
+        let center = NotificationCenter()
+        let manager = KeyboardShortcutManager(
+            userDefaults: makeSandboxedPreferences("press-dispatcher-window-keys"),
+            installsEventMonitor: false,
+            notificationCenter: center
+        )
+        manager.updateBindings(for: .goToLibrary, to: [KeyBinding(key: "escape")])
+        manager.updateBindings(for: .addBookmark, to: [jTwice])
+        let posted = PostedShortcutActions(on: center)
+        let window = makeShortcutWindow(.reader)
+        let mark = KeptWindowKeysView(frame: .zero)
+        mark.keys = [KeyBinding(key: "escape")]
+        window.contentView?.addSubview(mark)
+        let escape = try ShortcutKeyPresses.keyPress(of: KeyBinding(key: "escape"), at: 10.1)
+
+        // J waits to see whether it is pressed twice.
+        XCTAssertTrue(manager.handleKeyEvent(try ShortcutKeyPresses.keyPress(of: plainJ, at: 10), keyWindow: window, firstResponder: nil))
+        XCTAssertEqual(posted.names, [])
+        XCTAssertFalse(manager.handleKeyEvent(escape, keyWindow: window, firstResponder: nil), "Go to Library took the window's Escape")
+        XCTAssertEqual(posted.names, [ShortcutAction.skipBackward.rawValue], "the waiting J acted first")
+
+        mark.removeFromSuperview()
+        XCTAssertTrue(manager.handleKeyEvent(escape, keyWindow: window, firstResponder: nil), "the view has gone, and its key with it")
+        XCTAssertTrue(manager.handleKeyEvent(escape, keyWindow: makeShortcutWindow(.audioEditor), firstResponder: nil))
+        XCTAssertEqual(
+            posted.names,
+            [ShortcutAction.skipBackward, .goToLibrary, .editorClearSelection].map(\.rawValue)
         )
     }
 
@@ -842,14 +883,61 @@ final class ShortcutPressDispatcherTests: XCTestCase {
             ("-", 27, [.command]),
         ]
 
+        let reader = makeShortcutWindow(.reader)
         for (offset, press) in presses.enumerated() {
             let event = try keyDown(press.characters, keyCode: press.keyCode, at: Double(10 + offset), modifiers: press.modifiers)
-            XCTAssertTrue(manager.handleKeyEvent(event, keyWindow: nil, firstResponder: nil), press.characters)
+            XCTAssertTrue(manager.handleKeyEvent(event, keyWindow: reader, firstResponder: nil), press.characters)
         }
 
         let actions: [ShortcutAction] = [.skipForward, .skipBackward, .increaseSpeed, .decreaseSpeed]
         XCTAssertEqual(posted.map(\.action), actions.map(\.rawValue))
         XCTAssertEqual(posted.map(\.shiftHeld), [true, true, true, false])
+    }
+
+    // MARK: - A Panel's and an Alert's Own Keys (B170)
+
+    /// An alert keeps every key, on its own, over a reader, or over one of
+    /// TextMouth's own sheets there: each default key of each action,
+    /// pressed twice, goes on to it, and nothing is posted. In that sheet and
+    /// in the reader the same keys act, as Shift-Command-T, which closes the
+    /// sleep timer's sheet again, and New Folder's Shift-Command-N.
+    func testAnAlertKeepsEveryKey() throws {
+        let center = NotificationCenter()
+        let manager = KeyboardShortcutManager(
+            userDefaults: makeSandboxedPreferences("press-dispatcher-alert"),
+            installsEventMonitor: false,
+            notificationCenter: center
+        )
+        let posted = PostedShortcutActions(on: center)
+        let reader = makeShortcutWindow(.reader)
+        let sheet = makeShortcutSheet(on: reader)
+        let alerts = [
+            ("on its own", makeShortcutAlert()),
+            ("over a reader", makeShortcutAlert(over: reader)),
+            ("over a sheet", makeShortcutAlert(over: sheet)),
+        ]
+        let presses = try Set(manager.bindings.values.joined().map(\.stroke)).map { try ShortcutKeyPresses.keyPress(of: $0) }
+        XCTAssertGreaterThan(presses.count, 50, "too few keys to have checked anything")
+
+        for (place, alert) in alerts {
+            XCTAssertEqual(KeyboardShortcutManager.windowKind(ofKeyWindow: alert), .panelOrAlert, place)
+            for press in presses + presses {
+                XCTAssertFalse(
+                    manager.handleKeyEvent(press, keyWindow: alert, firstResponder: nil),
+                    "\(String(describing: KeyBinding.from(event: press))) in an alert \(place)"
+                )
+            }
+        }
+        XCTAssertEqual(posted.names, [])
+
+        for action in [ShortcutAction.showSleepTimer, .newFolder] {
+            let press = try ShortcutKeyPresses.keyPress(of: try XCTUnwrap(manager.bindingsFor(action).first))
+            for window in [sheet, reader] {
+                XCTAssertTrue(manager.handleKeyEvent(press, keyWindow: window, firstResponder: nil), action.rawValue)
+                XCTAssertEqual(posted.names.last, action.rawValue)
+            }
+        }
+        XCTAssertEqual(posted.names.count, 4)
     }
 
     // MARK: - Try a Double Press
@@ -925,6 +1013,28 @@ final class ShortcutPressDispatcherTests: XCTestCase {
         XCTAssertFalse(manager.isTryingDoublePress)
         XCTAssertTrue(manager.handleKeyEvent(try keyDown("w", keyCode: 13, at: 20), keyWindow: nil, firstResponder: nil))
         XCTAssertEqual(posted, [ShortcutAction.whereAmI.rawValue])
+    }
+
+    /// An alert that comes up while a trial waits keeps its keys (B170), and
+    /// the trial goes on to measure the presses made in any other window.
+    func testATrialTakesNoKeyOfAnAlert() throws {
+        let manager = KeyboardShortcutManager(
+            userDefaults: makeSandboxedPreferences("press-dispatcher-trial-alert"),
+            installsEventMonitor: false,
+            notificationCenter: NotificationCenter(),
+            startTimer: { delay, fire in HandFiredTimer(delay: delay, fire: fire) }
+        )
+        var reports: [DoublePressTrial.Outcome] = []
+        manager.tryDoublePress { reports.append($0) }
+
+        let returnPress = try ShortcutKeyPresses.keyPress(of: KeyBinding(key: "return"), at: 10)
+        XCTAssertFalse(manager.handleKeyEvent(returnPress, keyWindow: makeShortcutAlert(), firstResponder: nil))
+
+        XCTAssertTrue(manager.isTryingDoublePress)
+        for time in [11, 11.2] {
+            XCTAssertTrue(manager.handleKeyEvent(try keyDown("w", keyCode: 13, at: time), keyWindow: nil, firstResponder: nil))
+        }
+        XCTAssertEqual(reports, [.doublePress])
     }
 
     /// The two presses Try a Double Press and the Shortcuts tab's recorder

@@ -58,6 +58,40 @@ final class AudioEditSaveTests: XCTestCase {
         XCTAssertEqual(restored.indices.filter { AudioTestFixtures.rampSample(restored[$0]) != .frame(.book, $0) }, [])
     }
 
+    /// The rendered audio takes the book's place only once it is on the disk
+    /// (B174): a render that can't be put there, as one nobody may read can't,
+    /// leaves the book's file as it was and nothing beside it. So does one
+    /// whose half-written file went, which the sweep for a stopped edit's
+    /// knows by its place and name (B175).
+    func testARenderNotOnTheDiskLeavesTheBooksFile() async throws {
+        let (model, book, package) = try makeLibraryBook(named: "Lock Keeper.wav", frames: 80_000)
+        let session = try await AudioEditSession.open(bookID: book.id, in: model)
+        defer { session.close() }
+        try await session.perform(.cut(AudioTimeRange(start: 1, end: 2)))
+        // Asked once the render is whole, right before it takes its place.
+        let spoilers: [@Sendable () -> Bool] = [
+            {
+                let names = (try? FileManager.default.contentsOfDirectory(atPath: package.path)) ?? []
+                return names.filter { $0.contains(".editing.") }.map { chmod(package.appendingPathComponent($0).path, 0o000) } == [0]
+            },
+            { AudioEditBookRender.removeLeftovers(beside: ["Lock Keeper.wav"], inPackage: package, writtenBefore: .distantFuture) == 1 }
+        ]
+        for spoil in spoilers {
+            let request = AudioEditBookRender.Request(
+                package: package, bookFile: "Lock Keeper.wav", audioFile: "Lock Keeper.wav", globalPolicy: .delete,
+                metadata: AudioRenderMetadata(title: book.title, author: book.author), scratch: try AudioEditScratch.folder(for: book.id),
+                makeProcessor: model.audioEditProcessorFactory(), ffmpeg: nil, mayReplace: spoil
+            )
+            do {
+                _ = try await AudioEditBookRender.run(request)
+                XCTFail("a render that isn't on the disk took the book's place")
+            } catch AudioEditError.renderFailed(_) {}
+
+            XCTAssertEqual(try AudioTestFixtures.floatSamples(of: book.bookFileURL).count, 80_000)
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: package.path).filter { $0.hasPrefix(".") }, [])
+        }
+    }
+
     /// Saving a book open in a reader is refused, and its file stays.
     func testSavingABookOpenInAReaderIsRefused() async throws {
         let (model, book, _) = try makeLibraryBook(named: "Canal Survey.wav", frames: 16_000)
@@ -117,9 +151,11 @@ final class AudioEditSaveTests: XCTestCase {
 
     /// A raw AAC book, which TextMouth can't write again as it is, is saved
     /// as AAC in an .m4a file: the book's record names the new file, the old
-    /// one is deleted after that, and the edit list follows the file.
+    /// one is deleted after that, as on the user's other devices at the next
+    /// sync (B203), and the edit list follows the file.
     func testAFileOfAFormatTextMouthCantWriteIsSavedUnderANewName() async throws {
         let (model, book, package) = try makeLibraryBook(named: "Lock Keeper's Log.aac", frames: 24_000, writer: .adts)
+        try book.writeSyncPointer(away: [], here: ["Lock Keeper's Log.aac"])
         let session = try await AudioEditSession.open(bookID: book.id, in: model)
         defer { session.close() }
         try await session.perform(.trimEnd(at: 2))
@@ -133,6 +169,7 @@ final class AudioEditSaveTests: XCTestCase {
         let duration = try await AVURLAsset(url: saved.bookFileURL).load(.duration).seconds
         XCTAssertEqual(duration, 2, accuracy: 0.03)
         XCTAssertFalse(FileManager.default.fileExists(atPath: book.bookFileURL.path), "the old file stayed")
+        XCTAssertEqual(StoreFetch.pointer(in: package)?.deleted, ["Lock Keeper's Log.aac": "Lock Keeper's Log.m4a"])
         XCTAssertEqual(try StoredBookRecord.read(from: package).info.metadata.originalFileName, "Lock Keeper's Log.m4a")
         XCTAssertEqual(session.list.audioFile, "Lock Keeper's Log.m4a")
     }

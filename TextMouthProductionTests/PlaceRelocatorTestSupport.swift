@@ -60,9 +60,38 @@ enum MillBook {
         }
     }
 
+    /// The loaded book whose chapters' reading texts are `texts`, with `headings` (`headings(of:)`'s by default).
+    static func loaded(_ texts: [String], headings: [Heading]? = nil) -> DocumentContent {
+        let all = headings ?? self.headings(of: texts)
+        return DocumentContent(title: "The Mill", author: "The Mill Society", chapters: texts.enumerated().map { index, text in
+            Chapter(title: "", text: text, headings: all.filter { $0.chapterIndex == index })
+        })
+    }
+
     /// The heading `headings(of:)` gives chapter `chapter` of `texts`.
     static func heading(ofChapter chapter: Int, in texts: [String], file: StaticString = #filePath, line: UInt = #line) throws -> Heading {
         try XCTUnwrap(headings(of: texts).first { $0.chapterIndex == chapter }, "no heading in chapter \(chapter)", file: file, line: line)
+    }
+}
+
+/// A story in Japanese, which puts no space between its words, as a narrow
+/// page or a text file has it: in lines. Readings before B159 put a space at
+/// each line's end, and those before B198 took each line of a text file for
+/// a heading.
+enum FerryStory {
+    /// Its blocks in order: a part's number alone, or a paragraph's lines.
+    static let blocks = [
+        ["一"],
+        ["島へ渡る船は朝と夕方だけ出る。切符売", "り場の窓口はもう開いていて、帽子をか", "ぶった男が立ったまま新聞を読んでいた。"],
+        ["待合室の隅では、大きな荷物を抱えたお", "ばあさんが眠っている。売店の娘は湯を", "沸かしながら、窓の外の風見鶏を何度も", "見上げた。風が強ければ船は出ない。"],
+        ["二"],
+        ["八時を過ぎたころ、ようやく汽笛が鳴っ", "た。男は新聞をたたみ、荷物の一つを黙", "って持ち上げた。"],
+        ["甲板に出ると、港の家々がゆっくりと小", "さくなっていった。誰かが歌を口ずさみ、", "子どもたちは手すりのそばでカモメに餌", "を投げている。"],
+    ]
+
+    /// The story read as one chapter, each paragraph's lines joined by `lineEnd`.
+    static func text(joiningLinesBy lineEnd: String) -> String {
+        blocks.map { $0.joined(separator: lineEnd) }.joined(separator: "\n\n")
     }
 }
 
@@ -85,11 +114,6 @@ extension MillBookReading {
 /// Saved places for the relocator tests, with their words captured as this
 /// build captures them.
 enum SavedPlace {
-    /// When the relocator tests move a book's places
-    /// (`PlaceRelocator.relocate(_:movedAt:)`): a fixed time, later than any
-    /// a test saves a place at.
-    static let moveDate = Date(timeIntervalSince1970: 1_800_000_000)
-
     /// The anchor of `place` in the book whose chapters are `texts`.
     static func anchor(at place: TextPlace, in texts: [String], file: StaticString = #filePath, line: UInt = #line) throws -> TextAnchor {
         try XCTUnwrap(TextAnchor(capturingAt: place, in: BookWords(texts: texts)), "no chapter \(place.chapter)", file: file, line: line)

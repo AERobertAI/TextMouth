@@ -310,8 +310,9 @@ private struct PlainTextExtractor {
             // contents; inline code is read as its characters.
             append(node.literalBytes, isBookText: true)
         case .softBreak:
-            // A wrapped Markdown source line is a space in the spoken paragraph.
-            append(" ", isBookText: true)
+            // A wrapped Markdown source line is a space in the spoken
+            // paragraph, but not inside Chinese or Japanese.
+            if node.isReadAsSpace { append(" ", isBookText: true) }
         case .lineBreak:
             // Explicit Markdown hard breaks retain a newline.
             append("\n", isBookText: true)
@@ -404,7 +405,7 @@ private struct PlainTextExtractor {
             cellBoundaryIsPending = false
             if usesTableCommas {
                 if isBookText {
-                    if rowHasText { Self.cellSeparator.withUnsafeBytes { write($0) } }
+                    if rowHasText { separateCells() }
                     rowHasText = true
                 }
             } else if runsOn(into: text) {
@@ -426,6 +427,29 @@ private struct PlainTextExtractor {
 
     /// Encode the shared separator once for the byte walk.
     private static let cellSeparator = Array(SheetBookWriter.cellSeparator.utf8)
+
+    /// Writes the separator between a row's words so far and the next cell's,
+    /// which are about to be written. A page or a heading target that stands
+    /// between them names the next words, wherever it was written: at their
+    /// cell's start, in a cell without words, or at the end of the cell
+    /// before. So it is moved past the separator to them, as an HTML table's
+    /// is written there (`TableRowMarkdown`). Left at the comma, a page would
+    /// begin at the last word of the cell before (`PageBreak.firstWordStart`,
+    /// B92). A cell separated by a space needs none of this: the page's place
+    /// is then a space, which a page steps over.
+    private mutating func separateCells() {
+        let endOfWords = utf16Length
+        Self.cellSeparator.withUnsafeBytes { write($0) }
+        // Whatever was noted since the words before stands where they end.
+        for page in pages.indices.reversed() {
+            guard pages[page].offset == endOfWords else { break }
+            pages[page].offset = utf16Length
+        }
+        for target in navigationHeadings.indices.reversed() {
+            guard navigationHeadings[target].offset == endOfWords else { break }
+            navigationHeadings[target].offset = utf16Length
+        }
+    }
 
     /// Whether the UTF-8 `text` holds a scalar that is not whitespace
     /// (Unicode White_Space): any ASCII byte but a space or a control
@@ -605,7 +629,8 @@ private struct PlainTextExtractor {
 
     /// The plain text of one inline node, as swift-markdown 0.9.0 defined it
     /// for each kind: a text's characters; code between backticks; a soft
-    /// break as a space and a hard one as a line feed; raw HTML as it is;
+    /// break as a space (since B159 not inside Chinese or Japanese, as in the
+    /// reading text) and a hard one as a line feed; raw HTML as it is;
     /// emphasis, strong text, a link, an image, and inline attributes as what
     /// they hold; and struck-through text as what it holds between tildes.
     /// A block, which a heading never holds, has none.
@@ -616,7 +641,7 @@ private struct PlainTextExtractor {
         case .inlineCode:
             return "`\(node.literal)`"
         case .softBreak:
-            return " "
+            return node.isReadAsSpace ? " " : ""
         case .lineBreak:
             return "\n"
         case .inlineHTML:

@@ -113,8 +113,19 @@ The log prefixes are `VOPROBE folder-settings` and `VOPROBE feed-settings`.
 - `currentSpeech` gives announcements back too, as the last thing VoiceOver was given to say: words it was cut off in count as said.
   Only the app gets `UIAccessibility.announcementDidFinishNotification`, so these tests cannot establish whether VoiceOver finished or retried the announcement.
 
+## The keys a menu names, under VoiceOver
+<!-- id: menu-keys-voiceover-test; keys: ShortcutKeyNamesUITests, menu-keys, VOPROBE, FR22, FR111, hardware keyboard, Book Actions; src: TextMouthiOSUITests/ShortcutKeyNamesUITests.swift, TextMouthiOSUITests/VoiceOverUITestSupport.swift -->
+
+Two tests of `ShortcutKeyNamesUITests` turn VoiceOver on, by the probe's rules, with `"classes": ["ShortcutKeyNamesUITests"]` and `"voiceover_probe": true`:
+- `testVoiceOverSaysAnItemsNameThenItsKeys` opens the reader's Book Actions, walks VoiceOver through the menu both ways, and expects each name, then its keys, once; its lines begin `VOPROBE menu-keys`.
+- `testVoiceOverSaysTheKeysOfTheEditorsButtonsLast` walks VoiceOver through the audio editor from its top and checks 12 buttons: each name, what it does, then its keys, or none for a dimmed button and a command with no key; its lines begin `VOPROBE editor-keys`.
+  XCUITest can't read a hint, so only this test hears one.
+
+The service has no rotor, so what VoiceOver says for a VoiceOver action's keys stays a hand check.
+The class's other tests read the items' labels without VoiceOver.
+
 ## Recovery, storage and reader commands
-<!-- id: recovery-storage-voiceover-tests; keys: index-recovery, VOPROBE, timers, presets, drafts; src: TextMouthiOSUITests/LibraryRecoveryVoiceOverUITests.swift, TextMouthiOSUITests/PhoneLibraryStorageVoiceOverUITests.swift, TextMouthiOSUITests/PhoneTimerAndMoveVoiceOverUITests.swift, TextMouthiOSUITests/PhoneChoicesVoiceOverUITests.swift, TextMouthiOSUITests/TextDraftUITests.swift, TextMouthiOSUITests/ProtectedImportUITests.swift -->
+<!-- id: recovery-storage-voiceover-tests; keys: index-recovery, VOPROBE, timers, presets, drafts; src: TextMouthiOSUITests/LibraryRecoveryVoiceOverUITests.swift, TextMouthiOSUITests/PhoneLibraryStorageVoiceOverUITests.swift, TextMouthiOSUITests/PhoneTimerAndMoveVoiceOverUITests.swift, TextMouthiOSUITests/PhoneChoicesVoiceOverUITests.swift, TextMouthiOSUITests/TextDraftUITests.swift, TextMouthiOSUITests/ProtectedImportUITests.swift, TextMouthiOSUITests/CleanUpTranscriptUITests.swift -->
 
 - `LibraryRecoveryVoiceOverUITests` records where iOS starts focus without requiring a particular control.
   For VoiceOver at launch, launch once first with it off so a slow first start cannot exhaust the wait.
@@ -124,8 +135,11 @@ The log prefixes are `VOPROBE folder-settings` and `VOPROBE feed-settings`.
 - `PhoneTimerAndMoveVoiceOverUITests` checks adding and removing steps, then in a separate test follows Move to Library back to Book Actions and the feed row.
   Its comparison takes the first 64 characters because the service truncates announcements.
   After Move it listens for 24 seconds: each of the two sentences waits for the end of what VoiceOver says before it.
-- `PhoneChoicesVoiceOverUITests` checks that VoiceOver returns to a setting, with its new value, from its list of choices.
+- `PhoneChoicesVoiceOverUITests` checks that a list of choices starts VoiceOver on the current one, also far down a long list, and returns it to the setting with its new value.
+  It checks that Cancel in Add to Library returns to that button too (FR109).
   Its four tests named `testMeasure…` record where VoiceOver lands once a command is chosen from a menu, without requiring a place, and require that what the command did is heard.
   They choose one that does no harm, since nothing else closes an open menu here: with VoiceOver on, Escape leaves it open.
+- `PhoneHeadingsVoiceOverUITests` checks that C in Headings brings VoiceOver to the heading being read, and has its name said again when VoiceOver is there already (FR119).
+- `CleanUpTranscriptUITests.testVoiceOverGoesToWhyACleanupFailed` checks that VoiceOver goes to why a cleanup failed and stays there (FR96, `VOPROBE cleanup-failure`).
 - `TextDraftUITests` listens for the unsaved text question.
   `ProtectedImportUITests` checks the password refusal and that focus stays in the locked reader's question.

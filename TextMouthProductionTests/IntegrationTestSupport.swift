@@ -104,6 +104,9 @@ final class IntegrationWorld {
     /// as a reader window's model does.
     ///
     /// - Parameters:
+    ///   - library: The library that lists the book and saves its place, as
+    ///     a feed's world has for its episodes (`FeedTestWorld`); nil uses
+    ///     this world's.
     ///   - renderScheduler: Renders the reader's look-ahead; nil uses the
     ///     app's shared render queue.
     ///   - nowPlaying: The Now Playing coordinator the reader joins, which a
@@ -118,20 +121,25 @@ final class IntegrationWorld {
     ///     gives the readers it puts in one window, as a window gives each
     ///     book it shows (`ReaderWindowContent`); nil gives the reader the
     ///     default (`ReaderViewModel.init(sleepTimer:)`).
+    ///   - readingListRequests: Where the reader finds that its book is opened
+    ///     from the Reading List; nil uses the app's shared store.
     func openReader(
         for book: Book,
+        in library: LibraryViewModel? = nil,
         renderScheduler: (any SpeechRenderScheduling)? = nil,
         nowPlaying: NowPlayingService? = nil,
         loadQueue: DispatchQueue? = nil,
         cloud: ReaderCloudServices? = nil,
-        sleepTimer: SleepTimerService? = nil
+        sleepTimer: SleepTimerService? = nil,
+        readingListRequests: ReadingListOpenRequests? = nil
     ) -> ReaderViewModel {
         let reader = ReaderViewModel(
             book: book,
-            libraryViewModel: library,
+            libraryViewModel: library ?? self.library,
             settingsViewModel: settings,
             substitutionService: TextSubstitutionService(rules: []),
             autoplayRequests: autoplayRequests,
+            readingListRequests: readingListRequests,
             notificationCenter: notifications,
             renderScheduler: renderScheduler,
             cloud: cloud,
@@ -475,6 +483,32 @@ extension XCTestCase {
         let registry = SleepTimerRegistry.shared
         registry._stopEveryTimerForTesting()
         addTeardownBlock { registry._stopEveryTimerForTesting() }
+    }
+
+    /// Checks that the iPhone's reader screen shows `reader`'s book and, under
+    /// Play, the Sleep Timer, whose value gives VoiceOver the time a running
+    /// timer of minutes has left. The screen's own watcher and model are
+    /// asked, as the screen asks them.
+    @MainActor
+    func assertSleepTimerShows(
+        on reader: ReaderViewModel,
+        in session: PhoneSession,
+        _ context: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        XCTAssertTrue(session.reader === reader, "\(context): another book is on the screen", file: file, line: line)
+        let watcher = PhoneSleepTimerWatcher(isFocusedOnTimer: { false }, requestFocus: { _, _ in })
+        watcher.watch(session.reader?.sleepTimerService)
+        XCTAssertTrue(
+            PhoneReaderControl.screen(timerRuns: watcher.runs).contains(.sleepTimer),
+            "\(context): no Sleep Timer on the screen", file: file, line: line
+        )
+        let control = PhoneReaderModel(session: session).description(of: .sleepTimer)
+        XCTAssertEqual(control?.label, "Sleep Timer", context, file: file, line: line)
+        XCTAssertEqual(
+            control?.value, "\(reader.sleepTimerService.formattedRemaining) remaining", context, file: file, line: line
+        )
     }
 
     /// Imports a Markdown file named `name` holding `text` into `world`, as the library imports a

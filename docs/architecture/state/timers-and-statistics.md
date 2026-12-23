@@ -71,6 +71,19 @@ The sleep timer.
   (restartOrStartLastSleepTimer()).
   Show Sleep Timer takes the same route to the key window's reader (ReaderPanelCommands.shouldAcceptPanelCommand).
 
+### A timer set before its book can play
+<!-- id: sleep-timer-before-book-plays; keys: B148, playForSleepTimerOnceLoaded, isYetToLoad, isForSleepTimer, still loading, finished book, countdown halted; src: TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel+SleepTimerHandOver.swift, TextMouth/Services/ReaderAutoplayRequests.swift, TextMouthProductionTests/ContinueToNextBookTests.swift, TextMouthProductionTests/ProtectedBookReaderTests.swift -->
+
+- A timer's button plays its book.
+  Set while the book still has to load, download, or be unlocked (isYetToLoad), the timer halts its countdown and asks that the book play once it has loaded (playForSleepTimerOnceLoaded(), B148).
+- The ask is an [autoplay request](reader-navigation.md#autoplay-requests) of the book to itself (ReaderAutoplayRequest.isForSleepTimer), held during the load for 20 minutes at most (longestWaitForABook).
+  A finished book's request for the same book is left as it is.
+- It is taken back as the timer is cancelled or its reader closes (withdrawPlayForSleepTimer()), and as the load or the download ends without the book (discardAutoplayRequest()).
+  Another book's first start takes it back too (takeBackPlaysOfOtherTimers(), hasBeenStarted), since this one would pause that book once it had loaded; a book paused and resumed takes nothing back.
+- claimAutoplayRequest() plays the book as the timer's button plays a loaded one, so a finished book runs its end rule.
+  A book that doesn't play after all leaves the countdown halted (isSilentUnderItsSleepTimer).
+- The iPhone's sheet leaves the play to the session, which knows the other open book ([The sleep timer and the other open book](../platforms-phone-reader.md#the-sleep-timer-and-the-other-open-book)).
+
 ### How the sleep timer is observed
 <!-- id: sleep-timer-observers; keys: sleep timer sheet, spokenLabel, fade out, handleEndOfBook, m4b chapter marker, textmouth_timer.log; src: TextMouth/Services/SleepTimerService.swift, TextMouth/Views/Reader/SleepTimerView.swift, TextMouthProductionTests/WindowSleepTimerTests.swift -->
 
@@ -150,7 +163,7 @@ The sleep timer held for the next book (0.2.5): a running timer goes on with lis
   A reader open for the book takes it as its load ends, before the autoplay claim (claimSleepTimerHandOver(), from the load, or from asksMade), into its own window's timer with take(heldForBook:from:as:onExpire:onFadeStep:onFadeCancelled:), where the source is the timer held for the book.
   From the window's own timer, which a switch in place leaves held, the owner and callbacks change and the hold ends (adoptHeld(forBook:as:onExpire:onFadeStep:onFadeCancelled:), transferOwnership).
   From another window's timer, as when the book opened in a new window, or in its own window brought forward, this timer takes the source's running state in place of any timer of its own.
-  The duration, the seconds left (secondsLeftNow), the fade-out time, and a countdown, counting or halted by the previous owner's pause until the new owner plays (resumeCountdown(by:)), never reset or restarted.
+  The duration, the seconds left (secondsLeftNow), the fade-out time, and a countdown, counting or halted by the previous owner's pause until the new owner plays (resumeCountdown(by:)), or at once when it plays already (playsOrWillPlayOn), never reset or restarted.
   The source stops without a word, its hold ended, so its window shows none, and a timer fading out is never taken (isCarriable(by:)).
   Then refreshSleepTimerHeading() makes a timer for the end of a heading wait in the new book.
   The method restartHeld() resets a minutes countdown to its full duration, keeps the hold and the owner, resumes no reader, and ends a fade the held timer is in, restoring the owner's volume.
@@ -210,7 +223,7 @@ Listening checkpoints.
   And Recently Finished lists recentlyFinished(limit:), the last ten of them, newest first, its rows keyed by entry (FinishedBookEntry is Identifiable by its book and date).
   The Stats tab reads every figure at one instant on each tick (ReadingStatsFigures), including the open session's time since its last checkpoint, and the books finished by kind (booksFinishedThisYearByKind(at:) and booksFinishedAllTimeByKind, as FinishedBookCounts).
   A book finished before kinds were recorded counts by the library's answer while the library holds it, and in no kind after.
-  The two Books Finished tiles show the kinds under the count and speak them with it (ReadingStatsTileWording.books(_:byKind:finished:)).
+  The two Books Finished tiles show the kinds under the count and speak them with it (ReadingStatsTileWording.books(_:byKind:spoken:)).
 
 ## Day keys
 <!-- id: day-keys; keys: day key, Gregorian calendar, time zone, reading_stats.json, dayKeyVersion, Today, This Week; src: TextMouth/Services/ListeningDays.swift, TextMouth/Services/ListeningDayKeyMigration.swift, TextMouth/Services/ReadingStatsService.swift -->

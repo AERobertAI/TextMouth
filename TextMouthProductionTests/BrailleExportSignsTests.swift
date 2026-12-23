@@ -1,0 +1,227 @@
+import XCTest
+@testable import TextMouth
+@testable import TextMouthParsers
+
+/// What TextMouth puts right in the braille that liblouis writes with the American (EBAE) and British tables, for the
+/// books it exports (B169, December 21, 2026; `mend_cells` in `TextMouthBraille/TextMouthBrailleLibrary.c`): the letter
+/// sign after a number, the pound sign, and the marks inside a word.
+///
+/// The samples are braille ASCII, and most are the rule books' own examples, cited by number: English Braille, American
+/// Edition (BANA, 1994), called by its rules; the Library of Congress's Instruction Manual for Braille Transcribing
+/// (2009), "the manual"; and British Braille (Braille Authority of the United Kingdom, 2004). Each sample is also read
+/// back to its print, as a listener who adds the exported file to TextMouth would hear it.
+///
+/// Shared with the iPhone's unit bundle (project.yml): the iPhone translates in its own process, with the same code.
+final class BrailleExportSignsTests: XCTestCase {
+    /// The folder the helper's hidden files are made in.
+    private var work = URL(fileURLWithPath: "/var/empty", isDirectory: true)  // replaced in setUp
+
+    /// American braille contracted and uncontracted, and British braille contracted: on the Mac this one is VoiceOver's.
+    private let contracted = "en_US.tbl"
+    private let uncontracted = "en-us-g1.ctb"
+    private let british = "en_GB.tbl"
+
+    override func setUpWithError() throws {
+        work = try makeSandboxDirectory("BrailleExportSigns")
+    }
+
+    // MARK: - Helpers
+
+    /// Each of `prints` as an export writes it with `table`, in braille ASCII.
+    private func written(_ prints: [String], _ table: String) throws -> [String] {
+        try BrailleTranslator.translate(prints, table: table, direction: .printToBraille, workingIn: work).map(brailleASCII)
+    }
+
+    /// Asserts that an export writes each sample's print as its braille with `table`, and that the braille reads back as
+    /// that print.
+    private func assertWrites(
+        _ samples: [(print: String, braille: String)], _ table: String, file: StaticString = #filePath, line: UInt = #line
+    ) throws {
+        let prints = samples.map(\.print)
+        let braille = try written(prints, table)
+        XCTAssertEqual(braille, samples.map(\.braille), table, file: file, line: line)
+        let read = try BrailleTranslator.translate(
+            braille.map(brailleCells), table: table, direction: .brailleToPrint, workingIn: work
+        )
+        XCTAssertEqual(read, prints, table, file: file, line: line)
+    }
+
+    /// Skips a test on a Mac without VoiceOver's braille tables, where contracted British braille is.
+    private func skipWithoutBritishTables() throws {
+        #if os(macOS)
+        try XCTSkipIf(BrailleTableCatalog.table(withID: british) == nil, "This Mac has no VoiceOver braille tables")
+        #endif
+    }
+
+    // MARK: - The Letter Sign in American Braille
+
+    /// Letters have the letter sign right after a number, and after its hyphen, slash, comma, or colon, for the number
+    /// sign holds over those marks: as liblouis wrote it, "2-cab" read "2-312".
+    func testLettersAfterAnAmericanNumberHaveTheLetterSign() throws {
+        for table in [contracted, uncontracted] {
+            try assertWrites([
+                // Rule II.12.a(1).
+                ("22B", "#BB;,B"), ("4-H", "#D-;,H"), ("2-cab", "#B-;CAB"), ("2-t", "#B-;T"), ("3-R", "#C-;,R"),
+                // The manual, 12.3a and 12.3b: any letters, and groups of letters that are no word.
+                ("1890s", "#AHIJ;S"), ("1890's", "#AHIJ'S"), ("3-c", "#C-;C"), ("3-C", "#C-;,C"), ("3c", "#C;C"),
+                ("3/c", "#C_/;C"), ("46T", "#DF;,T"), ("78stp", "#GH;STP"), ("46-TH", "#DF-;,,TH"), ("78-stp", "#GH-;STP"),
+                ("7/A", "#G_/;,A"), ("35-mm", "#CE-;MM"),
+                // 12.1d(3), after a slash; 12.3d, between letters; and 13.2, units.
+                ("100/d", "#AJJ_/;D"), ("24/DPS", "#BD_/;,,DPS"), ("W-2GS", ";,W-#B;,,GS"),
+                ("5mL", "#E;M,L"), ("2yds, 4ft", "#B;YDS1 #D;FT"), ("6in", "#F;IN"),
+                // 17.5a, in references.
+                ("13.2b", "#AC.B;B"), ("2:B", "#B3;,B"), ("6-a", "#F-;A"), ("6-c", "#F-;C"), ("5,he", "#E1;HE"),
+            ], table)
+        }
+    }
+
+    /// A word after a number's hyphen has the sign only when all its letters could be digits (the manual, 12.3c), and
+    /// a wordsign that would be one is spelled out: ⠼⠁⠃⠤⠉ would be "12-3", and ⠼⠁⠃⠤⠰⠉ "12-c".
+    func testAWordAfterAnAmericanNumbersHyphen() throws {
+        for table in [contracted, uncontracted] {
+            try assertWrites([("300-cab", "#CJJ-;CAB"), ("40-acre", "#DJ-ACRE"), ("12-can", "#AB-CAN")], table)
+        }
+        try assertWrites([("8-like", "#H-L"), ("6-friend", "#F-FR"), ("4-Hers", "#D-,H]S"), ("4-H'ers", "#D-,H']S")], contracted)
+    }
+
+    /// The words that liblouis gave no sign, "10am" and "5I", and those of which it took the first letters for an
+    /// ordinal's ending, so that "3stage" was "3/175". A word is spelled out after the sign, which precludes
+    /// contractions (the manual, 6.1g and 12.3b).
+    func testAWordRightAfterAnAmericanNumber() throws {
+        for table in [contracted, uncontracted] {
+            try assertWrites([
+                ("5a", "#E;A"), ("5I", "#E;,I"), ("5AD", "#E;,,AD"), ("10am", "#AJ;AM"), ("7Are", "#G;,ARE"),
+                ("1This", "#A;,THIS"), ("3stage", "#C;STAGE"), ("20something", "#BJ;SOMETHING"), ("5can't", "#E;CAN'T"),
+            ], table)
+        }
+    }
+
+    /// Ordinals have no letter sign and keep their contractions (Rule VII.29), in capitals too, where liblouis wrote
+    /// "5Th" for "5TH".
+    func testOrdinalsHaveNoLetterSign() throws {
+        for table in [contracted, uncontracted] {
+            try assertWrites([
+                ("1st", "#A/"), ("2nd", "#BND"), ("3rd", "#CRD"), ("4th", "#D?"), ("17-18th", "#AG-AH?"), ("5th-grade", "#E?-GRADE"),
+                ("21ST", "#BA,,/"), ("2ND", "#B,,ND"), ("5TH", "#E,,?"),
+            ], table)
+        }
+    }
+
+    // MARK: - The Letter Sign in British Braille
+
+    /// British braille has the sign before letters after a number, but not before a capital sign (5.6.8) or the s of a
+    /// plural (4.1.2), and before a single letter after a hyphen or a slash, a capital too (5.6.7, "T-shirt", and 5.6.2,
+    /// "I/O"). Its number sign holds over no hyphen (6.1.3), and a word there is signed only where it could be read as a
+    /// number, since older books wrote numbers so.
+    func testLettersAfterABritishNumber() throws {
+        try skipWithoutBritishTables()
+        try assertWrites([
+            ("22a.", "#BB;A4"), ("25B", "#BE,B"), ("Folio 60b-d", ",FOLIO #FJ;B-;D"), ("526G", "#EBF,G"), ("13/m", "#AC_/;M"),
+            ("10h25", "#AJ;H#BE"), ("1930s", "#AICJS"), ("1914-18", "#AIAD-#AH"), ("8-cab", "#H-CAB"), ("55-gag", "#EE-GAG"),
+            ("5a", "#E;A"), ("10am", "#AJ;AM"), ("8oz", "#H;OZ"), ("10sec", "#AJ;SEC"), ("5A", "#E,A"), ("5TH", "#E,,?"),
+            ("300-cab", "#CJJ-;CAB"), ("3-D", "#C-;,D"), ("4-H", "#D-;,H"), ("7/A", "#G_/;,A"),
+        ], british)
+    }
+
+    // MARK: - The Pound Sign
+
+    /// £ is ⠇ right before a number, and ⠈⠇ alone or beside a word (the manual, 13.1b, 13.1e, and 13.1g). liblouis
+    /// wrote a number sign: "£5" was "##5", and "the £" ended in "ble".
+    func testTheAmericanPoundSign() throws {
+        for table in [contracted, uncontracted] {
+            try assertWrites([
+                ("£25", "L#BE"), ("£1.13", "L#A.AC"), ("£6-0-5", "L#F-J-E"), ("£1,000", "L#A1JJJ"), ("(£5)", "7L#E7"), ("£5m", "L#E;M"),
+                ("£5-£10", "L#E-L#AJ"), ("US£5", ",,US@L#E"), ("5£", "#E@L"), ("£", "@L"),
+            ], table)
+        }
+        try assertWrites([("The US$ and the £ fell", ",! ,,US@4 &! @L FELL")], contracted)
+    }
+
+    /// British braille's own £ is as liblouis writes it: ⠇ before a number, and ⠈⠇ alone (7.5.9).
+    func testTheBritishPoundSign() throws {
+        try skipWithoutBritishTables()
+        try assertWrites([("£5", "L#E"), ("£8.75", "L#H1GE"), ("The £ rose", ",! @L ROSE")], british)
+    }
+
+    // MARK: - Marks Inside a Word
+
+    /// A mark has one cell wherever it stands (Rule I): in abbreviations and initials (the manual, 13.2 to 13.2d), and in
+    /// references, where a dot is a decimal point only between digits (17.5a). liblouis wrote computer braille's cells
+    /// before a letter, so uncontracted "a.m." read "aµ.".
+    func testMarksInsideAnAmericanWord() throws {
+        for table in [contracted, uncontracted] {
+            try assertWrites([
+                ("a.m.", "A4M4"), ("7a.m.", "#G;A4M4"), ("U.S.", ",U4,S4"), ("Y.W.C.A.", ",Y4,W4,C4,A4"), ("Ph.D.", ",PH4,D4"),
+                ("B.Sc.", ",B4,SC4"), ("q.i.d.", "Q4I4D4"), ("II.7", ",,II4#G"), ("p.12", "P4#AB"), ("9.1.a.", "#I.A4A4"),
+                ("30.a.-f.", "#CJ4A4-F4"), ("VI.30a-f", ",,VI4#CJ;A-;F"), ("LA.E.2.4.1", ",,LA4,E4#B.D.A"), ("c.1850", "C4#AHEJ"),
+            ], table)
+        }
+        // Without contractions no word has the marks' cells, so words run together read back too.
+        try assertWrites(
+            [("said,then", "SAID1THEN"), ("yes;no", "YES2NO"), ("yes:no", "YES3NO"), ("yes!no", "YES6NO"), ("yes?no", "YES8NO")], uncontracted
+        )
+    }
+
+    /// The letter sign of a single letter comes after the mark before it, where liblouis put it before the mark.
+    func testTheLetterSignAfterAMark() throws {
+        for table in [contracted, uncontracted] {
+            try assertWrites([("(x,y)", "7;X1;Y7"), ("X,Y", ";,X1;,Y")], table)
+        }
+        // liblouis has one ⠰ for the semicolon and the sign. Without contractions the letter needs none.
+        XCTAssertEqual(try written(["x;y"], contracted), [";X2;Y"])
+        XCTAssertEqual(try written(["x;y"], uncontracted), [";X2Y"])
+    }
+
+    /// A web address stays in computer braille, from ⠸⠬ to ⠸⠱ and with its own cells for the marks. A mark that begins a
+    /// word stays as liblouis writes it, after a dash, a hyphen, or a slash too, where ⠲ would be "dis". liblouis writes no
+    /// blank beside a dash, so the print has to tell where a word begins.
+    func testWebAddressesAndAMarkBeforeAWordStay() throws {
+        let prints = ["www.boat.org", "See www.x.org/a.b for p.12.", ".NET"]
+        XCTAssertEqual(try written(prints, contracted), ["_+WWW.BOAT.ORG_:", ",SEE _+WWW.X.ORG/A.B_: = P4#AB4", ".,,NET"])
+        XCTAssertEqual(try written(prints, uncontracted), ["_+WWW.BOAT.ORG_:", ",SEE _+WWW.X.ORG/A.B_: FOR P4#AB4", ".,,NET"])
+        for table in [contracted, uncontracted] {
+            try assertWrites([
+                ("on -- .hello", "ON--.HELLO"), ("x/.hello", ";X_/.HELLO"), ("cat-.dog", "CAT-.DOG"), ("(.dog)", "7.DOG7"),
+                ("to .hello", "TO .HELLO"), ("on -- .5", "ON--#.E"),
+            ], table)
+        }
+    }
+
+    // MARK: - Emphasis
+
+    /// Underlining, the one emphasis these tables carry, keeps its signs beside what is mended, and every letter.
+    func testUnderliningBesideWhatIsMended() throws {
+        let whole = [("", "5a", " and b"), ("the ", "22B", " and"), ("", "£25", " a.m."), ("at ", "a.m.", " too")]
+        // The signs stand between blanks, so a part of a word is a word of its own there, and contracted "m" is "more".
+        let parts = [("5", "abc", ""), ("22", "B", " and"), ("£", "25", " a.m."), ("a.", "m", ".")]
+        for (table, samples) in [(contracted, whole), (uncontracted, whole + parts)] {
+            let underlined = samples.compactMap { before, inside, after in
+                EmphasizedText(
+                    before + inside + after,
+                    emphasis: Array(repeating: [], count: before.unicodeScalars.count)
+                        + Array(repeating: .underline, count: inside.unicodeScalars.count)
+                        + Array(repeating: [], count: after.unicodeScalars.count)
+                )
+            }
+            XCTAssertEqual(underlined.count, samples.count, table)
+            let braille = try BrailleTranslator.translate(underlined, table: table, direction: .printToBraille, workingIn: work)
+            let read = try BrailleTranslator.translate(braille, table: table, direction: .brailleToPrint, workingIn: work)
+            XCTAssertEqual(read.map { $0.text.filter { !$0.isWhitespace } }, underlined.map { $0.text.filter { !$0.isWhitespace } }, table)
+            XCTAssertTrue(read.allSatisfy { $0.emphasis.contains(.underline) }, table)
+        }
+    }
+
+    // MARK: - Other Codes
+
+    /// UEB stays as liblouis writes it, which is right: each sample's braille from before this step.
+    func testUEBIsAsLiblouisWritesIt() throws {
+        let samples = [
+            ("5a", "#E;A"), ("22B", "#BB,B"), ("300-cab", "#CJJ-CAB"), ("24/DPS", "#BD_/,,DPS"), ("5TH", "#E,,TH"), ("5,he", "#E1;HE"),
+            ("£25", "@L#BE"), ("US£5", ",,US@L#E"), ("a.m.", "A4M4"), ("Ph.D.", ",PH4,D4"), ("x,y", "X;1Y"), ("p.12", "P4#AB"),
+        ]
+        for table in ["en-ueb-g2.ctb", "en-ueb-g1.ctb"] {
+            XCTAssertEqual(try written(samples.map(\.0), table), samples.map(\.1), table)
+        }
+        XCTAssertEqual(try written(["12-can", "said,then"], "en-ueb-g2.ctb"), ["#AB-C", "SAID;1!N"])
+    }
+}

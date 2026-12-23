@@ -13,10 +13,10 @@ Every tab but Text and Library scrolls when it is taller than the window, its gr
 A slider is labelled by its setting alone, as "Speed" or "Bluetooth disconnect delay", since VoiceOver names the kind of control itself, and the value shown beside a slider is read once, as the slider's value, with its unit.
 
 On the iPhone, Settings is one list of sections, each under a heading that VoiceOver's Headings rotor moves by.
-They are Voice, Navigation, Rewind on Resume, Punctuation Pauses, Text, End of Book, Audiobooks, Sleep Timer, Reading, Braille, Times, Pages, Pictures, Transcription, Feeds, Removal Behavior, Storage, Library, Titles, Statistics, Interface Language, About, and Sync.
+They are Voice, Navigation, Rewind on Resume, Punctuation Pauses, Text, End of Book, Audiobooks, Sleep Timer, Reading, Braille, Times, Pages, Spreadsheets, Pictures, Transcription, Feeds, Removal Behavior, Storage, Library, Titles, Statistics, Interface Language, About, and Sync.
 Shortcuts is a row under Navigation, Views a button under Library, and Titles holds the leading articles choice (see [Settings: the Library tab](settings-library.md#on-the-iphone) and [Settings: the Shortcuts tab](settings-shortcuts.md#on-the-iphone)).
 Its Feeds section is in [Settings for feeds](feeds-on-iphone.md#settings-for-feeds).
-A row that offers several choices opens them as a list, with the present one selected.
+A row that offers several choices opens them as a list, with the present one selected, and VoiceOver starts on it.
 When you choose one or leave with Cancel, VoiceOver returns to the row.
 Sounds is a row under Reading, which says On or Off and opens what the Mac has in its Sounds tab (see [Sound effects](reader-speech-problems.md#sound-effects)).
 
@@ -59,6 +59,7 @@ The picker's own words, its choices, and the announcement are translated too, so
 VoiceOver then announces the new language's own name after the words "Interface language", in the new language.
 For Arabic, Hebrew, Persian, and Urdu the windows read from right to left.
 Every open window is worded again, and its title follows.
+Numbers, percents, times, dates, and file sizes are written as the language and your region write them, with colons in a time in every language.
 An alert or a file panel that was open before the switch keeps its words until it closes.
 Under the pop-up a line says that some of the words macOS itself supplies (the standard menu items, the open and save panels) change the next time TextMouth opens; the iPhone's says the same of iOS's own words.
 
@@ -170,7 +171,7 @@ Each device keeps its own Move VoiceOver to the spoken paragraph (see [Editing s
 ## Audiobooks
 <!-- id: settings-audiobooks; keys: Default audio speed, Default audio pitch, defaultAudioSpeed, defaultAudioPitch, Audiobooks group, FR74, time left, FU33; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Services/AudioPitch.swift, TextMouth/Models/Book.swift, TextMouth/Views/Library/LibrarySubviews.swift, TextMouth/Phone/PhoneLibraryRows.swift -->
 
-The Playback tab's Audiobooks group, before the Transcription group, sets the speed and the pitch of every audiobook that keeps none of its own.
+The Playback tab's Audiobooks group, before the Transcription group, sets the speed and the pitch of every audiobook that has none of its own, nor from [its feed, its folder, or the Reading List](own-voice-and-speed.md).
 On the iPhone it is a section of Settings called Audiobooks, after End of Book.
 It has two sliders and no steppers:
 - Default audio speed, which VoiceOver reads as "Default audio speed, 1.25 times speed", from 0.25 to 4 times.
@@ -183,7 +184,7 @@ It has two sliders and no steppers:
 Each moves by 0.05 times and starts at 1.0.
 Save to Global Settings in a book's Audio Settings sets both from that book (see [Reader windows](reader-windows.md#a-books-own-settings)), and an audiobook open in a reader takes a new default at once.
 Both are kept in config.json as defaultAudioSpeed and defaultAudioPitch (see [Editing settings in config.json](config-json.md#audiobooks-settings)).
-The Library counts an audiobook's time left at the speed it plays at, its own or else Default audio speed, so with a default of 1.5 an hour-long audiobook has 40 minutes left.
+The Library counts an audiobook's time left at the speed it plays at, so with a default of 1.5 an hour-long audiobook has 40 minutes left.
 Its rows, the Continue button, the summary line, and Speak Info, in the Library and in a reader, all do; so do the iPhone Library's rows, its Continue row, and its summary.
 A new default changes the Mac's Library at once, and the iPhone's list when you go back to it.
 
@@ -193,6 +194,18 @@ A new default changes the Mac's Library at once, and the iPhone's list when you 
 The Playback tab's Transcription group chooses the language audiobooks are transcribed in, and whether TextMouth offers to transcribe each audiobook it imports (see [Transcribing an audiobook](transcribing.md)).
 The iPhone's Transcription section chooses the language and downloads its speech model, which naming a talking book's chapters at import needs too (see [Transcription in the iPhone's Settings](transcribing.md#transcription-in-the-iphones-settings)).
 Its last row is the same offer to transcribe each audiobook it imports.
+
+## Spreadsheets
+<!-- id: settings-spreadsheets; keys: Say column names before cells, namesSpreadsheetColumns, Excel, CSV, Numbers, column headers, FR58; src: TextMouth/Models/SpreadsheetReading.swift, TextMouth/ViewModels/LibraryViewModel+ColumnNames.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift -->
+
+"Say column names before cells" reads each cell of a spreadsheet after its column's name, as in "Product: Rope, Amount: 40" in place of "Rope, 40".
+It is in the Playback tab's Spreadsheets group, after Transcription, and under Spreadsheets on the iPhone's Settings page, and it is off until you turn it on.
+Which row gives the names is in [Spreadsheets and delimited text](reads-slides-and-sheets.md#spreadsheets-and-delimited-text).
+
+Changing it reads the spreadsheets in your library again and keeps your position and bookmarks in their cells.
+Once all are done, VoiceOver says how many changed, as in "3 spreadsheets now say their column names."
+A spreadsheet whose text you edited, or that has a password, stays as it was.
+One that can't be read now, as when its file is only in the cloud or you are editing its text, is tried again the next time TextMouth opens.
 
 ## Repeated Symbols
 <!-- id: repeated-symbols; keys: repeatedSymbolStyle, repeatedSymbolThreshold, repeatedSymbolSet, asterisks, separator line, run of symbols; src: TextMouth/Views/Settings/RepeatedSymbolsSettingsView.swift, TextMouth/Services/RepeatedSymbolRule.swift -->

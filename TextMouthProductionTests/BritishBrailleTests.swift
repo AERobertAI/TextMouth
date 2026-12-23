@@ -1,0 +1,176 @@
+import XCTest
+@testable import TextMouth
+@testable import TextMouthParsers
+
+/// Contracted British braille read back to print (B155): the British table
+/// writes it, and EBAE's table reads it once its own signs are rewritten
+/// (`BritishBraille`).
+///
+/// Samples are written by liblouis with the British table where it writes the
+/// form at all. The rest are the examples that *British Braille* (Braille
+/// Authority of the United Kingdom, 2004) prints, in braille ASCII, cited by
+/// number: liblouis writes no passages, no number of two print groups, and no
+/// part of a word in italics.
+final class BritishBrailleTests: XCTestCase {
+    /// The folder the helper's hidden files are made in.
+    private var work = URL(fileURLWithPath: "/var/empty", isDirectory: true)  // replaced in setUp
+
+    /// The table of contracted British braille: the iPhone's own, and on the
+    /// Mac VoiceOver's file of that name.
+    private let british = "en_GB.tbl"
+
+    override func setUpWithError() throws {
+        #if os(macOS)
+        try XCTSkipIf(BrailleTableCatalog.table(withID: british) == nil, "This Mac has no VoiceOver braille tables")
+        #endif
+        work = try makeSandboxDirectory("BritishBraille")
+    }
+
+    // MARK: - Helpers
+
+    /// The braille `paragraphs`, in Unicode cells, read back to print.
+    private func readings(_ paragraphs: [String]) throws -> [EmphasizedText] {
+        try BrailleTranslator.translate(
+            paragraphs.map { EmphasizedText($0) }, table: british, direction: .brailleToPrint, workingIn: work
+        )
+    }
+
+    /// Asserts that each sample of braille ASCII reads as its print.
+    private func assertReads(
+        _ samples: [(braille: String, print: String)], file: StaticString = #filePath, line: UInt = #line
+    ) throws {
+        for (sample, reading) in zip(samples, try readings(samples.map { brailleCells($0.braille) })) {
+            XCTAssertEqual(reading.text, sample.print, sample.braille, file: file, line: line)
+        }
+    }
+
+    /// Asserts that each of `prints`, written by liblouis in British braille,
+    /// comes back as itself.
+    private func assertComeBack(_ prints: [String], file: StaticString = #filePath, line: UInt = #line) throws {
+        let braille = try BrailleTranslator.translate(prints, table: british, direction: .printToBraille, workingIn: work)
+        XCTAssertEqual(try readings(braille).map(\.text), prints, file: file, line: line)
+    }
+
+    // MARK: - Words
+
+    /// Plain sentences, which liblouis's own British table read as "it1",
+    /// "//every", "Miß", and "£14y". TextMouth's own exports are such braille.
+    func testWordsAndMarksComeBack() throws {
+        try assertComeBack([
+            "It is late, and the shops are shut; go by the bridge.",
+            "\"Are you the lady of the house?\" said Miss Pettibone.",
+            "Looked at from afar, towards the end of a hard year, it was his before.",
+            "He went into the garden (with a book) to be alone!",
+            "a table, tabled: troubled children enabled the bubble",
+        ])
+    }
+
+    /// The marks of numbers, as liblouis writes them with the British table.
+    func testNumbersComeBack() throws {
+        try assertComeBack([
+            "4,500", "1,234,567", "3.14", "50%", "60°", "£8.75", "1930s", "In 1936.", "(1)", "1914-18", "A4", "BBC2", "5th", "\"It was 60\", he said.",
+        ])
+        // An export still writes the British comma, ⠄.
+        let comma = try BrailleTranslator.translate(["4,500"], table: british, direction: .printToBraille, workingIn: work)
+        XCTAssertEqual(comma, [brailleCells("#D'EJJ")])
+        // The colon between two numbers is a second number sign (7.5.6), which may be another mark too.
+        let time = try BrailleTranslator.translate(["10:30"], table: british, direction: .printToBraille, workingIn: work)
+        XCTAssertEqual(try readings(time).map(\.text), ["10 30"])
+    }
+
+    // MARK: - Numbers
+
+    /// Numbers as the rule book writes them.
+    func testNumbersAsTheRuleBookWritesThem() throws {
+        try assertReads([
+            // The comma ⠄ (6.5.1), the decimal point and the dot ⠂ (6.3, 6.1.8), also before a unit.
+            ("#D'EJJ'JJJ", "4,500,000"), ("#H1IC", "8.93"), ("#1G", ".7"), ("#C1F1A", "3.6.1"), ("L#H1GE", "£8.75"), ("#E1CJ ;PM", "5.30 pm"),
+            // Digits left out (6.1.2).
+            ("! #'DE", "the '45"), ("#'AD-#'AH", "'14-'18"),
+            // The groups of a date (6.1.5) and of a telephone number (6.1.6).
+            ("#H#I#CF", "8 9 36"), ("#JAGCC#CGJGGG", "01733 370777"), ("#BCC#AEIG7#H7", "233 1597(8)"),
+            // A hyphen ends the number sign (6.1.3), as it did not before 2004.
+            ("#AIAD-#AH", "1914-18"), ("#AIAD-AH", "1914-18"), ("#H-CAB TRA9", "8-cab train"), ("#EE-GAG BOOK", "55-gag book"),
+            // The separation sign before a mark (6.5.6).
+            ("#A,4", "1."), ("#AJFF4", "1066."),
+            // Symbols (2.6, 7.5.5).
+            ("#CD 3P", "34%"), ("#EJ 3P1", "50%,"), ("#E@9", "5'"), ("#AJ@99", "10\""), ("#HI;P", "89p"), (",A@4#FJ", "A$60"),
+            // "ble" is ⠼ too.
+            ("TA#D1 STA#1 _U#D4", "tabled, stable, _ubled."),
+        ])
+    }
+
+    /// A fraction's denominator is its digits lowered (6.4.1), the cells of
+    /// marks: "1." and "¼" are one word. It is a fraction only where a mark
+    /// could hardly be.
+    func testAFractionIsToldFromAMarkAfterANumber() throws {
+        try assertReads([
+            ("#A2;P", "1/2p"), ("#A#C16", "1 3/16"), ("#D#E16", "4 5/16"), ("#B#A2,4", "2 1/2."), ("#G#A2;P2", "7 1/2p;"), ("7#A77", "(1/7)"),
+            (",X TOOK #C4 ( AN H\\R4", "It took 3/4 of an hour."), (",TAKE #B3 ( X4", "Take 2/3 of it."), ("A #A4-9* GAP", "a 1/4-inch gap"),
+        ])
+        try assertReads([
+            ("#A4 ,LRS & NUMB]S", "1. Letters and numbers"), (",*APT] #A4 ,X 0", "Chapter 1. It was"), (",GR\\P #A3", "Group 1:"),
+            (",RULE #B3 G SL[LY", "Rule 2: go slowly"), ("7SEE #C74 ,HE", "(see 3). He"), ("8,X IS #A40", "\"It is 1.\""), (",M#A2 ,,BBC#B2", "M1; BBC2;"),
+            // Braille without capitals (5.2.1) shows no sentence, though it has ⠠ in "nation" and before a mark.
+            ("! N,N 9 GR\\P #A4 !N #B,4", "the nation in group 1. then 2."),
+        ])
+    }
+
+    // MARK: - Capitals and Italics
+
+    /// ⠠⠠⠠ begins a passage in capitals and ⠠⠄ ends it (5.2.4), where EBAE
+    /// writes ⠠⠠ before each word. Its table read only the first word in
+    /// capitals.
+    func testAPassageInCapitals() throws {
+        try assertReads([
+            (",PL1SE ,,,KEEP (F ! GRASS,' 9 ? >EA4", "Please KEEP OFF THE GRASS in this area."),
+            (",,,5TR.E #F 76! H\\SE7--? WAY4,'", "ENTRANCE 6 (TO THE HOUSE) -- THIS WAY."),
+            (",,,WE/ON-SUP]-M>E,'", "WESTON-SUPER-MARE"),
+            (",,,EA/ COA/ T[NS4,' ,GR\\P #A3", "EAST COAST TOWNS. Group 1:"),
+            // Joined words are parted, and a paragraph may leave the passage open (5.2.5).
+            (",,,! 5D (! L9E", "THE END OF THE LINE"),
+        ])
+    }
+
+    /// Italics are a word's ⠨, a passage's ⠨⠨ up to ⠨⠄ (5.5.1), or before 2004
+    /// up to the word after a second ⠨, and a part of a word's ⠨⠂ up to ⠨⠄
+    /// (5.5.17). liblouis read the sign before a word of a to j as a full stop.
+    func testItalics() throws {
+        let samples = [
+            (".A .PRIORI", "*a priori*"), (".CAT N[", "*cat* now"), (".HE_/.%E", "*he*\\/*she*"), (".L'.ORANGE", "*l\\'orange*"),
+            ("..,! ,H\\SES ( ,P>LIA;T4.' ,HE", "*The Houses of Parliament*\\. He"),
+            ("8..,I DON'T NE$ YR HELP01.' HE CRI$4", "\\\"*I don\\'t need your help*\\\"\\, he cried\\."),
+            ("..,I AM FEEL+ ,,,ON TOP (! _W6,'.' ,S", "*I am feeling ON TOP OF THE WORLD*\\! So"),
+            ("..,A ,TALE ( ,TWO .,CITIES ,HE", "*A Tale of Two Cities* He"),
+            ("DOMI.1NE]+.'", "domi*neering*"), (".1GR[.'+", "*grow*ing"), ("!Y'.1RE.'", "they\\'*re*"),
+        ]
+        let markdown = try readings(samples.map { brailleCells($0.0) }).map { BrailleBookReader.markdownLine(of: $0) }
+        for (sample, line) in zip(samples, markdown) {
+            XCTAssertEqual(line, sample.1, sample.0)
+        }
+    }
+
+    // MARK: - The Table
+
+    /// A British book is read with EBAE's table, which both apps carry, so it
+    /// keeps no liblouis version, and one that kept VoiceOver's is read again
+    /// after a macOS update, or on an iPhone.
+    func testABritishBookIsReadWhateverLiblouisItsTableIsOf() throws {
+        XCTAssertEqual(BrailleTableCatalog.table(withID: british)?.isContractedBritish, true)
+        for table in [british, "mac:" + british] {
+            XCTAssertFalse(BrailleTableCatalog.liblouisVersionRead(forTable: table).guarded, table)
+            XCTAssertNoThrow(try BrailleBookReader.requireUnchangedTable(table, recordedVersion: "3.1.0"), table)
+        }
+    }
+
+    // MARK: - Other Cells
+
+    /// Cells of eight dots, which six-dot British braille has not, are kept, and
+    /// so is a text that is no braille.
+    func testOtherCellsAreKept() throws {
+        let eightDots: [Unicode.Scalar] = ["\u{2873}", "\u{2800}", "\u{283C}", "\u{2801}", "\u{2804}", "\u{2801}"]
+        XCTAssertEqual(BritishBraille.inEBAE(eightDots), ["\u{2873}", "\u{2800}", "\u{283C}", "\u{2801}", "\u{2802}", "\u{2801}"])
+        XCTAssertEqual(BritishBraille.inEBAE(Array("no cells".unicodeScalars)), Array("no cells".unicodeScalars))
+        XCTAssertEqual(BritishBraille.inEBAE([]), [])
+    }
+}

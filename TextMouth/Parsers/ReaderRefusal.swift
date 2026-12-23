@@ -39,8 +39,8 @@ package enum ReaderRefusal {
         // Types of which every case is the file's fault.
         case is ArchiveEntryOverflow, is DAISYPackageError, is DocumentTooLargeError, is EncryptedArchiveError, is IWorkDamage,
              is IWorkUnreadableError, is KFXError, is MOBIError, is MarkupRefusal, is ODTPartDamage, is OLEDamage,
-             is PackageGuardRefusal, is PasswordProtectedDocument, is PortableXMLError, is SSMLReader.Failure, is SheetReadError,
-             is SlideDeckError, is TimedTextError, is WebArchiveReader.Failure:
+             is PackageGuardRefusal, is PasswordProtectedDocument, is PortableXMLError, is SSMLReader.Failure,
+             is SheetCellMap.Refusal, is SheetReadError, is SlideDeckError, is TimedTextError, is WebArchiveReader.Failure:
             return true
         // The same of the libraries' own: a page SwiftSoup can't parse, and a ZIP archive that doesn't hold together.
         // ZIPFoundation also reports cancellation, an inaccessible archive and failed writes here.
@@ -73,7 +73,7 @@ package enum ReaderRefusal {
              EPUBParserError.missingOPF, EPUBParserError.invalidOPF, EPUBParserError.missingSpine, EPUBParserError.damagedFile,
              EPUBParserError.unsafeFile, EPUBParserError.noReadableChapters:
             return true
-        case FileImportError.noTextToRead, FileImportError.unreadableArchive:
+        case FileImportError.noTextToRead, FileImportError.unreadableArchive, FileImportError.damagedFile:
             return true
         case PDFParserError.cannotOpenPDF, PDFParserError.passwordProtected, PDFParserError.noTextContent:
             return true

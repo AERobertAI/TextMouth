@@ -67,6 +67,30 @@ final class PhoneFeedFocusTests: XCTestCase {
         XCTAssertEqual(deleteItem.afterSheetClosed(moved: true), deleteItem)
     }
 
+    // MARK: - The Removal's Key
+
+    /// Command-Delete asks for the focus the row's own Delete Download asks for: the episode's own row (B162). It asks for
+    /// none from a row that doesn't offer that command, as the same book's in the Reading List, whose row offers the
+    /// removal itself, and none for a book of no feed.
+    func testTheRemovalsKeyAsksForTheFocusOfDeleteDownload() {
+        let link = FeedBookLink(feedID: feedID, itemID: itemID)
+        let episode = Book(id: bookID, title: "A map you can touch", format: .audio, filePath: "", md5Hash: "map", feedLink: link)
+        let ordinary = Book(id: bookID, title: "Field Notes", format: .txt, filePath: "", md5Hash: "notes")
+        /// The request once `removed` is deleted from a row offering `action`.
+        func following(removalOf removed: Book, offering action: PhoneLibraryOffer.Action) -> PhoneFeedFocusRequest? {
+            let commands = [PhoneLibraryOffer.Command(action: action, title: "Delete Download")]
+            let row = PhoneRowValue(id: book, label: removed.title, title: removed.title, detail: nil, commands: commands)
+            return PhoneFeedFocusRequest.following(removalOf: removed, from: row, among: rows)
+        }
+
+        XCTAssertEqual(
+            following(removalOf: episode, offering: .feedItem(.deleteDownload)),
+            PhoneFeedFocusRequest(row: book, successor: itemRow, oldRows: rows)
+        )
+        XCTAssertNil(following(removalOf: episode, offering: .remove))
+        XCTAssertNil(following(removalOf: ordinary, offering: .feedItem(.deleteDownload)))
+    }
+
     // MARK: - Move to Library…, Confirmed in a Sheet
 
     /// While Move to Library…'s sheet has yet to close, the request waits, though the move has already turned the book's
@@ -113,6 +137,23 @@ final class PhoneFeedFocusTests: XCTestCase {
         XCTAssertEqual(left.rowOnReturn(in: [before, itemRow, after]), itemRow, "Back left the episode that was open")
         XCTAssertEqual(left.rowOnReturn(in: [before, after]), after)
         XCTAssertNil(left.rowOnReturn(in: []), "a row was made up for an empty list")
+    }
+
+    /// The download of an episode heard to its end goes just after its reader is left (B206). VoiceOver, on the episode's
+    /// row by then, stays with the episode as the row becomes the item's own. It is sent nowhere while the row is still
+    /// listed, nor to another episode once this one has left the list.
+    func testVoiceOverStaysWithAnEpisodeWhoseDownloadGoesAfterTheReturn() throws {
+        let left = try XCTUnwrap(returning(rows))
+
+        XCTAssertNil(left.heir(in: rows))
+        XCTAssertEqual(left.heir(in: [before, itemRow, after]), itemRow)
+        XCTAssertNil(left.heir(in: [before, after]))
+
+        // An episode opened as "Not Downloaded" was left by the item's own row, which is listed again once the download has
+        // gone. So the Library follows the row it returns to, by a request made then, and lands by the older one.
+        let opened = try XCTUnwrap(returning([before, itemRow, after]))
+        XCTAssertNil(opened.heir(in: [before, itemRow, after]))
+        XCTAssertEqual(opened.rowOnReturn(in: [before, itemRow, after]), itemRow)
     }
 
     /// Back from an episode opened by the item's own row goes to that row while the list shows it, as for a book in the

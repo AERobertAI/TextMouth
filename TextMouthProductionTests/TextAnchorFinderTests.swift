@@ -157,6 +157,31 @@ final class TextAnchorFinderTests: XCTestCase {
         XCTAssertEqual(midWord.inside?.offset, 3)
     }
 
+    /// No cut divides a character of Chinese or Japanese, so a quote keeps
+    /// its first one. Its last is left out where the cut may have parted it
+    /// from the character it is compared with: at the quote's end, or before
+    /// one white space there, but not before a mark or a paragraph's end.
+    func testTheQuotesOfChineseLeaveOutTheLastCharacterACutMayPart() {
+        /// The quote of a place between `before` and `after`.
+        func quote(_ before: String, _ after: String) -> TextAnchorFinder.Quote {
+            TextAnchorFinder.Quote(TextAnchor(before: before, after: after, fraction: 0.1))
+        }
+        let cut = quote("天早上下着雨，", "他没有带伞")
+        XCTAssertEqual(cut.before, FineWords.keys(in: "天早上下着雨，"))
+        XCTAssertEqual(cut.after, FineWords.keys(in: "他没有带伞").dropLast())
+        XCTAssertEqual(cut.wordsInOne, TextAnchorFinder.charactersInAWord)
+        XCTAssertEqual(quote("", "他没有带伞 ").after, cut.after)
+        for end in ["。", "\n\n"] {
+            XCTAssertEqual(quote("", "他没有带伞\(end)").after, FineWords.keys(in: "他没有带伞"), end.debugDescription)
+        }
+
+        // A Latin word that a cut may have split goes alone.
+        let mixed = quote("ondon 的雨，", "和 Par")
+        XCTAssertEqual(mixed.before, FineWords.keys(in: "的雨，"))
+        XCTAssertEqual(mixed.after, FineWords.keys(in: "和"))
+        XCTAssertEqual(quote("ht shift at 山 ", "the depot and").wordsInOne, 1, "one character among words")
+    }
+
     // MARK: - The Direct Check
 
     /// A place whose words still stand around its numbers stays, even when
@@ -277,6 +302,31 @@ final class TextAnchorFinderTests: XCTestCase {
         let old = [hardWrapped]
         XCTAssertNotEqual(old, new)
         assertEveryWordLands(from: old, in: new) { $0...$0 }
+    }
+
+    /// Japanese whose lines' ends an older version read as spaces, and this
+    /// one as nothing (B159) or, in a Word document, as line breaks: each
+    /// place is found on its own character by its saved words alone, and so
+    /// is one saved in the new reading in a text still read the old way, as
+    /// another device may read it.
+    func testLineEndsTakenOutOfJapaneseEveryPlaceOnItsOwnCharacter() {
+        let old = [FerryStory.text(joiningLinesBy: " ")]
+        for lineEnd in ["", "\n"] {
+            let new = [FerryStory.text(joiningLinesBy: lineEnd)]
+            XCTAssertNotEqual(old, new)
+            assertEveryWordLands(from: old, in: new) { $0...$0 }
+            assertEveryWordLands(from: new, in: old) { $0...$0 }
+        }
+    }
+
+    /// The nine characters many a sentence ends with ("it was said that")
+    /// are no proof of a place whose own sentence is gone: a character says
+    /// less than a word, so more of them have to agree.
+    func testACommonPhraseOfJapaneseNamesNoPlace() throws {
+        let gone = ["灯台守の話では、港の鐘は霧の夜にだけ鳴るということであった。"]
+        let kept = ["島の人びとは昔からこの歌を知っているということであった。"]
+        let result = try find(place(of: "ということであった", of: gone), from: gone, in: kept)
+        XCTAssertTrue(result.isGuess, "\(result.finding)")
     }
 
     // MARK: - Chapters Restored, Merged, and Moved

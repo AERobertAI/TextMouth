@@ -24,4 +24,88 @@ package enum SavedFile {
             throw POSIXError(POSIXErrorCode(rawValue: failure) ?? .EIO)
         }
     }
+
+    // MARK: TextMouth's own copies of a book's file
+
+    // The copy of a symbolic link is a link to the listener's own file. So these look at and change only the item at the URL
+    // itself: `FileManager.setAttributes` would follow the link, and change that file (B205).
+
+    /// Whether the file at `url` is locked, as the Finder's Get Info locks one.
+    package static func isLocked(_ url: URL) -> Bool {
+        flags(of: url) & UInt32(UF_IMMUTABLE) != 0
+    }
+
+    /// Unlocks the file at `url`, which TextMouth made. A copy of a file locked in the Finder is locked too, and can't be
+    /// changed, renamed, or deleted. Where this fails, the file's next use says why.
+    package static func unlock(_ url: URL) {
+        if isLocked(url) { lchflags(url.path, flags(of: url) & ~UInt32(UF_IMMUTABLE)) }
+    }
+
+    /// Unlocks everything in `folder`, such as a package an import is copying the listener's files into.
+    package static func unlockAll(in folder: URL) {
+        FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?.forEach { if let item = $0 as? URL { unlock(item) } }
+    }
+
+    /// Prepares the file at `url`, a copy just made of a book's file, for work on it: unlocked, and dated now. By the book's
+    /// own date it would pass for one that a stop left long ago.
+    package static func prepareCopy(at url: URL) {
+        unlock(url)
+        utimensat(AT_FDCWD, url.path, nil, AT_SYMLINK_NOFOLLOW)
+    }
+
+    /// The flags of the file at `url`, and none where there is no file.
+    private static func flags(of url: URL) -> UInt32 {
+        var status = stat()
+        return lstat(url.path, &status) == 0 ? status.st_flags : 0
+    }
+
+    // MARK: On the disk before it takes its place
+
+    /// Asks the file system to put the file at `url` on the disk now, before
+    /// it takes the place of the library's only copy of something: a power
+    /// loss just after must not leave a name over bytes never written.
+    /// - Throws: when the file cannot be opened or flushed.
+    package static func flushToDisk(_ url: URL) throws {
+        let handle = try FileHandle(forWritingTo: url)
+        defer { try? handle.close() }
+        try flush(handle.fileDescriptor)
+    }
+
+    /// The same for the file at `url`, or for every file in the folder there
+    /// and below, such as a package about to join the library (B174). Files
+    /// nobody may write to, as a copy of a locked book is, are flushed too.
+    ///
+    /// 3,000 files of 20 KB took about 0.1 seconds, and one of 500 MB just
+    /// written, or a clone of it, less than 0.01 (measured on an M3).
+    /// - Throws: when a file cannot be opened or flushed, as on a full disk.
+    package static func flushAllToDisk(at url: URL) throws {
+        var files = [url]
+        if let below = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.isRegularFileKey]) {
+            let found = below.compactMap { $0 as? URL }.filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true }
+            // A file has nothing below it.
+            if !found.isEmpty { files = found }
+        }
+        for file in files {
+            let descriptor = open(file.path, O_RDONLY | O_CLOEXEC)
+            guard descriptor >= 0 else { throw lastError() }
+            defer { close(descriptor) }
+            // One barrier, after the last, holds for all of them (fcntl(2)).
+            if file == files.last { try flush(descriptor) } else if fsync(descriptor) != 0 { throw lastError() }
+        }
+    }
+
+    /// Puts the open file, and every file handed to its drive before, on the
+    /// disk ahead of anything written later.
+    private static func flush(_ descriptor: Int32) throws {
+        // fsync(2) alone leaves the drive free to write the rename first. FAT,
+        // ExFAT, HFS+, and APFS have a barrier. Where there is none, emptying
+        // the drive's cache does as well, and takes longer.
+        if fcntl(descriptor, F_BARRIERFSYNC) == 0 || fcntl(descriptor, F_FULLFSYNC) == 0 || fsync(descriptor) == 0 { return }
+        throw lastError()
+    }
+
+    /// The error of the system call that just failed.
+    private static func lastError() -> POSIXError {
+        POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+    }
 }

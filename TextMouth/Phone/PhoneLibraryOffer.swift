@@ -42,6 +42,8 @@ enum PhoneLibraryOffer {
         case transcribe
         /// Opens the Transcribe Audio sheet for the book, an audiobook with a transcript, which transcribing replaces.
         case retranscribe
+        /// Opens the Clean Up sheet for the book, an audiobook with a transcript (FR96).
+        case cleanUpTranscript
         /// Asks whether to delete the book's transcript, then deletes it.
         case deleteTranscript
         /// Reloads the book from the web address it was added from (FR69).
@@ -123,16 +125,14 @@ enum PhoneLibraryOffer {
         }
     }
 
-    /// The row's action for `command`, one of the Mac's audio commands of a library row (`LibraryAudioCommand`), or nil
-    /// for one the iPhone's rows don't offer: Clean Up Transcript (Experimental)…, whose rules are a file the Mac opens
-    /// in the person's own text editor, which the iPhone cannot do (DR27).
-    static func action(for command: LibraryAudioCommand) -> Action? {
+    /// The row's action for `command`, one of the Mac's audio commands of a library row (`LibraryAudioCommand`).
+    static func action(for command: LibraryAudioCommand) -> Action {
         switch command {
         case .editAudio: return .editAudio
         case .transcribe: return .transcribe
         case .retranscribe: return .retranscribe
+        case .cleanUpTranscript: return .cleanUpTranscript
         case .deleteTranscript: return .deleteTranscript
-        case .cleanUpTranscript: return nil
         }
     }
 
@@ -142,6 +142,7 @@ enum PhoneLibraryOffer {
         case .editAudio: return .editAudio(book)
         case .transcribe: return .transcribe([book])
         case .retranscribe: return .retranscribe(book)
+        case .cleanUpTranscript: return .cleanUpTranscript(book)
         case .deleteTranscript: return .deleteTranscript(book)
         default: return nil
         }
@@ -184,7 +185,7 @@ enum PhoneLibraryOffer {
     ///   - canRemoveDownload: Whether the book is whole on this device in a synced library, so Remove Download is offered (FR46).
     ///   - editCommands: Edit Text… and Edit Manifest…, whichever the book is offered (`PhoneBookEditCommand.commands`, FR84).
     ///   - isTranscribed: Whether the book has a transcript (`TranscribedBooks`), which names Retranscribe Audio… in
-    ///     place of Transcribe Audio… and offers Delete Transcript… (DR27).
+    ///     place of Transcribe Audio… and offers Clean Up Transcript (Experimental)… and Delete Transcript… (DR27).
     ///   - feedActions: The commands of the feed item the book was downloaded from, which the Mac's row offers after
     ///     the cloud commands and in place of the removal, since Delete Download is the removal of a feed item (FR53).
     static func bookCommands(
@@ -232,12 +233,10 @@ enum PhoneLibraryOffer {
         commands += editCommands.map { Command(action: .edit($0), title: $0.title) }
         // The Mac's audio commands of a row, by the Mac's own rules and under its names, in the Mac's place after
         // Export…: Edit Audio… for an audiobook whose audio can be edited (FR53, phase E1), never a feed's episode;
-        // then Transcribe Audio…, or, for a transcribed audiobook, Retranscribe Audio… and Delete Transcript… (DR27).
-        // Nothing for a text book.
-        for audioCommand in LibraryAudioCommand.commands(for: [book], isTranscribed: { _ in isTranscribed }) {
-            guard let action = action(for: audioCommand) else { continue }
-            commands.append(Command(action: action, title: audioCommand.title))
-        }
+        // then Transcribe Audio…, or, for a transcribed audiobook, Retranscribe Audio…, Clean Up Transcript
+        // (Experimental)…, and Delete Transcript… (DR27). Nothing for a text book.
+        commands += LibraryAudioCommand.commands(for: [book], isTranscribed: { _ in isTranscribed })
+            .map { Command(action: action(for: $0), title: $0.title) }
         // Reload from Web for a book added from a web address, by the Mac's own rule and under its name (FR69).
         if book.offersWebReload {
             commands.append(Command(action: .reloadFromWeb, title: ShortcutAction.reloadFromWeb.title))
@@ -306,15 +305,17 @@ enum PhoneLibraryAlert: Equatable {
     }
 
     /// The alert's message. `syncIsOn` is whether sync is on as it is shown, which decides what the removal question
-    /// says of the Mac's library (`PhoneRowWording.removalReach(count:syncIsOn:)`).
-    func message(syncIsOn: Bool) -> String {
+    /// says of the other devices (`PhoneRowWording.removalReach(syncIsOn:)`); a removal from `library` that stops the
+    /// book playing there says so last (B184).
+    @MainActor
+    func message(syncIsOn: Bool, in library: LibraryViewModel) -> String {
         switch self {
-        case .selection(let request): return request.message
+        case .selection(let request): return library.deletionMessage(request.message, deleting: request.books)
         case .removal(let book):
-            if book.isFeedItem {
-                return FeedDownloadRemovalWording(.deletePermanently, items: [book]).confirmationMessage
-            }
-            return PhoneRowWording.removalMessage(syncIsOn: syncIsOn)
+            let message = book.isFeedItem
+                ? FeedDownloadRemovalWording(.deletePermanently, items: [book]).confirmationMessage
+                : PhoneRowWording.removalMessage(syncIsOn: syncIsOn)
+            return library.deletionMessage(message, deleting: [book])
         case .removeDownloadRefused(let refusal): return refusal.message
         }
     }

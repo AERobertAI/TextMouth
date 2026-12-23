@@ -65,7 +65,6 @@ final class VoiceOverLanding: NSObject {
             Target(
                 holds: { element in !VoiceOverLanding.inNavigationBar(element) && row.holds(ObjectIdentifier(element)) },
                 ask: {
-                    let current = UIAccessibility.focusedElement(using: .notificationVoiceOver) as? NSObject
                     row.ask(from: current.map(ObjectIdentifier.init), afterATurn: VoiceOverLanding.shared.afterATurn)
                 }
             )
@@ -136,7 +135,9 @@ final class VoiceOverLanding: NSObject {
     static var voiceOverRuns: @MainActor () -> Bool = { UIAccessibility.isVoiceOverRunning }
 
     /// The arrival under way, if any, with what it needs.
-    private var course: (wait: VoiceOverWait, target: Target, place: Place, whenOver: (@MainActor () -> Void)?)?
+    private var course: (
+        wait: VoiceOverWait, target: Target, place: Place, unreached: (@MainActor () -> Void)?, whenOver: (@MainActor () -> Void)?
+    )?
     /// Whether VoiceOver's landings are watched.
     private var isWatching = false
     /// What waits for the next turn of the main run loop (`afterATurn(_:)`).
@@ -152,6 +153,8 @@ final class VoiceOverLanding: NSObject {
     /// - `patience`: how long to wait for a landing before asking unprompted.
     /// - `settling`: how long to leave VoiceOver where it landed before asking.
     /// - `onLanding` holds words for a confirmed landing, or runs immediately with VoiceOver off. Replacing or abandoning the arrival drops them.
+    /// - `unreached` runs once in place of `onLanding`: when the arrival ends without a confirmed landing, however it ends.
+    ///   A last request may still be on its way then. With VoiceOver off there was nothing to reach, and it doesn't run.
     /// - `whenOver` clears pending state on every exit, including replacement.
     func arrive(
         at target: Target,
@@ -161,6 +164,7 @@ final class VoiceOverLanding: NSObject {
         settling: TimeInterval = 0,
         reveal: @escaping VoiceOverWait.Reveal = { $0() },
         onLanding: (@MainActor () -> Void)? = nil,
+        unreached: (@MainActor () -> Void)? = nil,
         whenOver: (@MainActor () -> Void)? = nil
     ) {
         end()
@@ -183,14 +187,14 @@ final class VoiceOverLanding: NSObject {
             finish: { [weak self, expected = revision] reached in
                 // A command can start another arrival synchronously inside its own request.
                 guard let self, self.revision == expected else { return }
-                self.end()
+                self.end(reached: reached)
                 if reached { onLanding?() }
             },
             stillHere: { place.isCurrent },
             reveal: reveal,
             afterRetry: afterATurn
         )
-        course = (timer, target, place, whenOver)
+        course = (timer, target, place, unreached, whenOver)
         // Reader controls normally inspect the current element. An outgoing alert still
         // owns that element, even if this return would otherwise be immediate.
         let inspect = place.canInspectOnArrival(waitForLanding: waitForLanding)
@@ -304,18 +308,37 @@ final class VoiceOverLanding: NSObject {
         element.accessibilityTraits.contains(.header) && inNavigationBar(element)
     }
 
+    /// Whether VoiceOver, standing on `element`, is on no row of a list: it is in the navigation bar, or on a heading.
+    /// A focus state can still name the row it was last set to then (`Target.row`). False where UIKit names no element.
+    static func isOffTheRows(_ element: NSObject?) -> Bool {
+        guard let element else { return false }
+        return element.accessibilityTraits.contains(.header) || inNavigationBar(element)
+    }
+
     /// A header in the list is distinct from a title in the bar.
     private static func inNavigationBar(_ element: NSObject) -> Bool {
         guard let view = containingView(of: element) else { return false }
         return sequence(first: view, next: { $0.superview }).contains { $0 is UINavigationBar }
     }
 
-    /// Ends the arrival under way, if any, and runs what waited for its end.
-    private func end() {
-        course?.wait.cancel()
-        let whenOver = course?.whenOver
+    /// Ends the arrival under way, if any, and runs what waited for its end, and what was to run unless VoiceOver `reached`
+    /// the target.
+    private func end(reached: Bool = false) {
+        guard let ended = course else { return }
+        ended.wait.cancel()
         course = nil
-        whenOver?()
+        ended.whenOver?()
+        if !reached { ended.unreached?() }
+    }
+
+    /// The element VoiceOver is on, as UIKit has it.
+    static var current: NSObject? {
+        UIAccessibility.focusedElement(using: .notificationVoiceOver) as? NSObject
+    }
+
+    /// Whether VoiceOver stands on the element that says `words`, and so has read them, or is reading them.
+    static func isOn(_ words: String) -> Bool {
+        current?.accessibilityLabel == words
     }
 
     // MARK: The Place
@@ -384,8 +407,7 @@ final class VoiceOverLanding: NSObject {
         /// Ask UIKit at the deadline as well as listening for notices.
         @MainActor
         func current(for target: Target) -> VoiceOverArrival.Landing? {
-            guard let element = UIAccessibility.focusedElement(using: .notificationVoiceOver) as? NSObject,
-                  holds(element) else { return nil }
+            guard let element = VoiceOverLanding.current, holds(element) else { return nil }
             return VoiceOverLanding.position(element, for: target)
         }
 
@@ -498,6 +520,8 @@ struct InitialVoiceOverFocusModifier: ViewModifier {
     var returnsVoiceOverOnClose = false
     /// Whether the Mac asks through SwiftUI's focus state, so that its window remembers the control; unused on the iPhone.
     var windowRemembers = false
+    /// Counts the Mac's requests for the element; unused on the iPhone.
+    var request = 0
     /// Gives the control the keyboard. The Mac waits until VoiceOver has arrived; the iPhone gives it 0.15 seconds after
     /// the control appears, after the sheet's own animation, as the shared views always did.
     var takesKeyboard: (@MainActor () -> Void)?
@@ -574,14 +598,14 @@ extension View {
 
     /// Marks the row that VoiceOver lands on as its sheet opens (`voiceOverFocusID`), and tells `row` when the list
     /// shows it and when it doesn't: a list makes a row as it comes onto the screen and takes it away as it leaves.
-    @ViewBuilder
+    ///
+    /// Every row gets the same modifiers, and the mark is switched on for one. Were the marked row another kind of view,
+    /// by an `if`, the list would make all its rows, twice, to know how many there are: with 3,000 headings the sheet
+    /// stood still for over two seconds in GitHub's simulator (B221). An `.id` on the row does the same, so a list that
+    /// can grow long gives its `ForEach` the identity.
     func voiceOverLandingRow(_ row: VoiceOverLandingRow, isTarget: Bool) -> some View {
-        if isTarget {
-            modifier(InitialVoiceOverFocusModifier(isTarget: true))
-                .onAppear { row.isShown = true }
-                .onDisappear { row.isShown = false }
-        } else {
-            self
-        }
+        accessibilityIdentifier(voiceOverFocusID, isEnabled: isTarget)
+            .onAppear { if isTarget { row.isShown = true } }
+            .onDisappear { if isTarget { row.isShown = false } }
     }
 }

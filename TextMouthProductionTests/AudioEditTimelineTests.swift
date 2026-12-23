@@ -1,10 +1,11 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// The edit timeline (FR04): how each edit rearranges the stretches of sound,
 /// to the sample, how times round to samples, which edits are refused and
-/// with what sentence, and how chapter markers follow the sound through
+/// for what reason, and how chapter markers follow the sound through
 /// cuts, trims, moves, insertions, punch-ins, and filters. Pure values: no
 /// audio is read or written.
 final class AudioEditTimelineTests: XCTestCase {
@@ -99,12 +100,13 @@ final class AudioEditTimelineTests: XCTestCase {
 
     // MARK: - Refusals
 
-    /// An edit that doesn't fit the audio is refused with a sentence saying
-    /// why, and changes nothing.
+    /// An edit that doesn't fit the audio is refused for a reason the debug
+    /// log can hold, plain English and plain numbers, and changes nothing.
+    /// The listener hears one sentence for them all (B181).
     func testEditsThatDontFitAreRefusedWithAReason() async throws {
         let timeline = makeTimeline(chapters: [(10, "Weir")])
         let refusals: [(AudioEdit, String)] = [
-            (.cut(AudioTimeRange(start: 20, end: 31)), "The range ends after the end of the audio, at 30 seconds."),
+            (.cut(AudioTimeRange(start: 20, end: 31)), "The range ends after the end of the audio, at 30.0 seconds."),
             (.cut(AudioTimeRange(start: 7, end: 5)), "The range has to start before it ends."),
             (.cut(AudioTimeRange(start: 0, end: 30)), "A cut can't remove all of the audio."),
             (.trimStart(to: 0), "Trimming to the very start removes nothing."),
@@ -112,11 +114,11 @@ final class AudioEditTimelineTests: XCTestCase {
             (.trimEnd(at: 30), "Trimming at the very end removes nothing."),
             (.move(AudioTimeRange(start: 2, end: 6), to: 4), "The place to move to is inside the range being moved."),
             (.move(AudioTimeRange(start: 2, end: 6), to: 6), "The audio is already at that place."),
-            (.insertSilence(at: 31, duration: 1), "That time is after the end of the audio, at 30 seconds."),
+            (.insertSilence(at: 31, duration: 1), "That time is after the end of the audio, at 30.0 seconds."),
             (.insertSilence(at: 3, duration: 0), "Silence must be longer than zero."),
             (.setChapter(at: 30, title: "End"), "A chapter marker can't be at the very end of the audio."),
             (.setChapter(at: 3, title: "  "), "A chapter marker needs a title."),
-            (.removeChapter(at: 12), "There's no chapter marker at 12 seconds."),
+            (.removeChapter(at: 12), "There's no chapter marker at 12.0 seconds."),
             (.gain(decibels: 120, range: nil), "A volume change must be between -96 and +96 dB."),
         ]
         for (edit, reason) in refusals {
@@ -125,7 +127,8 @@ final class AudioEditTimelineTests: XCTestCase {
                 try await copy.apply(edit, processor: nil)
                 XCTFail("\(edit) was applied")
             } catch {
-                XCTAssertEqual(error as? AudioEditError, .invalidEdit(reason), "\(edit)")
+                XCTAssertEqual(error as? AudioEditError, .editDoesNotFit(reason), "\(edit)")
+                XCTAssertEqual(error.localizedDescription, "An edit doesn't fit the audio.", "\(edit)")
             }
             XCTAssertEqual(copy, timeline, "\(edit) changed the timeline")
         }
@@ -135,6 +138,39 @@ final class AudioEditTimelineTests: XCTestCase {
             XCTFail("a filter was applied without a processor")
         } catch {
             XCTAssertEqual(error as? AudioEditError, .processingUnavailable)
+        }
+    }
+
+    /// A filter that leaves nothing, as trimming the silence off a stretch
+    /// of silence does, is refused with a sentence of its own, since only
+    /// its run can tell, and changes nothing (B181).
+    func testAFilterThatLeavesNoSoundIsRefused() async throws {
+        let timeline = makeTimeline(chapters: [(10, "Weir")])
+        for range in [AudioTimeRange(start: 5, end: 7), nil] {
+            var copy = timeline
+            do {
+                try await copy.apply(.filter(chain: "silenceremove", range: range), processor: SilencingProcessor())
+                XCTFail("a filter that left no sound was applied")
+            } catch {
+                XCTAssertEqual(error as? AudioEditError, .invalidEdit("The filter left no sound at all."))
+                XCTAssertEqual(error.localizedDescription, "The filter left no sound at all.")
+            }
+            XCTAssertEqual(copy, timeline)
+        }
+    }
+
+    /// What a listener hears of a refused edit is in the interface's
+    /// language, and holds no word of the debug log's reason (B181).
+    func testRefusalsAreSaidInTheInterfaceLanguage() {
+        let misfit = AudioEditError.editDoesNotFit("The range is shorter than one sample.")
+        for (language, region, misfitSentence, filterSentence) in [
+            ("es", "ES", "Una edición no encaja con el audio.", "El filtro no dejó ningún sonido."),
+            ("ja", "JP", "オーディオに合わない編集があります。", "フィルタを適用すると、音がまったく残りません。"),
+        ] {
+            InterfaceLanguage.withScope(language: language, region: region) {
+                XCTAssertEqual(misfit.localizedDescription, misfitSentence)
+                XCTAssertEqual(AudioEditWording.filterLeftNoSound, filterSentence)
+            }
         }
     }
 
@@ -275,6 +311,14 @@ final class AudioEditTimelineTests: XCTestCase {
     private func seconds(_ frames: Int64, _ timeline: AudioEditTimeline) -> String {
         let value = timeline.seconds(at: frames)
         return value == value.rounded() ? String(Int(value)) : String(value)
+    }
+}
+
+/// A processor that stands for a filter that leaves nothing of its stretch,
+/// as trimming the silence off a stretch of silence does.
+private struct SilencingProcessor: AudioEditProcessing {
+    func process(_ stretch: AudioEditTimeline, chain: String) async throws -> AudioEditTimeline.Segment {
+        AudioEditTimeline.Segment(source: .processed("nothing.caf"), sourceStart: 0, length: 0)
     }
 }
 

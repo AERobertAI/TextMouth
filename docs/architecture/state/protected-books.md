@@ -22,7 +22,7 @@ A book whose own file has a password opens through the person's password, from m
 <!-- id: protected-books-detection; keys: ProtectionDetector, central directory, isLocked, isLockedForDisplay, caches; src: TextMouth/Archives/EncryptedArchive.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/Models/Book+Protection.swift, TextMouth/Archives/ZipCentralDirectory.swift -->
 
 - A record keeps no marker and no secret: `ProtectionDetector` looks at the file (a ZIP's central directory, a PDF's lock, a compound file's encrypted-package stream), so an older TextMouth reads every record as before.
-- The ZIP password scan checks for Cancel at entry boundaries about every 256 KiB of the central directory.
+- The ZIP password scan checks for Cancel at entry boundaries about every 256 KiB of the central directory, and before each further megabyte of a search for the end record.
   `EPUBParser` clears the cancellation flag for this scan so an EPUB finishes as promised.
   An eBraille book uses the same scan but has its own cancellation checks.
 - Each answer is kept by path, size, and date in this Mac's caches (`ProtectionLooks.json`), so a library is looked at once.
@@ -34,6 +34,7 @@ A book whose own file has a password opens through the person's password, from m
 <!-- id: protected-books-unlock; keys: UnlockedSources, UnlockBookPanel, remember, CredentialStore, wrong password; src: TextMouth/Parsers/UnlockedSources.swift, TextMouth/ViewModels/ReaderViewModel+Unlock.swift, TextMouth/Views/Protection/UnlockBookPanel.swift, TextMouth/Services/Protection/CredentialStore.swift -->
 
 - A reader of a locked book tries every remembered password (the book's own first, then the others, newest first) before it shows `UnlockBookPanel` in place of the book.
+  On the iPhone the panel scrolls in [PhoneFieldScrollView](../platforms-phone-interface.md#phonefieldscrollview-a-scrolling-panel-with-a-text-field) (B145).
 - A wrong password is spoken and shown, and the field takes focus again, emptied.
   Every outcome has its own sentence, and the attempt is announced as it begins.
 - Unlocking is for now: the plain bytes (or the PDF's password) are held in memory by `UnlockedSources`, by file path, with one hold for each window; the last window to close lets go.
@@ -52,12 +53,15 @@ A book whose own file has a password opens through the person's password, from m
   A copy of a `Secret` keeps its own bytes until it is wiped too.
 
 ## Adding a protected book
-<!-- id: protected-books-import; keys: Import Locked, import question, publishLockedBook; src: TextMouth/Services/FileImportService+Protected.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift -->
+<!-- id: protected-books-import; keys: Import Locked, import question, publishLockedBook, waitingProtectedImports, waitingReaders; src: TextMouth/Services/FileImportService+Protected.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift -->
 
 - On both apps, one panel asks for the password of every protected file in the chosen list, with Unlock and Import Locked.
   A password is tried against each book still waiting, remembered under the checksum the import will know the book by, and a password that fits only some says so.
-  The Mac adds a second selection locked while the first waits.
-  The phone queues it and presents the next question after dismissal.
+  With only one protected file, `ImportPasswordRequest.heading` names the book, by its file's name.
+  A later selection waits in `waitingProtectedImports` until the question on screen ends.
+  The iPhone's sheet then closes and another opens.
+  The Mac's sheet turns to the next question, and VoiceOver hears how the last one ended and what the next one asks in one announcement (`tellQuestionEnded(unlocked:)`).
+- On the Mac, a reader that an import opens waits until no password is asked for (`openReader(afterImportOf:)`), since its window would cover the question.
   A wrong password leaves the form open, and leaving the foreground masks a visible password.
 - Either way the book is added by `publishLockedBook`: nothing is read, its record holds an empty index, and its title is its file's name until it is unlocked and refreshed.
 
@@ -84,7 +88,10 @@ A ZIP, RAR, 7z, or tar archive of books or tracks (a collection) is made ready b
 - No content.md, no reading text, no content index in the record, no words around a saved place, no skipped section (its label and ID hold the heading's words), no Edit Text copy, and no write of the book's metadata into its file.
 - Every pass that rebuilds text skips the book silently: the launch re-reads, cache rebuilds, Redo Text Extraction, the metadata refresh, the anchor backfill, and the statistics pass.
   The backstops are `generateReportedCacheContent`, `saveContentAnalysis`, `saveBookInfo(for:contentIndex:)`, and `updateContentIndex`.
-- The sync backup leaves out a protected book's content.md and content index.
+- The sync backup leaves out a protected book's `content.md`, content index and `.editedText.json`.
+  Of the files whose names start with `content.md.`, only [the book's own file](library-sync-store.md#a-book-whose-own-file-has-such-a-name) can go into the backup.
+  If an older backup left that file out, the upgraded device can still send its protected copy after another one removed the password.
+  A device with the plain file keeps it and saves the protected one as a [kept download](library-sync-store.md#a-local-edit-during-a-download).
 - A duplicate is judged by the checksum of the file as it is, so the same book without its password is not a duplicate of it.
 
 ## Removing a password

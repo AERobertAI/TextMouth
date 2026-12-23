@@ -4,12 +4,14 @@
 Part of [Import progress and errors](import-progress-and-errors.md).
 
 ## XML parts TextMouth can't safely read
-<!-- id: xml-parts-textmouth-cant-safely; keys: XXE, DOCTYPE, entities, UTF-7, too many attributes, DOCX_ZIP_ERROR, EPUB_ZIP_ERROR; src: TextMouth/Parsers/XMLInputGuard.swift, TextMouth/Parsers/ArchiveEntryReader.swift -->
+<!-- id: xml-parts-textmouth-cant-safely; keys: XXE, DOCTYPE, entities, UTF-7, too many attributes, DOCX_ZIP_ERROR, EPUB_ZIP_ERROR; status: incomplete; issues: FU84; src: TextMouth/Parsers/XMLInputGuard.swift, TextMouth/Parsers/ArchiveEntryReader.swift -->
 
-- A Word document, an EPUB, a DAISY book, or an SSML file with a part TextMouth can't safely read is refused, naming the part, in one of three sentences.
+- A Word document, an EPUB, a FictionBook, a DAISY book, or an SSML file with a part TextMouth can't safely read is refused, naming the part, in one of three sentences.
 - Before TextMouth reads a part, it checks the part's raw bytes, which no real file in its collection fails.
 - For an EPUB, the parts checked are its XML files, such as its container, package document, and navigation files.
   Its chapters are read as web pages.
+- A FictionBook is one XML file, so it is refused in an EPUB's words, naming the book's own file: "The file “Book.fb2” in this book is damaged or incomplete: ..."
+  One wrong closing tag is enough, and nothing of the book is then read.
 - The three sentences are:
   - A part with a tag of more than 1,024 attributes is damaged, as in "The file “word/document.xml” in this document is damaged or incomplete: it has a tag with too many attributes for TextMouth to read safely.
     Get a fresh copy of the document, then import it again."
@@ -71,11 +73,12 @@ Part of [Import progress and errors](import-progress-and-errors.md).
   Feed discovery reads a page nested up to 512 levels deep, deeper than a book, since it converts nothing.
 
 ## Documents past the 64 MB limit
-<!-- id: documents-past-64-mb-limit; keys: size limit, too large, 64 MB, DocumentByteLimit; src: TextMouth/Parsers/DocumentByteLimit.swift -->
+<!-- id: documents-past-64-mb-limit; keys: size limit, too large, 64 MB, DocumentByteLimit; src: TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Parsers/FictionBookParser.swift -->
 
-- A document, web archive, SSML file, DTBook, or Kindle book past the limit of 64 MB (see [What TextMouth reads](reads-pages-and-limits.md)) is refused with "This document holds more than 64 MB, the most TextMouth reads from one document."
+- A document, web archive, SSML file, DTBook, FictionBook, or Kindle book past the limit of 64 MB (see [What TextMouth reads](reads-pages-and-limits.md)) is refused with "This document holds more than 64 MB, the most TextMouth reads from one document."
 - For a rich text document the 64 MB counts the rich text file, or an .rtfd's TXT.rtf alone, whatever its attachments hold.
 - For a Word 97-2003 document it counts the Word file.
+- A FictionBook and a flat .fodt file hold their pictures inside them, so those count too.
 
 ## Web archives that can't be read
 <!-- id: web-archives-that-cant-be; keys: .webarchive, not a web page, image/png; src: TextMouth/Parsers/WebArchiveReader.swift -->
@@ -93,7 +96,9 @@ Part of [Import progress and errors](import-progress-and-errors.md).
 ## XML files of no known kind
 <!-- id: xml-files-no-known-kind; keys: .xml, DTBook, Word 2003 XML, PEF, Checking its format; src: TextMouth/Services/FileImportService.swift, TextMouth/Parsers/XMLDocumentSniffer.swift -->
 
-- An .xml file that is not a DTBook, Word 2003 XML, or a PEF braille file is refused before anything is copied, at the step "Checking its format", with "This XML file is not a DTBook book, a Word 2003 XML document, or a PEF braille file, the only XML TextMouth reads."
+- An .xml file that is not a DTBook, Word 2003 XML, a PEF braille file, TTML, or SSML is refused before anything is copied, at the step "Checking its format".
+  The refusal says "This XML file is not a DTBook book, a Word 2003 XML document, or a PEF braille file, the only XML TextMouth reads."
+  It doesn't name TTML and SSML, which TextMouth reads too.
 
 ## Kindle books that can't be read
 <!-- id: kindle-books-that-cant-be; keys: MOBI, AZW, AZW3, KF8, DRM, copy-protected, damaged; src: TextMouth/Parsers/MOBIError.swift, TextMouth/Parsers/MOBIParser.swift -->
@@ -131,5 +136,5 @@ Part of [Import progress and errors](import-progress-and-errors.md).
 - A playlist that can't be imported is refused at the step "Reading the file", as in "It is a streaming playlist for web audio, which TextMouth does not import."
 - The other reasons are:
   - "It lists only web addresses, and TextMouth imports only files on this Mac."
-  - "It names no audio file in its own folder that TextMouth can import.", followed, when entries were skipped, by "It skipped 3 entries: " and the entries, named as the notice in [Adding books](adding-books.md) names them.
+  - "It names no audio file in its own folder that TextMouth can import.", followed, when entries were skipped, by "It skipped 3 entries: " and the entries, named as the notice in [Adding playlists, CUE sheets, and audio to convert](adding-audio.md) names them.
   - "The playlist “mix.m3u” is too large to read." for a playlist file of more than 4 MiB.

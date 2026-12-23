@@ -53,6 +53,10 @@ extension LibraryViewModel {
     /// The work of `migrateOldBooksIfNeeded(access:)`, run with dataless
     /// files left in the cloud.
     private func repairLibrary(access: MaintenanceFileAccess) {
+        // Before any repair looks for a book: those of a folder that a
+        // stopped rename left hidden would be missing (FU87).
+        TextMouthPaths.undoStoppedRespellings(in: Set(library.folders.map(\.parentPath)).union([""]))
+
         // The checkpoint journal, read once, before the repair's save clears
         // it: the library's own books and the feed items both take their
         // newer positions from it (PERF15, FR11).
@@ -290,19 +294,24 @@ extension LibraryViewModel {
         return adopted + replacedIDs.count + shadowed > 0
     }
 
-    /// Fixes stale file paths: when a book's file is not at its recorded
-    /// path, look in the book's folder. Leave packages at the top of
+    /// Fixes stale file paths: a row whose file is not at its recorded path
+    /// names it in the book's package, wherever the library's folder was when
+    /// the row was saved. An iPhone's is elsewhere after a restore, and may be
+    /// after an update of TextMouth. Leave packages at the top of
     /// the library to relocateMisplacedTMBPackages, which checks whose
     /// package it is before moving it.
-    /// Returns whether any row changed.
+    /// Returns whether any row changed. The library changes once, however
+    /// many rows do: each change compares every book, and after a restore
+    /// every row is a stale one.
     ///
     /// Only a file found missing counts as missing (FR02). A check that met
     /// a dataless folder, or a package that is itself in the cloud, decides
     /// nothing: the book keeps its row as it is, and is counted in `skips`.
     private func repairStaleFilePaths(access: MaintenanceFileAccess, skips: CloudSkips) -> Bool {
+        var books = library.books
         var changed = false
-        for i in library.books.indices {
-            let book = library.books[i]
+        for i in books.indices {
+            let book = books[i]
             guard !book.tmbDirectoryName.isEmpty else { continue }
             /// What is at `url`, with the book counted in `skips` when the
             /// answer is in the cloud.
@@ -314,25 +323,19 @@ extension LibraryViewModel {
                 return found
             }
             guard presence(of: book.bookFileURL) == .absent else { continue }
+            var row = book
+            row.nameFile(in: book.tmbDirectory)
+            guard row.filePath != book.filePath else { continue }
             // A book another device has, not fetched yet, has no file to
-            // find (FR43): its package is where it is.
-            if SyncPlaceholder.isPlaceholder(package: book.tmbDirectory, contentFile: book.bookFileURL) { continue }
-            let fileName = book.bookFileURL.lastPathComponent
-
-            // First try the expected folder location
-            let tmbDir = TextMouthPaths.tmbPath(folderPath: book.folderPath, tmbName: book.tmbDirectoryName)
-            let correctPath = tmbDir.appendingPathComponent(fileName)
-            switch presence(of: correctPath) {
-            case .present:
-                library.books[i].filePath = correctPath.path
-                changed = true
-                continue
-            case .inCloud:
-                continue
-            case .absent:
-                break
-            }
+            // find (FR43). Its row names the file where the fetch will put
+            // it all the same: a book whose path leads out of its package
+            // can't be deleted.
+            guard presence(of: row.bookFileURL) == .present
+                || SyncPlaceholder.isPlaceholder(package: book.tmbDirectory, contentFile: row.bookFileURL) else { continue }
+            books[i] = row
+            changed = true
         }
+        if changed { library.books = books }
         return changed
     }
 
@@ -484,6 +487,10 @@ extension LibraryViewModel {
     /// A book whose files are in the cloud is left as it is (FR02), and the
     /// pass's one `MAINTENANCE_SKIPPED_IN_CLOUD` line counts such books (see
     /// `commitStatistics(of:access:skips:)`).
+    ///
+    /// The pass also counts the words of a Chinese, Japanese, or Thai book
+    /// again when they were counted before B95 (`mayHoldOldWordCount(_:)`),
+    /// so the library's reading times are right before the book is opened.
     /// - Parameters:
     ///   - access: How the pass reaches the books' files: `live` in the app;
     ///     tests pass one that pretends files are in the cloud.
@@ -493,7 +500,9 @@ extension LibraryViewModel {
         access: MaintenanceFileAccess = .live,
         then completion: (@MainActor @Sendable () -> Void)? = nil
     ) {
-        let booksNeedingStats = library.books.filter(Self.needsContentAnalysis)
+        let booksNeedingStats = library.books.filter {
+            Self.needsContentAnalysis($0) || Self.mayHoldOldWordCount($0)
+        }
         guard !booksNeedingStats.isEmpty else {
             completion?()
             return
@@ -562,6 +571,7 @@ extension LibraryViewModel {
             try access.requireOnThisMac(book, reading: .all)
             guard access.presence(of: book.bookFileURL) == .present else { return nil }
             return try access.read(book.bookFileURL) {
+                guard try needsContentAnalysis(book) || recordHoldsOtherWordCount(than: book) else { return nil }
                 let analysis = try BookContentAnalysisService.load(
                     book: book,
                     hasher: access.hasher,
@@ -667,6 +677,34 @@ extension LibraryViewModel {
             && !book.isPasswordProtected && !book.isRefusedAsItIs
     }
 
+    /// Whether `book`'s row holds so few words for its length that they may
+    /// have been counted before B95, when a paragraph of Chinese, Japanese,
+    /// or Thai was one word. Any other book has its words counted again as
+    /// it is opened, not at launch (`BookContentIndex.recountWords(in:)`).
+    /// Asked of every book on the main actor, so it looks at no file: the
+    /// pass's worker does (`recordHoldsOtherWordCount(than:)`).
+    nonisolated static func mayHoldOldWordCount(_ book: Book) -> Bool {
+        guard !book.format.isAudio, let words = book.totalWordCount, let characters = book.totalCharacterCount else { return false }
+        return characters / mostCharactersPerSpacedWord > words
+    }
+
+    /// The most UTF-16 units to a word, its space included, that a text with
+    /// spaces is expected to hold. The Universal Declaration of Human Rights
+    /// holds 6 in English and 9 in Finnish, but 13 in Burmese and 28 in Thai
+    /// as they were counted before B95. A book in Tamil (11) is only looked
+    /// at in vain (`recordHoldsOtherWordCount(than:)`).
+    nonisolated private static let mostCharactersPerSpacedWord = 10
+
+    /// Whether the index in `book`'s package holds words an older rule
+    /// counted, or a count the book's row has not taken. The statistics pass
+    /// loads a book of few words only then, so not at every launch, and never
+    /// one with a password (FR41) or one whose refusal still stands (B79).
+    nonisolated private static func recordHoldsOtherWordCount(than book: Book) throws -> Bool {
+        guard !book.isPasswordProtected, !book.isRefusedAsItIs else { return false }
+        guard let index = try BookInfo.load(from: book.tmbDirectory).contentIndex else { return true }
+        return index.holdsOldWordCounts || index.totalWordCount != book.totalWordCount
+    }
+
     /// Whether `book` has a current text cache that was written before
     /// caches were fingerprinted (TODO T07). The statistics pass loads such
     /// a book once, and that load, once the cache passes every check,
@@ -693,6 +731,10 @@ extension LibraryViewModel {
     /// it writes before its record would look like an edit saved while
     /// TextMouth was closed, or a stale cache; no re-read begins while the
     /// batch runs (`textEncodingChangeRefusal(of:)`).
+    /// A batch that runs already, such as a Redo Text Extraction begun during
+    /// the launch's first passes, is waited for: this one then reads what is
+    /// left, and `completion`, which the rest of the launch waits for, is
+    /// always called.
     /// - Parameter access: How the batch reaches the books' files (FR02):
     ///   `live` in the app; tests pass one that pretends files are in the
     ///   cloud.
@@ -700,12 +742,24 @@ extension LibraryViewModel {
         access: MaintenanceFileAccess = .live,
         then completion: (@MainActor @Sendable () -> Void)? = nil
     ) {
-        // A second scene/action must not launch the same library migration again.
-        guard !isExtracting else { return }
+        // A second scene/action must not launch the same library migration
+        // beside the first, so this one follows it.
+        guard !isExtracting else {
+            let running = textExtraction
+            Task { [weak self] in
+                await running.ended()
+                guard let self else {
+                    completion?()
+                    return
+                }
+                self.extractMissingContentCaches(access: access, then: completion)
+            }
+            return
+        }
         // Finding the books makes several stat calls for every text book,
         // a fortieth of a second at launch for the user's library, so it
         // runs off the main thread (PERF13), and the batch starts once it is
-        // done, unless another one has started meanwhile.
+        // done, after another one that has started meanwhile.
         let books = library.books
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let booksNeedingCache = Self.booksNeedingCacheUpdate(books, access: access)
@@ -713,7 +767,14 @@ extension LibraryViewModel {
             // the variable this closure captured with code that runs on
             // another thread.
             DispatchQueue.main.async { [weak self] in
-                guard let self, !self.isExtracting else { return }
+                guard let self else {
+                    completion?()
+                    return
+                }
+                guard !self.isExtracting else {
+                    self.extractMissingContentCaches(access: access, then: completion)
+                    return
+                }
                 let notReadAgain = booksNeedingCache.filter { self.readingAgainRefusal(of: $0.id) == nil }
                 self.rebuildTextCaches(books: notReadAgain, force: false, access: access) { _ in
                     // The pass has looked at every book: a copy of an edit's
@@ -910,8 +971,7 @@ extension LibraryViewModel {
     ) -> OperationOutcome {
         var sentences: [String] = []
         if skippedInCloud > 0 {
-            // Translators: Part of the message after Redo Text Extraction finished: books whose files are only in the cloud were left out. %lld is how many books.
-            sentences.append(InterfaceText.line("libraryViewModel.textReextractionOutcome.cloud", "\(number: skippedInCloud) books in the cloud were skipped."))
+            sentences.append(LibraryCloudWording.booksSkipped(skippedInCloud))
         }
         if heldByEdits > 0 {
             // Translators: Part of the message after Redo Text Extraction finished: books whose edited text is not taken yet were left out. %lld is how many books.
@@ -1384,7 +1444,9 @@ extension LibraryViewModel {
     ///   wrote, which read its pages (`PageReaderVersions.notesSuccess(_:)`),
     ///   when its record still describes it and the book's file (V05): a
     ///   build that records every edit wrote it. One changed since its
-    ///   record is looked at as below.
+    ///   record is looked at as below. When only its line breaks can differ
+    ///   (`PageReaderVersions.isBehindInLineBreaksAlone(_:)`), it is read again
+    ///   where two of its lines run together, and only stamped otherwise.
     /// - A content.md that is exactly the file's text with its pages is
     ///   TextMouth's own too (`writtenWithPages`): a batch wrote it, then
     ///   stopped before it committed the book's record, since a quit does
@@ -1444,13 +1506,22 @@ extension LibraryViewModel {
                 contentChanged = true
             }
         }
+        // Text whose page reader has changed only its line breaks since tells
+        // by itself whether the reader of now would give it other words (B159).
+        if contentAsRecorded, PageReaderVersions.isBehindInLineBreaksAlone(book) {
+            let markdown = String(decoding: try access.read(cacheURL) { try Data(contentsOf: cacheURL) }, as: UTF8.self)
+            return MarkdownTree.read(markdown) { $0.runsLinesTogether } ? .readAgain : .writtenWithPages
+        }
         // Text an earlier page reader wrote, which read its pages, as its
         // record describes it, is read again without the compare (V05): a
         // build that records every edit wrote it (B12), and an edit taken is
         // kept before this check is asked. Compared, it would differ from
         // what the newer reader writes, and the first bump of a format's page
-        // reader would keep a copy of every one of its books.
-        if contentAsRecorded, PageReaderVersions.notesSuccess(book.pageReaderVersion) {
+        // reader would keep a copy of every one of its books. Pictures of
+        // pages came after B12, so their text is TextMouth's own whatever the
+        // stamp notes, and to compare it would take text recognition twice
+        // over every page.
+        if contentAsRecorded, PageReaderVersions.notesSuccess(book.pageReaderVersion) || book.format == .picture || book.format == .comic {
             return .readAgain
         }
         guard sourceStamp != nil || contentChanged else { throw CocoaError(.fileReadNoSuchFile) }
@@ -1504,7 +1575,8 @@ extension LibraryViewModel {
 
     /// Settles a book whose content.md is TextMouth's own text with its
     /// format's pages, written by a batch that stopped before it committed
-    /// the book's record (PG16): only the record is stamped, with the page
+    /// the book's record (PG16), or by an earlier page reader whose words the
+    /// one of now would not change: only the record is stamped, with the page
     /// reader its format has now, as the batch would have stamped it. The
     /// text is not read again, nor taken for an edit, and the places stay
     /// where they are: the launch's place recovery moved them with the text
@@ -2351,10 +2423,11 @@ extension LibraryViewModel {
     /// files left in the cloud, for its last chapter and that chapter's
     /// length (`finishedBookEnd(of:index:)`). Each move goes to the row and
     /// its record, as a reader saves a place (`persistReadingPosition`), the
-    /// place dated now, so a launch after a crash takes it from the record,
-    /// but the book's last-opened date kept as it was: nobody opened the
-    /// book, and Recently Opened, the Last Opened sort, and Speak Info's
-    /// "Last opened" read that date (REV14). A book whose row moved
+    /// place dated just after the one it replaces, so a launch after a crash
+    /// takes it from the record, and reading done since on another device
+    /// still wins (B197). The book's last-opened date is kept as it was:
+    /// nobody opened the book, and Recently Opened, the Last Opened sort, and
+    /// Speak Info's "Last opened" read that date (REV14). A book whose row moved
     /// meanwhile, or that a reader window opened meanwhile, keeps its place
     /// and waits. One `FINISHED_BOOKS_AT_END` line in the debug log counts
     /// what was done.
@@ -2460,20 +2533,22 @@ extension LibraryViewModel {
     /// index: its end, its last chapter at the length the index records,
     /// whose global offset is the book's total, as a reader puts a book
     /// that plays to its end (`ReaderViewModel.restAtEnd()`); nil when its
-    /// place is that already, or the index has no chapter.
+    /// place is that already, or the index has no chapter. Nobody has read
+    /// on, so the end takes the next date after the place's, not today's.
     nonisolated static func finishedBookEnd(of book: Book, index: BookContentIndex) -> ReadingPosition? {
         guard let last = index.chapters.last else { return nil }
-        let end = ReadingPosition(
+        var end = ReadingPosition(
             chapterIndex: index.chapters.count - 1,
             characterOffset: last.characterCount,
             globalCharacterOffset: index.totalCharacterCount
         )
-        if let place = book.readingPosition,
-           place.chapterIndex == end.chapterIndex,
+        guard let place = book.readingPosition else { return end }
+        if place.chapterIndex == end.chapterIndex,
            place.characterOffset == end.characterOffset,
            place.globalCharacterOffset == end.globalCharacterOffset {
             return nil
         }
+        end.lastUpdated = ReadingPosition.nextDate(after: place.lastUpdated)
         return end
     }
 }
@@ -2542,7 +2617,8 @@ enum PageUpgradeCheck: Equatable {
     /// pages.
     case readAgain
     /// content.md is exactly the file's text with its pages, TextMouth's own
-    /// from a batch that stopped before it committed the book's record: only
+    /// from a batch that stopped before it committed the book's record, or an
+    /// earlier page reader's whose words the one of now would not change: only
     /// the record is stamped.
     case writtenWithPages
     /// The file changed since content.md was written, or content.md did and
@@ -2690,10 +2766,12 @@ struct TextMouthRelauncher {
         )
         #else
         // iOS cannot open a second instance of the app, nor quit this one
-        // (phase 0): opening throws, so Use This Library reports it, and
-        // quitting does nothing, so this instance carries on.
+        // (phase 0). Only the Mac's Storage settings offer Use This Library,
+        // so nobody meets what opening throws, the system's own error for
+        // work a device cannot do; quitting does nothing, so this instance
+        // carries on.
         return TextMouthRelauncher(
-            openNewInstance: { throw IOSUnavailable.feature("Opening TextMouth again") }, // l10n: no (a feature name in an error the iPhone never shows)
+            openNewInstance: { throw CocoaError(.featureUnsupported) },
             quit: {}
         )
         #endif

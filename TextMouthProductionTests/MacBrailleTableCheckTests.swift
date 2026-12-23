@@ -138,7 +138,7 @@ final class MacBrailleTableCheckTests: XCTestCase {
         XCTAssertEqual(MacBrailleTableCheck.Refusal.helperFailed.reason, "the braille helper failed")
         XCTAssertEqual(MacBrailleTableCheck.Refusal.noWorkingFolder.reason, "TextMouth could not make a folder to check it in")
         XCTAssertEqual(
-            MacBrailleTableCheck.Refusal.helperStopped(because: "it ran longer than 1 second").reason,
+            MacBrailleTableCheck.Refusal.helperStopped(because: .tookTooLong(seconds: 1)).reason,
             "the braille helper was stopped because it ran longer than 1 second"
         )
         XCTAssertTrue(MacBrailleTableCheck.Refusal.helperFailed.isUnchecked)

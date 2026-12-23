@@ -97,6 +97,7 @@ Each Library window's place.
   - and kept afterwards, even when the view is hidden in Settings or lists nothing, until the listener chooses another, so nothing moves under VoiceOver's cursor.
 
   LibraryView receives it as the binding shownViewID and makes a LibraryLocation of the view it names and the folder path (Models/LibrarySortState.swift), which every list, title, and sort of the window follows.
+  The binding is the state's own (`$viewID[or:]`), never one made of closures: SwiftUI takes that for changed at every change around the list, such as another window coming to the front or a changed shortcut, and draws the whole list again (FR22).
   A view deleted while the window shows it is no longer in the list: shownView falls back to the first view offered, LibraryView.followDeletedView sets shownViewID to it, and the window announces LibraryViewPickerWording.deletedView(nowShowing:), "The view this window showed was deleted.
   It now shows Folders." from itself.
   Unopened (LibraryCategory.unopened) replaced No Folder (noFolder), which listed the root's books, and the type's decoder reads a category saved under No Folder's name as Unopened.
@@ -168,7 +169,7 @@ Letter navigation in the Library list (the Leading articles setting): typing a t
 
 - How others observe it: the selection, which VoiceOver follows and reads as it reads any row; nothing is announced for a reach.
   TitleTypingSpaceClaim (in LibraryTitleTyping.swift, @MainActor, TitleTypingSpaceClaim.shared) holds the claiming window weakly and the time, by TitleTypingSpaceClaim.clock (system uptime; a test sets its own).
-  And KeyboardShortcutManager.handleKeyEvent asks it before the dispatcher (key presses, below).
+  And KeyboardShortcutManager.handleKeyEvent asks it before the dispatcher ([Key presses](key-presses.md)).
   A Space with an NSTableView as the first responder, and takesSpace(in:) true, is returned unhandled to the list, so it is not Play / Pause.
   The list accepts it acceptanceSlack (0.5 seconds) past the claim's time, since the manager and the list read the clock a moment apart.
   The words of the pop-up are LeadingArticleWording's.
@@ -189,7 +190,7 @@ A closed window.
   A VoiceOver focus request holds its window weakly and searches only a window still showing content, so a window closed within the request's delay is neither kept alive nor searched.
 
 ## Menus
-<!-- id: window-menus; keys: menu bar, dimmed command, hidden menu, Playback menu, Record window menus, VoiceOver menu bar, command enabled; src: TextMouth/Platform/macOS/Services/MenuVisibilityManager.swift, TextMouth/Platform/macOS/Views/Recording/RecordingWindowController.swift, TextMouth/App/MenuCommands.swift, TextMouth/Views/Transcription/TranscriptCleanupCommands.swift, TextMouth/Views/AudioEditor/AudioEditorCommands.swift, TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorEditMenu.swift, TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorWindowController.swift, TextMouth/Views/Export/BookExportPresentation.swift, TextMouth/Views/Feeds/LibraryFeedsWindowSupport.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Platform/macOS/App/AppDelegate.swift, TextMouth/Models/TranscriptionWording.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/Models/BookExportWording+App.swift -->
+<!-- id: window-menus; keys: menu bar, dimmed command, hidden menu, Playback menu, Record window menus, VoiceOver menu bar, command enabled; src: TextMouth/Platform/macOS/Services/MenuVisibilityManager.swift, TextMouth/Platform/macOS/Views/Recording/RecordingWindowController.swift, TextMouth/App/MenuCommands.swift, TextMouth/Views/Transcription/TranscriptCleanupCommands.swift, TextMouth/Views/AudioEditor/AudioEditorCommands.swift, TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorEditMenu.swift, TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorWindowController.swift, TextMouth/Views/Export/BookExportPresentation.swift, TextMouth/Views/Feeds/LibraryFeedsWindowSupport.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Platform/macOS/App/AppDelegate.swift, TextMouth/Models/TranscriptionWording.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/Models/BookExportWording+App.swift, TextMouth/Views/ShortcutKeys.swift -->
 
 Menus.
 
@@ -214,67 +215,13 @@ Menus.
   - and Folder or Feed Settings, which posts showFolderOrFeedSettings ([The Folder Settings and Add to Library sheets](windows-sheets.md)).
 
   PlaybackCommands offers Where Am I?
-  Full Summary after Where Am I?, posting whereAmIFull ([Where Am I announcement](reader-playback.md)); no menu item shows a double press, so the two full summaries' menu items show no key.
+  Full Summary after Where Am I?, posting whereAmIFull ([Where Am I announcement](reader-playback.md)).
   FileCommands, PlaybackCommands, and LibraryCommands give each menu command whose key is a shortcut action (ShortcutAction.keyEquivalentActions) View.menuCommandKey(_:shortcuts:frontKind:).
   The item shows the key in force while its action's scope admits the kind of window in front (FrontWindowKind.shared, ShortcutScope.admitsMenuCommand(in:), which admits every scope while no window is in front), and otherwise shows no key and is dimmed, so the key reaches that window's own shortcut.
+  While an Open or Save panel or an alert has the keyboard, every command TextMouth adds to the menu bar is dimmed (B170).
+  `WindowMenu` dims the Playback, Navigate, Library, Bookmarks and Book menus, `admitsMenuCommand(in:)` the File and Edit menus' commands, and Export… and Show Text As dim themselves.
+  `FrontWindowKind.refresh()` brings the items up to date when the panel comes and when it goes.
+  Every other item whose command is a shortcut action names its keys with `View.menuKey(_:in:)` ([The keys a menu names](key-presses.md#the-keys-a-menu-names)).
   The Record window's Record, Pause or Resume, Stop, and Add Marker buttons take their keys from StoredKeyEquivalents, and their hints name the keys in force ([Keyboard shortcuts](preferences-shortcuts.md)).
   The File and Library menus' New Recording… and the Library menu's Add Feed… are titled by their actions (ShortcutAction.newRecording.title, ShortcutAction.addFeed.title), one name for the menu, the Shortcuts tab, and config.json.
   The Edit menu stays AppKit's: in an audio editor window its Undo, Redo, Cut, Copy, Paste, and Select All are the editor's ([The editor window](audio-edits.md)).
-
-## Key presses
-<!-- id: key-press-actions; keys: hotkey, keystroke, press twice, local monitor, edit field, Option key, Shift key; src: TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Services/ShortcutPressDispatcher.swift, TextMouth/Models/TextEditingKeys.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouthProductionTests/TextFieldEditingKeysTests.swift, TextMouthProductionTests/ShortcutPressDispatcherTests.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/Models/ShortcutEdits.swift, TextMouth/Platform/macOS/Services/MenuVisibilityManager.swift, TextMouth/Views/Library/LibraryTitleTyping.swift -->
-
-Key presses: which action a key press is, single or double, and the keys a text field keeps (B03).
-
-- Owner: KeyboardShortcutManager (Services/KeyboardShortcutManager.swift), which every window shares.
-  Its local event monitor sees each key press before the menus do and hands it to its ShortcutPressDispatcher (Services/ShortcutPressDispatcher.swift, FR12's branch B), which matches it against the manager's bindings, every action's keys in force ([Keyboard shortcuts](preferences-shortcuts.md)).
-  A press it takes never reaches the menus, but a key equivalent's key is never the manager's.
-  No other action holds it, once or twice, in a kind of window where its command works (KeyClaims), and elsewhere its menu item shows no key and is dimmed (menus, above), so Shift-Command-T is New from Text…'s in a Library window and Show Sleep Timer's in a reader (FR12's branch E).
-- Who may write it: no one but the manager. handleKeyEvent(_:keyWindow:firstResponder:) takes each key-down with the key window and its first responder and, unless a recorder of the Shortcuts tab records or Try a Double Press runs, hands it to the dispatcher as a Press:
-  - its stroke (KeyBinding.from(event:)), its timestamp, the key window,
-  - the kind of window it was pressed in (windowKind(ofKeyWindow:), whose cases windowKind(of:) lists; a sheet, and a sheet over a sheet, count as the window under them all, found as menu commands are routed (WindowCommandRouting.rootWindow(for:))),
-  - whether the key window is a dialog (isDialog(_:): a sheet, a window styled as one, or a modal session's window), whether text input has the keyboard, and whether it is a held key's repeat.
-
-  A press has no kind (nil, so no shortcut matches) over an audio editor (pressKind(window:sheetParent:)), and in the Search Library window or a sheet over it; with no key window the kind is .other.
-
-### How the dispatcher reads a press
-<!-- id: key-press-dispatcher; keys: Press, Trigger, PressTimer, Index, double press, escalates, singleWaits, text field keys; src: TextMouth/Services/ShortcutPressDispatcher.swift, TextMouth/Models/TextEditingKeys.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouthProductionTests/ShortcutPressDispatcherTests.swift, TextMouthProductionTests/TextFieldEditingKeysTests.swift -->
-
-The dispatcher posts back a Trigger, at once or, for a single press that waits, when its PressTimer fires (MainQueuePressTimer in the app; the clock and the timer are injected, so its tests never wait).
-Its Index is built in ShortcutAction.allCases order and rebuilt whenever the bindings in force change (rebuild(from:), from the manager's take(_:), which also runs a waiting single press at once).
-It gives each kind of window's keys a single and a double action, each action's entered in every kind where its keys act (ShortcutScope.windowKinds(of:)), except that:
-- a letter alone (KeyBinding.isLetterAlone: one letter, of any alphabet, with none of Command, Option, Shift, or Control, once or twice) is left out of every kind of window that navigatesByLetter (ShortcutWindowKind.navigatesByLetter, which only the Library's does).
-  A sheet over a Library window counts as one.
-- so the list takes it, no key of that kind waits on it, and Shift-J and Shift-L find no J or L there to fall back to (B10),
-- and a key equivalent's noted there (isKeyEquivalent(_:in:)) and given to no action,
-
-And marks singleWaits where the double action is neither the single one nor the action it escalates (ShortcutAction.escalates, read from the table ShortcutAction.escalations, in ShortcutPressDispatcher.swift: since FR12's branch C, Where Am I?
-Full Summary escalates Where Am I?, and Speak Full Info escalates Speak Info, whatever keys they have, so the first W or Shift-Command-I acts at once).
-Its rules: a second press of the same key, with the same modifiers, in the same kind of window and window, less than the double-press time after the first by the events' own timestamps, is the double press, and one at exactly the time a single press.
-Another key, another window, or a key a text field keeps ends a wait at once, running the waiting single press.
-A held key's repeats are ignored for a key with a double action, and act as its presses do for any other.
-Once a double press has acted, each further press of its key within the time of the one before is ignored.
-And a waiting single press acts in its own window, held weakly, or nowhere once that window is gone.
-A press with Shift that matches no binding of its own matches its binding without Shift, and posts shiftHeld, only for an action that takes Shift along (ShortcutAction.actionsTakingShiftAlong, in ShortcutPressDispatcher.swift: Skip Forward, Skip Backward, and Increase Speed).
-And never while text input has the keyboard.
-No press matches a key equivalent's key in a kind of window where its action works, nor, while the key window is a dialog, one of KeyBinding.dialogKeys (Return, the keypad's Enter, Escape, and Command-Period, each with no other modifier), which press the dialog's own buttons.
-The dispatcher asks shouldHandle(binding:whenTextInputIsFocused:) of each press's stroke.
-While a text field or text view has the keyboard (isTextInput(_:): any text view, editable or only selectable, the field editor of a text field or a search field included, or a text field; SwiftUI's selectable text, which refuses the keyboard, is none of these), the field keeps:
-- every key with neither Command nor Control,
-- and every key TextEditingKeys (Models/TextEditingKeys.swift) lists:
-  - Delete, Forward Delete, the arrows, Home, End, Page Up, and Page Down with any modifiers;
-  - the Edit menu's Command-A, C, V, X, and Z and Shift-Command-Z, which KeyBinding.editMenuCommands writes once, with their names (KeyBinding.systemCommands and TextEditingKeys.editMenuKeys derive from it), matched by the binding's stroke (TextEditingKeys.contains(_:)).
-    So a double press of such a key stays the field's;
-  - and Control, without Command, with the letters AppKit's standard key bindings give a command.
-
-For those the manager posts nothing and returns the event, so the Edit menu and then the field get it.
-Every other Command or Control binding acts from a field too, as Command-I's Book Info does, and Shift-Command-T, which closes the sleep timer's panel from its own minutes field.
-One Space is the Library list's, not Play / Pause's: with an NSTableView as the first responder and TitleTypingSpaceClaim.shared.takesSpace(in:) true for the key window, handleKeyEvent returns false before the dispatcher sees the press (letter navigation in the Library list, above).
-One Return is the formatted text's, not Open Selected Book's: with its Previous part, Next part, or a web link focused (FormattedTextView.takesReturn), handleKeyEvent returns false and WebKit presses it; a Space stays Play / Pause's.
-
-### How others observe a key press
-<!-- id: key-press-observers; keys: notification, shiftHeld, Shift units, WindowCommandRouting, test stand-in; src: TextMouth/Services/KeyboardShortcutManager.swift, TextMouthProductionTests/TextFieldEditingKeysTests.swift, TextMouthProductionTests/ShortcutPressDispatcherTests.swift -->
-
-- How others observe it: a press the manager takes posts its action's notification, with the window it was pressed in as its source (WindowCommandRouting) and shiftHeld when Shift was held beyond the binding's own, on the notification center the manager was given, the default one in the app.
-  A reader's Skip Forward and Skip Backward then go by the Playback tab's Shift units.
-  TextFieldEditingKeysTests gives it one of its own and presses made-up key events with a stand-in first responder, so no key is really pressed and no window hears one, and ShortcutPressDispatcherTests drive the dispatcher with a clock and a timer of their own.

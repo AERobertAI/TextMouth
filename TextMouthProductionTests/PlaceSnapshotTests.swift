@@ -189,6 +189,26 @@ final class PlaceSnapshotTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: snapshot.folder.path))
     }
 
+    /// The old text's tables are read as the book recorded them when it was
+    /// kept (B92), so the places saved in it are counted in the same
+    /// characters even where the listener had deleted the marker from their
+    /// text. A record without a reading, as an earlier version wrote it,
+    /// leaves it to the marker.
+    func testTheOldTextsTablesAreReadAsTheBookRecordedThem() throws {
+        let table = "| Quarry | Grade |\n| --- | --- |\n| French burrs | 1 |\n"
+        let readings: [(reading: TableReading?, text: String)] = [
+            (.commas, "Quarry, Grade\n\nFrench burrs, 1"),
+            (nil, "Quarry Grade\n\nFrench burrs 1"),
+        ]
+        for (reading, text) in readings {
+            var record = try fullRecord(title: "The Mill")
+            record.tableReading = reading
+            let snapshot = try PlaceSnapshot.keep(text: Data(table.utf8), record: record, in: makeTemporaryFolder())
+            XCTAssertEqual(try snapshot.oldText().chapters.map(\.text), [text])
+            snapshot.discard()
+        }
+    }
+
     /// A snapshot of a file reads back the file's bytes as it kept them.
     func testTheKeptBytesOfAFileAreReadBack() throws {
         let folder = try makeTemporaryFolder()
@@ -342,7 +362,7 @@ final class PlaceSnapshotTests: XCTestCase {
         XCTAssertNotEqual(newMarkdown, kept.markdown, "the test's edit did not apply")
         let new = parse(newMarkdown, title: kept.title)
 
-        let moved = try XCTUnwrap(kept.snapshot.movePlaces(to: new, at: SavedPlace.moveDate))
+        let moved = try XCTUnwrap(kept.snapshot.movePlaces(to: new))
 
         XCTAssertEqual(moved.bookID, kept.snapshot.record.bookID)
         XCTAssertEqual(moved.original, kept.snapshot.record.places)
@@ -367,7 +387,7 @@ final class PlaceSnapshotTests: XCTestCase {
         let kept = try keepMillBook()
         let new = parse(kept.markdown, title: kept.title)
 
-        XCTAssertNil(kept.snapshot.movePlaces(to: new, at: SavedPlace.moveDate))
+        XCTAssertNil(kept.snapshot.movePlaces(to: new))
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: kept.snapshot.folder.path))
         XCTAssertEqual(logLineCount("PLACES_RELOCATED: \(kept.title):"), 0)
@@ -385,7 +405,7 @@ final class PlaceSnapshotTests: XCTestCase {
             title: kept.title
         )
 
-        XCTAssertNil(kept.snapshot.movePlaces(to: new, at: SavedPlace.moveDate))
+        XCTAssertNil(kept.snapshot.movePlaces(to: new))
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: kept.snapshot.folder.path))
         XCTAssertEqual(logLineCount("PLACES_NOT_MOVED: \(kept.title):"), 1)

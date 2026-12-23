@@ -61,9 +61,12 @@ Its label is "Works in", its value the choice, as in "Library windows" on New fr
 By default New from Text… works in Library windows and Show Sleep Timer in reader windows, so Shift-Command-T is each one's in its own kind of window.
 The formatted text's three actions work in reader windows by default too (see [Switching the text, Control-Tab, and Go to Spoken Passage](#switching-the-text-control-tab-and-go-to-spoken-passage)).
 Import Folder… and Add Feed… always work in Library windows, and Copy Reading Position and Search in Book in reader windows, where their menus are; the audio editor's actions work in its windows, and the New Recording window's buttons in that window.
+Current Heading works in the Headings list alone.
 Every other action works by default in every window but an audio editor's, though a File menu command that works in every window, as Open Book… and New Recording… do by default, works in an audio editor's window too, as menus do, and any menu command works when no window is open.
 So such a command's key is its own in an editor's window too: giving it a key an editor action has takes the key from that action, as in "Command + S, recorded for Open Book… Taken from Audio Editor: Save."
 A sheet uses the shortcuts of the window it is over, and a sheet over a sheet those of the window under them both, though no shortcut works in a sheet over an audio editor's window.
+Over a reader some of them wait (see [Keys while a sheet is open](#keys-while-a-sheet-is-open)).
+No shortcut works in an alert, or in an Open or Save panel.
 A row's VoiceOver label says where its action works when that is Library or reader windows, or other than its default, as in "Show Sleep Timer: Shift + Command + T. Works in reader windows."
 Choosing makes the action yours and takes its keys from any other action that works in any of the same windows, as in "New from Text… works in every window.
 Taken from Show Sleep Timer."
@@ -126,17 +129,49 @@ Shift-J and Shift-L, and Shift with Command-Left Arrow or Command-Right Arrow, s
 No other shortcut answers its key with Shift added, so outside an audio editor's window Shift-W and Shift-Command-Delete trigger no shortcut unless you give them to an action.
 A Shift shortcut of its own, such as a Shift-R you gave Release Media Controls, always wins; Shift never reaches a shortcut this way from a text field; and an audio editor's window matches only its own Shift keys, so there Shift-J and Shift-L are its own ten-second moves.
 In a Library window J and L are not shortcuts, so Shift-J and Shift-L fall back to nothing there.
-While a sheet or an alert is in front, its buttons keep Return, the keypad's Enter, Escape and Command-Period.
+
+### Keys while a sheet is open
+<!-- id: shortcut-keys-in-sheets; keys: Space, J K L, Play / Pause, Sleep Timer sheet, Headings sheet, Escape, alert, Open panel; src: TextMouth/Models/KeyboardShortcut.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouthProductionTests/SheetKeysTests.swift -->
+
+While a sheet such as Headings, Show Bookmarks or the Sleep Timer covers the book, the keys that play it or move in it do nothing, your own included:
+
+- Play / Pause, Release Media Controls, and the keys that skip or choose the unit,
+- Go Back, Go Forward, Go to Page… and Go to Spoken Passage,
+- the next and the previous heading, bookmark, book in the Reading List, and book in the folder,
+- Switch Formatted and Plain Text, and Move Between Book Content and Playback Controls.
+
+They do nothing in Settings or the New Recording window either.
+The keyboard's own play key and your AirPods still play and pause the book.
+A reader's other shortcuts go on working in its sheets, such as those for the speed, Toggle Bookmark and Where Am I?.
+
+On the Mac with VoiceOver, Space in a sheet presses the button or checkbox you are on, so on "10 minutes" it sets the Sleep Timer.
+It does the same on the buttons of Go to Percent, Go to Time and Go to Page.
+On anything that can't be pressed it does nothing, and in a text field it types a space.
+Without VoiceOver, it goes to the control that has the keyboard.
+
+While a sheet is in front, its buttons keep Return, the keypad's Enter, Escape and Command-Period.
+On the Mac, an alert and an Open or Save panel keep every key, so Shift-Command-N there is the panel's own New Folder.
 On the Mac, Escape presses Cancel, Close or Done in a sheet.
 If you are naming a new folder or renaming a marker, Escape cancels that edit first.
 During a book export, Escape presses Stop.
+
+### Return and Escape in ordinary windows
+<!-- id: return-escape-ordinary-windows; keys: Escape, Return, New Recording window, password panel, Go to Percent, Library Not Available, B143; src: TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift, TextMouth/Views/Library/DataDirectoryUnavailableView.swift, TextMouth/Views/Library/DataDirectoryMoveSheet.swift, TextMouth/Platform/macOS/Views/SilentKeyEquivalent.swift -->
+
+On the Mac, some windows that are no sheet keep these keys for their own buttons too, even if you gave Return or Escape to an action:
+- the New Recording window keeps Escape, which closes it;
+- a reader keeps Escape while its book downloads from the cloud, for Cancel;
+  when it says why the book isn't ready, it keeps Return, for Download or Try Again, and Escape, for Close;
+- a reader's password panel, Go to Percent, Go to Time and Go to Page keep Return and Escape;
+- Library Not Available keeps Return, for Try Again;
+- Storage settings keep Escape, for Cancel, while your library moves.
 
 ### Go to View 1 to Go to View 9
 <!-- id: go-view-1-go-view; keys: Command-1, Go to View submenu, view shortcuts, Library menu; src: TextMouth/Models/KeyboardShortcut.swift, TextMouth/ViewModels/LibraryViewModel+Views.swift, TextMouth/App/MenuCommands.swift -->
 
 Go to View 1 to Go to View 9, under Library, go to the first to the ninth view the Library window's View pop-up offers, and have Command-1 to Command-9 until you change them.
 Like the other Library actions they work in Library windows, and each is changed, recorded, and reset like any other shortcut.
-The Library menu's Go to View submenu shows the key each of its first nine views has in force.
+While a Library window is in front, the Library menu's Go to View submenu shows the key each of its first nine views has in force.
 A key with no view says "There is no view 7.
 Go to View reaches 6 views."
 (see [The Library window](library-window.md)).
@@ -164,6 +199,20 @@ Three actions belong to the formatted text (see [Reader windows](reader-windows.
 
 Each is changed, recorded, and reset like any other shortcut.
 
+## Keys that menus and VoiceOver name
+<!-- id: keys-menus-name; keys: menu bar, context menu, Actions menu, rotor, dimmed item, second line, FR22; src: TextMouth/Views/ShortcutKeys.swift, TextMouth/App/MenuCommands.swift, TextMouth/Platform/iOS/App/PhoneShortcutKeys.swift -->
+
+On the Mac, every item you can choose in the menu bar and in a context menu names its command's keys after its own name.
+VoiceOver's actions do the same, as in "Move Up, Shift + Command + Up Arrow".
+A dimmed item names no key, and a key you change or remove is followed at once.
+
+The Playback, Navigate, Bookmarks and Book menus name keys only while a reader window is in front and has the keyboard, and the Library menu only while a Library window does.
+While an alert or an Open or Save panel has the keyboard, every command TextMouth adds to the menu bar is dimmed, and names no key.
+
+On the iPhone, menus and VoiceOver's actions name the keys only while a hardware keyboard is connected.
+A menu puts them in the item's second line.
+So do the hints of the buttons in the audio editor and in New Recording, those of the rows in Add to Library, and the line that an empty Bookmarks list shows.
+
 ## Keys a text field keeps
 <!-- id: keys-text-field-keeps; keys: search field, Command-Delete, text editing keys, Control-A, field focus; src: TextMouth/Models/TextEditingKeys.swift, TextMouth/Services/KeyboardShortcutManager.swift -->
 
@@ -178,11 +227,14 @@ Every other shortcut with Command or Control works from a field, such as Command
 Leave the field, with Tab, to use those keys as shortcuts.
 
 ## On the iPhone
-<!-- id: shortcuts-iphone; keys: hardware keyboard, Command-Slash, help sheet, Try a Double Press, reserved keys, Quick Nav, Full Keyboard Access, FR92; src: TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouth/Platform/iOS/Views/Settings/PhoneShortcutSettings.swift, TextMouth/Models/KeyboardShortcut.swift -->
+<!-- id: shortcuts-iphone; keys: hardware keyboard, Command-Slash, help sheet, Try a Double Press, reserved keys, Quick Nav, Full Keyboard Access, FR92; status: incomplete; issues: FU89; src: TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouth/Platform/iOS/Views/Settings/PhoneShortcutSettings.swift, TextMouth/Models/KeyboardShortcut.swift -->
 
 - With a hardware keyboard, the shortcuts of the Mac work on the iPhone's screens that have the command: the reader, the Library, a recording, and the audio editor.
   A key that does what a button on the screen does works only while that button is there and not dimmed.
+  Add to Library and an empty Bookmarks list also take the keys they name; no other sheet takes those of the screen under it.
+  In Headings, C is Current Heading.
   A command pressed twice, for the double-press shortcuts, uses the same wait as the Mac.
+- A key for a row of the Library, such as Command-Delete, acts on the row VoiceOver is on, and on none while VoiceOver is on Back, the title, or a heading.
 - Command-Slash opens a list of the shortcuts the screen has.
   Holding Command alone does not open TextMouth's list.
   Close it with Escape or with its Close button.

@@ -397,34 +397,38 @@ final class LibraryViewGoToTests: XCTestCase {
     // MARK: - The Library Menu
 
     /// The Go to View submenu's first nine items show the keys the shortcut
-    /// manager has in force for Go to View 1 to Go to View 9, where those
-    /// work in the window in front: Command-1 with a Library window in
-    /// front, and none with a reader or no window in front; a key the user
-    /// gave instead; none for a double press, which no menu can show; none
-    /// in a Library window once the user moves the key to reader windows;
-    /// and none for an item past the ninth.
+    /// manager has in force for Go to View 1 to Go to View 9 while a Library
+    /// window is in front: Command-1, and none with a reader or no window in
+    /// front; a key the user gave instead; a double press in words, since no
+    /// key equivalent is one (FR22); none once the user moves the key to
+    /// reader windows; and none for an item past the ninth.
     @MainActor
     func testTheSubmenuShowsTheKeysInForceWhereTheyWork() throws {
         let manager = KeyboardShortcutManager(userDefaults: makeSandboxedPreferences("library-view-goto-menu-keys"), installsEventMonitor: false)
-        let shown = try XCTUnwrap(manager.menuShownKey(for: .goToView1, frontKind: .library))
+        // What the item for view `number` takes its key from.
+        func keys(front: ShortcutWindowKind?) -> ShortcutKeys {
+            manager.menuKeys(in: .library, front: front)
+        }
+        let shown = try XCTUnwrap(keys(front: .library).keyEquivalent(for: .goToView1))
         XCTAssertEqual(shown.key.character, "1")
         XCTAssertEqual(shown.modifiers, .command)
-        XCTAssertNil(manager.menuShownKey(for: .goToView1, frontKind: .reader))
-        XCTAssertNil(manager.menuShownKey(for: .goToView1, frontKind: nil))
-        XCTAssertNil(ShortcutAction.goToView(number: 10).flatMap { manager.menuShownKey(for: $0, frontKind: .library) })
+        XCTAssertNil(keys(front: .reader).words(for: .goToView1))
+        XCTAssertNil(keys(front: nil).words(for: .goToView1))
+        XCTAssertNil(keys(front: .library).words(for: ShortcutAction.goToView(number: 10)))
 
         manager.updateBindings(for: .goToView1, to: [KeyBinding(key: "1", option: true, control: true)])
-        let mine = try XCTUnwrap(manager.menuShownKey(for: .goToView1, frontKind: .library))
+        let mine = try XCTUnwrap(keys(front: .library).keyEquivalent(for: .goToView1))
         XCTAssertEqual(mine.key.character, "1")
         XCTAssertEqual(mine.modifiers, [.control, .option])
 
         manager.updateBindings(for: .goToView1, to: [Self.command(1).asDoublePress(true)])
-        XCTAssertNil(manager.menuShownKey(for: .goToView1, frontKind: .library), "no menu shows a double press")
+        XCTAssertNil(keys(front: .library).keyEquivalent(for: .goToView1), "one press would act on a double press's key")
+        XCTAssertEqual(keys(front: .library).words(for: .goToView1), "Command + 1 twice")
 
         manager.resetToDefault(.goToView1)
         manager.setScope(.reader, for: .goToView1)
         XCTAssertEqual(manager.scope(of: .goToView1), .reader)
-        XCTAssertNil(manager.menuShownKey(for: .goToView1, frontKind: .library))
+        XCTAssertNil(keys(front: .library).words(for: .goToView1))
     }
 
     /// The Library menu has a Go to View submenu right after Folder or Feed

@@ -15,9 +15,12 @@ import XCTest
 /// only where sound is allowed (`TextMouthUITestCase.requireSound`).
 /// A failed order prints the whole order found.
 final class ScreenOrderUITests: TextMouthUITestCase {
+    /// Apple's short description of its Dynamic Type finding on plain words that do grow, for a cause not known (FU61).
+    private static let partlyUnsupported = "Dynamic Type font sizes are partially unsupported"
 
     /// A choice replaces the value controls under Condition 1. The editor
     /// must keep its other unsaved edits and read the updated test as a whole.
+    /// Each list starts VoiceOver on the choice in force (FR109).
     func testViewEditorKeepsTheDraftAcrossChoiceSheets() throws {
         let app = try launch(sendingTheBook: false)
         openSettings(in: app)
@@ -27,21 +30,23 @@ final class ScreenOrderUITests: TextMouthUITestCase {
 
         /// A navigation bar with the row's title distinguishes the list
         /// from a pop-up. Wait for the presenter to finish dismissing it.
-        func choose(_ value: String, from row: String) {
+        /// The list starts on `current`, nil where no choice is in force.
+        func choose(_ value: String, from row: String, startingOn current: String?) {
             let bar = app.navigationBars[row]
             tap(app.buttons[row], until: bar, in: app, what: row)
             let option = app.buttons[value]
             XCTAssertTrue(option.appears(within: Self.patience))
+            assertListStarts(on: current, of: row, in: app)
             option.tap()
             XCTAssertTrue(bar.waitForNonExistence(timeout: Self.patience))
             XCTAssertTrue(editor.appears(within: Self.patience))
         }
 
-        choose("Any Condition", from: "Match")
-        choose("Format", from: "Add Condition")
+        choose("Any Condition", from: "Match", startingOn: "All Conditions")
+        choose("Format", from: "Add Condition", startingOn: nil)
         XCTAssertTrue(app.buttons["Condition 1 format"].appears(within: Self.patience))
-        choose("Reading State", from: "Condition 1")
-        choose("Finished", from: "Condition 1 reading state")
+        choose("Reading State", from: "Condition 1", startingOn: "Format")
+        choose("Finished", from: "Condition 1 reading state", startingOn: "Unopened")
         XCTAssertFalse(app.buttons["Condition 1 format"].exists)
         XCTAssertEqual(app.buttons["Match"].value as? String, "Any Condition")
         XCTAssertEqual(app.buttons["Condition 1"].value as? String, "reading state is Finished")
@@ -56,6 +61,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
     /// Mac's summary as its hint, "Import Folder…" (the spec, under "Adding a
     /// book"), "New Recording…" and "Add Feed…" in the Mac's order, with nothing
     /// after them (the note on what only the Mac had went with DR27), and passes the audit.
+    /// Cancel leaves the Library with its button marked, so that VoiceOver can return to it (FR109).
     func testTheAddToLibrarySheetHasTheSpecsOrder() throws {
         let app = try launch(sendingTheBook: false)
         XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: Self.patience), "No Add to Library:\n\(app.debugDescription)")
@@ -72,6 +78,13 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             .newRecordingRow, .newRecordingSummary, .addFeedRow, .addFeedSummary, .addFromURLRow, .addFromURLSummary,
             .newFromTextRow, .newFromTextSummary,
         ])
+
+        let sheet = app.navigationBars["Add to Library"]
+        sheet.buttons["Cancel"].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Cancel left the sheet open")
+        let button = app.buttons["library-bar-addToLibrary"]
+        XCTAssertTrue(button.appears(within: Self.patience) && button.isHittable, "No marked button:\n\(app.debugDescription)")
+        XCTAssertEqual(button.label, "Add to Library")
     }
 
     // MARK: - Transcribe Audio
@@ -120,17 +133,16 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         // the Add to Library sheet's last rows (`Accepted.addFeedRow`), for a cause not known: both are plain `Text` in the
         // system's styles, which grows and wraps. Each is accepted by its words and Apple's exact short description, so a
         // fixed font (which reads "unsupported"), the sheet's other rows, and every other kind of finding still fail.
-        let partlyUnsupported = "Dynamic Type font sizes are partially unsupported"
         let flaggedAsTheLastRowsAre = "flagged as the Add to Library sheet's last rows are"
         try audit(app, screen: "Transcribe Audio sheet", accepting: [
             .navigationTitle(title), .barItem("Cancel"), .barItem("Transcribe"),
             Accepted(
                 type: .dynamicType, label: caption, why: "the sheet's caption, \(flaggedAsTheLastRowsAre)",
-                description: partlyUnsupported
+                description: Self.partlyUnsupported
             ),
             Accepted(
                 type: .dynamicType, label: downloadStart, why: "the sheet's Download button, \(flaggedAsTheLastRowsAre)",
-                labelIsPrefix: true, description: partlyUnsupported
+                labelIsPrefix: true, description: Self.partlyUnsupported
             ),
         ])
 
@@ -165,6 +177,8 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             "Ask before opening web links", "Use the book's style",
             "Book content height", "Hide skip buttons from VoiceOver", "Sounds",
             "Braille code", "Braille file characters", "Guess the braille code of new books",
+            // The Spreadsheets section, after Pages and before Pictures (FR58).
+            "Say column names before cells",
             // Transcription's language row and the Mac's offer switch, after Pictures (FU54, DR27).
             "Transcription language", "Offer to transcribe after importing an audiobook",
             "Confirm before removing a book",
@@ -283,8 +297,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         let app = try launch(sendingTheBook: false)
         tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
         let row = app.buttons["List and download"]
-        try swipeThroughTheList(of: app, towardTheEnd: true) { row.exists && row.isHittable }
-        XCTAssertTrue(row.exists && row.isHittable, "No List and download row:\n\(app.debugDescription)")
+        try swipe(to: row, towardTheEnd: true, in: app)
         let standard = "Every item listed, newest 5 downloaded"
         XCTAssertEqual(row.value as? String, standard, "The row does not say the choice in force as its value")
 
@@ -295,7 +308,16 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             in: elements
         )
         XCTAssertTrue(app.buttons[standard].isSelected, "The choice in force is not marked selected")
-        try audit(app, screen: "List and download choice", accepting: [.navigationTitle("List and download"), .barItem("Cancel")])
+        // Apple's audit called the Dynamic Type of the words of the choice in force "partially unsupported" in train 1221-1947
+        // (FU61), while its recording shows them growing at every text size, as `PhoneValueRowTests` measures them on this list.
+        // Accepted by these words and Apple's exact description: a fixed font reads "unsupported", and still fails.
+        try audit(app, screen: "List and download choice", accepting: [
+            .navigationTitle("List and download"), .barItem("Cancel"),
+            Accepted(
+                type: .dynamicType, label: standard, why: "the words of the choice in force, which a unit test measures growing",
+                description: Self.partlyUnsupported
+            ),
+        ])
         app.buttons["Cancel"].tap()
         XCTAssertTrue(
             app.navigationBars["List and download"].waitForNonExistence(timeout: Self.patience),
@@ -304,8 +326,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         XCTAssertEqual(row.value as? String, standard, "Cancel changed the choice")
 
         let cellular = app.switches["Download on cellular"]
-        try swipeThroughTheList(of: app, towardTheEnd: true) { cellular.exists && cellular.isHittable }
-        XCTAssertTrue(cellular.exists, "No Download on cellular switch:\n\(app.debugDescription)")
+        try swipe(to: cellular, towardTheEnd: true, in: app)
         XCTAssertEqual(cellular.value as? String, "0", "Download on cellular is on before the listener turned it on")
         keepScreenshot(of: app, named: "Settings, Feeds")
     }
@@ -323,19 +344,25 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         try audit(app, screen: "Bookmarks sheet", accepting: [.navigationTitle("Bookmarks"), .barItem("Done")])
     }
 
-    /// Headings: the title, Back to Book, the Display row (and "Show levels"
-    /// before it in a book of several levels), then the list (the spec, under
-    /// "The Headings sheet"). Choosing nothing, so the book doesn't move.
+    /// Headings: the title, Back to Book, Current Heading, the Display row
+    /// (and "Show levels" before it in a book of several levels), then the
+    /// list (the spec, under "The Headings sheet"). Choosing no heading, so
+    /// the book doesn't move. Current Heading leaves the sheet open.
     func testTheHeadingsSheetHasTheSpecsOrder() throws {
         let app = try launchIntoTheReader()
         let elements = try openReaderSheet("Headings", titled: "Headings", waitingFor: "Back to Book", in: app)
-        assertOrder(["Headings", "Back to Book", "Heading info display mode"], in: elements)
+        assertOrder(["Headings", "Back to Book", "Current Heading", "Heading info display mode"], in: elements)
         // Show levels, when the book has several levels, comes before Display.
         if let levels = elements.firstIndex(where: { $0.label == "Show levels" }),
            let display = elements.firstIndex(where: { $0.label == "Heading info display mode" }) {
             XCTAssertLessThan(levels, display, "Show levels is after Display")
         }
-        try audit(app, screen: "Headings sheet", accepting: [.navigationTitle("Headings"), .barItem("Back to Book")])
+        // Three attempts: in run 50968448763 the Dynamic Type check named all four rows of the list, which had passed in
+        // every run before. A font that doesn't grow is named in every attempt, so it still fails.
+        let bar: [Accepted] = [.navigationTitle("Headings"), .barItem("Back to Book"), .barItem("Current Heading")]
+        try audit(app, screen: "Headings sheet", accepting: bar, attempts: 3)
+        app.navigationBars["Headings"].buttons["Current Heading"].tap()
+        assertStaysOpen(app.navigationBars["Headings"], in: app)
     }
 
     /// Go To: the title, Cancel, then each field and its Jump, in the spec's

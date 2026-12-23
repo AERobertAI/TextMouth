@@ -176,6 +176,47 @@ final class PageImageReaderTests: XCTestCase {
         }
     }
 
+    // MARK: - A Book That Is Read Again
+
+    /// A page that text recognition fails on this time, or finds clearly less
+    /// on, keeps the text it has in the book's content.md (B56), and the
+    /// others take the new reading. Nothing is missing, so no sentence warns,
+    /// and only the log names those pages. A page a few letters short keeps
+    /// its text too, without a word.
+    func testAPageReadWorseThanBeforeKeepsItsText() throws {
+        let url = try pictureFile(pages: 4)
+        let earlier = try read(url, with: Script([
+            ["Notice"], ["The ferry timetable changes", "on Monday, the third of May."], ["Tickets are sold", "on the quay."], ["The end"],
+        ].map { .lines(PageImageFixtures.paragraph($0)) }))
+        let failure = PDFTextRecognitionError.failed("the model gave up")
+        /// The book read again, whose content.md is `earlier`.
+        func reread(_ answers: [Script.Answer], keeping markdown: String) throws -> PageImageReader.Extraction {
+            try PageImageReader.extract(PageImageFilePages(url: url), includesPages: true, recognizer: Script(answers), keeping: markdown)
+        }
+
+        let again = try reread([
+            .lines(PageImageFixtures.paragraph(["Notice of works"])), .lines(PageImageFixtures.paragraph(["on Monday, the third of May."])),
+            .failure(failure), .lines(PageImageFixtures.paragraph(["The"])),
+        ], keeping: earlier.markdown)
+
+        XCTAssertEqual(again.markdown, earlier.markdown.replacingOccurrences(of: "Notice", with: "Notice of works"))
+        XCTAssertTrue(again.report.isComplete, again.report.message)
+        XCTAssertEqual(again.report.pdf?.pagesKeepingEarlierText, [2, 3])
+        XCTAssertEqual(
+            again.report.logMessage,
+            "2 of 4 pages keep the text they had: page 2 (it was read with 24 letters fewer); page 3 (the model gave up)."
+        )
+
+        // The content.md of a book of other pages says nothing of these.
+        let other = try reread([.lines(PageImageFixtures.paragraph(["Notice"])), .failure(failure)], keeping: "<!-- page: 1 -->\n\nThe ferry timetable")
+        XCTAssertFalse(other.markdown.contains("ferry"), other.markdown)
+        XCTAssertEqual(other.report.pdf?.pagesWhereOCRCouldNotRun, [2])
+        // A book none of whose pages reads now is refused as ever, for its next launch.
+        XCTAssertThrowsError(try reread([failure, failure, failure, failure].map { .failure($0) }, keeping: earlier.markdown)) { error in
+            XCTAssertFalse(ReaderRefusal.isLasting(error), "\(error)")
+        }
+    }
+
     // MARK: - Progress and Cancel
 
     /// The import reading the book hears the pages read, from none to all.
@@ -216,6 +257,17 @@ final class PageImageReaderTests: XCTestCase {
             XCTAssertTrue(error is ImportCancelled, "\(error)")
         }
         XCTAssertEqual(early.pictures.count, 0)
+    }
+
+    /// A Cancel heard between two readings of one page, before its lost lines
+    /// are read again, stops the book as well: the page is no failure.
+    func testCancelWithinAPageStopsTheBook() throws {
+        let script = Script([.lines(PageImageFixtures.paragraph(["One"])), .failure(ImportCancelled())])
+
+        XCTAssertThrowsError(try read(try pictureFile(pages: 3), with: script)) { error in
+            XCTAssertTrue(error is ImportCancelled, "\(error)")
+        }
+        XCTAssertEqual(script.pictures.count, 2, "the page after the cancel was not read")
     }
 
     /// Without pages, the same pages write the same text and chapters, and

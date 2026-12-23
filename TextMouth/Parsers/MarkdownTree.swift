@@ -225,6 +225,96 @@ package struct MarkdownNode {
         String(decoding: literalBytes, as: UTF8.self)
     }
 
+    // MARK: A Wrapped Line's End
+
+    /// Whether this soft break, a line's end inside a paragraph, is read as
+    /// a space: it is, but not where a wrapped line of Chinese or Japanese
+    /// goes on (`lineTakesSpace(before:)`, B159). Every walk asks here, so the
+    /// reading text, a heading's label, and an exported book agree.
+    package var isReadAsSpace: Bool {
+        lineText(.back).lineTakesSpace(before: lineText(.onward))
+    }
+
+    /// Whether two lines under this node run together: a line ends there that
+    /// is not read as a space (`isReadAsSpace`). Found with cmark's iterator, as
+    /// `levels(stopAbove:)` counts, so on any stack.
+    package var runsLinesTogether: Bool {
+        guard let iterator = cmark_iter_new(pointer) else { return false }
+        defer { cmark_iter_free(iterator) }
+        while true {
+            let event = cmark_iter_next(iterator)
+            guard event != CMARK_EVENT_DONE, let node = cmark_iter_get_node(iterator) else { return false }
+            if cmark_node_get_type(node) == CMARK_NODE_SOFTBREAK, !MarkdownNode(node).isReadAsSpace { return true }
+        }
+    }
+
+    /// The two ways along a line of text.
+    private enum Direction {
+        case back, onward
+
+        /// The node beside `node` this way, under the same parent.
+        func neighbor(of node: UnsafeMutablePointer<cmark_node>) -> UnsafeMutablePointer<cmark_node>? {
+            self == .back ? cmark_node_previous(node) : cmark_node_next(node)
+        }
+
+        /// The child of `node` met first this way.
+        func firstChild(of node: UnsafeMutablePointer<cmark_node>) -> UnsafeMutablePointer<cmark_node>? {
+            self == .back ? cmark_node_last_child(node) : cmark_node_first_child(node)
+        }
+    }
+
+    /// The characters nearest this break in the line before it or after it,
+    /// as many as `lineTakesSpace(before:)` looks at: through emphasis and
+    /// links, and past the markers and tags between words. A picture ends
+    /// the look, since its description is no part of the sentence, and so
+    /// does a `<br>`, whose words stand apart. No line is looked at but by
+    /// the breaks at its two ends, so a text of any shape costs no more than
+    /// its length.
+    private func lineText(_ direction: Direction) -> String {
+        // The bytes of so many characters, and of one more that is cut.
+        let length = WordScript.wrappedLineLength * 4 + 3
+        var text = ""
+        var next = leaf(direction)
+        while let node = next, text.unicodeScalars.count < WordScript.wrappedLineLength {
+            switch node.kind {
+            case .text, .inlineCode:
+                let bytes = node.literalBytes
+                text = direction == .back
+                    ? String(decoding: bytes.suffix(length), as: UTF8.self) + text
+                    : text + String(decoding: bytes.prefix(length), as: UTF8.self)
+            case .inlineHTML where !node.literal.lowercased().hasPrefix("<br"):
+                break
+            default:
+                return text
+            }
+            next = node.leaf(direction)
+        }
+        return text
+    }
+
+    /// The nearest node this way that is no emphasis or link itself, inside
+    /// one or beside it; nil at the end of the paragraph, heading, or cell.
+    private func leaf(_ direction: Direction) -> MarkdownNode? {
+        var place = pointer
+        while direction.neighbor(of: place) == nil {
+            guard let parent = cmark_node_parent(place), MarkdownNode(parent).isStyle else { return nil }
+            place = parent
+        }
+        guard var found = direction.neighbor(of: place) else { return nil }
+        while MarkdownNode(found).isStyle, let child = direction.firstChild(of: found) { found = child }
+        return MarkdownNode(found)
+    }
+
+    /// Whether the node only styles or links the words it holds.
+    private var isStyle: Bool {
+        switch kind {
+        case .emphasis, .strong, .strikethrough, .link, .inlineAttributes: true
+        default: false
+        }
+    }
+
+    // MARK: What a Block Says of Itself
+
     /// A heading's level, 1 to 6; 0 for any other node.
     package var headingLevel: Int {
         Int(cmark_node_get_heading_level(pointer))

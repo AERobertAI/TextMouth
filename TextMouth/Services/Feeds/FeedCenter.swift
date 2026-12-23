@@ -99,6 +99,9 @@ protocol FeedLibraryHost: AnyObject {
     /// those whose files are here, and those kept after their files went
     /// (FR11).
     func feedItemRows(of feedID: UUID) -> FeedItemRows
+    /// The places with a voice, speed, and pitch of their own (FR23), for
+    /// the time left in an item.
+    var playbackPlaces: PlaybackPlaces { get }
     /// Lists a book a feed download published, and saves the library.
     func addFeedBook(_ book: Book)
     /// The transcript fetched with an episode was saved into its package
@@ -144,12 +147,22 @@ protocol FeedLibraryHost: AnyObject {
     /// the download going (the listener's own deletions do not wait for
     /// these, since an editing session ends only when TextMouth quits).
     var feedBooksInUse: Set<UUID> { get }
-    /// How the book `bookID` is in use now in a way the listener's own
-    /// deletions refuse, saying why (`FeedDownloadInUseError`), or nil when
-    /// it is not: every book with a use is in `feedBooksInUse`, which the
-    /// rules wait for, but not the reverse (a book whose text is being
-    /// edited has none, so those deletions go ahead).
-    func feedBookUse(of bookID: UUID) -> FeedBookUse?
+    /// Readies the downloads `books` for a deletion. One being transcribed
+    /// or exported refuses it before anything closes, since its work would
+    /// be lost. Then a reader that has one open closes, saving the place,
+    /// where TextMouth closes readers itself (the iPhone), unless another
+    /// device made the deletion (`fromSync`), which waits for the reader.
+    /// - Returns: The refusal for the first download still in use, or nil:
+    ///   every such book is in `feedBooksInUse`, which the rules wait for,
+    ///   but not the reverse (one whose text is being edited goes ahead).
+    func readyFeedBooksForDeletion(_ books: [Book], fromSync: Bool) -> FeedDownloadInUseError?
+    /// Closes the reader that has the played download `bookID` open, its
+    /// place saved, where TextMouth closes readers itself (the iPhone) and
+    /// nothing is left to hear or to see in it (B206).
+    /// - Returns: Whether nothing holds the download any more: false while
+    ///   its reader stays, and while other work of `feedBooksInUse` has it.
+    @discardableResult
+    func closeFinishedReader(of bookID: UUID) -> Bool
     /// Whether the book `bookID` is on the reading list, whose downloads the
     /// newest-N rule never removes (FR11).
     func feedBookIsOnReadingList(_ bookID: UUID) -> Bool
@@ -1286,5 +1299,12 @@ final class FeedCenter: ObservableObject {
     func setListeningOptions(_ options: ListeningOptions?, of feedID: UUID) {
         let stored = options.flatMap { $0.isStandard ? nil : $0 }
         store.update(feedID) { $0.feed.listeningOptions = stored }
+    }
+
+    /// Gives the feed `feedID` its own voice, speed, and pitch (FR23), or
+    /// none when `scope` is nil or off, which is never stored. Writes the
+    /// record only when it changed, and once for a speed key's many presses.
+    func setPlaybackScope(_ scope: PlaybackScope?, of feedID: UUID) {
+        store.update(feedID, onceSettled: true) { $0.feed.playbackScope = scope?.stored }
     }
 }

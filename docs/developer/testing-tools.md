@@ -79,7 +79,7 @@ A remote train keeps its run when the Mac loses GitHub (a closed lid on battery 
   The next train can collect the retry's results if the tree and the request for the remaining branches still match.
 - `run_suite.py --remote` has no record file, so a suite pushes again.
 - A train that loses GitHub while it finds the run it pushed leaves no record: the next train waits for that run, then pushes again, which costs one run.
-- **A job GitHub gave no runner is re-run once** (`rerun_lost_jobs`), by `gh run rerun --failed`, for trains and suites alike.
+- **A job GitHub gave no runner is re-run once** (`rerun_lost_jobs`), by `gh run rerun --failed`, for trains and suites alike; `run_remotely`'s `reruns` allows more.
   When a job that ran also failed, nothing is re-run and the first attempt is the verdict: `--failed` would run that job again, and a pass on its second try would hide its failure (TL39).
 
 ## Portable XML differential tests
@@ -122,7 +122,7 @@ Run only some tests: `python3 Scripts/test/run-area.py feeds bookmarks`, or `mak
 - Each name is an area from `Scripts/test/areas.conf`, a test class, or one test method written `Class/testMethod`.
   The method must be a `func testX()` in the class's own file, and a typo is refused with the closest names.
   Classes and methods mix in one run, and a method whose class is also named runs once, with its class.
-  The file has 34 areas, such as `feeds`, `bookmarks`, `export`, `braille`, `readers`, `playback-end`, and `shortcuts`, which between them place every test class of both Mac bundles ([Testing the libraries](testing-libraries.md)).
+  The file has 43 areas, such as `feeds`, `bookmarks`, `export`, `braille`, `readers`, `playback-end`, and `shortcuts`, which between them place every test class of both Mac bundles ([Testing the libraries](testing-libraries.md)).
   A merge that adds test classes should place them: `--unassigned` lists the classes no area names, and ends "0 unassigned classes" when every class is placed.
 - Name every area in one command.
   One `xcodebuild` runs them all, through the build-slot wrapper, so no registration on the agents' message board is needed (an agent sets `BBS_AGENT=<name>` to report to the board).
@@ -141,9 +141,9 @@ Run only some tests: `python3 Scripts/test/run-area.py feeds bookmarks`, or `mak
 The checks on added lines compare against `main` unless you set `LINT_BASE=REF` on the `make` line.
 
 - `make lint-tests` runs
-  - `source_rules.py`, which checks the whole working tree against rules from the Swift tests, including where shared code may name iPhone types, which helpers tests use and how imports carry the Reading List choice.
-    Run it before asking for a train, to fix the lines without waiting for the hosted tests.
-    `make check` and the merge script run it.
+  - `source_rules.py`, which holds the whole working tree to rules from the Swift tests: where shared code may name iPhone types, which helpers tests use, how imports carry the Reading List choice.
+    It also refuses [a text field in a `ScrollView`](../architecture/platforms-phone-interface.md#phonefieldscrollview-a-scrolling-panel-with-a-text-field) on the iPhone, in the app's own containers too.
+    Run it before asking for a train; `make check` and the merge script run it too.
   - `trap-lint.py`, which flags test lines that can crash the test host (a `try!`, a force unwrap, a literal subscript, a `.wait()`), play sound, record, or touch the real library.
     Its `async-blocking-wait` rule, an error, also reads the iPhone's unit tests: an `async` test that waits by blocking, itself or in a helper of its file, holds the main actor that should do the work.
     Use `await waitForMainQueueTurnAsync()` or `await fulfillment(of:timeout:)` there.
@@ -163,8 +163,8 @@ The checks on added lines compare against `main` unless you set `LINT_BASE=REF` 
 - `make lint-l10n` runs `scan.py lint`, which fails when a file has more interface text outside an `InterfaceText.line` call than `Scripts/l10n/scan-baseline.json` records, or any lookup into Apple's tables (see [Localizing TextMouth's code](localization.md#the-scanners-lint)).
   `make check` also runs `make l10n-check` on the catalog, as its first step.
 - `make lint-ogg` runs `ogg-lint.py`, which flags new calls that open audio with an Apple reader (`AVURLAsset`, `AVAssetReader`, `AVAudioFile`, an `AVPlayer`, or `AudioFileOpenURL`).
-  Each must refuse every format the import converts first (`ImportAudioConverter.isNeverDecodedInApp`; see [Reading a source's audio facts](../architecture/state/imports-audio.md#reading-a-sources-audio-facts)), and a new call of `isOgg(` is flagged too, since a guard of that name refuses Ogg alone.
-  The lint's own selftest runs with the others in `make check-selftest`.
+  Each must first refuse what no such reader may open (`ImportAudioConverter.isNeverDecodedInApp`; see [Imports: audio](../architecture/state/imports-audio.md#which-files-apples-frameworks-may-open)).
+  A new call of `isOgg(` is flagged too, since a guard of that name refuses Ogg alone.
 - `make lint-error-text` runs `error-text-lint.py`, which fails when a library error type writes no text of its own, beyond the types in `Scripts/test/error-text-baseline.json`.
   A test that throws such a type prints `TypeName(rawValue: N)`, not its case and reason; `ERROR_TEXT_ARGS=--list` lists the types still without text.
 - `trap-lint.py`, `a11y-lint.py`, and `ogg-lint.py` report each finding as an error, which fails the run, or as one to review, which a person judges and which fails the run only with `--strict`; `test-diff.py` fails only with `--strict`, when it has any finding.
@@ -221,7 +221,7 @@ Quitting while work is held (0.4.4): what the hosted suite cannot do, because no
 - One known flake: in one full run the control `old-second` printed "NOT REPRODUCED ... the work never ran" and the script ended with one case not showing what it should.
   Run alone, it reproduced.
   The real cases and the scan passed in every run.
-- The hosted side is `QuitWhileHeldTests` (24 tests, in the windows and storage areas of `Scripts/test/areas.conf`), which pins the decisions:
+- The hosted side is `QuitWhileHeldTests` (in the windows and storage areas of `Scripts/test/areas.conf`), which pins the decisions:
   - every ask goes through the helper;
   - the words;
   - the finisher cancelling, saying the words again, giving up after the longest wait, and keeping Quit Anyway;

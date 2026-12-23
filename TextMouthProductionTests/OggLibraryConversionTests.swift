@@ -15,7 +15,8 @@ final class OggLibraryConversionTests: XCTestCase {
     /// The first launch converts a book of Ogg tracks: its tracks become
     /// .m4a files, renamed in its manifest and its record, its order, titles,
     /// and reading position unchanged, and the Ogg files and any hidden
-    /// files gone. A second launch makes no pass.
+    /// files gone, which the next sync tells the other devices (B203). A
+    /// second launch makes no pass.
     func testTheLaunchConvertsABookOfOggTracksOnceKeepingItsPlaces() async throws {
         try OggTestFixtures.skipUnlessOggDecodes()
         let world = try makeIntegrationWorld("Ogg Library Tracks")
@@ -28,6 +29,8 @@ final class OggLibraryConversionTests: XCTestCase {
         world.library.updateBook(id: book.id) { row in
             row.readingPosition = ReadingPosition(chapterIndex: 1, characterOffset: 5)
         }
+        let inPackage = book.bookFileURL.lastPathComponent
+        try book.writeSyncPointer(away: [], here: ["\(inPackage)/01.ogg", "\(inPackage)/02.opus"])
         let preferences = makeSandboxedPreferences("Ogg Library Tracks")
 
         let first = await convertOnce(world, preferences: preferences)
@@ -35,6 +38,10 @@ final class OggLibraryConversionTests: XCTestCase {
         XCTAssertEqual(first, LibraryViewModel.OggConversionOutcome(converted: 1, waiting: 0))
         let folder = URL(fileURLWithPath: book.filePath)
         XCTAssertEqual(OggTestFixtures.names(in: folder), ["01.m4a", "02.m4a", "manifest.json"])
+        XCTAssertEqual(
+            StoreFetch.pointer(in: book.tmbDirectory)?.deleted,
+            ["\(inPackage)/01.ogg": "\(inPackage)/01.m4a", "\(inPackage)/02.opus": "\(inPackage)/02.m4a"]
+        )
         let manifest = AudioManifest.read(inAudioFolder: folder)?.manifest
         XCTAssertEqual(manifest?.order, ["02.m4a", "01.m4a"])
         XCTAssertEqual(manifest?.chapters, ["01.m4a": "Opening"])
@@ -57,6 +64,7 @@ final class OggLibraryConversionTests: XCTestCase {
         try OggTestFixtures.skipUnlessOggDecodes()
         let world = try makeIntegrationWorld("Ogg Library File")
         let book = try makeOggBook(in: world, title: "Elegy", file: ("Elegy.ogg", OggTestFixtures.vorbis))
+        try book.writeSyncPointer(away: [], here: ["Elegy.ogg"])
 
         let outcome = await convertOnce(world, preferences: makeSandboxedPreferences("Ogg Library File"))
 
@@ -65,6 +73,7 @@ final class OggLibraryConversionTests: XCTestCase {
         XCTAssertEqual(URL(fileURLWithPath: row.filePath).lastPathComponent, "Elegy.m4a")
         XCTAssertTrue(FileManager.default.fileExists(atPath: row.filePath))
         XCTAssertFalse(FileManager.default.fileExists(atPath: book.filePath))
+        XCTAssertEqual(StoreFetch.pointer(in: book.tmbDirectory)?.deleted, ["Elegy.ogg": "Elegy.m4a"])
         XCTAssertEqual(row.md5Hash, book.md5Hash, "The book stays known by the file it was imported from")
         XCTAssertEqual(try BookContentAnalysisService.load(book: row).content.chapters.count, 1)
     }
@@ -136,7 +145,7 @@ final class OggLibraryConversionTests: XCTestCase {
         XCTAssertFalse(reader.chapterAudioIsClearOfOgg())
         XCTAssertEqual(
             reader.errorMessage,
-            "This book's audio could not be converted from Ogg to AAC. TextMouth tries again the next time it starts."
+            "This book's audio could not be converted to a format TextMouth plays. To try again, quit and reopen TextMouth, then play the book."
         )
         XCTAssertFalse(world.library.oggConversion.isConverting(book.id))
     }
@@ -159,7 +168,8 @@ final class OggLibraryConversionTests: XCTestCase {
         XCTAssertEqual(progress.message, "Converting audio: 12 of 176 tracks of “tri-Zone-Radio-Dromas”")
         XCTAssertEqual(progress.current, 12)
         XCTAssertEqual(OggConversionProgress.title, "Converting Audio")
-        XCTAssertEqual(CountWording.part(1, of: 1, OggConversionProgress.itemNoun), "1 of 1 track converted")
+        XCTAssertEqual(OggConversionProgress.count(done: 12, of: 176), "12 of 176 tracks converted")
+        XCTAssertEqual(OggConversionProgress.count(done: 1, of: 1), "1 of 1 track converted")
         progress.end(bookID: bookID)
         XCTAssertFalse(progress.isConverting)
         XCTAssertFalse(progress.isConverting(bookID))
@@ -172,8 +182,8 @@ final class OggLibraryConversionTests: XCTestCase {
         XCTAssertEqual(OggConversionWording.notEnoughSpaceTitle, "Not Enough Space to Convert Audio")
         XCTAssertEqual(
             OggConversionWording.notEnoughSpace([("Harbor Dramas", 4_200_000_000)]),
-            "“Harbor Dramas” needs \(ImportProgressWording.size(4_200_000_000)) free to convert its Ogg audio to AAC. "
-                + "Free some space, and TextMouth converts it at the next launch."
+            "“Harbor Dramas” needs \(ImportProgressWording.size(4_200_000_000)) free to convert its audio. "
+                + "Free some space, then play the book, and TextMouth converts it."
         )
     }
 
@@ -191,7 +201,7 @@ final class OggLibraryConversionTests: XCTestCase {
 
         XCTAssertFalse(reader.chapterAudioIsClearOfOgg())
         XCTAssertEqual(reader.errorMessage, ReaderOggWording.beingConverted)
-        XCTAssertEqual(reader.errorMessage, "This book's audio is being converted from Ogg to AAC. It plays when that ends.")
+        XCTAssertEqual(reader.errorMessage, "This book's audio is being converted to a format TextMouth plays. Try again when that finishes.")
         XCTAssertFalse(reader.isCurrentlyPlaying)
     }
 
@@ -214,7 +224,7 @@ final class OggLibraryConversionTests: XCTestCase {
         XCTAssertFalse(reader.chapterAudioIsClearOfOgg())
         XCTAssertEqual(
             reader.errorMessage,
-            "This book's audio needs converting from Ogg to AAC. TextMouth is converting it now, and it plays when that ends."
+            "This book's audio must be converted to a format TextMouth plays. TextMouth is converting it now. Try again when that finishes."
         )
         XCTAssertTrue(world.library.oggConversion.isConverting(book.id))
 
@@ -224,6 +234,7 @@ final class OggLibraryConversionTests: XCTestCase {
         }
         XCTAssertTrue(converted, "The book's conversion never reached its reader")
         XCTAssertTrue(reader.chapterAudioIsClearOfOgg())
+        XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.last?.message, "“Late Dramas” is ready to play.")
     }
 
     // MARK: - The Last Guard
@@ -275,14 +286,14 @@ final class OggLibraryConversionTests: XCTestCase {
         if let manifest {
             try Data(manifest.utf8).write(to: folder.appendingPathComponent(AudioManifest.fileName))
         }
-        return try indexAndList(Book(
+        return try world.indexAndList(Book(
             title: title,
             format: .audio,
             filePath: folder.path,
             md5Hash: UUID().uuidString,
             folderPath: world.folder.path,
             tmbDirectoryName: packageName
-        ), in: world)
+        ), lasting: 2)
     }
 
     /// A book of one Ogg file, `file`'s name and fixture, in its package in
@@ -291,28 +302,31 @@ final class OggLibraryConversionTests: XCTestCase {
         let packageName = "\(UUID().uuidString).tmb"
         let package = TextMouthPaths.tmbPath(folderPath: world.folder.path, tmbName: packageName)
         let copy = try OggTestFixtures.copy(file.fixture, to: package, as: file.name)
-        return try indexAndList(Book(
+        return try world.indexAndList(Book(
             title: title,
             format: .audio,
             filePath: copy.path,
             md5Hash: UUID().uuidString,
             folderPath: world.folder.path,
             tmbDirectoryName: packageName
-        ), in: world)
+        ), lasting: 2)
     }
+}
 
-    /// Indexes `book` as an import indexes it, saves its record with the
-    /// index, and lists it in `world`'s library.
-    private func indexAndList(_ book: Book, in world: IntegrationWorld) throws -> Book {
-        // The probe is a stand-in that reports two seconds for every track:
-        // the real one never decodes Ogg audio in TextMouth (B09).
+extension IntegrationWorld {
+    /// Indexes `book`, an audiobook with files no reader may open, as an
+    /// import indexed it before that was looked for, saves its record with
+    /// the index, and lists it in the library. The probe is a stand-in that
+    /// reports `seconds` for every file: the real one never decodes such
+    /// audio in TextMouth (B09).
+    func indexAndList(_ book: Book, lasting seconds: TimeInterval) throws -> Book {
         let analysis = try BookContentAnalysisService.analyzeAudio(
             book: book,
             url: URL(fileURLWithPath: book.filePath),
-            prober: AudioMediaProber { _ in .success(2) }
+            prober: AudioMediaProber { _ in .success(seconds) }
         )
         try book.saveBookInfoThrowing(contentIndex: analysis.index)
-        world.library.library.addBook(book)
+        library.library.addBook(book)
         return book
     }
 }

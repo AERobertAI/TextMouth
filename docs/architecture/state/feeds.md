@@ -11,7 +11,7 @@ Feed records (FR03): each subscription and the episodes and articles it keeps.
 - Owner: FeedStore, on the main actor, inside FeedCenter.shared.
   Each subscription's record (FeedRecord, in format FeedRecord.currentFormatVersion, 1) holds the Feed:
   - its address, title, folder by ID, the newest item date, after which an item is new, whether it uses plain http, its size as its last read found it, its own List and download choice and delete-after override,
-  - the date the listener unsubscribed, nil while subscribed (Feed.unsubscribedDate, written only once set, read through Feed.isSubscribed; FR11's branch D),
+  - the date the listener unsubscribed, nil while subscribed (Feed.unsubscribedDate, written only once set, read through Feed.isSubscribed),
   - and, until the move to the choice clears it, a retired kept-entries number,
   - and its items, newest first (FeedItem, each with its download's state, who asked for its download last, when it played, when its download was deleted, and when the item was deleted).
   An item's state may be inLibrary(bookID:), once Move to Library… made its download a book of the library's own: FeedItemState.libraryBookID reads it, linkedBookID either kind, and bookID stays a download's alone.
@@ -32,12 +32,13 @@ Feed records (FR03): each subscription and the episodes and articles it keeps.
   - FeedCenter's operations (subscribing, unsubscribing and resubscribing, a feed's folder and its own settings, marking an item played or unplayed, or every item played, deleting a download or an item, and deleting the feed, below),
   - FeedReconciler's merges of a refresh,
     - each of which records the feed's size before the kept-entries rule, whose number is now the feed's listing ([List and download choice, newest-N rule](feeds-interface.md)),
-    - chooses the items kept, keeping beside the newest every item downloaded or downloading, every item played (board #1412), and every item whose row the library keeps after its file went (FeedReconciler.kept, keepingRecordsOf:, FR11's branch A2),
+    - chooses the items kept, keeping beside the newest every item downloaded or downloading, every item played, and every item whose row the library keeps after its file went (FeedReconciler.kept, keepingRecordsOf:),
   - the download manager,
   - the lifecycle (played downloads, below),
   - the newest-N rule and the move to the List and download choice ([List and download choice, newest-N rule](feeds-interface.md)),
   - and Move to Library…, which marks an item In Library ([Feed items](library-index-reading-feeds.md)).
   Each durable change is written atomically on the store's serial queue, as storage work (StorageWork.savingFeeds), so a data-directory move waits for it; a download's progress is never written, an item downloading or waiting to being written as not downloaded (FeedRecord.durable).
+  A change of a feed's own voice, speed, or pitch is written once none has come for half a second (`update(_:onceSettled:_:)`), since a record can be megabytes; `writeWhatSettles()` begins that write at once, for a flush and a quit.
   While the data directory is unavailable, or after a write fails (FEED_RECORD_SAVE_FAILED), the change waits in memory, written with the feed's next change or once the data directory is back.
   A failed write is reported to PersistenceFailureCenter under feed subscriptions (feedRecords, keyed by the feed).
   Retry runs the current change on the serial queue after earlier writes, waiting out held storage work ([saving failures](saving-failures.md)).
@@ -54,7 +55,7 @@ Feed records (FR03): each subscription and the episodes and articles it keeps.
 <!-- id: feed-record-deletion; keys: Delete Feed, recordStayed, removalSaved, unsavedFeedIDs, Retry, unlink; src: TextMouth/Services/Feeds/FeedCenter+DeleteFeed.swift, TextMouth/Services/Feeds/FeedStore.swift, TextMouth/Services/Feeds/FeedCenter+Sync.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift, TextMouth/ViewModels/LibraryViewModel+DeleteFeed.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift -->
 
 `FeedCenter.deleteFeed` works on subscribed and unsubscribed feeds alike.
-It refuses deletion if a download is in use.
+It refuses deletion if a download is in use (`readyFeedBooksForDeletion(_:fromSync:)`).
 Otherwise it closes the feed to downloads and waits for imports and rule removals already queued.
 It checks again for a download in use before removing files.
 
@@ -81,8 +82,6 @@ Unsubscribe writes a record and keeps the feed.
 ## This Mac's fetch details
 <!-- id: this-mac-fetch-details; keys: ETag, Last-Modified, If-None-Match, 304, conditional request, machine-local; src: TextMouth/Services/Feeds/FeedFetchState.swift, TextMouth/Models/CloudStorageContract.swift, TextMouth/Services/Feeds/FeedRefresher.swift, TextMouth/Services/Feeds/FeedCenter.swift -->
 
-This Mac's fetch details.
-
 - Owner: FeedFetchStates, on the main actor: for each feed,
   - the ETag and Last-Modified date a refresh sends back, the SHA-256 digest of the body last read, the number of entries kept when it was merged,
   - the last check and the last success, the last failure's sentence, and whether the server said the feed is gone.
@@ -107,7 +106,7 @@ A refresh.
 - Who may write it: FeedCenter: at launch when feedRefreshAtLaunch is on, every feedRefreshIntervalHours hours while TextMouth runs (never while that is 0; a turn in Low Power Mode is skipped; `ScheduleLoop`, shared with web reloads), and when the listener asks (refresh(_:) and refreshAll(origin:)).
   The refreshes TextMouth makes by itself never use an expensive or constrained network, and skip a feed the server called gone (FeedRefreshOrigin.isDiscretionary).
   At most four feeds refresh at once; one feed's never overlap.
-  A feed the listener unsubscribed from is never refreshed (FR11's branch D; FeedRefresher.isChecked(_:)):
+  A feed the listener unsubscribed from is never refreshed (FeedRefresher.isChecked(_:)):
   - refreshAll(origin:) passes over it, with no report,
   - refresh(_:origin:) returns nil before fetching,
   - and a fetch under way as the listener unsubscribed changes nothing once it ends;
@@ -263,49 +262,49 @@ The feed downloads' progress (FR10's feed half): what each Library window's feed
   The library model answers with FeedDownloadManager.spokenProgress(), which counts the waits anew first, since a wait for room lives only in its item's state.
 
 ## Played downloads and their deletion
-<!-- id: played-downloads-their-deletion; keys: playedDate, downloadDeletedDate, Delete Download, delete after, bookDidFinish, Trash; src: TextMouth/Services/Feeds/FeedLifecycle.swift, TextMouth/Services/Feeds/FeedItemPackage.swift, TextMouth/Services/ReadingStatsService.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouthProductionTests/FeedItemRecordTests.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Models/FeedBookUse.swift, TextMouth/Services/Feeds/FeedDownloadManager.swift, TextMouth/Services/StorageGeneration.swift, TextMouth/Services/Feeds/FeedReconciler.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/ViewModels/TranscribedBooks.swift -->
+<!-- id: played-downloads-their-deletion; keys: playedDate, downloadDeletedDate, Delete Download, delete after, bookDidFinish, Trash; src: TextMouth/Services/Feeds/FeedLifecycle.swift, TextMouth/Services/Feeds/FeedItemPackage.swift, TextMouth/Services/ReadingStatsService.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouthProductionTests/FeedItemRecordTests.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Models/FeedBookUse.swift, TextMouth/Services/Feeds/FeedDownloadManager.swift, TextMouth/Services/StorageGeneration.swift, TextMouth/Services/Feeds/FeedReconciler.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/ViewModels/TranscribedBooks.swift, TextMouth/Phone/PhoneSession.swift -->
 
-Played downloads, and their deletion.
-
-- Owner: each item's playedDate and downloadDeletedDate, in its feed's record.
+- Owner: each item's playedDate, downloadedDate, and downloadDeletedDate, in its feed's record.
 - Who may write it: ReadingStatsService.markBookFinished posts bookDidFinish, and FeedCenter marks the item whose download finished played (FEED_ITEM_PLAYED), so a finished episode or article counts among Books Finished too.
-  The listener sets or clears it with markPlayed(_:of:) and markUnplayed(_:of:), and markAllPlayed(of:) sets it for every item of a feed not played yet, in one change of its record.
+  The listener sets or clears it with markPlayed(_:of:) and markUnplayed(_:of:), and markAllPlayed(of:) sets it for every unplayed item of a feed, in one change of its record.
   A sweep (requestSweep()) runs at launch, after each refresh, when an item plays to its end or is marked played, and whenever the books open in readers change, as when a reader closes.
   It deletes the file of each download played at least feedDeleteDownloadsDaysAfterPlayed days ago, or the feed's own number (0 at once, -1 never), for good, with dataless files left in the cloud.
+  One the listener asked for after the item had played (downloadedDate) isn't due until it plays anew (B215).
   It keeps the package, with an article's content.md in it (FeedItemPackage.staysWithoutTheFile(_:)), while it holds the listener's state, in the order the feed items entry gives ([Feed items](library-index-reading-feeds.md)).
   It deletes under these limits:
   - never a book in use, which the sweep leaves for its next pass (FeedLibraryHost.feedBooksInUse:
     - one open in a reader, one an export is reading, BookExportModel.booksBeingExported, the one being transcribed, TranscribedBooks.shared.transcribingBookID,
-    - and a book whose text is being edited with Edit Text, LibraryViewModel.textEditSessions.bookIDs, which the rules wait for but the listener's own deletions do not, since an editing session ends only when TextMouth quits and a refusal would stand until then;
-    - FeedDueRemovalOutcome.inUse and the reports' inUseBookIDs; REV11 F1),
+    - and a book whose text is being edited with Edit Text, LibraryViewModel.textEditSessions.bookIDs, which only the rules wait for: an editing session ends when TextMouth quits, and a refusal would stand until then;
+    - but on the iPhone, where an ended episode's reader stays open, the sweep closes it itself from a day after the episode was played (closeFinishedReader(of:), B206), unless something is left to hear (ReaderViewModel.hasNothingLeftToHear);
+    - FeedDueRemovalOutcome.inUse and the reports' inUseBookIDs),
   - never while the library's index is being recovered, never a download made before FR11 that has not moved into its feed's folder,
   - and, in a library in the cloud, only a package this Mac holds whole, as the packages' cloud states, read off the main thread first, say (packagesHeldWhole, FEED_SWEEP_LEFT_IN_CLOUD).
   The removal goes through removeDue(_:from:by:at:putOffEvent:), which the newest-N rule shares ([List and download choice, newest-N rule](feeds-interface.md)):
   - the records and the feeds' indexes are written and waited for on the main actor (LibraryViewModel.readyFeedFilesForRemoval(of:keepingPackages:)),
   - the files are removed off the main thread, on the download manager's import queue (FeedDownloadManager.runBesideImports(_:)), inside StorageBoundary.perform as StorageWork.removingFeedDownloads,
-  - so a data-directory move waits for a removal under way and a removal waits while a move holds the work (it logs FEED_DOWNLOAD_DELETE_WAITING while held),
+  - so a data-directory move and a removal wait for each other (a removal held logs FEED_DOWNLOAD_DELETE_WAITING),
   - reading TextMouthPaths.root only after any wait so it removes from the data directory as the move left it,
   - and the outcome is settled on the main actor (settleFeedFileRemovals(_:failures:)).
-  No removal races a download restoring an item into its kept package, though not for the thread it runs on: a due download's row is among the books, while a restore is asked for only once its row is on the feed's shelf, and the restore's import then waits on that queue behind the removal.
+  No removal races a download that restores an item into its kept package: a restore is asked for only once the item's row is on the feed's shelf, and its import then waits on that queue behind the removal.
   Each removal writes FEED_DOWNLOAD_DELETED, saying whether the package was kept and which rule removed it.
   A failed index write puts the sweep off (FEED_SWEEP_PUT_OFF), and the newest-N rule's removals (FEED_RULE_PUT_OFF), whose passes log what they asked for (FEED_RULE_DOWNLOADS) and the downloads they left in the cloud (FEED_RULE_LEFT_IN_CLOUD).
-  And an item whose book the library no longer lists is noted not downloaded (FEED_DOWNLOAD_FORGOTTEN).
-  A rule's removal notes its item not downloaded only while the item still names the book it removed (FeedCenter.noteDownloadGone(_:of:at:byListener:removing:), REV11 F5).
-  So an item asked for again meanwhile, as Open asks for one, says so for its whole transfer, as is an item In Library whose book has left the library (FEED_LIBRARY_BOOK_GONE, FR11's branch D).
+  An item whose book the library no longer lists is noted not downloaded (FEED_DOWNLOAD_FORGOTTEN), as is one In Library whose book has left the library (FEED_LIBRARY_BOOK_GONE).
+  A rule's removal notes its item not downloaded only while the item still names the book it removed (FeedCenter.noteDownloadGone(_:of:at:byListener:removing:)), so one asked for again meanwhile shows its transfer.
   A book In Library is the library's own, which no rule of its feed removes.
 
 ### The listener's deletions
-<!-- id: listener-deletions; keys: deleteDownload, Delete Episode; src: TextMouth/Services/Feeds/FeedCenter.swift -->
+<!-- id: listener-deletions; keys: deleteDownload, Delete Episode; src: TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift -->
 
   The listener's Delete Download (deleteDownload(_:of:)) and the library's Remove of a feed item (deleteDownload(ofBook:in:)) remove the file in the same order, keeping the package, but all on the main actor, through removeFeedFiles(of:keepingPackages:remove:).
   They take an article's content.md with the file.
-  Delete Episode (deleteItem(_:of:)) removes the package whole, kept or not, each following the removal setting's choice of the Trash and refusing a download in use (FeedLibraryHost.feedBookUse(of:), FeedBookUse; the feed follow-ups after FR14, item 1).
-  The removal throws FeedDownloadInUseError, whose sentence names the download and what to do (FEED_DOWNLOAD_DELETE_REFUSED).
-  The listener's deletions refuse a download in use rather than wait for its use to end, as the rules leave it for their next pass, since a deletion carried out minutes later, unannounced, could take a download the listener had since decided to keep.
+  Delete Episode (deleteItem(_:of:)) removes the package whole, kept or not, each following the removal setting's choice of the Trash.
+  `FeedLibraryHost.readyFeedBooksForDeletion(_:fromSync:)` comes first: a transcription or an export refuses, then the iPhone closes an open reader (`readerCloser`), and one still open, as on the Mac or for another device's deletion, refuses too.
+  A refusal throws FeedDownloadInUseError, whose sentence names the download and what to do (FEED_DOWNLOAD_DELETE_REFUSED).
+  It never waits, since a deletion minutes later, unannounced, could take a download the listener had decided to keep.
   Delete Feed… refuses the same way (FeedDeleteError.downloadInUse(title:use:)), and LibraryFeedsPresenter.refusal(for:) words the alert.
 - How others observe it: the item stays in its feed's record, not downloaded, and a kept package's row on its feed's shelf; and an item deleted (deleteItem(_:of:)) stays in the record too, out of every list, so no refresh brings it back.
   The record of a deleted item the feed no longer lists is kept, deleted, for FeedReconciler.deletedItemRetention, 90 days from its deletion, decided by keepsUnlisted(_:at:keepingEveryDeletion:).
   When a read lists none of the record's items, every deleted record is kept whatever its age, so one empty or cut-short channel forgets no deletion.
-  The retention counts from the deletion, not from when the feed last listed the item, which would need a date in the feed index.
+  It counts from the deletion, since the feed index has no date for when the feed last listed an item.
   FeedDownloadManager.cancel(_:of:) returns whether the download stopped or finishes, .finishing for the one whose book is already being added (isAddingToLibrary), and FeedCenter.cancelDownload(_:of:) makes the item the listener's only when it stopped.
   Only while its task is not cancelled does download(_:of:origin:opening:startingNext:) merge a new ask into the download under way; otherwise it queues a fresh request, which run's catch leaves alone.

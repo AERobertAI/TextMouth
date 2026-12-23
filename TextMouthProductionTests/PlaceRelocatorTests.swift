@@ -187,6 +187,19 @@ final class PlaceRelocatorTests: XCTestCase, MillBookReading {
         XCTAssertTrue(findings.allSatisfy { $0 == .unchanged || $0 == .movedByTheDiff(.linedUp) }, "\(Set(findings.map { "\($0)" }))")
     }
 
+    // MARK: - False Headings
+
+    /// A Japanese text file read with each of its lines as a heading, and
+    /// then as the paragraphs it has (B198, B159): every place stays on its
+    /// own character.
+    func testFalseHeadingsMadeParagraphsEveryPlaceOnItsOwnCharacter() {
+        let old = [FerryStory.text(joiningLinesBy: "\n\n")]
+        let new = [FerryStory.text(joiningLinesBy: "")]
+        let oldWords = BookWords(texts: old), newWords = BookWords(texts: new)
+        XCTAssertEqual(oldWords.count, newWords.count)
+        assertEveryWordLands(from: old, to: new, exactly { newWords.start(ofWord: oldWords.word(at: $0)) })
+    }
+
     // MARK: - Link Text Written Twice
 
     /// Link text an older extraction wrote twice ("the granary wall the
@@ -773,6 +786,20 @@ final class PlaceRelocatorTests: XCTestCase, MillBookReading {
         XCTAssertEqual(result, PlaceRelocator.Result(place: try Phrase.place(of: "A Caucus-Race", inChapter: 0, of: new), finding: .movedByTheDiff(.linedUp)))
     }
 
+    /// So with a Japanese Word document's line breaks: spaces when its places
+    /// were saved, nothing in the old text as this build reads it (B159), and
+    /// line breaks in the new one. Every place stays on its own character.
+    func testTheLinesOfAWordDocumentEveryPlaceOnItsOwnCharacter() throws {
+        let savedIn = [FerryStory.text(joiningLinesBy: " ")]
+        let new = [FerryStory.text(joiningLinesBy: "\n")]
+        let savedWords = BookWords(texts: savedIn), newWords = BookWords(texts: new)
+        XCTAssertEqual(savedWords.count, newWords.count)
+        for word in 0..<savedWords.count {
+            let result = try relocate(savedWords.start(ofWord: word), from: savedIn, to: new, snapshot: [FerryStory.text(joiningLinesBy: "")])
+            XCTAssertEqual(result.place, newWords.start(ofWord: word), "word \(word)")
+        }
+    }
+
     /// A place saved without words is taken to stand at its numbers in the
     /// old text; its words are read there, and the diff carries it.
     func testAPlaceSavedWithoutWordsIsReadAtItsNumbersInTheOldText() throws {
@@ -804,7 +831,7 @@ final class PlaceRelocatorTests: XCTestCase, MillBookReading {
         let outcome = relocator.relocate(PlaceRelocator.Places(
             position: ReadingPosition(chapterIndex: 5, characterOffset: 140, globalCharacterOffset: total / 2),
             bookmarks: [Bookmark(number: 1, chapterIndex: 5, characterOffset: 140)]
-        ), movedAt: SavedPlace.moveDate)
+        ))
         XCTAssertEqual(outcome.places.position.map { TextPlace(chapter: $0.chapterIndex, offset: $0.characterOffset) }, TextPlace(chapter: 3, offset: 0))
         XCTAssertEqual(outcome.places.bookmarks.map { TextPlace(chapter: $0.chapterIndex, offset: $0.characterOffset) }, [TextPlace(chapter: 3, offset: 0)])
         XCTAssertEqual(outcome.places.position?.anchor?.marksEndOfBook, false)

@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
@@ -25,9 +26,22 @@ final class PhoneNewFromTextTests: XCTestCase {
     ) throws -> (hub: PhoneNewFromTextHub, screen: PhoneNewFromTextModel) {
         let hub = PhoneNewFromTextHub()
         hub.request(folderPath: folderPath, addsToReadingList: addsToReadingList)
-        hub.showRequested()
+        hub.showRequested(in: emptyLibrary())
         waitForMainQueueTurn()
         return (hub, try XCTUnwrap(hub.model, "The screen never opened"))
+    }
+
+    /// A library whose launch found `draft` in `store`, offered it, and was
+    /// answered Not Now.
+    private func libraryLeavingForLater(_ draft: TextDraft, in store: TextDraftStore) async -> LibraryViewModel {
+        store.write(draft) { if let error = $0 { XCTFail(error) } }
+        let library = emptyLibrary()
+        library.library.folders = [BookFolder(name: "Notes")]
+        library.textDrafts.scan(in: library, store: store)
+        let offered = await eventually(timeout: 5) { !library.importDecisions.isEmpty }
+        XCTAssertTrue(offered, "The launch never offered the text")
+        library.answerCurrentImportDecision(.cancel)
+        return library
     }
 
     // MARK: - What the Screen Starts With
@@ -140,20 +154,21 @@ final class PhoneNewFromTextTests: XCTestCase {
     /// each time it was chosen, for the folder the Library showed; before
     /// that, and after, nothing opens.
     func testTheScreenOpensOnceAfterItWasChosen() {
+        let library = emptyLibrary()
         let hub = PhoneNewFromTextHub()
 
-        hub.showRequested()
+        hub.showRequested(in: library)
         waitForMainQueueTurn()
         XCTAssertNil(hub.model, "A screen opened that nobody chose")
 
         hub.request(folderPath: "Notes/Drafts", addsToReadingList: false)
         XCTAssertNil(hub.model, "The screen opened while the Add to Library sheet was still open")
-        hub.showRequested()
+        hub.showRequested(in: library)
         waitForMainQueueTurn()
         XCTAssertEqual(hub.model?.folderPath, "Notes/Drafts")
 
         hub.cancel()
-        hub.showRequested()
+        hub.showRequested(in: library)
         waitForMainQueueTurn()
         XCTAssertNil(hub.model, "The same choice opened the screen twice")
     }
@@ -165,7 +180,7 @@ final class PhoneNewFromTextTests: XCTestCase {
         for adds in [true, false] {
             let hub = PhoneNewFromTextHub()
             hub.request(folderPath: "Notes", addsToReadingList: adds)
-            hub.showRequested()
+            hub.showRequested(in: emptyLibrary())
             waitForMainQueueTurn()
             XCTAssertEqual(hub.model?.addsToReadingList, adds)
         }
@@ -185,6 +200,55 @@ final class PhoneNewFromTextTests: XCTestCase {
         // What the hub decided: the import it would start changes the library only later.
         XCTAssertFalse(madeABook, "Cancel made a book")
     }
+
+    /// Cancel asks before discarding only when the text area holds text that
+    /// would make a book; a changed title or author with no text closes at
+    /// once. The question is the file editor's.
+    func testCancelAsksOnlyWhenTheTextAreaHoldsText() {
+        XCTAssertEqual(NewFromTextModel.discardTitle, "Discard your changes?")
+        let screen = NewFromTextModel(folderPath: "Notes")
+        screen.title = "Custom Title"
+        screen.author = "A. Author"
+
+        for blank in ["", "   ", "\n\t \n"] {
+            screen.text = blank
+            var closed = false
+            XCTAssertFalse(screen.requestCancel { closed = true }, "Blank text \(blank.debugDescription) asked to discard")
+            XCTAssertTrue(closed, "Blank text \(blank.debugDescription) did not close at once")
+        }
+
+        screen.text = "A line to keep."
+        var closed = false
+        XCTAssertTrue(screen.requestCancel { closed = true }, "Typed text was not asked about")
+        XCTAssertFalse(closed, "Cancel closed without asking while text was typed")
+
+        screen.text = "   "
+        XCTAssertFalse(screen.requestCancel { closed = true })
+        XCTAssertTrue(closed, "Clearing the text did not let Cancel close at once")
+    }
+
+    #if os(macOS)
+    /// The Mac's question comes up in an alert when Escape presses Cancel
+    /// over typed text. There Escape and Return both keep the text, and only
+    /// Discard closes the screen (Q30).
+    func testOnlyDiscardGivesUpTheMacsText() throws {
+        let screen = NewFromTextModel(folderPath: "")
+        screen.text = "A line to keep."
+        var closings = 0
+        let view = TextInputView(model: screen, onAdd: {}, onCancel: { closings += 1 })
+
+        try withHostedView(
+            view, size: NSSize(width: 600, height: 500), until: { !descendants(of: $0, as: NSTextView.self).isEmpty }
+        ) { hostingView in
+            try assertOnlyTheAnswerActs(
+                AudioEditorWording.discardButton, to: PhoneFileEditorWording.discardTitle, over: hostingView, isDone: { closings == 1 }
+            ) {
+                XCTAssertTrue(pressKeyEquivalent(.escape, in: hostingView), "Escape did not press the screen's Cancel")
+            }
+        }
+        XCTAssertEqual(screen.text, "A line to keep.")
+    }
+    #endif
 
     /// Add to Library with no text does nothing: the screen stays, and its
     /// closing some other way afterwards makes no book.
@@ -387,6 +451,136 @@ final class PhoneNewFromTextTests: XCTestCase {
             let unchanged = await store.recover()
             XCTAssertEqual(unchanged, [second, first])
         }
+    }
+
+    /// New from Text offers a text again that Not Now left for later (Q30),
+    /// before the empty screen it was chosen for: Not Now then opens that
+    /// screen, and Continue opens the text in its place. Chosen while the
+    /// question waits, as from another window, or once the text was
+    /// continued, New from Text opens at once. No answer removes the text.
+    /// A text typed since is never offered: another window may have it open.
+    func testNewFromTextOffersAgainWhatNotNowLeft() async throws {
+        let store = TextDraftStore(folder: try makeSandboxDirectory("TextDraftAgain"))
+        let draft = TextDraft(title: "A", author: "", text: "A", folderPath: "Notes", addsToReadingList: false)
+        let library = await libraryLeavingForLater(draft, in: store)
+        let typedSince = TextDraft(title: "B", author: "", text: "B", folderPath: "Notes", addsToReadingList: false)
+        store.write(typedSince) { if let error = $0 { XCTFail(error) } }
+        let hub = PhoneNewFromTextHub()
+        let token = library.textDrafts.ready.sink { _ in library.textDrafts.present(in: hub, of: library) }
+        defer { token.cancel() }
+        XCTAssertEqual(
+            ImportDecisionChoiceWording.laterDrafts.hint,
+            "Asks again when you choose New from Text, and next time TextMouth opens."
+        )
+
+        let answers: [(folder: String, answer: ImportDecisionAnswer)] = [("First", .cancel), ("Second", .continueDrafts)]
+        for (folder, answer) in answers {
+            hub.request(folderPath: folder, addsToReadingList: true)
+            hub.showRequested(in: library)
+            let asked = await eventually(timeout: 5) { !library.importDecisions.isEmpty }
+            XCTAssertTrue(asked, "New from Text did not offer the text")
+            XCTAssertNil(hub.model, "The empty screen opened under the question")
+
+            hub.request(folderPath: "Beside", addsToReadingList: false)
+            hub.showRequested(in: library)
+            let openedBeside = await eventually(timeout: 5) { hub.model?.folderPath == "Beside" }
+            XCTAssertTrue(openedBeside, "New from Text did not open while the question waited")
+            XCTAssertEqual(library.importDecisions.waiting.count, 1, "The text was offered twice at once")
+            hub.cancel()
+            hub.screenClosed(in: library)
+
+            library.answerCurrentImportDecision(answer)
+            let opened = await eventually(timeout: 5) { hub.model != nil }
+            XCTAssertTrue(opened, "Nothing opened after the answer")
+            if answer == .continueDrafts {
+                XCTAssertEqual(hub.model?.draftID, draft.id)
+                XCTAssertEqual(hub.model?.text, "A")
+            } else {
+                XCTAssertEqual(hub.model?.folderPath, folder)
+                XCTAssertEqual(hub.model?.addsToReadingList, true)
+                XCTAssertEqual(hub.model?.text, "")
+            }
+            hub.cancel()
+            hub.screenClosed(in: library)
+            library.textDrafts.present(in: hub, of: library)
+            XCTAssertNil(hub.model, "A second screen followed the first")
+        }
+
+        hub.request(folderPath: "Third", addsToReadingList: false)
+        hub.showRequested(in: library)
+        let openedAtOnce = await eventually(timeout: 5) { hub.model?.folderPath == "Third" }
+        XCTAssertTrue(openedAtOnce, "A text already continued was offered again")
+        XCTAssertTrue(library.importDecisions.isEmpty)
+        let kept = await store.recover()
+        XCTAssertEqual(kept, [typedSince, draft])
+    }
+
+    #if os(macOS)
+    /// New from Text never waits for another Library window, where it would
+    /// seem to do nothing (Q30): while the screen that Not Now opened there
+    /// is up, or a question is asked there, it opens at once. The text left
+    /// for later is offered again once neither is.
+    func testNewFromTextWaitsForNoOtherWindow() async throws {
+        let store = TextDraftStore(folder: try makeSandboxDirectory("TextDraftWindows"))
+        let draft = TextDraft(title: "A", author: "", text: "A", folderPath: "Notes", addsToReadingList: false)
+        let library = await libraryLeavingForLater(draft, in: store)
+        let (here, there) = (NewFromTextHub(), NewFromTextHub())
+        let token = library.textDrafts.ready.sink { _ in library.textDrafts.present(in: there, of: library) }
+        defer { token.cancel() }
+        /// Chooses New from Text in the window of `hub`.
+        @MainActor func choose(in hub: NewFromTextHub) {
+            hub.request(folderPath: "Notes", addsToReadingList: false)
+            hub.showRequested(in: library)
+        }
+        /// Chooses it here, where it must open at once, and closes the screen.
+        @MainActor func expectItToOpenHere(beside what: String, questions: Int) async {
+            choose(in: here)
+            let opened = await eventually(timeout: 5) { here.model != nil }
+            XCTAssertTrue(opened, "New from Text waited for \(what) in the other window")
+            XCTAssertEqual(library.importDecisions.waiting.count, questions, "The text was offered behind \(what)")
+            here.cancel()
+            here.screenClosed(in: library)
+        }
+
+        choose(in: there)
+        let asked = await eventually(timeout: 5) { !library.importDecisions.isEmpty }
+        XCTAssertTrue(asked, "New from Text did not offer the text")
+        library.answerCurrentImportDecision(.cancel)
+        await expectItToOpenHere(beside: "the screen about to open", questions: 0)
+        let openedThere = await eventually(timeout: 5) { there.model != nil }
+        XCTAssertTrue(openedThere, "Not Now opened no screen")
+        await expectItToOpenHere(beside: "the screen", questions: 0)
+        there.cancel()
+        there.screenClosed(in: library)
+
+        library.ask(ImportDecision(
+            kind: .transcriptionOffer(.init(bookID: UUID(), bookTitle: "Earlier", audioSeconds: nil)), request: ImportRequest()
+        ))
+        await expectItToOpenHere(beside: "a question", questions: 1)
+        library.answerCurrentImportDecision(.cancel)
+
+        choose(in: here)
+        let offeredAgain = await eventually(timeout: 5) { !library.importDecisions.isEmpty }
+        XCTAssertTrue(offeredAgain, "The text was forgotten")
+        XCTAssertNil(here.model)
+    }
+    #endif
+
+    /// A text left for later that is gone since, as when another copy of
+    /// TextMouth discarded it, is not offered: New from Text opens at once.
+    func testNewFromTextOffersNoTextThatIsGone() async throws {
+        let store = TextDraftStore(folder: try makeSandboxDirectory("TextDraftGone"))
+        let draft = TextDraft(title: "A", author: "", text: "A", folderPath: "Notes", addsToReadingList: false)
+        let library = await libraryLeavingForLater(draft, in: store)
+        store.remove(draft.id)
+
+        let hub = PhoneNewFromTextHub()
+        hub.request(folderPath: "Notes", addsToReadingList: false)
+        hub.showRequested(in: library)
+        let opened = await eventually(timeout: 5) { hub.model != nil }
+        XCTAssertTrue(opened, "The screen never opened")
+        XCTAssertEqual(hub.model?.text, "")
+        XCTAssertTrue(library.importDecisions.isEmpty, "A text that is gone was offered")
     }
 
     /// While the library can't be reached, as on a drive that isn't

@@ -291,27 +291,17 @@ package enum EPUBParser {
     /// Open the EPUB at `url` and prepare every chapter its reading order
     /// names. The direct reader and the Markdown cache both read EPUBs here,
     /// so they share navigation recovery, exact text coordinates, and the
-    /// report of chapters left out.
+    /// report of what was left out.
     /// - Parameter includesPages: whether page markers are written (PG05); false writes what cache format 3.0.7 wrote.
     /// - Throws: `EPUBParserError` when the file is missing, is not a ZIP
     ///   archive, or lacks a readable container or package document,
     ///   `.copyProtected` when a chapter of its reading order is encrypted
     ///   (B28), and `.noReadableChapters` when no chapter holds text.
     package static func prepareBook(url: URL, includesPages: Bool = true) throws -> PreparedBook {
-        // Every document the book holds is looked up, so its archive's
-        // entries are read into an index once (PERF20).
-        let archive = IndexedArchive(try openArchive(at: url))
+        let (archive, opfPath, opfData) = try openPackage(at: url)
 
-        // Step 1: Read container.xml to find OPF path
-        let containerXML = try extractString(archive: archive, path: containerPath)
-        let opfPath = try parseContainerForOPFPath(containerXML)
-
-        // Step 2: Read and parse OPF
-        let opfXML = try extractString(archive: archive, path: opfPath)
-        let opfData = try parseOPF(opfXML, file: opfPath)
-
-        // Step 3: Read the chapters in spine order, recording any left out.
-        // A chapter the book's encryption list encrypts stops the whole book
+        // Read the chapters in spine order, recording any left out. A
+        // chapter the book's encryption list encrypts stops the whole book
         // as copy-protected (B28), so no part of it is ever kept. The list
         // is read only now, since what it names counts only when it is a
         // chapter, and the container and package document it may never
@@ -326,6 +316,19 @@ package enum EPUBParser {
             chapters: prepared.chapters,
             report: prepared.report
         )
+    }
+
+    /// Open the EPUB at `url` and read its package document, which its
+    /// container file names. Every document the book holds is looked up, so
+    /// its archive's entries are read into an index once (PERF20).
+    /// - Throws: what `openArchive(at:wholeArchive:)` throws, and
+    ///   `EPUBParserError` when the container or the package document is
+    ///   missing or cannot be read.
+    static func openPackage(at url: URL) throws -> (archive: IndexedArchive, opfPath: String, opfData: OPFData) {
+        let archive = IndexedArchive(try openArchive(at: url))
+        let opfPath = try parseContainerForOPFPath(try extractString(archive: archive, path: containerPath))
+        let opfData = try parseOPF(try extractString(archive: archive, path: opfPath), file: opfPath)
+        return (archive, opfPath, opfData)
     }
 
     /// Open the EPUB at `url` for reading.
@@ -386,22 +389,26 @@ package enum EPUBParser {
                 language = ""
             }
 
-            // Extract identifier (often ISBN)
+            // Extract identifier (often ISBN). A valid ISBN is recognized with
+            // or without a scheme or prefix (B179), and kept as the publisher
+            // wrote it without the prefix.
             var isbn = ""
             var mainIdentifier = ""
             for elem in index.elements(named: "identifier") {
                 let val = elem.stringValue ?? ""
                 mainIdentifier = val
-                // Check for ISBN pattern or opf:scheme="ISBN"
+                if let display = ISBN.displayValue(of: val) {
+                    isbn = display
+                    continue
+                }
+                // Keep a scheme-marked identifier (without its prefix) unless
+                // it is a repeated-digit placeholder, so a publisher typo still
+                // appears in Book Information.
                 let scheme = elem.attribute(forName: "scheme")?.stringValue ?? ""
                 let opfScheme = elem.attribute(forName: "opf:scheme")?.stringValue ?? ""
-                if scheme.uppercased().contains("ISBN") || opfScheme.uppercased().contains("ISBN") {
-                    isbn = val
-                }
-                // Heuristic: if it looks like an ISBN
-                let stripped = val.replacingOccurrences(of: "-", with: "")
-                if stripped.count == 10 || stripped.count == 13, stripped.allSatisfy({ $0.isNumber || $0 == "X" }) {
-                    isbn = val
+                if (scheme.uppercased().contains("ISBN") || opfScheme.uppercased().contains("ISBN")),
+                   !ISBN.isPlaceholder(val) {
+                    isbn = ISBN.strippingPrefix(from: val)
                 }
             }
 
@@ -416,7 +423,10 @@ package enum EPUBParser {
                 isbn: isbn,
                 language: language,
                 identifier: mainIdentifier,
-                epubVersion: version
+                epubVersion: version,
+                hasMediaOverlays: index.elements(named: "item").contains {
+                    $0.attribute(forName: mediaOverlayAttribute)?.stringValue?.isEmpty == false
+                }
             )
         }
     }
@@ -495,18 +505,21 @@ package enum EPUBParser {
         guard let fileBytes = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize else {
             throw EPUBParserError.writeFailed("Could not read the size of the file") // l10n: no (a parser's damage reason)
         }
-        if let oversized = archive.first(where: { recordsMoreThanFits($0, inFileOf: UInt64(fileBytes)) }) {
+        if let oversized = archive.entries.first(where: { recordsMoreThanFits($0, inFileOf: UInt64(fileBytes)) }) {
             throw EPUBParserError.damagedFile(
                 file: oversized.path, reason: "the size the archive records for it is too large to copy" // l10n: no (a parser's damage reason)
             )
         }
 
-        // We need to create a new archive with the updated OPF
-        let tempURL = url.deletingLastPathComponent().appendingPathComponent(UUID().uuidString + ".epub")
+        // We need to create a new archive with the updated OPF. Under a
+        // hidden name no one takes it for the book, on this device or, by the
+        // sync, on another, should TextMouth be stopped here (B182).
+        let tempURL = url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString)\(workingCopySuffix)")
         defer { try? FileManager.default.removeItem(at: tempURL) }
 
         // Copy original
         try FileManager.default.copyItem(at: url, to: tempURL)
+        SavedFile.prepareCopy(at: tempURL)
 
         // Replace the OPF entry in the copy
         let writeArchive: Archive
@@ -528,7 +541,7 @@ package enum EPUBParser {
         // The new entry is compressed if the old one was, as the book's
         // maker chose.
         let compression: CompressionMethod = oldEntry.isCompressed ? .deflate : .none
-        try writeArchive.remove(oldEntry)
+        try writeArchive.remove(oldEntry.entry)
 
         try writeArchive.addEntry(
             with: storedOPFPath,
@@ -553,6 +566,8 @@ package enum EPUBParser {
         // Hash the prepared archive while a failure still leaves the original
         // untouched; the replacement below installs these exact bytes.
         let newHash = try ContentChecksum.md5Hash(of: tempURL)
+        // A power cut must not leave the book's name over bytes never written (B174).
+        try SavedFile.flushAllToDisk(at: tempURL)
 
         // Replace in one filesystem operation. Both files are in the same
         // directory, allowing FileManager to perform an atomic swap instead of
@@ -562,6 +577,119 @@ package enum EPUBParser {
         }
         try replace(url, tempURL)
         return newHash
+    }
+
+    /// What follows the UUID in the hidden name of the copy that
+    /// `writeMetadata` prepares beside a book's file.
+    private static let workingCopySuffix = ".saving.epub"
+
+    /// Deletes those of `names`, the files beside the EPUB at `book`, that
+    /// saves of it were preparing when TextMouth was stopped, if they last
+    /// changed before `limit` (B182): a save may still need a newer one.
+    ///
+    /// Such a file can be the last good copy of a damaged book, so none goes
+    /// unless every file in the book reads as its archive recorded it. The
+    /// book is read whole for that, but only beside one that would go. Run
+    /// this where nothing is downloaded.
+    ///
+    /// Before 0.6.11 such a copy had a plain name, and the sync sent it to
+    /// other devices as a file of the book. Each save into a book locked in
+    /// the Finder left one too, since it was locked as well. Once it is gone
+    /// here, the book's next version takes it from them. A listener's own
+    /// file can have such a name, so one goes only when the book holds all
+    /// that is in it (`holdsAll(ofFileAt:_:)`).
+    /// - Returns: The names of those deleted.
+    package static func removeLeftovers(among names: [String], ofSavesOf book: URL, changedBefore limit: Date) -> [String] {
+        let bookName = book.lastPathComponent, folder = book.deletingLastPathComponent()
+        /// Whether `name` is the very name that a save gives its copy.
+        func isWorkingCopy(_ name: String) -> Bool {
+            name.hasPrefix(".") && name.hasSuffix(workingCopySuffix)
+                && UUID(uuidString: String(name.dropFirst().dropLast(workingCopySuffix.count))) != nil
+        }
+        /// Whether the file `name` is here since before `limit`. A copy had
+        /// the date of the book's file before 0.6.11, so only that of its
+        /// attributes tells.
+        func isOld(_ name: String) -> Bool {
+            let values = try? folder.appendingPathComponent(name).resourceValues(forKeys: [.attributeModificationDateKey, .isRegularFileKey])
+            guard values?.isRegularFile == true, let changed = values?.attributeModificationDate else { return false }
+            return changed < limit
+        }
+        // A book can have such a name itself, imported from what a stop left.
+        let old = names.filter { name in
+            name != bookName && (isWorkingCopy(name) || PackageFileNames.isStrayEPUB(name, among: [bookName])) && isOld(name)
+        }
+        guard !old.isEmpty, let archive = try? openArchive(at: book, wholeArchive: true) else { return [] }
+        let own = IndexedArchive(archive)
+        let leftovers = old.filter { isWorkingCopy($0) || holdsAll(ofFileAt: folder.appendingPathComponent($0), own) }
+        guard !leftovers.isEmpty, isWhole(own, at: book) else { return [] }
+        return leftovers.filter { name in
+            let copy = folder.appendingPathComponent(name)
+            SavedFile.unlock(copy)
+            return (try? FileManager.default.removeItem(at: copy)) != nil
+        }
+    }
+
+    /// Whether every file that `archive`, the EPUB at `url`, records can be
+    /// read, and its bytes have the checksum recorded for them. A checksum
+    /// that its writer left out proves nothing, so then the answer is false.
+    private static func isWhole(_ archive: IndexedArchive, at url: URL) -> Bool {
+        listsAll(archive, at: url) && archive.entries.allSatisfy { entry in
+            (try? ArchiveEntryReader.stream(entry, in: archive.archive) { _ in }) == entry.checksum
+        }
+    }
+
+    /// Whether the listing of `archive`, the EPUB at `url`, holds every file
+    /// that the archive records (`ArchiveListing`).
+    private static func listsAll(_ archive: IndexedArchive, at url: URL) -> Bool {
+        (try? ArchiveListing.refuseShortListing(of: archive.archive, inFileAt: url) { _, _ in EPUBParserError.invalidArchive }) != nil
+    }
+
+    /// Whether `book` holds all that is in the EPUB at `copy`
+    /// (`holdsAll(of:_:)`). False for a copy that can't be listed whole.
+    private static func holdsAll(ofFileAt copy: URL, _ book: IndexedArchive) -> Bool {
+        guard let archive = try? openArchive(at: copy, wholeArchive: true) else { return false }
+        let copied = IndexedArchive(archive)
+        return listsAll(copied, at: copy) && holdsAll(of: copied, book)
+    }
+
+    /// `names`, the files of a book in the package at `package`, without the
+    /// EPUBs that stopped saves left beside the book before 0.6.11 (B182).
+    /// Their names tell them (`PackageFileNames.isStrayEPUB(_:among:)`). One
+    /// that is in the package says more: it is no such copy if it holds
+    /// another book or edition than the EPUBs beside it. Nothing is
+    /// downloaded.
+    package static func withoutStrays(_ names: [String], in package: URL?) -> [String] {
+        names.filter { name in
+            guard PackageFileNames.isStrayEPUB(name, among: names) else { return true }
+            guard let package else { return false }
+            return DatalessFiles.withoutDownloading {
+                names.filter { PackageFileNames.isStrayEPUB(name, among: [$0]) }.allSatisfy { book in
+                    isAnotherBook(package.appendingPathComponent(name), than: package.appendingPathComponent(book))
+                }
+            }
+        }
+    }
+
+    /// Whether the EPUB at `url` can be opened and holds a file that the one
+    /// at `book` doesn't hold the same (`holdsAll(of:_:)`). True as well for
+    /// one that is only in the cloud, which can't be told.
+    private static func isAnotherBook(_ url: URL, than book: URL) -> Bool {
+        guard let archive = try? openArchive(at: url) else { return DatalessFiles.isDataless(url) }
+        guard let other = try? openArchive(at: book) else { return true }
+        return !holdsAll(of: IndexedArchive(archive), IndexedArchive(other))
+    }
+
+    /// Whether `book` records every file that the EPUB `copy` lists, with the
+    /// same size and checksum. Only the package document, which a save of the
+    /// metadata writes anew, may differ.
+    private static func holdsAll(of copy: IndexedArchive, _ book: IndexedArchive) -> Bool {
+        guard let container = try? extractString(archive: book, path: containerPath),
+              let packageDocument = try? parseContainerForOPFPath(container).lowercased() else { return false }
+        return copy.entries.allSatisfy { entry in
+            if entry.path.lowercased() == packageDocument { return true }
+            guard let same = book[entry.path] else { return false }
+            return same.checksum == entry.checksum && same.uncompressedSize == entry.uncompressedSize
+        }
     }
 
     /// Whether the archive records more bytes for `entry` than its whole
@@ -591,7 +719,7 @@ package enum EPUBParser {
     /// than the file has 16 KiB pieces; with 0.9.21, one that fits but runs
     /// past the end from where it starts is still copied through the end or
     /// stops the save, as above, losing nothing.
-    private static func recordsMoreThanFits(_ entry: Entry, inFileOf fileBytes: UInt64) -> Bool {
+    private static func recordsMoreThanFits(_ entry: ArchiveEntry, inFileOf fileBytes: UInt64) -> Bool {
         entry.compressedSize > fileBytes || (!entry.isCompressed && entry.uncompressedSize > fileBytes)
     }
 
@@ -865,10 +993,16 @@ package enum EPUBParser {
         package var guideTOCHrefs: [String] = []
     }
 
+    /// The manifest attribute that names an item's Media Overlay.
+    private static let mediaOverlayAttribute = "media-overlay"
+
     package struct ManifestItem {
         package var href: String
         package var mediaType: String
         package var properties: String = ""
+        /// The ID of the item's Media Overlay, the SMIL file that reads it
+        /// aloud (EPUB 3.3, 9.3.5.1); empty for an item without one (FMT46).
+        package var mediaOverlay: String = ""
     }
 
     /// - Parameter file: The package document's path inside the book, which a
@@ -893,7 +1027,8 @@ package enum EPUBParser {
                 }
                 manifest[id] = ManifestItem(
                     href: href, mediaType: mediaType,
-                    properties: element.attribute(forName: "properties")?.stringValue ?? ""
+                    properties: element.attribute(forName: "properties")?.stringValue ?? "",
+                    mediaOverlay: element.attribute(forName: mediaOverlayAttribute)?.stringValue ?? ""
                 )
             }
 
@@ -952,7 +1087,7 @@ package enum EPUBParser {
 
     /// The text of `entry`, the member at `path` of `archive`, or nil when
     /// the archive has no member there.
-    private static func extractString(entry: Entry?, at path: String, in archive: Archive) throws -> String {
+    private static func extractString(entry: ArchiveEntry?, at path: String, in archive: Archive) throws -> String {
         guard let entry else {
             if path == containerPath {
                 throw EPUBParserError.missingContainer
@@ -968,44 +1103,31 @@ package enum EPUBParser {
     /// The member is read through the shared `ArchiveEntryReader`, so one
     /// larger than the most TextMouth reads from a file is refused rather
     /// than read whole into memory (TODO I05).
-    ///
-    /// ZIPFoundation's `extract` returns the checksum of the bytes it read
-    /// without comparing it to the one the archive stores, so a damaged
-    /// member would otherwise read as garbled text. The comparison is made
-    /// here, except when the stored checksum is 0: ZIPFoundation reports 0
-    /// for an entry whose data descriptor it could not read, so that value
-    /// cannot judge the data. (Empty data's real checksum is 0 as well, and
-    /// it has nothing to verify.)
     /// - Throws: `EPUBParserError.damagedFile` naming the member when its
     ///   data cannot be decompressed, does not match its checksum, or holds
     ///   more than `ArchiveEntryLimits.current` allows or than the archive
     ///   records for it.
-    package static func text(of entry: Entry, in archive: Archive) throws -> String {
+    package static func text(of entry: ArchiveEntry, in archive: Archive) throws -> String {
         try decodedText(try data(of: entry, in: archive))
     }
 
     /// The bytes of the archive member `entry`, read and checked as
     /// `text(of:in:)` says, for a caller that keeps them as they are (the
     /// package editor, FR90).
-    package static func data(of entry: Entry, in archive: Archive) throws -> Data {
-        let data: Data
-        let checksum: CRC32
+    package static func data(of entry: ArchiveEntry, in archive: Archive) throws -> Data {
+        let reason: String
         do {
             // The package guard admitted the book by the sizes its archive
             // records (`PackageGuard`), so no member is read past its own.
-            (data, checksum) = try ArchiveEntryReader.read(entry, in: archive, holdingToDeclaredSize: true)
+            let (data, checksum) = try ArchiveEntryReader.read(entry, in: archive, holdingToDeclaredSize: true)
+            guard entry.matches(checksum) else { throw Archive.ArchiveError.invalidCRC32 }
+            return data
         } catch let overflow as ArchiveEntryOverflow {
-            throw EPUBParserError.damagedFile(file: entry.path, reason: overflow.reason)
+            reason = overflow.reason
         } catch {
-            let reason = ArchiveEntryReader.unreadableReason(of: entry, error: error, tag: "EPUB_ZIP_ERROR")
-            throw EPUBParserError.damagedFile(file: entry.path, reason: reason)
+            reason = ArchiveEntryReader.unreadableReason(of: entry, error: error, tag: "EPUB_ZIP_ERROR")
         }
-        guard entry.checksum == 0 || checksum == entry.checksum else {
-            throw EPUBParserError.damagedFile(
-                file: entry.path, reason: "its contents do not match the checksum stored with them" // l10n: no (a parser's damage reason)
-            )
-        }
-        return data
+        throw EPUBParserError.damagedFile(file: entry.path, reason: reason)
     }
 
     /// `data`, the bytes of one of a book's XML files, as text: UTF-8, or

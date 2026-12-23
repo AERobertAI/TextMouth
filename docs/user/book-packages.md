@@ -20,9 +20,9 @@ The book's own file, under its original name.
 An audiobook made of several tracks keeps them in a folder instead; one converted from a DAISY audio ZIP also has a manifest.json listing its sections and the stretches of audio each one plays.
 
 ## .convertedOriginals, the originals of converted audio
-<!-- id: convertedoriginals-originals-converted; keys: Keep originals, converted audio, Export originals; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Models/ConvertedOriginalWording.swift, TextMouth/Services/FileImportService+AudioConversion.swift -->
+<!-- id: convertedoriginals-originals-converted; keys: Keep originals, converted audio, Export originals; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Models/ConvertedOriginalWording.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift -->
 
-.convertedOriginals: a hidden folder, present only in an audiobook that was imported while Keep originals of converted audio was on, and whose import converted audio.
+.convertedOriginals: a hidden folder, present only in an audiobook whose audio TextMouth converted while Keep originals of converted audio was on, or [converted in the library](helper-programs.md#converting-audio-already-in-the-library) with part of its sound lost.
 It holds each original as it was, under its path from the book's folder of tracks, or by its own name for a single file.
 A copy that replaced such an audiobook has the folder too (see [Duplicate books](duplicate-books.md#what-else-the-new-copy-keeps)).
 Nothing in TextMouth opens these files; Export copies them out (see [Exporting books](exporting-books.md)).
@@ -33,7 +33,7 @@ Nothing in TextMouth opens these files; Export copies them out (see [Exporting b
 bookInfo.json: the book's record, with its metadata (for an EPUB, its publisher, publication date, ISBN, language, identifier, and EPUB version, read at import or, for a book imported before TextMouth kept them, the first time a reader opens it;
 
 - for a braille book, the braille table it is read with, such as en-ueb-g2.ctb, or "mac:" and the file name of one of this Mac's tables, such as mac:fr-bfu-g2.ctb, with the liblouis version of this Mac's tables, such as 3.34.0, when it is one of them, all of which its row in library.json holds too),
-- how to read tables, `tableReading` set to "commas" for the new reading, also kept in the library row and removedFromLibrary.json, and kept by an older TextMouth that doesn't know it,
+- how to read tables, `tableReading` set to "commas" for the new reading, or for a spreadsheet to "columnNames", also kept in the library row and removedFromLibrary.json, and kept by an older TextMouth that doesn't know it,
 - which of its metadata fields you edited by hand, reading position, bookmarks, and per-book settings, written within half a second of each change, and every 30 seconds while the book plays.
 
 It can rebuild a book's library entry if library.json is lost.
@@ -108,7 +108,7 @@ DAISY 2.02 follows the same rule for what a page entry points at.
 A Word 6 or Word 95 document, which textutil read until version 0.4.1, with a table of contents or a link got every page, with the words kept apart at each break, where it got only its first page before.
 
 ### How the launch that adds pages treats your text
-<!-- id: how-launch-that-adds-pages; keys: page upgrade, changed text kept, copy of old text; src: TextMouth/Services/RereadFailure.swift, TextMouth/Services/RereadJournal.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Services/BookTextEditing.swift -->
+<!-- id: how-launch-that-adds-pages; keys: page upgrade, changed text kept, copy of old text; src: TextMouth/Services/RereadFailure.swift, TextMouth/Services/RereadJournal.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/Services/MarkdownCacheService.swift -->
 
 First it compares the whole of the book's content.md with what the book's file gives.
 A book whose text you changed with Edit Text keeps that text, without pages, until Redo Text Extraction, and so does one whose content.md was changed in another editor since TextMouth last wrote it.
@@ -121,7 +121,7 @@ is read again with its pages too, once TextMouth has kept a copy of its text bes
 If no copy can be made, the book keeps its text, without pages, and every automatic rebuild keeps it, as it keeps text you changed with Edit Text.
 If the file is missing from its folder or TextMouth recognizes damage or copy protection, the book keeps its existing text and pages.
 TextMouth checks again when it detects a change to the file or has a new way to read it.
-It retries at each launch after a temporary problem such as a disconnected drive, a full disk or an empty file.
+It retries at each launch after a temporary problem such as a disconnected drive, a full disk, an empty file, or text recognition that fails on a page whose words the book has already.
 It also retries when it can't read a DAISY or BARD book made up of several files in a folder.
 Files only in the cloud wait until they're on the device.
 If an automatic update or Redo Text Extraction stops halfway through saving a book's text, the next launch restores its earlier text unless you've edited it since.
@@ -145,6 +145,7 @@ At the first launch of version 0.4.1,
 - and every .docx and .wordml book is read again once more (1.2.0), for the hidden text it now finds: a table style's and the document defaults' hiding in a .docx, and the words of a hidden row in Word 2003 XML.
 
 Each is kept or replaced by the same rules, so your place follows its words and text you changed with Edit Text is kept.
+The first launch of version 0.6.11 reads a .docx book again only where its Chinese or Japanese lines would run together.
 
 ### New books, Edit Text, and transcribed audiobooks
 <!-- id: new-books-edit-text-transcribed; keys: new book, your own editor, transcript text; src: TextMouth/Services/BookTextEditing.swift, TextMouth/Platform/macOS/Services/BookTextEditor.swift, TextMouth/Services/TranscriptTextLoader.swift -->
@@ -158,18 +159,38 @@ A transcribed audiobook's content.md holds its transcript's text instead (see tr
 
 The first launch of version 0.2.2 reads every braille, plain text, EPUB, and HTML book again, once, in the way just described.
 Braille and plain text books gain their pages.
-Every braille book is read again once more with braille page reader 1.2.0, which names a book's pages by the braille page numbers it shows where its layout puts them.
-It also gives a page whose number the book left off the number its place gives it; a book that ends every page with its braille page number reads as before.
 An EPUB or HTML book loses the number of a page break from the name of any heading that held one.
-A braille book is read with that version's better reading of emphasis and of some words (see [What TextMouth reads](reads-daisy-and-braille.md) and [Reader windows](reader-windows.md)).
-A braille book whose new reading differs from its text, by its words or by its emphasis alone, as one whose braille holds emphasis signs may, keeps a copy of its old text beside it, as any book whose content.md differs from what its file gives does.
-An EPUB or HTML book that has its pages already is read again without that comparison, and keeps no copy.
+A book whose pages TextMouth has read already is read again without the comparison above, and keeps no copy of its old text.
 A book's places follow its words in every case.
+The first launch of version 0.6.11 reads every plain text book again once more, for [its paragraphs and headings](reads-text-files.md#html-markdown-and-plain-text-files).
+
+### Braille books read again
+<!-- id: braille-books-read-again; keys: braille page reader, 1.3.0, divided words, lists, numbers, British braille, copy of old text; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
+
+Every braille book is read again once more at the first launch with a newer braille page reader, and so gains what that reader finds:
+
+- 1.2.0 names a book's pages by the braille page numbers it shows where its layout puts them, and gives a page whose number the book left off the number its place gives it;
+- 1.3.0 reads
+  - [lists, and words divided at a line's end](reads-daisy-and-braille.md#lists-and-divided-words),
+  - numbers in [English Braille, American Edition](reads-daisy-and-braille.md#english-braille-american-edition-words), and
+  - [contracted British braille](reads-daisy-and-braille.md#contracted-british-braille).
+
+Its places follow their words, and in a contracted British book, where one word in five changes, a place may land a few words off.
+It keeps no copy of its old text, unless that text is from before version 0.2.2 and differs from the new.
 
 ### DAISY books read again
 <!-- id: daisy-books-read-again; keys: DTBook, DAISY 3, page entries; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift -->
 
 The first launch of version 0.4.7 reads every DAISY book again, once, in the way just described: only a DAISY 3 book of several DTBook files, with a page that holds no words, ends with another text (see [What TextMouth reads](reads-pages-and-limits.md)).
+The first launch of version 0.6.11 reads them all once more, for [a DAISY 3 book's words, list numbers, producer's notes, pictures, links, and captions](reads-daisy-and-braille.md#daisy-books), a DAISY 2.02 book's line breaks and sentence numbers, and a picture alone in a table cell.
+
+### Pictures and comics read again
+<!-- id: pictures-comics-read-again; keys: comic, CBZ, picture of a page, text recognition, lost lines; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
+
+The first launch of version 0.6.11 reads every picture of a page and every comic book archive again, once, in the way just described.
+A comic's words then come in the order of its story, and [lines that text recognition had lost](reads-text-files.md#pictures-of-pages-and-comic-book-archives) are there.
+A page that comes out worse than before keeps the words it had, and the next launch tries it once more.
+It also reads again each EPUB, HTML, and Kindle book whose tables are read with commas, since a picture alone in a table cell had been left out of its text.
 
 ### Kindle books read again
 <!-- id: kindle-books-read-again; keys: MOBI, KF8, .apnx, AZW3, Kindle pages; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Parsers/MOBIParser.swift -->
@@ -274,6 +295,7 @@ When no copy can be kept, adding the book back stops with "Harbour Pilots was no
 .storeCopy.json: present only in a library that syncs (see [Syncing your library between your devices](syncing-your-library.md)).
 It names the book's copy in the sync folder and which of its files are on this device.
 A book another device added, and this one hasn't downloaded, is a package of only its record and this pointer, and shows In Cloud.
+So does a book whose package, or any of its files, someone deleted in Finder.
 For a book backed up before, it also says which version of the book the files are, so a later change to the package uploads only what changed, and another device's change is taken over the files here without writing over a change made here and not yet uploaded.
 A new copy made by Replace Existing keeps it.
 Its leading dot keeps it out of export and out of the files a book is said to have.

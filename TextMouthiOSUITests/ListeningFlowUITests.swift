@@ -3,12 +3,13 @@ import XCTest
 /// The iPhone's listening flow as a person reaches it (FR88): the Reading
 /// List's options, a book opened from the Reading List, and the reader's
 /// buttons that move to another book, Previous in Folder, Next in Folder,
-/// Previous in Reading List, and Next in Reading List.
+/// Previous in Reading List, and Next in Reading List; and the voice, speed,
+/// and pitch that a folder or the Reading List has of its own (FR23).
 ///
 /// Nothing presses Play, so a move only opens its book, and with one book in
 /// the library no move finds a book to go to: what a move does between books
 /// is tested on the Mac's test host (`PhoneListeningFlowTests`), which has a
-/// library of several. Only the test of Folder Settings types, a folder's
+/// library of several. Only the tests of Folder Settings type, a folder's
 /// name, and only where sound is allowed.
 final class ListeningFlowUITests: TextMouthUITestCase {
 
@@ -99,6 +100,108 @@ final class ListeningFlowUITests: TextMouthUITestCase {
         XCTAssertTrue(settings.exists)
     }
 
+    // MARK: - Settings of a Place's Own (FR23)
+
+    /// A folder's own speed and pitch, switched on in Folder Settings, bring
+    /// their two sliders, which say that the global settings still count; the
+    /// other switch stays off. They are there when the sheet is opened again,
+    /// and go with the switch.
+    func testAFoldersOwnSettingsStayUntilTheyAreSwitchedOff() throws {
+        try requireSound("Typing a folder name")
+        let app = try launch(sendingTheBook: false)
+        let settings = app.buttons["Folder settings for Lectures"]
+        tap(try makeFolder(named: "Lectures", in: app), until: settings, in: app, what: "Lectures")
+        let sheet = app.navigationBars["Folder Settings"]
+        tap(settings, until: sheet, in: app, what: "Folder Settings")
+        let voice = app.switches["This folder has its own voice, speed, and pitch"]
+        let audio = app.switches["This folder has its own audio speed and pitch"]
+        try scrollToTheRun(from: voice, through: audio, in: app)
+        press(switch: audio, expecting: true, in: app)
+        try assertTheSlidersFollowTheGlobalSettings("Audio speed", "Audio pitch", in: app)
+        XCTAssertEqual(voice.value as? String, "0", "One switch turned the other on")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Done never closed the sheet")
+
+        tap(settings, until: sheet, in: app, what: "Folder Settings")
+        // The switch and both sliders at once: they are seen to be back before they are seen to go.
+        let sliders = [adjustable("Audio speed", in: app), adjustable("Audio pitch", in: app)]
+        try scrollToTheEnd(showing: sliders, in: app)
+        XCTAssertEqual(audio.value as? String, "1", "The switch was not kept")
+        press(switch: audio, expecting: false, in: app)
+        for slider in sliders {
+            XCTAssertTrue(slider.waitForNonExistence(timeout: Self.patience), "A slider outlived its switch:\n\(app.debugDescription)")
+        }
+        app.buttons["Done"].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Done never closed the sheet")
+    }
+
+    /// The Reading List's own voice, speed, and pitch, from its options to a
+    /// book: switched on there, they count in a book opened from the list,
+    /// whose Voice sheet says so and lets the book keep its own. The options
+    /// then count that book, and one question gives it back to the list. The
+    /// options pass the audit with the settings showing. Every tap is silent.
+    func testTheReadingListsOwnSettingsCountInABookUntilItKeepsItsOwn() throws {
+        let app = try launchIntoTheReader()
+        tap(app.navigationBars.buttons.element(boundBy: 0), until: app.buttons["Library view"], in: app, what: "Back")
+        let row = addTheBookToTheReadingList(in: app)
+        showTheReadingList(in: app)
+
+        let title = "Reading List Options"
+        let options = app.buttons[title]
+        let sheet = app.navigationBars[title]
+        tap(options, until: sheet, in: app, what: title)
+        let own = app.switches["The Reading List has its own voice, speed, and pitch"]
+        try scrollToTheRun(from: own, through: own, in: app)
+        press(switch: own, expecting: true, in: app)
+        try assertTheSlidersFollowTheGlobalSettings("Speed", "Pitch", in: app)
+        keepScreenshot(of: app, named: "Reading List Options sheet, settings of its own")
+        // The sheet is scrolled to its end, so a row crosses under its bar.
+        try audit(
+            app, screen: "Reading List Options sheet, settings of its own", informing: .dynamicType,
+            accepting: [.navigationTitle(title), .barItem("Done"), .scrolledPastTheEdge], acceptingTextCutByTheScroll: true
+        )
+        app.buttons["Done"].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Done never closed the sheet")
+
+        // The book follows the list, and says so at Speed and where its voice is chosen.
+        tap(row, until: app.navigationBars["Reading List: \(Self.bookTitle)"], in: app, what: "the book's row at the Reading List")
+        try assertSpeedIs("for the Reading List", in: app)
+        _ = try openReaderSheet("Voice", titled: "Voice & Speed", waitingFor: "Close", in: app)
+        XCTAssertTrue(
+            app.staticTexts["Changes here are for the Reading List"].appears(within: Self.patience),
+            "The sheet does not say whose settings it changes:\n\(app.debugDescription)"
+        )
+        press(switch: app.switches["This book has its own voice, speed, and pitch"], expecting: true, in: app)
+        XCTAssertTrue(
+            app.staticTexts["Changes here are for this book only"].appears(within: Self.patience),
+            "The sheet does not say that the book keeps its own:\n\(app.debugDescription)"
+        )
+        app.buttons["Close"].tap()
+        XCTAssertTrue(
+            app.navigationBars["Voice & Speed for This Book"].waitForNonExistence(timeout: Self.patience),
+            "Close never closed the sheet"
+        )
+        try assertSpeedIs("for this book only", in: app)
+
+        // The list counts it, and gives it back after one question.
+        tap(app.navigationBars.buttons.element(boundBy: 0), until: options, in: app, what: "Back")
+        tap(options, until: sheet, in: app, what: title)
+        let remove = app.buttons["Remove Their Own Settings…"]
+        try scrollToTheRun(from: app.staticTexts["With settings of their own: 1 book"], through: remove, in: app)
+        let question = app.alerts["Remove their own settings?"]
+        tap(remove, until: question, in: app, what: "Remove Their Own Settings")
+        question.buttons["Remove"].tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience), "Remove never closed the question")
+        XCTAssertTrue(
+            app.staticTexts["With settings of their own: 0 books"].appears(within: Self.patience),
+            "The book still keeps its own:\n\(app.debugDescription)"
+        )
+        XCTAssertTrue(remove.exists, "The button is gone from under VoiceOver's cursor")
+        XCTAssertFalse(remove.isEnabled, "The button is offered with nothing left to remove")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Done never closed the sheet")
+    }
+
     // MARK: - The Reading List's Options
 
     /// The Reading List's options, reached as a person reaches them: Library
@@ -170,18 +273,8 @@ final class ListeningFlowUITests: TextMouthUITestCase {
     func testABookOpenedFromTheReadingListShowsTheListsMoves() throws {
         let app = try launchIntoTheReader()
         tap(app.navigationBars.buttons.element(boundBy: 0), until: app.buttons["Library view"], in: app, what: "Back")
-        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", Self.rowStart)).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: Self.patience), "No row for the book:\n\(app.debugDescription)")
-
-        // Held down, the row offers its commands, and Add to Reading List is one of them.
-        row.press(forDuration: 1.5)
-        let add = app.buttons["Add to Reading List"]
-        XCTAssertTrue(add.waitForExistence(timeout: Self.patience), "The row's menu has no Add to Reading List:\n\(app.debugDescription)")
-        add.tap()
-        XCTAssertTrue(add.waitForNonExistence(timeout: Self.patience), "The row's menu never closed:\n\(app.debugDescription)")
-
+        let listed = addTheBookToTheReadingList(in: app)
         showTheReadingList(in: app)
-        let listed = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", Self.rowStart)).firstMatch
         let title = app.navigationBars["Reading List: \(Self.bookTitle)"]
         tap(listed, until: title, in: app, what: "the book's row at the Reading List")
 
@@ -225,6 +318,61 @@ final class ListeningFlowUITests: TextMouthUITestCase {
     }
 
     // MARK: - Support
+
+    /// Puts the book on the Reading List from a Library screen that lists it,
+    /// and returns its row, whichever list it stands in.
+    private func addTheBookToTheReadingList(in app: XCUIApplication) -> XCUIElement {
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", Self.rowStart)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: Self.patience), "No row for the book:\n\(app.debugDescription)")
+
+        // Held down, the row offers its commands, and Add to Reading List is one of them.
+        row.press(forDuration: 1.5)
+        let add = app.buttons["Add to Reading List"]
+        XCTAssertTrue(add.waitForExistence(timeout: Self.patience), "The row's menu has no Add to Reading List:\n\(app.debugDescription)")
+        add.tap()
+        XCTAssertTrue(add.waitForNonExistence(timeout: Self.patience), "The row's menu never closed:\n\(app.debugDescription)")
+        return row
+    }
+
+    /// The speed or pitch named `label` among a place's own settings, as
+    /// VoiceOver is given it: one adjustable element with the row's name and
+    /// value (`PhoneSteppedAdjustment`). XCUITest counts such an element as
+    /// `Other`; the slider inside it has no name, so `sliders[label]` finds
+    /// nothing, whether the row shows or not (train 1221-1947).
+    private func adjustable(_ label: String, in app: XCUIApplication) -> XCUIElement {
+        app.otherElements[label]
+    }
+
+    /// Scrolls a place's options to their end, where `sliders` stand whole on
+    /// the screen, and checks that they do, by their frames. The slider inside
+    /// such an element takes its touch, so XCUITest never counts the element
+    /// as hittable, and `scrollToTheRun` scrolled until it gave up with both
+    /// on the screen (run 50968448763).
+    private func scrollToTheEnd(showing sliders: [XCUIElement], in app: XCUIApplication) throws {
+        try swipeThroughTheList(of: app, towardTheEnd: true)
+        let window = app.windows.firstMatch.frame
+        for slider in sliders {
+            XCTAssertTrue(slider.exists && window.contains(slider.frame), "\(slider) is not on the screen:\n\(app.debugDescription)")
+        }
+    }
+
+    /// Checks that the sliders `speed` and `pitch` show, and that each says
+    /// its value and that it is the global setting's.
+    private func assertTheSlidersFollowTheGlobalSettings(_ speed: String, _ pitch: String, in app: XCUIApplication) throws {
+        let sliders = [adjustable(speed, in: app), adjustable(pitch, in: app)]
+        try scrollToTheEnd(showing: sliders, in: app)
+        for slider in sliders {
+            let value = slider.value as? String ?? ""
+            XCTAssertTrue(value.hasSuffix(", the global setting"), "\(slider.label) says \"\(value)\"")
+        }
+    }
+
+    /// Checks that the reader's Speed ends its value with `owner`, whose
+    /// speed a step changes: "200 words per minute, for the Reading List".
+    private func assertSpeedIs(_ owner: String, in app: XCUIApplication) throws {
+        let value = try elementsInOrder(of: app).first { $0.label == "Speed" }?.value ?? ""
+        XCTAssertTrue(value.hasSuffix(", \(owner)"), "Speed says \"\(value)\"")
+    }
 
     /// Shows the Reading List from a Library screen: Library view, then its
     /// Reading List choice, until the Reading List Options row is there.

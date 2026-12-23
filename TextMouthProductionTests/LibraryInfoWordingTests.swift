@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// Every sentence Speak Info speaks (October 7, 2026), pinned without a
 /// window: a book's, a folder's, and a feed's brief and full summaries,
@@ -93,6 +94,16 @@ final class LibraryInfoWordingTests: XCTestCase {
                 + "Added September 1 at 9:00 AM. Last opened today at 3:05 PM. 3 bookmarks. File size \(plain(size)). "
                 + "In Cloud. Kept on this Mac. Open in a reader window."
         )
+    }
+
+    /// The dates and the file's size are in the interface's language, also after a switch of language (B152): Speak Info gives
+    /// no locale of its own.
+    func testAFullSummarysDatesAndSizeAreInTheInterfaceLanguage() {
+        let french = InterfaceLanguage.withScope(language: "fr", region: "FR") {
+            LibraryInfoWording.full(.book(middlemarch), now: now, calendar: calendar)
+        }
+        XCTAssertTrue(french.contains("1 septembre"), french)
+        XCTAssertTrue(plain(french).contains("1,2 Mo"), french)
     }
 
     /// What is unknown is left out of the full summary: no last opening, no

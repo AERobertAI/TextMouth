@@ -108,18 +108,62 @@ enum ReaderTimeWording {
     /// "47,5" in France, "47.5" in Mexico), so the hint never shows a decimal
     /// mark the field refuses.
     static var percentFieldHint: String {
-        let example = 47.5.interfaceTenths()
-        // Translators: Hint of the Go to Percent field: what the user may type. %@ is an example percent, such as 47.5, already written with the decimal mark of the person's region.
-        return InterfaceText.line("readerTime.percentFieldHint", "Type a percent from 0 to 100, such as \(example).")
+        let example = 47.5.interfaceFormatted(fractionDigits: 1)
+        // Translators: Hint of the Go to Percent field: what the user may type. %1$lld and %2$lld are the lowest and highest percent, 0 and 100; %3$@ is an example percent, such as 47.5, already written with the decimal mark of the person's region.
+        return InterfaceText.line("readerTime.percentFieldHint", "Type a percent from \(number: 0) to \(number: 100), such as \(example).")
     }
 
     /// What Go to Percent announces once it has jumped: "Jumped to 47.5
     /// percent."
     static func jumped(toPercent percent: Double) -> String {
         // Say the percent as the field writes it, including its decimal mark.
-        let shown = percent.interfaceTenths()
+        let shown = percent.interfaceFormatted(fractionDigits: 1)
         // Translators: Announcement after Go to Percent jumped. %@ is the percent reached with one decimal place, such as 47.5.
         return InterfaceText.line("readerTime.jumped", "Jumped to \(shown) percent.")
+    }
+
+    // MARK: - Percents Through the Book
+
+    /// How far through its book a place is, as the screen and the braille
+    /// display show it, in the region's form: "47.0%" with one decimal place
+    /// (the status row, Headings, and Copy Reading Position), "42%" with none
+    /// (a library row).
+    static func shownPercent(_ percent: Double, fractionDigits: Int) -> String {
+        rounded(percent, fractionDigits: fractionDigits).interfacePercent(fractionDigits: fractionDigits)
+    }
+
+    /// The same percent as VoiceOver says it, its sign in words: "47.0
+    /// percent" beside "47.0%", and "42 percent" beside "42%".
+    static func spokenPercent(_ percent: Double, fractionDigits: Int) -> String {
+        let number = rounded(percent, fractionDigits: fractionDigits).interfaceFormatted(fractionDigits: fractionDigits)
+        // Translators: How far through a book a place is, as VoiceOver says it: a book's reading progress in the library, or a heading's place in the Headings sheet. %@ is the number, already formatted, such as 42 or 47.0.
+        return InterfaceText.line("librarySubview.spokenPercent", "\(number) percent")
+    }
+
+    /// A place's nearest whole percent as Where Am I? says it: "30 percent".
+    /// A half rounds to the even percent, as the format "%.0f" rounds one.
+    static func wholePercent(_ percent: Double) -> String {
+        // A number no whole one holds says 0, so no announcement can trap.
+        let whole = Int(exactly: percent.rounded(.toNearestOrEven)) ?? 0
+        // Translators: Part of the Where Am I? summary: how far through the book the place is. %lld is the whole percent.
+        return InterfaceText.line("common.countPercent", "\(number: whole) percent")
+    }
+
+    /// The percent in the text Copy Reading Position copies, to a tenth:
+    /// "30.0% through".
+    static func copiedPercent(_ percent: Double) -> String {
+        // Translators: Part of the text Copy Reading Position copies: how far through the book the place is. %@ is the percent, already formatted, such as 22.9%.
+        InterfaceText.line("readerTime.copiedPercent", "\(shownPercent(percent, fractionDigits: 1)) through")
+    }
+
+    /// `percent` rounded to `fractionDigits` decimal places by its exact
+    /// value, as `String(format:)` rounds, which wrote these percents before
+    /// they followed the region. The system's formats round the decimal a
+    /// number prints as, so the two part at a half: 12.35 is held as a hair
+    /// less, 12.3 here and 12.4 there. Rounded here first, the percent shown
+    /// and the one said agree, and both read as they always have.
+    private static func rounded(_ percent: Double, fractionDigits: Int) -> Double {
+        Double(String(format: "%.*f", fractionDigits, percent)) ?? percent
     }
 
     // MARK: - The Speed Beside Amounts of Time
@@ -245,8 +289,8 @@ enum ReaderTimeWording {
     /// What the setting does, as its checkbox's hint says and its caption
     /// shows.
     static var settingHint: String {
-        // Translators: Hint and caption of the Playback setting that names the speed beside times. 2.0x and 500 are examples; Where Am I?, Copy Reading Position and the Headings sheet are names of commands and a sheet in the app.
-        InterfaceText.line("readerTime.settingHint", "Adds the speed they count at, such as 2.0x for an audiobook not at 1x, or 500 words a minute for a text book, in the reader, Where Am I?, Copy Reading Position, and the Headings sheet's durations.")
+        // Translators: Hint and caption of the Playback setting that names the speed beside times. %1$@ is an example speed, such as 2.0x; %2$lld is 1, the recording's own speed; %3$lld is an example number of words, 500. Where Am I?, Copy Reading Position and the Headings sheet are names of commands and a sheet in the app.
+        InterfaceText.line("readerTime.settingHint", "Adds the speed they count at, such as \(AudioSpeed.visibleLabel(for: 2)) for an audiobook not at \(number: 1)x, or \(number: 500) words a minute for a text book, in the reader, Where Am I?, Copy Reading Position, and the Headings sheet's durations.")
     }
 
     // MARK: - Speeds

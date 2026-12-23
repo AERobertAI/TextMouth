@@ -63,6 +63,11 @@ struct PhoneControl: UIViewRepresentable {
     /// showed "Step:" cut off in the audit's recording, in train 1130-2113.
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    /// The screen's keys, which the control's custom actions are named with
+    /// while a hardware keyboard is connected (FR22). Reading them makes
+    /// SwiftUI update the control whenever they change.
+    @Environment(\.shortcutKeys) private var shortcutKeys
+
     func makeUIView(context: Context) -> PhoneControlButton {
         let button = PhoneControlButton()
         update(button)
@@ -82,6 +87,7 @@ struct PhoneControl: UIViewRepresentable {
         button.increment = increment
         button.decrement = decrement
         button.perform = perform
+        button.shortcutKeys = shortcutKeys
         button.showsValue = showsValue
         button.rotors = rotors
         button.setMenuItems(menuItems)
@@ -120,6 +126,8 @@ final class PhoneControlButton: UIButton {
     var decrement: (@MainActor () -> Void)?
     /// What each custom action does.
     var perform: (@MainActor (PhoneControlAction) -> Void)?
+    /// The keys the custom actions are named with (FR22).
+    var shortcutKeys = ShortcutKeys()
     /// Whether the visible title shows the value too.
     var showsValue = false
     /// The control's own rotors, made when VoiceOver asks.
@@ -333,13 +341,14 @@ final class PhoneControlButton: UIButton {
         set {}
     }
 
-    /// The control's actions on the Actions rotor, made when asked; none for
-    /// most controls, so VoiceOver doesn't say "Actions available".
+    /// The control's actions on the Actions rotor, made when asked, each
+    /// named with the key that does the same; none for most controls, so
+    /// VoiceOver doesn't say "Actions available".
     override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
         get {
             guard let actions = describe()?.actions, !actions.isEmpty else { return nil }
             return actions.map { action in
-                UIAccessibilityCustomAction(name: action.name) { [weak self] _ in
+                UIAccessibilityCustomAction(name: shortcutKeys.title(action.name, naming: action.shortcut)) { [weak self] _ in
                     self?.perform?(action)
                     return true
                 }

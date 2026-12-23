@@ -98,22 +98,47 @@ final class TranscriptCleanupStoreTests: XCTestCase {
     // MARK: - Undoing
 
     /// Undo Cleanup puts back the transcript from before, its text and its
-    /// layer, and removes the copy; there is then nothing more to undo.
+    /// layer, and removes the copy, as a sync then does on the user's other
+    /// devices (B203); there is then nothing more to undo.
     func testUndoPutsBackTheTranscriptFromBefore() throws {
         let world = try makeIntegrationWorld("Transcript Cleanup Undone")
         let (book, transcript) = try TranscriptCleanupFixtures.transcribedBook(in: world)
         try TranscriptStore.cleanUp(book, expecting: transcript, with: Self.rules, from: .builtIn)
+        let copy = copyURL(of: book).lastPathComponent
+        try book.writeSyncPointer(away: [], here: [TextMouthPaths.transcriptFileName, copy])
 
-        let installation = try TranscriptStore.undoCleanup(of: book)
+        let installation = try undoCleanup(of: book)
 
         XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .found(transcript))
         XCTAssertFalse(TranscriptStore.hasTranscriptBeforeCleanup(of: book))
+        XCTAssertEqual(StoreFetch.pointer(in: book.tmbDirectory)?.deleted, [copy: ""])
         let markdown = try String(contentsOf: MarkdownCacheService.cacheURL(for: book), encoding: .utf8)
         XCTAssertTrue(markdown.contains("pier") && !markdown.contains("jetty"), markdown)
         XCTAssertTrue(installation.text.chapterText(0)?.contains("pier") == true)
-        XCTAssertThrowsError(try TranscriptStore.undoCleanup(of: book)) {
+        XCTAssertThrowsError(try undoCleanup(of: book)) {
             XCTAssertEqual($0 as? TranscriptCleanupError, .nothingToUndo)
         }
+    }
+
+    /// Undo Cleanup refuses a transcript changed since it was shown, as by
+    /// an edit taken meanwhile: the edit stays, and so does the transcript
+    /// from before, to go back to once the user has heard of the edit.
+    func testUndoRefusesATranscriptChangedSinceItWasShown() throws {
+        let world = try makeIntegrationWorld("Transcript Cleanup Undo Changed")
+        let (book, transcript) = try TranscriptCleanupFixtures.transcribedBook(in: world)
+        try TranscriptStore.cleanUp(book, expecting: transcript, with: Self.rules, from: .builtIn)
+        let shown = try storedTranscript(of: book)
+        _ = try XCTUnwrap(shown.files[safe: 0]?.sentences[safe: 0], "the cleaned transcript has no first sentence")
+        var edited = shown
+        edited.files[0].sentences[0].rewrite(as: "Gannet wings fold.")
+        try TranscriptStore.write(edited, into: book.tmbDirectory)
+
+        XCTAssertThrowsError(try TranscriptStore.undoCleanup(of: book, expecting: shown)) {
+            XCTAssertEqual($0 as? TranscriptCleanupError, .transcriptChanged)
+        }
+
+        XCTAssertEqual(try storedTranscript(of: book), edited)
+        XCTAssertTrue(TranscriptStore.hasTranscriptBeforeCleanup(of: book))
     }
 
     /// Undo Cleanup refuses a transcript never cleaned up, a cleaned one
@@ -123,17 +148,17 @@ final class TranscriptCleanupStoreTests: XCTestCase {
         let world = try makeIntegrationWorld("Transcript Cleanup Undo Refused")
         let (book, transcript) = try TranscriptCleanupFixtures.transcribedBook(in: world)
 
-        XCTAssertThrowsError(try TranscriptStore.undoCleanup(of: book)) {
+        XCTAssertThrowsError(try undoCleanup(of: book)) {
             XCTAssertEqual($0 as? TranscriptCleanupError, .nothingToUndo)
         }
         try TranscriptStore.cleanUp(book, expecting: transcript, with: Self.rules, from: .builtIn)
         let cleaned = try Data(contentsOf: TextMouthPaths.transcriptPath(in: book.tmbDirectory))
         try Data("{\"version\": 1".utf8).write(to: copyURL(of: book))
-        XCTAssertThrowsError(try TranscriptStore.undoCleanup(of: book)) {
+        XCTAssertThrowsError(try undoCleanup(of: book)) {
             XCTAssertEqual($0 as? TranscriptCleanupError, .previousUnusable("it is not valid JSON"))
         }
         try FileManager.default.removeItem(at: copyURL(of: book))
-        XCTAssertThrowsError(try TranscriptStore.undoCleanup(of: book)) {
+        XCTAssertThrowsError(try undoCleanup(of: book)) {
             XCTAssertEqual($0 as? TranscriptCleanupError, .nothingToUndo)
         }
         XCTAssertEqual(try Data(contentsOf: TextMouthPaths.transcriptPath(in: book.tmbDirectory)), cleaned)
@@ -150,10 +175,12 @@ final class TranscriptCleanupStoreTests: XCTestCase {
         XCTAssertEqual(name, "transcript.json.before-cleanup")
         XCTAssertTrue(TextMouthPaths.isTranscriptFile(name))
         XCTAssertFalse(FileImportService.isPackageContentName(name))
+        try book.writeSyncPointer(away: [], here: [name])
 
         try TranscriptStore.delete(for: book)
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: copyURL(of: book).path))
+        XCTAssertEqual(StoreFetch.pointer(in: book.tmbDirectory)?.deleted, [name: ""])
     }
 
     // MARK: - Fixtures
@@ -167,5 +194,19 @@ final class TranscriptCleanupStoreTests: XCTestCase {
     /// Where `book`'s package keeps the transcript from before a cleanup.
     private func copyURL(of book: Book) -> URL {
         TextMouthPaths.transcriptBeforeCleanupPath(in: book.tmbDirectory)
+    }
+
+    /// The transcript that `book`'s package holds now.
+    private func storedTranscript(of book: Book) throws -> Transcript {
+        guard case .found(let transcript) = TranscriptStore.read(from: book.tmbDirectory) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return transcript
+    }
+
+    /// Undoes the cleanup of `book`'s transcript, shown as it stands now.
+    @discardableResult
+    private func undoCleanup(of book: Book) throws -> TranscriptInstallation {
+        try TranscriptStore.undoCleanup(of: book, expecting: storedTranscript(of: book))
     }
 }

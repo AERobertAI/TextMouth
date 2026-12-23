@@ -1,11 +1,12 @@
 import XCTest
 
-/// B129 and B137. Only the runner's explicit VoiceOver probe can start
+/// B129, B137 and FR109. Only the runner's explicit VoiceOver probe can start
 /// these tests. The shared helper skips before launch if VoiceOver is on
 /// already and registers its teardown before the first enable.
-/// The two lists have a required destination. For the command menus the
-/// VOPROBE lines record the destination without prescribing one; what a
-/// command did must be heard, wherever VoiceOver lands.
+/// The lists must start on the choice in force and return to their row, and
+/// Add to Library must return to its button. For the command menus the VOPROBE
+/// lines record the destination without prescribing one; what a command did
+/// must be heard, wherever VoiceOver lands.
 final class PhoneChoicesVoiceOverUITests: TextMouthUITestCase {
     /// Sample speech before moving. A pending announcement might be the
     /// last thing said, so also step away and back to read the actual place.
@@ -27,7 +28,14 @@ final class PhoneChoicesVoiceOverUITests: TextMouthUITestCase {
         return (heard, place)
     }
 
-    /// Verify both ways out. The name and value must be heard together
+    /// The list that `name` has just opened must start on `choice`, the one in force (FR109).
+    @available(iOS 27.0, *)
+    private func checkStart(_ choice: String, of name: String, service: XCUIVoiceOverService, record: VoiceOverProbeRecord) {
+        let place = landing(after: "opening \(name)", service: service, record: record).place ?? "nothing"
+        XCTAssertTrue(place.localizedCaseInsensitiveContains(choice), "\(name) started on \(place), not on \(choice)")
+    }
+
+    /// Verify the start and both ways out. The name and value must be heard together
     /// before the test moves VoiceOver. The tapped option also says its
     /// value, so hearing that word alone proves nothing about the return.
     @available(iOS 27.0, *)
@@ -44,6 +52,7 @@ final class PhoneChoicesVoiceOverUITests: TextMouthUITestCase {
             try pressUnderVoiceOver(row, called: name, until: { bar.exists }, service: service, record: record)
             let marked = app.buttons[selected]
             XCTAssertTrue(marked.appears(within: Self.patience) && marked.isSelected, "Expected \(selected) selected")
+            checkStart(selected, of: name, service: service, record: record)
             let button = answer == "Cancel" ? bar.buttons[answer] : app.buttons[answer]
             try pressUnderVoiceOver(button, called: answer, until: { !bar.exists }, service: service, record: record)
             let result = landing(after: answer, service: service, record: record)
@@ -65,7 +74,7 @@ final class PhoneChoicesVoiceOverUITests: TextMouthUITestCase {
         let app = try launch(sendingTheBook: false)
         openSettings(in: app)
         let row = app.buttons["Leading articles"]
-        try swipeThroughSettings(of: app) { row.exists && row.isHittable }
+        try swipeSettings(to: row, in: app)
         try checkChoice(
             "Leading articles", from: "Part of the Title", to: "Ignored When Typing and Sorting",
             in: app, service: service, record: record
@@ -79,6 +88,45 @@ final class PhoneChoicesVoiceOverUITests: TextMouthUITestCase {
         let app = try openViews()
         tap(app.buttons["New View…"], until: app.navigationBars["New View"], in: app, what: "New View…")
         try checkChoice("Match", from: "All Conditions", to: "Any Condition", in: app, service: service, record: record)
+    }
+
+    /// CSV is far down the formats, below the screen as their list opens, so the list must also scroll to it.
+    func testALongListStartsOnTheChoiceInForce() throws {
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        let (service, record) = try voiceOver(place: "choices-long")
+        let app = try openViews()
+        tap(app.buttons["New View…"], until: app.buttons["Add Condition"], in: app, what: "New View…")
+        let format = app.buttons["Format"]
+        tap(app.buttons["Add Condition"], until: format, in: app, what: "Add Condition")
+        let name = "Condition 1 format"
+        let row = app.buttons[name]
+        let list = app.navigationBars[name]
+        tap(format, until: row, in: app, what: "Format")
+        tap(row, until: list, in: app, what: name)
+        let choice = app.buttons["CSV"]
+        try swipe(to: choice, towardTheEnd: true, in: app)
+        choice.tap()
+        XCTAssertTrue(list.waitForNonExistence(timeout: Self.patience), "The list stayed open after a choice")
+        try waitForValue("CSV", of: row, in: app)
+        try turnOn(service, record: record)
+        try pressUnderVoiceOver(row, called: name, until: { list.exists }, service: service, record: record)
+        checkStart("CSV", of: name, service: service, record: record)
+    }
+
+    /// Cancel in Add to Library returns to the button that opened it, the last of the Library's bottom bar (FR109).
+    func testCancelInAddToLibraryReturnsToItsButton() throws {
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        let (service, record) = try voiceOver(place: "choices-add")
+        let app = try launch(sendingTheBook: false)
+        let name = "Add to Library"
+        let button = app.buttons[name]
+        XCTAssertTrue(button.appears(within: Self.patience), app.debugDescription)
+        let sheet = app.navigationBars[name]
+        try turnOn(service, record: record)
+        try pressUnderVoiceOver(button, called: name, until: { sheet.exists }, service: service, record: record)
+        try pressUnderVoiceOver(sheet.buttons["Cancel"], called: "Cancel", until: { !sheet.exists }, service: service, record: record)
+        let place = landing(after: "Cancel", service: service, record: record).place ?? "nothing"
+        XCTAssertTrue(place.hasPrefix(name), "Cancel left VoiceOver on \(place)")
     }
 
     /// Use the same route for the view editor and the built-in row menu.

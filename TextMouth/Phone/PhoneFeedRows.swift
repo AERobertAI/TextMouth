@@ -40,8 +40,14 @@ struct PhoneFeedFocusRequest: Equatable, Sendable {
     /// - A row that has gone gives focus to the row that took its identity, else the one after it, or before it.
     func resolution(in now: [PhoneRowID]) -> Resolution {
         guard !awaitsSheet, !now.contains(row) else { return .waiting }
-        let heir = successor.flatMap { now.contains($0) ? $0 : nil }
-        return .focus(heir ?? PhoneListFocus.fallback(forGone: row, oldRows: oldRows, newRows: now, otherwise: nil))
+        return .focus(heir(in: now) ?? PhoneListFocus.fallback(forGone: row, oldRows: oldRows, newRows: now, otherwise: nil))
+    }
+
+    /// The row that has taken the identity of the request's row in a list whose rows are now `now`; nil while that row is
+    /// still listed, and when none has taken it.
+    func heir(in now: [PhoneRowID]) -> PhoneRowID? {
+        guard !now.contains(row), let successor, now.contains(successor) else { return nil }
+        return successor
     }
 
     /// The row for focus on returning to a list whose rows are now `now`: the row left while it is still listed, and
@@ -105,6 +111,14 @@ struct PhoneFeedFocusRequest: Equatable, Sendable {
         case .open, .download, .cancelDownload, .markPlayed, .markUnplayed, .showDescription, .showInFinder:
             return nil
         }
+    }
+
+    /// The request the removal's key makes once it has deleted `book`, whose row is `row`, with the list's rows as they
+    /// were before, `rows`: the one the row's own Delete Download makes, so either leaves VoiceOver on the episode's row
+    /// (B162). Nil for a row that doesn't offer Delete Download, as in the Reading List.
+    static func following(removalOf book: Book, from row: PhoneRowValue, among rows: [PhoneRowID]) -> PhoneFeedFocusRequest? {
+        guard let link = book.feedLink, row.commands.contains(where: { $0.action == .feedItem(.deleteDownload) }) else { return nil }
+        return following(.deleteDownload, feedID: link.feedID, itemID: link.itemID, from: row.id, among: rows)
     }
 }
 
@@ -344,10 +358,12 @@ enum PhoneFeedRows {
         books: [Book],
         wordsPerMinute: Double,
         defaultAudioSpeed: Double,
-        livePositions: LiveReadingPositions
+        livePositions: LiveReadingPositions,
+        places: PlaybackPlaces = .none
     ) -> String {
-        var bar = TimeRemainingBar(books: books, wpm: wordsPerMinute, defaultAudioSpeed: defaultAudioSpeed, livePositions: livePositions)
-        bar.feedSummary = feed
-        return bar.summaryAccessibilityLabel
+        TimeRemainingBar(
+            books: books, wpm: wordsPerMinute, defaultAudioSpeed: defaultAudioSpeed, livePositions: livePositions,
+            feedSummary: feed, places: places
+        ).summaryAccessibilityLabel
     }
 }

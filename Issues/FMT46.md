@@ -2,7 +2,7 @@
 id: FMT46
 title: EPUB 3 with Media Overlays (read-along books)
 kind: format
-status: open
+status: in-progress
 priority: P2
 platform: both
 assignee: overlays
@@ -26,6 +26,10 @@ labels:
 ### 2026-11-16, issuelib, 1 line
 
 Moved from TODO-2026-09-04.md, line 5879 of the version this import read, where it was an open item; the description is its text as it was.
+
+### 2026-12-21, overlays, 1 line
+
+On formats/media-overlays, for both apps: an EPUB whose package names Media Overlays imports as an audiobook of its narration, in the overlays' order, under the headings of its navigation, with the book's own words as its transcript (EPUBNarration, NarrationTranscript, FileImportService+MediaOverlays). A narration that reads less than half of the text, or that can't be used, leaves the book its text, with a notice that says why. The EPUB is kept, as the only copy of the pictures and layout. The SMIL times this issue names (ms, min, h) were already read right on main since 722bb105c; new here is that a time that is no place in a recording, such as nan or -5, is 0, for DAISY books too. Left: no choice between text and audiobook for such a book; a clip that starts past its file's end, or a section that starts earlier in a file than the one before it, still refuses the whole narration; an episode of a feed stays text.
 
 ### 2026-12-21, orchestrator, 1 line
 

@@ -36,7 +36,7 @@ final class DAISYInlineFragmentTests: XCTestCase {
         <sup id="n2"><a href="notes.html#n2">12</a></sup></p>
         """
 
-        XCTAssertEqual(try extract(["s1", "n2"], from: html), "Sea water is H2O plus salt1.\n\n12")
+        XCTAssertEqual(try extract(["s1", "n2"], from: html), "Sea water is H2O plus salt1\\.\n\n12")
     }
 
     /// Links read as their words, inside a sentence or as the fragment itself,
@@ -49,7 +49,7 @@ final class DAISYInlineFragmentTests: XCTestCase {
 
         let markdown = try extract(["s1", "a1"], from: html)
 
-        XCTAssertEqual(markdown, "See the tide chart for details.\n\nHarbor entrance")
+        XCTAssertEqual(markdown, "See the tide chart for details\\.\n\nHarbor entrance")
     }
 
     /// Real DAISY text wraps words in emphasis that ends in a space, which
@@ -63,7 +63,7 @@ final class DAISYInlineFragmentTests: XCTestCase {
 
         let words = try extract(["w1", "w2"], from: html)
         XCTAssertEqual(try spokenText(of: words), "The\n\nContracting Parties,")
-        XCTAssertEqual(try extract(["s1"], from: html), "The Contracting Parties,")
+        XCTAssertEqual(try spokenText(of: extract(["s1"], from: html)), "The Contracting Parties,")
     }
 
     /// Hidden content is outside the reading flow, whether it sits inside a
@@ -97,6 +97,33 @@ final class DAISYInlineFragmentTests: XCTestCase {
         XCTAssertEqual(try spokenText(of: markdown), "Tidal Streams\n\nEbb and flood.")
     }
 
+    /// A number, a minus sign, a word in angle brackets, and asterisks are
+    /// words of their sentence, which Markdown would take for marks of its
+    /// own (B201). Without pages, as a book from before pages is compared
+    /// with its file, they are written as they were.
+    func testMarksInASentenceAreRead() throws {
+        let html = #"<p><strong id="s1">1. a person who is blind; or</strong> <span id="s2">- 40 degrees</span> <span id="s3">Write &lt;b&gt; for *bold*</span></p>"#
+
+        XCTAssertEqual(
+            try spokenText(of: extract(["s1", "s2", "s3"], from: html)), "1. a person who is blind; or\n\n- 40 degrees\n\nWrite <b> for *bold*")
+        XCTAssertEqual(
+            try extract(["s1", "s2", "s3"], from: html, includesPages: false),
+            "1. a person who is blind; or\n\n- 40 degrees\n\nWrite <b> for *bold*")
+    }
+
+    /// A line break in a block fragment, or in a file read whole, is one, as
+    /// in an EPUB (B201). Without pages, as a book from before pages is
+    /// compared with its file, it stays the space that it was.
+    func testALineBreakInABlockFragmentIsALineBreak() throws {
+        let html = #"<html><body><p id="p">Photograph: a pier.<br/>\#n  Caption: Low water</p><h1 id="h">Ebb<br/>tide</h1></body></html>"#
+
+        for ids in [["p", "h"], [""]] {
+            XCTAssertEqual(try spokenText(of: extract(ids, from: html)), "Photograph: a pier.\nCaption: Low water\n\nEbb tide")
+            XCTAssertEqual(
+                try spokenText(of: extract(ids, from: html, includesPages: false)), "Photograph: a pier. Caption: Low water\n\nEbb tide")
+        }
+    }
+
     // MARK: - Overlapping References
 
     /// A sentence, then a word inside it: the word is already read.
@@ -121,7 +148,7 @@ final class DAISYInlineFragmentTests: XCTestCase {
     func testRepeatedLinesInDistinctElementsAreBothRead() throws {
         let html = #"<p><span id="s1">No.</span> <span id="s2">No.</span></p>"#
 
-        XCTAssertEqual(try extract(["s1", "s2"], from: html), "No.\n\nNo.")
+        XCTAssertEqual(try spokenText(of: extract(["s1", "s2"], from: html)), "No.\n\nNo.")
     }
 
     /// A whole-file reference reads what no fragment has, and fragments
@@ -171,10 +198,11 @@ final class DAISYInlineFragmentTests: XCTestCase {
 
     /// Extract the fragments named by `ids` from `html`, served as
     /// `text.html`, in the given order; an empty id names the whole file.
-    private func extract(_ ids: [String], from html: String) throws -> String {
+    private func extract(_ ids: [String], from html: String, includesPages: Bool = true) throws -> String {
         try DAISYParser.extractDAISY202Fragments(
             from: ids.map { $0.isEmpty ? "text.html" : "text.html#\($0)" },
-            provider: InMemoryDAISYPackage(["text.html": html])
+            provider: InMemoryDAISYPackage(["text.html": html]),
+            includesPages: includesPages
         )
     }
 

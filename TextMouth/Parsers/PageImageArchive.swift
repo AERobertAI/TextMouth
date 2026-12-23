@@ -17,10 +17,9 @@ import ZIPFoundation
 /// decoded within `PageImageDecoding`'s limits. Hidden files and the
 /// `__MACOSX` folder macOS adds to archives hold no pages.
 ///
-/// Vision reads a page's text top to bottom and left to right; it knows
-/// nothing of a comic's panels or speech balloons, so the words of a page of
-/// panels are read in the order they stand on the page, not in the order of
-/// the story.
+/// A page of panels or speech balloons is read in the order of its story
+/// (`ComicPage`), from the right when ComicInfo.xml says that the book is a
+/// manga printed that way.
 package struct PageImageArchive: PageImageBook {
     /// The extensions of the files taken as pages, in lowercase: the kinds of
     /// picture comic book archives hold that ImageIO decodes within
@@ -44,7 +43,7 @@ package struct PageImageArchive: PageImageBook {
     /// One page: its file in the archive and the title of its chapter.
     package struct Page {
         /// The page's file.
-        package let entry: Entry
+        package let entry: ArchiveEntry
         /// The page's chapter title.
         package let title: String
     }
@@ -59,6 +58,7 @@ package struct PageImageArchive: PageImageBook {
 
     package var subject: PageImageWording.Subject { .archive }
     package var pageCount: Int { pages.count }
+    package var comicDirection: ComicPage.Direction? { comicInfo?.direction ?? .leftToRight }
 
     /// The pages of the comic book archive at `url`.
     /// - Parameter maximumPages: the most pictures it may hold (tests give a
@@ -79,7 +79,7 @@ package struct PageImageArchive: PageImageBook {
         let archive = try UnlockedSources.openArchive(at: url) { $0 is any OwnArchiveError ? $0 : PageImageError.notAnArchive }
         let contents = try Self.contents(of: archive, maximumPages: maximumPages)
         let comicInfo = try contents.comicInfo.flatMap { try Self.comicInfo(in: $0, of: archive) }
-        let pages = contents.pictures.enumerated().compactMap { index, entry -> (entry: Entry, listing: PageImageComicInfo.Page?)? in
+        let pages = contents.pictures.enumerated().compactMap { index, entry -> (entry: ArchiveEntry, listing: PageImageComicInfo.Page?)? in
             let listing = comicInfo?.pages[index]
             return listing?.isDeleted == true ? nil : (entry, listing)
         }
@@ -106,9 +106,7 @@ package struct PageImageArchive: PageImageBook {
         let data: Data
         do {
             let read = try ArchiveEntryReader.read(entry, in: archive)
-            // ZIPFoundation reports 0 for a checksum it could not read, which
-            // can judge nothing, as the EPUB reader allows.
-            guard entry.checksum == 0 || read.checksum == entry.checksum else {
+            guard entry.matches(read.checksum) else {
                 throw PageImageError.damagedPage(file: entry.path, reason: PageImageWording.failsChecksum)
             }
             data = read.data
@@ -142,15 +140,15 @@ package struct PageImageArchive: PageImageBook {
     ///   listing is cancelled, and what `ArchiveListing` throws for an archive
     ///   that could be read only in part (B76): `.damagedPage` names the first
     ///   file left out.
-    private static func contents(of archive: Archive, maximumPages: Int) throws -> (pictures: [Entry], comicInfo: Entry?) {
-        let inNaturalOrder: (Entry, Entry) -> Bool = {
+    private static func contents(of archive: Archive, maximumPages: Int) throws -> (pictures: [ArchiveEntry], comicInfo: ArchiveEntry?) {
+        let inNaturalOrder: (ArchiveEntry, ArchiveEntry) -> Bool = {
             $0.path.localizedStandardCompare($1.path) == .orderedAscending
         }
-        let depth = { (entry: Entry) in entry.path.split(separator: "/").count }
-        var pictures: [Entry] = []
-        var description: Entry?
+        let depth = { (entry: ArchiveEntry) in entry.path.split(separator: "/").count }
+        var pictures: [ArchiveEntry] = []
+        var description: ArchiveEntry?
         var listed = 0
-        for entry in archive {
+        for entry in archive.entries {
             // Cancel is heard every so many entries: a look takes a lock, and
             // an entry takes a few microseconds.
             listed += 1
@@ -184,9 +182,9 @@ package struct PageImageArchive: PageImageBook {
     /// What `entry`, a ComicInfo.xml, says, or nil when it is too large or
     /// cannot be read: it is only a description, so a book never fails for
     /// it.
-    private static func comicInfo(in entry: Entry, of archive: Archive) throws -> PageImageComicInfo? {
+    private static func comicInfo(in entry: ArchiveEntry, of archive: Archive) throws -> PageImageComicInfo? {
         guard let read = try? ArchiveEntryReader.read(entry, in: archive, limit: maximumComicInfoBytes),
-              entry.checksum == 0 || read.checksum == entry.checksum else { return nil }
+              entry.matches(read.checksum) else { return nil }
         return try PageImageComicInfo(data: read.data)
     }
 
@@ -206,9 +204,9 @@ package struct PageImageArchive: PageImageBook {
 
 /// What a comic book archive's ComicInfo.xml says of the book and its pages,
 /// in the schema comic readers share (ComicRack's): the book's title, series,
-/// number, and writer, and for each picture, by its place among the
-/// archive's pictures in natural order (`Image`, from 0), its type and its
-/// bookmark. Only these are read.
+/// number, and writer, the side it is read from, and for each picture, by its
+/// place among the archive's pictures in natural order (`Image`, from 0), its
+/// type and its bookmark. Only these are read.
 package struct PageImageComicInfo: Equatable {
     /// What the file says of one picture.
     package struct Page: Equatable {
@@ -251,6 +249,8 @@ package struct PageImageComicInfo: Equatable {
     package var number: String?
     /// The book's writer or writers, as the file lists them.
     package var writer: String?
+    /// The side the book is read from.
+    package var direction = ComicPage.Direction.leftToRight
     /// What the file says of each picture, by its place among the pictures.
     package var pages: [Int: Page] = [:]
 
@@ -322,7 +322,7 @@ private final class ComicInfoParser: PackageSAXParser {
     private var text = ""
 
     /// The elements under the root whose text is read.
-    private static let names: Set<String> = ["Title", "Series", "Number", "Writer"] // l10n: no (a ComicInfo.xml name, not interface text)
+    private static let names: Set<String> = ["Title", "Series", "Number", "Writer", "Manga"] // l10n: no (a ComicInfo.xml name, not interface text)
 
     init(data: Data) {
         super.init(
@@ -375,6 +375,9 @@ private final class ComicInfoParser: PackageSAXParser {
             case "Series": info.series = info.series ?? value // l10n: no (a ComicInfo.xml name, not interface text)
             case "Number": info.number = info.number ?? value // l10n: no (a ComicInfo.xml name, not interface text)
             case "Writer": info.writer = info.writer ?? value // l10n: no (a ComicInfo.xml name, not interface text)
+            // Only this value says that the book is read from the right; "Yes" says no more than that it is a manga
+            // (the schema's documentation, anansi-project.github.io/docs/comicinfo/documentation).
+            case "Manga" where value == "YesAndRightToLeft": info.direction = .rightToLeft // l10n: no (a ComicInfo.xml name, not interface text)
             default: break
             }
         }

@@ -270,6 +270,18 @@ final class AudioEditListTests: XCTestCase {
         XCTAssertEqual(list.takesInUse, ["takes/two.caf"], "the rendered audio holds the first take")
     }
 
+    /// A take that no edit uses any more is deleted, and noted, so that a
+    /// sync deletes it on the user's other devices too (B203).
+    func testATakeNoLongerInUseIsDeletedOnTheOtherDevicesToo() throws {
+        let package = try makeSandboxDirectory("unused-take"), take = "\(AudioEditPackage.takesFolder)/one.caf"
+        let file = package.appendingPathComponent(take)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("take".utf8).write(to: file)
+        try writeStorePointer(here: [take], in: package)
+        XCTAssertEqual(AudioEditPackage.removeUnusedTakes(of: AudioEditHistory(), inPackage: package), 1)
+        XCTAssertEqual(StoreFetch.pointer(in: package)?.deleted, [take: ""])
+    }
+
     // MARK: - The History File
 
     /// A history is written as edits.json in the package's audioEdits folder
@@ -400,6 +412,28 @@ final class AudioEditListTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: AudioEditPackage.historyURL(in: package).path))
     }
 
+    /// An editor still open after someone deleted the book's package in
+    /// Finder doesn't make the package again: with no book in it, it would
+    /// neither open nor count as lost (B173). Nothing an edit keeps is
+    /// written, and the sweep of originals passes the book by.
+    func testAnEditOfADeletedPackageDoesNotMakeItAgain() throws {
+        let package = try makePackage()
+        try FileManager.default.removeItem(at: package)
+
+        XCTAssertThrowsError(try AudioEditHistoryStore.update(package: package, bookFile: "Ferry.m4b") { _ in
+            XCTFail("the edit went on without its package")
+        }) { error in
+            XCTAssertEqual(error as? AudioEditError, .missingAudio("Ferry.m4b"))
+        }
+        let swept = AudioOriginalSweep.sweep(
+            packages: [AudioOriginalSweep.Package(bookID: UUID(), url: package, bookFile: "Ferry.m4b")],
+            global: .delete,
+            now: Self.start
+        )
+        XCTAssertEqual(swept, AudioOriginalSweep.Result())
+        XCTAssertFalse(FileManager.default.fileExists(atPath: package.path))
+    }
+
     // MARK: - A Recording's Take
 
     /// A recording never edited has its take, as its origin record holds
@@ -526,6 +560,35 @@ final class AudioEditListTests: XCTestCase {
         let track = try AudioEditPackage.keepOriginal(ofAudioFile: "audio/Disc 2/03.mp3", inPackage: package, at: moment(3))
         XCTAssertEqual(track.file, "audioEdits/originals/audio/Disc 2/03.mp3")
         XCTAssertThrowsError(try AudioEditPackage.keepOriginal(ofAudioFile: "../Ferry.m4b", inPackage: package, at: moment(4)))
+    }
+
+    /// A stop part way through the copy, which takes long where the file system can't clone, leaves no original (B182).
+    /// What it leaves has a hidden name beside the track, stays on this device, and goes with the next launch's sweep.
+    /// A track locked in the Finder has an original all the same, though a copy of it is locked too, and an old one's copy
+    /// doesn't pass for what a stop left long ago.
+    func testAnOriginalWhoseCopyWasStoppedIsNoOriginal() throws {
+        let package = try makePackage(), track = "audio/Disc 2/03.mp3", file = package.appendingPathComponent(track)
+        try FileManager.default.setAttributes([.modificationDate: moment(0)], ofItemAtPath: file.path)
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: file.path)
+        defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: file.path) }
+        struct Stopped: Error {}
+        var half = package
+        XCTAssertThrowsError(try AudioEditPackage.keepOriginal(ofAudioFile: track, inPackage: package, at: moment(1), copyingBy: { _, copy in
+            half = copy
+            throw Stopped()
+        })) { XCTAssertTrue($0 is Stopped, "\($0)") }
+        try Data("half".utf8).write(to: half)
+        XCTAssertTrue(StoreBackup.isLeftOut(try XCTUnwrap(AudioEditPackage.path(of: half, in: package))))
+        XCTAssertEqual(namesOfFiles(in: package.appendingPathComponent("audioEdits/originals/audio/Disc 2")), [])
+
+        XCTAssertEqual(AudioEditBookRender.removeLeftovers(beside: [track], inPackage: package, writtenBefore: .distantFuture), 1)
+        let original = try AudioEditPackage.keepOriginal(ofAudioFile: track, inPackage: package, at: moment(2))
+        XCTAssertEqual(original.file, "audioEdits/originals/\(track)")
+        let kept = package.appendingPathComponent(original.file)
+        XCTAssertEqual(try Data(contentsOf: kept), try Data(contentsOf: file), "an undo of every edit reaches this")
+        let written = try kept.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        XCTAssertGreaterThan(try XCTUnwrap(written), Date(timeIntervalSinceNow: -60))
+        XCTAssertEqual(namesOfFiles(in: package.appendingPathComponent("audio/Disc 2")), ["03.mp3"])
     }
 
     /// A take of 16-bit samples is kept as Apple Lossless, smaller and

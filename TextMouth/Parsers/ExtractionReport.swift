@@ -65,39 +65,55 @@ package struct ExtractionReport: Equatable, Sendable {
     package var blankChapterCount: Int
     /// The chapters that could not be read, in reading order.
     package var omissions: [ExtractionOmission]
+    /// How many of the pictures the book lists are gone or cannot be
+    /// unpacked. Counted only in a damaged book, since a sound one may list
+    /// a picture it never held (B103).
+    package var missingPictureCount: Int
+    /// Whether damage took the contents list the book has of its own, so
+    /// that its chapters are named without one (B103).
+    package var lacksContentsList: Bool
     /// How each page of a PDF was read, or of a book of pictures, whose
     /// pages text recognition reads as it reads a scanned PDF's (FMT34); nil
     /// for every other format.
     package var pdf: PDFExtractionDiagnostics?
 
     /// A report of `chapterCount` chapters, `blankChapterCount` of them
-    /// blank, with `omissions` left out, and, for a PDF, how its pages were
-    /// read. The defaults describe an extraction with nothing to report, as
-    /// formats that do not report yet produce.
+    /// blank, with `omissions` left out, the pictures and the contents list
+    /// lost, and, for a PDF, how its pages were read. The defaults describe
+    /// an extraction with nothing to report, as formats that do not report
+    /// yet produce.
     package init(
         container: String = "this book", // l10n: no (a parser's damage reason: inside the report's English chapter problems)
         chapterCount: Int = 0,
         blankChapterCount: Int = 0,
         omissions: [ExtractionOmission] = [],
+        missingPictureCount: Int = 0,
+        lacksContentsList: Bool = false,
         pdf: PDFExtractionDiagnostics? = nil
     ) {
         self.container = container
         self.chapterCount = chapterCount
         self.blankChapterCount = blankChapterCount
         self.omissions = omissions
+        self.missingPictureCount = missingPictureCount
+        self.lacksContentsList = lacksContentsList
         self.pdf = pdf
     }
 
     /// Whether everything the source holds was read: every chapter the
-    /// reading order names and, for a PDF, every page that needed OCR.
-    package var isComplete: Bool { omissions.isEmpty && (pdf?.isComplete ?? true) }
+    /// reading order names, the pictures and the contents list of a damaged
+    /// book, and, for a PDF, every page that needed OCR.
+    package var isComplete: Bool {
+        omissions.isEmpty && missingPictureCount == 0 && !lacksContentsList && (pdf?.isComplete ?? true)
+    }
 
     /// What could not be read, for a reader to hear: one sentence naming
     /// every chapter left out, its file, and why, for example: "2 of 14
     /// chapters could not be read: chapter 7 (“OEBPS/ch07.xhtml”) is missing
     /// from this EPUB book; chapter 9 (“OEBPS/ch09.xhtml”) is damaged or
-    /// incomplete." For a PDF, the sentence names the pages OCR could not
-    /// run on (see `PDFExtractionDiagnostics.problem`).
+    /// incomplete." Then how many pictures are missing, and that the book's
+    /// contents list is. For a PDF, the sentence names the pages OCR could
+    /// not run on (see `PDFExtractionDiagnostics.problem`).
     package var message: String {
         var sentences: [String] = []
         if !omissions.isEmpty {
@@ -105,6 +121,14 @@ package struct ExtractionReport: Equatable, Sendable {
             let problems = omissions.map(describe).joined(separator: "; ")
             // Translators: Warning after an import that left chapters out: how many chapters could not be read, a colon, then each chapter with its file and why, which are in English, separated by semicolons. %1$@ is the count sentence, such as "2 of 14 chapters could not be read", and %2$@ the chapters.
             sentences.append(InterfaceText.line("extractionReport.message.period", "\(summary): \(problems)."))
+        }
+        if missingPictureCount > 0 {
+            // Translators: Sentence of the warning after an import of a damaged book: how many of its pictures were lost. %lld is the number of pictures.
+            sentences.append(InterfaceText.line("extractionReport.message.pictures", "\(number: missingPictureCount) pictures are missing from the book."))
+        }
+        if lacksContentsList {
+            // Translators: Sentence of the warning after an import of a damaged book: the contents list that came with the book, which names its chapters, was lost, so TextMouth made a contents list from the book's text.
+            sentences.append(InterfaceText.line("extractionReport.message.contentsList", "The book's own contents list could not be read, so TextMouth made one."))
         }
         if let pageProblem = pdf?.problem {
             sentences.append(pageProblem)
@@ -119,11 +143,17 @@ package struct ExtractionReport: Equatable, Sendable {
 
     /// `message` in English for the debug log, which stays English whatever
     /// language the interface speaks (FR34): the log's line of a report that
-    /// left chapters out (`MarkdownCacheService`).
+    /// is not complete (`MarkdownCacheService`).
     package var logMessage: String {
         var sentences: [String] = []
         if !omissions.isEmpty {
             sentences.append("\(logSummary): \(omissions.map(describe).joined(separator: "; ")).") // l10n: no (debug log)
+        }
+        if missingPictureCount > 0 {
+            sentences.append("Pictures missing from the book: \(missingPictureCount).") // l10n: no (debug log)
+        }
+        if lacksContentsList {
+            sentences.append("The book's own contents list could not be read.") // l10n: no (debug log)
         }
         if let pageProblem = pdf?.logProblem {
             sentences.append(pageProblem)

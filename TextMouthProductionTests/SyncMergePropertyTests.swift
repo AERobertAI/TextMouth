@@ -1,6 +1,7 @@
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// The merge's properties (FR43): random changes of two or three devices,
 /// delivered in random orders, some twice, give one state everywhere, each
@@ -26,7 +27,7 @@ final class SyncMergePropertyTests: XCTestCase {
         let device = devices.randomElement(using: &generator) ?? "a"
         let byHand = Int.random(in: 0..<6, using: &generator) == 0
         let bookmark = SyncTestFixtures.id(Int.random(in: 21...23, using: &generator))
-        let pick = Int.random(in: 0..<10, using: &generator)
+        let pick = Int.random(in: 0..<11, using: &generator)
         let key: SyncKey, value: JSONValue
         switch pick {
         case 0: (key, value) = (.book(book, .presence), Bool.random(using: &generator) ? .bool(true) : .null)
@@ -37,6 +38,10 @@ final class SyncMergePropertyTests: XCTestCase {
         case 6: (key, value) = (.folder(folder, .name), .string(["A", "a", "B"].randomElement(using: &generator) ?? "A"))
         case 7: (key, value) = (.folder(folder, .parent), Bool.random(using: &generator) ? .null : SyncValueCoding.id(world.folders.randomElement(using: &generator)))
         case 8: (key, value) = (.readingList(book: book), Bool.random(using: &generator) ? .null : .string(["A", "M", "V"].randomElement(using: &generator) ?? "V"))
+        case 9:
+            // A folder's own speed, or the reading list's (FR23), or that it was switched off.
+            key = SyncPlaybackValues.key(of: Bool.random(using: &generator) ? .folder(folder) : .readingList, for: .speech)
+            value = Bool.random(using: &generator) ? .null : .object(["speed": .integer(Int64.random(in: 100...300, using: &generator))])
         default: (key, value) = (.book(book, .folder), SyncValueCoding.id(world.folders.randomElement(using: &generator)))
         }
         return SyncEntry(key: key, value: value, stamp: SyncStamp(wall: wall, counter: 0, device: device), byHand: byHand)
@@ -543,6 +548,226 @@ extension SyncMergePropertyTests {
                     }
                 } catch {
                     return XCTFail("Seed \(seed) \(event.rawValue) threw \(error)")
+                }
+            }
+        }
+    }
+}
+
+// MARK: - A book's text read again
+
+/// Devices that share a book, each with its own version of the book's text, which it reads again in its own time (B197).
+/// The entries travel as in `SyncHistory`, and the place moves as the app moves it (`PlaceRelocator`).
+private struct RereadHistory {
+    typealias F = SyncTestFixtures
+
+    /// The time of the first event, in seconds.
+    static let start: TimeInterval = 1_000
+
+    /// The text at first; with a sentence put in; with a chapter put in before the others; and with two chapters joined.
+    static let versions: [[String]] = [
+        MillBook.chapters,
+        [MillBook.millrace.replacingOccurrences(of: "By noon", with: "It had rained all February. By noon")] + MillBook.chapters.dropFirst(),
+        [MillBook.granary] + MillBook.chapters,
+        [MillBook.millrace + "\n\n" + MillBook.wheel, MillBook.stones, MillBook.flour],
+    ]
+    /// Words that every version holds once: where the listener stops.
+    static let phrases = ["spirit level", "hand-painted sign", "French burrs", "upturned crate"]
+    static let bookID = F.id(3)
+
+    /// A device, and the version of the text it holds.
+    struct Reader {
+        var device: SyncHistory.Device
+        var texts = RereadHistory.versions[0]
+        /// Whether it runs TextMouth 0.6.10, which dates a place when its text moves it, and takes a place's other
+        /// numbers for another place.
+        let isOld: Bool
+
+        /// The book's place on this device.
+        var place: ReadingPosition? { device.library.books.first?.readingPosition }
+
+        /// Takes the places of the book where `relocation` moves them, at `time`.
+        mutating func move(at time: TimeInterval, by relocation: (PlaceRelocator.Places) -> PlaceRelocator.Outcome?) {
+            guard let original = device.library.books.first?.relocatablePlaces, var moved = relocation(original)?.places else { return }
+            if isOld, moved.position?.numbers != original.position?.numbers {
+                moved.position?.lastUpdated = Date(timeIntervalSince1970: time)
+            }
+            device.library.edit(RereadHistory.bookID) { $0.takeMovedPlaces(original: original, moved: moved) }
+        }
+    }
+
+    /// Where the book stands on one device: the words at its place there, the place's date, and the sync's entry of it.
+    struct Standing: Equatable {
+        var phrase: String?
+        var date: Date?
+        var entry: SyncEntry?
+    }
+
+    private var readers: [Reader]
+    /// Each event moves the time on by some seconds.
+    private var time = RereadHistory.start
+    /// Where the listener stopped last, and the date of the place saved there.
+    private(set) var latest = Standing()
+
+    /// `count` devices that hold the first version, the one at `old` on 0.6.10. With `wordless`, an older TextMouth left
+    /// a place without words on all of them.
+    init(count: Int, old: Int? = nil, wordless: Bool = false, root: URL) throws {
+        var book = F.book(id: Self.bookID, title: "The Mill")
+        if wordless {
+            latest.phrase = Self.phrases[0]
+            try Self.read(&book, to: Self.phrases[0], in: Self.versions[0], at: Self.start)
+            book.readingPosition?.anchor = nil
+        }
+        let library = F.library(books: [book])
+        readers = try (0..<count).map { index in
+            Reader(device: try SyncHistory.Device(index + 1, root: root, library: library, time: Self.start), isOld: index == old)
+        }
+    }
+
+    /// Where `phrase` stands in `texts`, a version of the text.
+    private static func place(of phrase: String, in texts: [String]) throws -> TextPlace {
+        let chapter = try XCTUnwrap(texts.firstIndex { $0.contains(phrase) }, "no \(phrase)")
+        return try Phrase.place(of: phrase, inChapter: chapter, of: texts)
+    }
+
+    /// Gives `book` the place at `phrase` in `texts`, saved at `time`.
+    private static func read(_ book: inout Book, to phrase: String, in texts: [String], at time: TimeInterval) throws {
+        let place = try Self.place(of: phrase, in: texts)
+        var position = ReadingPosition(
+            chapterIndex: place.chapter, characterOffset: place.offset, anchor: try SavedPlace.anchor(at: place, in: texts)
+        )
+        position.lastUpdated = Date(timeIntervalSince1970: time)
+        book.readingPosition = position
+    }
+
+    /// The listener reads on the device `index` until `phrase`, `seconds` after the last event.
+    mutating func read(on index: Int, to phrase: String, after seconds: Int = 60) throws {
+        time += TimeInterval(seconds)
+        var book = try XCTUnwrap(readers[index].device.library.books.first)
+        try Self.read(&book, to: phrase, in: readers[index].texts, at: time)
+        readers[index].device.library.books = [book]
+        latest = Standing(phrase: phrase, date: book.readingPosition?.lastUpdated)
+    }
+
+    /// The device `index` reads the book's text again, as `version`: a rebuild, which has the text it replaces.
+    mutating func readAgain(on index: Int, as version: [String], after seconds: Int = 60) {
+        time += TimeInterval(seconds)
+        let old = MillBook.loaded(readers[index].texts), new = MillBook.loaded(version)
+        readers[index].texts = version
+        readers[index].move(at: time) { PlaceRelocator.relocate($0, from: { old }, to: new) }
+    }
+
+    /// The device `index` records, takes what the devices `others` sent (all of them, when nil), and opens the book,
+    /// whose place then goes to its words.
+    mutating func sync(_ index: Int, with others: [Int]? = nil, after seconds: Int = 60) async throws {
+        time += TimeInterval(seconds)
+        let sent = readers.indices.filter { $0 != index && others?.contains($0) != false }.flatMap { readers[$0].device.entries }
+        var reader = readers[index]
+        try reader.device.reopen(time)
+        try await reader.device.record()
+        try await reader.device.receive(sent, time: time)
+        if reader.isOld, let winner = Self.entry(of: reader),
+           let taken = SyncValueCoding.decode(ReadingPosition.self, from: winner.value), taken.numbers != reader.place?.numbers {
+            reader.device.library.edit(Self.bookID) { $0.readingPosition = taken }
+        }
+        let content = MillBook.loaded(reader.texts)
+        reader.move(at: time) { PlaceRelocator.relocate($0, within: content) }
+        readers[index] = reader
+    }
+
+    /// The sync's entry of the place, as `reader` has it.
+    private static func entry(of reader: Reader) -> SyncEntry? {
+        reader.device.entries.first { $0.key == .book(bookID, .position) }
+    }
+
+    /// Where the book stands on each device.
+    var standings: [Standing] {
+        readers.map { reader in
+            let phrase = reader.place.flatMap { place in
+                Self.phrases.first { (try? Self.place(of: $0, in: reader.texts)) == place.numbers }
+            }
+            return Standing(phrase: phrase, date: reader.place?.lastUpdated, entry: Self.entry(of: reader))
+        }
+    }
+
+    /// Replays a random history of `count` devices, the one at `old` on 0.6.10. Then every device syncs with all the
+    /// others `rounds` times, by when nothing may be left to send. Returns what is wrong, or nil.
+    static func replay(seed: UInt64, count: Int, old: Int? = nil, rounds: Int, root: URL) async throws -> String? {
+        var random = SyncSeededGenerator(seed: seed)
+        var history = try RereadHistory(count: count, old: old, wordless: seed.isMultiple(of: 2), root: root)
+        for _ in 0..<10 {
+            let index = Int.random(in: 0..<count, using: &random)
+            let seconds = Int.random(in: 2...50, using: &random)
+            switch Int.random(in: 0..<3, using: &random) {
+            case 0: try history.read(on: index, to: phrases.randomElement(using: &random) ?? phrases[0], after: seconds)
+            case 1: history.readAgain(on: index, as: versions.randomElement(using: &random) ?? versions[0], after: seconds)
+            default: try await history.sync(index, with: (0..<count).filter { _ in Bool.random(using: &random) }, after: seconds)
+            }
+        }
+        var settled: [Standing] = []
+        for _ in 0...rounds {
+            settled = history.standings
+            for index in (0..<count).shuffled(using: &random) { try await history.sync(index) }
+        }
+        let standings = history.standings, latest = history.latest
+        if standings != settled { return "a place goes back and forth" }
+        if standings.contains(where: { $0 != standings.first }) { return "the devices differ" }
+        guard let standing = standings.first, standing.date != nil else { return nil }
+        if standing.phrase == nil { return "a place is off its words" }
+        if old != nil { return nil }
+        let isLatest = standing.phrase == latest.phrase && (latest.date == nil || standing.date == latest.date)
+        return isLatest ? nil : "the latest reading is lost"
+    }
+}
+
+private extension ReadingPosition {
+    /// The place's numbers: its chapter, and the offset in the chapter's text.
+    var numbers: TextPlace { TextPlace(chapter: chapterIndex, offset: characterOffset) }
+}
+
+extension SyncMergePropertyTests {
+    /// An update reads the book again on the first device, while the second, which was read on offline, still has the
+    /// text of before. The later reading stands on both, whichever syncs first. When the update comes to the second
+    /// device too, nobody has read on, so it has nothing to send.
+    func testATextReadAgainNeverUndoesLaterReading() async throws {
+        for first in 0...1 {
+            var history = try RereadHistory(count: 2, root: try makeSandboxDirectory("sync-reread-\(first)"))
+            try history.read(on: 0, to: "spirit level")
+            for index in [0, 1] { try await history.sync(index) }
+            try history.read(on: 1, to: "French burrs")
+            history.readAgain(on: 0, as: RereadHistory.versions[2])
+            for index in [first, 1 - first, first] { try await history.sync(index) }
+            let standings = history.standings
+            XCTAssertEqual(standings.map(\.phrase), ["French burrs", "French burrs"], "device \(first) first")
+            XCTAssertEqual(standings.map(\.date), [history.latest.date, history.latest.date], "device \(first) first")
+
+            history.readAgain(on: 1, as: RereadHistory.versions[3])
+            for index in [1, 0, 1] { try await history.sync(index) }
+            XCTAssertEqual(history.standings, standings, "device \(first) first")
+        }
+    }
+
+    /// Two or three devices read the text again and are read on in any order. The latest reading stands at its words on
+    /// all of them after two rounds of syncs, and no device answers another's numbers with its own.
+    func testRereadHistories() async throws {
+        for seed in UInt64(98111)..<98123 {
+            for count in 2...3 {
+                let root = try makeSandboxDirectory("sync-reread")
+                if let problem = try await RereadHistory.replay(seed: seed, count: count, rounds: 2, root: root) {
+                    XCTFail("Seed \(seed), \(count) devices: \(problem)")
+                }
+            }
+        }
+    }
+
+    /// The same with one device on 0.6.10, which dates its own moves, so that an earlier place of its own can win. The
+    /// others answer none of them: all come to one place, at its words, and stay there.
+    func testRereadHistoriesWithAnOlderVersion() async throws {
+        for seed in UInt64(98111)..<98123 {
+            for count in 2...3 {
+                let root = try makeSandboxDirectory("sync-reread-older"), old = Int(seed % UInt64(count))
+                if let problem = try await RereadHistory.replay(seed: seed, count: count, old: old, rounds: 4, root: root) {
+                    XCTFail("Seed \(seed), \(count) devices, \(old) older: \(problem)")
                 }
             }
         }

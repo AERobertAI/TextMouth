@@ -76,6 +76,18 @@ final class PlainSyncFolderAccessTests: XCTestCase {
         XCTAssertEqual(raw, ["a.json", "b.bin"])
     }
 
+    /// A file gets its name only once it is on the disk (B174): nothing writes over one that is there, so one a power
+    /// cut left empty would never be right again. One that can't be put there leaves nothing.
+    func testAFileNotOnTheDiskGetsNoName() throws {
+        let (_, folder) = try makeAccess()
+        let file = folder.appendingPathComponent("a.bin")
+        XCTAssertThrowsError(try SyncFolderIO.stagedPlace(at: file, replacing: false) { staged in
+            try Data("x".utf8).write(to: staged)
+            XCTAssertEqual(chmod(staged.path, 0o000), 0)
+        })
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [])
+    }
+
     /// What counts as a deleted folder, and that the access reports one as missing.
     func testAFolderInATrashIsMissing() async throws {
         XCTAssertTrue(SyncFolderIO.isDeleted(URL(fileURLWithPath: "/Users/reader/.Trash/TextMouth Sync")))
@@ -90,17 +102,18 @@ final class PlainSyncFolderAccessTests: XCTestCase {
         } catch { XCTAssertEqual(error as? SyncProblem, .folderMissing) }
     }
 
-    /// The shared helper sweeps old half-made files and leaves recent ones and every other file.
+    /// The shared helper sweeps old half-made files and leaves every other file, and a recent half-made copy too, whose
+    /// content has the date of the old file it copies (FU87). No file can be given an old date of its making.
     func testSweepingPartialFiles() throws {
         let (access, folder) = try makeAccess()
-        let old = folder.appendingPathComponent(".partial-old")
-        let recent = folder.appendingPathComponent(".partial-recent")
+        let partial = folder.appendingPathComponent(".partial-copy")
         let kept = folder.appendingPathComponent("a.json")
-        for url in [old, recent, kept] { try Data("x".utf8).write(to: url) }
-        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -7_200)], ofItemAtPath: old.path)
-        access.sweepPartialFiles(in: folder, olderThan: 3_600)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: old.path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: recent.path))
+        for url in [partial, kept] { try Data("x".utf8).write(to: url) }
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -7_200)], ofItemAtPath: partial.path)
+        access.sweepPartialFiles(in: folder)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: partial.path))
+        access.sweepPartialFiles(in: folder, olderThan: 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: partial.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: kept.path))
     }
 

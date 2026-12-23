@@ -300,27 +300,69 @@ final class DAISYMultiClipSectionTests: XCTestCase {
     }
 
     /// Files sharing a name in different folders are copied apart, and each
-    /// clip names its own copy.
+    /// clip names its own copy. Names that differ only in capitals are one
+    /// name, as they are on a disk that ignores capitals.
     func testFilesSharingANameAreCopiedApart() throws {
         let smil = """
         <?xml version="1.0" encoding="UTF-8"?>
         <smil xmlns="http://www.w3.org/2001/SMIL20/"><body><seq>
         <par id="p1"><audio src="../disc1/track.mp3" clipBegin="0:00:00.000" clipEnd="0:00:10.000"/></par>
         <par id="p2"><audio src="../disc2/track.mp3" clipBegin="0:00:00.000" clipEnd="0:00:08.000"/></par>
+        <par id="p3"><audio src="../disc3/TRACK.mp3" clipBegin="0:00:00.000" clipEnd="0:00:06.000"/></par>
         </seq></body></smil>
         """
         let audioDirectory = try makeAudioDirectory()
         var files = Self.daisy3Files(headings: [("Opening", "content/part1.smil#p1")], smilFiles: ["content/part1.smil": smil])
         files["disc1/track.mp3"] = "first disc"
         files["disc2/track.mp3"] = "second disc"
+        files["disc3/TRACK.mp3"] = "third disc"
 
         let manifest = try DAISYAudioConverter.convertToAudioBook(
             from: InMemoryDAISYPackage(files), version: .daisy3, toDirectory: audioDirectory
         )
 
-        XCTAssertEqual(Self.describe(manifest.segments), ["Opening: track.mp3 0.0–10.0, track-2.mp3 0.0–8.0"])
-        XCTAssertEqual(try String(contentsOf: audioDirectory.appendingPathComponent("track.mp3"), encoding: .utf8), "first disc")
-        XCTAssertEqual(try String(contentsOf: audioDirectory.appendingPathComponent("track-2.mp3"), encoding: .utf8), "second disc")
+        XCTAssertEqual(
+            Self.describe(manifest.segments), ["Opening: track.mp3 0.0–10.0, track-2.mp3 0.0–8.0, TRACK-3.mp3 0.0–6.0"]
+        )
+        for (name, audio) in [("track.mp3", "first disc"), ("track-2.mp3", "second disc"), ("TRACK-3.mp3", "third disc")] {
+            XCTAssertEqual(try String(contentsOf: audioDirectory.appendingPathComponent(name), encoding: .utf8), audio)
+        }
+    }
+
+    /// The clip of a producer's note plays where the synchronization file has
+    /// it, in the section the note stands in. The book's text, which reads the
+    /// note once, after the picture it is about (B207), moves no clip.
+    func testAProducersNoteKeepsItsClipInItsSection() throws {
+        var files = Self.daisy3Files(
+            headings: [("Moorings", "content/book.smil#h1"), ("Tides", "content/book.smil#h2")],
+            smilFiles: ["content/book.smil": Self.smil([
+                ("h1", "a.mp3", 0, 2), ("n1", "b.mp3", 0, 4), ("i1", "a.mp3", 2, 3), ("p1", "a.mp3", 3, 8), ("h2", "a.mp3", 8, 9)
+            ])]
+        )
+        files["content/book.xml"] = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <dtbook xmlns="http://www.daisy.org/z3986/2005/dtbook/" version="2005-3"><book><bodymatter>
+        <level1><h1 id="h1">Moorings</h1>
+        <imggroup><prodnote id="n1" render="optional">It is low water.</prodnote><img id="i1" src="pier.png" alt="A pier"/></imggroup>
+        <p id="p1">The ferry berths here.</p></level1>
+        <level1><h1 id="h2">Tides</h1></level1>
+        </bodymatter></book></dtbook>
+        """
+        let folder = try DAISYPackageFixtures.writeFolder(files, named: "Moorings", in: makeAudioDirectory())
+
+        let manifest = try DAISYAudioConverter.convertToAudioBook(
+            from: InMemoryDAISYPackage(files), version: .daisy3, toDirectory: makeAudioDirectory()
+        )
+        let markdown = try DAISYParser.extractMarkdown(from: folder.appendingPathComponent("book.opf"))
+
+        XCTAssertEqual(Self.describe(manifest.segments), [
+            "Moorings: a.mp3 0.0–2.0, b.mp3 0.0–4.0, a.mp3 2.0–8.0",
+            "Tides: a.mp3 8.0–9.0"
+        ])
+        XCTAssertEqual(
+            try DAISYPackageFixtures.spokenText(of: markdown),
+            "Moorings\n\nA pier\n\nIt is low water.\n\nThe ferry berths here.\n\nTides"
+        )
     }
 
     // MARK: - Converting DAISY 2.02

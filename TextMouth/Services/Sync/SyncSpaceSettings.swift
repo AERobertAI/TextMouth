@@ -92,10 +92,11 @@ final class SyncSpaceSettings: ObservableObject {
 
 // MARK: - Books a Person Freed (FR46)
 
-/// The books a person freed with Remove Download on this device. Under "All books" the next sync would download
-/// them again and undo what was asked, so each stays freed until it is opened again: its row says In Cloud, and
-/// opening it downloads it. This device's own, kept in its preferences (`SyncPreferences.freedOnPurpose`, among the
-/// machine-local keys), and forgotten once the book is opened after it was freed.
+/// The books a person freed on this device, with Remove Download or by deleting their files outside TextMouth (B149).
+/// Under "All books" the next sync would download them again and undo what was asked, so each stays freed until it is
+/// opened again: its row says In Cloud, and opening it downloads it. This device's own, kept in its preferences
+/// (`SyncPreferences.freedOnPurpose`, among the machine-local keys). A date outlives that opening: while the book's
+/// download can't begin, its files are still found deleted, and with no date they would free it once more.
 @MainActor
 final class BooksFreedOnPurpose {
     /// The device's own.
@@ -124,16 +125,21 @@ final class BooksFreedOnPurpose {
         save()
     }
 
+    /// Notes at `date` that the files of `books` were found deleted, each with when they last arrived on this device.
+    /// Each sync finds them so until a download begins. So a book noted since they arrived keeps its date, and one
+    /// opened after that isn't freed again. Files that came back and were deleted once more free the book anew.
+    func noteDeleted(_ books: [(id: UUID, arrived: Date)], at date: Date) {
+        let new = books.filter { book in freed[book.id].map { $0 < book.arrived } ?? true }
+        guard !new.isEmpty else { return }
+        for book in new { freed[book.id] = date }
+        save()
+    }
+
     /// Whether `book` was freed by a person and not opened since: it is left in the cloud. A book opened after it
-    /// was freed is forgotten, and downloads as any other.
+    /// was freed downloads as any other.
     func isHeld(_ book: Book) -> Bool {
         guard let at = freed[book.id] else { return false }
-        if let opened = book.lastOpened, opened > at {
-            freed[book.id] = nil
-            save()
-            return false
-        }
-        return true
+        return (book.lastOpened ?? .distantPast) <= at
     }
 
     /// Keeps the books in the preferences.

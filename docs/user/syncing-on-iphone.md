@@ -87,13 +87,16 @@ VoiceOver hears "Keeping Moby-Dick on all devices." or "No longer keeping Moby-D
 The reading list's books are kept too, while Keep the reading list's books on this iPhone is on (see Saving space on the iPhone, below).
 
 ## Books on the iPhone
-<!-- id: iphone-books-downloads; keys: In Cloud, download on open, Wi-Fi, cellular, Low Data Mode, iCloud Backup; src: TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreBookStorage.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift -->
+<!-- id: iphone-books-downloads; keys: In Cloud, download on open, Wi-Fi, cellular, Low Data Mode, iCloud Backup; src: TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreBookStorage.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/ViewModels/LibraryViewModel+LostPackages.swift -->
 
 The Mac's books arrive as rows saying In Cloud, as soon as their copies have uploaded; opening one fetches its files, and shows the download view with Cancel and Try Again.
+A text book that was on this iPhone before opens without a connection too, from the text TextMouth saved (see [A text book without its file](syncing-your-library.md#a-text-book-without-its-file)).
 After each sync, kept books download by themselves, one at a time, only on Wi-Fi with Low Data Mode off, and only as far as the free space less 1 GB allows.
 On cellular data nothing downloads unasked; a book you open downloads, and a download that stalls for 60 seconds says "iCloud Drive stopped sending this book's files.
 If iCloud Drive can't use cellular data, connect to Wi-Fi."
 Each book fetched is left out of the iPhone's iCloud Backup, since its files are in the sync folder already.
+So an iPhone restored from a backup has the rows of these books without their files.
+After its first sync they say In Cloud, with your places, bookmarks and choices, and download like any other.
 
 ## Saving space on the iPhone
 <!-- id: iphone-saving-space; keys: Books on this device, Books you open or keep, 7 days, Remove Download, stepper, Keep the reading list's books, Remove from Library; src: TextMouth/Views/Settings/SyncSpaceControls.swift, TextMouth/Phone/PhoneReadingListOptions.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSyncSettingsSection.swift, TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Phone/PhoneRowWording.swift, TextMouth/Models/RemovalWording.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/Views/Library/PhoneFolderDeleteSheet.swift -->
@@ -111,12 +114,16 @@ Turned on again, it acts at the next sync.
 [Syncing your library](syncing-your-library.md) says what the settings do and when a download is never removed.
 
 Remove Download is a row action and a button in Book Information, for a book whole on the iPhone, and is the way to free space on the iPhone without removing the book from your library.
+You needn't close the book first: once its copy in iCloud Drive is checked, TextMouth closes it and saves your place.
+In Book Information the button's hint says so while the book plays, as in "“Moby-Dick” stops playing."
+A book being transcribed, exported, or edited keeps its files.
 In the Library's [Edit Mode](library-window.md#edit-mode-on-the-iphone), Book Actions does it for all the books you checked, and also has Download Now, Keep on All Devices and Stop Keeping on All Devices.
 A refusal is an alert in words, and the iPhone never downloads over cellular data to check a copy: it says the book waits for Wi-Fi.
 Stop Syncing's question counts the books only in iCloud Drive, as the Mac's does.
 
 Remove sends a book to [Recently Deleted](settings-storage.md#recently-deleted-on-the-iphone) on this iPhone.
 Delete Everything under Delete Folder… keeps the books there too, but the folder and its subfolders are gone for good.
+Its question ends by saying that a book of the folder stops playing, when one plays.
 With sync on, removing a book removes it from your other libraries too, and Recover adds it back.
 For a book only in the cloud, you still need access to its files in the original sync folder.
 

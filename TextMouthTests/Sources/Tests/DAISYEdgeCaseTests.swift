@@ -82,7 +82,8 @@ test("DTBook nested lists indent correctly") {
     """
     let markdown = try convertDTBookSnippet(dtbook)
     try assertTrue(markdown.contains("- Outer A"), "Should have outer bullet")
-    try assertTrue(markdown.contains("    - Inner 1"), "Should have indented inner bullet")
+    // The inner list stands where the outer item's words do.
+    try assertTrue(markdown.contains("\n  - Inner 1\n  - Inner 2\n"), "Should have indented inner bullets")
     try assertTrue(markdown.contains("- Outer B"), "Should have second outer bullet")
 }
 
@@ -101,8 +102,8 @@ test("DTBook poem preserves line structure") {
     </level1></bodymatter></book></dtbook>
     """
     let markdown = try convertDTBookSnippet(dtbook)
-    try assertTrue(markdown.contains("Roses are red,"), "Should contain first line")
-    try assertTrue(markdown.contains("Violets are blue."), "Should contain second line")
+    // Each line is a paragraph, and its punctuation is written as literal text.
+    try assertTrue(markdown.contains("Roses are red\\,\n\nViolets are blue\\."), "Should contain both lines, apart")
 }
 
 // DTBook horizontal rule
@@ -122,8 +123,9 @@ test("DTBook hr converts to markdown rule") {
     try assertTrue(markdown.contains("---"), "Should contain horizontal rule")
 }
 
-// DTBook producer notes are skipped
-test("DTBook prodnote content is skipped") {
+// What the producer of a talking book adds, such as the description of a
+// picture, is read where it stands (B207)
+test("DTBook prodnote is a paragraph where it stands") {
     let dtbook = """
     <?xml version="1.0" encoding="UTF-8"?>
     <dtbook xmlns="http://www.daisy.org/z3986/2005/dtbook/" version="2005-3">
@@ -131,14 +133,15 @@ test("DTBook prodnote content is skipped") {
     <book><bodymatter><level1>
     <h1>Content</h1>
     <p>Visible text.</p>
-    <prodnote>This is a producer note that should be hidden.</prodnote>
+    <prodnote>The print book has a map here.</prodnote>
     <p>More visible text.</p>
     </level1></bodymatter></book></dtbook>
     """
     let markdown = try convertDTBookSnippet(dtbook)
-    try assertTrue(markdown.contains("Visible text"), "Should have visible text")
-    try assertTrue(!markdown.contains("producer note"), "Should skip prodnote content")
-    try assertTrue(markdown.contains("More visible"), "Should have text after prodnote")
+    try assertTrue(
+        markdown.contains("Visible text\\.\n\nThe print book has a map here\\.\n\nMore visible text\\."),
+        "Should have the note between the paragraphs around it"
+    )
 }
 
 // DTBook multiple heading levels

@@ -237,6 +237,26 @@ extension XCTestCase {
         #endif
     }
 
+    /// A stand-in that probes a sample of two seconds and decodes two seconds of
+    /// silence in a stream whose END counts `refusedPackets`: what the session
+    /// writes when its decoder refused packets and the session kept their place
+    /// as silence; and `refusedFrames`, frames that failed inside packets the
+    /// decoder took, which leave no silence. Without `statingLength` nothing
+    /// says how long the sample lasts before it is decoded.
+    func standInOfTwoSeconds(
+        refusedPackets: UInt32, refusedFrames: UInt32 = 0, statingLength: Bool = true
+    ) throws -> FFmpegTestHelper {
+        let length = statingLength ? "2.000000" : nil
+        let info = FFmpegTestStream.replacing("sample_format", with: "s16", in:
+            FFmpegTestStream.replacing("bits", with: "16", in:
+                FFmpegTestStream.replacing("duration", with: length, in:
+                    FFmpegTestStream.replacing("format_duration", with: length, in: FFmpegTestStream.wmaInfo))))
+        let decode = FFmpegTestStream.head() + FFmpegTestStream.info(info)
+            + FFmpegTestStream.pcm16([Int16](repeating: 0, count: 44_100))
+            + FFmpegTestStream.end(frames: 44_100, refusedPackets: refusedPackets, refusedFrames: refusedFrames)
+        return try ffmpegHelperStandIn(probe: .write(FFmpegTestStream.probe(info: info), status: 0), decode: .write(decode, status: 0)).helper
+    }
+
     /// The calls a stand-in made, one "mode demuxer" line each.
     func standInCalls(_ log: URL) throws -> [String] {
         try String(contentsOf: log, encoding: .utf8).split(separator: "\n").map(String.init)

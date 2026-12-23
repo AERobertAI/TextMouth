@@ -45,6 +45,9 @@ struct WebImportOrigin: Equatable, Sendable {
     var source: WebSource
     /// How a web page is read (`Book.htmlReading`); other formats ignore it.
     var reading: HTMLReading = .article
+    /// Whether an EPUB its publisher narrated becomes an audiobook (FMT46).
+    /// A reload of a book read as text says no, so the book stays one.
+    var takesNarration = true
 }
 
 /// A book an import produced, with the report of what its source could not
@@ -52,9 +55,10 @@ struct WebImportOrigin: Equatable, Sendable {
 /// may be deleted and whether the reader must be warned.
 struct ImportedBook {
     var book: Book
-    /// The chapters the source names that could not be read and, for a PDF,
-    /// the pages whose pictures OCR could not read. It reports nothing
-    /// missing for a complete book and for formats that do not report yet.
+    /// The chapters the source names that could not be read, the pictures
+    /// and contents list a damaged EPUB lost, and, for a PDF, the pages whose
+    /// pictures OCR could not read. It reports nothing missing for a
+    /// complete book and for formats that do not report yet.
     var report = ExtractionReport()
     /// Whether the book was copied from a folder of files, not from one
     /// file: a DAISY book kept as loose files (its folder, or its OPF or
@@ -69,8 +73,9 @@ struct ImportedBook {
     /// so the original is the only copy of the rest: a DAISY audio ZIP,
     /// whose audio becomes the book while its text (the DTBook a braille
     /// reader uses), its images, and anything else the archive holds stay
-    /// in the archive. Such an original is never deleted or offered for
-    /// deletion.
+    /// in the archive; or a narrated EPUB (FMT46), whose narration becomes
+    /// the book with its words, while its pictures and layout stay in the
+    /// EPUB. Such an original is never deleted or offered for deletion.
     var tookOnlyPartOfOriginal = false
     /// What a DAISY audio ZIP's import left in the archive, and the archive's
     /// name, when it took only part of its original: names the book and the
@@ -80,8 +85,15 @@ struct ImportedBook {
     /// What the import tells the listener once the book is in the library,
     /// besides what is missing from it (`warning`): the entries a playlist
     /// import skipped (FMT10). Nil when there is nothing to tell. It does
-    /// not keep the original: a playlist's is never deleted anyway.
+    /// not keep the original: a playlist's is never deleted anyway, and
+    /// `lacksSound` keeps the file whose lost sound a notice tells of.
     var notice: String?
+    /// Whether the book lacks sound that its original holds, the only copy
+    /// of it (B165): a stretch the decoder refused, unless the package keeps
+    /// the file it was in ("Keep originals of converted audio"), or a track
+    /// left out of the book. Such an original is never deleted or offered
+    /// for deletion.
+    var lacksSound = false
     /// Whether the book's file was fetched from a web address (FR67): its
     /// "original" is then a working file of TextMouth's own, which is
     /// neither deleted by the "After Importing a Book" preference nor
@@ -102,7 +114,7 @@ struct ImportedBook {
     var packageIdentity: FileIdentity?
 
     /// Whether the original file must stay exactly where it is: an import
-    /// that left chapters or pages out never deletes it or offers to,
+    /// that left part of the book out never deletes it or offers to,
     /// whatever the "After Importing a Book" preference says.
     var keepsOriginal: Bool { !report.isComplete }
 
@@ -112,30 +124,43 @@ struct ImportedBook {
     /// folder of files, some of which may belong to other books or to
     /// nothing the import copied, so it is never deleted (TODO I02, FR17);
     /// nor is an original the import took only part of
-    /// (`tookOnlyPartOfOriginal`), which holds the rest of the book.
-    var mayDeleteOriginal: Bool { !keepsOriginal && !isFromFolder && !tookOnlyPartOfOriginal && !isFromWeb }
+    /// (`tookOnlyPartOfOriginal`, `lacksSound`), which holds the rest of the
+    /// book.
+    var mayDeleteOriginal: Bool {
+        !keepsOriginal && !isFromFolder && !tookOnlyPartOfOriginal && !lacksSound && !isFromWeb
+    }
 
     /// What the reader is told when "After Importing a Book" would have
     /// deleted this book's original, or asked about it, but cannot: the
-    /// words of every kept original, then why. An RTFD's original is a
+    /// words of every kept original, then why. One that holds sound the book
+    /// lacks is the only copy of it (`lacksSound`). An RTFD's original is a
     /// folder, which an import never deletes; an original the import took
-    /// only part of is the only copy of the rest, and the only import that
-    /// does that is a DAISY audio ZIP's, so the words name it. Nil for any
+    /// only part of is the only copy of the rest, and the only imports that
+    /// do that are a DAISY audio ZIP's, which names its leftovers, and a
+    /// narrated EPUB's, so the words name what is left. Nil for any
     /// other import, whose original is deleted, offered, or kept without a
-    /// word (a DAISY folder or a folder of tracks is kept silently, as it
-    /// always was).
+    /// word (a folder other than an RTFD is kept silently, as it always
+    /// was, an EPUB kept unpacked in one included).
     var originalKeptNotice: String? {
         if tookOnlyPartOfOriginal, let leftovers = archiveLeftovers {
             return DAISYArchiveWording.originalKept(bookTitle: book.title, leftovers: leftovers)
+        }
+        if tookOnlyPartOfOriginal, !isFromFolder {
+            return NarrationImportWording.originalKept(bookTitle: book.title)
         }
         if isFromFolder, book.format == .rtfd {
             // Translators: Notice after a book was imported from a folder, such as an RTFD: the original was kept because an import never deletes a folder.
             return InterfaceText.line("importedBook.originalKeptNotice", "The original file was kept: it is a folder, and an import never deletes a folder.")
         }
+        // `notice` says which sound the book lacks.
+        if lacksSound, !isFromFolder {
+            // Translators: Notice after an audiobook was imported: the original file was kept, though a setting would have deleted it, because some of its sound could not be read and is not in the book. "TextMouth" is the app's name.
+            return InterfaceText.line("importedBook.originalKeptNotice.sound", "The original file was kept: TextMouth could not read all of it.")
+        }
         return nil
     }
 
-    /// The warning an import that left chapters or pages out presents once:
+    /// The warning an import that left part of the book out presents once:
     /// what is missing, then that the original was kept. Nil for a complete
     /// import.
     var warning: String? {
@@ -267,7 +292,7 @@ struct ImportedFileMetadata {
         switch format {
         case .epub, .docx, .rtf, .rtfd, .doc, .odt, .wordml, .braille, .pdf, .daisy, .audio, .mobi, .kfx, .comic,
              .spreadsheet: return true
-        case .slides, .webVTT, .subRip: return true
+        case .slides, .webVTT, .subRip, .lrc, .ttml, .fictionBook: return true
         case .txt, .markdown, .html, .webarchive, .ssml, .picture, .csv: return false
         // A Pages, Keynote, or Numbers document names no title or author
         // that this reader reads.
@@ -416,6 +441,15 @@ struct ImportedFileMetadata {
             if let named = try ImportCancellation.attempt({ try KFXParser.readMetadata(url: url) }) {
                 adopt(title: named.title, author: named.author)
             }
+        case .fictionBook:
+            // Title, author, language, publisher, year, and ISBN from the
+            // book's description (FMT26), kept as an EPUB's are. A damaged
+            // file keeps the defaults, and the import's own reading of the
+            // text fails with its sentence.
+            if let named = try ImportCancellation.attempt({ try FictionBookParser.readMetadata(url: url) }) {
+                adopt(title: named.title, author: named.author)
+                metadata.epub = named
+            }
         case .spreadsheet:
             // Title and author from the workbook's properties (FMT35, FMT36).
             let named = try SpreadsheetReader.readMetadata(from: url)
@@ -446,7 +480,7 @@ struct ImportedFileMetadata {
             if !tags.album.isEmpty { metadata.audioAlbum = tags.album }
             if !tags.genre.isEmpty { metadata.audioGenre = tags.genre }
             if !tags.year.isEmpty { metadata.audioYear = tags.year }
-        case .webVTT, .subRip:
+        case .webVTT, .subRip, .lrc, .ttml:
             metadata.readCaptionHeader(at: url, format: format, usingFileName: fallbackTitle == nil)
         case .txt, .markdown, .html, .webarchive, .ssml, .picture, .csv,
              .iworkPages, .iworkKeynote, .iworkNumbers:
@@ -459,7 +493,8 @@ struct ImportedFileMetadata {
     /// initials, a version or a track number for a language.
     private static let languageCodes = Set(Locale.LanguageCode.isoLanguageCodes.map { $0.identifier.lowercased() })
 
-    /// A caption's leading Title and Language fields take precedence over
+    /// A caption's leading Title and Language fields, an LRC file's title and
+    /// artist tags, and a TTML file's title and language take precedence over
     /// the name. Never scan into cue text or read the whole file for metadata.
     private mutating func readCaptionHeader(at url: URL, format: BookFormat, usingFileName: Bool) {
         let stem = url.deletingPathExtension()
@@ -472,6 +507,10 @@ struct ImportedFileMetadata {
               let handle = try? FileHandle(forReadingFrom: url) else { return }
         defer { try? handle.close() }
         guard var bytes = try? handle.read(upToCount: 4096) else { return }
+        if format == .ttml {
+            let header = TTMLReader.header(of: bytes)
+            return adoptCaption(title: header.title, language: header.language)
+        }
         // A sample ending inside a UTF-8 character would make the decoder
         // fall back for the entire header. Stop at a complete line in
         // byte-oriented text. Leave UTF-16 and UTF-32 code units intact.
@@ -479,6 +518,10 @@ struct ImportedFileMetadata {
             bytes = bytes.prefix(through: end)
         }
         guard let header = try? TextFileDecoder.decode(bytes, fileName: url.lastPathComponent, format: format) else { return }
+        if format == .lrc {
+            let tags = LRCReader.header(of: header.text)
+            return adoptCaption(title: tags.title, author: tags.artist)
+        }
         // A final partial line may end in the middle of a field. A valid
         // header always has a line ending before the first timing line.
         let lines = header.text.split(separator: "\n", omittingEmptySubsequences: false).dropLast()
@@ -487,14 +530,20 @@ struct ImportedFileMetadata {
             guard let colon = line.firstIndex(of: ":") else { continue }
             let value = TimedTextCue.plainText(line[line.index(after: colon)...])
             switch line[..<colon].lowercased() {
-            case "language":
-                if let tag = ExportBookDetails.languageTag(value) { captionLanguage = tag }
-            case "title" where !value.isEmpty && value.count <= 256:
-                title = value
-            default:
-                break
+            case "language": adoptCaption(language: value)
+            case "title": adoptCaption(title: value)
+            default: break
             }
         }
+    }
+
+    /// Adopts what a caption's header says, except a title or an author that
+    /// is empty, or too long to be a name, and a language that is none.
+    private mutating func adoptCaption(title: String? = nil, author: String? = nil, language: String? = nil) {
+        let nameLength = 1...256
+        if let title, nameLength.contains(title.count) { self.title = title }
+        if let author, nameLength.contains(author.count) { self.author = author }
+        if let tag = language.flatMap(ExportBookDetails.languageTag) { captionLanguage = tag }
     }
 
     /// The common metadata tags of the audio file at `url`, read through
@@ -506,7 +555,11 @@ struct ImportedFileMetadata {
     /// before the file is converted. A file only FFmpeg reads is asked of
     /// TextMouth's FFmpeg helper with the tool this thread sees (FMT31,
     /// FMT50), read here, since the wait's task does not inherit it.
+    /// A source that is only in the cloud is brought here first, by reading a
+    /// byte of it, as the import's copy of it would next: before that, no
+    /// guard can tell that it holds Opus (B88).
     private static func audioTags(of url: URL) -> AudioMetadata {
+        _ = OwnAudioBytes(path: url.path)?.readUpTo(at: 0, count: 1)
         if let own = OwnAudioConverter.tags(of: url) {
             return AudioMetadata(title: own.title, artist: own.artist, album: own.album, genre: own.genre, year: own.date)
         }
@@ -520,19 +573,33 @@ struct ImportedFileMetadata {
 /// A file from a ZIP import that did not import in full, with what went
 /// wrong: why it failed, or what its book is missing.
 struct ZipImportFailure: Equatable {
-    /// What a book imported without all of its text is missing, which
-    /// decides where the batch's summary lists it.
+    /// What an incomplete book is missing, which decides where the batch's
+    /// summary lists it.
     enum Missing: Equatable {
-        /// Chapters its reading order names.
+        /// Chapters its reading order names, whatever else it is missing.
         case chapters
-        /// Pages of a PDF whose pictures OCR could not read.
+        /// Pages of a PDF, or of a book of pictures (FMT34), that text
+        /// recognition could not read.
         case pages
+        /// None of its text, but some of its pictures, or its own contents
+        /// list (B103).
+        case otherParts
+
+        /// What the book that `report`, which is not complete, describes is
+        /// missing.
+        init(_ report: ExtractionReport) {
+            if report.pdf?.isComplete == false {
+                self = .pages
+            } else {
+                self = report.omissions.isEmpty ? .otherParts : .chapters
+            }
+        }
     }
 
     let fileName: String
     let message: String
-    /// For a book imported without all of its text, what it is missing. A
-    /// file that failed keeps the default, which nothing reads.
+    /// For an incomplete book, what it is missing. A file that failed keeps
+    /// the default, which nothing reads.
     var missing: Missing = .chapters
 }
 
@@ -550,12 +617,107 @@ struct FolderWithoutBookError: LocalizedError, Equatable {
     }
 }
 
+/// What the import of one book has to tell the listener, kept until the
+/// books imported with it, an archive's or files chosen together, can be
+/// told of at once (B166).
+struct ImportedBookNotice: Equatable {
+    /// The book, which a batch tells of only once the library has it.
+    let bookID: UUID
+    /// What the listener knows it by: the name of the file it came from, or
+    /// the title of a book package.
+    let name: String
+    /// The title it was imported under.
+    let title: String
+    /// The words, as for a book imported alone (`ImportedBook.announcement`).
+    let text: String
+
+    /// What `notices` say, one line for each thing said, so that ten books
+    /// whose sound was refused in part are heard as one sentence and a few
+    /// names, not as ten sentences: the words for the first book, then the
+    /// other books they are true of. Words that name no book are labelled
+    /// with its name. Past `linesAtMost`, a last line counts the books left,
+    /// which the debug log names (`log()`).
+    static func lines(for notices: [ImportedBookNotice]) -> [String] {
+        var alike: [[ImportedBookNotice]] = []
+        // Where in `alike` the notices that say each thing are.
+        var places: [String: Int] = [:]
+        for notice in notices {
+            let saying = notice.saying
+            if let place = places[saying] {
+                alike[place].append(notice)
+            } else {
+                places[saying] = alike.count
+                alike.append([notice])
+            }
+        }
+        let told = alike.prefix(linesAtMost).map { group in
+            let first = group[0]
+            let words = first.namings.isEmpty ? SentenceWording.labelled(first.name, first.text) : first.text
+            guard group.count > 1 else { return words }
+            return SentenceWording.joined([words, ImportProgressWording.sameApplies(to: group.dropFirst().map(\.name))])
+        }
+        let left = alike.dropFirst(linesAtMost).joined().count
+        return left == 0 ? told : told + [ImportProgressWording.messages(aboutMoreBooks: left)]
+    }
+
+    /// The most things `lines(for:)` says: as many as the alert about books
+    /// in an old layout names books, since an alert is heard in one go.
+    static let linesAtMost = LegacyMigrationReport.booksNamedInAlert
+
+    /// Names the book in the debug log, since the alert that tells of many
+    /// books names only some of them.
+    func log() {
+        DiagnosticLog.event(.import, "IMPORT_NOTICE: \(name)")
+    }
+
+    /// Where `text` names the book, empty when it does not: by its file's
+    /// name, its title, or the file's name without the extension, which a
+    /// transcript beside it shares. The longest one found is meant, since
+    /// each may be part of another.
+    private var namings: [Range<String.Index>] {
+        [name, title, (name as NSString).deletingPathExtension]
+            .sorted { $0.count > $1.count }
+            .map(places(of:))
+            .first { !$0.isEmpty } ?? []
+    }
+
+    /// Where `text` holds `name` on its own, not within a longer name: a
+    /// book called "1" is not the “01.wma” its notice tells of. A letter of
+    /// a script without capitals may touch it, as in Japanese, which puts no
+    /// space after a name.
+    private func places(of name: String) -> [Range<String.Index>] {
+        guard !name.isEmpty else { return [] }
+        return text.ranges(of: name).filter { place in
+            let neighbours = [text[..<place.lowerBound].last, text[place.upperBound...].first].compactMap { $0 }
+            return !neighbours.contains { $0.isCased || $0.isNumber }
+        }
+    }
+
+    /// What `text` says whichever book it names: the same for two books
+    /// when only their names differ.
+    private var saying: String {
+        var saying = ""
+        var rest = text[...]
+        for place in namings {
+            saying += text[rest.startIndex..<place.lowerBound]
+            saying += "\u{FFFC}"
+            rest = text[place.upperBound...]
+        }
+        return saying + rest
+    }
+}
+
 struct ZipImportResult {
     let books: [Book]
     let failures: [ZipImportFailure]
-    /// Books that were imported without all of their text (some chapters,
-    /// or pages of a PDF whose pictures OCR could not read), by file, each
-    /// with its extraction report's sentence. They keep the ZIP.
+    /// What the imports of the books had to tell, besides what an incomplete
+    /// book is missing (B166).
+    var notices: [ImportedBookNotice] = []
+    /// Whether a book lacks sound that only the ZIP still holds
+    /// (`ImportedBook.lacksSound`, B165), which keeps the ZIP.
+    var lacksSound = false
+    /// Books that were imported without all they hold (`Missing`), by file,
+    /// each with its extraction report's sentences. They keep the ZIP.
     var incompleteBooks: [ZipImportFailure] = []
     /// Where the batch stopped when the reader cancelled it (TODO I05); nil
     /// when it ran to its end. A cancelled batch keeps the ZIP.
@@ -567,6 +729,10 @@ struct ZipImportResult {
     /// The files the batch passed over as no book TextMouth imports, which
     /// the alert of a batch that found no book names by kind.
     var nonBookFiles = NonBookFiles()
+    /// Whether a book was made from only part of its file, which the ZIP
+    /// then holds the only copy of (`ImportedBook.tookOnlyPartOfOriginal`):
+    /// the ZIP is neither deleted nor offered for deletion.
+    var tookOnlyPartOfABook = false
 
     /// Whether the batch ran to its end without bringing a book into the
     /// library and without anything in it failing: every book it found was
@@ -579,41 +745,50 @@ struct ZipImportResult {
 
     /// Whether the original ZIP must be kept whatever the "After Importing
     /// a Book" preference says: a file in it failed, a book from it is
-    /// missing chapters or pages, or the batch was cancelled before every
+    /// incomplete or lacks sound, or the batch was cancelled before every
     /// book was imported, so the ZIP is still the only complete copy of
     /// something.
     var keepsOriginal: Bool {
-        !failures.isEmpty || !incompleteBooks.isEmpty || cancellation != nil
+        !failures.isEmpty || !incompleteBooks.isEmpty || lacksSound || cancellation != nil
+    }
+
+    /// Whether the library's alert has something to say about the batch
+    /// (`failureSummary`), which a listener is then not told otherwise.
+    var hasSummary: Bool {
+        !failures.isEmpty || !incompleteBooks.isEmpty || !notices.isEmpty || cancellation != nil
     }
 
     /// What the library's alert says about the batch: where it stopped, when
     /// it was cancelled; the files that failed; the books missing chapters;
-    /// then the PDFs with pages that could not be read. A cancelled batch,
-    /// or one with books missing chapters or pages, also says the original
-    /// ZIP was kept. Nil when every file imported in full and the batch ran
-    /// to its end.
+    /// the books missing other parts; the PDFs with pages that could not be
+    /// read; then what else the books' imports had to tell (`notices`). A
+    /// cancelled batch, or one with books that are incomplete or lack sound,
+    /// also says the original ZIP was kept. Nil when every file imported in
+    /// full with nothing to tell and the batch ran to its end.
     var failureSummary: String? {
         var sections: [String] = []
-        // Each section is a heading that counts its entries, then one line
-        // for each of them.
-        if !failures.isEmpty {
+        /// Adds a section of `entries`, unless there are none: a heading
+        /// that counts them, then one line for each.
+        func addSection(of entries: [ZipImportFailure], heading: (_ count: Int) -> String) {
+            if !entries.isEmpty { sections.append(heading(entries.count) + "\n" + Self.lines(entries)) }
+        }
+        addSection(of: failures) { count in
             // Translators: Heading in the alert about a ZIP batch: how many files failed to import. One line for each file follows. %lld is the number of files.
-            let heading = InterfaceText.line("zipImportResult.failureSummary.failed", "\(number: failures.count) files failed:")
-            sections.append(heading + "\n" + Self.lines(failures))
+            InterfaceText.line("zipImportResult.failureSummary.failed", "\(number: count) files failed:")
         }
-        let missingChapters = incompleteBooks.filter { $0.missing == .chapters }
-        if !missingChapters.isEmpty {
+        addSection(of: incompleteBooks.filter { $0.missing == .chapters }) { count in
             // Translators: Heading in the alert about a ZIP batch: how many books were imported without some of their chapters. One line for each book follows. %lld is the number of books.
-            let heading = InterfaceText.line("zipImportResult.failureSummary.chapters", "\(number: missingChapters.count) books are missing chapters:")
-            sections.append(heading + "\n" + Self.lines(missingChapters))
+            InterfaceText.line("zipImportResult.failureSummary.chapters", "\(number: count) books are missing chapters:")
         }
-        let missingPages = incompleteBooks.filter { $0.missing == .pages }
-        if !missingPages.isEmpty {
+        addSection(of: incompleteBooks.filter { $0.missing == .otherParts }) { count in
+            // Translators: Heading in the alert about a ZIP batch: how many books were imported with all of their chapters but without some of their pictures or their own contents list. One line for each book follows. %lld is the number of books.
+            InterfaceText.line("zipImportResult.failureSummary.otherParts", "\(number: count) books are incomplete:")
+        }
+        addSection(of: incompleteBooks.filter { $0.missing == .pages }) { count in
             // Translators: Heading in the alert about a ZIP batch: how many books have pages that text recognition could not read. One line for each book follows. %lld is the number of books.
-            let heading = InterfaceText.line("zipImportResult.failureSummary.pages", "\(number: missingPages.count) books have pages that could not be read:")
-            sections.append(heading + "\n" + Self.lines(missingPages))
+            InterfaceText.line("zipImportResult.failureSummary.pages", "\(number: count) books have pages that could not be read:")
         }
-        guard !sections.isEmpty || cancellation != nil else { return nil }
+        guard hasSummary else { return nil }
 
         var sentences: [String] = []
         if let cancellation {
@@ -623,12 +798,14 @@ struct ZipImportResult {
             // Translators: Sentence of the alert about a ZIP batch that left something out. %1$lld is the number of books imported and %2$@ the sections that say what failed or is missing, each a heading and a line for each entry.
             sentences.append(InterfaceText.line("zipImportResult.failureSummary.importedCount", "Imported \(number: books.count) books, but \(sections.joined(separator: "\n"))"))
         } else if cancellation != .whileExtracting {
-            // A cancellation alone: say what came of the books before it.
+            // Nothing left out: say what came in, before a cancel or before
+            // what the books' imports have to tell.
             sentences.append(ImportProgressWording.imported(books.count))
         }
-        let text = SentenceWording.joined(sentences)
+        var lines = [SentenceWording.joined(sentences)] + ImportedBookNotice.lines(for: notices)
         // The original's notice is a paragraph of its own.
-        return incompleteBooks.isEmpty && cancellation == nil ? text : text + "\n" + Self.originalKeptSentence
+        if !incompleteBooks.isEmpty || lacksSound || cancellation != nil { lines.append(Self.originalKeptSentence) }
+        return lines.joined(separator: "\n")
     }
 
     /// The sentence that says an import kept the original file.
@@ -1259,6 +1436,21 @@ enum FileImportService {
             let dateAdded = Date()
             try refuseProtectedKindleBook(at: sourceURL, format: format)
 
+            // An EPUB its publisher narrated becomes an audiobook with its
+            // text; one whose narration can't be used is imported as its
+            // text, below, as an EPUB without one is (FMT46).
+            var narrationNotice: String?
+            if format == .epub, metadata.epub?.hasMediaOverlays == true, web?.takesNarration != false {
+                let epub = NarratedEPUB(
+                    file: sourceURL, shown: original ?? sourceURL, metadata: metadata, md5Hash: hash,
+                    folderPath: folderPath, web: web
+                )
+                switch try importNarration(of: epub, run: &run) {
+                case .audiobook(let audiobook): return audiobook
+                case .text(let notice): narrationNotice = notice
+                }
+            }
+
             try run.begin(.preparingPackage)
             let staging = try ImportStaging.makeEmpty(publishingTo: try destinationPackageURL(
                 title: metadata.title,
@@ -1324,6 +1516,9 @@ enum FileImportService {
                 // page the reading it starts in, set before its text is
                 // read below, so the first reading is already that one (FR67).
                 htmlReading: format == .html || format == .webarchive ? web?.reading : nil,
+                // A spreadsheet says its columns' names when the switch is on
+                // (FR58), a locked one too, whose reading never changes after.
+                tableReading: SpreadsheetPreferences.tableReading(ofNew: format, in: TextMouthRuntime.current.preferences),
                 webSource: web?.source
             )
             // A book whose file has a password is added locked: nothing of it
@@ -1347,6 +1542,7 @@ enum FileImportService {
             // is a folder, whole, which no import deletes.
             imported.isFromFolder = package != nil || isRTFDFolder(sourceURL)
             imported.isFromWeb = web != nil
+            imported.notice = joinedNotices(narrationNotice, imported.notice)
             return imported
         }
     }
@@ -1586,12 +1782,11 @@ enum FileImportService {
         return try DAISYPackageInventory.ofSource(source)
     }
 
-    /// The name the book's own file `source` is copied into its package
-    /// under: its own name, unless that is the name of the package's text
-    /// cache (`TextMouthPaths.contentMarkdownFileName`), compared without
-    /// regard to case as the Mac's volumes compare names, when it is
-    /// "content (book)" with the source's own extension, spelled as the
-    /// source spells it. Otherwise the cache, written beside the book's
+    /// Most sources keep their names. A name sync takes for a kept copy
+    /// or a variant of the text cache becomes "book" with its extension.
+    /// The cache's exact name, compared without regard to case as the
+    /// Mac's volumes compare names, becomes "content (book)" with the
+    /// source's own extension. Otherwise the cache, written beside the book's
     /// file, would replace it, and with it the exact bytes (line endings,
     /// encoding, anything the reading drops) that Redo Text Extraction or a
     /// re-read in another encoding reads again. The book's record names the
@@ -1602,12 +1797,13 @@ enum FileImportService {
     /// `.ebrl`, so the one extension tells every eBraille book's file
     /// (`BrailleBookReader.isEBraille(_:)`).
     static func stagedFileName(for source: URL, format: BookFormat? = nil) -> String {
-        // Rename only the staged copy. Even a device predating the
-        // source exception must see ordinary content on its next backup.
+        // Rename only the staged copy. Even 0.6.9 and 0.6.10 must see
+        // ordinary content when taking a replacement. Both skip changes
+        // to every content.md.* path, including content.md.edited.txt.
         let staged = format == .braille && BrailleBookReader.isNamedLikeAnEPUB(source)
             ? source.deletingPathExtension().appendingPathExtension(EBraillePackage.fileExtension) : source
         let name = staged.lastPathComponent
-        if PackageFileNames.isKeptCopy(name) {
+        if PackageFileNames.isKeptCopy(name) || PackageFileNames.hasTextCachePrefix(name) {
             return PackageFileNames.isKeptDownload(name) || staged.pathExtension.isEmpty
                 ? "book" : "book." + staged.pathExtension // l10n: no (package file name)
         }
@@ -1641,6 +1837,9 @@ enum FileImportService {
     /// to, a real file or folder named as the link was: a link copied as a
     /// link would point out of the package, to a place that may change or
     /// vanish. An audio file keeps today's handling (team audiofmt owns it).
+    ///
+    /// Nothing copied stays locked, though the listener's file may be: a
+    /// locked copy could be neither changed nor removed (B205).
     private static func stageContent(
         of source: URL,
         format: BookFormat,
@@ -1651,7 +1850,6 @@ enum FileImportService {
             let stagedFile = directory.appendingPathComponent(stagedFileName(for: source, format: format))
             let isText = format != .audio
             try FileManager.default.copyItem(at: isText ? source.resolvingSymlinksInPath() : source, to: stagedFile)
-            if isText { try removeSymbolicLinks(in: stagedFile) }
             // An audio file's companion (a WavPack correction file beside
             // it) is staged beside it, for the conversion to find.
             if !isText, let companion = OwnAudioConverter.companion(of: source) {
@@ -1660,10 +1858,15 @@ enum FileImportService {
             }
             // A Kindle book's page file (DR13) is kept beside it, for every later read to find.
             if format == .mobi { KindlePageFile.keepCompanion(of: source, besideCopy: stagedFile) }
+            SavedFile.unlockAll(in: directory)
+            // Only now, for nothing can be removed from a locked folder.
+            if isText { try removeSymbolicLinks(in: stagedFile) }
             return stagedFile
         }
         logShortfalls(of: package)
-        return try package.copyFiles(into: directory, namingEntry: stagedFileName(for: package.entryURL))
+        let entry = try package.copyFiles(into: directory, namingEntry: stagedFileName(for: package.entryURL))
+        SavedFile.unlockAll(in: directory)
+        return entry
     }
 
     /// Removes every symbolic link anywhere inside the folder `item` (an
@@ -1878,7 +2081,8 @@ enum FileImportService {
     /// the folder or playlist they come from. The disk is asked first
     /// (`requireRoom(forCopying:onVolumeOf:)`), so a folder or playlist too
     /// big for the disk is refused before a byte is written, as an archive
-    /// is (`ArchiveBudget.admit`), and not after minutes of copying.
+    /// is (`ArchiveBudget.admit`), and not after minutes of copying. No copy
+    /// is locked, though its track may be (B205).
     /// Internal so a test can show the disk is asked before the first copy.
     /// - Throws: `CocoaError.fileWriteOutOfSpace` when the disk lacks room,
     ///   which an import's failure words as a full disk
@@ -1899,6 +2103,7 @@ enum FileImportService {
             try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
             try FileManager.default.copyItem(at: track.source, to: destination)
         }
+        SavedFile.unlockAll(in: audioDirectory)
     }
 
     /// Throws `CocoaError.fileWriteOutOfSpace` unless the disk holding
@@ -2156,7 +2361,11 @@ enum FileImportService {
     /// attached once its content reads (`TranscriptPairing.attach`, FMT23),
     /// and the book returned carries the notice of those that were not,
     /// after the notice of the tracks a book of several left out because
-    /// only ffmpeg reads them and they can't be converted here.
+    /// only ffmpeg reads them and they can't be converted here. An import
+    /// that has the book's transcript already, as a narrated EPUB's does
+    /// (FMT46), writes it into the staged package with `attachingTranscript`,
+    /// which is given the book and its index; an error it throws fails the
+    /// import.
     static func publishReadableBook(
         _ staged: Book,
         from staging: ImportStaging,
@@ -2168,6 +2377,7 @@ enum FileImportService {
         guessingEncoding: Bool = false,
         adoptingTableCommas: Bool = false,
         pairingTranscripts pairing: TranscriptPairing? = nil,
+        attachingTranscript: (Book, BookContentIndex) throws -> Void = { _, _ in },
         publish: (ImportStaging) throws -> Void = { try $0.publish() }
     ) throws -> ImportedBook {
         var staged = staged
@@ -2177,6 +2387,9 @@ enum FileImportService {
             keepingOriginals: keepsOriginalsOfConvertedAudio(feedLink: feedLink),
             run: &run
         )
+        // A second try finds nothing left to convert, so what the first one
+        // had to tell is kept.
+        run.audioNotice = joinedNotices(run.audioNotice, leftOutNotice)
         let content = try readableContent(
             of: &staged, run: &run, refusingBlankText: refusingBlankText, adoptingDocumentNames: adoptingDocumentNames,
             guessingEncoding: guessingEncoding, adoptingTableCommas: adoptingTableCommas
@@ -2187,6 +2400,7 @@ enum FileImportService {
         // A transcript beside the audio goes into the staged package before
         // its record is written; attaching one never fails the import.
         let transcriptNotice = pairing.flatMap { TranscriptPairing.attach($0, to: staged, index: content.index) }
+        try attachingTranscript(staged, content.index)
         let book = staging.published(staged)
 
         try run.begin(.savingRecord, in: staging.directory)
@@ -2196,8 +2410,9 @@ enum FileImportService {
         try publish(staging)
         // The tracks left out of a book of several (review9 finding 2), then
         // the transcripts not attached, as one message.
-        let notices = [leftOutNotice, transcriptNotice].compactMap { $0 }
-        return ImportedBook(book: book, report: content.report, notice: notices.isEmpty ? nil : notices.joined(separator: " "))
+        return ImportedBook(
+            book: book, report: content.report, notice: joinedNotices(run.audioNotice, transcriptNotice), lacksSound: run.lacksSound
+        )
     }
 
     /// What reading a book's content as the reader will produced: the index
@@ -2221,7 +2436,7 @@ enum FileImportService {
     /// none. A slide deck (FMT33, FMT36) with no slide to read, an empty
     /// deck or one whose slides are all hidden, is refused the same way.
     private static let formatsRefusedWhenBlank: Set<BookFormat> = [
-        .txt, .webVTT, .subRip, .markdown, .html, .webarchive, .ssml, .rtf, .rtfd, .doc, .docx, .odt, .wordml, .braille,
+        .txt, .webVTT, .subRip, .lrc, .ttml, .markdown, .html, .webarchive, .ssml, .rtf, .rtfd, .doc, .docx, .odt, .wordml, .braille,
         .slides,
         .spreadsheet, .csv,
     ]
@@ -2279,7 +2494,8 @@ enum FileImportService {
     /// import (a file the user chose, New from Text, a feed's download, a
     /// recording) reads into a newly staged package holding no record and no
     /// content.md, for a row recording no edit, so its text is always read
-    /// from its file.
+    /// from its file. Such a package's text stays, too, when text recognition
+    /// can't read pages again that have words in it (`PagesNotReadAgain`).
     static func readableContent(
         of book: inout Book,
         run: inout ImportRun,
@@ -2324,8 +2540,8 @@ enum FileImportService {
                 throw FileImportError.importFailed(InterfaceText.line("fileImportService.bookNoPackage", "The book has no package to hold its text."))
             }
             generated = written
-        } catch is EditedTextKept {
-            // The user's edit stands, and nothing was written: content.md is
+        } catch let kept where kept is EditedTextKept || kept is MarkdownCacheService.PagesNotReadAgain {
+            // The text there stands, and nothing was written: content.md is
             // indexed as it is, as the reader indexes it, checked against the
             // record the package holds.
             var index = try BookContentAnalysisService.load(book: book).index
@@ -2579,10 +2795,13 @@ enum FileImportService {
             result = ZipImportResult(
                 books: imported.books,
                 failures: candidates.failures + imported.failures,
+                notices: imported.notices,
+                lacksSound: imported.lacksSound,
                 incompleteBooks: imported.incompleteBooks,
                 cancellation: imported.cancellation,
                 skippedDuplicates: imported.skippedDuplicates,
-                nonBookFiles: candidates.nonBookFiles
+                nonBookFiles: candidates.nonBookFiles,
+                tookOnlyPartOfABook: imported.tookOnlyPartOfABook
             )
         }
         if let cancellation = result.cancellation {
@@ -2723,7 +2942,7 @@ enum FileImportService {
     }
 
     /// Import files discovered inside a ZIP while retaining individual errors
-    /// and the books imported without some of their chapters.
+    /// and the books imported without all they hold.
     /// This is separate from archive discovery so partial-import behavior is
     /// deterministic and independently testable.
     ///
@@ -2774,9 +2993,12 @@ enum FileImportService {
         var books: [Book] = []
         var failures: [ZipImportFailure] = []
         var incompleteBooks: [ZipImportFailure] = []
+        var notices: [ImportedBookNotice] = []
+        var lacksSound = false
         // The books skipped as duplicates, which the batch's end says when
         // it brings no new book (FR10).
         var skippedDuplicates = 0
+        var tookOnlyPartOfABook = false
         // Track hashes from this batch to avoid creating duplicate .tmbs
         // when the same file appears multiple times in a single zip
         var seenHashes = existingHashes
@@ -2798,6 +3020,8 @@ enum FileImportService {
                 return ZipImportResult(
                     books: books,
                     failures: failures,
+                    notices: notices,
+                    lacksSound: lacksSound,
                     incompleteBooks: incompleteBooks,
                     cancellation: .afterBooks(completed: index, total: total),
                     skippedDuplicates: skippedDuplicates
@@ -2852,19 +3076,24 @@ enum FileImportService {
                 seenHashes.insert(imported.book.md5Hash)
                 seenBookIDs.insert(imported.book.id)
                 books.append(imported.book)
+                if imported.tookOnlyPartOfOriginal { tookOnlyPartOfABook = true }
                 if !imported.report.isComplete {
-                    // A PDF whose pictures OCR could not read, or a book of
-                    // pictures with a page that could not be read (FMT34),
-                    // is missing pages; any other incomplete book is missing
-                    // chapters.
                     incompleteBooks.append(
                         ZipImportFailure(
                             fileName: fileURL.lastPathComponent,
                             message: imported.report.message,
-                            missing: imported.report.pdf?.isComplete == false ? .pages : .chapters
+                            missing: ZipImportFailure.Missing(imported.report)
                         )
                     )
                 }
+                if let text = imported.notice {
+                    notices.append(
+                        ImportedBookNotice(
+                            bookID: imported.book.id, name: fileURL.lastPathComponent, title: imported.book.title, text: text
+                        )
+                    )
+                }
+                lacksSound = lacksSound || imported.lacksSound
             } catch is ImportCancelled {
                 // The reader cancelled while this book converted (a textutil
                 // child was killed): the batch stops here as it does between
@@ -2872,6 +3101,8 @@ enum FileImportService {
                 return ZipImportResult(
                     books: books,
                     failures: failures,
+                    notices: notices,
+                    lacksSound: lacksSound,
                     incompleteBooks: incompleteBooks,
                     cancellation: .afterBooks(completed: index, total: total),
                     skippedDuplicates: skippedDuplicates
@@ -2892,8 +3123,11 @@ enum FileImportService {
         return ZipImportResult(
             books: books,
             failures: failures,
+            notices: notices,
+            lacksSound: lacksSound,
             incompleteBooks: incompleteBooks,
-            skippedDuplicates: skippedDuplicates
+            skippedDuplicates: skippedDuplicates,
+            tookOnlyPartOfABook: tookOnlyPartOfABook
         )
     }
 
@@ -3117,9 +3351,8 @@ enum FileImportService {
     ///
     /// The archive is admitted to a budget (`ArchiveLimits`, TODO I05) before
     /// any audio is converted, and every file the converter reads is held to
-    /// the size the archive records for it. The converter carries on past an
-    /// audio file it cannot copy, so a file refused for its size is kept on
-    /// the budget and fails the import once conversion ends.
+    /// the size the archive records for it. An audio file that is damaged (B86)
+    /// or that the archive lacks (B189) refuses the book, naming the file.
     /// - Parameter observer: told as each step on the staged package begins.
     /// - Throws: an `ImportFailure` naming the archive and the step that
     ///   failed; whatever was staged is removed first.
@@ -3153,10 +3386,9 @@ enum FileImportService {
             try run.begin(.readingSource)
             let hash = try md5Hash(of: zipURL)
             let archive = try ArchiveExtractor.open(zipURL)
-            let budget = ArchiveBudget()
-            let provider = try ArchiveFileProvider(wholeArchive: archive, budget: budget)
+            let provider = try ArchiveFileProvider(wholeArchive: archive, holdingToDeclaredSizes: true)
             // Keep the same checked listing for the names, budget, audio
-            // and leftovers. Only conversion draws on the audio budget.
+            // and leftovers. Only conversion is held to the sizes budgeted.
             let source = provider.outsideBudget
             let metadata = try ImportedFileMetadata.readForImport(
                 from: zipURL, format: .daisy, fallbackTitle: nil, daisyProvider: source
@@ -3176,7 +3408,7 @@ enum FileImportService {
 
             try run.begin(.convertingAudio, in: staging.directory)
             let audioDirectory = try makeAudioDirectory(in: staging)
-            try budget.admit(provider.inspection, extractingInto: audioDirectory)
+            try ArchiveBudget().admit(provider.inspection, extractingInto: audioDirectory)
             // DAISY 2.02 books are navigated by ncc.html, DAISY 3 by an OPF.
             let isDAISY202 = provider.listFiles().contains { path in
                 let lowercased = path.lowercased()
@@ -3187,9 +3419,6 @@ enum FileImportService {
                 version: isDAISY202 ? .daisy202 : .daisy3,
                 toDirectory: audioDirectory
             )
-            if let violation = budget.violation {
-                throw violation
-            }
             // Cancel pressed while the audio converted stops the import here;
             // one pressed during the naming that follows stops only that.
             try ImportCancellation.throwIfCancelled()
@@ -3434,7 +3663,7 @@ enum FileImportService {
     /// reader's discovery rules (wrapper folders count; Finder metadata
     /// named like audio does not), so a folder with no playable track fails
     /// there, and the book is published once it reads as the reader will.
-    /// A WebVTT or SubRip file named as a track is, found in
+    /// A transcript file named as a track is, found in
     /// `transcriptFolder`, the folder the tracks' paths lead from (the
     /// archive's extraction, the folder chosen, or the playlist's own
     /// folder), becomes the book's transcript (`TranscriptPairing.inFolder`,
@@ -3497,7 +3726,7 @@ enum FileImportService {
 
     /// The book an audio archive becomes: one audio book whose file path is
     /// its folder of tracks inside the staged package, imported from `source`.
-    private static func stagedAudioBook(
+    static func stagedAudioBook(
         id: UUID,
         title: String,
         author: String,
@@ -3573,17 +3802,15 @@ enum FileImportService {
         types.append(UTType(importedAs: "com.textmouth.apnx", conformingTo: .data))
         // Kindle KFX books (FMT52): .kfx, .kfx-zip, .azw8, and .kpf, the same.
         types.append(UTType(importedAs: "com.textmouth.kfx", conformingTo: .data))
+        // FictionBooks (FMT26): .fb2, an XML file for which macOS declares no
+        // type; the app imports one in Info.plist.
+        types += importedXMLTypes("com.textmouth.fb2", for: "fb2")
         // Braille files (FMT20): BRF and BRL, which macOS declares no type
         // for, and PEF, which macOS takes for a Pentax raw photo by its
         // extension; the import tells them apart by their contents.
         types.append(UTType(importedAs: "com.textmouth.brf", conformingTo: .plainText))
         types.append(UTType(importedAs: "com.textmouth.brl", conformingTo: .plainText))
-        let pefType = UTType(importedAs: "org.daisy.pef", conformingTo: .xml)
-        types.append(pefType)
-        // Whatever type the system gives a .pef, so one can be chosen.
-        if let systemPEF = UTType(filenameExtension: "pef"), systemPEF != pefType {
-            types.append(systemPEF)
-        }
+        types += importedXMLTypes("org.daisy.pef", for: "pef")
         // eBraille books (FMT40): .ebrl, a ZIP package of Unicode braille, for
         // which macOS declares no type; the app imports one in Info.plist.
         types.append(UTType(importedAs: "org.daisy.ebraille", conformingTo: .zip))
@@ -3594,11 +3821,14 @@ enum FileImportService {
         types.append(.rtfd)
         // Word 97-2003 documents and templates, read by textutil.
         types.append(contentsOf: ["com.microsoft.word.doc", "com.microsoft.word.dot"].compactMap { UTType($0) })
-        // OpenDocument text documents and templates, read by textutil.
+        // OpenDocument text documents and templates, and the flat .fodt
+        // (FMT59), for which macOS declares no type; the app imports one in
+        // Info.plist.
         types.append(contentsOf: [
             "org.oasis-open.opendocument.text",
             "org.oasis-open.opendocument.text-template",
         ].compactMap { UTType($0) })
+        types += importedXMLTypes("com.textmouth.fodt", for: "fodt")
         // Slide decks, read by TextMouth's own readers (FMT33, FMT36):
         // PowerPoint's presentations, shows, and templates with their
         // macro-enabled kinds, OpenDocument's presentations and templates,
@@ -3635,13 +3865,7 @@ enum FileImportService {
             "org.oasis-open.opendocument.spreadsheet",
             "org.oasis-open.opendocument.spreadsheet-template",
         ].compactMap { UTType($0) })
-        let flatSpreadsheet = UTType(importedAs: "com.textmouth.fods", conformingTo: .xml)
-        types.append(flatSpreadsheet)
-        // Whatever type the system gives a .fods (an office suite installed
-        // here may declare its own), so one can be chosen.
-        if let systemType = UTType(filenameExtension: "fods"), systemType != flatSpreadsheet {
-            types.append(systemType)
-        }
+        types += importedXMLTypes("com.textmouth.fods", for: "fods")
         types.append(contentsOf: [.commaSeparatedText, .tabSeparatedText])
         // Excel 97-2003 workbooks and templates, read by TextMouth's own
         // reader of their compound files (FMT57).
@@ -3752,6 +3976,16 @@ enum FileImportService {
         // or not the system has registered it yet.
         types.append(UTType(importedAs: "com.textmouth.cue-sheet", conformingTo: .plainText))
         return types
+    }
+
+    /// The XML type the app imports in Info.plist as `identifier`, for files
+    /// whose names end in `fileExtension`, and beside it whatever other type
+    /// the system gives such a file (an office suite installed here may
+    /// declare its own), so that one can always be chosen.
+    private static func importedXMLTypes(_ identifier: String, for fileExtension: String) -> [UTType] {
+        let imported = UTType(importedAs: identifier, conformingTo: .xml)
+        guard let given = UTType(filenameExtension: fileExtension), given != imported else { return [imported] }
+        return [imported, given]
     }
 
     /// Rebuild the .TextMouth directory structure, keeping books removed with Remove
@@ -4605,7 +4839,7 @@ enum FileImportService {
         // names, since a DAISY book's package holds many files (TODO
         // I02); for a record naming none there, the first entry that is
         // not metadata or cache (a removal marker naming some other book
-        // included)
+        // included), nor what a stopped save left (B182)
         let tmbContents: [String]
         do {
             tmbContents = try access.read(url) { try FileManager.default.contentsOfDirectory(atPath: url.path) }
@@ -4623,7 +4857,7 @@ enum FileImportService {
         let canBeSource = PackageFileNames.isPackageContentName(recordedName, source: recordedName)
         let bookFileName = tmbContents.contains(recordedName) && canBeSource
             ? recordedName
-            : tmbContents.first(where: isPackageContentName)
+            : EPUBParser.withoutStrays(tmbContents.filter(isPackageContentName), in: url).first
 
         // A package that holds a sync pointer and no book file is a book
         // another device has, not fetched yet (FR43): it is kept as a

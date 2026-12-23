@@ -124,7 +124,7 @@ import TextMouthParsers
 /// 750,000 UTF-16 units and 100 to 130 ms for a book of 3.8 million, holding
 /// 25 to 130 MB with the texts; moving a place then takes a few
 /// microseconds. Most rebuilt books' places still stand, so a caller moving a
-/// whole book's places asks `relocate(_:from:to:movedAt:)`, which checks each
+/// whole book's places asks `relocate(_:from:to:)`, which checks each
 /// place directly against the new text first and builds a relocator (and
 /// reads the old text) only when some place does not stand. Nothing is said
 /// or shown; the counts go to the debug log (`Counts.logLine`).
@@ -145,6 +145,9 @@ struct PlaceRelocator: Sendable {
         /// words, or for a skipped heading the one heading of its level with
         /// its label).
         case foundBySavedWords(TextAnchorFinder.Evidence)
+        /// Carried to the same place in its own cell of a spreadsheet that
+        /// begins, or stops, naming its columns (FR58, `SheetCellMap`).
+        case followedItsCell
         /// A best guess, made silently, for the `Guess` reason.
         case guessed(Guess)
 
@@ -1059,11 +1062,10 @@ extension PlaceRelocator {
         /// new text, with its anchor captured there anew (for a place that
         /// stayed too, since the book around it may have grown or shrunk),
         /// and a position's offset across the whole book worked out anew when
-        /// it kept one. A position whose chapter or offset changed is dated
-        /// at the move (`relocate(_:movedAt:)`), so it wins over an older
-        /// copy elsewhere; one that stayed keeps its time. A move is not a
-        /// read otherwise: a position's heading index, and a bookmark's
-        /// identity, number, note, and date, stay as they were. A skipped
+        /// it kept one. A move is not a read (B197): a position keeps the
+        /// date it was read at (`ReadingPosition.dateOnceMoved`, which says
+        /// what one without words takes), and its heading index; and a
+        /// bookmark its identity, number, note, and date. A skipped
         /// heading takes its heading's place, level, and label, and is in
         /// `places.skippedHeadings`; one that waits stays exactly as it was
         /// (words read in the old text at its numbers would only be the words
@@ -1096,6 +1098,8 @@ extension PlaceRelocator {
         var movedByTheDiff = 0
         /// Places the saved words found where the diff could not decide.
         var foundBySavedWords = 0
+        /// Places that went with their cells of a spreadsheet (FR58).
+        var followedTheirCells = 0
         /// Places put at a best guess.
         var guessed = 0
         /// Skipped headings that nothing names now, whose skips wait: the
@@ -1103,7 +1107,7 @@ extension PlaceRelocator {
         var waiting = 0
 
         /// How many places were counted.
-        var total: Int { unchanged + movedByTheDiff + foundBySavedWords + guessed + waiting }
+        var total: Int { unchanged + movedByTheDiff + foundBySavedWords + followedTheirCells + guessed + waiting }
 
         /// Whether any place moved, or any skip now waits: the debug log
         /// gets a line only then.
@@ -1116,6 +1120,7 @@ extension PlaceRelocator {
             case .unchanged?: unchanged += 1
             case .movedByTheDiff?: movedByTheDiff += 1
             case .foundBySavedWords?: foundBySavedWords += 1
+            case .followedItsCell?: followedTheirCells += 1
             case .guessed?: guessed += 1
             case nil: waiting += 1
             }
@@ -1124,11 +1129,13 @@ extension PlaceRelocator {
         /// The debug log's line for the book titled `title`, an event line
         /// (which may name a book) of counts only, never text
         /// (`DiagnosticLog`): "PLACES_RELOCATED: <title>: unchanged U, moved
-        /// by the diff D, by the saved words W, guessed G", and ", waiting S"
-        /// when a skip waits.
+        /// by the diff D, by the saved words W, guessed G", then ", with
+        /// their cells C" when a spreadsheet's places went with their cells,
+        /// and ", waiting S" when a skip waits.
         func logLine(title: String) -> String {
             var line = "PLACES_RELOCATED: \(title): unchanged \(unchanged), moved by the diff \(movedByTheDiff), "
                 + "by the saved words \(foundBySavedWords), guessed \(guessed)"
+            if followedTheirCells > 0 { line += ", with their cells \(followedTheirCells)" }
             if waiting > 0 { line += ", waiting \(waiting)" }
             return line
         }
@@ -1153,9 +1160,8 @@ extension PlaceRelocator {
     /// Moves a book's places from the old text to the new by the type's
     /// rules: the position, each bookmark, and each skipped heading. A
     /// position at the very start of the book stays at the start of the new
-    /// text (`isAtTheStart`). `date` is when the places are moved, which a
-    /// position that moved takes as its time; the relocator reads no clock.
-    func relocate(_ places: Places, movedAt date: Date) -> Outcome {
+    /// text (`isAtTheStart`).
+    func relocate(_ places: Places) -> Outcome {
         var positionResult: Result?
         if let position = places.position {
             var result = relocate(position.anchor, savedAt: position.savedPlace, savedGlobalOffset: position.globalCharacterOffset)
@@ -1171,8 +1177,7 @@ extension PlaceRelocator {
             bookmarks: places.bookmarks.map { relocate($0.anchor, savedAt: $0.savedPlace) },
             skips: places.skippedHeadings.map { relocate($0) },
             in: new,
-            headings: newHeadings,
-            movedAt: date
+            headings: newHeadings
         )
     }
 
@@ -1186,14 +1191,17 @@ extension PlaceRelocator {
     /// 100 to 130 ms for a long book (the type's last paragraph), which this
     /// saves when every place stands; the new text's words are read once
     /// either way. When some place does not stand, `old` is called once and
-    /// the relocator moves all the places (`relocate(_:movedAt:)`).
+    /// the relocator moves all the places (`relocate(_:)`).
     ///
     /// A place stands when its saved words are there and settle it as rule 1
     /// does; a place saved without words needs the old text to be read, so it
     /// does not stand. A named skip stands when its heading does. Skips that
     /// wait never stop the shortcut: the waiting rule needs only the new
     /// text. Either way the outcome is built by one function.
-    static func relocate(_ places: Places, from old: () throws -> DocumentContent, to new: DocumentContent, movedAt date: Date) rethrows -> Outcome {
+    ///
+    /// A spreadsheet that begins, or stops, naming its columns carries its
+    /// places by their cells instead (`relocate(_:from:through:...)`, FR58).
+    static func relocate(_ places: Places, from old: () throws -> DocumentContent, to new: DocumentContent) rethrows -> Outcome {
         let newWords = BookWords(texts: new.chapters.map(\.text))
         let newHeadings = new.allHeadings
         // Each named skip's heading, as it stands in the new text (nil when
@@ -1203,13 +1211,16 @@ extension PlaceRelocator {
             && places.bookmarks.allSatisfy { stays($0, in: newWords) }
             && standing.allSatisfy { $0 != nil }
         guard everyPlaceStands else {
+            if let cells = new.sheetCells {
+                return try relocate(places, standing: standing, from: old, through: cells, to: newWords, headings: newHeadings)
+            }
             let oldContent = try old()
             return PlaceRelocator(
                 old: BookWords(texts: oldContent.chapters.map(\.text)),
                 new: newWords,
                 oldHeadings: oldContent.allHeadings,
                 newHeadings: newHeadings
-            ).relocate(places, movedAt: date)
+            ).relocate(places)
         }
         // Every place stands: each is unchanged at its saved place.
         return outcome(
@@ -1218,8 +1229,68 @@ extension PlaceRelocator {
             bookmarks: places.bookmarks.map { Result(place: $0.savedPlace, finding: .unchanged) },
             skips: standing.map { $0.map { HeadingResult(heading: $0, finding: .unchanged) } },
             in: newWords,
-            headings: newHeadings,
-            movedAt: date
+            headings: newHeadings
+        )
+    }
+
+    /// Moves the places of a spreadsheet to `new`, its text read again with
+    /// its columns' names, or without them, over a text read the other way
+    /// (FR58): each to the same place in its own cell, by `cells`. The diff
+    /// and the saved words would guess here, since a name before every cell
+    /// leaves no four words in a row as they were, and a sheet's rows repeat
+    /// the same few words.
+    ///
+    /// A place that stands in the new text already stays: another device
+    /// that read the book this way first saved it there. Every other one is
+    /// first found in `cells.former`, the text this reading replaced, where
+    /// it stands unless that text was edited or its file changed since, and
+    /// then it goes by the diff and its words, as in any book.
+    /// - Parameter standing: Each named skip's heading as it stands in the
+    ///   new text, nil when it does not.
+    private static func relocate(
+        _ places: Places,
+        standing: [Heading?],
+        from old: () throws -> DocumentContent,
+        through cells: SheetCellMap,
+        to new: BookWords,
+        headings: [Heading]
+    ) rethrows -> Outcome {
+        // The skips that stand need no carrying, and nothing else may take
+        // their headings.
+        var carried = places
+        carried.skippedHeadings = zip(places.skippedHeadings, standing).filter { $1 == nil }.map(\.0)
+        let found = try relocate(carried, from: old, to: cells.former)
+
+        /// Where `place` goes in the new text, `former` being where it, found
+        /// as `finding`, is in the text this reading replaced.
+        func result<Place: MovablePlace>(_ place: Place, in former: Place, _ finding: Finding) -> Result {
+            if stays(place, in: new) { return Result(place: place.savedPlace, finding: .unchanged) }
+            let here = cells.place(former.savedPlace)
+            return Result(place: here, finding: finding.isGuess ? finding : here == place.savedPlace ? .unchanged : .followedItsCell)
+        }
+
+        // Each skip found names the heading of the new text that stands where
+        // its heading does in the other.
+        let named = zip(found.places.skippedHeadings, found.skippedHeadingFindings).map { skip, finding in
+            cells.heading(withFormerID: skip.id, among: headings).map {
+                HeadingResult(heading: $0, finding: finding.isGuess || $0.id == skip.id ? finding : .followedItsCell)
+            }
+        }
+        let stood = zip(places.skippedHeadings, standing).compactMap { skip, heading in heading.map { (skip, $0) } }
+        let unmoved: [HeadingResult?] = stood.map { HeadingResult(heading: $1, finding: .unchanged) }
+
+        var regrouped = places
+        regrouped.skippedHeadings = stood.map(\.0) + found.places.skippedHeadings
+        regrouped.waitingSkippedHeadings = found.places.waitingSkippedHeadings
+        return outcome(
+            of: regrouped,
+            position: places.position.flatMap { saved in
+                found.places.position.map { result(saved, in: $0, found.positionFinding ?? .unchanged) }
+            },
+            bookmarks: zip(places.bookmarks, zip(found.places.bookmarks, found.bookmarkFindings)).map { result($0, in: $1.0, $1.1) },
+            skips: unmoved + named,
+            in: new,
+            headings: headings
         )
     }
 
@@ -1231,8 +1302,8 @@ extension PlaceRelocator {
     /// do not find goes to a silent best guess (TEXT-ANCHORS-ADDENDUM,
     /// section 9). Nil when every place stands, which is the usual case and
     /// costs only direct checks on the chapters' texts: no `BookWords`, no
-    /// `TextAnchorFinder`. The caller passes `date` (a position that moved is
-    /// dated then) and logs `counts.logLine(title:)`; nothing is spoken.
+    /// `TextAnchorFinder`. The caller logs `counts.logLine(title:)`; nothing
+    /// is spoken.
     ///
     /// A reading position or bookmark stands when:
     /// - it has no saved words (nothing finds it without the old text; the
@@ -1270,7 +1341,15 @@ extension PlaceRelocator {
     /// A text that holds nothing at all moves nothing (nil): a book whose
     /// text is empty (or not readable yet) has no words to find a place by,
     /// and its places must wait for the text rather than be sent to its start.
-    static func relocate(_ places: Places, within content: DocumentContent, movedAt date: Date) -> Outcome? {
+    ///
+    /// A spreadsheet's place may have been saved in the other reading of its
+    /// rows, on another device that says the columns' names where this one
+    /// doesn't yet, or the other way round (FR58). Its words then stand at
+    /// its numbers in that text, and it goes with its cell.
+    /// - Parameter cells: The map to `content` from the book's other reading
+    ///   (`MarkdownCacheService.sheetCells(of:in:)`), nil for any other book;
+    ///   asked only when some place does not stand.
+    static func relocate(_ places: Places, within content: DocumentContent, cells: () -> SheetCellMap? = { nil }) -> Outcome? {
         let texts = content.chapters.map(\.text)
         guard texts.contains(where: { !$0.isEmpty }) else { return nil }
         let headings = content.allHeadings
@@ -1290,18 +1369,39 @@ extension PlaceRelocator {
         // Some place needs moving: move them all, with the words read once.
         let words = BookWords(texts: texts)
         let finder = TextAnchorFinder(words: words, headings: headings)
+        let map = cells()
+        let formerTexts = map?.former.chapters.map(\.text) ?? []
+
+        /// Where a place that stands in the other reading's text goes; nil
+        /// for one that stands here, or in neither.
+        func followingItsCell<Place: MovablePlace>(_ place: Place) -> Result? {
+            guard let map, !standsByWords(place, in: content, texts: texts),
+                  standsByWords(place, in: map.former, texts: formerTexts) else { return nil }
+            return Result(place: map.place(place.savedPlace), finding: .followedItsCell)
+        }
+
         let found = outcome(
             of: places,
             position: places.position.map {
-                resultAtLoad(for: $0, savedGlobalOffset: $0.globalCharacterOffset, startsTheBook: isNeverBegun($0), in: content, texts: texts, finder: finder)
+                followingItsCell($0) ?? resultAtLoad(
+                    for: $0, savedGlobalOffset: $0.globalCharacterOffset, startsTheBook: isNeverBegun($0), in: content, texts: texts,
+                    finder: finder
+                )
             },
             bookmarks: places.bookmarks.map {
-                resultAtLoad(for: $0, savedGlobalOffset: nil, startsTheBook: false, in: content, texts: texts, finder: finder)
+                followingItsCell($0)
+                    ?? resultAtLoad(for: $0, savedGlobalOffset: nil, startsTheBook: false, in: content, texts: texts, finder: finder)
             },
-            skips: zip(places.skippedHeadings, standing).map { headingResultAtLoad(for: $0, standing: $1, finder: finder) },
+            skips: zip(places.skippedHeadings, standing).map { skip, standing -> HeadingResult? in
+                if standing == nil, let map,
+                   let former = standingHeading(of: skip, among: map.former.allHeadings, in: formerTexts, requiringWords: true),
+                   let heading = map.heading(withFormerID: former.id, among: headings) {
+                    return HeadingResult(heading: heading, finding: .followedItsCell)
+                }
+                return headingResultAtLoad(for: skip, standing: standing, finder: finder)
+            },
             in: words,
-            headings: headings,
-            movedAt: date
+            headings: headings
         )
         return keepingPlacesNothingFound(in: found, of: places)
     }
@@ -1344,12 +1444,11 @@ extension PlaceRelocator {
     /// Where a reader's cursor at `place` in the book `old` goes when Edit
     /// Text replaces its text with `new`: exactly where a reading position
     /// saved at `place` in `old`, with its words captured there, would go
-    /// (`relocate(_:from:to:movedAt:)`), so the relocator is built only when
+    /// (`relocate(_:from:to:)`), so the relocator is built only when
     /// those words do not stand in `new`, and the start and the end of the
     /// book are kept. `place` is held within `old` as the reader opens a
     /// saved place (`TextPlace.opening`); a `new` with no chapters gives
-    /// chapter 0, offset 0. Pure: the position it stands in for is never
-    /// dated, so no clock is read.
+    /// chapter 0, offset 0.
     static func relocate(_ place: TextPlace, from old: DocumentContent, to new: DocumentContent) -> TextPlace {
         guard !new.chapters.isEmpty else { return TextPlace(chapter: 0, offset: 0) }
         let held = opening(place, savedGlobalOffset: nil, in: old)
@@ -1360,7 +1459,7 @@ extension PlaceRelocator {
             return opening(place, savedGlobalOffset: nil, in: new)
         }
         let cursor = ReadingPosition(chapterIndex: held.chapter, characterOffset: held.offset, anchor: anchor)
-        let outcome = relocate(Places(position: cursor), from: { old }, to: new, movedAt: Date(timeIntervalSinceReferenceDate: 0))
+        let outcome = relocate(Places(position: cursor), from: { old }, to: new)
         return outcome.places.position?.savedPlace ?? held
     }
 
@@ -1485,14 +1584,13 @@ extension PlaceRelocator {
         bookmarks: [Result],
         skips: [HeadingResult?],
         in new: BookWords,
-        headings: [Heading],
-        movedAt date: Date
+        headings: [Heading]
     ) -> Outcome {
         var counts = Counts()
         var moved = places
 
         if let saved = places.position, let result = position {
-            moved.position = Self.moved(saved, to: result, at: date, in: new)
+            moved.position = Self.movedPosition(saved, to: result, in: new)
             counts.count(result.finding)
         }
         moved.bookmarks = zip(places.bookmarks, bookmarks).map { bookmark, result in
@@ -1560,17 +1658,14 @@ extension PlaceRelocator {
     }
 
     /// `position` at `result`'s place in `new` (`moved(_:to:in:)`), with its
-    /// offset across the whole book worked out anew when it kept one; dated
-    /// `date` when its chapter or offset changed, as `AudioEditPlaces.follow`
-    /// dates a moved position, so that it wins over an older copy in the
-    /// checkpoint journal's adoption or another Mac's index
-    /// (TEXT-ANCHORS-RESEARCH-2026-10-10.md); its time as it was when it
-    /// stayed, and its heading index as it was.
-    private static func moved(_ position: ReadingPosition, to result: Result, at date: Date, in new: BookWords) -> ReadingPosition {
+    /// offset across the whole book worked out anew when it kept one, its
+    /// heading index as it was, and the date of its reading
+    /// (`ReadingPosition.dateOnceMoved`) when its chapter or offset changed.
+    private static func movedPosition(_ position: ReadingPosition, to result: Result, in new: BookWords) -> ReadingPosition {
         var relocated = moved(position, to: result, in: new)
         relocated.globalCharacterOffset = position.globalCharacterOffset.map { _ in new.globalOffset(of: result.place) }
         if result.place != position.savedPlace {
-            relocated.lastUpdated = date
+            relocated.lastUpdated = position.dateOnceMoved
         }
         return relocated
     }
@@ -1606,3 +1701,10 @@ fileprivate extension MovablePlace {
 extension ReadingPosition: MovablePlace {}
 
 extension Bookmark: MovablePlace {}
+
+fileprivate extension SheetCellMap {
+    /// Where `place`, in the text the map comes from, is in the new one.
+    func place(_ place: TextPlace) -> TextPlace {
+        TextPlace(chapter: place.chapter, offset: offset(place.offset, inChapter: place.chapter))
+    }
+}

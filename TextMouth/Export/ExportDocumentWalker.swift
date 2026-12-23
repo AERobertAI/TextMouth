@@ -20,21 +20,24 @@ import TextMouthParsers
 package enum ExportDocumentWalker {
     /// The document of the content.md whose bytes, read from `url`, are
     /// `bytes`, decoded as the reader decodes them
-    /// (`ContentMarkdown.cacheText(from:at:)`). Bytes that are not UTF-8
+    /// (`ContentMarkdown.cacheText(from:at:tables:)`). Bytes that are not UTF-8
     /// throw the error reading the file as text throws; cancelling stops the
     /// walk with `CancellationError`
-    /// (`document(fromMarkdown:book:options:deepChapters:cancellation:)`).
+    /// (`document(fromMarkdown:book:options:pictures:deepChapters:cancellation:)`).
     package static func document(
         fromContentBytes bytes: Data,
         at url: URL,
         book: ExportBookDetails,
         options: ExportWalkOptions = .plain,
+        pictures: ExportPictureFinder? = nil,
         deepChapters: ExportDeepChapterDecider? = nil,
         cancellation: BookExportCancellation? = nil
     ) throws -> ExportDocument {
-        let markdown = try ContentMarkdown.cacheText(from: bytes, at: url)
+        // A table is exported as a table, however its cells are read aloud.
+        let markdown = try ContentMarkdown.cacheText(from: bytes, at: url, tables: nil)
         return try document(
-            fromMarkdown: markdown, book: book, options: options, deepChapters: deepChapters, cancellation: cancellation
+            fromMarkdown: markdown, book: book, options: options, pictures: pictures, deepChapters: deepChapters,
+            cancellation: cancellation
         )
     }
 
@@ -61,8 +64,12 @@ package enum ExportDocumentWalker {
     /// its lines, which no writer reads as nesting) or to cancel the export
     /// (`CancellationError`). A chapter at the limit or under it is walked as
     /// ever and never asked about.
-    /// - Parameter deepChapters: What to do with a chapter nested too deeply;
-    ///   nil refuses it, as Edit Text's check does.
+    /// - Parameters:
+    ///   - pictures: What finds the book's pictures, for a walk whose
+    ///     `options` keep them; every picture it has none for, and every
+    ///     picture of a walk given nil, is its alternative text as plain text.
+    ///   - deepChapters: What to do with a chapter nested too deeply; nil
+    ///     refuses it, as Edit Text's check does.
     /// - Throws: `ExportWalkError.nestedTooDeeply` for the first chapter that
     ///   nests past the limit when there is no decider, and
     ///   `CancellationError` when stopped or when the decider says to cancel.
@@ -70,6 +77,7 @@ package enum ExportDocumentWalker {
         fromMarkdown markdown: String,
         book: ExportBookDetails,
         options: ExportWalkOptions = .plain,
+        pictures: ExportPictureFinder? = nil,
         deepChapters: ExportDeepChapterDecider? = nil,
         cancellation: BookExportCancellation? = nil
     ) throws -> ExportDocument {
@@ -90,13 +98,14 @@ package enum ExportDocumentWalker {
                 book: book,
                 options: options,
                 limits: limits,
+                pictures: options.keepsPictures ? pictures : nil,
                 deepChapters: deepChapters,
                 cancellation: cancellation
             )
         }
     }
 
-    /// `document(fromMarkdown:book:options:deepChapters:cancellation:)`'s walk
+    /// `document(fromMarkdown:book:options:pictures:deepChapters:cancellation:)`'s walk
     /// of the chapters `sections`, which its caller runs on the big stack. A
     /// refusal names the chapter by its number when `namingThem`, which is
     /// false for a text with no chapter markers, whose one section is the
@@ -107,10 +116,11 @@ package enum ExportDocumentWalker {
         book: ExportBookDetails,
         options: ExportWalkOptions,
         limits: MarkupGuard.Limits,
+        pictures: ExportPictureFinder?,
         deepChapters: ExportDeepChapterDecider?,
         cancellation: BookExportCancellation?
     ) throws -> ExportDocument {
-        var state = Walk(options: options, limits: limits, deepChapters: deepChapters)
+        var state = Walk(options: options, limits: limits, pictures: pictures, deepChapters: deepChapters)
         var blocks: [ExportBlock] = []
         var chapterStarts: [ExportChapterStart] = []
         for (index, section) in sections.enumerated() {
@@ -186,11 +196,19 @@ package struct ExportWalkOptions: Equatable, Sendable {
     /// `ExportRun.navigationTarget`), and in a table's cells
     /// (`ExportTable.cellPages`), read where the reader reads them.
     package var keepsPageMarkers = false
+    /// Whether the document keeps the book's pictures, each as a run of its
+    /// own with its alternative text (`ExportRun.picture`), in a table's cells
+    /// too (`ExportTable.pictureCells`): the ones the walk's finder has
+    /// (`ExportPictureFinder`).
+    package var keepsPictures = false
 
     /// The words alone: what HTML, RTF, Word, and braille write.
     package static let plain = ExportWalkOptions()
-    /// The book's chapters and pages as well, for a writer of an e-book.
-    package static let bookStructure = ExportWalkOptions(keepsChapters: true, keepsPageMarkers: true)
+    /// The book's chapters, pages, and pictures as well, for a writer of an
+    /// e-book.
+    package static let bookStructure = ExportWalkOptions(
+        keepsChapters: true, keepsPageMarkers: true, keepsPictures: true
+    )
 }
 
 // MARK: - Heading IDs
@@ -295,15 +313,31 @@ private struct Walk {
     var isReadingRestOfMarkerLine = false
     /// The limits on nesting every text read is held to.
     let limits: MarkupGuard.Limits
+    /// What finds the book's pictures; nil for a walk that keeps none.
+    let pictures: ExportPictureFinder?
     /// What to do with a chapter nested past `limits` (FR24); nil refuses it.
     let deepChapters: ExportDeepChapterDecider?
+    /// The chapter being walked, among the text's chapters from 0, and how
+    /// many the text has: what `pictures` finds a chapter's picture by.
+    var chapter = 0
+    var chapterCount = 1
+    /// Whether what is being walked can hold a picture: a picture's own words
+    /// can't.
+    var canHoldPictures = true
 
     /// A walk that keeps what `options` ask for, held to `limits`, with no id
-    /// claimed and no page or target met. A chapter nested past the limits is
-    /// left to `deepChapters`, or refused when there is none.
-    init(options: ExportWalkOptions, limits: MarkupGuard.Limits, deepChapters: ExportDeepChapterDecider? = nil) {
+    /// claimed and no page or target met. The pictures are the ones `pictures`
+    /// finds. A chapter nested past the limits is left to `deepChapters`, or
+    /// refused when there is none.
+    init(
+        options: ExportWalkOptions,
+        limits: MarkupGuard.Limits,
+        pictures: ExportPictureFinder? = nil,
+        deepChapters: ExportDeepChapterDecider? = nil
+    ) {
         self.options = options
         self.limits = limits
+        self.pictures = pictures
         self.deepChapters = deepChapters
     }
 
@@ -335,6 +369,9 @@ private struct Walk {
         chaptersAfter: Int,
         content: String
     ) throws -> [ExportBlock] {
+        // A text with no chapter markers is one chapter.
+        chapter = (number ?? 1) - 1
+        chapterCount = chapter + 1 + chaptersAfter
         let walked: [ExportBlock]
         // The count of pages and targets before the walk, which a walk
         // abandoned partway (a refusal in the rest of a marker line) must not
@@ -442,8 +479,9 @@ private struct Walk {
             let (places, runs) = Self.splittingPlaces(from: self.runs(of: block))
             let breaks = places.compactMap(\.pageBreak).map(ExportBlock.pageBreak)
             // A heading with nothing to read is dropped, as the reader's
-            // heading list drops it.
+            // heading list drops it, and its pictures, if any, are a paragraph.
             guard !runs.isEmpty else { return breaks }
+            guard !runs.holdsOnlyPictures else { return breaks + [.paragraph(runs)] }
             let level = min(max(block.headingLevel, 1), 6)
             return breaks + [.heading(ExportHeading(level: level, runs: runs, id: ids.claim(runs.plainText)))]
 
@@ -453,6 +491,10 @@ private struct Walk {
             // contents point at, is that and no paragraph.
             if !runs.isEmpty, runs.allSatisfy(\.isPlace) {
                 return runs.compactMap(Self.block(ofPlace:))
+            }
+            // So is each place beside a picture with no words.
+            if runs.holdsOnlyPictures {
+                return Self.blocks(ofPicturesAlone: runs)
             }
             return runs.isEmpty ? [] : [.paragraph(runs)]
 
@@ -563,6 +605,28 @@ private struct Walk {
         return nil
     }
 
+    /// The blocks of a paragraph whose `runs` are pictures and nothing to read
+    /// (`holdsOnlyPictures`), in order: each place among them is the block it is
+    /// in a paragraph of places alone, so that a page or a contents entry is
+    /// where it would be without the picture, and the pictures between two
+    /// places are a paragraph.
+    private static func blocks(ofPicturesAlone runs: [ExportRun]) -> [ExportBlock] {
+        var made: [ExportBlock] = []
+        var pictures: [ExportRun] = []
+        for run in runs {
+            if let place = block(ofPlace: run) {
+                if !pictures.isEmpty { made.append(.paragraph(pictures)) }
+                pictures = []
+                made.append(place)
+            } else if run.picture != nil || !pictures.isEmpty {
+                // White space before the first picture is left out.
+                pictures.append(run)
+            }
+        }
+        if !pictures.isEmpty { made.append(.paragraph(pictures)) }
+        return made
+    }
+
     /// `runs` as the runs that mark places they hold, in order, and the runs
     /// that are text, neighbours of one style joined again where a place was
     /// between them.
@@ -574,9 +638,10 @@ private struct Walk {
     /// of the contents already does, as the reader (`MarkdownDocParser`) keeps
     /// one navigation row for a place: a target with no words between it and
     /// a heading is that heading's place, and of several targets with none
-    /// between them only the first is kept. Only the chapter's own blocks, not
-    /// those inside a list or quote, are looked at; a target kept by mistake
-    /// there costs one more entry, never one fewer.
+    /// between them only the first is kept. A picture with no words is no
+    /// words. Only the chapter's own blocks, not those inside a list or quote,
+    /// are looked at; a target kept by mistake there costs one more entry,
+    /// never one fewer.
     private static func droppingRedundantTargets(from blocks: [ExportBlock]) -> [ExportBlock] {
         // Whether the next block that has words is a heading, for each block,
         // found in one pass from the end.
@@ -586,6 +651,7 @@ private struct Walk {
             headingFollows[index] = nextWordsAreHeading
             switch blocks[index] {
             case .pageBreak, .navigationTarget: break
+            case .paragraph(let runs) where runs.holdsOnlyPictures: break
             case .heading: nextWordsAreHeading = true
             default: nextWordsAreHeading = false
             }
@@ -600,6 +666,8 @@ private struct Walk {
                 if headingFollows[index] || targetIsHere { continue }
                 targetIsHere = true
             case .pageBreak:
+                break
+            case .paragraph(let runs) where runs.holdsOnlyPictures:
                 break
             default:
                 targetIsHere = false
@@ -642,11 +710,13 @@ private struct Walk {
     /// the table has no header row. Also the blocks to put before the table:
     /// the contents targets in its cells, and the pages in a head row that is
     /// left out. The pages that start in the other cells stay in them
-    /// (`ExportTable.cellPages`).
+    /// (`ExportTable.cellPages`), and so do pictures
+    /// (`ExportTable.pictureCells`).
     private mutating func table(of table: MarkdownNode) -> (before: [ExportBlock], table: ExportTable?) {
         var before: [ExportBlock] = []
         var rows: [[String]] = []
         var found: [ExportCellPage] = []
+        var pictureCells: [ExportPictureCell] = []
         // cmark's table holds its rows, the header row first. A table
         // without one (cmark makes none) has a head row of no cells.
         var allRows = Array(table.children)
@@ -655,15 +725,24 @@ private struct Walk {
         for (rowIndex, cells) in cellsOfRows.enumerated() {
             var texts: [String] = []
             for (column, cell) in cells.enumerated() {
-                let cellText = self.cellText(cell, hoisting: &before)
+                let runs = self.runs(of: cell)
+                let cellText = Self.cellText(runs, hoisting: &before)
                 texts.append(cellText.text)
+                if runs.contains(where: { $0.picture != nil }) {
+                    // The targets stand before the table, and nowhere else.
+                    let kept = runs.filter { $0.navigationTarget == nil }
+                    pictureCells.append(ExportPictureCell(row: rowIndex, column: column, runs: kept))
+                }
                 found += cellText.pages.map { ExportCellPage(row: rowIndex, column: column, offset: $0.offset, page: $0.page) }
             }
             rows.append(texts)
         }
         // A head row of empty cells is left out, and the rows after it move up.
-        let hasHeaderRow = rows[0].contains { !$0.isEmpty }
-        if !hasHeaderRow { rows.removeFirst() }
+        let hasHeaderRow = rows[0].contains { !$0.isEmpty } || pictureCells.first?.row == 0
+        if !hasHeaderRow {
+            rows.removeFirst()
+            for index in pictureCells.indices { pictureCells[index].row -= 1 }
+        }
         var cellPages: [ExportCellPage] = []
         for var cellPage in found {
             if hasHeaderRow {
@@ -675,20 +754,21 @@ private struct Walk {
                 cellPages.append(cellPage)
             }
         }
-        return (before, rows.isEmpty ? nil : ExportTable(rows: rows, hasHeaderRow: hasHeaderRow, cellPages: cellPages))
+        guard !rows.isEmpty else { return (before, nil) }
+        return (before, ExportTable(rows: rows, hasHeaderRow: hasHeaderRow, cellPages: cellPages, pictureCells: pictureCells))
     }
 
-    /// A cell's words as one line: its runs' plain text with every line feed
-    /// a space, trimmed. Also the pages that start in it, each with how many
-    /// Characters of the words come before it; the targets that start in it
-    /// join `hoisted`.
-    private mutating func cellText(
-        _ cell: MarkdownNode,
+    /// A cell's words as one line: the plain text of its `runs` with every
+    /// line feed a space, trimmed. Also the pages that start in it, each with
+    /// how many Characters of the words come before it; the targets that start
+    /// in it join `hoisted`.
+    private static func cellText(
+        _ runs: [ExportRun],
         hoisting hoisted: inout [ExportBlock]
     ) -> (text: String, pages: [(offset: Int, page: ExportPageBreak)]) {
         var text = ""
         var pages: [(offset: Int, page: ExportPageBreak)] = []
-        for run in runs(of: cell) {
+        for run in runs {
             if let page = run.pageBreak {
                 pages.append((text.count, page))
             } else if let target = run.navigationTarget {
@@ -708,8 +788,9 @@ private struct Walk {
 
     /// The runs of `container`'s inline children, for a heading, a paragraph,
     /// or a table cell: neighbouring runs of one style joined, runs with no
-    /// text dropped (but for the start of a page), and white space and line
-    /// feeds trimmed from both ends of the text.
+    /// text dropped (but for the start of a page, and a picture), and white
+    /// space and line feeds trimmed from both ends of the text, up to a
+    /// picture that stands there.
     mutating func runs(of container: MarkdownNode) -> [ExportRun] {
         var runs = Self.joined(inlineRuns(of: container, style: ExportRun("")))
         // Trim the first run that has text at its start and the last at its
@@ -717,6 +798,7 @@ private struct Walk {
         // text. A page that starts there stays where it is.
         var index = 0
         while index < runs.count {
+            if runs[index].picture != nil { break }
             if runs[index].isPlace {
                 index += 1
                 continue
@@ -731,6 +813,7 @@ private struct Walk {
         }
         index = runs.count - 1
         while index >= 0 {
+            if runs[index].picture != nil { break }
             if runs[index].isPlace {
                 index -= 1
                 continue
@@ -778,9 +861,14 @@ private struct Walk {
                     inner.link = destination.trimmingCharacters(in: .whitespacesAndNewlines)
                 }
             case .image:
+                // The picture, where the walk has it.
+                if let found = pictureRuns(of: child, style: style) {
+                    made += found
+                    continue
+                }
                 break // its alternative text, in the style it is in; never its source
             case .softBreak:
-                made.append(Self.styled(" ", like: style))
+                if child.isReadAsSpace { made.append(Self.styled(" ", like: style)) }
                 continue
             case .lineBreak:
                 made.append(Self.styled("\n", like: style))
@@ -810,6 +898,24 @@ private struct Walk {
         return made
     }
 
+    /// The run of the picture that `image` names, in `style`, with its
+    /// alternative text on one line. A place inside that text, which only a
+    /// hand edit puts there, is a run before it. Nil when a picture cannot
+    /// stand here or the walk has none for it.
+    private mutating func pictureRuns(of image: MarkdownNode, style: ExportRun) -> [ExportRun]? {
+        guard canHoldPictures, let pictures else { return nil }
+        let place = ExportPicturePlace(source: image.destination ?? "", chapter: chapter, chapterCount: chapterCount)
+        guard let picture = pictures(place) else { return nil }
+        // A picture inside these words is its own words in turn.
+        canHoldPictures = false
+        let words = inlineRuns(of: image, style: style)
+        canHoldPictures = true
+        let line = words.plainText.replacingOccurrences(of: "\n", with: " ")
+        var run = Self.styled(line.trimmingCharacters(in: .whitespacesAndNewlines), like: style)
+        run.picture = picture
+        return words.filter(\.isPlace) + [run]
+    }
+
     /// A run of `text` in the style of `style`.
     private static func styled(_ text: String, like style: ExportRun) -> ExportRun {
         var run = style
@@ -818,10 +924,10 @@ private struct Walk {
     }
 
     /// `runs` with neighbours of one style (`hasSameStyle(as:)`) joined into
-    /// one run, and runs with no text dropped, but for the start of a page.
+    /// one run, and runs with no text dropped, but for places and pictures.
     private static func joined(_ runs: [ExportRun]) -> [ExportRun] {
         var result: [ExportRun] = []
-        for run in runs where !run.text.isEmpty || run.isPlace {
+        for run in runs where !run.text.isEmpty || run.standsAlone {
             if let last = result.last, last.hasSameStyle(as: run) {
                 result[result.count - 1].text += run.text
             } else {

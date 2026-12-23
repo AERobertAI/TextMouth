@@ -10,8 +10,8 @@ extension FileImportService {
     /// reads it as a book or plays it. The content decides, not the
     /// extension: a track is converted when its extension is one the import
     /// converts (`ImportAudioConverter.convertedExtensions`) or its bytes are
-    /// of a format it converts. The Mac asks afinfo about MPEG-4 and
-    /// unrecognized files, the iPhone asks FFmpeg about MPEG-4 (`ImportAudioConverter.needsConversion(among:using:)`),
+    /// of a format it converts, and what a file's first sound track holds
+    /// decides an MPEG-4 or unrecognized one (`ImportAudioConverter.needsConversion(among:using:)`),
     /// so an Ogg file named .m4a, or an MP2 file a feed served as .mp3, is
     /// converted all the same. Every import of audio ends in
     /// `publishReadableBook`, which calls this first, so a ZIP of tracks, a
@@ -36,7 +36,9 @@ extension FileImportService {
     ///
     /// A folder of tracks leaves out the files only ffmpeg reads that can't
     /// be converted here (`leavingOutWhatOnlyFFmpegReads(_:from:located:)`)
-    /// when it has other tracks, and the notice returned names them.
+    /// when it has other tracks, and the notice returned names them. Sound
+    /// the book lacks so, or because a decoder refused it, is noted in `run`
+    /// (`ImportRun.lacksSound`, B165), unless the package keeps the file.
     /// - Returns: that notice, or nil when nothing was left out.
     /// - Throws: the conversion's errors (`ImportAudioConverter.Failure`), or
     ///   the manifest's or the file system's; the import then fails at
@@ -57,6 +59,7 @@ extension FileImportService {
             let found = try conversionSources(at: bookURL, folder: true)
             guard !found.isEmpty else { return nil }
             let (sources, notice) = try leavingOutWhatOnlyFFmpegReads(found, from: bookURL) { FFmpegAudioConverter.tool.locate() }
+            if sources.count < found.count { run.lacksSound = true }
             #if os(iOS)
             // The iPhone converts every such file in the app itself: what
             // only FFmpeg reads (FMT54) and what the Mac hands to Apple's
@@ -72,7 +75,7 @@ extension FileImportService {
             let unnamed = try convertTracks(sources, inPackage: staging.directory, run: &run)
             // The sources' paths are read now, while they exist to be resolved.
             let sourceNames = unnamed.map { AudioBookParser.relativeName(of: $0.source, in: bookURL) }
-            try disposeOfSources(of: unnamed, from: bookURL, in: staging, keepingOriginals: keepingOriginals())
+            try disposeOfSources(of: unnamed, from: bookURL, in: staging, keepingOriginals: keepingOriginals(), run: &run)
             let conversions = try givingFinalNames(to: unnamed)
             try ImportAudioConverter.renameTracks(of: conversions, inManifestOf: bookURL, bookID: nil, sourceNames: sourceNames)
             return joinedNotices(notice, conversionNotice(of: conversions))
@@ -88,10 +91,7 @@ extension FileImportService {
             #endif
             let unnamed = try convertTracks([bookURL], inPackage: staging.directory, run: &run)
             try disposeOfSources(
-                of: unnamed,
-                from: bookURL.deletingLastPathComponent(),
-                in: staging,
-                keepingOriginals: keepingOriginals()
+                of: unnamed, from: bookURL.deletingLastPathComponent(), in: staging, keepingOriginals: keepingOriginals(), run: &run
             )
             let conversions = try givingFinalNames(to: unnamed)
             guard let converted = conversions.first?.converted else { return nil }
@@ -100,17 +100,14 @@ extension FileImportService {
         }
     }
 
-    /// Check the staged file or folder before any player sees it.
+    /// The files the import converts of the staged file or folder at
+    /// `bookURL`, found before any player sees it. The wait's task does not
+    /// inherit the import's cancellation, so it is passed on.
     private static func conversionSources(at bookURL: URL, folder: Bool) throws -> [URL] {
-        // The detached wait inherits neither the import's cancellation nor
-        // its FFmpeg tool. Pass both through to the container checks.
-        let ffmpeg = FFmpegAudioConverter.tool
         do {
             return try AsyncBridge.waitForResult(cancelledBy: ImportCancellation.current) {
-                try await FFmpegAudioConverter.$tool.withValue(ffmpeg) {
-                    if folder { return try await ImportAudioConverter.tracksNeedingConversion(in: bookURL) }
-                    return try await ImportAudioConverter.needsConversion(among: [bookURL])
-                }
+                if folder { return try await ImportAudioConverter.tracksNeedingConversion(in: bookURL) }
+                return try await ImportAudioConverter.needsConversion(among: [bookURL])
             }
         } catch is CancellationError where ImportCancellation.current?.isCancelled == true {
             throw ImportCancelled()
@@ -130,10 +127,17 @@ extension FileImportService {
     }
 
     /// What the import tells of the converted tracks whose sound the decoder
-    /// refused in part (`FFmpegImportWording.partlyDecodedNotice(_:)`), named
-    /// by their sources; nil when none was.
+    /// refused in part (`FFmpegImportWording.partlyDecodedNotice`), named by
+    /// their sources, those that keep silence in its place first; nil when
+    /// none was.
     static func partlyDecodedNotice(of conversions: [ImportAudioConverter.Conversion]) -> String? {
-        FFmpegImportWording.partlyDecodedNotice(conversions.filter(\.partlyDecoded).map { $0.source.lastPathComponent })
+        /// The sentence about the tracks that keep silence in the refused
+        /// sound's place, or about those that do not.
+        func sentence(keptAsSilence: Bool) -> String? {
+            let tracks = conversions.filter { $0.partlyDecoded && $0.keepsSilence == keptAsSilence }
+            return FFmpegImportWording.partlyDecodedNotice(tracks.map { $0.source.lastPathComponent }, keptAsSilence: keptAsSilence)
+        }
+        return joinedNotices(sentence(keptAsSilence: true), sentence(keptAsSilence: false))
     }
 
     /// Leaves out of the book whose staged folder of tracks is `folder` the
@@ -217,18 +221,34 @@ extension FileImportService {
         MainActor.assumeIsolated { ConfigService.shared.config.keepsOriginalOfConvertedAudio }
     }
 
-    /// Takes the sources of `conversions`, files in `staging` whose
-    /// converted files have taken their places, out of the way: moved into
-    /// the package's kept originals folder when `keepingOriginals`, else
-    /// removed. `base` is the folder their paths are kept relative to.
+    /// Takes the sources of `conversions` out of the way in an import's
+    /// staged package, as the function below does, and notes in `run` when
+    /// that leaves the file imported from as the only copy of some sound: a
+    /// source decoded only in part that the package does not keep (B165).
     private static func disposeOfSources(
         of conversions: [ImportAudioConverter.Conversion],
         from base: URL,
         in staging: ImportStaging,
+        keepingOriginals: Bool,
+        run: inout ImportRun
+    ) throws {
+        try disposeOfSources(of: conversions, from: base, inPackage: staging.directory, keepingOriginals: keepingOriginals)
+        if !keepingOriginals, conversions.contains(where: \.partlyDecoded) { run.lacksSound = true }
+    }
+
+    /// Takes the sources of `conversions`, files in `package` (an import's
+    /// staged one, or a book's own) whose converted files have taken their
+    /// places, out of the way: moved into the package's kept originals folder
+    /// when `keepingOriginals`, else removed. `base` is the folder their
+    /// paths are kept relative to.
+    static func disposeOfSources(
+        of conversions: [ImportAudioConverter.Conversion],
+        from base: URL,
+        inPackage package: URL,
         keepingOriginals: Bool
     ) throws {
         if keepingOriginals {
-            try ImportAudioConverter.keepSources(of: conversions, from: base, inPackage: staging.directory)
+            try ImportAudioConverter.keepSources(of: conversions, from: base, inPackage: package)
         } else {
             try ImportAudioConverter.removeSources(of: conversions)
         }

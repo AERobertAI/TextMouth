@@ -54,7 +54,7 @@ extension ReaderViewModel {
         // The reader's copies of the book's places take the edit's moves,
         // then the cursor goes to its own track: the reader's cursor wins.
         takeMovedTrackPlaces(edit.movedPlaces)
-        currentChapterIndex = chapter
+        moveCursorWithItsText(to: TextPlace(chapter: chapter, offset: currentCharacterOffset))
 
         // The file playing ends as the play of its track's new chapter, in
         // the same generation, so its end goes on to the next track in the

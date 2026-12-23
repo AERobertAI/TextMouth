@@ -570,6 +570,33 @@ final class SyncSpaceCommandsTests: XCTestCase {
         XCTAssertEqual(fixture.fake.downloadsStarted, [book.id])
     }
 
+    /// Deleting a book's files outside TextMouth does what Remove Download does (B149): under "All books" it stays in the
+    /// cloud until it is opened. Each sync finds the files gone until a download begins, and that never undoes the
+    /// opening. Files that came back as the book was opened, and were deleted again, free it again. A book kept on all
+    /// devices, which Remove Download refuses, comes back at once.
+    func testAllBooksLeavesABookDeletedOutsideUntilItIsOpened() async {
+        var deleted = cloudTestBook("Deleted"), deletedAgain = cloudTestBook("Deleted Again")
+        deleted.lastOpened = nil
+        deletedAgain.lastOpened = nil
+        let kept = cloudTestBook("Kept")
+        let fixture = SpaceFixture(books: [deleted, deletedAgain, kept], recorded: .inCloud)
+        fixture.kept.setSyncedBooks([kept.id])
+        fixture.commands.leaveInCloud([deleted, deletedAgain, kept].map { (id: $0.id, arrived: .distantPast) })
+        await fixture.commands.downloadMissingBooks(in: fixture.model)?.value
+        XCTAssertEqual(fixture.fake.downloadsStarted, [kept.id])
+
+        let opened = fixture.clock.now.addingTimeInterval(1)
+        deleted.lastOpened = opened
+        deletedAgain.lastOpened = opened
+        fixture.model.library = Library(books: [deleted, deletedAgain, kept])
+        // Asked in a sync that then has no room for it, say, so that its files are still gone at the next.
+        XCTAssertFalse(fixture.freed.isHeld(deleted))
+        fixture.clock.advance(by: 60)
+        fixture.commands.leaveInCloud([(id: deleted.id, arrived: .distantPast), (id: deletedAgain.id, arrived: opened.addingTimeInterval(1))])
+        await fixture.commands.downloadMissingBooks(in: fixture.model)?.value
+        XCTAssertEqual(fixture.fake.downloadsStarted, [kept.id, deleted.id])
+    }
+
     /// "All books" goes on only while the path does not cost and it is still the choice: a path that began to cost, or a
     /// choice changed, after the queue started stops the books still queued, and their rows say In Cloud.
     func testAllBooksChecksThePathAndTheChoiceBeforeEachBook() async {
@@ -610,17 +637,19 @@ final class SyncSpaceCommandsTests: XCTestCase {
 
     /// Stop Syncing's question counts the books only in iCloud Drive, from their packages, not from the rows' recorded
     /// states (which a launch has not filled yet, and which keep books removed since): a placeholder, a book freed or
-    /// fetched only in part, and a placeholder whose pointer lists no files yet count; a whole book and one never
-    /// backed up (no pointer) do not. It says they need the sync folder.
+    /// fetched only in part, one whose files were deleted in Finder (B149), and a placeholder whose pointer lists no
+    /// files yet count; a whole book and one never backed up (no pointer) do not. It says they need the sync folder.
     func testStopSyncingCountsTheBooksOnlyInTheSyncFolder() throws {
         let sandbox = try makeSandboxDirectory("space-stop-count")
         let storeID = UUID()
-        func package(_ name: String, here: [Bool]?) throws -> URL {
+        /// A package whose pointer says which files are `here`, and which holds those unless they were `deleted`.
+        func package(_ name: String, here: [Bool]?, deleted: Bool = false) throws -> URL {
             let url = sandbox.appendingPathComponent("\(name).tmb", isDirectory: true)
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
             guard let here else { return url }
-            let files = here.enumerated().map { index, isHere in
-                StorePointer.File(path: "file\(index)", sha256: String(repeating: "a", count: 64), size: 1, modified: 0, onThisDevice: isHere)
+            let files = try here.enumerated().map { index, isHere -> StorePointer.File in
+                if isHere, !deleted { try Data("1".utf8).write(to: url.appendingPathComponent("file\(index)")) }
+                return StorePointer.File(path: "file\(index)", sha256: String(repeating: "a", count: 64), size: 1, modified: 0, onThisDevice: isHere)
             }
             let pointer = StorePointer(
                 formatVersion: SyncFormats.currentVersion, storeID: storeID, bookID: UUID(),
@@ -637,6 +666,8 @@ final class SyncSpaceCommandsTests: XCTestCase {
             try package("Never backed up", here: nil),
         ]
         XCTAssertEqual(StoreFetch.countMissingFiles(in: packages), 3)
+        let deleted = try package("Deleted in Finder", here: [true, true], deleted: true)
+        XCTAssertEqual(StoreFetch.countMissingFiles(in: packages + [deleted]), 4, "its files are only in iCloud Drive now")
         XCTAssertEqual(StoreFetch.countMissingFiles(in: []), 0)
         let question = SyncWording.stopQuestion(isPhone: false, onlyInCloud: 3)
         XCTAssertEqual(
@@ -676,6 +707,88 @@ final class SyncSpaceCommandsTests: XCTestCase {
         let downloading = cloudTestBook("Downloading")
         fixture.states.record(.downloading(.notStarted), for: downloading.id)
         XCTAssertFalse(fixture.states.canRemoveDownload(downloading))
+    }
+
+    // MARK: - The reader the iPhone closes itself (B192)
+
+    /// On the iPhone a played book stays open behind the Library, so Remove Download closes its reader: once its copy is
+    /// proven, right before its files go. The result is said once the reader's screen has had time to leave.
+    func testAnOpenBooksReaderClosesRightBeforeItsFilesGo() async {
+        let book = cloudTestBook()
+        let fixture = SpaceFixture(books: [book])
+        let closed = fixture.openOnThePhone([book])
+        let openDuringTheProof = Box(false)
+        fixture.storage.duringTheProof { [fixture] id in
+            Task { @MainActor in openDuringTheProof.value = fixture.model.isBookOpenNow(id) }
+        }
+        var refusal: LibraryCloudRefusal?
+        let said = await announcements {
+            refusal = await fixture.commandsRemoving([book])
+            try? await Task.sleep(for: .seconds(VoiceOverAnnouncer.afterSheetDelay * 2))
+        }
+        XCTAssertNil(refusal)
+        XCTAssertTrue(openDuringTheProof.value, "the reader closed before the copy was proven")
+        XCTAssertEqual(closed.value, [book.id])
+        XCTAssertEqual(fixture.states.state(of: book.id), .inCloud)
+        XCTAssertEqual(said, ["Removed the download of Moby-Dick. It stays in iCloud Drive. Opening a book downloads it again."])
+    }
+
+    /// A refusal stops nothing the listener hears: a book being exported or transcribed is refused before any proof, and
+    /// one whose copy falls short of it is too, each reader left open.
+    func testARefusedRemovalLeavesTheReaderOpen() async {
+        let exported = cloudTestBook("Exported")
+        let transcribed = cloudTestBook("Transcribed")
+        let unproven = cloudTestBook("Unproven")
+        let fixture = SpaceFixture(books: [exported, transcribed, unproven])
+        let closed = fixture.openOnThePhone([exported, transcribed, unproven])
+        BookExportModel.noteExportStarted([exported.id])
+        defer { BookExportModel.noteExportEnded([exported.id]) }
+        let transcribingBefore = TranscribedBooks.shared.transcribingBookID
+        TranscribedBooks.shared.setTranscribing(transcribed.id)
+        defer { TranscribedBooks.shared.setTranscribing(transcribingBefore) }
+        let notUploaded = BookCloudError.syncRemoval(.notUploaded("a blob"))
+        fixture.storage.refuse(unproven.id, with: notUploaded)
+
+        for (book, reason) in [(exported, BookCloudError.bookInUse), (transcribed, BookCloudError.bookInUse), (unproven, notUploaded)] {
+            let refusal = await fixture.commandsRemoving([book])
+            XCTAssertEqual(refusal?.message, reason.explanation(in: .iCloudDrive), book.title)
+        }
+        XCTAssertEqual(fixture.storage.proofs.map(\.bookID), [unproven.id])
+        XCTAssertEqual(closed.value, [])
+    }
+
+    /// A book still open after its reader was told to close keeps its files. So does one the listener opens while its copy
+    /// is checked, and that reader is left alone.
+    func testABookStillOpenOrOpenedMeanwhileKeepsItsFiles() async {
+        let staying = cloudTestBook("Staying open")
+        let fixture = SpaceFixture(books: [staying])
+        let toldToClose = fixture.openOnThePhone([staying], stayingOpen: true)
+        let stillOpen = await fixture.commandsRemoving([staying])
+        XCTAssertEqual(stillOpen?.message, SyncWording.removeBookInUse)
+        XCTAssertEqual(toldToClose.value, [staying.id])
+        XCTAssertNil(fixture.states.state(of: staying.id), "still whole here")
+
+        let opened = cloudTestBook("Opened meanwhile")
+        let later = SpaceFixture(books: [opened])
+        let closed = later.openOnThePhone([])
+        later.storage.duringTheProof { [later] id in
+            Task { @MainActor in later.model.openBookIDs = [id] }
+        }
+        let openedMeanwhile = await later.commandsRemoving([opened])
+        XCTAssertEqual(openedMeanwhile?.message, SyncWording.removeBookInUse)
+        XCTAssertEqual(closed.value, [])
+        XCTAssertNil(later.states.state(of: opened.id), "still whole here")
+    }
+
+    /// The sweep of unopened books, which nobody asked for, closes no reader on the iPhone either: the book stays.
+    func testTheSweepClosesNoReader() async {
+        let book = fixtureBook("Old", openedDaysAgo: 100)
+        let fixture = SpaceFixture(books: [book])
+        let closed = fixture.openOnThePhone([book])
+        let report = await fixture.sweep(settings: fixture.settings(days: 7))
+        XCTAssertEqual(report.removed, [])
+        XCTAssertEqual(fixture.storage.lastLookAnswers[book.id], false)
+        XCTAssertEqual(closed.value, [])
     }
 
     // MARK: - The book held busy while its files go
@@ -1011,6 +1124,19 @@ private final class SpaceFixture {
     /// Settings under which the removal applies for `days`, from the day it began (30 days before the clock by default).
     func settings(days: Int, began: Date? = nil) -> SyncDeviceSettings {
         SyncDeviceSettings(books: .openedOrKept, removeAfterDays: days, removalsBeganAt: began ?? Self.start.addingTimeInterval(-30 * SyncSpacePolicy.secondsInDay))
+    }
+
+    /// Opens `books` in readers that the library's commands close, as the iPhone's session has it, and returns the books
+    /// whose readers were told to close, in order. With `stayingOpen`, none of them does.
+    func openOnThePhone(_ books: [Book], stayingOpen: Bool = false) -> Box<[UUID]> {
+        let toldToClose = Box<[UUID]>([])
+        model.openBookIDs = Set(books.map(\.id))
+        model.closesReaders = true
+        model.readerCloser = { [weak model] bookID in
+            toldToClose.value.append(bookID)
+            if !stayingOpen { model?.openBookIDs.remove(bookID) }
+        }
+        return toldToClose
     }
 
     /// Runs the person's Remove Download for `books`.

@@ -32,6 +32,8 @@ from __future__ import annotations
 import re
 from typing import Dict, FrozenSet, List, Mapping, Optional, Tuple
 
+import catalog  # Scripts/l10n/catalog.py, beside this package: how Foundation reads a format specifier
+
 from .lexer import Literal
 
 # The buckets that are interface text, certain and probable.
@@ -62,7 +64,7 @@ CODE_LABELS = frozenset({
     "withPath", "string", "table", "bundle", "of", "with", "separator", "separatedBy", "prefix",
     "suffix", "charactersIn", "pattern", "options", "forHTTPHeaderField", "value", "name", "id",
     "suiteName", "label", "subsystem", "category", "queue", "domain", "forName", "uniqueKey",
-    "fileExtension", "filename", "fileName", "extensions", "type", "kind", "scheme", "host", "format",
+    "fileExtension", "filename", "fileName", "extensions", "type", "kind", "scheme", "host",
 })
 # Calls whose string arguments are code (paths, patterns, keys), never interface text.
 CODE_CALLS = frozenset({
@@ -83,8 +85,10 @@ _NOT_LOG_NAME = re.compile(r"[Cc]atalog|[Dd]ialog|[Pp]rolog|[Ll]ogical|[Ll]ogin|
 _LOG_LEVELS = frozenset({"debug", "info", "notice", "error", "warning", "fault", "trace", "critical", "log"})
 # DiagnosticLog.event(...) and friends write the debug log, never the interface.
 _LOG_CALLS = frozenset({"event", "diagnostic", "transitionLog", "timerLog", "routingLog"})
-# Parser damage reasons: technical detail that reaches the user only inside an import failure.
-_DIAG_CALLS = frozenset({"damaged", "OLEDamage", "invalid", "invalidPackage", "missingContent", "uint32",
+# Parser damage reasons: technical detail that reaches the user only inside an import failure. A name that says no more
+# than `invalid` is no parser's own: the audio editor's `throw invalid("...")` handed 23 sentences to the listener in
+# English, in every language, while that name stood here (B181).
+_DIAG_CALLS = frozenset({"damaged", "OLEDamage", "invalidPackage", "missingContent", "uint32",
                          "uint16", "uint8", "slice", "require", "field", "record", "malformed", "corrupt",
                          "truncated", "unsupported"})
 # Declarations whose literals are error text shown to the user.
@@ -99,6 +103,8 @@ _LOG_TAG = re.compile(r"[A-Z][A-Z0-9]*_[A-Z0-9_]+(?::? )")
 _PHRASE = re.compile(r"[A-Z][a-z]+(?: [A-Za-z'’-]+)+")
 # One lowercase word, or words joined by hyphens, with its placeholders already removed.
 _LOWERCASE_WORDS = re.compile(r"[a-z]+(?:-[a-z]+)*")
+# A word set off by a space from a value: "%@ percent", "%@ GB", but not "%@x" or "%@.json".
+_WORD_BESIDE_VALUE = re.compile(r"%@ [A-Za-z]{2,}|[A-Za-z]{2,} %@")
 # A date format such as yyyy-MM-dd HH:mm, which has a doubled format letter and no real word.
 _DATE_FORMAT = re.compile(r"(?=.*(?:yy|MM|dd|HH|hh|mm|ss))[yMdHhmsSEaZzGQwWDFu.:/ ,'\-]+")
 
@@ -144,6 +150,9 @@ _COMMENT_SCAN_LIMIT = 800
 # (a reason in parentheses, after a comma, a colon, a dash, or in plain words), to the end of the
 # line. The word boundary keeps `// l10n: nothing` from marking.
 MARKER = re.compile(r"//\s*l10n:\s*no\b.*$")
+# A marker whose reason waits for something, as "(English until that area converts)" does. Eighteen of them outlived what
+# they waited for, and their words stayed English in every language (B150), so `lint` refuses one on any line.
+WAITING_MARK = re.compile(r"//\s*l10n:\s*no\b.*\buntil\b.*$", re.I | re.M)
 # A raw value that reads as a title: it starts with a capital and holds a lowercase letter, so
 # "Open Book…", "Title", and "Audio Editor: Undo" count, but "MP3", "h", and "webvtt" do not.
 _RAW_TITLE = re.compile(r"[A-Z].*[a-z]", re.S)
@@ -228,6 +237,10 @@ def classify(lit: Literal, wording_file: bool, localizer: Localizer) -> Tuple[st
     # The other literals of an InterfaceText.line call (its ID, and the language of a title set) are code, never text to translate.
     if lit.call == "line" and lit.receiver == "InterfaceText":
         return "code", "interface-text-argument"
+    # A format specifier stands for a value as an interpolation does, which the lexer writes %@, so that the rules below
+    # see the words of String(format: "%.0f percent through the book", place) and no letters in "%.1f" (B94).
+    if lit.label == "format":
+        text = "%@".join(catalog.literal_pieces(text))
     if not any(ch.isalpha() for ch in text):
         return "code", "no-letters"
     # Logging, by the call or by the function the literal is in.
@@ -261,8 +274,10 @@ def classify(lit: Literal, wording_file: bool, localizer: Localizer) -> Tuple[st
     if re.search(r"[{}<>;=]|\\[a-z]|\$\d|\[\^", text) and not re.search(r"[A-Za-z]{3,} [A-Za-z]{3,}", text):
         return "code", "code-punctuation"
     words = [w for w in re.split(r"\s+", stripped) if any(ch.isalpha() for ch in w)]
-    one_token = len(words) <= 1
-    identifier_like = bool(re.fullmatch(r"[A-Za-z_][\w.\-/]*", stripped)) and (
+    # One word in a format string is shown or said with its value ("%.1f percent"), so it is no key.
+    beside_value = lit.label == "format" and bool(_WORD_BESIDE_VALUE.search(text))
+    one_token = len(words) <= 1 and not beside_value
+    identifier_like = not beside_value and bool(re.fullmatch(r"[A-Za-z_][\w.\-/]*", stripped)) and (
         not stripped[:1].isupper() or "." in stripped or "_" in stripped or re.search(r"[a-z][A-Z]", stripped)
         or (stripped.isupper() and len(stripped) > 1) or len(stripped) == 1)
     if identifier_like:

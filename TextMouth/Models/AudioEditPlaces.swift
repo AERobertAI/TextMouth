@@ -43,17 +43,17 @@ enum AudioEditPlaces {
     /// `route` from `previous`, the book's content index before the save, to
     /// `current`, its index after it. `track` names the track the save
     /// changed in a book of several, and is nil for a book of one file. A
-    /// bookmark keeps its number, note, and date; a position that moves is
-    /// dated `date`, so it wins over an older copy of itself wherever the
-    /// two meet, as in another Mac's library index.
+    /// bookmark keeps its number, note, and date; a position that moves takes
+    /// the date after its reading's (`ReadingPosition.dateOnceMoved`), so it
+    /// wins over a copy of itself that didn't move, as in another Mac's
+    /// library index, and never over later listening.
     static func follow(
         _ route: AudioEditorTimeMap.Route,
         bookmarks: [Bookmark],
         position: ReadingPosition?,
         track: Track?,
         from previous: BookContentIndex,
-        to current: BookContentIndex,
-        at date: Date
+        to current: BookContentIndex
     ) -> (bookmarks: [Bookmark], position: ReadingPosition?) {
         let movedBookmarks = bookmarks.map { bookmark -> Bookmark in
             let place = Place(chapter: bookmark.chapterIndex, offset: bookmark.characterOffset)
@@ -78,7 +78,7 @@ enum AudioEditPlaces {
             copy.globalCharacterOffset = position.globalCharacterOffset.map { _ in
                 current.chapterStartOffset(moved.chapter) + moved.offset
             }
-            copy.lastUpdated = date
+            copy.lastUpdated = position.dateOnceMoved
             return copy
         }
         return (movedBookmarks, movedPosition)

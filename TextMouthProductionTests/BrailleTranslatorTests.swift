@@ -584,7 +584,7 @@ final class BrailleTranslatorTests: XCTestCase {
         assertWorkFolderEmpty()
     }
 
-    /// A helper the watchdog stops throws `stopped`, with the reason in words.
+    /// A helper the watchdog stops throws `stopped`, with the reason.
     func testAHungHelperIsStopped() throws {
         let hung = standIn("/bin/sleep", ["30"], seconds: 1)
         let childrenBefore = WatchedProcess.runningChildCount
@@ -592,7 +592,7 @@ final class BrailleTranslatorTests: XCTestCase {
             XCTAssertThrowsError(
                 try BrailleTranslator.translate(["a"], table: "en-ueb-g1.ctb", direction: .printToBraille, workingIn: work)
             ) {
-                XCTAssertEqual($0 as? BrailleTranslator.Failure, .stopped(reason: "it ran longer than 1 second"))
+                XCTAssertEqual($0 as? BrailleTranslator.Failure, .stopped(reason: .tookTooLong(seconds: 1)))
                 XCTAssertEqual(
                     ($0 as? LocalizedError)?.errorDescription,
                     "TextMouth stopped the braille translation because it ran longer than 1 second."

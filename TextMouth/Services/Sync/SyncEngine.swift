@@ -571,6 +571,13 @@ actor SyncEngine {
         Self.contents(in: registers.entries.lazy.map { (key: $0.key, value: $0.value.value) })
     }
 
+    /// The winning content of every book that no device removed, for the library to bring back a book whose package
+    /// is gone (B173). The content of a removed book stays in the registers, and a library can list the book a while
+    /// longer: an open one keeps its row until a later sync.
+    func contentsOfBooksNotRemoved() -> [UUID: SyncContent] {
+        contents().filter { registers.entries[.book($0.key, .presence)]?.value != .null }
+    }
+
     /// The content this device holds of each book, from the baseline: the version it uploaded itself
     /// (`recordContent`) or took from another device (`didApply`). Where it names another manifest than
     /// `contents()` does, another device's version waits to be taken (B37). `SyncProjection.of` is made
@@ -647,7 +654,7 @@ actor SyncEngine {
         }
         try await publishDevice(in: folder)
         // Half-made files a crash left beside this device's own are cleared.
-        folder.access.sweepPartialFiles(in: folder.deviceFolder(outbox.device.deviceID), olderThan: 3_600)
+        folder.access.sweepPartialFiles(in: folder.deviceFolder(outbox.device.deviceID))
         try appendSnapshotIfDue()
         var deviceFolder = folder.deviceFolder(outbox.device.deviceID)
         do {

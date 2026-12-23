@@ -6,11 +6,237 @@ Every version of TextMouth, newest first, and what changed for you in each.
 
 ## 0.6.11 (date to come)
 
-### Keyboard and VoiceOver on the iPhone
+Update TextMouth on every device together.
+Older versions hide the new kinds of books (FictionBook, LRC and TTML), and they ignore the voices and speeds that feeds, folders and the Reading List have of their own.
+A device that still has one can also bring back an earlier place in a book.
 
-- On the iPhone, a hardware keyboard's Escape now closes the sheet in front, including the list of shortcuts.
+### A voice and speed for a feed, a folder or the Reading List
+
+- A feed, a folder and the Reading List can each have [their own voice, speed and pitch](own-voice-and-speed.md#switching-them-on), and a separate speed and pitch for recordings.
+  Turn them on in Feed Info, Folder Settings or the Reading List's settings, on the Mac and the iPhone.
+  A book's own settings still come first.
+- While they are on, the speed keys change them, and VoiceOver names the place: "1.5 times speed, for this feed".
+
+### More kinds of books
+
+- TextMouth reads [FictionBook ebooks](what-textmouth-reads.md#fictionbook-files) (.fb2 and .fb2.zip), with their chapters, quotations, verse, tables and notes.
+- It reads flat OpenDocument text (.fodt) as it reads an .odt.
+- An EPUB with its publisher's [recorded narration](what-textmouth-reads.md#epub-books-with-a-recorded-narration) (Media Overlays) now imports as an audiobook.
+  The narration plays under the book's own headings, and the book's text follows it as a transcript does.
+- It reads two more kinds of [timed text](reads-text-files.md#caption-files-as-books): LRC (.lrc), used for song lyrics, and TTML (.ttml, .dfxp and .itt), used for streaming video.
+  Add one with an audio file of the same name, or choose Attach Transcript…, and it becomes the transcript.
+  On its own it becomes a book of its words, without the times.
+- An audiobook in an M4A, M4B, MP4 or MOV file that holds Opus sound is converted as you add it, and one already in your library is [converted when you first play it](reader-speech-problems.md#audio-that-must-be-converted-before-it-plays).
+  The iPhone converts Vorbis sound in such a file too.
+  It keeps its name, your place and its chapters, and VoiceOver says when it is ready.
+  On the iPhone, the Library shows how far the conversion has come. It pauses when you leave TextMouth and goes on when you return.
+- Book Information shows the genre and year of an M4B or M4A audiobook whose tags iTunes or a similar program wrote.
+
+### Adding and exporting books
+
+- If a book you add is damaged, TextMouth tells you more of [what is missing](import-progress-and-errors.md#a-damaged-epub-that-still-imports), such as how many pictures an EPUB lost.
+- When a file in a ZIP is damaged, [the refusal](import-progress-and-errors.md#a-damaged-zip-archive) names it.
+- A DAISY talking book is refused when one of its audio files is missing or damaged, and the file is named.
+  Before, some damaged files were added and played as noise.
+- DAISY ZIPs with an audio file over 256 MB can be added.
+- EPUBs and DAISY books whose ZIP holds accented file names are no longer refused, and the pages of such a comic stay in order.
+- A Kindle book set, a Pages, Numbers or Keynote document, or a protected ZIP of several books that leaves one of its files out of its count is refused.
+  Before, it was added without that file.
+- All of a DAISY book's audio files are kept, even when two names differ only in capitals.
+- When you add one protected book, [the password question](import-progress-and-errors.md#documents-protected-by-a-password) says its name.
+  On the Mac, protected books you add while a password question is open get their own question afterwards.
+- If you answer Not Now when TextMouth offers your unsaved text, [New from Text…](adding-books.md#new-from-text) offers it again.
+- On the Mac, [After Importing a Book](adding-books.md#the-original-file-after-an-import) keeps the original when TextMouth couldn't read all of its sound, and the alert says why.
+- Books that you add together tell in one alert what their imports could not do.
+- A book you add from a file or folder that is locked in Finder isn't locked in your library, so TextMouth can change it and sync it.
+  Your own file stays locked.
+- Add from URL reads TTML and SSML files that a server sends as plain XML.
+- A picture alone in a table cell is kept and can be described.
+- [DAISY 3 books](reads-daisy-and-braille.md#daisy-books) read every word as the file has it, with list numbers and the producer's notes, and no longer read some pictures aloud as code.
+  DAISY 2.02 books keep their line breaks and the numbers their sentences begin with.
+  Your DAISY books are read again once, and your places are kept.
+- A [plain text file](reads-text-files.md#html-markdown-and-plain-text-files) with a whole paragraph on each line has its paragraphs.
+  Before, it was read as one single paragraph.
+- A plain text file in a language without capitals, such as Chinese, Arabic or Thai, no longer has a heading at nearly every short line.
+- In Chinese and Japanese, a wrapped line of plain text, Markdown, a PDF, a scanned page or a comic's balloon goes on without a space.
+- A line break in a Word document (Shift-Return) stays one.
+- A book [exported as an EPUB](exporting-books.md#pictures-in-an-epub) keeps its pictures when it came from an EPUB or a newer Kindle book (.azw3).
+  They bring their alternative text, or the description from Describe Pictures.
+  A picture that can't be kept leaves its words in the text, and the end of the export names it.
+- On the iPhone, Edit Mode offers Export for books that are in the cloud too, and the sheet says which aren't downloaded.
+- Exporting an audiobook that is in the cloud says that it isn't downloaded, and never exports only some of its files.
+- Exporting a book with a very long title or many accents no longer fails for its file name.
+
+### Braille books
+
+- Most [words divided at the end of a braille line](reads-daisy-and-braille.md#lists-and-divided-words) are whole again.
+- Numbers in [English Braille, American Edition](reads-daisy-and-braille.md#english-braille-american-edition-words) are read whole: "3.5" came back as "3.e".
+- [Contracted British books](reads-daisy-and-braille.md#contracted-british-braille) read far better: about 95 words in 100 right, up from 82.
+  Those with a page number on their first line have their headings.
+- Lists in BRF and PEF books are lists, nested ones too, and numbered sections are whole paragraphs.
+- Books in contracted American and [Unified English Braille](reads-daisy-and-braille.md#contracted-unified-english-braille-words) read many more words right: "a.m." came back as "a.more." from Unified English Braille, and "word(s)" as "wordggs)" from American braille.
+- Books in American braille read initials and numerals as letters, as in "M. Waldman" and "Chapter V", and "friend's" whole.
+  Web and mail addresses in them are read sign by sign.
+- Exporting as American braille writes the letter after a number ("5a"), the pound sign and the full stops of "a.m." right.
+  Exporting as British braille writes the letter after a number right.
+- Your braille books are read again once at the first launch, and your places are kept.
+
+### Comics and pictures of pages
+
+- [Comics](reads-text-files.md#pictures-of-pages-and-comic-book-archives) are read in the order of their story: panel by panel and balloon by balloon, from right to left when ComicInfo.xml says so.
+- Lines printed so close that their letters touch are both read. Before, most of one was lost.
+- Long lines that macOS's text recognition loses on some devices are read again in parts, in scanned PDFs too.
+- The prices on a menu or a receipt photographed askew are read after their own items.
+- Every comic and picture of a page is read again once at the first launch.
+  Your place stays on its page, nearly always at its own words.
+  A page that comes out worse than before keeps the words it had.
+
+### Spreadsheets and tables
+
+- Spreadsheets can say each column's name before its cell, as in "Material: Linen, Amount: 40 metres".
+  Turn on "Say column names before cells" under [Spreadsheets in Settings](settings.md#spreadsheets), on the Mac or the iPhone.
+  Your spreadsheets are read again, and your places stay in their cells.
+- Reload from Web reads an older page's tables with commas between the cells.
+  Deleting the "table commas" line in Edit Text no longer removes the commas.
+- Go to Page in a table starts at the next cell's words.
+- Books with large tables import faster.
+
+### Moving through a book
+
+- [Skip Backward by sentence or paragraph](reader-windows.md#skip-by-sentence-by-paragraph-and-by-seconds), pressed at the start of one, now goes to the one before.
+  It jumped to the previous chapter.
+  Presses in a row keep going back while the book plays.
+- While a book plays, Skip Backward by heading, subheading, page or bookmark goes back past the one just reached, and so do Previous Heading and Previous Bookmark.
+- Skip Forward by sentence from a heading no longer passes over the first sentence, and Go Back returns after a jump by subheading.
+- Next Bookmark goes on past a bookmark at the end of its chapter.
+  It used to say that one again and again.
+- On the iPhone, the Sentences rotor goes back past a paragraph break, and Book content turns its pages in a long chapter without full stops, such as a list or a book in Thai.
+- On the Mac, [Headings and Bookmarks](reader-windows.md#the-readers-panels) open at once in a book with hundreds or thousands of them, and so does Search in Book with hundreds of results.
+  With VoiceOver on, TextMouth could stand still for a minute or more.
+  VoiceOver goes to the heading you are in, or to the nearest bookmark, and says it whole.
+- On the iPhone, Headings and Bookmarks open faster in a book with thousands of them.
+- On the Mac, Show levels in Headings is a pop-up menu in a book with more levels than fit side by side.
+- Skip Forward by sentence no longer stops inside 3.14, "U.S." or a web address, or before a closing quotation mark.
+- Moving by sentence works in Chinese, Japanese, Hindi, Arabic and other languages with full stops or question marks of their own.
+  Chinese and Japanese podcast transcripts are divided into sentences.
+- Reading times, word counts and skips by seconds now fit books in Chinese, Japanese, Thai, Lao, Khmer and Burmese.
+  A whole paragraph counted as one word.
+
+### Keyboard and VoiceOver
+
+- On the Mac, the keys that play a book or move in it [no longer do so behind a sheet](settings-shortcuts.md#keys-while-a-sheet-is-open), such as Headings, Show Bookmarks or the Sleep Timer.
+  With VoiceOver, Space presses the button you are on, so on "10 minutes" it sets the timer.
+  Those keys do nothing in Settings or the New Recording window either.
+- [Headings](reader-windows.md#show-headings) has a Current Heading button, which brings the list and VoiceOver back to the heading being read.
+  Its key is C, and you can change it in the Shortcuts settings.
+- In the Mac's Bookmarks, VO-Space goes to the bookmark also while VoiceOver is on its whole row, a group of three buttons.
+- Menus name their [keyboard shortcuts](settings-shortcuts.md#keys-that-menus-and-voiceover-name).
+  On the Mac, items in the menu bar and in context menus show their command's key while you can choose them, and VoiceOver's actions say it after their names, as in "Move Up, Shift + Command + Up Arrow".
+  On the iPhone, menus and the Actions rotor do so while a hardware keyboard is connected.
+  If you change or remove a key, the menus follow at once.
+- On the iPhone, the audio editor, New Recording, Add to Library and the empty Bookmarks list name their keys too while a keyboard is connected.
+  The keys that Add to Library and the empty list name work there too.
+- On the Mac, Escape or Return, given to an action, no longer takes that key from the New Recording window, a reader's cloud message, or its password and Go To panels.
+- On the Mac, Escape cancels the questions before Stop Syncing and before a web link opens.
+- On the Mac, an alert or an Open or Save panel keeps every key you press there.
+  Shift-Command-N no longer opens TextMouth's New Folder behind the panel, and Space or K no longer pauses a book behind an alert.
+  TextMouth's own menu commands are dimmed until the alert or panel closes.
+- On the iPhone, a [hardware keyboard's Escape](settings-shortcuts.md#on-the-iphone) now closes the sheet in front, including the list of shortcuts.
   Escape and VoiceOver's two-finger scrub ask before discarding a recording, edits or nonblank text in New Book from Text.
   They stop a running export.
+- On the iPhone, TextMouth no longer freezes now and then as the keyboard opens for a locked book's password.
+- On the iPhone, the lists of choices in Settings, the view editor, Book Information, Search in Book and the audio editor open with VoiceOver on the current choice.
+- On the iPhone, closing Add to Library without choosing anything returns VoiceOver to the Add to Library button.
+- On the iPhone, Command-Delete and the other keys for a row no longer act on the book you left last while VoiceOver is on Back, the title or a heading.
+- On the iPhone, Command-Delete on a downloaded episode's or article's row asks, then deletes its download, as on the Mac.
+
+### Finding and removing duplicate books
+
+- [Find Duplicate Books](settings-storage.md#removing-the-copies-you-select) deletes nothing when a sync has taken the copy you meant to keep, or changed its file, since the scan.
+  You hear "The library changed. Check your selection and try again."
+  Before, the last copy could be deleted without a word.
+- Same ISBN also finds synced EPUBs you haven't opened on this device, and books whose ISBN is written with "urn:isbn:" or with hyphens.
+  It says how many books it skipped because their files are in the cloud.
+- On the iPhone, with sync on, the questions before you remove books now say that they are also deleted on your other devices, not on the Mac alone.
+- On the Mac, you hear what Find Duplicate Books did once its question has closed, so the closing can't cut the words off.
+
+### Transcripts and imports on the iPhone
+
+- [Clean Up Transcript (Experimental)…](transcribing.md#clean-up-transcript-experimental) corrects a transcribed audiobook's transcript by your own rules, as on the Mac.
+  Edit Rules… opens the rules in TextMouth's own editor, and Undo Cleanup puts the transcript back.
+- When your rules for Clean Up Transcript can't be used, TextMouth says which line is wrong, on the Mac and on the iPhone.
+- Book content now shows a transcribed audiobook's words.
+- What an import has to tell waits until the book or recording stops, and is said once.
+
+### Episodes and books you have finished
+
+- An episode that you download again after playing it stays until you have played it again.
+  It used to be deleted at the next refresh.
+- On the iPhone, [Delete downloads after playing](feed-listening-and-settings.md) also deletes the episode you heard last, once its days are over and you have left its reader.
+  It used to stay until another book played.
+- On the iPhone, with [Remove books when finished](library-reading-list.md) on, the book you heard last leaves the Reading List as you leave its reader.
+  It used to stay until another book played.
+
+### Deleting and replacing books on the iPhone
+
+- An episode you have played can be deleted: Delete Download, Delete Episode…, Delete Feed…, and Remove in Edit Mode close it first.
+  [Delete Download](feed-commands.md#delete-download-keeps-your-place) and Remove keep your place, and a command that asks first says that playback stops.
+- Remove Download, Replace Existing and Reload from Web of an audiobook no longer ask you to close a book that has played.
+  TextMouth closes it and saves your place.
+- Delete Everything and Find Duplicate Books say when a book that is playing stops.
+- A download that fails or that you cancel no longer makes the next launch say that TextMouth closed while opening the book.
+
+### The audio editor
+
+- When an edit can't be made, as after Select All and Cut, the reason is in your language.
+- A Paste right after a Cut always puts the audio back.
+- On the iPhone, Cancel in the list of markers no longer saves the new name you had typed.
+
+### Sleep timer
+
+- On the iPhone, a running [sleep timer](reader-on-iphone.md#the-sleep-timer-on-the-iphone) goes with you when you open another book from the Library and play it.
+  It used to end without a word.
+- On the iPhone, a book stays paused after a call, an alarm or Siri that came while the sleep timer faded it out.
+  It used to play on afterwards, with no timer.
+- On the iPhone, shaking to restart the timer goes on with the book it paused, even with another book open over it.
+- On the iPhone, Restart Sleep Timer on a keyboard starts the last timer again once it has ended, as on the Mac.
+- On the iPhone, Play on the lock screen or a headset opens a book from your Reading List as part of the list again, so the list still decides what comes after it.
+- A sleep timer set while a book still loads plays that book once it has loaded, on the Mac too.
+
+### Numbers and dates in your language
+
+- Percents, speeds, pitch, times, dates and file sizes follow your interface language and region everywhere, also right after you switch the language.
+- Where Am I?, Copy Reading Position, Headings, the Mac's progress counts and the reasons why TextMouth stopped working on a file no longer mix in English.
+- [Go to Time and Go to Percent](reader-windows.md#go-to-percent-and-go-to-time) read the Arabic decimal mark, and full-width colons and points.
+- French lines no longer break before a colon or a question mark.
+- On the iPhone, Headings names the chosen Display in your language.
+
+### Syncing
+
+- A synced book whose files you deleted in Finder, one or all, or that an iPhone restored from its backup no longer has, says [In Cloud](syncing-your-library.md#books-on-each-device).
+  Open it or choose Download Now, and the files come back, with your place and bookmarks.
+  A folder with such a book can be renamed or moved again, and on a restored iPhone books without files can be deleted again.
+  Before, a single audio file that you deleted in Finder was deleted on your other devices too.
+- When a book's text changes, the place that moves with it keeps its date.
+  It no longer undoes later reading on another device.
+- Closing a book that you paused on one device no longer undoes what you have read on another since.
+- A synced text book opens from its [saved text](syncing-your-library.md#a-text-book-without-its-file) without a connection, with a warning, while its own file is in the cloud.
+- A file that a crash or a power cut emptied no longer replaces the good copies on your other devices.
+  The book downloads it again.
+- An audio edit that was stopped halfway no longer leaves its half-written file in the book.
+- If TextMouth was stopped while it saved a book's details into its EPUB, your other devices could open the half-written copy instead of the book.
+  Now they open the book, and the copy goes at the next launch.
+- A file whose name changes only in its capitals, such as Book.MP3 for book.mp3, is renamed on your other devices.
+  Before, a Mac could delete its only copy and pass the deletion on.
+- An audio file or transcript that TextMouth deletes or replaces while the book uploads stays deleted on all your devices, and the book's later changes keep syncing.
+- A book's folder that can't be read, or a version that an older TextMouth sent without the book's files, no longer deletes them from your devices.
+- Replace Existing reaches your other devices even when the new file has the old one's name, size and date, or a name that starts with `content.md.`.
+  A book that you replace while its old file is still uploading stays replaced, and so does one that you reload from the web.
+- Loading a book again just as its download ends no longer downloads it twice or fails offline.
+- A book whose file is locked in Finder now syncs.
+  Before, TextMouth passed it by and left two more copies of it behind at every launch, one of them in the sync folder.
+  They go when the book next syncs.
+- Compare Libraries says when it couldn't read some books of a copy.
 
 ## 0.6.10 (December 21, 2026)
 

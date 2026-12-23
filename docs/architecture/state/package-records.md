@@ -60,7 +60,7 @@ Analysis-owned fields.
 - Owner: the content analysis.
   Book.ContentAnalysisFields travel together with the content index.
   They are the word and character counts, the audio duration, the content index version, the cache format version, the text cache fingerprint, the record of an edit taken (Book.editedText, B12-OCT), and the page reader that wrote content.md (Book.pageReaderVersion, PG09).
-  The cache, its fingerprint, and the page reader are described in [Text caches and content indexes](text-caches.md), and the edit taken in [Edited text](text-caches-rereads-edits.md).
+  The cache and its fingerprint are described in [Text caches and content indexes](text-caches.md), the page reader in [Page markers and the page reader's version](page-markers.md), and the edit taken in [Edited text](text-caches-rereads-edits.md).
   Book.applyContentAnalysis drops editedText once an analysis records a content.md digest other than the edit's, and leaves pageReaderVersion as it is, since only a generation says which page reader wrote the text.
 - Who may write it: LibraryPersistenceService.saveContentAnalysis merges a finished analysis into the book's latest durable state, on the metadata queue: the snapshot still waiting there, or else the record on disk.
   Only the analysis fields and the index change, and, when the caller passes one (textEncoding, which a re-read in another encoding does), the book's encoding and who decided it.
@@ -120,7 +120,8 @@ Hand edits (FR06): which of a book's metadata fields the user edited by hand.
   It also holds sinceImport, whether the record has been kept since the book's import, so that it names every hand edit.
   A nil record means nothing was recorded: every row saved before the record existed, and every book since that the file import did not make, until an editor's save begins its record.
   library.json decodes it leniently (LenientFields.optionalValue), a record that can't be read counting as none.
-  A field name a later TextMouth writes is dropped, and a record without sinceImport reads as begun by an edit. makeBookInfo() and Book(record:filePath:folderPath:tmbDirectoryName:) carry it both ways, and Book.EditableMetadata carries it, so a reader's copy takes the row's through libraryFields.
+  A field name a later TextMouth writes is kept and written back, though 0.6.9 and earlier drop one they don't know (B119), and a record without sinceImport reads as begun by an edit.
+  The record passes both ways between the row and bookInfo.json (makeBookInfo() and Book(record:filePath:folderPath:tmbDirectoryName:)), and Book.EditableMetadata carries it, so a reader's copy takes the row's through libraryFields.
 - Who may write it: LibraryViewModel.updateBookMetadata(_:of:contentHash:), the one save every metadata editor goes through.
   The editors that call it are the Book Info sheet of a plain text, Markdown, or HTML book (LibraryBookInfoSheet), the EPUB editor, and the audio editor.
   The EPUB editor is the library's and the reader's (ReaderViewModel.saveEPUBMetadata(_:openedAs:writeToFile:writer:)), through LibraryViewModel.saveEPUBMetadata(_:openedAs:for:writingToFile:writer:).
@@ -171,7 +172,10 @@ A library in the cloud shared by two Macs can leave a Mac's library row behind i
 It runs at every write of the record (`Book.bookInfo(replacing:contentIndex:revisionFloor:…)`), so a row that lags never writes its older state over the record's, and when a reader opens the book (`ReaderViewModel.takeNewerRecordedState(_:)`, from `LoadedContent.recordedState`).
 Only the first load of a reader, the opening (`hasOpened`), weighs the record: a later load, as after an edit of the text, keeps this reader's own saves.
 A place saved without moving keeps the date it was saved with, so opening a book never makes an old place the later one, and `close()` saves only a place that moved (`savePositionIfMoved()`), as a quit does.
+`savePosition()` never puts the place of a reader at rest over a later one in the library's row, such as one the sync brought (B197).
 A moved place is dated by `positionClock`, but never earlier than a second after the place it moves on from, so a clock set back cannot date a move before the last save.
+A place that moves only because its book changed (its text read again or edited, its tracks reordered, its audio cut) says nothing of the listener, so it must never win over later reading (`ReadingPosition.dateOnceMoved`, B197).
+One with its words keeps its date; one without, such as an audiobook's, takes the next second, which wins over its own older copies and loses to any reading after it.
 A live place published while nothing plays and the cursor rests at the saved place is no move.
 
 `BookMetadata.movedToLibrary` is the time Move to Library… made a feed's download the library's own.
@@ -194,5 +198,5 @@ A key a later TextMouth adds is read with its object, held beside its fields as 
 - Each hand-written encoder is held to the bytes and field list of a plain struct's, so a file with no unknown keys is written exactly as before.
 - Merges carry them (bookInfo(replacing:), the standing reading state, Move to Library's note, config's save and merge); Replace Existing keeps the old row's, not the old package record's.
 - StoredKeyScan looks through a file's bytes first for a name its schema lacks, and only a file that may hold one is decoded key by key (about 5 ms for 2.4 MB, against 14 ms on a 22 ms decode); it answers "may hold" whenever unsure.
-- Not kept: feed records (Feeds/ID.json), substitutions.json, config.json's keyboard-shortcut and sound-assignment maps, removedFromLibrary.json, and Book.HandEdits' field names.
+- Not kept: feed records (Feeds/ID.json), substitutions.json, config.json's keyboard-shortcut and sound-assignment maps, and removedFromLibrary.json.
 - UnknownKeysTests loads TestData/stored-v0.4.11 (files written by v0.4.11's own writers) and saves them byte for byte; a setting added since goes in its settingsAddedSince0411.

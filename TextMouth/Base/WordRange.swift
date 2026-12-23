@@ -62,8 +62,12 @@ extension String {
 package enum WordScript: CaseIterable, Sendable {
     case han, kana, thai, lao, khmer, myanmar
 
-    /// The same Unicode blocks guide the word boundary and the warm-up.
-    /// Leave currency signs with their numbers.
+    /// The first scalar value any of them has. Most text is in scripts
+    /// below it, and is asked about at every letter.
+    package static let lowestValue: UInt32 = 0x0E01
+
+    /// The same Unicode blocks guide the word boundary, the warm-up, and the
+    /// count. Leave currency signs with their numbers.
     fileprivate static func script(of scalar: Unicode.Scalar) -> Self? {
         switch scalar.value {
         case 0x0E01...0x0E3A, 0x0E40...0x0E7F: .thai
@@ -73,6 +77,72 @@ package enum WordScript: CaseIterable, Sendable {
         case 0x3040...0x30FF, 0xFF66...0xFF9F, 0x1AFF0...0x1B16F: .kana
         case 0x3100...0x312F, 0x3400...0x9FFF, 0xF900...0xFAFF, 0x20000...0x3FFFF: .han
         default: nil
+        }
+    }
+
+    /// The script of `scalar` when it is one of these scripts' letters: nil
+    /// for their digits and marks, and for every other scalar.
+    package static func script(ofLetter scalar: Unicode.Scalar) -> Self? {
+        guard scalar.value >= lowestValue else { return nil }
+        // 々, 〆, and 〇 lie among the marks, but are parts of words (人々, 二〇二六年).
+        let script = (0x3005...0x3007).contains(scalar.value) ? .han : script(of: scalar)
+        return scalar.properties.isAlphabetic ? script : nil
+    }
+
+    /// Whether `scalar` is one of these scripts' letters, digits, or marks
+    /// (「, a full-width comma), which end a word of another script.
+    package static func holds(_ scalar: Unicode.Scalar) -> Bool {
+        UnspacedWords.isOfTheirs(scalar)
+    }
+
+    /// Whether `scalar` is a letter of Korean, which puts spaces between
+    /// words that may hold Chinese characters (大韓民國은).
+    package static func isKorean(_ scalar: Unicode.Scalar) -> Bool {
+        UnspacedWords.hangul.holds(scalar)
+    }
+
+    /// About how many Characters one of its words has, for a count that asks
+    /// no dictionary (`WordTally`). The dictionaries `wordRange(at:within:)`
+    /// asks gave, on December 21, 2026, over made-up prose, stories,
+    /// encyclopedia articles, the Universal Declaration of Human Rights, and
+    /// this app's translations: Chinese 1.3 to 1.65, Japanese 1.35 to 1.9,
+    /// Thai 3.3 to 3.85, Lao 3.1 to 3.2, Khmer 3.2, Burmese 2.5 to 2.8.
+    package var charactersPerWord: Double {
+        switch self {
+        case .han: 1.5
+        case .kana: 1.6
+        case .thai: 3.6
+        case .lao, .khmer: 3.2
+        case .myanmar: 2.6
+        }
+    }
+
+    /// The fewest characters a line of wrapped text has: the narrowest
+    /// columns of Japanese newspapers have ten. A shorter line, a verse's or
+    /// an address's, ended where its writer wanted it. (That no page is set
+    /// narrower is a guess; its lines would keep the space they have.)
+    package static let wrappedLineLength = 10
+
+    /// Whether a text is Chinese or Japanese at one end, by `scalars`, its
+    /// own from that end inwards: whether the first of them that tells is a
+    /// letter or a mark of theirs (or of Yi). Quotation marks, dashes, and
+    /// ellipses stand in any script, and an accent or a variation selector
+    /// belongs to the letter before it, so none of those tells.
+    fileprivate static func isUnspaced(goingIn scalars: some Sequence<Unicode.Scalar>) -> Bool {
+        guard let nearest = scalars.prefix(wrappedLineLength).first(where: { !standsInAnyScript($0) }) else { return false }
+        return switch script(of: nearest) {
+        case .thai, .lao, .khmer, .myanmar: false
+        case .han, .kana, nil: UnspacedWords.isOfTheirs(nearest)
+        }
+    }
+
+    /// Whether `scalar` is a mark of any script's (· — ― ‘ ’ “ ” ‥ …) or a
+    /// part of the letter before it.
+    private static func standsInAnyScript(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case ..<0xB7: false
+        case 0xB7, 0x2014, 0x2015, 0x2018, 0x2019, 0x201C, 0x201D, 0x2025, 0x2026: true
+        default: scalar.properties.isGraphemeExtend || scalar.properties.isDefaultIgnorableCodePoint
         }
     }
 
@@ -86,6 +156,26 @@ package enum WordScript: CaseIterable, Sendable {
         case .khmer: "ខ្ញុំស្រឡាញ់ប្រទេសកម្ពុជា" // l10n: no (dictionary sample)
         case .myanmar: "ကျွန်တော်မြန်မာစာဖတ်သည်" // l10n: no (dictionary sample)
         }
+    }
+}
+
+extension StringProtocol {
+    /// Whether this text takes a space before `next`, which goes on from it.
+    /// Chinese and Japanese put none between their words, so between two
+    /// characters of theirs it would stand inside a sentence, or a word.
+    /// Korean puts one between words, and Thai, Lao, Khmer, and Burmese
+    /// between phrases, so they take one, as every other script does.
+    package func takesSpace(before next: some StringProtocol) -> Bool {
+        !WordScript.isUnspaced(goingIn: unicodeScalars.lazy.reversed()) || !WordScript.isUnspaced(goingIn: next.unicodeScalars)
+    }
+
+    /// Whether a space is read where this line of a paragraph ends and
+    /// `next` begins (B159): as `takesSpace(before:)` says, and always after
+    /// a line too short to have been wrapped (`WordScript.wrappedLineLength`).
+    package func lineTakesSpace(before next: some StringProtocol) -> Bool {
+        let scalars = unicodeScalars
+        let isWrapped = scalars.index(scalars.startIndex, offsetBy: WordScript.wrappedLineLength, limitedBy: scalars.endIndex) != nil
+        return !isWrapped || takesSpace(before: next)
     }
 }
 
@@ -116,9 +206,8 @@ package actor WordDictionaryWarmUp {
     private func scan(_ text: String) {
         let count = WordScript.allCases.count
         guard warmed.count < count else { return }
-        for scalar in text.unicodeScalars where scalar.value >= 0x0E01 {
-            guard let script = WordScript.script(of: scalar), !warmed.contains(script),
-                  scalar.properties.isAlphabetic else { continue }
+        for scalar in text.unicodeScalars where scalar.value >= WordScript.lowestValue {
+            guard let script = WordScript.script(ofLetter: scalar), !warmed.contains(script) else { continue }
             warmed.insert(script)
             lookup(script)
             if warmed.count == count { return }
@@ -180,11 +269,10 @@ private struct UnspacedWords {
     private static let marks: [ClosedRange<UInt32>] = [0x2E80...0x303F, 0x3190...0x33FF, 0xFE30...0xFE4F, 0xFF00...0xFF65]
 
     /// Korean's letters, whole syllables and their parts.
-    private static let hangul: [ClosedRange<UInt32>] = [0x1100...0x11FF, 0xAC00...0xD7FF]
+    fileprivate static let hangul: [ClosedRange<UInt32>] = [0x1100...0x11FF, 0xAC00...0xD7FF]
 
-    private static func isOfTheirs(_ scalar: Unicode.Scalar) -> Bool {
-        // Most text is in scripts below these, and is asked at every letter.
-        scalar.value >= 0x0E01 && (isLetter(scalar) || marks.holds(scalar))
+    fileprivate static func isOfTheirs(_ scalar: Unicode.Scalar) -> Bool {
+        scalar.value >= WordScript.lowestValue && (isLetter(scalar) || marks.holds(scalar))
     }
 
     /// A Korean word can use Chinese characters (大韓民國은). Keep it

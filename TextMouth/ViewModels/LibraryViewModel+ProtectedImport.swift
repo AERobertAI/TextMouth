@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import TextMouthArchives
+import TextMouthBase
 import TextMouthParsers
 
 // MARK: - Asking for Passwords Before Books Are Added (FR41)
@@ -28,8 +29,32 @@ struct ImportPasswordRequest: Identifiable {
     var remaining: [File]
     /// How the attempts have gone.
     var state = UnlockPromptState()
+    /// The title of the only protected book, as the library lists it while
+    /// it is locked: its file's name (`FileImportService.publishLockedBook`).
+    /// Nil when several are asked about together.
+    private let title: String?
     /// Carries on with the import of everything chosen.
     let proceed: @MainActor () -> Void
+
+    /// The question about `remaining`, the protected files among those
+    /// chosen, whose import `proceed` carries on with.
+    init(remaining: [File], proceed: @escaping @MainActor () -> Void) {
+        self.remaining = remaining
+        title = remaining.count == 1 ? remaining[0].url.deletingPathExtension().lastPathComponent : nil
+        self.proceed = proceed
+    }
+
+    /// The panel's heading, which names the book when there is only one
+    /// (Q30). It says Add, not the Unlock of the question the reader asks,
+    /// which can follow Import Locked at once.
+    var heading: String {
+        title.map { ProtectionWording.importHeading(title: $0) } ?? ProtectionWording.importHeading
+    }
+
+    /// The line under the heading.
+    var explanation: String {
+        title == nil ? ProtectionWording.importExplanation : ProtectionWording.explanation
+    }
 }
 
 extension LibraryViewModel {
@@ -61,41 +86,48 @@ extension LibraryViewModel {
     /// Asks about `files`, which the caller found protected: the iPhone has
     /// looked at its copies off the main thread.
     ///
-    /// The Mac asks about one selection at a time, and one added meanwhile
-    /// comes in locked, as it always has. Another app can send the iPhone a
-    /// second selection at any moment, so there it waits for a question of
-    /// its own (FR107).
+    /// One question is asked at a time. Finder, or another app on the
+    /// iPhone, can send a second selection at any moment, which waits for a
+    /// question of its own (FR107, Q30).
     func askForPasswords(of files: [ImportPasswordRequest.File], proceed: @escaping @MainActor () -> Void) -> Bool {
         guard !files.isEmpty else { return false }
         let request = ImportPasswordRequest(remaining: files, proceed: proceed)
-        #if os(macOS)
-        guard importPasswordRequest == nil else { return false }
-        importPasswordRequest = request
-        VoiceOverAnnouncer.announce(ProtectionWording.importHeading)
-        #else
         waitingProtectedImports.append(request)
         advanceProtectedImports()
+        #if os(macOS)
+        // One that waits is told of when its turn comes (`tellQuestionEnded`).
+        if importPasswordRequest?.id == request.id { VoiceOverAnnouncer.announce(request.heading) }
         #endif
         return true
     }
 
-    /// Asks about the next selection that waits (the iPhone's alone). Never
-    /// replace a question in the shared password sheet. An archive
-    /// can also ask while a book waits, and gets the sheet after that book.
+    /// Asks about the next selection that waits. Never replace a question
+    /// in the shared password sheet. An archive can also ask while a book
+    /// waits, and gets the sheet after that book. With no question left, the
+    /// readers that waited open once the sheet has closed.
     func advanceProtectedImports() {
-        guard importPasswordRequest == nil, collectionQuestion == nil,
-              let next = waitingProtectedImports.popFirst() else { return }
+        guard !needsPasswordSheet else { return }
+        guard let next = waitingProtectedImports.popFirst() else {
+            return VoiceOverAnnouncer.afterSheetCloses { [weak self] in self?.openWaitingReaders() }
+        }
         if waitingProtectedImports.isEmpty { waitingProtectedImports = [] }
         importPasswordRequest = next
     }
 
-    /// Ends the question about this selection alone. On the iPhone the next
-    /// one is asked now: an archive's that already waits in the same sheet,
-    /// which is told of, or the next selection's.
-    private func finishProtectedSelection() {
+    /// Ends the question about this selection alone, `unlocked` when a
+    /// password opened its books. The next one is asked now: an archive's
+    /// that already waits in the same sheet, or the next selection's.
+    private func finishProtectedSelection(unlocked: Bool = false) {
         guard importPasswordRequest != nil else { return }
+        #if os(macOS)
         importPasswordRequest = nil
-        #if os(iOS)
+        advanceProtectedImports()
+        tellQuestionEnded(unlocked: unlocked)
+        #else
+        // Told while the question is still up, so that it waits for the
+        // sheet to close.
+        tellQuestionEnded(unlocked: unlocked)
+        importPasswordRequest = nil
         if collectionQuestion != nil, mayPresentImportSheet(.password) {
             announceCollectionQuestion()
         }
@@ -154,25 +186,45 @@ extension LibraryViewModel {
             VoiceOverAnnouncer.announce(request.state.failure ?? "")
             return
         }
-        // Told while the question is still up, so that on the iPhone it
-        // waits for the sheet to close.
-        if !opened.isEmpty { tellUnlocked() }
-        finishProtectedSelection()
+        finishProtectedSelection(unlocked: !opened.isEmpty)
         request.proceed()
     }
 
-    /// Has VoiceOver hear "Unlocked." once a password has opened what asked
-    /// for it. The Mac says it at once. On the iPhone the question's sheet
-    /// closes, which moves VoiceOver and would cut it off, so it is said as
-    /// the other words of an import are: once the sheet has closed, and
-    /// again if it was cut off (B85).
-    func tellUnlocked() {
+    /// Has VoiceOver hear that a question of the password sheet has ended:
+    /// "Unlocked." when a password opened what it asked about (`unlocked`).
+    ///
+    /// The Mac says it at once, unless another question has taken the sheet
+    /// (Q30). VoiceOver then lands in that question's field, which cuts off
+    /// words said before, and nothing there says that the question is
+    /// another. So a moment later it hears both in one announcement, since
+    /// the second of two would cut off the first.
+    ///
+    /// On the iPhone the question's sheet closes, which moves VoiceOver and
+    /// would cut it off, so it is said as the other words of an import are:
+    /// once the sheet has closed, and again if it was cut off (B85). There
+    /// the field of the next question names it.
+    func tellQuestionEnded(unlocked: Bool) {
         #if os(macOS)
-        VoiceOverAnnouncer.announce(ProtectionWording.unlocked)
+        let ended = unlocked ? [ProtectionWording.unlocked] : []
+        guard let next = passwordSheetQuestion else { return ended.forEach { VoiceOverAnnouncer.announce($0) } }
+        let landing = UnlockBookPanel.focusDelay + ImportDecisionSheet.announcementLag
+        DispatchQueue.main.asyncAfter(deadline: .now() + landing) { [weak self] in
+            // Answered meanwhile, it is not asked any more.
+            guard self?.passwordSheetQuestion?.id == next.id else { return }
+            VoiceOverAnnouncer.announce(SentenceWording.joined(ended + [next.words]))
+        }
         #else
-        tellOfImport(ProtectionWording.unlocked)
+        if unlocked { tellOfImport(ProtectionWording.unlocked) }
         #endif
     }
+
+    #if os(macOS)
+    /// The question the password sheet shows, by its ID, with what VoiceOver
+    /// hears of it.
+    private var passwordSheetQuestion: (id: UUID, words: String)? {
+        importPasswordRequest.map { ($0.id, $0.heading) } ?? collectionQuestion.map { ($0.id, $0.announcement) }
+    }
+    #endif
 
     /// Import Locked: adds the books as they are, with whatever is still locked.
     @MainActor
@@ -188,14 +240,16 @@ extension LibraryViewModel {
         finishProtectedSelection()
     }
 
-    #if os(iOS)
-    /// Cancel Import: takes back every selection that asks for a password or
-    /// waits to. None has an import yet that the cancel could stop.
+    /// Cancel Import: takes back every selection that waits to ask for a
+    /// password. None has an import yet that the cancel could stop. The
+    /// question being asked goes too on the iPhone alone: the Mac's stays,
+    /// since its sheet has a Cancel of its own.
     func withdrawProtectedImports() {
         waitingProtectedImports = []
+        #if os(iOS)
         importPasswordRequest = nil
+        #endif
     }
-    #endif
 
     /// Cancel for whichever question the import password sheet shows: what
     /// VoiceOver's escape does there (a two-finger scrub on the iPhone).
@@ -206,6 +260,30 @@ extension LibraryViewModel {
         } else {
             cancelCollectionQuestion()
         }
+    }
+}
+
+// MARK: - The Readers Imports Open
+
+extension LibraryViewModel {
+    /// Opens the reader of `bookID`, a book that an import added or found.
+    /// While the Mac asks for a password it waits, since its window would
+    /// cover the Library window, where that question is (Q30). The iPhone's
+    /// question covers the reader instead.
+    func openReader(afterImportOf bookID: UUID) {
+        waitingReaders.append(bookID)
+        openWaitingReaders()
+    }
+
+    /// Opens the readers that waited, in order, unless another password is
+    /// asked for by now. A book that has left the library opens none.
+    private func openWaitingReaders() {
+        #if os(macOS)
+        guard !needsPasswordSheet else { return }
+        #endif
+        let bookIDs = waitingReaders
+        waitingReaders = []
+        for bookID in bookIDs where bookByID(bookID) != nil { readerOpener(bookID) }
     }
 }
 
@@ -232,15 +310,42 @@ extension LibraryViewModel {
     }
 }
 
-// MARK: - Leftovers of a Password Removal
+// MARK: - Leftovers of Stopped Saves
 
 extension LibraryViewModel {
-    /// Deletes, in the background, the plain copies a crash left in a
-    /// package while a password was being removed (FR41).
-    func sweepPasswordRemovalLeftovers() {
-        let packages = library.books.filter { !$0.tmbDirectoryName.isEmpty }.map(\.tmbDirectory)
+    /// Deletes, in the background, the copies a stop left in the packages
+    /// while a book's file was being rewritten: one without the password
+    /// that was being removed (FR41), and one of an EPUB with new metadata
+    /// (B182). `completion` is given the number of these EPUBs, there.
+    ///
+    /// The library runs it at launch; tests give it a time of their own.
+    /// Such an EPUB that changed within the last hour stays: another
+    /// TextMouth may be saving, here or on a Mac that shares the library
+    /// (`AudioOriginalSweep.leftoverAge`). Looks at nothing in the cloud.
+    func sweepLeftoversOfStoppedSaves(now: Date = Date(), completion: (@Sendable (_ epubs: Int) -> Void)? = nil) {
+        // Only paths here: `bookFileURL` looks at the disk for each book.
+        let books = library.books.filter { !$0.tmbDirectoryName.isEmpty }
+            .map { (package: $0.tmbDirectory, epub: $0.format == .epub ? $0.filePath : nil) }
+        let limit = now.addingTimeInterval(-AudioOriginalSweep.leftoverAge)
         DispatchQueue.global(qos: .utility).async {
-            for package in packages { ProtectionRemoval.removeLeftovers(inPackageAt: package) }
+            var epubs = 0
+            DatalessFiles.withoutDownloading {
+                for book in books where !DatalessFiles.isDataless(book.package) {
+                    // One listing of the package serves both.
+                    guard let names = try? FileManager.default.contentsOfDirectory(atPath: book.package.path) else { continue }
+                    ProtectionRemoval.removeLeftovers(among: names, inPackageAt: book.package)
+                    guard let epub = book.epub else { continue }
+                    let copies = EPUBParser.removeLeftovers(among: names, ofSavesOf: URL(fileURLWithPath: epub, isDirectory: false), changedBefore: limit)
+                    // Older versions sent such a copy to the listener's other devices as a file of the book. A deletion that
+                    // isn't noted counts as a file gone missing, and the copy would come back (B203).
+                    StoreFetch.noteDeleted(copies, in: book.package)
+                    epubs += copies.count
+                }
+            }
+            if epubs > 0 {
+                DiagnosticLog.event(.storage, "EPUB_SAVE_LEFTOVERS: deleted \(epubs) half-written EPUB(s) of stopped metadata saves") // l10n: no (debug log text)
+            }
+            completion?(epubs)
         }
     }
 
@@ -263,9 +368,10 @@ extension LibraryViewModel {
 
 extension View {
     /// Shows the question about protected books being added, and the
-    /// questions of an archive being imported, as a sheet.
-    func importPasswordSheet(for libraryViewModel: LibraryViewModel) -> some View {
-        modifier(ImportPasswordPresenter(libraryViewModel: libraryViewModel))
+    /// questions of an archive being imported, as a sheet. On the Mac it
+    /// `waits` while another sheet goes first (`LibraryWindowSheets`).
+    func importPasswordSheet(for libraryViewModel: LibraryViewModel, waits: Bool = false) -> some View {
+        modifier(ImportPasswordPresenter(libraryViewModel: libraryViewModel, waits: waits))
     }
 }
 
@@ -277,22 +383,28 @@ extension View {
 /// beside it, it would never show, and the import would wait on it for good.
 private struct ImportPasswordPresenter: ViewModifier {
     @ObservedObject var libraryViewModel: LibraryViewModel
+    /// Whether another sheet of the window goes first.
+    let waits: Bool
+    /// Whether the sheet is up, which then waits for none.
+    @State private var isUp = false
+
+    /// Whether a password question is to be asked now.
+    private var isAsking: Bool {
+        (isUp || !waits) && libraryViewModel.mayPresentImportSheet(.password) && libraryViewModel.needsPasswordSheet
+    }
 
     /// Bind both kinds of password question to one presentation.
     func body(content: Content) -> some View {
         content.sheet(isPresented: Binding(
-            get: {
-                libraryViewModel.mayPresentImportSheet(.password)
-                    && (libraryViewModel.importPasswordRequest != nil || libraryViewModel.collectionQuestion != nil)
-            },
+            get: { isAsking },
             // Only an answer settles it, as with the import questions.
             set: { _ in }
         )) {
             Group {
                 if let request = libraryViewModel.importPasswordRequest {
                     UnlockBookPanel(
-                        heading: ProtectionWording.importHeading,
-                        explanation: ProtectionWording.importExplanation,
+                        heading: request.heading,
+                        explanation: request.explanation,
                         offersRemoval: false,
                         importLocked: { libraryViewModel.importProtectedBooksLocked() },
                         state: request.state,
@@ -315,5 +427,6 @@ private struct ImportPasswordPresenter: ViewModifier {
             .accessibilityAction(.escape) { libraryViewModel.cancelImportSheet() }
             #endif
         }
+        .onChange(of: isAsking, initial: true) { isUp = $1 }
     }
 }

@@ -14,6 +14,10 @@ final class PhoneApplication: UIApplication {
         }
         let window = connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow as? MagicTapWindow }.first
         let fallback = window?.beforeKeyDispatch(presses)
+        #if DEBUG && targetEnvironment(simulator)
+        let note = MagicTapWindow.noteKey(presses, to: window)
+        defer { note?() }
+        #endif
         super.sendEvent(event)
         fallback?()
     }

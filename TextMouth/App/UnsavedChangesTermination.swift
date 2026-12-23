@@ -258,12 +258,14 @@ final class UnsavedChangesTerminationGuard {
     /// sooner than their next checkpoints would have. Feed records are
     /// written on a queue of their own, which a quit waits for once it goes
     /// ahead (`FeedStore.quitWork()`), since a write there can be waiting
-    /// for an operation only the main actor ends.
+    /// for an operation only the main actor ends; here only those that wait
+    /// for a change to settle are begun.
     static func flushPendingWrites() {
         // Before the library's flush, so that flush writes the places.
         PlaybackMemoryGuard.shared.saveEveryOpenReaderPosition()
         PersistenceFailureCenter.shared.runRetriesKeptForStorageWork()
         LibraryPersistenceService.flushPendingSave()
+        FeedCenter.shared.store.writeWhatSettles()
         ReadingStatsService.shared.flushPendingSaves()
         ConfigService.shared.flushScheduledSave()
     }

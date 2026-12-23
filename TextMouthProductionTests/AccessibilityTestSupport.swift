@@ -225,15 +225,23 @@ extension XCTestCase {
             KeyEquivalent.space.character: 49,
             KeyEquivalent.upArrow.character: 126,
             KeyEquivalent.downArrow.character: 125,
+            KeyEquivalent.home.character: 115,
+            KeyEquivalent.pageUp.character: 116,
+            KeyEquivalent.end.character: 119,
+            KeyEquivalent.pageDown.character: 121,
         ]
         guard let keyCode = keyCodes[key.character] else { return nil }
         let characters = String(key.character)
-        // The keyboard flags arrow keys as function keys on the numeric pad.
-        let isArrow = key == .upArrow || key == .downArrow
+        // The keyboard flags the arrows and the paging keys as function keys, and the arrows as on the numeric pad too.
+        let flags: NSEvent.ModifierFlags = switch key {
+        case .upArrow, .downArrow: [.function, .numericPad]
+        case .home, .end, .pageUp, .pageDown: .function
+        default: []
+        }
         return NSEvent.keyEvent(
             with: type,
             location: .zero,
-            modifierFlags: isArrow ? [.function, .numericPad] : [],
+            modifierFlags: flags,
             timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber,
             context: nil,
@@ -263,6 +271,42 @@ extension XCTestCase {
     @MainActor
     func pressReturnKey(in hostingView: NSView) -> Bool {
         pressKey(.return, in: hostingView)
+    }
+
+    /// Checks that `question`, which `alertWithSafeKeys` asks over
+    /// `hostingView`'s window each time `ask` runs, does what `isDone` looks
+    /// for only when `answer` is clicked: Escape and Return both close it with
+    /// nothing done. It runs on a GitHub runner only, since the alert opens on
+    /// screen.
+    @MainActor
+    func assertOnlyTheAnswerActs(
+        _ answer: String, to question: String, over hostingView: NSView, isDone: () -> Bool, ask: () throws -> Void
+    ) throws {
+        try TestMachine.skipUnlessGitHubRunner("The question's alert opens on screen")
+        let window = try XCTUnwrap(hostingView.window)
+        window.orderFrontRegardless()
+        /// Asks once the view has taken the last answer, and returns what the
+        /// alert shows.
+        @MainActor func alertAfterAsking() throws -> NSView {
+            settleHostedView(hostingView)
+            try ask()
+            XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet?.contentView != nil }, "No alert asked: \(question)")
+            let alert = try XCTUnwrap(window.attachedSheet?.contentView)
+            let words = descendants(of: alert, as: NSTextField.self).map(\.stringValue)
+            XCTAssertTrue(words.contains(question), "The alert says \(words)")
+            return alert
+        }
+
+        for (name, key) in [("Escape", KeyEquivalent.escape), ("Return", KeyEquivalent.return)] {
+            let alert = try alertAfterAsking()
+            let keys = descendants(of: alert, as: NSButton.self).map { "\($0.title) \($0.keyEquivalent.debugDescription)" }
+            _ = pressKey(key, in: alert)
+            XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet == nil }, "\(name) left the question up: \(keys)")
+            XCTAssertFalse(isDone(), "\(name) pressed \(answer): \(keys)")
+        }
+        let button = descendants(of: try alertAfterAsking(), as: NSButton.self).first { $0.title == answer }
+        try XCTUnwrap(button, "The question has no \(answer)").performClick(nil)
+        XCTAssertTrue(waitUntil(timeout: 10, isDone), "\(answer) did nothing")
     }
 
     /// Gives `field` keyboard focus and makes `text` its whole text,

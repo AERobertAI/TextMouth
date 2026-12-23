@@ -26,6 +26,11 @@ package enum MOBIParser {
         package var author: String
         package var language: String?
         package var chapters: [EPUBParser.PreparedChapter]
+
+        /// The book as a direct reading gives it.
+        package var content: DocumentContent {
+            DocumentContent(title: title, author: author, chapters: chapters.map(\.chapter))
+        }
     }
 
     /// How a section that no contents entry titles, and that has no heading
@@ -37,12 +42,7 @@ package enum MOBIParser {
     /// Reads the Kindle book at `url` for direct reading.
     /// - Throws: what `prepareBook(url:)` throws.
     package static func parse(url: URL) throws -> DocumentContent {
-        let book = try prepareBook(url: url)
-        return DocumentContent(
-            title: book.title,
-            author: book.author,
-            chapters: book.chapters.map(\.chapter)
-        )
+        try prepareBook(url: url).content
     }
 
     /// Opens the Kindle book at `url` and prepares each of its sections that
@@ -170,7 +170,7 @@ package enum MOBIParser {
     /// - Throws: `FileImportError.noTextToRead` for an empty file,
     ///   `DocumentTooLargeError` for one past the limit, and the file
     ///   system's error for one that cannot be read.
-    private static func mappedContents(of url: URL) throws -> Data {
+    static func mappedContents(of url: URL) throws -> Data {
         // A link is sized by what it points to, not by its own few bytes.
         let target = url.resolvingSymlinksInPath()
         let size = Int64(try target.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)

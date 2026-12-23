@@ -37,6 +37,20 @@ final class WebContentTypeTests: XCTestCase {
         }
     }
 
+    /// A FictionBook has no one type, so each name that servers give it
+    /// counts, plain or zipped (FMT26); FictionBook 3 is another format.
+    func testEveryNameOfAFictionBooksTypeCounts() throws {
+        let names: [(String, String?)] = [
+            ("application/x-fictionbook+xml", "fb2"), ("application/x-fictionbook", "fb2"), ("application/fb2+xml; charset=windows-1251", "fb2"),
+            ("application/x-zip-compressed-fb2", "zip"), ("application/fictionbook2+zip", "zip"), ("application/fictionbook3+zip", nil),
+        ]
+        for (type, expected) in names {
+            let answer = try headers(type, address: "https://books.example/b/158/download")
+            XCTAssertEqual(WebContentType.fileExtension(headers: answer, firstBytes: []), expected, type)
+            XCTAssertEqual(WebContentType.isKnownUnreadable(answer), expected == nil, type)
+        }
+    }
+
     /// Step 2: a type that says nothing certain passes to the file name the
     /// Content-Disposition gives, plain or extended.
     func testTheContentDispositionDecidesNext() throws {
@@ -93,6 +107,70 @@ final class WebContentTypeTests: XCTestCase {
         let plain = try headers("text/plain; charset=utf-8")
         XCTAssertEqual(WebContentType.fileExtension(headers: plain, firstBytes: Array("Call me Ishmael.".utf8)), "txt")
         XCTAssertEqual(WebContentType.fileExtension(headers: plain, firstBytes: Array("%PDF-1.4".utf8)), "pdf")
+    }
+
+    /// `text/xml` and `application/xml` say only that the file is XML: a
+    /// disposition filename or URL extension TextMouth reads wins first, then
+    /// the root element decides (TTML, SSML), while DAISY, PEF, Word 2003 XML,
+    /// OPML, feeds, and unrecognized XML stay `"xml"` (B156).
+    func testGenericXMLTypesYieldToNameAndRootElementAndKeepFallbackXML() throws {
+        for xmlType in ["text/xml; charset=utf-8", "application/xml"] {
+            // Disposition filename wins over generic XML Content-Type.
+            let fromDisposition = try headers(xmlType, disposition: "attachment; filename=\"captions.ttml\"")
+            XCTAssertEqual(WebContentType.fileExtension(headers: fromDisposition, firstBytes: []), "ttml", xmlType)
+
+            // Address extension wins over generic XML Content-Type.
+            let ttmlURL = try headers(xmlType, address: "https://books.example/episode.ttml")
+            XCTAssertEqual(WebContentType.fileExtension(headers: ttmlURL, firstBytes: []), "ttml", xmlType)
+            let ssmlURL = try headers(xmlType, address: "https://books.example/chapter.ssml")
+            XCTAssertEqual(WebContentType.fileExtension(headers: ssmlURL, firstBytes: []), "ssml", xmlType)
+
+            // Without a known extension, the XML root element decides.
+            let unnamed = try headers(xmlType, address: "https://books.example/get")
+            XCTAssertEqual(
+                WebContentType.fileExtension(
+                    headers: unnamed,
+                    firstBytes: Array("<?xml version=\"1.0\"?><tt xmlns=\"http://www.w3.org/ns/ttml\"/>".utf8)
+                ),
+                "ttml", xmlType
+            )
+            XCTAssertEqual(
+                WebContentType.fileExtension(
+                    headers: unnamed,
+                    firstBytes: Array("<speak xmlns=\"http://www.w3.org/2001/10/synthesis\">Hi</speak>".utf8)
+                ),
+                "ssml", xmlType
+            )
+
+            // DAISY, PEF, Word 2003 XML, OPML, and feeds stay "xml" as before.
+            let stayXML = [
+                "<dtbook xmlns=\"http://www.daisy.org/z3986/2005/dtbook/\"/>",
+                "<pef xmlns=\"http://www.daisy.org/ns/2008/pef\"/>",
+                "<w:wordDocument xmlns:w=\"http://schemas.microsoft.com/office/word/2003/wordml\"/>",
+                "<opml version=\"2.0\"><body/></opml>",
+                "<!-- feed --><rss version=\"2.0\"><channel/></rss>",
+                "<feed xmlns=\"http://www.w3.org/2005/Atom\"/>",
+                "",
+            ]
+            for sample in stayXML {
+                XCTAssertEqual(
+                    WebContentType.fileExtension(headers: unnamed, firstBytes: Array(sample.utf8)),
+                    "xml", "\(xmlType) for \(sample)"
+                )
+            }
+            let opmlURL = try headers(xmlType, address: "https://books.example/subscriptions.opml")
+            XCTAssertEqual(WebContentType.fileExtension(headers: opmlURL, firstBytes: Array("<opml/>".utf8)), "xml", xmlType)
+            // A feed at a .html address sent as text/xml or application/xml stays "xml", never "html".
+            let feedAtHTML = try headers(xmlType, address: "https://books.example/podcast.html")
+            XCTAssertEqual(
+                WebContentType.fileExtension(
+                    headers: feedAtHTML,
+                    firstBytes: Array("<?xml version=\"1.0\"?><rss version=\"2.0\"><channel/></rss>".utf8)
+                ),
+                "xml", xmlType
+            )
+            XCTAssertFalse(WebContentType.isKnownUnreadable(unnamed), xmlType)
+        }
     }
 
     /// A type that names, for certain, a kind TextMouth does not read is

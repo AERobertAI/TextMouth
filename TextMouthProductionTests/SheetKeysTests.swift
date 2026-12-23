@@ -1,0 +1,273 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import TextMouth
+
+/// What the keys do while a sheet covers a reader's book. Those that play the book or move in it wait, and Space is for the
+/// button VoiceOver is on (B229): the user pressed Space on the Sleep Timer's "10 minutes" several times, and the book played
+/// with no timer set. Headings has a key of its own (FR119). The windows are never shown, and nothing here reaches a VoiceOver
+/// that runs.
+@MainActor
+final class SheetKeysTests: XCTestCase {
+    /// Whether VoiceOver runs, as the tests found it.
+    private let savedVoiceOverRuns = VoiceOverLanding.voiceOverRuns
+
+    override func setUp() async throws {
+        VoiceOverLanding.voiceOverRuns = { true }
+    }
+
+    override func tearDown() async throws {
+        VoiceOverLanding.voiceOverRuns = savedVoiceOverRuns
+    }
+
+    // MARK: - The Keys That Wait
+
+    /// The actions that play the open book, move in it, or show another in its place.
+    private static let onTheOpenBook: Set<ShortcutAction> = [
+        .togglePlayback, .releaseMediaControls, .skipForward, .skipBackward,
+        .cycleForwardNavigationUnit, .cycleBackwardNavigationUnit,
+        .goBack, .goForward, .nextHeading, .previousHeading, .goToPage, .goToSpokenPassage,
+        .nextInReadingList, .previousInReadingList, .nextInFolder, .previousInFolder,
+        .nextBookmark, .previousBookmark, .switchBookContent, .moveBetweenContentAndControls,
+    ]
+
+    /// Each key of theirs, one the user chose among them, acts in the reader, and does nothing in a sheet over it, in Headings,
+    /// in Settings, or in the Record window.
+    func testTheKeysOfTheOpenBookWaitBehindASheet() throws {
+        XCTAssertEqual(Set(ShortcutAction.allCases.filter(\.needsTheOpenBook)), Self.onTheOpenBook)
+        let (manager, posted) = makeManager("waiting")
+        // Another key for Play / Pause, and one for each action without a key.
+        var spare = "123456789".makeIterator()
+        for action in ShortcutAction.allCases where action.needsTheOpenBook {
+            guard action == .togglePlayback || manager.bindingsFor(action).isEmpty else { continue }
+            manager.updateBindings(for: action, to: [KeyBinding(key: String(try XCTUnwrap(spare.next())), option: true)])
+        }
+        let reader = makeShortcutWindow(.reader)
+        let without = [ShortcutWindowKind.readerSheet, .headings, .other, .recording].map { makeShortcutWindow($0) }
+        var expected: [String] = []
+
+        for action in Self.onTheOpenBook {
+            for binding in manager.bindingsFor(action) {
+                let press = try ShortcutKeyPresses.keyPress(of: binding.stroke)
+                for window in without {
+                    XCTAssertFalse(
+                        manager.handleKeyEvent(press, keyWindow: window, firstResponder: nil), "\(action.rawValue) took \(binding.configText)"
+                    )
+                }
+                XCTAssertTrue(manager.handleKeyEvent(press, keyWindow: reader, firstResponder: nil), "\(action.rawValue) lost \(binding.configText)")
+                expected.append(action.rawValue)
+                XCTAssertEqual(posted.names, expected)
+            }
+        }
+    }
+
+    /// The other keys of a reader work in a sheet over it as before: the speed, a bookmark, what TextMouth says, and the keys
+    /// that open the sheets and close them again.
+    func testTheOtherKeysOfAReaderWorkInASheet() throws {
+        let (manager, posted) = makeManager("working")
+        let actions: [ShortcutAction] = [
+            .increaseSpeed, .decreaseSpeed, .addBookmark, .whereAmI, .speakInfo, .goToLibrary,
+            .showBookmarkList, .showHeadingList, .showSleepTimer,
+        ]
+        for kind in [ShortcutWindowKind.readerSheet, .headings] {
+            let window = makeShortcutWindow(kind)
+            for action in actions {
+                let press = try ShortcutKeyPresses.keyPress(of: XCTUnwrap(manager.bindingsFor(action).first, action.rawValue))
+                XCTAssertTrue(manager.handleKeyEvent(press, keyWindow: window, firstResponder: nil), "\(action.rawValue) in \(kind)")
+            }
+        }
+        XCTAssertEqual(posted.names, (actions + actions).map(\.rawValue))
+    }
+
+    // MARK: - Space
+
+    /// In a sheet Space presses the button VoiceOver is on, once however long it is held, whatever Play / Pause's keys are. On
+    /// anything else it does nothing. Where VoiceOver isn't on anything in the sheet, where a field has the keyboard, and in an
+    /// alert, it goes on to the control with the keyboard; and in the reader it plays.
+    func testSpaceInASheetIsForTheButtonVoiceOverIsOn() throws {
+        let (manager, posted) = makeManager("space")
+        let window = makeShortcutWindow(.reader)
+        let sheet = makeShortcutSheet(on: window)
+        let button = CountingButton(in: sheet), beneath = CountingButton(in: window)
+        let words = NSTextField(labelWithString: "New Timer")
+        sheet.contentView?.addSubview(words)
+        /// Presses Space in `keyWindow`; returns whether TextMouth took it.
+        func space(in keyWindow: NSWindow, from responder: NSResponder? = nil, isRepeat: Bool = false) throws -> Bool {
+            let press = try ShortcutKeyPresses.keyDown(keyCode: 49, characters: " ", modifiers: [], isRepeat: isRepeat)
+            return manager.handleKeyEvent(press, keyWindow: keyWindow, firstResponder: responder)
+        }
+
+        XCTAssertFalse(try space(in: sheet), "VoiceOver is nowhere in the sheet yet")
+        VoiceOverLanding.shared.voiceOverLanded(on: button)
+        XCTAssertTrue(try space(in: sheet))
+        XCTAssertTrue(try space(in: sheet, isRepeat: true))
+        XCTAssertEqual(button.presses, 1)
+        XCTAssertFalse(try space(in: sheet, from: NSTextView()), "The field lost its space")
+        let report = NSTextView()
+        report.isEditable = false
+        XCTAssertTrue(try space(in: sheet, from: report), "Text that is only read kept the key")
+        XCTAssertEqual(button.presses, 2)
+        XCTAssertFalse(try space(in: makeShortcutAlert(over: window)), "The alert lost its Space")
+        manager.updateBindings(for: .togglePlayback, to: [KeyBinding(key: "p")])
+        XCTAssertTrue(try space(in: sheet))
+        XCTAssertEqual(button.presses, 3)
+
+        VoiceOverLanding.shared.voiceOverLanded(on: words)
+        XCTAssertTrue(try space(in: sheet))
+        VoiceOverLanding.shared.voiceOverLanded(on: beneath)
+        XCTAssertFalse(try space(in: sheet), "VoiceOver is in the window beneath")
+        VoiceOverLanding.shared.voiceOverLanded(on: button)
+        VoiceOverLanding.voiceOverRuns = { false }
+        XCTAssertFalse(try space(in: sheet), "VoiceOver is off")
+        XCTAssertEqual([button.presses, beneath.presses], [3, 0])
+        XCTAssertEqual(posted.names, [])
+
+        VoiceOverLanding.voiceOverRuns = { true }
+        manager.resetToDefault(.togglePlayback)
+        VoiceOverLanding.shared.voiceOverLanded(on: beneath)
+        XCTAssertTrue(try space(in: window))
+        XCTAssertEqual(posted.names, [ShortcutAction.togglePlayback.rawValue])
+        XCTAssertEqual(beneath.presses, 0)
+    }
+
+    /// The user's own case: Space on "10 minutes" sets that timer, and the reader hears nothing of the key.
+    func testSpaceSetsTheTimerVoiceOverIsOn() throws {
+        let (manager, posted) = makeManager("timer")
+        let reader = makeLongBookReader(parts: 1)
+        defer { reader.close() }
+        let timer = reader.sleepTimerService
+        defer { timer.stop() }
+        let sheet = makeShortcutSheet(on: makeShortcutWindow(.reader))
+        let hosting = host(SleepTimerView(viewModel: reader, sleepTimerService: timer, onClose: {}, autoClose: false), in: sheet)
+        defer { sheet.contentView = nil }
+
+        // The first choice, where VoiceOver lands as the sheet opens.
+        XCTAssertTrue(waitUntil(timeout: 10) { !clientElements(in: hosting).isEmpty && VoiceOverLanding.markedElement(in: sheet) != nil })
+        let tenMinutes = try XCTUnwrap(VoiceOverLanding.markedElement(in: sheet) as? NSObject)
+        VoiceOverLanding.shared.voiceOverLanded(on: tenMinutes)
+        XCTAssertNil(timer.duration)
+        XCTAssertTrue(manager.handleKeyEvent(try ShortcutKeyPresses.keyPress(of: .space), keyWindow: sheet, firstResponder: nil))
+        XCTAssertTrue(waitUntil(timeout: 10) { timer.duration == .minutes(10) }, "Space set \(String(describing: timer.duration))")
+        XCTAssertEqual(posted.names, [])
+    }
+
+    /// A panel drawn in the reader's window, such as Go to Percent, has Space for its own buttons too. Beside it the book is in
+    /// front, and Space plays it.
+    func testSpaceOnAPanelInTheWindowPressesThePanelsButton() throws {
+        let (manager, posted) = makeManager("panel")
+        let reader = makeLongBookReader(parts: 1)
+        defer { reader.close() }
+        let window = makeShortcutWindow(.reader)
+        var cancelled = 0, beside = 0
+        let hosting = host(VStack {
+            JumpToPercentPanel(viewModel: reader, onJump: {}, onCancel: { cancelled += 1 })
+            Button("Beside the panel") { beside += 1 }
+        }, in: window)
+        defer { window.contentView = nil }
+        /// Presses Space with VoiceOver on the button `name`; returns whether TextMouth took it.
+        @MainActor func space(on name: String) throws -> Bool {
+            XCTAssertTrue(waitUntil(timeout: 10) { !clientElements(in: hosting).isEmpty && self.element(named: name, under: hosting) != nil }, name)
+            VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(element(named: name, under: hosting)))
+            return manager.handleKeyEvent(try ShortcutKeyPresses.keyPress(of: .space), keyWindow: window, firstResponder: nil)
+        }
+
+        XCTAssertTrue(try space(on: JumpInputValidator.cancelTitle))
+        XCTAssertTrue(waitUntil(timeout: 10) { cancelled == 1 }, "Space didn't press Cancel")
+        XCTAssertEqual(posted.names, [])
+        XCTAssertTrue(try space(on: "Beside the panel"))
+        XCTAssertEqual(posted.names, [ShortcutAction.togglePlayback.rawValue])
+        XCTAssertEqual([cancelled, beside], [1, 0])
+    }
+
+    // MARK: - Headings' Own Key
+
+    /// C is Current Heading's in Headings alone (FR119): no other window of a reader or a Library takes it.
+    func testCWorksInHeadingsAlone() throws {
+        let (manager, posted) = makeManager("current-heading")
+        let press = try ShortcutKeyPresses.keyPress(of: XCTUnwrap(manager.bindingsFor(.goToCurrentHeading).first))
+        for kind in ShortcutWindowKind.allCases where kind != .audioEditor {
+            let isTaken = manager.handleKeyEvent(press, keyWindow: makeShortcutWindow(kind), firstResponder: nil)
+            XCTAssertEqual(isTaken, kind == .headings, "\(kind)")
+        }
+        XCTAssertEqual(posted.names, [ShortcutAction.goToCurrentHeading.rawValue])
+    }
+
+    /// The Headings sheet is told from a reader's other sheets, its button names the key, and the key brings VoiceOver to the
+    /// heading being read, where the book has got to since the sheet opened.
+    func testCFindsTheHeadingBeingRead() throws {
+        // The sheet listens where the app posts.
+        let manager = KeyboardShortcutManager(userDefaults: makeSandboxedPreferences("sheet-keys-posting"), installsEventMonitor: false)
+        let window = makeShortcutWindow(.reader)
+        let sheet = makeShortcutSheet(on: window)
+        let reader = makeLongBookReader(parts: 2, openAt: 3)
+        defer { reader.close() }
+        reader.hostWindow = window
+        let hosting = host(HeadingNavigatorView(viewModel: reader), in: sheet)
+        defer { sheet.contentView = nil }
+        XCTAssertTrue(waitUntil(timeout: 10) { KeyboardShortcutManager.windowKind(ofKeyWindow: sheet) == .headings })
+        XCTAssertTrue(waitUntil(timeout: 10) { clientControls(in: hosting).contains { $0.label == HeadingNavigatorView.currentHeadingTitle } })
+        let button = clientControls(in: hosting).first { $0.label == HeadingNavigatorView.currentHeadingTitle }
+        XCTAssertEqual(button?.accessibilityHelp(), "Finds the heading being read in this list. Shortcut: C.")
+
+        reader.navigateToHeading(reader.headings[150])
+        XCTAssertTrue(waitUntil(timeout: 10) { reader.currentChapterIndex == 1 })
+        // The sheet hears of the book's place a turn later.
+        settle(hosting, seconds: 0.3)
+        let press = try ShortcutKeyPresses.keyPress(of: XCTUnwrap(manager.bindingsFor(.goToCurrentHeading).first))
+        XCTAssertTrue(manager.handleKeyEvent(press, keyWindow: sheet, firstResponder: nil))
+        let isBroughtThere = waitUntil(timeout: 10) {
+            // A window that is never shown lays nothing out by itself.
+            hosting.layoutSubtreeIfNeeded()
+            return self.markedLabel(in: sheet)?.hasPrefix("Page 50 of part 2") == true
+        }
+        XCTAssertTrue(isBroughtThere, "VoiceOver goes to \(markedLabel(in: sheet) ?? "nothing")")
+    }
+
+    // MARK: - Helpers
+
+    /// A shortcut manager with the default keys, and what it posts.
+    private func makeManager(_ label: String) -> (manager: KeyboardShortcutManager, posted: PostedShortcutActions) {
+        let center = NotificationCenter()
+        let store = makeSandboxedPreferences("sheet-keys-\(label)")
+        return (KeyboardShortcutManager(userDefaults: store, installsEventMonitor: false, notificationCenter: center), PostedShortcutActions(on: center))
+    }
+
+    /// Shows `view` in `sheet`, which is never on the screen.
+    private func host(_ view: some View, in sheet: NSWindow) -> NSView {
+        let hosting = NSHostingView(rootView: view.frame(width: 550, height: 500))
+        sheet.contentView = hosting
+        hosting.layoutSubtreeIfNeeded()
+        return hosting
+    }
+
+    /// The first element named `name` at or under `root`, as VoiceOver's landings hand it to the app.
+    private func element(named name: String, under root: NSObject) -> NSObject? {
+        let element = root as AnyObject
+        if element.accessibilityLabel?() == name { return root }
+        return (element.accessibilityChildren?() ?? []).lazy.compactMap { ($0 as? NSObject).flatMap { self.element(named: name, under: $0) } }.first
+    }
+
+    /// The name of the element in `sheet` that VoiceOver is brought to.
+    private func markedLabel(in sheet: NSWindow) -> String? {
+        (VoiceOverLanding.markedElement(in: sheet) as AnyObject?)?.accessibilityLabel?()
+    }
+}
+
+/// An AppKit button in a window of a test's own, which counts its presses.
+private final class CountingButton: NSButton {
+    /// How often it was pressed.
+    private(set) var presses = 0
+
+    /// A button in `window`.
+    init(in window: NSWindow) {
+        super.init(frame: NSRect(x: 0, y: 0, width: 100, height: 30))
+        title = "10 minutes"
+        target = self
+        action = #selector(press)
+        window.contentView?.addSubview(self)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { nil }
+
+    @objc private func press() { presses += 1 }
+}

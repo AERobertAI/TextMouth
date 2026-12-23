@@ -17,7 +17,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 - An audiobook shows plain text whatever the choice (`shown(forAudiobook:)`).
   The Mac's switching key and the iPhone's button still answer, saying "Plain text".
 - The Mac's `ReaderBookContent` (`ReaderView.swift`) draws the text shown and answers the four commands, each posted as a notification that `ReaderViewModel.acceptsCommand` routes to the reader of the window it came from.
-  `ViewCommands` (`MenuCommands.swift`) is the View menu's Show Text As, disabled unless the focused window sets `readerShowsBookText`.
+  `ViewCommands` (`MenuCommands.swift`) is the View menu's Show Text As, disabled unless the focused window sets `readerShowsBookText`, and while a panel or an alert has the keyboard.
 - The iPhone's `PhoneReaderView.bookText` draws the same three, and `PhoneReaderControls.textShown` shows plain text in place of formatted while the book loads or is locked.
   `PhoneReaderModel.showTextTheNextWay` is the button: `BookContentMode.next` cycles plain, formatted, hidden.
   While the text is hidden, `PhoneReaderControl.screen(timerRuns:textHidden:)` leaves Book content out and the button stays.
@@ -158,7 +158,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   `SpokenSentencePolicy`, outside `TextMouth/Phone/`, holds the four shared with the iPhone's plain text: `highlightFollows`, `isTouchScrolling`, `touchQuietInterval` (5 seconds after a person's own scroll), and `spokenSentence`.
   It was moved there because the Mac must never reach into `Phone/` (`IOSBranchTests`).
 - The sentence is sought only inside the block that holds the place, and the word comes from `String.wordRange(at:within:)`, so scripts without spaces highlight word by word using the dictionaries warmed at `.utility` priority for prepared chapters.
-  Otherwise a heading with no full stop would run on into the next paragraph, and text with no full stop (Chinese, Japanese, Hindi, Thai) would be rescanned to the chapter's end at every block.
+  Otherwise a table cell whose words end with no mark would run on into the next cell, since no blank line stands between the cells of a row (elsewhere a blank line ends a sentence, B158).
 - A chapter longer than `maximumWindowLength` (200,000 units) shows a window of whole paragraphs around the place (`VisibleTextWindowPolicy.bounds`), and loads another only when focus is outside the view, or the person asks for a part (see Parts of a long chapter).
   The size is an estimate from the design's probe; phase 0's measurements on GitHub (`FORMATTED_MEASURE`) loaded 1,000,000 units in about 170 ms with 49 MB in the web process, and 3,400,000 in about 520 ms with 131 MB.
   VoiceOver's speed on a page that large is unmeasured, so the window stays at 200,000.

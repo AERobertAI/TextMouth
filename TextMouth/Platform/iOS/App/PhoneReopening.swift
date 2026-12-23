@@ -50,12 +50,20 @@ private enum PhoneReopeningAtLaunch {
         }
     }
 
-    /// Reopens, once, and says what it says with low priority, after the
-    /// reader's screen has put focus on Play: `PhoneLifeCycle.wordsDelay`, then
-    /// the announcer's own short wait.
+    /// Reopens, once, as soon as the session can tell whether to
+    /// (`PhoneSession.whenReopeningIsKnown(_:)`).
     private static func reopen(_ model: PhoneAppModel) {
         guard !hasRun else { return }
         hasRun = true
+        model.session.whenReopeningIsKnown { [weak model] in
+            if let model { reopenNow(model) }
+        }
+    }
+
+    /// Reopens, and says what it says with low priority, after the reader's
+    /// screen has put focus on Play: `PhoneLifeCycle.wordsDelay`, then the
+    /// announcer's own short wait.
+    private static func reopenNow(_ model: PhoneAppModel) {
         // A notification is a request to open something else, even if
         // its feed records have not finished loading yet.
         guard !PhoneFeedsHub.shared.hasOpenedNotification else { return }

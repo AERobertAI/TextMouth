@@ -1,4 +1,4 @@
-# What TextMouth reads: EPUB and word-processor documents
+# What TextMouth reads: EPUB, FictionBook, and word-processor documents
 <!-- id: reads-documents; keys: supported formats, file types, own readers, textutil, import; src: TextMouth/Models/Book.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Parsers/OwnDocumentReaders.swift -->
 
 Part of [TextMouth's documentation](../../README.md).
@@ -10,16 +10,51 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A member the book names in another letter case than its ZIP spells it, as a badly made book may, is found all the same: the exact spelling is looked for first.
 - An EPUB never brings in the text of a file on your Mac: an XML entity that names a file, which a crafted book could use to put one into its title, author, or headings, reads as nothing, and the book still reads.
 
+## EPUB books with a recorded narration
+<!-- id: narrated-epub; keys: Media Overlays, read-along, publisher's narration, SMIL, transcript, Replace Existing, FMT46; status: incomplete; issues: FU83; src: TextMouth/Parsers/EPUBMediaOverlays.swift, TextMouth/Parsers/EPUBMediaOverlayText.swift, TextMouth/Services/FileImportService+MediaOverlays.swift, TextMouth/Services/NarrationTranscript.swift -->
+
+- An EPUB with its publisher's recorded narration (Media Overlays, as in a read-along book) imports as an audiobook, on the Mac and the iPhone.
+  It has the book's own headings, and the book's text follows the recording as a transcript does, without speech recognition.
+- A pause of up to 2 seconds between two phrases is heard, and a longer one is skipped.
+- A recording that reads less than half of the book, and leaves out more than 5,000 letters, isn't used, and the book imports as text.
+  An alert says "“Harbour Pilots” was imported as text, because its recorded narration reads less than half of it."
+- A recording that is missing, or can't be used, leaves the book as text too.
+  The alert says "“Harbour Pilots” was imported as text, because its recorded narration couldn't be used." and, when there is more to say, why.
+- When the recording is used and leaves out much of the text, the alert says "“Harbour Pilots” was imported as an audiobook of its recorded narration, which leaves out some of the text."
+- The audiobook has no pictures, no page numbers, and nothing that the recording doesn't read.
+  They stay in the EPUB file, which is [always kept](adding-books.md#the-original-file-after-an-import).
+- A narrated book already in your library as text stays text until you import it again and choose Replace Existing.
+  That keeps its folder and its place on the reading list, but not your place in it or your bookmarks.
+- Reload from Web never turns a text book into an audiobook, or the reverse.
+
+## FictionBook files
+<!-- id: fictionbook-files; keys: .fb2, .fb2.zip, FictionBook, series, notes, verse, blurb, windows-1251; src: TextMouth/Parsers/FictionBookParser.swift, TextMouth/Parsers/FictionBookContentReader.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Services/FileImportService.swift -->
+
+- TextMouth reads a FictionBook (.fb2, alone or in a ZIP) with code of its own, the same on the Mac as on iOS.
+- Its title and author come from the book's own description.
+  The series ("Harbour Tales, 2") stands under the title in the first chapter.
+- A titled section is a chapter, and the titles in it are headings one level lower.
+  A book with no titled section gets a chapter for each section.
+- Epigraphs and citations are quotations, verse keeps its lines, and a table is a table.
+- Notes are a chapter of their own at the end, under the title the file gives them, or else its own name for them, often the bare word "notes".
+  The marks that point to a note, and the number it stands under, aren't read.
+- A picture is read as its description, or its title if it has none, and nothing is said for one with neither.
+  The cover and the book's blurb aren't read.
+- A book whose letters are valid UTF-8 is read as UTF-8, whatever encoding its first line names.
+- It has no page numbers.
+- FictionBook 3, an .fbz file, and a FictionBook named .xml aren't read.
+
 ## Word documents and Word templates
 <!-- id: word-documents-word-templates; keys: .docx, .dotx, .docm, .dotm, macro, vbaProject.bin, Office Open XML; src: TextMouth/Parsers/DOCXParser.swift, TextMouth/Models/Book.swift -->
 
 - This covers Word documents (.docx) and Word templates and macro documents (.dotx, .docm, .dotm), which are read the same way and listed as Word documents.
 - No part of a macro project is read, and no macro ever runs.
+- A line ended with Shift-Return stays a line of its own.
 
 ## Rich text, Word 6 to Word 2003, OpenDocument text, and Word 2003 XML
 <!-- id: rich-text-word-6-word; keys: RTF, RTFD, .doc, .odt, WordML, TXT.rtf, re-read, launch; src: TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Parsers/RTFDocumentReader.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/ODTDocumentReader.swift, TextMouth/Parsers/WordMLDocumentReader.swift, TextMouth/Models/PageReaderVersions.swift; status: incomplete; issues: DR17 -->
 
-- Rich text (.rtf), rich text with attachments (.rtfd), Word 6 to Word 2003 documents and templates (.doc, .dot), OpenDocument text and its templates (.odt, .ott), and Word 2003 XML (.xml, see [XML files](reads-daisy-and-braille.md)), which TextMouth reads with code of its own.
+- Rich text (.rtf), rich text with attachments (.rtfd), Word 6 to Word 2003 documents and templates (.doc, .dot), OpenDocument text, its templates, and flat files (.odt, .ott, .fodt), and Word 2003 XML (.xml, see [XML files](reads-daisy-and-braille.md)), which TextMouth reads with code of its own.
   TextMouth reads them the same on the Mac as on iOS, where Apple's textutil tool does not exist.
 - Word 6 and Word 95 documents, which textutil read on the Mac until version 0.4.1, are described below.
 - Each becomes a text book like any other, so it reopens, searches, and keeps its place, bookmarks, and skipped headings.
@@ -131,11 +166,13 @@ Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents fo
     A symbol in a footnote is read, except in a note's custom mark.
   - A code that is not four hexadecimal digits, or that no table settles, reads as a space.
   - Not read: a font a table style names, a font a theme names alone, and the complex-script and East Asian fonts of a run.
-- In OpenDocument text, flat .fodt files and OpenOffice 1.x .sxw files are not read.
+- A flat .fodt file holds in one XML file what an .odt keeps in several, and is read the same way.
+  Its first bytes tell it from an .odt, not its name, and damage anywhere in it makes it unreadable.
+- OpenOffice 1.x .sxw files are not read.
 - In OpenDocument text, hyperlink addresses are not read, only the links' words.
 - In OpenDocument text, a merged table cell leaves no cell of its own.
 - In OpenDocument text, the title and author come from the document's own information, so an .odt's author is read.
-- A damaged styles or information part loses only itself, and the body is read.
+- In an .odt, a damaged styles or information part loses only itself, and the body is read.
   Only the content part, or the ZIP, makes the document unreadable.
 
 ### Code pages of rich text

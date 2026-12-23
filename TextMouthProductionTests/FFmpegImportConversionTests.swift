@@ -116,21 +116,6 @@ final class FFmpegImportConversionTests: XCTestCase {
 
     // MARK: - Sound the Decoder Refused (FU03)
 
-    /// A stand-in that probes a sample of two seconds and decodes two seconds of
-    /// silence in a stream whose END counts `refusedPackets`: what the session
-    /// writes when its decoder refused packets and the session kept their place
-    /// as silence.
-    private func standInOfTwoSeconds(refusedPackets: UInt32) throws -> FFmpegTestHelper {
-        let info = FFmpegTestStream.replacing("sample_format", with: "s16", in:
-            FFmpegTestStream.replacing("bits", with: "16", in:
-                FFmpegTestStream.replacing("duration", with: "2.000000", in:
-                    FFmpegTestStream.replacing("format_duration", with: "2.000000", in: FFmpegTestStream.wmaInfo))))
-        let decode = FFmpegTestStream.head() + FFmpegTestStream.info(info)
-            + FFmpegTestStream.pcm16([Int16](repeating: 0, count: 44_100))
-            + FFmpegTestStream.end(frames: 44_100, refusedPackets: refusedPackets)
-        return try ffmpegHelperStandIn(probe: .write(FFmpegTestStream.probe(info: info), status: 0), decode: .write(decode, status: 0)).helper
-    }
-
     /// A conversion whose stream counts refused packets says so, and one that
     /// counts none does not; the import tells the listener of the first, in one
     /// short sentence naming the file, and of the second nothing.
@@ -156,6 +141,32 @@ final class FFmpegImportConversionTests: XCTestCase {
         )
     }
 
+    /// Frames that failed inside packets the decoder took are sound the .m4a
+    /// lacks as well (B165), so their file is told of too, though not as kept
+    /// as silence, since none stands in their place.
+    func testFailedFramesAreToldWithoutPromisingSilence() async throws {
+        let failed = try await FFmpegAudioConverter.convert(
+            try source(), using: ffmpegTool(helper: try standInOfTwoSeconds(refusedPackets: 0, refusedFrames: 2))
+        )
+        XCTAssertTrue(failed.partlyDecoded)
+        XCTAssertFalse(failed.keepsSilence)
+        let both = try await FFmpegAudioConverter.convert(
+            try source(named: "both.wma"), using: ffmpegTool(helper: try standInOfTwoSeconds(refusedPackets: 3, refusedFrames: 2))
+        )
+        XCTAssertTrue(both.partlyDecoded)
+        XCTAssertTrue(both.keepsSilence)
+
+        XCTAssertEqual(FileImportService.partlyDecodedNotice(of: [failed]), "Part of “tones.wma” could not be decoded.")
+        XCTAssertEqual(
+            FileImportService.partlyDecodedNotice(of: [failed, both]),
+            "Part of “both.wma” could not be decoded and is kept as silence. Part of “tones.wma” could not be decoded."
+        )
+        XCTAssertEqual(
+            FFmpegImportWording.partlyDecodedNotice(["a.wma", "b.wma"], keptAsSilence: false),
+            "Part of “a.wma” and “b.wma” could not be decoded."
+        )
+    }
+
     /// Importing a file whose sound the decoder refused in part makes its book
     /// all the same and tells the listener, in the import's notice, which is
     /// shown and spoken with the rest of the import's result; a whole file's
@@ -172,6 +183,143 @@ final class FFmpegImportConversionTests: XCTestCase {
         }
         addTeardownBlock { try? FileManager.default.removeItem(at: whole.book.tmbDirectory) }
         XCTAssertNil(whole.notice)
+    }
+
+    /// Imports a WMA file whose decoder refuses `packets` packets and fails
+    /// `frames` frames: the file, and what its import gave.
+    private func importRefusing(packets: UInt32 = 0, frames: UInt32 = 0) throws -> (file: URL, imported: ImportedBook) {
+        let wma = try source()
+        let helper = try standInOfTwoSeconds(refusedPackets: packets, refusedFrames: frames)
+        let imported = try FFmpegAudioConverter.$tool.withValue(ffmpegTool(helper: helper)) {
+            try FileImportService.importFileWithReport(from: wma)
+        }
+        addTeardownBlock { try? FileManager.default.removeItem(at: imported.book.tmbDirectory) }
+        return (wma, imported)
+    }
+
+    /// The file imported is the only copy of the sound a decoder refused, in
+    /// whole packets or in frames, so it may not be deleted, and the import
+    /// says why (B165). One decoded whole may be, and so may one that the
+    /// package keeps, as "Keep originals of converted audio" asks.
+    func testTheOnlyCopyOfRefusedSoundMayNotBeDeleted() throws {
+        let service = ConfigService.shared
+        let previous = service.config.keepsOriginalOfConvertedAudio
+        addTeardownBlock { @MainActor in service.config.keepsOriginalOfConvertedAudio = previous }
+        let kept = "The original file was kept: TextMouth could not read all of it."
+        let cases: [(packets: UInt32, frames: UInt32, packageKeepsIt: Bool, mayDelete: Bool)] = [
+            (3, 0, false, false), (0, 2, false, false), (0, 0, false, true), (3, 2, true, true),
+        ]
+        for (packets, frames, packageKeepsIt, mayDelete) in cases {
+            service.config.keepsOriginalOfConvertedAudio = packageKeepsIt
+            let imported = try importRefusing(packets: packets, frames: frames).imported
+            let name = "\(packets) packets, \(frames) frames, kept in the package: \(packageKeepsIt)"
+            XCTAssertEqual(imported.mayDeleteOriginal, mayDelete, name)
+            XCTAssertEqual(imported.originalKeptNotice, mayDelete ? nil : kept, name)
+            XCTAssertEqual(imported.notice == nil, packets + frames == 0, name)
+        }
+    }
+
+    /// Whatever After Importing a Book says, the library neither deletes the
+    /// only copy of refused sound nor asks to, and where it would have, its
+    /// alert says that the file stays and why, before what the book lacks.
+    func testTheLibraryKeepsTheOnlyCopyOfRefusedSound() throws {
+        keepDeletionsOutOfTheTrash()
+        let sandbox = try LibraryIndexSandbox.capture()
+        addTeardownBlock { sandbox.restore() }
+        for behavior in [ImportDeleteBehavior.deleteAfterImport, .askEachTime, .keepOriginal] {
+            useAfterImportingBehavior(behavior)
+            let (file, imported) = try importRefusing(packets: 3)
+            let model = LibraryViewModel(initializeServices: false)
+            model.library = Library()
+
+            model.completeSingleImportedBook(imported, originalURL: file)
+
+            XCTAssertEqual(model.library.books.map(\.id), [imported.book.id], "\(behavior)")
+            XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "\(behavior)")
+            XCTAssertNil(model.importDecisions.current?.originalFile, "\(behavior)")
+            let kept = behavior == .keepOriginal ? "" : "The original file was kept: TextMouth could not read all of it. "
+            XCTAssertEqual(
+                model.errorMessage, kept + "Part of “tones.wma” could not be decoded and is kept as silence.", "\(behavior)"
+            )
+        }
+    }
+
+    /// An archive of several files that were decoded in part tells of each
+    /// (B166), as the import of one file does, and is kept, since it holds
+    /// the only copy of what was refused (B165).
+    func testAnArchiveTellsOfEachFileDecodedInPart() throws {
+        let wma = try Data(contentsOf: try source())
+        // A few bytes more each, so that none is a copy of another.
+        let files = (1...3).map { ("\($0).wma", wma + Data(repeating: 0, count: $0)) }
+        let archive = try makeTemporaryZip(prefix: "FFmpegBatch", entries: Dictionary(uniqueKeysWithValues: files))
+        addTeardownBlock { try? FileManager.default.removeItem(at: archive) }
+
+        let result = try FFmpegAudioConverter.$tool.withValue(ffmpegTool(helper: try standInOfTwoSeconds(refusedPackets: 3))) {
+            try FileImportService.importZip(from: archive)
+        }
+        addTeardownBlock { result.books.forEach { try? FileManager.default.removeItem(at: $0.tmbDirectory) } }
+
+        XCTAssertEqual(result.failures, [])
+        XCTAssertEqual(result.books.count, 3)
+        XCTAssertTrue(result.keepsOriginal)
+        XCTAssertEqual(
+            result.failureSummary,
+            "Imported 3 books.\nPart of “1.wma” could not be decoded and is kept as silence. "
+                + "The same applies to “2.wma” and “3.wma”.\nThe original file was kept."
+        )
+    }
+
+    /// A ZIP archive of tracks is the only copy of a track its book leaves
+    /// out, since the archive is all there is of it, so it may not be deleted
+    /// (B165); without the track left out it may.
+    func testAnArchiveMayNotBeDeletedWhenItsBookLeavesATrackOut() throws {
+        let mp3 = try Data(contentsOf: try formatSampleURL("mp3-chapters/three-tones.mp3"))
+        let noSound = Data(#"<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><array/></plist>"#.utf8)
+        for leavesOneOut in [true, false] {
+            var tracks = ["01.mp3": mp3, "02.mp3": mp3]
+            if leavesOneOut { tracks["Report.spx"] = noSound }
+            let archive = try makeTemporaryZip(prefix: "FFmpegLeftOut", entries: tracks)
+            addTeardownBlock { try? FileManager.default.removeItem(at: archive) }
+
+            let imported = try FFmpegAudioConverter.$tool.withValue(try bundledFFmpegTool()) {
+                try FileImportService.importAudioZipWithReport(from: archive)
+            }
+            addTeardownBlock { try? FileManager.default.removeItem(at: imported.book.tmbDirectory) }
+
+            XCTAssertEqual(imported.mayDeleteOriginal, !leavesOneOut)
+            XCTAssertEqual(imported.notice, leavesOneOut ? "TextMouth left out “Report.spx”, which holds no sound it can read." : nil)
+        }
+    }
+
+    /// A folder whose cue sheet turns out, once its file is converted, to
+    /// have a track past the file's end is published at a second try, which
+    /// finds nothing left to convert: what the first try's conversion had to
+    /// tell is told all the same (B165).
+    func testASecondTryStillTellsOfRefusedSound() throws {
+        let folder = try makeSandboxDirectory("FFmpegMisfit")
+        try FileManager.default.copyItem(at: try source(), to: folder.appendingPathComponent("Book.wma"))
+        let sheet = """
+        FILE "Book.wma" WAVE
+          TRACK 01 AUDIO
+            INDEX 01 00:00:00
+          TRACK 02 AUDIO
+            INDEX 01 05:00:00
+        """
+        try Data(sheet.utf8).write(to: folder.appendingPathComponent("Book.cue"))
+
+        // The sheet of a file that states no length is checked only by the
+        // book's reading, after the conversion.
+        let helper = try standInOfTwoSeconds(refusedPackets: 3, statingLength: false)
+        let imported = try FFmpegAudioConverter.$tool.withValue(ffmpegTool(helper: helper)) {
+            try FileImportService.importAudioFolderWithReport(from: folder)
+        }
+        addTeardownBlock { try? FileManager.default.removeItem(at: imported.book.tmbDirectory) }
+
+        XCTAssertTrue(imported.lacksSound)
+        XCTAssertEqual(
+            imported.notice,
+            "Part of “Book.wma” could not be decoded and is kept as silence. " + CueSheetWording.headingsDidNotFit(["Book.cue"])
+        )
     }
 
     /// An encrypted Matroska or WebM file is refused as copy-protected too
@@ -363,7 +511,7 @@ final class FFmpegImportConversionTests: XCTestCase {
             XCTFail("a decode past its cap must fail")
         } catch let ImportAudioConverter.Failure.killed(fileName, reason) {
             XCTAssertEqual(fileName, "tones.wma")
-            XCTAssertEqual(reason, WatchedProcess.KillReason.wroteTooMuch(bytes: 20_000).words)
+            XCTAssertEqual(reason, .wroteTooMuch(bytes: 20_000))
         }
         XCTAssertEqual(try names(in: wma.deletingLastPathComponent()), ["tones.wma"])
         XCTAssertEqual(WatchedProcess.runningChildCount, 0)

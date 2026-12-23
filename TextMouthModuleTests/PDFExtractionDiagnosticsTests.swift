@@ -119,6 +119,34 @@ final class PDFExtractionDiagnosticsTests: XCTestCase {
         )
     }
 
+    // MARK: - Pages That Keep Their Text
+
+    /// Pages of pictures that keep the text their book has are named by the
+    /// debug log alone, after those that could not be read: nothing of them
+    /// is missing (B56).
+    func testOnlyTheLogNamesPagesThatKeepTheirText() {
+        let kept = PDFPageDiagnosis.Recognition.keptEarlierText("it was read with 24 letters fewer")
+        var diagnostics = PDFExtractionDiagnostics(
+            pages: [page(1, .none, .couldNotRun("no model")), page(2, .recognized, kept), page(3, .recognized, .recognizedText)],
+            medium: .pictures
+        )
+        XCTAssertEqual(diagnostics.pagesKeepingEarlierText, [2])
+        XCTAssertEqual(
+            diagnostics.logProblem,
+            "Text recognition could not read 1 of 3 pages: page 1 (no model). "
+                + "1 of 3 pages keeps the text it had: page 2 (it was read with 24 letters fewer)."
+        )
+        XCTAssertEqual(diagnostics.problem, "Text recognition could not read 1 of 3 pages: page 1 (no model).")
+
+        diagnostics.pages[0].recognition = kept
+        XCTAssertEqual(
+            diagnostics.logProblem,
+            "2 of 3 pages keep the text they had: pages 1 and 2 (it was read with 24 letters fewer)."
+        )
+        XCTAssertTrue(diagnostics.isComplete)
+        XCTAssertNil(diagnostics.problem)
+    }
+
     // MARK: - Helpers
 
     /// Seven pages, one of each kind: embedded text only; OCR text only;

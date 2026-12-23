@@ -425,7 +425,7 @@ enum ConflictCopyWording {
         version: ConflictVersion
     ) -> String {
         let what = name(of: subject, file: file)
-        let modified = version.modified?.formatted(date: .abbreviated, time: .shortened)
+        let modified = version.modified?.interfaceFormatted(date: .abbreviated, time: .shortened)
         // One whole sentence for each way of knowing where and when it was saved.
         let held: String
         switch (version.computerName, modified) {
@@ -489,7 +489,7 @@ enum ConflictCopyWording {
             // Translators: A record's place and bookmarks inside a sentence about a conflicting copy of a book's record: no reading place was saved. %@ is a count of bookmarks, such as "2 bookmarks".
             return InterfaceText.line("conflictCopy.recordState.place", "no place saved, and \(bookmarks)")
         }
-        let saved = place.lastUpdated.formatted(date: .abbreviated, time: .shortened)
+        let saved = place.lastUpdated.interfaceFormatted(date: .abbreviated, time: .shortened)
         // The chapter's number names the chapter, so it is written without digit grouping.
         // Translators: A record's place and bookmarks inside a sentence about a conflicting copy of a book's record. %1$@ is the chapter's number, an identifier written without digit grouping; %2$@ is the date and time the place was saved; %3$@ is a count of bookmarks, such as "2 bookmarks".
         return InterfaceText.line("conflictCopy.recordState.chapter", "chapter \(String(place.chapterIndex + 1)), saved \(saved), and \(bookmarks)")

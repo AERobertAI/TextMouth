@@ -209,6 +209,9 @@ final class ReaderViewModel: ObservableObject {
     /// from the cloud (FR02): a download, or why the book isn't ready. Nil
     /// while it shows the book, or Loading.
     @Published var cloudPhase: ReaderCloudPhase?
+    /// What the text shown was read without, a text book's file or others
+    /// of its files, until they are here (FR115, `noteMissingFiles(_:)`).
+    @Published var missingFiles: MissingBookFiles?
     @Published var errorMessage: String?
     /// The panel that asks for the password of a protected book, shown in
     /// place of the book while it is locked (FR41); nil when the book needs
@@ -333,6 +336,10 @@ final class ReaderViewModel: ObservableObject {
     /// the request to play it: a later move from this reader cancels it
     /// within that span, as the last move wins (`cancelPendingMoves()`).
     var askedMove: AskedMove?
+    /// Whether the book has been started in this reader. Its first start is
+    /// the listener's choice of this book over any other (`claimPlayback()`),
+    /// unless a finished book went on to it (`claimAutoplayRequest()`).
+    var hasBeenStarted = false
     /// The sleep timer's expiry count as a move that carries a timer was
     /// announced (`SleepTimerService.expiryCount`), nil for a move that carries
     /// none: the ask drops the move if the timer ran out since.
@@ -354,7 +361,17 @@ final class ReaderViewModel: ObservableObject {
     /// reached through the list by a book that continued to it. Nil while it
     /// does not, as for a book opened any other way, even one in the list.
     /// Set only by ReaderViewModel+ReadingList.
-    @Published var readingListPlace: ReadingListPlace?
+    @Published var readingListPlace: ReadingListPlace? {
+        didSet {
+            // The list's own voice, speed, and pitch count only while the
+            // book is read from it (FR23).
+            if (oldValue == nil) != (readingListPlace == nil) { followPlaybackPlaces() }
+        }
+    }
+    /// The places around the book whose own voice, speed, and pitch count for
+    /// it, nearest first (FR23); none while no feed, folder, or list has any.
+    /// Set only by ReaderViewModel+PlaybackScope.
+    @Published var playbackLayers: [PlaybackLayer] = []
     /// Whether this reader has told the library that it rests on its finished
     /// book, read from the reading list, so a finished book the list is to
     /// drop stays on it until this reader moves on or closes
@@ -798,6 +815,11 @@ final class ReaderViewModel: ObservableObject {
     /// Debounce skip calls — ignore rapid-fire duplicates.
     /// Accessed from Navigation extension.
     var lastSkipTime: Date = .distantPast
+    /// Where the last jump (`navigateTo`) landed, and when: a move back soon
+    /// after counts from there (`targetOfMoveBack(within:before:)`). Nil once
+    /// a skip by time is made.
+    /// Accessed from the Navigation extension.
+    var lastJump: (place: TextPlace, time: Date)?
     /// The next speakable chapter, rendered ahead so it can start the moment
     /// the current chapter ends; nil when nothing is looked ahead to.
     /// Accessed from Navigation and Playback extensions.
@@ -857,6 +879,20 @@ final class ReaderViewModel: ObservableObject {
     /// to defend against media-key + keyboard double-fire that the
     /// older window left vulnerable to a brief macOS scheduling hiccup.
     nonisolated static let skipDebounceWindow: TimeInterval = 0.4
+    /// How soon after a jump a move back by sentence or paragraph counts
+    /// from where that jump landed (`targetOfMoveBack(within:before:)`). A
+    /// guess, not a measurement: time enough to hear a few words and press
+    /// again.
+    nonisolated static let sentenceMoveBackWindow: TimeInterval = 2
+    /// The same for a move back by heading, subheading, page, or bookmark,
+    /// longer because the listener first hears where they are. A guess too:
+    /// about the three seconds of an audio player's Previous button, and time
+    /// for a name.
+    nonisolated static let headingMoveBackWindow: TimeInterval = 5
+    /// How far past a heading's or a page's start, in UTF-16 units, the place
+    /// being read still counts as at it, so that a move back goes to the one
+    /// before: half a second of speech, or a second of an audiobook.
+    nonisolated static let moveBackGraceZone = 10
 
     /// Open a reader for `book` and start loading its content.
     ///
@@ -944,14 +980,17 @@ final class ReaderViewModel: ObservableObject {
             currentCharacterOffset = pos.characterOffset
         }
 
-        // Apply per-book voice/speed/pitch overrides (never an audio multiplier)
-        applyLocalSpeechOverrides()
-
         setupCallbacks()
         setupNotifications()
         observeSpokenAudioSettings()
         observeLibraryUpdates()
         observeReadingList()
+        // Once the list is claimed, whose own settings may count.
+        libraryViewModel.playbackScopes.$places
+            .sink { [weak self] in self?.followPlaybackPlaces($0) }
+            .store(in: &cancellables)
+        // Apply per-book voice/speed/pitch overrides (never an audio multiplier)
+        applyLocalSpeechOverrides()
         observeSyncedReadingStates()
         observeLibrarySearchJumps()
         observeSleepTimerHandOvers()
@@ -963,11 +1002,12 @@ final class ReaderViewModel: ObservableObject {
             setupAudioCallbacks()
             // Audio books keep their multiplier in `localWPM`. Restore it
             // clamped and snapped, exactly as the player and estimates use it;
-            // a book with none follows the global default (FR71). The pitch,
+            // a book with none follows its feed's, its folder's, or the
+            // Reading List's (FR23), or the global default (FR71). The pitch,
             // kept in `localPitch`, likewise (FR81): the player keeps it for
             // every file it loads.
-            audioSpeed = book.effectiveAudioSpeed(fallback: settingsViewModel.defaultAudioSpeed)
-            audioPitch = book.effectiveAudioPitch(fallback: settingsViewModel.defaultAudioPitch)
+            audioSpeed = audioSpeedInForce
+            audioPitch = audioPitchInForce
             audioPlaybackService.setPitch(audioPitch)
         }
 
@@ -1157,10 +1197,6 @@ final class ReaderViewModel: ObservableObject {
 
     var formattedTimeRemaining: String {
         TimeFormatting.format(timeRemaining)
-    }
-
-    var formattedPercentComplete: String {
-        String(format: "%.1f%%", percentComplete)
     }
 
     /// Time estimate for a specific heading (time from heading start to next
@@ -1541,6 +1577,9 @@ final class ReaderViewModel: ObservableObject {
         /// load read the book from it, and the reader takes it first of all
         /// (`takeNewerRecordedState(_:)`). Nil when the row's stood.
         var recordedState: Book.ReadingState? = nil
+        /// What a text book was read without, from the text TextMouth saved
+        /// from its file (FR115); nil when its files are here.
+        var missingFiles: MissingBookFiles? = nil
     }
 
     /// Start getting the book ready to read, showing Loading meanwhile.
@@ -1609,11 +1648,17 @@ final class ReaderViewModel: ObservableObject {
     /// (`LoadedContent.recordedState`, risk 2); a later load of the same
     /// reader passes false, its copy of the book keeping the place it opened
     /// with while its own saves went on.
+    ///
+    /// `fromSavedText`, for a text book whose file isn't on this device
+    /// (FR115), reads the text saved in its package and rebuilds nothing. The
+    /// load then saves no index, and moves only the places whose words it
+    /// finds for certain (`openSavedText(insteadOf:)`).
     nonisolated static func readContent(
         of book: Book,
         audioTagsFrom tagsURL: URL? = nil,
         readingTexts: ReadingTextCache? = .shared,
-        weighingRecordedState: Bool = false
+        weighingRecordedState: Bool = false,
+        fromSavedText: Bool = false
     ) throws -> LoadedContent {
         var book = book
         let url = book.bookFileURL
@@ -1680,11 +1725,15 @@ final class ReaderViewModel: ObservableObject {
         }
         let cacheOutdated = !format.isAudio
             && MarkdownCacheService.isCacheOutdated(stored: book.cacheFormatVersion)
-        let analysis = try BookContentAnalysisService.load(
-            book: book,
-            regenerateTextCache: cacheOutdated,
-            readingTexts: readingTexts
-        )
+        let analysis = try fromSavedText
+            ? BookContentAnalysisService.loadSavedText(of: book, readingTexts: readingTexts)
+            : BookContentAnalysisService.load(
+                book: book,
+                regenerateTextCache: cacheOutdated,
+                readingTexts: readingTexts
+            )
+        // A saved text without a word in it is no text to read.
+        guard !fromSavedText || analysis.content.totalCharacterCount > 0 else { throw SavedTextRefusal.notSaved }
         // A rebuild of the text moved the book's places (T06's branch D):
         // the record takes them with the rebuilt text's analysis, each only
         // where it still holds it as it was, and the copy of the old text
@@ -1717,7 +1766,14 @@ final class ReaderViewModel: ObservableObject {
                 book.takeMovedPlaces(original: moved.original, moved: moved.moved)
             }
             let before = book.relocatablePlaces
-            if let outcome = PlaceRelocator.relocate(before, within: analysis.content, movedAt: Date()) {
+            // A spreadsheet's place another device saved in the other reading
+            // of its rows goes with its cell (FR58): only then is the file read.
+            let found = try fromSavedText
+                ? PlaceRelocator.relocateForCertain(before, within: analysis.content)
+                : PlaceRelocator.relocate(before, within: analysis.content, cells: {
+                    MarkdownCacheService.sheetCells(of: book, in: analysis.content)
+                })
+            if let outcome = found {
                 // Said only when the places changed: a book whose only
                 // place stays as saved (nothing finds it) logs nothing at
                 // each open.
@@ -1756,8 +1812,9 @@ final class ReaderViewModel: ObservableObject {
             audioFiles: analysis.audioFilePaths,
             audioSegments: analysis.audioSegments,
             audioTags: audioTags,
-            // Never for a protected book, whose headings stay out of its record (FR41).
-            shouldPersistContentIndex: !book.isPasswordProtected && (!analysis.usedPersistedIndex
+            // Never for a protected book, whose headings stay out of its record (FR41), nor of a saved text read without
+            // the book's file, which may not be the text the record describes (FR115).
+            shouldPersistContentIndex: !book.isPasswordProtected && !fromSavedText && (!analysis.usedPersistedIndex
                 || transcriptIndexChanged
                 || book.contentIndexVersion != BookContentIndex.currentVersion
                 || (!format.isAudio
@@ -1769,7 +1826,8 @@ final class ReaderViewModel: ObservableObject {
             chapterPauses: format.isAudio ? ChapterPauses.betweenTracks(of: analysis.index, inAudioFolder: url) : .none,
             transcriptWithheld: transcriptWithheld,
             manifestLook: manifestLook,
-            recordedState: recordedState
+            recordedState: recordedState,
+            missingFiles: format.isAudio || FileManager.default.fileExists(atPath: url.path) ? nil : .file
         )
     }
 
@@ -1845,12 +1903,7 @@ final class ReaderViewModel: ObservableObject {
         // `openingPlace(of:savedGlobalOffset:in:)`). A place saved with its
         // words was found by them first (above); this clamp takes the places
         // saved without words, which nothing can find without the old text.
-        let saved = TextPlace(chapter: currentChapterIndex, offset: currentCharacterOffset)
-        let opening = Self.openingPlace(of: saved, savedGlobalOffset: savedGlobalOffset(of: saved), in: parsed)
-        if opening != saved {
-            currentChapterIndex = opening.chapter
-            currentCharacterOffset = opening.offset
-        }
+        holdOpenedPlace(within: parsed)
         // The place the book opened at keeps its date until the cursor
         // moves, the load's own save below included (risk 2). A later load
         // keeps the place and date of this reader's last save.
@@ -1914,6 +1967,8 @@ final class ReaderViewModel: ObservableObject {
         // An edit of the manifest the load took, or refused, is given to the
         // library and announced now that the book shows (FR18).
         reportManifestLookAtLoad(loaded.manifestLook)
+        // Said after the words of a match moved to above.
+        noteMissingFiles(loaded.missingFiles)
     }
 
     /// Shows why the book at `filePath` could not be read, in place of the
@@ -1927,7 +1982,7 @@ final class ReaderViewModel: ObservableObject {
         if loadAgainAfterMove(ofFilesReadAt: filePath) {
             return
         }
-        errorMessage = error.localizedDescription
+        errorMessage = loadFailureMessage(for: error, readFrom: filePath)
         isLoading = false
         loadHeldByTextEdit = error is BookTextEditPending
         // A book that cannot load cannot play for a finished
@@ -2374,17 +2429,24 @@ final class ReaderViewModel: ObservableObject {
         TimeFormatting.format(displayTimeRemaining)
     }
 
+    /// The status row's percent, in the region's form: "47.0%" in the United
+    /// States, "47,0 %" in Germany.
     var displayFormattedPercentComplete: String {
-        String(format: "%.1f%%", displayPercentComplete)
+        ReaderTimeWording.shownPercent(displayPercentComplete, fractionDigits: 1)
     }
 
     // MARK: - Position Saving
 
     /// Persist the current reading position to the library. A place saved
-    /// without moving keeps the date it was saved with (`durablePosition()`).
+    /// without moving keeps the date it was saved with (`durablePosition()`),
+    /// and is never saved over a later one that has reached the library's row
+    /// since, from another device or another reader of the book: a paused
+    /// reader that closed once took the listener's other device back to where
+    /// this one had paused (B197).
     func savePosition() {
         guard content != nil else { return }
         let position = durablePosition()
+        if restsAtSavedPlace, let row = libraryViewModel.bookByID(book.id)?.readingPosition, row.isSavedLater(than: position) { return }
         libraryViewModel.persistReadingPosition(bookID: book.id, position: position)
         // When the checkpoint was made, whatever date the place keeps.
         lastPersistedCheckpoint = Date()
@@ -2399,10 +2461,14 @@ final class ReaderViewModel: ObservableObject {
     /// moved on from. A reader that played since its last save always
     /// counts as moved, as does one that never saved.
     func savePositionIfMoved() {
-        guard content != nil else { return }
-        let place = TextPlace(chapter: currentChapterIndex, offset: currentCharacterOffset)
-        guard hasPlayedSinceSave || lastSavedPlace != place else { return }
+        guard content != nil, !restsAtSavedPlace else { return }
         savePosition()
+    }
+
+    /// Whether the cursor is where its place was last saved, or where the
+    /// book opened, with no playback since: nobody has read on or moved it.
+    private var restsAtSavedPlace: Bool {
+        !hasPlayedSinceSave && lastSavedPlace == TextPlace(chapter: currentChapterIndex, offset: currentCharacterOffset)
     }
 
     /// Record that `position` was just saved durably: the place the next
@@ -2426,6 +2492,23 @@ final class ReaderViewModel: ObservableObject {
         hasPlayedSinceSave = false
     }
 
+    /// Puts the cursor at `place`, where its words or its track are now that
+    /// the book's text or tracks have changed. A cursor at rest still rests:
+    /// nobody has read on, so the next save keeps its place's date (B197), or
+    /// takes the one the library's row took with the same move
+    /// (`ReadingPosition.dateOnceMoved`).
+    func moveCursorWithItsText(to place: TextPlace) {
+        let rested = restsAtSavedPlace
+        currentChapterIndex = place.chapter
+        currentCharacterOffset = place.offset
+        guard rested else { return }
+        lastSavedPlace = place
+        if let row = libraryViewModel.bookByID(book.id)?.readingPosition,
+           TextPlace(chapter: row.chapterIndex, offset: row.characterOffset) == place {
+            lastSavedPlaceDate = row.lastUpdated
+        }
+    }
+
     /// The cursor's place, to save durably: dated now, unless the cursor
     /// has not moved since the place was last saved, or since the book
     /// opened at it, with no playback since, when it keeps that save's date
@@ -2437,9 +2520,7 @@ final class ReaderViewModel: ObservableObject {
     /// saved before is dated now.
     private func durablePosition() -> ReadingPosition {
         var position = makeCurrentReadingPosition()
-        if !hasPlayedSinceSave,
-           let savedDate = lastSavedPlaceDate,
-           lastSavedPlace == TextPlace(chapter: position.chapterIndex, offset: position.characterOffset) {
+        if restsAtSavedPlace, let savedDate = lastSavedPlaceDate {
             position.lastUpdated = savedDate
         } else {
             // A moved place is dated by the clock, but never earlier than a
@@ -2449,7 +2530,7 @@ final class ReaderViewModel: ObservableObject {
             // would stand over it at the next opening
             // (`Book.readingState(standingAgainst:)`).
             let now = positionClock()
-            position.lastUpdated = lastSavedPlaceDate.map { max(now, $0.addingTimeInterval(1)) } ?? now
+            position.lastUpdated = lastSavedPlaceDate.map { max(now, ReadingPosition.nextDate(after: $0)) } ?? now
         }
         return position
     }
@@ -2538,6 +2619,11 @@ final class ReaderViewModel: ObservableObject {
         nextEpisodeWait = nil
         // Nor does it look any further for a Search Library match that moved.
         cancelLibraryJumpSearch()
+        // Nor does the book play, when it is next opened, for a sleep timer
+        // set while it loaded here (B148). First, while the request is held:
+        // let go, one too old to be found could be held again by a later
+        // opening's download, and claimed.
+        withdrawPlayForSleepTimer()
         // A download the reader waits for is stopped, and the book's state
         // found afterwards recorded for the library list (FR02).
         endCloudWorkForClose()

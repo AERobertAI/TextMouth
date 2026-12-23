@@ -1,4 +1,5 @@
 import Combine
+import os
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
@@ -427,6 +428,59 @@ final class EPUBMetadataWritebackTests: XCTestCase {
             XCTAssertFalse(words.localizedCaseInsensitiveContains("original EPUB"), words)
             XCTAssertFalse(words.localizedCaseInsensitiveContains("modify the original"), words)
         }
+    }
+
+    // MARK: - What a Stopped Save Left
+
+    /// The library's pass over its packages, which launch runs, deletes the copy that a stopped save of the metadata left
+    /// (B182), and the one that a stopped removal of a password left. An EPUB of the last hour stays, since another
+    /// TextMouth may be saving it. A copy that the sync has sent, as it did before 0.6.11, goes from the other devices too
+    /// (B203).
+    func testTheLaunchDeletesWhatStoppedSavesLeft() throws {
+        let book = try makePackagedEPUB(), library = makeLibrary(with: book), package = book.tmbDirectory
+        let copy = ".\(UUID().uuidString).saving.epub", sent = "\(UUID().uuidString).epub"
+        try book.writeSyncPointer(away: [], here: [book.bookFileURL.lastPathComponent, sent])
+        let before = namesOfFiles(in: package)
+        for name in [copy, sent, ProtectionRemoval.temporaryPrefix + UUID().uuidString] {
+            try FileManager.default.copyItem(at: book.bookFileURL, to: package.appendingPathComponent(name))
+        }
+        XCTAssertEqual(sweepInBackground(library, now: Date()), 0)
+        XCTAssertEqual(namesOfFiles(in: package), (before + [copy, sent]).sorted())
+        XCTAssertEqual(sweepInBackground(library, now: Date(timeIntervalSinceNow: AudioOriginalSweep.leftoverAge + 60)), 2)
+        XCTAssertEqual(namesOfFiles(in: package), before)
+        XCTAssertEqual(StoreFetch.pointer(in: package)?.deleted, [sent: ""])
+    }
+
+    /// A package whose row is lost and whose record names a file that is gone gives its book, not one of the copies that
+    /// stopped saves of an older TextMouth left beside it. The folder lists its files in no order, so there are several.
+    func testAPackageWithoutItsRowGivesTheBookNotACopy() throws {
+        let folder = try makeSandboxDirectory("StoppedSaveAdoption")
+        let package = folder.appendingPathComponent("Alice.tmb", isDirectory: true)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        let copies = (1...6).map { "0B5F0C3E-6D0A-4A58-9C1B-2F1D7C9E5A1\($0).epub" }
+        for name in copies + ["alice.epub"] {
+            try FileManager.default.copyItem(at: requireFile("alice.epub"), to: package.appendingPathComponent(name))
+        }
+        let row = Book(
+            title: "Alice", author: "Test Fixture", format: .epub, filePath: package.appendingPathComponent("Gone.epub").path,
+            md5Hash: "33333333333333333333333333333333", tmbDirectoryName: package.lastPathComponent
+        )
+        try row.makeBookInfo().save(to: package)
+        var adopted = Library()
+        FileImportService.adoptOrphanedTMBPackages(library: &adopted, libraryDirectory: folder)
+        XCTAssertEqual(adopted.books.map(\.bookFileURL.lastPathComponent), ["alice.epub"])
+    }
+
+    /// How many EPUBs `library`'s pass over its packages at `now` deleted, waiting for it.
+    private func sweepInBackground(_ library: LibraryViewModel, now: Date) -> Int? {
+        let swept = expectation(description: "the pass finished")
+        let deleted = OSAllocatedUnfairLock<Int?>(initialState: nil)
+        library.sweepLeftoversOfStoppedSaves(now: now) { epubs in
+            deleted.withLock { $0 = epubs }
+            swept.fulfill()
+        }
+        wait(for: [swept], timeout: 20)
+        return deleted.withLock { $0 }
     }
 
     // MARK: - Fixtures

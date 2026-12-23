@@ -512,6 +512,205 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
         }
     }
 
+    // MARK: - A Save That Was Stopped (B182)
+
+    /// The name that a save gave its copy before 0.6.11.
+    private static let olderName = "0B5F0C3E-6D0A-4A58-9C1B-2F1D7C9E5A11.epub"
+    /// The limit of a launch now: a copy that changed since may still be needed.
+    private static var anHourAgo: Date { Date(timeIntervalSinceNow: -3_600) }
+
+    /// The copy that a save prepares has a hidden name, which nothing takes for the book and no sync sends. While a save
+    /// may need it, it stays, however old the book is. One that a stop left goes later.
+    func testACopyThatAStoppedSaveLeftIsHiddenAndGoes() throws {
+        let file = try makeAliceCopy(), folder = file.deletingLastPathComponent()
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000_000_000)], ofItemAtPath: file.path)
+        var metadata = try EPUBParser.readMetadata(url: file)
+        metadata.title = "Stopped Before It Was Saved"
+        struct Stopped: Error {}
+        var copy = file
+        XCTAssertThrowsError(try EPUBParser.writeMetadata(metadata, to: file, packageWriter: .keepingBytes, replacingWith: { _, prepared in
+            copy = prepared
+            XCTAssertEqual(try self.removeLeftovers(besideBookAt: file, changedBefore: Self.anHourAgo), [])
+            XCTAssertEqual(try EPUBParser.readMetadata(url: prepared).title, metadata.title, "the save still has its copy")
+            throw Stopped()
+        })) { XCTAssertTrue($0 is Stopped, "\($0)") }
+        XCTAssertEqual(namesOfFiles(in: folder), ["alice.epub"])
+        XCTAssertFalse(PackageFileNames.isPackageContentName(copy.lastPathComponent), copy.lastPathComponent)
+        XCTAssertTrue(StoreBackup.isLeftOut(copy.lastPathComponent), copy.lastPathComponent)
+
+        // What a stop leaves at the save's first step: the book, with its old date.
+        try FileManager.default.copyItem(at: file, to: copy)
+        XCTAssertEqual(try removeLeftovers(besideBookAt: file, changedBefore: Self.anHourAgo), [])
+        XCTAssertEqual(try removeLeftovers(besideBookAt: file), [copy.lastPathComponent])
+        XCTAssertEqual(namesOfFiles(in: folder), ["alice.epub"])
+    }
+
+    /// Removes what stopped saves left beside the book at `file`, as the library's pass at launch does, and returns the
+    /// names of these files.
+    private func removeLeftovers(besideBookAt file: URL, changedBefore limit: Date = .distantFuture) throws -> [String] {
+        let names = try FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path)
+        return EPUBParser.removeLeftovers(among: names, ofSavesOf: file, changedBefore: limit)
+    }
+
+    /// Whether the removal deletes a copy of the book at `file`, and nothing else, that is beside it under `name` and
+    /// that `change` has changed. Nothing of it stays for the next one.
+    private func removes(
+        _ name: String, besideBookAt file: URL, changedBefore limit: Date = .distantFuture, _ change: (URL) throws -> Void = { _ in }
+    ) throws -> Bool {
+        let copy = file.deletingLastPathComponent().appendingPathComponent(name)
+        try FileManager.default.copyItem(at: file, to: copy)
+        defer { try? FileManager.default.removeItem(at: copy) }
+        try change(copy)
+        let removed = try removeLeftovers(besideBookAt: file, changedBefore: limit)
+        let isGone = !FileManager.default.fileExists(atPath: copy.path)
+        XCTAssertEqual(removed, isGone ? [name] : [])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        return isGone
+    }
+
+    /// Before 0.6.11 the copy had a plain name, a UUID and ".epub". One goes in each state that a stop could leave it in:
+    /// as the book was, without its package document, and with the new one. Until then, a removed book's package can be
+    /// added back all the same.
+    func testACopyThatAnOlderSaveLeftGoes() throws {
+        let file = try makeEPUB(package: EPUBPackageEditorTests.epub3, chapters: Self.listingChapters)
+        XCTAssertTrue(try removes(Self.olderName, besideBookAt: file) { _ in
+            XCTAssertEqual(try FileImportService.retainedContentURL(in: file.deletingLastPathComponent()).lastPathComponent, "book.epub")
+        })
+        XCTAssertTrue(try removes(Self.olderName, besideBookAt: file) { copy in
+            let archive = try Archive(url: copy, accessMode: .update)
+            try archive.remove(try XCTUnwrap(archive["OPS/package.opf"]))
+        })
+        XCTAssertTrue(try removes(Self.olderName, besideBookAt: file) { copy in
+            _ = try EPUBParser.writeMetadata(try listingMetadata(), to: copy)
+        })
+        XCTAssertFalse(try removes(Self.olderName, besideBookAt: file, changedBefore: Self.anHourAgo), "another TextMouth may be saving")
+
+        // Names with accents are read by the same rule on both sides, however the book's maker stored them (B188).
+        for naming in ZIPNaming.allCases {
+            let accented = try makeEPUB(package: EPUBPackageEditorTests.epub3, chapters: ["OPS/café.xhtml", "OPS/nav.xhtml"])
+            try naming.repack(accented)
+            XCTAssertTrue(try removes(Self.olderName, besideBookAt: accented), "\(naming)")
+        }
+    }
+
+    /// A listener's own file can have such a name, so one that holds anything the book doesn't stays, and one that can't
+    /// be read whole. So does every EPUB with another name, and a folder with the very name of a copy.
+    func testAnEPUBThatMayBeTheListenersStays() throws {
+        let file = try makeEPUB(package: EPUBPackageEditorTests.epub3, chapters: Self.listingChapters), chapter = Self.damagedChapter
+        let changes: [(what: String, change: (URL) throws -> Void)] = [
+            ("another chapter", { try setRecordedChecksum(of: chapter, in: $0, to: 1) }),
+            ("a chapter of another length", { try setRecordedSize(of: chapter, in: $0, to: 1) }),
+            ("a chapter that the book lacks", { copy in
+                try Archive(url: copy, accessMode: .update)
+                    .addEntry(with: "OPS/more.xhtml", type: .file, uncompressedSize: Int64(4)) { _, _ in Data("More".utf8) }
+            }),
+            ("damaged in the middle", { try damageHeader(.local, of: chapter, in: $0) }),
+            ("cut short", { try Data(contentsOf: $0).prefix(400).write(to: $0) })
+        ]
+        for (what, change) in changes {
+            XCTAssertFalse(try removes(Self.olderName, besideBookAt: file, change), what)
+        }
+        let identifier = UUID().uuidString
+        for name in [Self.olderName.lowercased(), "Harbour.epub", "." + Self.olderName, ".\(identifier) my notes.saving.epub"] {
+            XCTAssertFalse(try removes(name, besideBookAt: file), name)
+        }
+        let folder = file.deletingLastPathComponent().appendingPathComponent(".\(identifier).saving.epub", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        XCTAssertEqual(try removeLeftovers(besideBookAt: file), [])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.path))
+    }
+
+    /// A book locked in the Finder stays as it is, and the refused save leaves no copy, which would be locked too. One
+    /// that such a save left before 0.6.11 goes, lock and all.
+    func testARefusedSaveIntoALockedBookLeavesNoCopy() throws {
+        let file = try makeAliceCopy(), folder = file.deletingLastPathComponent()
+        let bytesBefore = try Data(contentsOf: file)
+        var metadata = try EPUBParser.readMetadata(url: file)
+        metadata.title = "Refused by the Lock"
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: file.path)
+        defer {
+            // Whatever is left has to go with the folder.
+            for name in namesOfFiles(in: folder) {
+                try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: folder.appendingPathComponent(name).path)
+            }
+        }
+        for writer in Self.writers {
+            XCTAssertThrowsError(try EPUBParser.writeMetadata(metadata, to: file, packageWriter: writer), "\(writer)")
+            XCTAssertEqual(namesOfFiles(in: folder), ["alice.epub"], "\(writer)")
+        }
+        XCTAssertEqual(try Data(contentsOf: file), bytesBefore)
+
+        try FileManager.default.copyItem(at: file, to: folder.appendingPathComponent(Self.olderName))
+        XCTAssertEqual(try removeLeftovers(besideBookAt: file), [Self.olderName])
+        XCTAssertEqual(namesOfFiles(in: folder), ["alice.epub"])
+    }
+
+    /// Of two books named so, neither can be told for the copy, and a book with such a name itself stays.
+    func testABookNamedLikeACopyStays() throws {
+        let file = try makeEPUB(package: EPUBPackageEditorTests.epub3), folder = file.deletingLastPathComponent()
+        let named = folder.appendingPathComponent("7A3D9E51-0F42-4C7B-8D15-93B6E2A4F08C.epub")
+        try FileManager.default.moveItem(at: file, to: named)
+        XCTAssertFalse(try removes(Self.olderName, besideBookAt: named))
+
+        // Imported by hand, to rescue what a stopped save left.
+        let rescued = folder.appendingPathComponent(".7A3D9E51-0F42-4C7B-8D15-93B6E2A4F08C.saving.epub")
+        try FileManager.default.moveItem(at: named, to: rescued)
+        XCTAssertEqual(try removeLeftovers(besideBookAt: rescued), [])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: rescued.path))
+    }
+
+    /// Beside a damaged book its copy may be the only good one, under whichever name. Most damage leaves the archive's
+    /// directory as it was, so only reading every file of the book finds it.
+    func testNoCopyGoesWhileTheBookIsDamaged() throws {
+        let file = try makeEPUB(package: EPUBPackageEditorTests.epub3, chapters: Self.listingChapters), chapter = Self.damagedChapter
+        let whole = try Data(contentsOf: file)
+        let damages: [(what: String, damage: () throws -> Void)] = [
+            ("cut short", { try whole.prefix(400).write(to: file) }),
+            ("gone", { try Data().write(to: file) }),
+            ("a chapter damaged", { try damageData(of: chapter, in: file) }),
+            ("the package document damaged", { try damageData(of: "OPS/package.opf", in: file) }),
+            ("a chapter that can't be found", { try damageHeader(.local, of: chapter, in: file) }),
+            ("a directory damaged in the middle", { try damageHeader(.central, of: chapter, in: file) }),
+            ("a chapter without its checksum", { try setRecordedChecksum(of: chapter, in: file, to: 0) }),
+            ("one that can't be read", { try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path) })
+        ]
+        for name in [Self.olderName, ".\(UUID().uuidString).saving.epub"] {
+            for (what, damage) in damages {
+                XCTAssertFalse(try removes(name, besideBookAt: file) { _ in try damage() }, "\(name), \(what)")
+                try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
+                try whole.write(to: file)
+            }
+            XCTAssertTrue(try removes(name, besideBookAt: file), name)
+        }
+    }
+
+    /// Which file is the book's own, for the sync and for a removed book added again. An older save's copy is told by its
+    /// name, until it is here: a listener's own edition can have such a name, and it stays the book's.
+    func testOnlyACopyIsPassedOver() throws {
+        let file = try makeEPUB(package: EPUBPackageEditorTests.epub3, chapters: Self.listingChapters)
+        let folder = file.deletingLastPathComponent(), copy = folder.appendingPathComponent(Self.olderName)
+        let both = [Self.olderName, "book.epub"], chapter = Self.damagedChapter
+        XCTAssertEqual(EPUBParser.withoutStrays(both, in: nil), ["book.epub"])
+        XCTAssertEqual(EPUBParser.withoutStrays(both, in: folder), ["book.epub"], "neither is here yet")
+        XCTAssertEqual(EPUBParser.withoutStrays([Self.olderName], in: folder), [Self.olderName], "the only one")
+
+        let whole = try Data(contentsOf: file)
+        let states: [(what: String, own: [String], change: () throws -> Void)] = [
+            ("a copy as it was", ["book.epub"], {}),
+            ("a copy with new metadata", ["book.epub"], { _ = try EPUBParser.writeMetadata(try self.listingMetadata(), to: copy) }),
+            ("half a copy", ["book.epub"], { try whole.prefix(400).write(to: copy) }),
+            ("a copy damaged in the middle", ["book.epub"], { try damageHeader(.local, of: chapter, in: copy) }),
+            ("another edition", both, { try setRecordedChecksum(of: chapter, in: copy, to: 1) }),
+            ("a copy of a book that is damaged", both, { try whole.prefix(400).write(to: file) })
+        ]
+        for (what, own, change) in states {
+            try whole.write(to: copy)
+            try change()
+            XCTAssertEqual(EPUBParser.withoutStrays(both, in: folder), own, what)
+            try whole.write(to: file)
+        }
+    }
+
     // MARK: - EPUB's Validator (the Mac)
 
 #if os(macOS)

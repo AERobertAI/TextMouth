@@ -153,6 +153,18 @@ final class KFXSetTests: XCTestCase {
 
     // MARK: - Hostile archives
 
+    /// A member that fails its checksum is damage. A 0, which a writer that
+    /// never filled the checksum in leaves, judges nothing (B191).
+    func testAMemberIsHeldToTheChecksumStoredForIt() throws {
+        let url = try makeSet([("book.kfx", smallBookBytes(title: "Real Title"))])
+        try setRecordedChecksum(of: "book.kfx", in: url, to: 1)
+        XCTAssertThrowsError(try KFXParser.prepareBook(url: url)) {
+            XCTAssertEqual($0 as? MOBIError, .damaged("a file in the set does not match its checksum"))
+        }
+        try setRecordedChecksum(of: "book.kfx", in: url, to: 0)
+        XCTAssertEqual(words(try KFXParser.prepareBook(url: url)), ["Alpha", "one.", "Beta", "two."])
+    }
+
     func testAnArchiveWithMoreContainersThanASetHoldsIsRefusedQuickly() throws {
         let container = smallBookBytes(title: nil)
         let url = try makeSet((0...KFXPackage.maximumContainers).map { ("part\($0).kfx", container) })

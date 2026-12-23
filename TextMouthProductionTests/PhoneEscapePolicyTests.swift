@@ -19,15 +19,16 @@ final class PhoneEscapePolicyTests: XCTestCase {
         XCTAssertEqual(PhoneEscapePolicy.libraryOutcome(isSearching: false, isFolderScreen: false), .nothing)
     }
 
-    /// Text typed in New from Text goes only by Cancel (B106): no swipe
-    /// closes the screen over it, and a scrub asks first. Nothing both apps
-    /// share gives the scrub another meaning. Read from the source, as below.
+    /// Text typed in New from Text goes only by Discard (B106, Q30): no swipe
+    /// closes the screen over it, and Escape and a scrub ask first, as Cancel
+    /// does. Nothing both apps share gives the scrub another meaning. Read
+    /// from the source, as below.
     func testAScrubAsksBeforeTypedTextGoes() throws {
         let sheet = AppSourceFile.folder.appendingPathComponent("Platform/iOS/Views/Import/PhoneNewFromTextSheet.swift")
         let source = try String(contentsOf: sheet, encoding: .utf8)
         XCTAssertTrue(source.contains(".interactiveDismissDisabled(model.canAdd)"))
-        XCTAssertTrue(source.contains(".phoneSheetEscape {"), "The key and the scrub must ask the same question")
-        XCTAssertTrue(source.contains("if model.canAdd { isAskingToDiscard = true } else { onCancel() }"))
+        XCTAssertTrue(source.contains(".phoneSheetEscape(perform: cancel)"), "The key and the scrub must ask the same question")
+        XCTAssertTrue(source.contains("isAskingToDiscard = model.requestCancel(close: onCancel)"))
         let shared = AppSourceFile.folder.appendingPathComponent("Views/Library/TextInputView.swift")
         XCTAssertFalse(try String(contentsOf: shared, encoding: .utf8).contains(".accessibilityAction(.escape)"))
     }
@@ -40,6 +41,7 @@ final class PhoneEscapePolicyTests: XCTestCase {
         let screens = [
             ("Platform/iOS/Views/Recording/PhoneRecordSheet.swift", "close"),
             ("Platform/iOS/Views/Editor/PhoneFileEditorView.swift", "cancel"),
+            ("Platform/iOS/Views/Transcription/PhoneTranscriptCleanupSheet.swift", "leave"),
             ("Platform/iOS/Views/Feeds/PhoneAddFeedSheet.swift", "leave"),
             ("Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift", "leave"),
             ("Platform/iOS/Views/Feeds/PhoneOPMLImportSheet.swift", "leave"),

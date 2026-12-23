@@ -14,7 +14,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         assertStaysOpen(shortcuts, in: app)
 
         let row = button(beginning: "Skip Forward", in: app)
-        try swipeThroughTheList(of: app, towardTheEnd: true) { row.exists && row.isHittable }
+        try swipe(to: row, towardTheEnd: true, in: app)
         let command = app.navigationBars["Skip Forward"]
         tap(row, until: command, in: app, what: "the row of Skip Forward")
         assertStaysOpen(command, in: app)
@@ -74,7 +74,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
     func testEscapeKeepsTypedTextUntilDiscardIsConfirmed() throws {
         try requireSound("Typing into New from Text")
         #if targetEnvironment(simulator)
-        let folder = try escapeActionFolder()
+        let folder = try noteFolder()
         let app = try launch(sendingBookAt: nil, environment: ["TEXTMOUTH_UI_SHEET_ESCAPES": folder.path])
         #else
         let app = try launch(sendingTheBook: false)
@@ -99,7 +99,10 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         if discard.exists { discard.buttons["Cancel"].tap() }
         XCTAssertTrue(discard.waitForNonExistence(timeout: Self.patience))
         XCTAssertEqual(text.value as? String, before)
+        // Cancel asks the same question (Q30), and only Discard gives the text up.
         app.navigationBars["New Book from Text"].buttons["Cancel"].tap()
+        XCTAssertTrue(discard.appears(within: Self.patience), "Cancel did not ask about the draft:\n\(app.debugDescription)")
+        discard.buttons["Discard"].tap()
         XCTAssertTrue(text.waitForNonExistence(timeout: Self.patience))
     }
 
@@ -175,6 +178,28 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         XCTAssertTrue(headings.waitForNonExistence(timeout: Self.patience), "Escape left Headings open")
     }
 
+    /// A web link in a book asks before it opens the browser, and that
+    /// question's Cancel holds Return. Escape has to cancel as well, which
+    /// on the Mac it did not (B183). Neither key may open the link.
+    func testEscapeAndReturnCancelTheQuestionBeforeAWebLink() throws {
+        try requireSound("Sending keys to a web link's question")
+        typealias Sample = FormattedTextVoiceOverUITests
+        let book = try writeFileToSend(named: "\(Sample.linksTitle).md", data: Data(Sample.linksText.utf8))
+        let app = try launchIntoTheReader(sendingBookAt: book)
+        try press(try showTextAsButton(in: app), expecting: "Formatted text", in: app)
+        let link = app.webViews.firstMatch.links[Sample.linkWords]
+        let question = app.alerts[Sample.linkQuestion]
+        let keys: [(UIKeyboardHIDUsage, String)] = [(.keyboardReturnOrEnter, "Return"), (.keyboardEscape, "Escape")]
+        for (key, name) in keys {
+            tap(link, until: question, in: app, what: "the web link")
+            try waitUntilStill(app)
+            try pressHardwareKey(key, called: name)
+            XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience), "\(name) left the question up:\n\(app.debugDescription)")
+            // A browser needs a moment to come in front of TextMouth.
+            XCTAssertFalse(app.wait(for: .runningBackground, timeout: 3), "\(name) opened the link")
+        }
+    }
+
     /// A long press opens a heading's menu without following the heading.
     /// Leave the menu before checking the sheet so a hidden title cannot
     /// look like a dismissal.
@@ -191,8 +216,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         try waitUntilStill(app)
         try pressHardwareEscape()
         try waitUntilStill(app)
-        // Some systems leave a touch menu up until the next tap outside it.
-        if skip.exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.9)).tap() }
+        if skip.exists { tapBesideMenu(in: app) }
         XCTAssertTrue(skip.waitForNonExistence(timeout: Self.patience))
         let bar = app.navigationBars["Headings"]
         XCTAssertTrue(bar.appears(within: Self.patience), "Escape also closed the sheet")
@@ -217,6 +241,36 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         XCTAssertTrue(app.navigationBars["Settings"].appears(within: Self.patience), "Escape also left Settings")
     }
 
+    /// Two sheets that name keys of the screen under them take those keys
+    /// themselves, since no key reaches a covered screen (B200). The help of
+    /// an empty Bookmarks list names Command-B, which adds a bookmark there.
+    /// Add to Library names its keys in hints, which no test can read here,
+    /// and Shift-Command-T opens New Book from Text there.
+    func testASheetTakesTheKeysItNames() throws {
+        try requireSound("Sending two sheets' keyboard shortcuts")
+        let app = try launchIntoTheReader(environment: ShortcutKeyNamesUITests.keyboard)
+        let elements = try openReaderSheet("Bookmarks", titled: "Bookmarks", waitingFor: "Done", in: app)
+        XCTAssertTrue(
+            elements.contains { $0.label.contains("Command + B adds a bookmark at the current position.") },
+            "The empty list names no key: \(Self.describe(elements))"
+        )
+        keepScreenshot(of: app, named: "Empty Bookmarks list with its key")
+        try waitUntilStill(app)
+        app.typeKey("b", modifierFlags: .command)
+        XCTAssertTrue(
+            button(beginning: "Bookmark 1", in: app).appears(within: Self.patience), "Command-B added no bookmark:\n\(app.debugDescription)"
+        )
+        let bookmarks = app.navigationBars["Bookmarks"]
+        bookmarks.buttons["Done"].tap()
+        XCTAssertTrue(bookmarks.waitForNonExistence(timeout: Self.patience), "Done left Bookmarks open:\n\(app.debugDescription)")
+
+        tap(app.navigationBars.buttons.element(boundBy: 0), until: app.navigationBars["Library"], in: app, what: "Back")
+        tap(app.buttons["Add to Library"], until: app.buttons["New from Text…"], in: app, what: "Add to Library")
+        try waitUntilStill(app)
+        app.typeKey("t", modifierFlags: [.command, .shift])
+        assertStaysOpen(app.navigationBars["New Book from Text"], in: app)
+    }
+
     /// Open the same timer without the shortcut's Shift and Command, to
     /// separate a keyboard problem from one in the sheet's own controls.
     func testEscapeClosesSleepTimerOpenedFromBookActions() throws {
@@ -238,8 +292,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         #if targetEnvironment(simulator)
         // The runner keeps the app's own log only on failure. Count the
         // handlers as well as checking which screen the listener gets.
-        let files = FileManager.default
-        let folder = try escapeActionFolder()
+        let folder = try noteFolder()
         var previous = Set<URL>()
         let app = try launchIntoTheReader(environment: ["TEXTMOUTH_UI_SHEET_ESCAPES": folder.path])
         #else
@@ -260,10 +313,8 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
             #if targetEnvironment(simulator)
             // Count before any cleanup. A double answer is a failure even
             // when the intended screen alone appears to have disappeared.
-            let current = Set(try files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil))
-            let routes = try current.subtracting(previous).map { try String(contentsOf: $0, encoding: .utf8) }
+            let routes = try newNotes(in: folder, since: &previous)
             print("FU78 \(title) Escape via \(routes)")
-            previous = current
             if routes.count != 1 {
                 failures.append("A single Escape ran \(title)'s action \(routes.count) times instead of once")
             }
@@ -286,13 +337,21 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
 
     #if targetEnvironment(simulator)
     /// A directory specific to this launch counts actions even when a
-    /// second invocation would leave the same alert on screen.
-    private func escapeActionFolder() throws -> URL {
+    /// second invocation would leave the same alert on screen. In another
+    /// one the app notes what each key met.
+    private func noteFolder() throws -> URL {
         let files = FileManager.default
-        let folder = files.temporaryDirectory.appendingPathComponent("SheetEscape-\(UUID().uuidString)", isDirectory: true)
+        let folder = files.temporaryDirectory.appendingPathComponent("AppNotes-\(UUID().uuidString)", isDirectory: true)
         try files.createDirectory(at: folder, withIntermediateDirectories: false)
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         return folder
+    }
+
+    /// The app's notes in `folder` that are not in `read`, which then has them.
+    private func newNotes(in folder: URL, since read: inout Set<URL>) throws -> [String] {
+        let all = Set(try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil))
+        defer { read = all }
+        return try all.subtracting(read).map { try String(contentsOf: $0, encoding: .utf8) }
     }
     #endif
 
@@ -300,24 +359,45 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
     /// missing sheet nor a stale press may block the next Command-slash.
     func testCommandSlashListsTheShortcuts() throws {
         try requireSound("Sending the Library's keyboard shortcuts")
+        #if targetEnvironment(simulator)
+        let folder = try noteFolder()
+        var read = Set<URL>()
+        let app = try launch(sendingBookAt: nil, environment: ["TEXTMOUTH_UI_KEYS": folder.path])
+        #else
         let app = try launch(sendingTheBook: false)
+        #endif
         XCTAssertTrue(app.navigationBars["Library"].appears(within: Self.patience), "No Library:\n\(app.debugDescription)")
-        app.typeKey("/", modifierFlags: .command)
         let list = app.navigationBars["Shortcuts"]
+
+        /// Presses Command-slash and waits for the list. A failure says what
+        /// the key met in the app, whether it still counted as held and what
+        /// each screen answered. No note at all is a press that XCTest never
+        /// got to the app (B168).
+        func listTheShortcuts(_ when: String) throws {
+            app.typeKey("/", modifierFlags: .command)
+            let opened = list.appears(within: Self.patience)
+            #if targetEnvironment(simulator)
+            let met = try newNotes(in: folder, since: &read)
+            #else
+            let met = ["only a simulator's app can reach the test's folder"]
+            #endif
+            print("B168 Command-slash \(when): \(met)")
+            XCTAssertTrue(opened, "Command-slash did nothing \(when). The app noted \(met):\n\(app.debugDescription)")
+            XCTAssertFalse(met.isEmpty, "The shortcuts opened \(when), but the app noted no key")
+        }
+        try listTheShortcuts("in the Library")
         assertStaysOpen(list, in: app)
         keepScreenshot(of: app, named: "The Library's shortcuts")
         list.buttons["Close"].tap()
         XCTAssertTrue(list.waitForNonExistence(timeout: Self.patience), "Close left the list open:\n\(app.debugDescription)")
         // Keys are refused while a screen comes or goes, so the second press waits until the list has gone.
         try waitUntilStill(app)
-        app.typeKey("/", modifierFlags: .command)
-        XCTAssertTrue(list.waitForExistence(timeout: Self.patience), "A second Command-slash did nothing:\n\(app.debugDescription)")
+        try listTheShortcuts("after Close")
         try waitUntilStill(app)
         swipeScreenAway(by: list, in: app)
         XCTAssertTrue(list.waitForNonExistence(timeout: Self.patience), "The swipe left the list open")
         try waitUntilStill(app)
-        app.typeKey("/", modifierFlags: .command)
-        XCTAssertTrue(list.waitForExistence(timeout: Self.patience), "Command-slash stopped working after a swipe")
+        try listTheShortcuts("after a swipe")
         try waitUntilStill(app)
         try pressHardwareEscape()
         XCTAssertTrue(list.waitForNonExistence(timeout: Self.patience), "Escape left the list open:\n\(app.debugDescription)")
@@ -364,10 +444,16 @@ extension TextMouthUITestCase {
         return String(cString: types).filter { !$0.isNumber }
     }
 
-    /// The keyboard usage page is 7. A single down and up of usage 41
-    /// is bare Escape. Check both the runner's answer and the screen.
+    /// Presses a keyboard's Escape alone, as `pressHardwareKey` does.
     func pressHardwareEscape() throws {
-        try requireSound("Sending a keyboard Escape")
+        try pressHardwareKey(.keyboardEscape, called: "Escape")
+    }
+
+    /// A single down and up of `key` alone, on the keyboard's usage page,
+    /// 7. `name` is the key's name in a failure. Check both the runner's
+    /// answer and the screen.
+    func pressHardwareKey(_ key: UIKeyboardHIDUsage, called name: String) throws {
+        try requireSound("Sending a keyboard \(name)")
         let type: AnyClass = try XCTUnwrap(NSClassFromString("XCDeviceEvent"))
         let create = #selector(KeyboardTestEvent.makeTestKey(page:usage:duration:))
         let deliver = #selector(KeyboardTestEvent.performTestKey(_:error:))
@@ -377,10 +463,9 @@ extension TextMouthUITestCase {
             XCTFail("XCTest's device key interface changed (\(factorySignature ?? "missing"), \(sendSignature ?? "missing"))")
             return
         }
-        let usage = UInt32(UIKeyboardHIDUsage.keyboardEscape.rawValue)
-        let event = try XCTUnwrap((type as AnyObject).makeTestKey?(page: 7, usage: usage, duration: 0.1))
+        let event = try XCTUnwrap((type as AnyObject).makeTestKey?(page: 7, usage: UInt32(key.rawValue), duration: 0.1))
         var reason: NSError?
         let sent = (XCUIDevice.shared as AnyObject).performTestKey?(event, error: &reason)
-        XCTAssertEqual(sent, true, "Sending Escape failed. \(reason?.localizedDescription ?? "No response from XCTest.")")
+        XCTAssertEqual(sent, true, "Sending \(name) failed. \(reason?.localizedDescription ?? "No response from XCTest.")")
     }
 }

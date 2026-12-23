@@ -232,6 +232,19 @@ final class LibraryBookUpdatesTests: XCTestCase {
         XCTAssertEqual(unopenedRecorder.events.count, 0, "A book no reader has open heard of the move")
     }
 
+    /// A reader hears that the lost package of its own book is a placeholder again (B173), and of no other book's.
+    func testOnlyTheReadersOfABookHearThatItsPackageCameBack() {
+        let (model, books) = makeLibrary(count: 2)
+        let opened = record(books[0], in: model), unopened = record(books[1], in: model)
+        model.bookUpdates.watch(books[0])
+
+        model.bookUpdates.packagesCameBack(books.map(\.id))
+
+        XCTAssertEqual(opened.descriptions, ["came back"])
+        XCTAssertEqual(opened.events.map(\.bookID), [books[0].id])
+        XCTAssertEqual(unopened.events.count, 0)
+    }
+
     // MARK: - Fixtures
 
     /// Every event the library sends about the books it listens to, in order.
@@ -254,9 +267,11 @@ final class LibraryBookUpdatesTests: XCTestCase {
                 case .packageWillMove: return "will move"
                 case .updated(let update): return "updated \(update.revision)"
                 case .packageMoveEnded: return "move ended"
+                case .packageCameBack: return "came back"
                 case .textReplaced: return "text replaced"
                 case .transcriptReplaced: return "transcript replaced"
                 case .tracksRearranged: return "tracks rearranged"
+                case .ownPlaybackRemoved: return "own playback removed"
                 }
             }
         }

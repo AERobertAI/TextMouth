@@ -17,11 +17,12 @@ iOS, which starts no child process, reads none with textutil (a run throws IOSUn
 The formats: BookFormat gained rtf, rtfd, doc, odt, wordml, webarchive, and ssml.
 Their raw values are written into library.json and bookInfo.json and never changed, and a build that does not know one cannot decode the index (Index-write suspension, in [The library index](library-index.md)).
 A build with V03 keeps such a row as it was read (Rows this TextMouth cannot read, there).
-A Word template or macro document (.dotx, .docm, .dotm) is a docx, which DOCXParser reads by opening only the XML parts it needs, so word/vbaProject.bin is never opened; a .dot is a doc, an .ott an odt, and a DTBook a daisy.
+A Word template or macro document (.dotx, .docm, .dotm) is a docx, which DOCXParser reads by opening only the XML parts it needs, so word/vbaProject.bin is never opened; a .dot is a doc, an .ott or .fodt an odt, and a DTBook a daisy.
 BookFormat.detect(from:) names an .xml file by XMLDocumentSniffer.bookFormat(ofFileAt:), which parses the first 64 KB (scanLength) only as far as the root element:
 - dtbook, in any namespace, gives daisy;
 - wordDocument in Word 2003's namespace gives wordml;
 - pef in PEF 2008-1's namespace gives braille (FMT20);
+- tt in one of TTML's namespaces gives ttml, and speak in SSML's namespace or in none gives ssml (B156);
 - anything else gives nil.
 
 FileImportService.supportedTypes offers the matching types in Open Book, and Info.plist makes each a document type at Alternate rank (org.w3.ssml is imported there).
@@ -44,7 +45,7 @@ Steps 2 and 3 are textutil's, and run only when it answers nil, which is for a c
    The arguments are -convert html -noload -nostore, -format and the format's name, -encoding UTF-8, and -output.
    Its limits(forBytes:) gives it 30 seconds and 1 more for each million bytes, 1 GiB, and the default processor-time allowance of four times the time.
    Since textutil exits 0 and writes nothing for a file it cannot read, a missing output is unreadable (TextutilConverter.Failure.unreadable).
-   A kill is Failure.stopped, worded by KillReason.words.
+   A kill is Failure.stopped, which holds the reason (StopReason).
    The HTML it wrote is held to the byte limit too.
 3. TextutilHTMLStructure.restore(in:beforeFieldRemoval:):
    - removes pictures,
@@ -111,7 +112,7 @@ SSMLReader.html(from:) is a PackageSAXParser that
 The file is never handed to the speech engine as SSML, since AVSpeechUtterance(ssmlRepresentation:) ignores the book's rate and crashed on an emphasis element.
 - A DTBook on its own goes to DAISYParser through SingleFileProvider, which lists that file alone, held to the byte limit;
 - DAISYDTBookHeadParser takes its title and author (the dc:Title and dc:Creator metas, else doctitle and docauthor) when no OPF is there; and
-- findDTBookXML finds a DTBook inside a package by the same sniffer, whatever its encoding, prolog, or name.
+- findDTBookXML finds a DTBook inside a package by the same sniffer, whatever its encoding, prolog, or name, and when no file is one it throws the first damaged .xml file's error.
 
 ### The byte limit
 <!-- id: textutil-byte-limit; keys: 64 MB, size limit, too large, empty file, symbolic link, text file limit, No Text to Read; src: TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/TextutilConverter.swift, TextMouth/Parsers/WebArchiveReader.swift, TextMouth/Parsers/SSMLReader.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/DAISYParser.swift -->
@@ -135,7 +136,9 @@ FileStamp(of:) and FingerprintHasher.md5 use the same walk, so a text cache's fi
 - md5Hash(of:) refuses a folder rather than crash.
 
 ImportedBook.isFromFolder is set, so mayDeleteOriginal is false, and when importDeleteBehavior is not keepOriginal, importWarning(for:) tells the reader ImportedBook.originalKeptNotice once, which also keeps the book from opening after the import.
-ImportedBook.tookOnlyPartOfOriginal, set by importDAISYAudioZipWithReport, is the other cause mayDeleteOriginal honors: a ZIP's DAISY book with audio imports as its audio alone.
+ImportedBook.tookOnlyPartOfOriginal, set by importDAISYAudioZipWithReport, is another cause mayDeleteOriginal honors: a ZIP's DAISY book with audio imports as its audio alone.
+`ImportedBook.lacksSound` is the third (B165): the decoder refused some of the sound and the package keeps no original, or a track was left out.
+`ImportRun.lacksSound` collects it, and `ZipImportResult.lacksSound` keeps an archive.
 The archive is scanned without extracting anything (DAISYArchiveLeftovers), so that the original is kept only when something is left, and the notice is DAISYArchiveWording.originalKept(bookTitle:leftovers:).
 DAISYArchiveLeftovers has holdsText, for a DTBook or a text document a SMIL file names other than the navigation file, and otherBookCount, for books outside the DAISY folder.
 

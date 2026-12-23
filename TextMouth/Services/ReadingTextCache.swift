@@ -15,9 +15,11 @@ import TextMouthSearch
 
 /// Everything a book's reading text depends on apart from the code that read
 /// it: the content.md it was read from, named both by the digest the book's
-/// record keeps of it (`TextCacheFingerprint`) and by the file's identity,
-/// and the book's title, which a book of one chapter without headings gives
-/// its chapter (`MarkdownCacheService.parseMultiChapterMarkdown`). A cached
+/// record keeps of it (`TextCacheFingerprint`) and by the file's identity;
+/// the book's title, which a book of one chapter without headings gives
+/// its chapter (`MarkdownCacheService.parseMultiChapterMarkdown`); and how the
+/// book records that its tables are read (`ContentMarkdown.cacheText(from:at:tables:)`),
+/// which another device can change with content.md left as it is. A cached
 /// reading text is used only for the key it was stored under.
 struct ReadingTextKey: Codable, Hashable, Sendable {
     /// The digest of the content.md the reading text was read from.
@@ -26,6 +28,8 @@ struct ReadingTextKey: Codable, Hashable, Sendable {
     var content: ContentFileIdentity
     /// The book's title when it was read.
     var bookTitle: String
+    /// The table reading the book recorded when it was read.
+    var tableReading: TableReading? = nil
 }
 
 // MARK: - Looking a Book Up
@@ -64,7 +68,7 @@ enum ReadingTextLookup {
 ///   and stores them, never an import or a maintenance pass.
 /// - **What makes one unusable:** another content.md (another digest, or
 ///   the same file changed in any way since, by its `ContentFileIdentity`),
-///   another book title, another layout of this file, or another build of
+///   another book title or table reading, another layout of this file, or another build of
 ///   the app (`producer`), so a parser changed in a later build never serves
 ///   what an earlier one read. A file found unusable is removed. Redo Text
 ///   Extraction, and every other rewrite of content.md, removes the book's

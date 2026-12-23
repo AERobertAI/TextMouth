@@ -38,7 +38,7 @@ A new arrival replaces the preceding one in that place.
   A gesture that VoiceOver handles itself may leave only a landing for the app to see.
 
 ## What each app adds as VoiceOver lands
-<!-- id: voiceover-arrival-by-app; keys: B104, VoiceOverLanding, text field, keyboard, window beneath, 1 updated item, Play, systemFocusOnArrival; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Platform/iOS/Views/VoiceOverFocus+iOS.swift, TextMouth/Services/KeyboardShortcutManager.swift -->
+<!-- id: voiceover-arrival-by-app; keys: B104, VoiceOverLanding, text field, keyboard, window beneath, 1 updated item, FR109, systemFocusOnArrival; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Platform/iOS/Views/VoiceOverFocus+iOS.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Platform/iOS/Views/PhoneChoiceSheet.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift -->
 
 On the Mac, a marked control that takes the keyboard gets it 0.5 seconds after VoiceOver has landed on it.
 VoiceOver drops what it was about to say when the keyboard moves while it is still arriving.
@@ -61,5 +61,56 @@ In the focus bench on GitHub's Macs, VoiceOver followed all 305 requests made af
 The request goes through SwiftUI's focus state, so that the window remembers Play when a sheet closes.
 VoiceOver then says "Play button 1 updated item", and keyboard focus stays where it is.
 When Headings or the Sleep Timer closes, the reader tries to return VoiceOver to the control it left, or to Play if that control has gone.
-On the iPhone, `systemFocusOnArrival` leaves a sheet's opening to iOS.
+On the iPhone, `systemFocusOnArrival` leaves a sheet's opening to iOS, and only Edit Mode's Move and Export set it.
+A list of choices (`PhoneChoiceSheet`) starts on the current one, scrolled into view first, and on iOS's own place when there is none.
+Closing Add to Library asks for its button only if that button opened the sheet, nothing was chosen in it, the Library still shows, and no alert or question waits (FR109).
+Another sheet that a shortcut opened while VoiceOver was on that button returns it nowhere (`PhoneLibraryFocus.sheetReturn`).
 The audio editor's Filter sheet has a target only on the Mac, so iOS chooses where to start on the iPhone.
+
+## Lists with very many rows
+<!-- id: reader-long-lists; keys: B221, B222, LongList, thousands of headings, freeze with VoiceOver, updateFocusResponder, rows VoiceOver is given, LazyVStack; src: TextMouth/Platform/macOS/Views/LongList.swift, TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/Views/Reader/BookmarkPanelView.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouthProductionTests/LongListTests.swift, TextMouth/Platform/iOS/Views/VoiceOverFocus+iOS.swift, TextMouth/Platform/iOS/Views/Reader/PhoneHeadingsSheet.swift, TextMouth/Platform/iOS/Views/Reader/PhoneBookmarksSheet.swift, TextMouthiOSTests/PhoneLongListTests.swift -->
+
+On the Mac, the Headings, Bookmarks and Search in Book sheets keep all their rows alive in a VStack while the rows hold at most 250 controls together, and show a LongList beyond that (LongListRule).
+At an accessibility client's first question, SwiftUI makes an element for every row it keeps, and for each control it searches the whole window for the keyboard's focus (AccessibilityNode.updateFocusResponder).
+So the time grows with the square of the rows: 2,912 headings took 66 seconds, and 400 bookmarks of three buttons each 4.9.
+A LazyVStack is no cure, since VoiceOver loses its place with each row that leaves the view, nor is a List, a table to VoiceOver.
+
+A LongList draws only the rows in view, all of one height.
+LongListElementsView has a light LongListElement for every row, kept by the row's ID for as long as the row is listed, which makes its words when first asked.
+VoiceOver is given the elements of 100 rows to each side of the one it is on, of the rows in view, and of the list's first and last row, so that a jump to either end arrives (LongListRule.rowsGiven).
+It gets more before it comes to the last of them, and the list scrolls to the row it comes to: the app hears each landing (VoiceOverLanding).
+VoiceOver isn't told of more rows, as it would ask about each of them at once; it finds them as it goes on.
+So its Item Chooser and its search know those rows alone, while the list's rotor goes through all of them.
+
+VoiceOver lands in the list as in any sheet: the landing row's button carries voiceOverFocusID, and as it opens the list scrolls that row to its middle.
+A later request, as after a Delete, leaves the list where it is, so that the next bookmark comes under the pointer.
+On its way there it has ten rows to each side, and the others a second after its landing (LongListRule.arrivalReach).
+VoiceOver asks about every row it has before it lands and again as it begins to speak: with 3,000 rows it landed after 6.5 seconds, and with 203 the second round broke off what it said.
+The keyboard has the list as one stop, the view behind the rows takes its keys, and it comes in at the row VoiceOver is on.
+VoiceOver sets the keyboard to each row on its way there (AXFocused), though not as the sheet opens, and the list takes it, as SwiftUI's own buttons do.
+So Return, Space and the arrows act on VoiceOver's row, and a press on a bookmark's group does what its row's button does.
+Return and Space press that row, or the button beside it that VoiceOver is on, and Control-Return opens its menu from macOS 15 on, the keyboard's own way to those buttons.
+Where the level filter takes the row the list was at, its place is the row before it, the heading that one was under.
+The run loop opens the menu VoiceOver asks for: a menu opened in a block of the main queue holds up all other blocks, speech among them, until a choice is made.
+A window that opens doesn't begin in the list (canBecomeKeyView): AppKit takes a list scrolled far down for the topmost control, and VoiceOver would begin there before the app brings it to its row.
+In the focus bench, with a made-up book of 3,000 headings and 1,000 bookmarks, VoiceOver was on the current heading after 0.8 seconds, or 0.9 from another control than Play, and on the nearest bookmark after 0.6.
+It said each whole, in 56 of 56 openings, and after each of five Deletes it was on the next bookmark 0.6 seconds later (runs 51049178711, 51064648355 and 51079975657); the list before froze in 6 of 6 openings.
+The same rows as SwiftUI buttons, only those near the place, were right in 28 of 28 openings, but after about 3 seconds, and 2.8 after a Delete.
+VoiceOver names the Heading Levels rotor after 0.4 seconds, and has read all 3,000 after 5.7.
+AppKit's own scrolling to an element (AXScrollToShowDescendant) goes the wrong way for an NSAccessibilityElement on macOS 27.2: it takes the element's place on the screen for one in the scroll view.
+AXScrollToVisible on a row answers that it worked and does nothing (FU101).
+VoiceOver never asked for either in the focus bench.
+On the iPhone both sheets are Lists.
+A List makes only the rows near the screen as long as every row is one kind of view, known by its ForEach.
+An `if` around the landing row, or an .id on each row, had it make all 3,000 rows twice as the sheet opened.
+So voiceOverLandingRow gives every row the same modifiers, and the ForEach names the row that scrollTo looks for.
+With the same book, 7 of 7 openings were right and said whole, after 1.6 seconds in Headings and 1.4 in Bookmarks on GitHub's simulator (run 51144044294), and before after 3.0 and 3.2.
+
+## Current Heading, a landing asked for again
+<!-- id: current-heading-landing; keys: FR119, Current Heading, LongListLanding.request, scrollsEachTime, C in Headings, sayMarkedElementAgain; src: TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/Platform/macOS/Views/LongList.swift, TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Platform/iOS/Views/Reader/PhoneHeadingsSheet.swift, TextMouthProductionTests/LongListTests.swift -->
+
+The button (FR119) counts up `LongListLanding.request`, the list brings the row to its middle and VoiceOver to it, and the keyboard follows.
+VoiceOver says nothing of a move to the row it is on, so markedElementAppeared then has the row's name announced.
+In a short list the marked row and the others have one shape (InitialVoiceOverFocusModifier): a row that is marked, or no longer is, stays the element VoiceOver may be on.
+A short list scrolls with a ScrollViewReader and gives the row's landing the new count.
+On the iPhone `PhoneListFocus.focus(_:named:state:)` asks for the row, and says its name if VoiceOver ends on the element it began on.

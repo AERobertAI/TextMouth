@@ -274,6 +274,42 @@ final class FeedLifecycleTests: XCTestCase {
         XCTAssertEqual(report.deletedBookIDs, [book.id])
     }
 
+    /// An episode the listener downloads again after playing it stays, even
+    /// with 0 days and after a relaunch, until it has played again (B215).
+    /// Until then it stays as played as it was, for its row, the feed's short
+    /// list, and Books Finished.
+    func testAPlayedEpisodeDownloadedAgainStaysUntilItHasPlayedAgain() async throws {
+        let world = try FeedTestWorld(self, label: "FeedPlayedDownloadedAgain")
+        let (feed, book) = try await downloadedEpisode(in: world)
+        let played = world.clock.value
+        world.stats.markBookFinished(bookID: book.id, title: book.title)
+        world.advance(by: 86_400)
+        var report = await world.center.sweepPlayedDownloads()
+        XCTAssertEqual(report.deletedBookIDs, [book.id])
+
+        world.advance(by: 60)
+        world.center.download("guid:ep-1", of: feed.id)
+        let again = try await downloadedBook(world, feed: feed, item: "guid:ep-1")
+        for days in [1, 0] {
+            world.center.setDeleteDownloadsDaysAfterPlayed(days, of: feed.id)
+            world.advance(by: 30 * 86_400)
+            report = await world.center.sweepPlayedDownloads()
+            XCTAssertEqual(report.deletedBookIDs, [], "with \(days) days")
+            XCTAssertFalse(world.center.downloadIsDue(ofBook: again.id), "with \(days) days")
+        }
+        XCTAssertEqual(world.center.store.record(of: feed.id)?.item("guid:ep-1")?.playedDate, played)
+
+        // The next launch, whose engine sweeps by itself as it starts, reads the record from its file.
+        await world.center.finishForTest()
+        let relaunched = await world.relaunch(self)
+        report = await relaunched.sweepPlayedDownloads()
+        XCTAssertEqual(report.deletedBookIDs, [])
+        XCTAssertNotNil(world.library.bookByID(again.id), "the launch deleted what the listener had downloaded again")
+
+        relaunched.markPlayed("guid:ep-1", of: feed.id)
+        await waitFor("the download goes once it has played again") { world.library.bookByID(again.id) == nil }
+    }
+
     /// An unplayed download is never deleted, however old.
     func testAnUnplayedDownloadStays() async throws {
         let world = try FeedTestWorld(self, label: "FeedUnplayedStays")
@@ -686,6 +722,78 @@ final class FeedLifecycleTests: XCTestCase {
 
         XCTAssertEqual(report.inUseBookIDs, [])
         XCTAssertEqual(report.deletedBookIDs, [book.id])
+    }
+
+    /// On the iPhone nobody closes the reader of the episode heard last, so the sweep asks for that, a day after the episode
+    /// was played (B206). Set to 0 days, the download is due at once, and its reader still has the day. One being exported
+    /// or edited is not asked about, and one whose reader stays, with something left to hear, waits for a later sweep.
+    func testASweepClosesTheReaderOfAnEpisodePlayedADayAgo() async throws {
+        let world = try FeedTestWorld(self, label: "FeedClosesFinishedReader")
+        let library = world.library
+        let (feed, book) = try await downloadedEpisode(in: world)
+        FeedSettings.deleteDownloadsDaysAfterPlayedPreference.write(0, to: world.preferences)
+        let sessions = BookTextEditSessions()
+        library.textEditSessions = sessions
+        library.openBookIDs = [book.id]
+        /// The reader that stays open behind the Library: how often it was asked to close, and whether all of it was heard.
+        @MainActor final class EndedReader {
+            var closingsAsked = 0
+            var isHeardOut = false
+        }
+        let reader = EndedReader()
+        library.finishedReaderCloser = { [weak library] bookID in
+            reader.closingsAsked += 1
+            if reader.isHeardOut { library?.openBookIDs.remove(bookID) }
+        }
+        /// Checks that a sweep now leaves the download, in use, and has asked for `asked` closings by then.
+        func assertWaits(asked: Int, _ why: String) async {
+            let report = await world.center.sweepPlayedDownloads()
+            XCTAssertEqual(report.inUseBookIDs, [book.id], why)
+            XCTAssertEqual(report.deletedBookIDs, [], why)
+            XCTAssertEqual(reader.closingsAsked, asked, why)
+        }
+
+        world.center.markPlayed("guid:ep-1", of: feed.id)
+        world.advance(by: 86_400 - 60)
+        await assertWaits(asked: 0, "a minute before the day is over")
+        world.advance(by: 60)
+        BookExportModel.noteExportStarted([book.id])
+        await assertWaits(asked: 0, "while it is exported")
+        BookExportModel.noteExportEnded([book.id])
+        beginEditing(book.id, in: sessions)
+        await assertWaits(asked: 0, "while it is edited")
+        sessions.end(book.id)
+        await assertWaits(asked: 1, "with something left to hear")
+
+        reader.isHeardOut = true
+        let report = await world.center.sweepPlayedDownloads()
+
+        XCTAssertEqual(reader.closingsAsked, 2)
+        XCTAssertEqual(report.inUseBookIDs, [])
+        XCTAssertEqual(report.deletedBookIDs, [book.id])
+    }
+
+    /// The iPhone asks whether a download is due as its reader is left, and before a launch opens it again (B206): it is
+    /// when the sweep would delete it were it not open, by its feed's days or the setting's.
+    func testADownloadIsDueOnceTheSweepWouldDeleteIt() async throws {
+        let world = try FeedTestWorld(self, label: "FeedDownloadIsDue")
+        let center = world.center
+        let (feed, book) = try await downloadedEpisode(in: world)
+        world.library.openBookIDs = [book.id]
+        XCTAssertFalse(center.downloadIsDue(ofBook: book.id), "never played")
+
+        center.markPlayed("guid:ep-1", of: feed.id)
+        XCTAssertFalse(center.downloadIsDue(ofBook: book.id), "played just now, with a day to go")
+        world.advance(by: 86_400)
+        XCTAssertTrue(center.downloadIsDue(ofBook: book.id))
+        XCTAssertFalse(center.downloadIsDue(ofBook: UUID()), "a book of no feed")
+
+        center.setDeleteDownloadsDaysAfterPlayed(-1, of: feed.id)
+        XCTAssertFalse(center.downloadIsDue(ofBook: book.id), "its feed keeps every download")
+        center.setDeleteDownloadsDaysAfterPlayed(0, of: feed.id)
+        XCTAssertTrue(center.downloadIsDue(ofBook: book.id))
+        center.markUnplayed("guid:ep-1", of: feed.id)
+        XCTAssertFalse(center.downloadIsDue(ofBook: book.id), "marked unplayed again")
     }
 
     /// The listener's own Delete Download is not refused for a download

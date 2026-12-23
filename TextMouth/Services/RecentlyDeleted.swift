@@ -358,6 +358,23 @@ struct RecentlyDeleted: Sendable {
         return try files.contentsOfDirectory(atPath: directory.path).compactMap(UUID.init(uuidString:))
     }
 
+    /// The names of the packages whose removal has reached no index yet. The list may still hold such a book, and a
+    /// placeholder at its old place would keep it there for good (B173). The receipts aren't read: a damaged one
+    /// tells just as well that its package is on the way out.
+    /// - Throws: Why the store can't be read, which must not pass for "none".
+    func packagesBeingRemoved() throws -> Set<String> {
+        var packages: Set<String> = []
+        for id in try ids() {
+            do {
+                let names = try files.contentsOfDirectory(atPath: folder(id).path)
+                if names.contains(Self.pending) { packages.formUnion(names) }
+            } catch CocoaError.fileReadNoSuchFile {
+                // Recovered or erased since the store was listed.
+            }
+        }
+        return packages.subtracting([Self.pending])
+    }
+
     /// Before adoption or orphan repair. Cross the rename boundary only
     /// upon *positive* evidence. If saving fails the receipt stays for a
     /// retry. A damaged receipt is neither trusted nor discarded.

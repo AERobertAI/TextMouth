@@ -63,9 +63,9 @@ struct PhoneImportQuestion: Equatable, Identifiable {
     /// (`sendsVoiceOver`).
     let message: String
     /// Whether VoiceOver is sent to the question as its sheet appears, as it
-    /// always was for what an import asks. The launch's question about
-    /// unsaved text is announced instead, and VoiceOver stays where iOS puts
-    /// it: the user names each new place it is sent to (B104).
+    /// always was for what an import asks. The question about unsaved text
+    /// is announced instead, and VoiceOver stays where iOS puts it: the user
+    /// names each new place it is sent to (B104).
     let sendsVoiceOver: Bool
     /// The choices, in the order the list shows them.
     let choices: [Choice]
@@ -80,7 +80,8 @@ struct PhoneImportQuestion: Equatable, Identifiable {
 
     /// The sheet for `decision`, whose words are `wording`; nil for a
     /// question the phone answers itself (`automaticAnswer(for:)`).
-    init?(decision: ImportDecision, wording: ImportDecisionWording) {
+    /// `replaceHint` makes Replace Existing's hint of the Mac's.
+    init?(decision: ImportDecision, wording: ImportDecisionWording, replaceHint: (String) -> String = { $0 }) {
         decisionID = decision.id
         title = wording.title
         message = wording.message
@@ -88,11 +89,15 @@ struct PhoneImportQuestion: Equatable, Identifiable {
         switch decision.kind {
         case .duplicate(let duplicate):
             duplicateTitle = duplicate.book.title
+            let replace = ImportDecisionChoiceWording.replaceExisting(acrossKinds: wording.replacesAcrossKinds)
             // "Keep Both", "Replace Existing", "Cancel": the Mac's row, top
             // to bottom, the choice that removes nothing first.
             choices = [
                 Choice(words: .keepBoth, action: .keepBoth),
-                Choice(words: .replaceExisting(acrossKinds: wording.replacesAcrossKinds), action: .replaceExisting),
+                Choice(
+                    words: ImportDecisionChoiceWording(title: replace.title, hint: replaceHint(replace.hint)),
+                    action: .replaceExisting
+                ),
                 Choice(words: .cancelDuplicate, action: .cancel),
             ]
             suggestedFolderName = nil
@@ -132,13 +137,18 @@ struct PhoneImportQuestion: Equatable, Identifiable {
 
     /// The question for the sheet to show now: the one `library` waits on,
     /// unless another sheet or alert comes first; nil when there
-    /// is none, or one the phone answers itself.
+    /// is none, or one the phone answers itself. Replace Existing's hint says
+    /// when it stops the library's copy playing, whose reader it closes (B192).
     @MainActor
     static func toShow(in library: LibraryViewModel) -> PhoneImportQuestion? {
         guard library.mayPresentImportSheet(.decision),
               let decision = library.importDecisions.current,
               let wording = library.currentImportDecisionWording else { return nil }
-        return PhoneImportQuestion(decision: decision, wording: wording)
+        return PhoneImportQuestion(decision: decision, wording: wording) { hint in
+            guard case .duplicate(let duplicate) = decision.kind,
+                  let match = library.duplicateMatch(for: duplicate.book) else { return hint }
+            return library.deletionMessage(hint, deleting: [match])
+        }
     }
 
     /// The answer the phone gives at once to a question of `kind`, which it

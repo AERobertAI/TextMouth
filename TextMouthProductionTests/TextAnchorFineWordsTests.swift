@@ -47,17 +47,40 @@ final class TextAnchorFineWordsTests: XCTestCase {
     }
 
     /// Beyond ASCII the rule reads Unicode's properties: any scalar with a
-    /// numeric value is a digit (an Arabic-Indic digit, a Roman numeral, and
-    /// a Chinese numeral such as 京, ten quadrillion, which so splits a word
-    /// of Chinese text), a letter without case joins the letters around it,
-    /// and an accent written as a combining mark ends the word, as any mark
-    /// does.
+    /// numeric value is a digit (an Arabic-Indic digit, a Roman numeral), a
+    /// letter without case joins the letters around it, and an accent
+    /// written as a combining mark ends the word, as any mark does.
     func testScalarsBeyondASCII() {
         XCTAssertEqual(fineWords("٣٤abc"), ["٣٤", "abc"])
         XCTAssertEqual(fineWords("Ⅻ chapters"), ["Ⅻ", "chapters"])
-        XCTAssertEqual(fineWords("ひらがな"), ["ひらがな"])
-        XCTAssertEqual(fineWords("東京"), ["東", "京"])
+        XCTAssertEqual(fineWords("우리는 강가를"), ["우리는", "강가를"])
         XCTAssertEqual(fineWords("café cafe\u{301}"), ["café", "cafe"])
+    }
+
+    /// Chinese and Japanese put no space between words, so each character is
+    /// one: a numeral, a mark that repeats or lengthens the one before it,
+    /// and a character of two UTF-16 units too (B159).
+    func testEachCharacterOfChineseAndJapaneseIsAWord() {
+        XCTAssertEqual(fineWords("他说：“三百人。”"), ["他", "说", "三", "百", "人"])
+        XCTAssertEqual(fineWords("人々のコーヒー"), ["人", "々", "の", "コ", "ー", "ヒ", "ー"])
+        XCTAssertEqual(fineWords("𠮷野家へGo 2回"), ["𠮷", "野", "家", "へ", "Go", "2", "回"])
+    }
+
+    /// Such a character is compared together with the one after it: across
+    /// one white space, which can be a line's end that another reading
+    /// leaves out, but not across a paragraph's end, a mark, or a word of
+    /// another script.
+    func testACharacterIsComparedWithTheOneAfterIt() {
+        let river = FineWords.keys(in: "山川")
+        XCTAssertNotEqual(river.first, FineWords.keys(in: "山水").first)
+        XCTAssertEqual(river.last, FineWords.keys(in: "川").first)
+        for lineEnd in [" ", "\n", "\u{3000}"] {
+            XCTAssertEqual(FineWords.keys(in: "山\(lineEnd)川"), river, lineEnd.debugDescription)
+        }
+        for end in ["\n\n", "。", "、 ", " “"] {
+            XCTAssertEqual(FineWords.keys(in: "山\(end)川"), FineWords.keys(in: "山") + FineWords.keys(in: "川"), end.debugDescription)
+        }
+        XCTAssertEqual(FineWords.keys(in: "山 Go"), FineWords.keys(in: "山") + FineWords.keys(in: "go"))
     }
 
     /// Words compare in lower case, beyond ASCII too; different words have

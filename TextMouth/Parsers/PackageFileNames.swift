@@ -26,6 +26,12 @@ package enum PackageFileNames {
     /// cached Markdown, or a transcribed audiobook's transcript text.
     package static let contentMarkdownFileName = "content.md"
 
+    /// Older sync readers ignore changes to any path starting this way,
+    /// even when the part after the dot is a book's extension (B141).
+    package static func hasTextCachePrefix(_ path: String) -> Bool {
+        path.hasPrefix(contentMarkdownFileName + ".")
+    }
+
     /// Name of a transcribed audiobook's transcript inside its package
     /// (FR05). See `Transcript` and `TranscriptStore`.
     package static let transcriptFileName = "transcript.json"
@@ -203,6 +209,20 @@ package enum PackageFileNames {
         path.split(separator: "/", omittingEmptySubsequences: false)
             .dropLast()
             .contains { (String($0) as NSString).pathExtension.lowercased() == "tmb" }
+    }
+
+    /// Whether `name`, one of the book's files `names`, is named like the EPUB that a TextMouth before 0.6.11 was writing
+    /// there with new metadata when it was stopped (B182): a UUID and ".epub", beside an EPUB of another name. A
+    /// listener's own file can have such a name too, so the name alone is no reason to delete one, nor to pass it over
+    /// where the file is here (`EPUBParser.withoutStrays(_:in:)`).
+    package static func isStrayEPUB(_ name: String, among names: [String]) -> Bool {
+        /// Whether `name` is one that such a save gave.
+        func isGiven(_ name: String) -> Bool {
+            guard name.hasSuffix(".epub") else { return false }
+            let identifier = String(name.dropLast(5))
+            return UUID(uuidString: identifier)?.uuidString == identifier
+        }
+        return isGiven(name) && names.contains { !isGiven($0) && ($0 as NSString).pathExtension.lowercased() == "epub" }
     }
 
     /// What every staged package's name starts with: an import stages its

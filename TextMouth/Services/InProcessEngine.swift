@@ -160,8 +160,10 @@ final class InProcessEngine: Sendable {
     /// "liblouis".
     let name: String
     /// What its calls do, as its sentences name it: "the braille
-    /// translation".
-    let work: String
+    /// translation". Asked for each time, since an engine lives as long as
+    /// the app and the interface's language can change meanwhile (B150).
+    var work: String { workName() }
+    private let workName: @Sendable () -> String
     /// How long a call may go on past its limit, or past its import's Cancel,
     /// before it is abandoned, in seconds.
     let grace: TimeInterval
@@ -204,13 +206,13 @@ final class InProcessEngine: Sendable {
     /// `clock`. Its thread starts with its first call.
     init(
         name: String,
-        work: String,
+        work: @autoclosure @escaping @Sendable () -> String,
         grace: TimeInterval = 5,
         stackSize: Int = 8 * 1_048_576,
         clock: RunningClock = .app
     ) {
         self.name = name
-        self.work = work
+        workName = work
         self.grace = max(0, grace)
         self.stackSize = stackSize
         self.clock = clock
@@ -407,7 +409,7 @@ final class InProcessEngine: Sendable {
         DiagnosticLog.event(
             .import,
             "IN_PROCESS_CALL_ABANDONED: \(name): a call ran past its limit of "
-                + "\(CountWording.seconds(Int(call.limit.rounded(.up)))) and was abandoned, "
+                + "\(CountWording.englishSeconds(Int(call.limit.rounded(.up)))) and was abandoned, "
                 + "\(refused.count) waiting refused, its thread at the lowest priority; "
                 + "no more calls until TextMouth is closed and opened again"
         )

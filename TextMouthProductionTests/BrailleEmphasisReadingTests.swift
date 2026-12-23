@@ -29,7 +29,8 @@ import XCTest
 /// before a terminator as if no space could follow it: "people" (⠏) came
 /// back as "p", "his" (⠦) as a double quote. The helper reads braille with a
 /// terminator again without its terminators, for the words, keeping the
-/// emphasis liblouis read.
+/// emphasis liblouis read; what else it mends in UEB's words is
+/// `BrailleUebFixesTests`'s.
 final class BrailleEmphasisReadingTests: XCTestCase {
     /// The folder the helper's hidden files are made in.
     private var work = URL(fileURLWithPath: "/var/empty", isDirectory: true)  // replaced in setUp
@@ -297,7 +298,17 @@ final class BrailleEmphasisReadingTests: XCTestCase {
             let plusMinus = { (text: String) in
                 text.replacingOccurrences(of: "\u{B1}-", with: "ing -- ").replacingOccurrences(of: "\u{B1}", with: "ing-")
             }
-            let changed = zip(read, alone).filter { micro($0.text) != micro(plusMinus($1.text)) }
+            // liblouis alone reads the two cells of ");" and those of "(be" as
+            // its own "}", which no sentence holds, "}you)" for "(beyond)". The
+            // helper's own fix reads what they are (December 21, 2026), so such a
+            // word has to hold no brace, and every other word has to be the same.
+            let sameWords = { (read: String, alone: String) in
+                guard read != alone else { return true }
+                let (words, itsWords) = (read.split(separator: " "), alone.split(separator: " "))
+                return words.count == itsWords.count
+                    && zip(words, itsWords).allSatisfy { $0 == $1 || ($1.contains("}") && !$0.contains("}")) }
+            }
+            let changed = zip(read, alone).filter { !sameWords(micro($0.text), micro(plusMinus($1.text))) }
             XCTAssertEqual(read.count, sentences.count, label)
             XCTAssertEqual(alone.count, sentences.count, label)
             XCTAssertEqual(changed.count, 0, "\(label): \(changed.prefix(5).map { "\($0.1.text) → \($0.0.text)" })")
@@ -305,16 +316,17 @@ final class BrailleEmphasisReadingTests: XCTestCase {
         }
     }
 
-    /// What is no sign reads exactly as liblouis read it before the pass
-    /// (main, e110d985): ⠨ inside a number, the decimal point ("3.e" for 3.5,
-    /// liblouis's own reading), ⠨ beginning a contraction inside a word
-    /// ("sound", ".bound"), and ⠨⠅ standing alone, liblouis's "=".
+    /// What is no sign is read as none. ⠨ inside a number is its decimal
+    /// point (BANA's Rule VII.28.f: 8.93 is ⠼⠓⠨⠊⠉), so 3.5 is in italics only
+    /// with a sign before the whole number (Rule II.10.a); liblouis alone
+    /// reads it as "3.e" (B147). ⠨ beginning a contraction inside a word
+    /// ("sound", ".bound"), and ⠨⠅ standing alone, liblouis's "=", read
+    /// exactly as liblouis read them before the pass (main, e110d985).
     func testEBAELeavesWhatIsNoSign() throws {
-        try assertReadsWords([(".#c.e", "3.e"), ("#c.e", "3.e"), (";a .k ;b", "a = b")], ebaeUncontracted)
-        try assertReadsWords([
-            ("! .#c.e cats", "the 3.every cats"), ("! #c.e cats", "the 3.every cats"),
-            (".s.d is", "sound is"), ("a .b.d book", "a .bound book"), ("a .k ;b", "a = b"),
-        ], ebaeContracted)
+        try assertReads([(".#c.e", #"*3\.5*"#), ("#c.e", #"3\.5"#)], ebaeUncontracted)
+        try assertReads([("! .#c.e cats", #"the *3\.5* cats"#), ("! #c.e cats", #"the 3\.5 cats"#)], ebaeContracted)
+        try assertReadsWords([(";a .k ;b", "a = b")], ebaeUncontracted)
+        try assertReadsWords([(".s.d is", "sound is"), ("a .b.d book", "a .bound book"), ("a .k ;b", "a = b")], ebaeContracted)
     }
 
     /// The review's plain sentences (October 24, 2026), each written and
@@ -437,9 +449,9 @@ final class BrailleEmphasisReadingTests: XCTestCase {
         ], uebContracted)
     }
 
-    /// UEB braille without a terminator is read once, by liblouis alone, as
-    /// before: a word indicator (⠨⠂) and a symbol indicator (⠨⠆) mark their
-    /// word and letter, and plain braille reads plain.
+    /// UEB braille without a terminator reads as liblouis reads it, where its
+    /// words need no cure: a word indicator (⠨⠂) and a symbol indicator (⠨⠆) mark
+    /// their word and letter, and plain braille reads plain.
     func testUEBWithoutATerminatorReadsAsBefore() throws {
         try assertReads([
             (".1p is", "*people* is"),
@@ -595,6 +607,10 @@ private struct BANASentenceGenerator {
         static let punctuation = ["⠂", "⠲", "⠖", "⠦", "⠆"]
         /// Contracted EBAE's "to", "into", and "by", joined to the next word.
         static let joinedWords = ["⠖", "⠔⠖", "⠴"]
+        /// Contracted EBAE's words of one lower sign, "his", "were", and "enough",
+        /// spelled out, as they are wherever they touch a mark, a dash, or another
+        /// word (the NLS manual, 7.2a).
+        static let spelledOut = ["⠦": "⠓⠊⠎", "⠶": "⠺⠻⠑", "⠢": "⠢⠳⠣"]
     }
 
     /// One word of a sentence, with its cells in the order they stand.
@@ -649,11 +665,26 @@ private struct BANASentenceGenerator {
         if random.pick(4) == 0 { words[1 + random.pick(count - 1)].afterDash = true }
         if random.pick(3) == 0 { words[random.pick(count)].closing += random.element(of: Cells.punctuation) }
         if contracted && random.pick(3) == 0 { words[random.pick(count)].joined = random.element(of: Cells.joinedWords) }
+        for index in words.indices where touchesAnotherSign(words, index) {
+            words[index].cells = Cells.spelledOut[words[index].cells, default: words[index].cells]
+        }
+        // A letter before a full stop may be an initial or an outline's letter, "m.", and
+        // no word (DR12): such a word gets a comma.
+        for index in words.indices where words[index].cells.count == 1 && words[index].closing.hasPrefix("⠲") {
+            words[index].closing = "⠂" + words[index].closing.dropFirst()
+        }
         emphasize(&words)
         if random.pick(3) == 0 { emphasize(&words) }
         return words.enumerated().map { index, word in
             (index == 0 ? "" : word.afterDash ? Cells.dash : Cells.blank) + word.braille
         }.joined()
+    }
+
+    /// Whether a mark, a dash, or a joined word touches the word at `index`.
+    private func touchesAnotherSign(_ words: [Word], _ index: Int) -> Bool {
+        let word = words[index]
+        let isBeforeDash = index + 1 < words.count && words[index + 1].afterDash
+        return word.afterDash || isBeforeDash || !(word.opening + word.joined + word.closing).isEmpty
     }
 
     /// Marks `words` with one emphasis, italic or, one time in three, bold,

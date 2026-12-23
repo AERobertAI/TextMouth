@@ -43,9 +43,15 @@ extension PhoneLifeCycle {
     ///   spec's question 13 recommends.
     /// - A reader already open, as when a Play from the lock screen woke the app
     ///   before its screen came, is left as it is, as a file opened at launch
-    ///   is: nothing is opened over it.
+    ///   is: nothing is opened over it. Nor is anything over another screen the
+    ///   listener went to while the launch waited for the feeds' records
+    ///   (`PhoneSession.whenReopeningIsKnown(_:)`).
+    /// - An episode that has ended and whose download is due to go is not
+    ///   opened: the Library opens, and the download goes (B206).
     /// - After an end while opening a book, that book is not opened, and the
     ///   crash guard's sentence is said.
+    /// - A finished book that waited for its reader to close to leave the
+    ///   Reading List leaves it now, unless it is opened again (B216).
     ///
     /// - Parameters:
     ///   - model: The app's model, whose session opens the book and whose path
@@ -57,8 +63,9 @@ extension PhoneLifeCycle {
         readingListRequests: ReadingListOpenRequests = .shared
     ) -> LaunchReopened {
         let session = model.session
-        let aReaderIsOpen = session.reader != nil || session.listeningReader != nil
-        switch session.takeReopeningAtLaunch(fileOpened: filesOpenedAtLaunch || aReaderIsOpen) {
+        defer { session.releaseFinishedBooksLeftOpen() }
+        let isUnderWay = session.reader != nil || session.listeningReader != nil || !model.path.isEmpty
+        switch session.takeReopeningAtLaunch(fileOpened: filesOpenedAtLaunch || isUnderWay) {
         case .nothing:
             return .nothing
         case .closedWhileOpening(let sentence):

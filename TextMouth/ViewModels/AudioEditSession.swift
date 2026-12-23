@@ -9,7 +9,7 @@ import TextMouthBase
 /// chapter markers), and changes both only through the history store, off
 /// the main thread, so what it shows is always what the package records.
 /// Every change is validated against the audio first: an edit that doesn't
-/// fit throws a sentence saying why (`AudioEditError.invalidEdit`) and
+/// fit throws an error (`AudioEditTimeline.apply(_:processor:)`) and
 /// changes nothing. A preview is a composition of the timeline for an
 /// `AVPlayer`, sample-exact; saving renders the edits into the book's file
 /// through the library (`LibraryViewModel.saveAudioEdits`).
@@ -111,9 +111,11 @@ final class AudioEditSession: ObservableObject {
     /// file when nil) of the book `bookID` in `library` for editing.
     /// With `startingOver`, a history that cannot be read, already preserved
     /// beside itself, is replaced by an empty one.
-    /// - Throws: `AudioEditError.bookNotInLibrary`, the history store's
-    ///   errors (`.historyUnusable` without `startingOver`), or the base
-    ///   audio's (`.missingAudio`, `.audioInCloud`, `.unreadableAudio`).
+    /// - Throws: `AudioEditError.bookNotInLibrary`, `AudioConversionNeeded`
+    ///   for a book with audio no reader may open, whose conversion this asks
+    ///   for (B88), the history store's errors (`.historyUnusable` without
+    ///   `startingOver`), or the base audio's (`.missingAudio`,
+    ///   `.audioInCloud`, `.unreadableAudio`).
     static func open(
         bookID: UUID,
         audioFile: String? = nil,
@@ -126,6 +128,7 @@ final class AudioEditSession: ObservableObject {
         guard let book = library.bookByID(bookID), book.format.isAudio, !book.tmbDirectoryName.isEmpty else {
             throw AudioEditError.bookNotInLibrary
         }
+        try await library.requireConvertedAudio(ofBook: bookID)
         let place = AudioBookPlace(book: book)
         let file = audioFile ?? place.bookFile
         // The use begins before the history is read, so the original policy
@@ -206,8 +209,8 @@ final class AudioEditSession: ObservableObject {
     // MARK: Editing
 
     /// Makes `edit` and returns its entry, once it is in the history.
-    /// - Throws: `AudioEditError.invalidEdit` with a sentence saying why it
-    ///   doesn't fit, a filter's errors, or the history store's.
+    /// - Throws: as `AudioEditTimeline.apply(_:processor:)` does for an edit
+    ///   that doesn't fit, a filter's errors, or the history store's.
     @discardableResult
     func perform(_ edit: AudioEdit) async throws -> AudioEditEntry {
         // A filter over a processed stretch reads its sound.
@@ -372,9 +375,6 @@ final class AudioEditSession: ObservableObject {
         markersWrite = Task {
             do {
                 try await Self.changeHistory(place: place) { history in
-                    // A book removed meanwhile keeps nothing: its package
-                    // isn't made again only to hold markers.
-                    guard FileManager.default.fileExists(atPath: place.package.path) else { return }
                     var list = history.listOrNew(for: file)
                     list.setMarkers(markers)
                     history.setList(list)
@@ -417,8 +417,8 @@ final class AudioEditSession: ObservableObject {
     /// `url`: 32-bit float linear PCM in a CAF file at the audio's own rate
     /// and channels, which loses nothing of it, as the editor keeps audio
     /// copied or cut for a Paste (`insert(takeAt:at:using:)`).
-    /// - Throws: `AudioEditError.invalidEdit` for a range outside the audio,
-    ///   or the render's errors.
+    /// - Throws: `AudioEditError.editDoesNotFit` for a range outside the
+    ///   audio, or the render's errors.
     func renderStretch(_ range: AudioTimeRange, to url: URL) async throws {
         try await restorePurgedStretches()
         let frames = try timeline.frameRange(range)

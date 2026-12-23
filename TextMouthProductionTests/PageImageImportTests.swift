@@ -34,12 +34,14 @@ final class PageImageImportTests: XCTestCase {
         return (imported.book, try openedContent(of: imported.book), imported.report)
     }
 
-    /// Phrases only the harbour sample's second page holds: its heading's
-    /// and its last line's. Not "thirty days": the page sets "Lost property
-    /// is kept for thirty days." so close above the next line that their
-    /// letters touch, and macOS 27.2's text recognition reads the two as one
-    /// line, most of the first lost ("Ask at the desk beside the clotk, days.").
-    private static let secondPagePhrases = ["page two", "truly yours"]
+    /// Phrases of the harbour sample's second page: its heading's, and those
+    /// of the two lines it sets so close together that their letters touch.
+    /// macOS 27.2's text recognition reads those as one line, most of the
+    /// first lost ("Ask at the desk beside the clotk, days."), and `LostRows`
+    /// reads each again (B56).
+    private static let secondPagePhrases = [
+        "page two", "Lost property is kept for thirty days", "Ask at the desk beside the clock", "truly yours"
+    ]
 
     /// `text` in lowercase with its runs of white space made single spaces,
     /// so that a phrase is found however the lines were joined.
@@ -104,7 +106,7 @@ final class PageImageImportTests: XCTestCase {
         let last = try XCTUnwrap(content.chapters.last)
         XCTAssertTrue(normalized(first.text).contains("half past nine"), first.text)
         for phrase in Self.secondPagePhrases {
-            XCTAssertTrue(normalized(last.text).contains(phrase), last.text)
+            XCTAssertTrue(normalized(last.text).contains(normalized(phrase)), last.text)
         }
     }
 
@@ -123,6 +125,21 @@ final class PageImageImportTests: XCTestCase {
     }
 
     // MARK: - Refusals and Progress
+
+    /// Lines of 4 to 24 words are all read, whatever this Mac's copy of
+    /// Vision's models is like: some copies lose lines of about 50 to 100
+    /// letters, which `LostRows` then reads in parts (B56).
+    func testLinesOfEveryLengthAreRead() throws {
+        try requireTextRecognition()
+        let words = "the harbour office opens at nine and shuts at noon on market days when the ferry brings cattle across".split(separator: " ")
+        let lines = stride(from: 4, through: 24, by: 2).map { count in
+            (count..<2 * count).map { words[$0 % words.count] }.joined(separator: " ")
+        }
+        let picture = try PageImageFixtures.picture(width: 1_900, height: 600, lines: lines, fontSize: 26)
+
+        let read = try VisionTextRecognition.lines(in: picture).map { normalized($0.text) }
+        for line in lines { XCTAssertTrue(read.contains(line), "not read: “\(line)”; read: \(read)") }
+    }
 
     /// A picture with no text imports nothing, and the alert says so in the
     /// step's words.

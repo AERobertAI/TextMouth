@@ -1,5 +1,5 @@
 # Voices
-<!-- id: voices-page; keys: VoiceCatalog, VoiceLookup, speech service, voice list; src: TextMouth/Services/VoiceCatalog.swift -->
+<!-- id: voices-page; keys: VoiceCatalog, VoiceLookup, speech service, voice list, PlaybackScope; src: TextMouth/Services/VoiceCatalog.swift, TextMouth/Models/PlaybackScope.swift -->
 
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md), beside [Media playback](media-playback.md).
 
@@ -25,3 +25,26 @@ The installed voices.
   A late answer of no voice ends the wait without the notice, so nothing asks again.
   Until then the system's default voice speaks; each utterance takes its voice when it is made.
 - How others observe it: SettingsViewModel offers the list for the chosen language each time the catalog lists (observeVoiceCatalog, through didList), and the reader's voice sheet observes the catalog; neither lists voices itself.
+
+## A place's own voice, speed, and pitch
+<!-- id: place-own-playback; keys: FR23, PlaybackScope, PlaybackPlaces, per-feed speed, per-folder voice, Reading List speed, playbackOwner, PlaybackKind; status: incomplete; issues: FU82; src: TextMouth/Models/PlaybackScope.swift, TextMouth/Models/PlaybackPlaces.swift, TextMouth/ViewModels/LibraryViewModel+PlaybackScopes.swift, TextMouth/ViewModels/ReaderViewModel+PlaybackScope.swift, TextMouth/ViewModels/PlaybackScopeModel.swift, TextMouth/Views/PlaybackScopeControls.swift, TextMouth/Models/Sync/SyncPlaybackValues.swift -->
+
+The voice, speed, and pitch that a feed, a folder, or the Reading List has of its own (FR23), as [the user's page](../../user/own-voice-and-speed.md) describes them.
+
+- Owner: `Feed.playbackScope`, in the feed's record, and `BookFolder.playbackScope` and `ReadingList.playbackScope`, in library.json.
+  A `PlaybackScope` holds `PlaybackChoices` for each `PlaybackKind`, a book read aloud and a recording.
+  A kind that is present is switched on, even with nothing chosen, and a place with neither stores nothing.
+  A damaged one reads as off, and what a later TextMouth saved there is kept (`UnreadableFields`).
+- Who may write it: `LibraryViewModel.setPlaybackScope(_:of:)`, for a `PlaybackPlace`.
+  `PlaybackScopeModel` calls it from `PlaybackScopeControls`, one view for Feed Info, Folder Settings, and the Reading List's settings on both apps.
+  A reader calls it from `keepPlaybackChoice(_:as:saying:)`, and a merge writes it through `SyncPlaybackValues` ([Recording and applying](library-sync.md#recording-and-applying)).
+- Which counts: `PlaybackPlaces.layers(around:fromReadingList:)` gives the places around a book, nearest first, and `nearest(_:)` finds the voice, the speed, and the pitch each by itself.
+  A feed's item follows its own feed, another book its folder's chain, and a folder that lists a feed's items has the feed's settings.
+  `speeds(around:fromReadingList:wpm:defaultAudioSpeed:)` is what every time left in the Library is figured at.
+- How others observe it: `LibraryViewModel.playbackScopes` publishes `places` when a place's settings, a folder, or a feed's title or folder changes, never for a reading position or a refresh.
+  Each open reader keeps its `playbackLayers` from it (`followPlaybackPlaces(_:)`), and again when its book moves.
+  While a folder is renamed, a reader keeps what it had until its copy of the book has the new path, since a moment at another pitch can stop a recording.
+- What a listener changes while reading goes to `playbackOwner`, the nearest place switched on, or to the book when it `keepsOwnPlayback` already.
+  A feed whose record isn't read yet can keep nothing, so the book keeps the change, and VoiceOver says that it is for this book only.
+- Until the feeds' records are read, `PlaybackFeedPlaces`, a copy in this device's preferences, stands in for them.
+  So a Play that wakes the iPhone app has its feed's speed from the first word.

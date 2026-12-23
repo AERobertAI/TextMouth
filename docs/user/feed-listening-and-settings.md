@@ -12,6 +12,7 @@ Part of [TextMouth's documentation](../../README.md).
 - A feed's two exceptions to them, List and download and Delete downloads after playing, are in its Feed Info there too ([Feed Info and Show Description](feeds-on-iphone.md#feed-info-and-show-description)).
 - The iPhone's Feed Info has the feed's listening options, When an episode ends, Skip finished episodes, and Download the next episode before this one ends, in the Mac's words; the Mac's Open the next episode in is left out, as the iPhone has one window.
   Set a plain folder's options in [Folder Settings](library-window.md#on-the-iphone) on each device, since those choices do not sync (FR56).
+  A folder's [own voice, speed, and pitch](own-voice-and-speed.md) do.
 
 ## Listening on to the next episode
 <!-- id: feeds-listening-next; keys: continue to next book, play next episode, autoplay, queue; src: TextMouth/Models/ListeningOptionsWording.swift, TextMouth/Models/ListeningOptions.swift, TextMouth/Views/Feeds/FeedInfoSheet.swift -->
@@ -19,7 +20,7 @@ Part of [TextMouth's documentation](../../README.md).
 ### The listening controls in Feed Info
 <!-- id: feeds-listening-controls; keys: When an episode ends, Open the next episode in, ListeningOptions, per-feed options, folder settings sheet; src: TextMouth/Models/ListeningOptionsWording.swift, TextMouth/Models/ListeningOptions.swift, TextMouth/Views/Feeds/FeedInfoSheet.swift, TextMouth/Services/Feeds/FeedCenter.swift -->
 
-Feed Info's This Feed's Settings ends with four controls for how listening goes on from one of the feed's episodes to another.
+In Feed Info, This Feed's Settings has four controls for how listening goes on from one of the feed's episodes to another.
 Each is worded with what the feed's items are called, "episode" here, "article" or "item" for a feed whose items are those, and each is saved as you make it.
 - The pop-up button "When an episode ends" offers "Use the global setting (…)", which names the Playback tab's When book ends choice, as in "Use the global setting (Stop)", then "Play the episode below", "Play the episode above", and "Stop".
   Its hint is "Chooses what happens when one of this feed's episodes ends".
@@ -73,7 +74,7 @@ Each checks only the feeds you subscribe to; with every feed unsubscribed from, 
 Choose Resubscribe on a feed's row, or in its Feed Info, to check it again."
 
 ### Episodes and Articles
-<!-- id: feeds-settings-episodes-articles; keys: feedItems, feedNewestCount, feedDeleteDownloadsDaysAfterPlayed, number field, stepper, ten seconds; src: TextMouth/Views/Feeds/FeedSettingsView.swift, TextMouth/Views/Feeds/FeedItemPolicyControls.swift, TextMouth/Views/Feeds/FeedThresholdControl.swift, TextMouth/Models/FeedItemPolicy.swift, TextMouth/Models/FeedSettings.swift -->
+<!-- id: feeds-settings-episodes-articles; keys: feedItems, feedNewestCount, feedDeleteDownloadsDaysAfterPlayed, number field, stepper, ten seconds; src: TextMouth/Views/Feeds/FeedSettingsView.swift, TextMouth/Views/Feeds/FeedItemPolicyControls.swift, TextMouth/Views/Feeds/FeedThresholdControl.swift, TextMouth/Models/FeedItemPolicy.swift, TextMouth/Models/FeedSettings.swift, TextMouth/Services/Feeds/FeedLifecycle.swift, TextMouth/Phone/PhoneSession.swift -->
 
 Episodes and Articles: List and download, a pop-up menu, decides what every feed lists and what downloads by itself (see [Listing and downloading](feed-downloads.md)): Every item listed, newest 5 downloaded, the default; Every item listed, downloads by hand; or Only the newest 5 listed.
 The first and third titles say the number in force.
@@ -85,6 +86,11 @@ A line under them, which VoiceOver reads, says "The list follows a change of Lis
 A feed's list follows a change at once, and TextMouth downloads and removes by it once it has stayed unchanged for ten seconds, so typing 15 never passes through 1.
 VoiceOver then says, as in "List and download is now in effect: Only the newest 3 listed.", after a change made in config.json too, and then says the same of each feed whose own choice you changed within those ten seconds.
 Then Delete downloads after playing, from 0, at once, to 365 days, 1 by default, or Never delete played downloads.
+One you download again after playing it stays until it has played again, whatever the number of days.
+On the iPhone an ended episode stays open, so that you can go back over its last minute.
+Its download goes once its days are over and you have left its reader; with 0 days, as you press Back.
+If it ends after you have left its reader, 0 days counts as 1, unless another book plays first.
+At launch TextMouth opens your last book again, but not an ended episode whose days are over.
 A feed can have its own List and download choice and its own days, in its Feed Info.
 
 ### When new episodes arrive
@@ -102,6 +108,7 @@ The alert names each feed and what came, in the Library window in front, and a n
   There is no switch yet.
 - Transcript: TextMouth tries up to three of the episode's transcript links, in this order of format: WebVTT, Podcasting 2.0 JSON, then SubRip.
   A link to an HTML page or to plain text is never fetched, since it holds no times.
+  A transcript that times each word is gathered into sentences, in Chinese and Japanese too.
 - Chapters: a Podcasting 2.0 chapters file becomes the episode's headings when its audio has none of its own.
   A chapter's title is cut to 200 characters.
 - The episode then has text and headings at once.

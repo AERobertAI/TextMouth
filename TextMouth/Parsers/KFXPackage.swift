@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthArchives
 import ZIPFoundation
 
 /// A ZIP archive that may hold a Kindle book: a `.kfx-zip` (calibre's bundle
@@ -38,7 +39,7 @@ package enum KFXPackage {
         var listed = 0
         var members = 0
         var isKindleCreate = false
-        for entry in archive {
+        for entry in archive.entries {
             listed += 1
             guard entry.type == .file else { continue }
             members += 1
@@ -57,7 +58,8 @@ package enum KFXPackage {
             case .zip, .other: break
             }
         }
-        try ArchiveListing.refuseShortListing(holding: listed, of: archive) { _, _ in
+        // A Kindle set has no password scan, which finds a file past the count.
+        try ArchiveListing.refuseShortListing(holding: listed, of: archive, lookingPastCount: true) { _, _ in
             MOBIError.damaged("a file in the set's archive could not be read")
         }
         if isKindleCreate { return .kindleCreate }
@@ -84,7 +86,7 @@ package enum KFXPackage {
         let archive = try openArchive(at: url)
         var containers: [KFXContainer] = []
         var total: Int64 = 0
-        for entry in archive where entry.type == .file {
+        for entry in archive.entries where entry.type == .file {
             guard KFXSignature.kind(ofPrefix: firstBytes(of: entry, in: archive)) == .container else { continue }
             guard containers.count < maximumContainers else {
                 throw MOBIError.damaged("the set holds more than \(maximumContainers) containers")
@@ -93,7 +95,7 @@ package enum KFXPackage {
             do {
                 let read = try ArchiveEntryReader.read(entry, in: archive, holdingToDeclaredSize: true)
                 // The archive's own checksum: a damaged member is damage, not wrong words.
-                guard read.checksum == entry.checksum else { throw MOBIError.damaged("a file in the set does not match its checksum") }
+                guard entry.matches(read.checksum) else { throw MOBIError.damaged("a file in the set does not match its checksum") }
                 bytes = read.data
             } catch let overflow as ArchiveEntryOverflow {
                 switch overflow {
@@ -124,13 +126,13 @@ package enum KFXPackage {
     /// Up to `KFXSignature.prefixLength` bytes from the start of `entry`.
     /// ZIPFoundation hands the data over in chunks; the first one is enough,
     /// so the extraction is stopped there and nothing more is inflated.
-    private static func firstBytes(of entry: Entry, in archive: Archive) -> [UInt8] {
+    private static func firstBytes(of entry: ArchiveEntry, in archive: Archive) -> [UInt8] {
         // A size past an Int64 trapped ZIPFoundation 0.9.20's read (B61),
         // and 0.9.21 refuses it (B65): such an entry is no container, as
         // one that does not inflate is not.
         guard !entry.recordsSizePastInt64 else { return [] }
         var head: [UInt8] = []
-        _ = try? archive.extract(entry, bufferSize: 1_024, skipCRC32: true) { chunk in
+        _ = try? archive.extract(entry.entry, bufferSize: 1_024, skipCRC32: true) { chunk in
             head.append(contentsOf: chunk.prefix(KFXSignature.prefixLength - head.count))
             if head.count >= KFXSignature.prefixLength { throw EnoughBytes() }
         }

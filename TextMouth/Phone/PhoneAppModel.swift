@@ -35,12 +35,14 @@ final class PhoneAppModel: ObservableObject {
     let folderHistory = PhoneFolderHistory()
 
     /// The screens pushed over the Library, which `NavigationStack(path:)`
-    /// binds to. A Back or a scrub off the reader's screen tells the session
-    /// (`PhoneSession.leaveReader()`), wherever the change came from.
+    /// binds to. The session hears whether the reader's screen is among them,
+    /// and a Back or a scrub off it (`PhoneSession.leaveReader()`), wherever
+    /// the change came from.
     @Published var path: [PhoneRoute] = [] {
         didSet {
             folderHistory.followStack(from: oldValue, to: path)
-            if PhoneRoute.showsReader(oldValue), !PhoneRoute.showsReader(path) {
+            session.readerScreenShows = PhoneRoute.showsReader(path)
+            if PhoneRoute.showsReader(oldValue), !session.readerScreenShows {
                 session.leaveReader()
             }
         }
@@ -101,6 +103,14 @@ final class PhoneAppModel: ObservableObject {
         folderHistory.observeFolders(in: library)
         PhoneDefaults.apply(to: settings, config: config)
 
+        // A deletion closes the reader of a book it takes, which the session
+        // does, and leaves that reader's screen if it shows, as when a book
+        // went on to an episode while the question about its feed was up, or
+        // one was opened while the feed's deletion waited for an import.
+        library.readerCloser = { [weak self] bookID in
+            self?.closeReader(ofBook: bookID)
+        }
+
         // Work that should finish when TextMouth leaves the screen is held
         // through the life cycle's hold, a background task on iOS.
         let hold: @MainActor (_ name: String) -> (@MainActor () -> Void) = { [weak lifeCycle] name in
@@ -116,6 +126,14 @@ final class PhoneAppModel: ObservableObject {
         // Redo Text Extraction, which goes on a moment longer, and pauses
         // until TextMouth is back.
         library.textExtraction.beginHold = hold
+        #if os(iOS) && DEBUG
+        // A UI test's stand-in, which holds nothing.
+        if let title = PhoneLaunchRequest.bookBeingConverted(ProcessInfo.processInfo.environment) {
+            library.oggConversion.begin(bookID: UUID(), title: title, tracks: 12)
+        }
+        #endif
+        // A book's audio being converted, which does the same (B146).
+        library.oggConversion.beginHold = hold
         // A move of books between folders, whose index is saved last.
         library.beginHold = hold
         // Files from other apps go to the library once it has started. The
@@ -190,8 +208,9 @@ final class PhoneAppModel: ObservableObject {
 
     /// Closes the reader of the book `bookID`, as the audio editor asks
     /// before it opens on that book, since a save replaces the file the
-    /// reader plays (`AudioEditorLauncher.open`). Another open book is left
-    /// as it was.
+    /// reader plays (`AudioEditorLauncher.open`), and as a deletion asks
+    /// before the book's files go (`LibraryViewModel.readerCloser`). Another
+    /// open book is left as it was.
     ///
     /// When that book's reader was the one the reader's screen shows, as when
     /// Edit Audio… was chosen in its Book Actions (FR61), the screen is left

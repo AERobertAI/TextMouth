@@ -258,17 +258,15 @@ final class ResultHintTests: XCTestCase {
 /// one second, and the screen and VoiceOver say the same words.
 @MainActor
 final class CountedWordTests: XCTestCase {
-    /// The counts the fixes use: minutes, seconds, and a part of a whole
-    /// whose noun agrees with the whole.
-    func testCountWordingCountsMinutesSecondsAndParts() {
+    /// The counts the fixes use: minutes and seconds. A part of a whole,
+    /// whose noun agrees with the whole, is each display's own line, as the
+    /// edit bar's below.
+    func testCountWordingCountsMinutesAndSeconds() {
         XCTAssertEqual(CountWording.minutes(1), "1 minute")
         XCTAssertEqual(CountWording.minutes(0), "0 minutes")
         XCTAssertEqual(CountWording.minutes(30), "30 minutes")
         XCTAssertEqual(CountWording.seconds(1), "1 second")
         XCTAssertEqual(CountWording.seconds(5), "5 seconds")
-        XCTAssertEqual(CountWording.part(0, of: 1, singular: "book", plural: "books"), "0 of 1 book")
-        XCTAssertEqual(CountWording.part(1, of: 1, singular: "book", plural: "books"), "1 of 1 book")
-        XCTAssertEqual(CountWording.part(2, of: 5, singular: "book", plural: "books"), "2 of 5 books")
     }
 
     /// The Library's edit mode counts one book as one: the toolbar's Edit
@@ -370,6 +368,31 @@ final class HeadingFilterWordingTests: XCTestCase {
                 controls.filter { $0.role == .scrollArea }.map(\.label),
                 [HeadingNavigatorView.listLabel(headingCount: 3)]
             )
+        }
+    }
+
+    /// Six levels are wider than the sheet as a row of choices, so there the
+    /// filter is a pop-up button of the same name (B231), inside the sheet and
+    /// on one line with Current Heading.
+    func testTheFilterIsAPopUpButtonWhereItsChoicesDoNotFit() throws {
+        let names = ["One", "Two", "Three", "Four", "Five", "Six"]
+        let text = names.joined(separator: ". ")
+        let headings = names.enumerated().map { index, name in
+            Heading(level: index + 1, text: name, characterOffset: (text as NSString).range(of: name).location)
+        }
+        let reader = makeA10TextReader(content: DocumentContent(
+            title: "Filter", author: "Tester", chapters: [Chapter(title: "One", text: text, headings: headings)]
+        ))
+        defer { reader.close() }
+        try withA10HostedControls(HeadingNavigatorView(viewModel: reader)) { controls in
+            let said = "\(controls.map { "\($0.role.rawValue) \($0.label)" })"
+            let filter = try XCTUnwrap(controls.first { $0.role == .popUpButton && $0.label == HeadingNavigatorView.levelFilterLabel }, said)
+            let button = try XCTUnwrap(controls.first { $0.label == HeadingNavigatorView.currentHeadingTitle }, said)
+            XCTAssertEqual(controls.filter { $0.role == .radioGroup }.map(\.label), ["Heading info display mode"])
+            let (left, right) = (filter.element.frame, button.element.frame)
+            XCTAssertEqual(left.midY, right.midY, accuracy: 3)
+            XCTAssertLessThan(left.maxX, right.minX)
+            XCTAssertLessThan(right.maxX - left.minX, 550)
         }
     }
 

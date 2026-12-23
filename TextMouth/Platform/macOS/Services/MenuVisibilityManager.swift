@@ -52,7 +52,8 @@ import TextMouthBase
 // 2. In your new window's root view, set the focused value:
 //      .focusedValue(\.activeWindowType, .statistics)
 //
-// 3. Create your CommandMenu in MenuCommands.swift, guarding its items with:
+// 3. Create your menu in MenuCommands.swift as a WindowMenu, which dims it
+//    while a panel or an alert has the keyboard, guarding its items with:
 //      if windowType == .statistics { ... }
 //
 // 4. In this file, add the menu title(s) to a new static set:
@@ -248,6 +249,17 @@ final class MenuVisibilityManager {
     /// items macOS supplies itself change their words and their side only from the next launch (FR39).
     static func applyLayoutDirection(of menu: NSMenu?, for state: InterfaceLanguage.State) {
         menu?.userInterfaceLayoutDirection = state.isRightToLeft ? .rightToLeft : .leftToRight
+    }
+
+    /// Brings the items of `mainMenu`'s menus up to date, with the keys they have now, by asking each menu's delegate, as
+    /// AppKit does when a menu opens. SwiftUI changes the items of a menu, and of the menus inside it, only when asked.
+    /// Apple's documentation has AppKit ask for a key press too, but made-up presses met the items as they were (macOS
+    /// 27.2, in programs that were never active), so whoever is about to leave a press to the menus asks first
+    /// (`KeyboardShortcutManager.handleKeyEvent(_:before:)`). With nothing changed it takes well under a millisecond.
+    static func bringItemsUpToDate(in mainMenu: NSMenu?) {
+        for menu in mainMenu?.items.compactMap(\.submenu) ?? [] {
+            menu.delegate?.menuNeedsUpdate?(menu)
+        }
     }
 
     /// Removes all notification observers.

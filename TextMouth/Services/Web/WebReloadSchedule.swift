@@ -222,9 +222,10 @@ struct ReloadedBookFile {
 
     /// Moves the book's file at `place` aside, into the folder holding
     /// `newFile`, and `newFile` into its place, under the book's own file
-    /// name, so the row's path stands.
+    /// name, so the row's path stands. It is on the disk first (B174).
     /// - Throws: the file system's error, with the book's file where it was.
     static func install(_ newFile: URL, inPlaceOf place: URL) throws -> ReloadedBookFile {
+        try SavedFile.flushAllToDisk(at: newFile)
         let files = FileManager.default
         let aside = newFile.deletingLastPathComponent().appendingPathComponent("replaced-" + UUID().uuidString) // l10n: no (a working file's name)
         try files.moveItem(at: place, to: aside)

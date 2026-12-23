@@ -17,13 +17,20 @@ import XCTest
 @MainActor
 final class ReaderBookContentTests: XCTestCase {
     /// A reader of a loaded two-chapter book of `format`, on `settings`,
-    /// hearing only a notification center of its own.
-    private func makeReader(format: BookFormat, settings: SettingsViewModel) -> ReaderViewModel {
+    /// hearing only a notification center of its own. With `file`, it is the
+    /// book of that file, whose chapters are `chapters`.
+    private func makeReader(
+        format: BookFormat,
+        settings: SettingsViewModel,
+        file: URL? = nil,
+        chapters: [Chapter]? = nil
+    ) -> ReaderViewModel {
         let book = Book(
             title: "Book Content",
             format: format,
-            filePath: "/tmp/\(UUID().uuidString)-book-content.txt",
-            md5Hash: UUID().uuidString
+            filePath: file?.path ?? "/tmp/\(UUID().uuidString)-book-content.txt",
+            md5Hash: UUID().uuidString,
+            tmbDirectoryName: file == nil ? "" : "Book Content.tmb"
         )
         let library = LibraryViewModel(initializeServices: false)
         library.library = Library(books: [book])
@@ -33,7 +40,7 @@ final class ReaderBookContentTests: XCTestCase {
             settingsViewModel: settings,
             notificationCenter: NotificationCenter()
         )
-        reader.content = DocumentContent(title: book.title, author: book.author, chapters: [
+        reader.content = DocumentContent(title: book.title, author: book.author, chapters: chapters ?? [
             Chapter(title: "One", text: "First chapter. It has two sentences.\n\nAnd a second paragraph."),
             Chapter(title: "Two", text: "Second chapter."),
         ])
@@ -236,10 +243,15 @@ final class ReaderBookContentTests: XCTestCase {
     /// main queue run (B22), and the page's readiness comes through it: on
     /// GitHub such a wait ran out (run 48932039809). This one sleeps between
     /// looks, laying the view out at each as `settle` does.
-    private func hostFormattedReader() async -> (reader: ReaderViewModel, window: NSWindow, coordinator: FormattedTextCoordinator?) {
+    ///
+    /// `make` makes the reader on the settings it is given, and may wait for
+    /// it; a plain text book's unless the test gives its own.
+    private func hostFormattedReader(
+        _ make: (@MainActor (SettingsViewModel) async -> ReaderViewModel)? = nil
+    ) async -> (reader: ReaderViewModel, window: NSWindow, coordinator: FormattedTextCoordinator?) {
         let settings = makeSettings()
         settings.bookContentMode = .formatted
-        let reader = makeReader(format: .txt, settings: settings)
+        let reader = await make?(settings) ?? makeReader(format: .txt, settings: settings)
         let hosted = hostOffscreen(ReaderBookContent(viewModel: reader).frame(width: 700, height: 500), size: NSSize(width: 700, height: 500))
         let ready = await eventually(timeout: TestMachine.allowed(20)) {
             hosted.hostingView.layoutSubtreeIfNeeded()
@@ -311,6 +323,46 @@ final class ReaderBookContentTests: XCTestCase {
         marked = await coordinator.currentBlocks(becoming: ["b0"])
         XCTAssertEqual(marked, ["b0"], "the book left paused by Where Am I? was not marked")
         XCTAssertFalse(reader.isPlaybackUnderWay, "the reader itself played")
+    }
+
+    /// A book read from its saved text shows a chapter as TextMouth writes
+    /// it, its own pages being in the file (FR115). When the file comes, the
+    /// page shown stays, with VoiceOver's place in it, and the next chapter
+    /// shows the book's own page.
+    func testTheBooksOwnPagesWaitForItsFile() async throws {
+        try TestMachine.skipUnlessGitHubRunner("It makes a real reader, which hosted tests cannot yet be sure is silent (B53)")
+        let epub = try FormattedOwnBookFixtures.makeEPUB(in: makeSandboxDirectory("OwnPagesWait"))
+        let chapters = try EPUBParser.prepareBook(url: epub).chapters.map(\.chapter)
+        let hosted = await hostFormattedReader { settings in
+            let reader = self.makeReader(format: .epub, settings: settings, file: epub, chapters: chapters)
+            // The reader reads the book by itself, its file being here after all, and a load that finds every file takes the
+            // note away: so the note comes after that load.
+            let hasRead = await self.eventually(timeout: TestMachine.allowed(20)) { reader.hasOpened }
+            XCTAssertTrue(hasRead, "the reader never read its book")
+            reader.missingFiles = .undownloadedFile
+            return reader
+        }
+        defer { takeDown(hosted.window) }
+        let reader = hosted.reader
+        let coordinator = try XCTUnwrap(hosted.coordinator, "the formatted text never became ready")
+        XCTAssertNil(coordinator.ownPage, "a page was read from a file that isn't here")
+        XCTAssertEqual(
+            reader.savedTextNote,
+            "This book's file isn't on this Mac and couldn't be downloaded. TextMouth is reading the text it saved. "
+                + "Pictures show only when the file is here."
+        )
+
+        var loads = 0
+        coordinator.onSettled = { _ in loads += 1 }
+        reader.missingFiles = nil
+        XCTAssertTrue(coordinator.isReady, "the page went as the file came")
+        reader.navigateTo(chapterIndex: 1, characterOffset: 0)
+        let showsOwnPage = await eventually(timeout: TestMachine.allowed(20)) {
+            coordinator.isReady && coordinator.ownPage?.path == "OEBPS/ch2.xhtml"
+        }
+
+        XCTAssertTrue(showsOwnPage, "the next chapter's page: \(String(describing: coordinator.ownPage))")
+        XCTAssertEqual(loads, 1, "the page shown was loaded again as the file came")
     }
 
     /// An audiobook shows the plain text area whatever the choice, and the

@@ -735,8 +735,10 @@ final class PlaybackLifecyclePolicyTests: XCTestCase {
         XCTAssertEqual(places, ["0:100", "0:700", "1:50", "1:50"], "Next Bookmark did not go in the book's order")
         XCTAssertEqual(forward.announcements.map(\.message), ["Bookmark 2", "Bookmark 1", "Bookmark 3"])
 
-        reader.currentChapterIndex = 1
-        reader.currentCharacterOffset = 200
+        // A jump to the last word: a cursor only set there would count as the
+        // book having read on from Bookmark 3 this soon, and Previous Bookmark
+        // then goes to the one before that (B157).
+        reader.navigateTo(chapterIndex: 1, characterOffset: 199)
         places = []
         let backward = recordingAnnouncements {
             for _ in 0..<4 {
@@ -746,6 +748,34 @@ final class PlaybackLifecyclePolicyTests: XCTestCase {
         }
         XCTAssertEqual(places, ["1:50", "0:700", "0:100", "0:100"], "Previous Bookmark did not go in the book's order")
         XCTAssertEqual(backward.announcements.map(\.message), ["Bookmark 3", "Bookmark 1", "Bookmark 2"])
+    }
+
+    /// Next Bookmark goes on past a bookmark at its chapter's end, and past
+    /// one beyond it, which a text that grew shorter leaves. A jump lands
+    /// just before the end, so such a bookmark stayed ahead of the cursor
+    /// and was named at every press (B199). The two at one end are one stop.
+    func testNextBookmarkGoesOnPastOneAtOrBeyondItsChaptersEnd() {
+        let chapter = Chapter(title: "Short", text: String(repeating: "y", count: 200))
+        let reader = makeNavigationReader(
+            bookmarks: [
+                Bookmark(number: 1, chapterIndex: 1, characterOffset: 200),
+                Bookmark(number: 2, chapterIndex: 1, characterOffset: 5_000),
+                Bookmark(number: 3, chapterIndex: 2, characterOffset: 50),
+                Bookmark(number: 4, chapterIndex: 2, characterOffset: 5_000),
+            ],
+            laterChapters: [chapter, chapter]
+        )
+        defer { reader.close() }
+
+        var places: [String] = []
+        let recorder = recordingAnnouncements {
+            for _ in 0..<4 {
+                reader.goToNextBookmark()
+                places.append("\(reader.currentChapterIndex):\(reader.currentCharacterOffset)")
+            }
+        }
+        XCTAssertEqual(places, ["1:199", "2:50", "2:199", "2:199"])
+        XCTAssertEqual(recorder.announcements.map(\.message), ["Bookmark 1", "Bookmark 3", "Bookmark 4"])
     }
 
     /// An unavailable destination is not a navigation event and must not

@@ -384,6 +384,30 @@ final class ShortcutsSettingsTabTests: XCTestCase {
         XCTAssertFalse(manager.isRecordingShortcut, "a recorder that went away records nothing")
     }
 
+    /// An alert that comes up while a recorder records keeps its keys
+    /// (B170): Return answers it and is not recorded, and the next key pressed
+    /// in another window is.
+    func testARecorderTakesNoKeyOfAnAlert() throws {
+        var recorded: [KeyBinding] = []
+        let recorder = ShortcutRecorderEventHandler.Coordinator(
+            onKeyRecorded: { recorded.append($0) },
+            onCancel: {},
+            doublePressTime: 0.5,
+            takesDoublePresses: false,
+            shortcutManager: nil
+        )
+        recorder.updateMonitor(isActive: true)
+        defer { recorder.stopRecording() }
+        let returnKey = KeyBinding(key: "return")
+        let press = try ShortcutKeyPresses.keyPress(of: returnKey)
+
+        XCTAssertFalse(recorder.take(press, keyWindow: makeShortcutAlert()))
+        XCTAssertEqual(recorded, [])
+
+        XCTAssertTrue(recorder.take(press, keyWindow: makeShortcutWindow(.other)))
+        XCTAssertEqual(recorded, [returnKey])
+    }
+
     // MARK: - The Recorder (FR12, Section 6.1 of the Design)
 
     /// One press of a key, and none after it within the time, records a
@@ -669,7 +693,7 @@ final class ShortcutLocalizationTests: XCTestCase {
     func testAScopeIsWrittenToConfigInEnglishAndReadBack() {
         let names: [ShortcutScope: String] = [
             .app: "Every window", .library: "Library windows", .reader: "Reader windows",
-            .audioEditor: "The audio editor", .recording: "The recording window",
+            .audioEditor: "The audio editor", .recording: "The recording window", .headings: "The headings list",
         ]
         for scope in ShortcutScope.allCases {
             XCTAssertEqual(scope.configName, names[scope], "\(scope)")

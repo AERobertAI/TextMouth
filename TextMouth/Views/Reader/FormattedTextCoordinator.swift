@@ -1512,14 +1512,6 @@ extension FormattedTextCoordinator {
                 await FormattedChapterStructure.load(from: source, chapterIndex: index, readingText: chapter.text)
             }
         }
-        // The book's own documents (phase 5), for a book that has some.
-        if let source = FormattedBookSource(viewModel.book) {
-            reader?.ownMarkup = OwnMarkup(
-                files: FormattedBookFiles(source: source),
-                chapterCount: { [weak viewModel] in viewModel?.content?.chapters.count ?? 0 },
-                usesBookStyle: { [weak viewModel] in viewModel?.settingsViewModel.usesBookStyle ?? true }
-            )
-        }
         // Go Back returns to a link that moved only the view.
         reader?.linkReturnChanged = { [weak viewModel] hasReturn in viewModel?.hasFormattedLinkReturn = hasReturn }
         linkReturn = nil
@@ -1527,6 +1519,14 @@ extension FormattedTextCoordinator {
         // Ask before opening web links, as this reader's settings have it.
         links.asksFirst = { [weak viewModel] in viewModel?.settingsViewModel.asksBeforeOpeningWebLinks ?? true }
         subscriptions = [
+            // The book's own documents (phase 5), for a book that has some,
+            // while its file is here. A file that arrives while the book is
+            // read from its saved text (FR115) gives them from the next
+            // chapter loaded: the page shown stays, with VoiceOver's place.
+            viewModel.$missingFiles.removeDuplicates().sink { [weak self, weak viewModel] missing in
+                guard let self, let viewModel else { return }
+                self.reader?.ownMarkup = missing == nil || missing == .part ? OwnMarkup(of: viewModel) : nil
+            },
             viewModel.spokenPlace.sink { [weak self] place in self?.show(place) },
             // Published before the change, as the content is below.
             viewModel.settingsViewModel.objectWillChange.sink { [weak self] _ in
@@ -1549,5 +1549,19 @@ extension FormattedTextCoordinator {
         ]
         viewModel.formattedText = self
         show(ReaderSpokenPlace(chapterIndex: viewModel.displayChapterIndex, offset: viewModel.displayCharacterOffset))
+    }
+}
+
+extension FormattedTextCoordinator.OwnMarkup {
+    /// How to reach the own documents of the book `viewModel` reads, in the
+    /// style its settings choose; nil for a book that has none to show.
+    @MainActor
+    init?(of viewModel: ReaderViewModel) {
+        guard let source = FormattedBookSource(viewModel.book) else { return nil }
+        self.init(
+            files: FormattedBookFiles(source: source),
+            chapterCount: { [weak viewModel] in viewModel?.content?.chapters.count ?? 0 },
+            usesBookStyle: { [weak viewModel] in viewModel?.settingsViewModel.usesBookStyle ?? true }
+        )
     }
 }

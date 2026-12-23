@@ -32,7 +32,7 @@ How books are added is in [Adding books](adding-books.md).
   - On the iPhone, look for replaced edits in [Kept Copies](book-information.md#kept-copies-on-the-iphone).
   - On the Mac, one more sentence follows, by Move to Trash instead of deleting, under Removal Behavior in the Storage tab of Settings.
     "The existing copy's files go to the Trash, but putting them back won't return that copy to your library." while it is on, and "The existing copy's files are deleted permanently and cannot be recovered." while it is off.
-  - A copy that is missing chapters adds "The copy just imported is incomplete." and what it lacks.
+  - An incomplete copy adds "The copy just imported is incomplete." and what it lacks.
 - The Replace Existing button's hint says "Puts the new copy in place of the one already in the library, keeping the existing copy's reading position, bookmarks, and settings."
   And, for a recording and a text, "Puts the new copy in place of the one already in the library, keeping only the existing copy's folder and place on the reading list."
 
@@ -46,7 +46,10 @@ Which transcript an audiobook keeps (0.4.2), when both copies have one and the n
 - The existing copy's transcript stays when recognition made it, when you edited it or cleaned it up, or when this TextMouth can't tell, as for one made by a later version or one only in the cloud.
   It stays only when the audio is the same, as below.
 - The existing copy's transcript gives way to the file when it came from outside, from an attached file or a podcast, and you never edited or cleaned it up.
-- The question tells you which of the two will happen before you answer.
+- The transcript of an [EPUB imported as its narration](what-textmouth-reads.md#epub-books-with-a-recorded-narration) is the book's own text, not a file.
+  A corrected edition brings its new words, unless you edited or cleaned up the existing copy's transcript, or made it by recognition.
+  Such a transcript stays when the audio is the same, and the question doesn't tell you which will happen.
+- For a file, the question tells you which of the two will happen before you answer.
 - After the answer, when a file was not used, VoiceOver hears "“lecture.vtt” beside the audio wasn't attached: Replacing kept the existing copy's transcript.
   To use it, open the book and choose Attach Transcript… from the Book menu."
   On the iPhone it ends "choose Attach Transcript… in Book Actions."
@@ -94,6 +97,7 @@ Replace Existing makes the new copy the same book as the existing one, under the
 - An audiobook's transcript comes along only when the new copy's audio is proven to be the same, without reading the audio whole:
   - A book of one audio file that is the very file transcribed, under the same name or another.
   - The same archive or folder imported again, with every audio file at the same path and of the same size.
+    A track whose accented name an earlier TextMouth misread counts as the one with the right name, and its places and transcript stay with it.
   - Every audio file the same by path, size, and date.
   - A file only in the cloud proves nothing.
   - A transcript you edited that stays behind, because the audio is not proven the same, leaves its text beside the new copy as a content.md.edited- copy too, and an audiobook that kept its transcript is not offered for transcription afterwards.
@@ -162,8 +166,9 @@ Replace Existing makes the new copy the same book as the existing one, under the
 - The question stays open, nothing has changed, and the reason appears above its buttons, which VoiceOver reads as "Error: " and the sentence, and speaks once as it appears.
 - Once the cause is gone, choose Replace Existing again.
 - With X the title of the existing copy, the sentences are:
-  - Open in a reader: "“X” is open in a reader.
+  - Open in a reader, on the Mac: "“X” is open in a reader.
     Close it, then choose Replace Existing again."
+    On the iPhone, Replace Existing closes the book itself and saves your place, and its hint ends with "“X” stops playing." while the book plays.
   - Being transcribed: "“X” is being transcribed, and replacing it now would lose the transcript.
     Wait until the transcription ends, or cancel it, then choose Replace Existing again."
   - Being exported: "“X” is being exported, and replacing it now would stop the export.

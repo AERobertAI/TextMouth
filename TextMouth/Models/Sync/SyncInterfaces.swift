@@ -120,8 +120,10 @@ struct SyncSourceValue: Codable, Equatable, Sendable {
     var reload: Int?
 }
 
-/// The fields of a folder that sync.
-enum SyncFolderField: String, Codable, Sendable { case presence, name, parent }
+/// The fields of a folder that sync. The last two are its own voice, speed,
+/// and pitch (FR23, `SyncPlaybackValues`): a change of theirs never brings a
+/// removed folder back, as one of its name or parent does (`SyncFolderPlan`).
+enum SyncFolderField: String, Codable, Sendable { case presence, name, parent, speechPlayback, audioPlayback }
 
 /// The fields of a feed (a subscription) that sync (FR56): only what a person
 /// decides, never what a refresh reads from the feed, so a refresh writes no
@@ -144,10 +146,16 @@ enum SyncFeedField: String, Codable, Sendable, CaseIterable {
     case deleteAfterPlayed
     /// The feed's own listening options (FR19), or null for the standard ones.
     case listening
+    /// The feed's own voice, speed, and pitch for its articles, and speed and
+    /// pitch for its episodes (FR23, `SyncPlaybackValues`), or null.
+    case speechPlayback, audioPlayback
 }
 
-/// The reading list's options that sync.
-enum SyncListOption: String, Codable, Sendable { case continuation, skipsFinished, removesFinished }
+/// The reading list's options that sync, its own voice, speed, and pitch
+/// (FR23, `SyncPlaybackValues`) among them.
+enum SyncListOption: String, Codable, Sendable {
+    case continuation, skipsFinished, removesFinished, speechPlayback, audioPlayback
+}
 
 /// What a value belongs to: one register of the shared state.
 enum SyncKey: Hashable, Codable, Sendable {
@@ -507,6 +515,9 @@ struct StoreManifest: Codable, Equatable, Sendable {
         /// `role` is content, record, or other.
         var path, sha256, blob, role: String
         var size: Int64
+        /// True only for a source named like a text cache (B141). An
+        /// older writer also says "content" but can send stale bytes.
+        var cacheNamedSource: Bool?
     }
     var formatVersion: Int
     var bookID: UUID
@@ -518,15 +529,25 @@ struct StorePointer: Codable, Equatable, Sendable {
     struct File: Codable, Equatable, Sendable {
         var path, sha256: String
         var size, modified: Int64
+        /// False for a file that is away: only the sync folder has it, and a download brings it. A file that is gone from
+        /// the package counts as away too (`StorePointer.markingMissingFilesAway`), unless TextMouth itself deleted it.
         var onThisDevice: Bool
         /// Only for a content file with a reserved spelling. The local
         /// record can still name a placeholder during a stopped fetch.
         var reservedContent: Bool?
+        /// True for a confirmed content.md.* source. Nil on old pointers.
+        /// False keeps the digest of a source a peer failed to list, so
+        /// the next backup can restore it without losing the common copy.
+        var cacheNamedSource: Bool?
     }
     var formatVersion: Int
     var storeID, bookID: UUID
     var manifest: String
     var uploaded: String?
     var files: [File]
+    /// The files listed as here that TextMouth itself deleted, such as a track that an edit replaced: each one's path, with
+    /// the path of the file that took its place, or "". They stay listed until the book's next version, which lacks them,
+    /// has gone up (B38). Nothing else that makes a file go missing here deletes it on another device (B203).
+    var deleted: [String: String]?
     static let fileName = ".storeCopy.json"
 }

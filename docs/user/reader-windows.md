@@ -3,6 +3,7 @@
 
 Part of [TextMouth's documentation](../../README.md).
 
+- [Searching in a reader](reader-search.md)
 - [Pages in a reader](reader-pages.md)
 - [Media keys and the sleep timer](reader-media-and-sleep-timer.md)
 - [When a book ends, and your saved places](reader-book-end.md)
@@ -87,7 +88,7 @@ The words are the same as in Plain Text, and so are the speech and the highlight
 - A dividing line between scenes (a horizontal rule in the book's Markdown) is not shown.
   HTML written into the book's Markdown is not shown either, and it is not read aloud.
   A link to a web or mail address is a link (see [Web links in formatted text](#web-links-in-formatted-text)); any other link is shown as its words, and only its words.
-- A book with a password, a chapter that is nested too deeply for TextMouth to read the structure of, and a book file that is missing or only in the cloud show paragraphs, headings, and page breaks, as before.
+- A book with a password, a chapter that is nested too deeply for TextMouth to read the structure of, and a book whose saved text can't be read just then, as while it is only in the cloud, show paragraphs, headings, and page breaks.
   An audiobook has no text to format.
 - For a long chapter the page takes a moment longer to appear, since the chapter's structure is read first, and the page you were on, if any, stays until the new one replaces it.
 - VoiceOver on a Mac has not been heard on a list, a table, or a checklist, and VoiceOver's own commands for lists and tables have not been tried.
@@ -198,7 +199,25 @@ The data directory itself can't move while any book is open.
 <!-- id: reader-playback-menu; keys: Play/Pause, skip, speed, navigation unit, copy position, menu bar; src: TextMouth/App/MenuCommands.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/Models/KeyboardShortcut.swift -->
 
 The Playback menu holds Play / Pause, Skip Forward and Skip Backward, Cycle Forward Navigation Unit and Cycle Backward Navigation Unit, Increase Speed and Decrease Speed, Where Am I? and Where Am I?
-Full Summary, then, while the window's book holds the media controls (see [Release Media Controls](reader-media-and-sleep-timer.md#release-media-controls)), Release Media Controls, and last Copy Reading Position (Shift-Command-P) and Search in Book (Command-F; see below).
+Full Summary, then, while the window's book holds the media controls (see [Release Media Controls](reader-media-and-sleep-timer.md#release-media-controls)), Release Media Controls, and last Copy Reading Position (Shift-Command-P) and [Search in Book](reader-search.md#search-in-book) (Command-F).
+
+## Skip by sentence, by paragraph, and by seconds
+<!-- id: reader-skip-sentence-paragraph; keys: Sentence, Paragraph, navigation unit, previous sentence, full stop, abbreviation, seconds, word count; status: incomplete; issues: B160; src: TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/Base/SentenceMarks.swift, TextMouth/Parsers/WordTally.swift -->
+
+With Sentence or Paragraph as the navigation unit, Skip Forward goes to the start of the next one, and Skip Backward to the start of the one being read, or from its start to the one before.
+A playing book reads on from where a move lands, so for two seconds Skip Backward counts from there: pressed again it goes one further back, and right after Skip Forward it goes to the one before.
+By heading, page, or bookmark the same holds for five seconds, time enough to hear a name.
+A skip out of the section says the heading there, or "Next section" or "Previous section" when no heading comes before the new place.
+
+- A sentence ends at a full stop, question mark, or exclamation mark of any script, such as "。" or "؟", with the quotation mark or bracket that closes it.
+- A period inside a number, a web address, or "U.S." ends none, and neither does the one-character ellipsis "…".
+  A period before a space does, even after "Mr.".
+- A blank line ends one too, as after a heading, a list's item, or a verse; a line break alone doesn't.
+- Thai marks no sentence's end, so each paragraph counts as one sentence there.
+- Known wrong (B160): the Mac offers both units for an audiobook too, which has no words to go by.
+  Skip Forward then does nothing and says nothing, and Skip Backward goes to the chapter's start, or to the chapter before.
+- A number of seconds passes about the words the voice reads in that time, at the book's speed.
+  Chinese, Japanese, Thai, Lao, Khmer, and Burmese write no spaces between words, so TextMouth reckons theirs from the average length of a word, for reading times too.
 
 ## Speak Info
 <!-- id: reader-windows-speak-info; keys: summary, Shift-Command-I, SummaryPress, announcement, press twice; src: TextMouth/ViewModels/ReaderViewModel+SpeakInfo.swift, TextMouth/Models/SummaryPress.swift, TextMouth/Models/LibraryInfoWording.swift -->
@@ -244,6 +263,12 @@ And VoiceOver says, once focus has settled, "Could not add the bookmark: “Moby
 <!-- id: reader-panels; keys: sheets, panels, headings list, bookmarks list, jump panels; src: TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/Views/Reader/BookmarkPanelView.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift, TextMouth/Views/Reader/SleepTimerView.swift -->
 
 Close Headings or the Sleep Timer and VoiceOver returns to the control you left, or to Play if the control has gone.
+While a sheet is open, Space presses the button VoiceOver is on, and the keys that play the book or move in it [do nothing](settings-shortcuts.md#keys-while-a-sheet-is-open).
+
+In a book with more than 250 headings or 83 bookmarks, and in a search with more than 250 results, Tab stops at the list once.
+Up and Down Arrow, Page Up, Page Down, Home and End then move from row to row, and Return or Space goes to the row you are on.
+On macOS 15 and later, Control-Return opens that row's menu, with Edit Note, Delete or Skip Section.
+VoiceOver's Item Chooser (VO-I) and its search (VO-F) then find only the rows near the one you are on, while its rotors go through all of them.
 
 ### Show Headings
 <!-- id: reader-show-headings; keys: heading list, Actions menu, Skip Section, Include Section, Show levels, level filter; src: TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift -->
@@ -252,6 +277,8 @@ VoiceOver starts on the current heading, or the first if none is current.
 Each row offers Go To and Skip Section or Include Section in its context menu and VoiceOver's Actions menu (VO-Command-Space).
 Its hint says "Goes to this heading and closes the list."
 The level filter, Show levels, offers Level 1, Levels 1 to 2, and so on, and All levels.
+Current Heading, the button beside it, brings the list and VoiceOver back to the heading being read, however far you have gone from it.
+Its key is C, in this list alone; the list stays open, and the book goes on as it is.
 
 ### Show Bookmarks
 <!-- id: reader-show-bookmarks; keys: bookmark list, rotor, added date, Add Bookmark key, no bookmarks; src: TextMouth/Views/Reader/BookmarkPanelView.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift -->
@@ -260,14 +287,16 @@ In Show Bookmarks, a bookmark's row ends with the day it was added, as in "Bookm
 With no bookmarks, the panel names the key that adds one, in words, as in "Command + B adds a bookmark at the current position.", or, while that command has no key, says "Add Bookmark adds one at the current position."
 
 ### Go to Percent and Go to Time
-<!-- id: reader-go-percent-go-time; keys: jump to percent, jump to time, ReaderTimeWording, time left, clock, Time In, Duration; src: TextMouth/Models/ReaderTimeWording.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift, TextMouth/Views/Reader/HeadingNavigatorView.swift -->
+<!-- id: reader-go-percent-go-time; keys: jump to percent, jump to time, ReaderTimeWording, time left, clock, Time In, Duration; src: TextMouth/Models/ReaderTimeWording.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift, TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/Models/TimeEntry.swift, TextMouth/Base/InterfaceText/InterfaceFormatting.swift -->
 
 The status row's percent and time left are buttons, each opening a panel below it with one labelled field, Return to jump, and Escape to close it.
 The percent opens Go to Percent, whose field, "Percent through the book", starts at the place's percent.
 The time left opens Go to Time, whose field takes a time typed or pasted as 1:02:03, 62:03, 3723, or 12:04.3, and starts at the place's time, in whole seconds.
-Both fields take your region's decimal mark or a point, so in Germany you can type 47,5 or 47.5.
+Both fields take your region's decimal mark, the one you chose under Number format in System Settings, the Arabic one, or a point, so in Germany you can type 47,5 or 47.5.
+The digits of any script work, and so do the full-width colons and points of a Chinese or Japanese keyboard.
 Go to Percent also accepts a percent sign at either end, as in 47,5 % or %47,5.
 Where your region writes a decimal point, as in the United States or Mexico, a comma is refused: type 3723, not 3,723.
+Where a point marks the thousands, as in Germany, 3.723 is refused too, and never read as less than four seconds.
 For an audiobook the field is "Time in the recording": every time that names a place counts the recording's own time, whatever the speed, so a time from a chapter list, show notes, the audio editor, the Headings sheet, or Copy Reading Position lands where it says.
 For a text book it is "Time at 500 words a minute", at the book's own speed.
 A time less than a second before a heading lands on the heading.
@@ -290,6 +319,7 @@ Copy Reading Position adds the place's time, as in "at 2:13:05 of 9:41:07 in the
 A book's own settings open from the reader's toolbar.
 For a text book the button is Voice, which VoiceOver calls Change voice for this book, and its sheet, Voice & Speed for This Book, holds the book's voice, speed, and pitch and what happens when the book ends.
 There Save to Global Settings, which the playback bar offers too, makes the book's voice, speed, and pitch the defaults, and Reset to Global Settings removes all three from the book, saying "Using global voice, speed, and pitch settings".
+Where the book's feed, its folder, or the Reading List has a voice and speed of its own, [the sheet differs](own-voice-and-speed.md#settings-for-one-book-there).
 For an audiobook the button is Audio Settings, named the same on screen and by VoiceOver.
 Its sheet, Audio Settings for This Book, holds two sliders, then what happens when the book ends, Save to Global Settings, and Reset while the book has settings of its own.
 - Audio speed is one slider VoiceOver reads as "Audio speed, 1.25 times speed", which moves by 0.05 times.
@@ -311,29 +341,6 @@ Reset removes the book's own speed and pitch together, and says where they went:
 - Once either default is another, its words are Reset to Global Settings, which VoiceOver calls Reset this book's audio speed and pitch to the global defaults.
 - Its hint names the speed and pitch it goes to, as in "Resets this book to 1.0 times speed, 1.0 times pitch".
 
-## Search in Book
-<!-- id: reader-windows-search-book; keys: find in book, BookSearchModel, regular expression, Match Case, Command-F, Search Results rotor; src: TextMouth/Views/Reader/BookSearchView.swift, TextMouth/ViewModels/BookSearchModel.swift, TextMouth/Views/Reader/ReaderView.swift -->
-
-Search in Book, in the Playback menu (Command-F) and as the toolbar's Search button, which VoiceOver calls "Search in book", opens a sheet with a search field, "Search text", a Match Case checkbox, unchecked unless you check it, and a regular-expression switch, and lists the matches as you type.
-It lists the first 500, saying so when it finds more, in a list that keeps every row, so VoiceOver's cursor stays put in a long list.
-For a text book each result gives its words in context, the heading it is under, and where it is, as a percentage, a time or, in a book with several pages, a page, as the Display picker chooses, as in "a drowned harbour, The Battle, at 12.5 percent of book".
-For an audiobook that has a transcript, Search in Book searches the transcript's text, and every result is timed exactly: the field's hint is "Type to search the book's transcript", the sheet has no Display picker, and a result's row shows when it is heard, as 1:03:45 or, under an hour, 3:45.
-VoiceOver reads the row, and the Search Results rotor lists it, as "a drowned harbour, The Battle, at 1 hour, 3 minutes, 45 seconds", the chapter named only when it has a title of its own that is not the book's title.
-
-## Search Library from a reader
-<!-- id: reader-search-library-from-reader; keys: Option-Command-F, Find submenu, LibrarySearchWording, match in a book; src: TextMouth/ViewModels/ReaderViewModel+LibrarySearch.swift, TextMouth/Models/LibrarySearchWording.swift, TextMouth/App/MenuCommands.swift -->
-
-Search Library, in the Edit menu's Find submenu (Option-Command-F), searches every book at once and opens a match in its reader, at those words, saying "Moved to the match, Chapter 3." once the window is in front.
-Go Back (below) returns to where the reader was before (see [Search Library](search-library.md)).
-On the iPhone, Search Library is in the Library screen rather than inside a reader.
-
-## Choosing a transcript result
-<!-- id: reader-choosing-transcript-result; keys: audio search result, sentence start, Moved to, Auto-play on navigate; src: TextMouth/Views/Reader/BookSearchView.swift, TextMouth/ViewModels/BookSearchModel.swift -->
-
-Choosing a result of a transcript, by Return, Space, a click, or VoiceOver's activation, closes the sheet and moves the audio to the start of the sentence that holds the match, and with Auto-play on navigate on, a paused book plays on from there, as after any jump from a panel.
-Once the sheet has closed, VoiceOver says where the audio moved to, as in "Moved to 1 hour, 3 minutes, 45 seconds, The Battle." or, with no chapter to name, "Moved to 1 hour, 3 minutes, 45 seconds."
-Return chooses a focused result in a text book's list too.
-
 ## Go Back
 <!-- id: reader-go-back; keys: Command-[, Return button, last jump, previous position, undo jump, link within the book; src: TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift -->
 
@@ -343,26 +350,6 @@ VoiceOver says "Returned to previous position."
 Only the last jump is remembered, and Go Back with no place to return to says "No previous position to return to."
 A link in a book's own pages moves only the text: after one, Go Back brings the text and VoiceOver back to the link, which VoiceOver reads, and moves no speech.
 A second Go Back then takes the speech back from its own last jump, if it made one.
-
-## Search in Book with no text to search
-<!-- id: reader-search-book-no-text-search; keys: no transcript, transcript only in iCloud, audio changed, Transcribe Audio, edited text; src: TextMouth/Views/Reader/BookSearchView.swift, TextMouth/ViewModels/ReaderViewModel.swift -->
-
-Search in Book on an audiobook with no text to search says why, in place of opening, and the toolbar shows no Search button:
-
-- With no transcript: "Moby-Dick has no transcript to search.
-  Transcribe it first, with Transcribe Audio."
-  On the iPhone the second sentence is "Transcribe it first, with Transcribe Audio in Book Actions."
-  For a book that is not in a package of its own, which can't be transcribed, it is only "Moby-Dick has no transcript to search."
-- With a transcript whose text is not shown: "Moby-Dick has no transcript text to search now", then, by the reason:
-  - a full stop alone, when the reason isn't known;
-  - the transcript is only in iCloud: ".
-    The transcript is only in iCloud, so TextMouth leaves it.
-    Download the book, then try again.", or, when its text is: ".
-    The book's text is only in iCloud, so TextMouth leaves it.
-    Download the book, then try again.";
-  - the audio changed since the book was transcribed: ", because the audiobook's audio changed since it was transcribed, so its transcript no longer fits it.
-    Transcribe it again, then search the new transcript.";
-  - an edit of its text that TextMouth can't take: ", because its edited text can't be used: ", the reason, which ends "and the text shows", and where the edited text was kept (see [Editing a book's text](editing-book-text.md)).
 
 ## The Book menu
 <!-- id: reader-book-menu; keys: Edit Text With, Retranscribe Audio, Clean Up Transcript, Delete Transcript, Edit Audio, Move to Library, Export; src: TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/App/MenuCommands.swift -->

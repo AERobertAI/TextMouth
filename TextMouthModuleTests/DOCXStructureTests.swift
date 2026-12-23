@@ -872,6 +872,41 @@ final class DOCXStructureTests: XCTestCase {
         XCTAssertEqual(picture.length, "East lift".utf16.count)
     }
 
+    /// A page or a heading target between the words of two cells begins at
+    /// the later cell's first word, not at the comma: at the start of a cell,
+    /// in a cell without words, and at the end of the cell before (B92). At
+    /// the end of a row it begins with what follows, and a table read with
+    /// spaces has its pages at the same words.
+    func testAPageInATableBeginsAtTheNextCellsWords() throws {
+        let page = { (number: Int) in MarkdownPageMarker(label: "\(number)", ordinal: number).markdown }
+        let source = """
+            | Port | Fee | Crossing |
+            | --- | --- | --- |
+            | Alder Quay | \(page(2))4.2 | Calm water |
+            | Birch Point | \(page(3)) | Open sea |
+            | Dune Landing\(page(4)) | 6.0 | Fog\(page(5)) |
+            | Ferry Slip | \(MarkdownHeadingAnnotation(level: 2, text: "Fares").markdown)7.5 | Gale |
+
+            Tickets are sold on board.
+            """
+        for usesCommas in [true, false] {
+            let chapter = try MarkdownDocParser.parseChapter(
+                markdown: source, includeNavigationHeadings: true, usesTableCommas: usesCommas
+            )
+            let text = chapter.text as NSString
+            XCTAssertEqual(text.contains("Dune Landing, 6.0, Fog"), usesCommas)
+            XCTAssertEqual(chapter.pages.map(\.label), ["2", "3", "4", "5"])
+            XCTAssertEqual(
+                chapter.pages.map(\.characterOffset),
+                ["4.2", "Open sea", "6.0", "Ferry Slip"].map { text.range(of: $0).location }, "commas: \(usesCommas)"
+            )
+            if usesCommas {
+                XCTAssertEqual(chapter.headings.map(\.text), ["Fares"])
+                XCTAssertEqual(chapter.headings.map(\.characterOffset), [text.range(of: "7.5").location])
+            }
+        }
+    }
+
     /// The HTML readers and nested Word tables write paragraphs. Only
     /// a new extraction joins their nonempty cells with commas.
     func testFlattenedRowsKeepParagraphsWithinTheirCells() throws {

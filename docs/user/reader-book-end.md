@@ -3,7 +3,7 @@
 
 Part of [TextMouth's documentation](../../README.md).
 
-The reader window itself, its menus, and search are in [Reader windows](reader-windows.md).
+The reader window itself and its menus are in [Reader windows](reader-windows.md).
 
 ## When a book ends
 <!-- id: reader-when-book-ends; keys: When book ends, end-of-book setting, Stop, Loop to Start, Continue to Next Book, Play Starts Over, EndOfBookRule; src: TextMouth/Models/EndOfBookRule.swift, TextMouth/Models/ListeningOptions.swift, TextMouth/Models/EndOfBookWording.swift -->
@@ -93,7 +93,7 @@ It keeps its kind, counting minutes, or waiting for the end of a heading or of a
 It goes on at a book's end, with Next in Reading List and Previous in Reading List, and with Next in Folder and Previous in Folder:
 
 - The timer waits for the next book however long that book takes to open, a download from iCloud included, and closing the old window meanwhile does not stop it.
-  A countdown that the old book's pause halted stays halted until the next book plays.
+  A countdown that the old book's pause halted stays halted until the next book plays, and counts on at once when that book plays already.
   As a last resort, when no window has opened the next book 20 minutes after the move, TextMouth stops the timer and says what it says when the next book could not be opened (below).
 - An episode that must be downloaded first is different.
   While it downloads, after "Downloading the next episode: TITLE" at a book's end, or Next in Folder's or Previous in Folder's "Downloading the next episode: TITLE" or "Downloading the previous episode: TITLE", the timer stays the old window's own.
@@ -173,7 +173,11 @@ A book that ends at Stop, or at the end of the list, stays on the list while its
 On the iPhone, a book opened by its row at the Reading List is read from the list in the same way, and one opened from the Continue row or any other view reads as before.
 Its screen is titled "Reading List: Moby-Dick", and has Previous in Reading List and Next in Reading List (see [The reader on the iPhone](reader-on-iphone.md#moving-to-another-book)).
 The book that follows always shows in place of the book that ended, since an iPhone has one reader's screen.
-A book's reader stays open there after Back, until another book plays, so with Remove books when finished a book that ended at Stop leaves the list when another book plays.
+A book's reader stays open there after Back, until another book plays.
+With Remove books when finished, though, Back from a book that ended at Stop or at the end of the list closes it, and the book leaves the list, unless a sleep timer is set or you went back over the end.
+The two-finger double tap in the Library, or Play on the AirPods, then goes on with the list's next book.
+A book that ends while you are in the Library leaves the list when another book plays, or at the next launch.
+An ended episode's reader closes as well, once [its download is due to go](feed-listening-and-settings.md#episodes-and-articles).
 
 ## Next in Folder and Previous in Folder
 <!-- id: reader-next-folder-previous-folder; keys: Next in Folder, Previous in Folder, folder navigation, Navigation shortcuts, next item of a feed; src: TextMouth/ViewModels/ReaderViewModel+FolderNavigation.swift, TextMouth/Models/FolderNavigationWording.swift, TextMouth/Models/FolderNavigationHistory.swift -->

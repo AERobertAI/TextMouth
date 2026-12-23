@@ -148,7 +148,7 @@ final class PhoneImportQuestionTests: XCTestCase {
         XCTAssertEqual(asked.choices.last?.words, .notNow)
     }
 
-    /// What an import asks still sends VoiceOver to its words. The launch's
+    /// What an import asks still sends VoiceOver to its words. The
     /// question about unsaved text doesn't, since the user names each new
     /// place VoiceOver is sent to (B104): its sheet announces it.
     func testOnlyTheQuestionAboutUnsavedTextSendsVoiceOverNowhere() throws {

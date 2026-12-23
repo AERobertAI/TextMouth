@@ -273,6 +273,42 @@ final class SyncLibraryHostTests: XCTestCase {
         XCTAssertEqual(model.bookByID(book.id)?.filePath, row.filePath)
     }
 
+    /// What a fetch names is what the import gave the row, for each kind of book whose package holds several files: a
+    /// folder of tracks, an RTFD document, and a DAISY book. So the other device opens the book as this one does; a row
+    /// naming the folder's first track found none of them.
+    func testAFetchNamesABookOfSeveralFilesAsItsImportDid() async throws {
+        let sources = try makeSandboxDirectory("sync-several-files")
+        let tracks = sources.appendingPathComponent("Harbour Tour", isDirectory: true)
+        for name in ["01.wav", "02.wav"] { try AudioTestFixtures.writeSilence(to: tracks.appendingPathComponent(name)) }
+        let document = try DAISYPackageFixtures.writeFolder(
+            ["TXT.rtf": "{\\rtf1\\ansi Splice the rope, then test it.}"], named: "Splices.rtfd", in: sources
+        )
+        let daisy = try DAISYPackageFixtures.writeFolder(DAISYPackageFixtures.navigationBook, named: "Rope Splicing", in: sources)
+        let folderPath = "Sync Several Files \(UUID().uuidString.prefix(8))"
+        made.append(TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true))
+        let drive = SyncTestDrive(root: sources.appendingPathComponent("cloud", isDirectory: true))
+        let store = SyncFolder(root: drive.root, access: drive)
+        let storeID = UUID()
+        let backup = StoreBackup(folder: store, storeID: storeID, staging: sources.appendingPathComponent("Up", isDirectory: true))
+        let fetch = StoreFetch(folder: store, storeID: storeID, staging: sources.appendingPathComponent("Down", isDirectory: true))
+        let model = LibraryViewModel(initializeServices: false)
+        for (source, expected) in [(tracks, "audio"), (document, "Splices.rtfd"), (daisy, "ncc.html")] {
+            let imported = try FileImportService.importFileWithReport(from: source, toFolder: folderPath).book
+            XCTAssertEqual(imported.filePath, imported.tmbDirectory.appendingPathComponent(expected).path)
+            let copy = try backup.back(up: imported.tmbDirectory, bookID: imported.id, source: expected)
+
+            // The other device's book, with none of its files here yet.
+            let other = try makePlaceholder(imported.title)
+            try StoreFetch.write(
+                StoreFetch.placeholderPointer(storeID: storeID, manifestName: copy.manifestName, manifest: copy.manifest), in: other.tmbDirectory
+            )
+            model.library = Library(books: [other])
+            let named = try await fetch.fetch(package: other.tmbDirectory)
+            model.syncDidFetch(bookID: other.id, contentPath: named)
+            XCTAssertEqual(model.bookByID(other.id)?.filePath, other.tmbDirectory.appendingPathComponent(expected).path)
+        }
+    }
+
     /// Picture descriptions another device made reach this device's text (B37): its text is written with them,
     /// so it is marked to be read again, and nothing else of the row changes. An update that only kept this
     /// device's own files changes nothing.
@@ -294,6 +330,28 @@ final class SyncLibraryHostTests: XCTestCase {
         XCTAssertEqual(row.filePath, book.filePath, "the book's own file did not change")
         XCTAssertEqual(row.md5Hash, book.md5Hash)
         XCTAssertEqual(row.format, book.format)
+    }
+
+    /// Another edition's file can have another ISBN, and each device reads
+    /// that for itself. The old one goes with the old file: kept, it made the
+    /// new edition a copy of any book with the old ISBN in Find Duplicate
+    /// Books (FR91). An update that brings no new file leaves it.
+    func testAnotherEditionTakesTheOldISBNWithIt() throws {
+        let model = LibraryViewModel(initializeServices: false)
+        var book = try makePlaceholder("Edition")
+        book.epubISBN = "9780000000002"
+        model.library = Library(books: [book])
+        var content = makeNewBook("Edition").content
+        content.md5Hash = "another edition"
+        let kept = StoreUpdateOutcome(contentPath: "Edition.txt", changedPaths: [TextMouthPaths.pictureDescriptionsFileName])
+        model.syncDidUpdateContent(bookID: book.id, content: content, outcome: kept)
+        XCTAssertEqual(model.bookByID(book.id)?.epubISBN, "9780000000002")
+
+        let changed = StoreUpdateOutcome(contentPath: "Edition.txt", changedPaths: ["Edition.txt"], changedContent: true)
+        model.syncDidUpdateContent(bookID: book.id, content: content, outcome: changed)
+        let row = try XCTUnwrap(model.bookByID(book.id))
+        XCTAssertEqual(row.md5Hash, "another edition")
+        XCTAssertNil(row.epubISBN)
     }
 
     /// A book busy in the synchronous sense (a reader open now, its audio
@@ -406,6 +464,22 @@ final class SyncLibraryHostTests: XCTestCase {
         XCTAssertEqual(row.folderPath, name)
         XCTAssertTrue(FileManager.default.fileExists(atPath: row.tmbDirectory.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: book.tmbDirectory.path))
+    }
+
+    /// A book whose package is gone, and that the sync folder doesn't hold either, keeps no merge that renames its folder
+    /// from landing (B173): the merge lands whole or not at all, so nothing of the other devices would arrive here again.
+    func testABookWithoutItsPackageHoldsNoMergeBack() async throws {
+        let model = LibraryViewModel(initializeServices: false)
+        let folder = BookFolder(name: "Before \(UUID().uuidString.prefix(6))"), name = "After \(UUID().uuidString.prefix(6))"
+        for directory in [folder.name, name] { expectDirectory(named: directory) }
+        let lost = makeBook("Lost", folderPath: folder.name)
+        var start = Library(books: [lost])
+        start.folders = [folder]
+        let rename = SyncTestFixtures.entry(.folder(folder.id, .name), .string(name), wall: 5)
+        model.library = start
+        _ = await model.applySync(SyncMerge.apply(SyncTestFixtures.registers([rename]), to: start, voices: nil), from: start)
+        XCTAssertEqual(model.library.folders.map(\.name), [name])
+        XCTAssertEqual(model.bookByID(lost.id)?.folderPath, name)
     }
 
     /// The library is moved to another place while a merge's new book gets its package. The library there takes nothing
@@ -585,6 +659,52 @@ final class SyncLibraryHostTests: XCTestCase {
         LibraryViewModel.recordInCloud([waiting, downloading], in: states)
         XCTAssertEqual(states.state(of: waiting), .inCloud)
         XCTAssertEqual(states.state(of: downloading), .downloading(progress))
+    }
+
+    /// After each sync a book whose files are away is recorded as In Cloud, which the rows of both apps show. So is
+    /// one that lost a track of two, or both, outside TextMouth, though the folder its row names is still there, until its
+    /// tracks are put back. It stays in the cloud, as after Remove Download, unlike one whose download stopped after a
+    /// track (B149, B203).
+    func testASyncRecordsABookThatLostTracksAsInCloud() async throws {
+        /// A book whose pointer says that two tracks are here, or only one while its download goes on, and whose
+        /// package holds only `left`.
+        func makeAudiobook(_ title: String, holding left: [String], isDownloading: Bool = false) throws -> Book {
+            var book = try makePlaceholder(title)
+            let folder = book.tmbDirectory.appendingPathComponent("audio", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            for name in left { try Data(name.utf8).write(to: folder.appendingPathComponent(name)) }
+            var pointer = try XCTUnwrap(StoreFetch.pointer(in: book.tmbDirectory))
+            pointer.files = ["01.mp3", "02.mp3"].map {
+                StorePointer.File(
+                    path: "audio/" + $0, sha256: String(repeating: "0", count: 64), size: 6, modified: 1,
+                    onThisDevice: !isDownloading || left.contains($0)
+                )
+            }
+            try StoreFetch.write(pointer, in: book.tmbDirectory)
+            book.filePath = folder.path
+            return book
+        }
+        let model = LibraryViewModel(initializeServices: false)
+        let freed = BooksFreedOnPurpose(store: makeSandboxedPreferences("Books deleted outside"))
+        model.cloudCommands = LibraryCloudCommands(freedOnPurpose: { freed })
+        let oneLeft = try makeAudiobook("One Track Left", holding: ["02.mp3"])
+        let stopped = try makeAudiobook("One Track To Come", holding: ["01.mp3"], isDownloading: true)
+        let noneLeft = try makeAudiobook("No Track Left", holding: [])
+        // The states are recorded in the library's order, so the other books' are settled once the last one's is.
+        model.library = Library(books: [oneLeft, stopped, noneLeft])
+        model.syncDidApply(keptBookIDs: [], mayDownload: false)
+        await waitUntil(BookCloudStates.shared, records: .inCloud, for: noneLeft.id)
+        XCTAssertEqual(BookCloudStates.shared.state(of: oneLeft.id), .inCloud)
+        XCTAssertEqual(BookCloudStates.shared.state(of: stopped.id), .inCloud)
+        XCTAssertEqual([oneLeft, stopped, noneLeft].filter { freed.isHeld($0) }.map(\.title), ["One Track Left", "No Track Left"])
+
+        // One of the two is not enough (B203).
+        for name in ["01.mp3", "02.mp3"] {
+            XCTAssertEqual(StoreFetch.pointer(in: noneLeft.tmbDirectory)?.files.filter { !$0.onThisDevice }.isEmpty, false, "before \(name)")
+            try Data(name.utf8).write(to: noneLeft.bookFileURL.appendingPathComponent(name))
+        }
+        model.syncDidApply(keptBookIDs: [], mayDownload: false)
+        await waitUntil(BookCloudStates.shared, records: .local, for: noneLeft.id)
     }
 
     /// In a synced library that is not in a cloud folder, the cloud

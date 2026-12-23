@@ -154,7 +154,7 @@ The Library's Add to Library button opens a sheet whose New Recording… row ope
 One screen is open at a time, the screen stays awake while it is open, and every book playing is paused first, as on the Mac, with the same sentence.
 VoiceOver starts on Microphone, or, when recordings were left behind, on the first of them.
 Its order is the heading New Recording, Close, the recordings left behind under their own heading when there are any, Microphone, Title, Save in, Record, Stop, Add Marker, the elapsed time, Level, the level switch and interval, the sentence saying what is happening, and, once saved, Open in Reader.
-With a hardware keyboard, press Command-Slash to list the recording shortcuts.
+With a hardware keyboard, the hints of Record, Pause, Resume, Stop, and Add Marker end with their keys, and Command-Slash lists the recording shortcuts.
 The two-finger double tap, VoiceOver's magic tap, does what the first button does: Record, then Pause, then Resume.
 
 ### Microphone and permission

@@ -46,6 +46,28 @@ final class PageImageTextTests: XCTestCase {
         )
     }
 
+    /// A Japanese page's paragraphs begin with an indent too, after 。 or
+    /// after the 」 that closes a speech, which has no 。 before it (B96). A
+    /// line that runs on is followed by no paragraph.
+    func testAnIndentAfterAJapaneseSentenceBeginsAParagraph() {
+        let lines = [
+            Script.line("朝の駅は静かだった。", top: 0.90, left: 0.10),
+            Script.line("老人は遠くの電車の", top: 0.85, left: 0.15),
+            Script.line("音を聞いて、", top: 0.80, left: 0.10),
+            Script.line("「もう帰るの」", top: 0.75, left: 0.15),
+            Script.line("と彼女は言った。", top: 0.70, left: 0.10),
+            Script.line("「まだ早いよ」", top: 0.65, left: 0.15),
+            Script.line("誰も答えなかった", top: 0.60, left: 0.20),
+        ]
+
+        XCTAssertEqual(PageImageText.paragraphs(of: lines), [
+            ["朝の駅は静かだった。"],
+            ["老人は遠くの電車の", "音を聞いて、", "「もう帰るの」", "と彼女は言った。"],
+            ["「まだ早いよ」"],
+            ["誰も答えなかった"],
+        ])
+    }
+
     /// A dish and its price on one row stay together, whatever the gap
     /// between them, and empty lines are left out.
     func testLinesOnOneRowStayTogether() {
@@ -136,5 +158,39 @@ final class PageImageTextTests: XCTestCase {
         XCTAssertEqual(content.chapters.first?.text, tricky.joined(separator: " "), markdown)
         XCTAssertEqual(content.chapters.last?.text, "Last page \"quoted\" -- dashed...", markdown)
         XCTAssertEqual(content.pages.breaks.map(\.label), ["1", "2", "3"], markdown)
+    }
+
+    // MARK: - A Page's Earlier Text
+
+    /// The text of every page is found again in the content.md written of
+    /// them, a page without any at each place included, and a book whose every
+    /// page keeps it is written byte for byte as it was.
+    func testEachPagesTextIsFoundInItsContentAndWrittenBack() {
+        let tricky = [["# 42 is the berth", "<!-- page: 9 -->"], ["1. Report to <office>"]]
+        let books: [[[[String]]]] = [[tricky], [tricky, [["Two"]]], [[], tricky, [], [], [["Five"]], []]]
+        for texts in books {
+            var pages = texts.enumerated().map { PageImagePageText(title: "Page \($0 + 1)", paragraphs: $1) }
+            let markdown = PageImageText.markdown(of: pages, includesPages: true)
+            let found = PageImageText.pageTexts(in: markdown)
+            XCTAssertEqual(found.map(\.isEmpty), texts.map(\.isEmpty), markdown)
+
+            for index in pages.indices where found.count == pages.count {
+                pages[index].paragraphs = []
+                XCTAssertEqual(pages[index].keep(found[index]) == nil, texts[index].isEmpty, markdown)
+            }
+            XCTAssertEqual(PageImageText.markdown(of: pages, includesPages: true), markdown)
+        }
+    }
+
+    /// A page keeps its text only when a new reading has more than a twentieth
+    /// fewer letters, whatever their order, spaces and marks.
+    func testAPageKeepsItsTextOnlyWhenReadClearlyWorse() {
+        let earlier = String(repeating: "Ferry ", count: 20) // 100 letters
+        for (letters, missed) in [(120, nil), (100, nil), (95, nil), (94, 6), (0, 100)] as [(Int, Int?)] {
+            let text = String(repeating: "a", count: letters)
+            var page = PageImagePageText(title: "Page 1", paragraphs: letters == 0 ? [] : [["\(text)!"], ["..."]])
+            XCTAssertEqual(page.keep(earlier), missed, "\(letters) letters")
+            XCTAssertEqual(page.earlierText, missed == nil ? nil : earlier, "\(letters) letters")
+        }
     }
 }

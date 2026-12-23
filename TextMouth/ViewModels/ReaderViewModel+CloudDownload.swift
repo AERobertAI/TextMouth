@@ -3,6 +3,7 @@ import AppKit
 #else
 import UIKit
 #endif
+import Combine
 import Foundation
 import TextMouthArchives
 import TextMouthBase
@@ -63,6 +64,13 @@ enum ReaderCloudPhase: Equatable {
     case failed(ReaderCloudFailure)
     /// The book's package has not arrived on this Mac; it can be tried again.
     case waitingForSync
+
+    /// Whether the opening has ended without the book, until the listener asks
+    /// for it again: in every phase but a download.
+    var endsTheOpening: Bool {
+        if case .downloading = self { return false }
+        return true
+    }
 }
 
 /// One download a reader waits for, as its download view shows it.
@@ -95,8 +103,9 @@ enum ReaderDownloadPurpose: Equatable, Sendable {
 
 /// Why a reader could not get its book, or a chapter of it, from the cloud.
 enum ReaderCloudFailure: Equatable {
-    /// The download failed.
-    case download(BookCloudError)
+    /// The download failed; and, for a text book as it opens, why its saved
+    /// text can't be read instead (FR115).
+    case download(BookCloudError, savedText: SavedTextRefusal? = nil)
     /// A file was only in the cloud again after its download: the book
     /// cannot be read from this Mac now.
     case partNotOnThisMac
@@ -130,6 +139,9 @@ struct ReaderCloudSession {
     /// Why the chapter about to play could not be got from the cloud, while
     /// the error alert says so.
     var chapterFailure: ReaderCloudFailure?
+    /// Watches for the files the reader does without while it reads the
+    /// book's saved text (FR115).
+    var missingFilesWatch: AnyCancellable?
 }
 
 // MARK: - Announcements
@@ -333,8 +345,8 @@ enum ReaderCloudWording {
     /// What `failure` is shown and spoken as.
     static func message(for failure: ReaderCloudFailure, title: String, provider: CloudProvider?) -> String {
         switch failure {
-        case .download(let error):
-            return error.explanation(in: provider)
+        case .download(let error, let savedText):
+            return SentenceWording.joined([error.explanation(in: provider), savedText.map(SavedTextWording.explanation(of:))].compactMap { $0 })
         case .partNotOnThisMac:
             return partNotOnThisMac(title: title)
         }
@@ -400,7 +412,7 @@ extension ReaderViewModel {
 
     /// Whether `state`, a book's cloud state as a check found it, says that
     /// every file of the book is on this Mac, so the book can be read now.
-    private static func isWhollyOnThisMac(_ state: BookCloudState) -> Bool {
+    static func isWhollyOnThisMac(_ state: BookCloudState) -> Bool {
         switch state {
         case .local, .downloaded:
             return true
@@ -544,7 +556,7 @@ extension ReaderViewModel {
     /// Ends the opening at `phase`, telling VoiceOver `message`. A book that
     /// is not ready cannot play for a finished book that continued to it, so
     /// its waiting request is dropped, as when a book fails to load.
-    private func stopOpening(at phase: ReaderCloudPhase, announcing message: String) {
+    func stopOpening(at phase: ReaderCloudPhase, announcing message: String) {
         cloudPhase = phase
         announceCloud(message)
         discardAutoplayRequest()
@@ -732,7 +744,8 @@ extension ReaderViewModel {
         }
     }
 
-    /// The download failed with `error`, recorded for the library list. The
+    /// The download failed with `error`, recorded for the library list. A
+    /// text book opens from its saved text, where it can (FR115); any other
     /// opening shows why, with Try Again and Close; a chapter's download
     /// stops the reader at that chapter, with an alert offering Try Again.
     private func downloadDidFail(_ error: Error, purpose: ReaderDownloadPurpose) {
@@ -745,6 +758,8 @@ extension ReaderViewModel {
             "READER_DOWNLOAD_FAILED: \(book.title)\(Self.logSuffix(for: purpose)): \(cloudError.logReason)"
         )
         switch purpose {
+        case .opening where !isAudioBook:
+            openSavedText(insteadOf: cloudError)
         case .opening:
             stopOpening(at: .failed(.download(cloudError)), announcing: explanation)
         case .chapter:
@@ -846,8 +861,9 @@ extension ReaderViewModel {
     /// book downloads, with the same view, as a short pause, and the chapter
     /// plays once it is here; the reader shows Playing meanwhile. Offline,
     /// the download fails at once and the reader stops at the chapter with
-    /// the reason and Try Again. Before all that, nothing Ogg is handed to
-    /// the player (`chapterAudioIsClearOfOgg()`, B06).
+    /// the reason and Try Again. Before all that, nothing that must be
+    /// converted first is handed to the player
+    /// (`chapterAudioIsClearOfOgg()`, B06, B88).
     func chapterFilesReadyToPlay() -> Bool {
         guard chapterAudioIsClearOfOgg() else { return false }
         guard checksChapterFiles else { return true }
@@ -886,19 +902,27 @@ extension ReaderViewModel {
     /// Mac by construction. Each file is looked at with one lstat(2) made
     /// with downloading switched off, so the check never waits on the
     /// network either.
+    ///
+    /// While sync is on, a file that is gone counts too when the book is a
+    /// placeholder by now: its package was deleted in Finder with the book
+    /// open (B173). Playing it downloads it, as opening it does.
     func chapterHasFileOnlyInCloud(_ chapterIndex: Int) -> Bool {
         guard checksChapterFiles else { return false }
         let isDataless = cloudServices.isDataless
         return chapterAudioSource(forChapterAt: chapterIndex).files.contains {
-            LocalBookFiles.availability(of: $0, isDataless: isDataless) == .inCloud
+            switch LocalBookFiles.availability(of: $0, isDataless: isDataless) {
+            case .onThisMac: false
+            case .inCloud: true
+            case .missing: StoreFetch.isMissingFiles(book.tmbDirectory)
+            }
         }
     }
 
     /// Whether each chapter's files are checked for being only in the cloud
-    /// before the player is handed them: in a cloud library, for a book
-    /// without a working copy.
+    /// before the player is handed them: in a cloud library and while sync
+    /// is on, for a book without a working copy.
     private var checksChapterFiles: Bool {
-        cloudSession.location?.isCloud == true && cloudSession.workingCopy == nil
+        cloudSession.workingCopy == nil && (cloudSession.location?.isCloud == true || cloudServices.states.syncIsOn)
     }
 
     /// Stops the reader at the current chapter, whose files could not be got

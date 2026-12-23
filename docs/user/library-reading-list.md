@@ -47,6 +47,7 @@ Replace on a duplicate gives the new copy the old one's place on the reading lis
 
 Above the list, When a book ends chooses what a book opened from the list does at its end: Play the book below, the default, Play the book above, or Stop (see [Reader windows](reader-book-end.md)).
 Skip finished books, checked unless you clear it, passes over the books Books Finished counts, in the Stats tab of Settings: a book joins them when it is played or read to its end and doesn't start again, and stays when you read it again.
+The list can also have [a voice, speed, and pitch of its own](own-voice-and-speed.md).
 
 ### Remove books when finished
 <!-- id: remove-books-when-finished; keys: removeFinishedLabel, finished books, auto remove, Books Finished; src: TextMouth/Models/ReadingListWording.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/ViewModels/ReaderViewModel+ReadingList.swift -->
@@ -56,6 +57,7 @@ Books finished before you turn it on stay."), takes a book off the list as soon 
 Nothing is said of it, so the end of a book says what it always said, and the Reading List, if open, shows the book gone.
 A book read from the list that ends still goes on to the book that followed it, or preceded it with Play the book above, and Skip finished books still passes over finished books after it.
 While its window rests on the finished book, the book stays on the list, so Rewind, Play, and Next in Reading List in that window still follow the list as before, and it leaves the list when the window goes on to another book or closes.
+On the iPhone, [leaving its reader](reader-book-end.md#the-reading-list) does what closing the window does.
 A book finished with no window resting on it leaves at once.
 A feed episode you mark played, with Mark Played or Mark All Played, is finished in the same way: it leaves at once, or, while a window reads it from the list, when that window goes on or closes.
 Mark Unplayed lets an episode still waiting to leave stay, and puts none back.

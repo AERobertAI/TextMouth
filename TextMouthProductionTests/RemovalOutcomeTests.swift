@@ -327,6 +327,165 @@ final class RemovalOutcomeTests: XCTestCase {
         XCTAssertTrue(finder.selectedForRemoval.isEmpty, "no row lists it any more")
     }
 
+    /// With no question asked, the list is all that the listener went by. It
+    /// still shows a copy that a sync took since the scan, so the last copy
+    /// doesn't go for it. Every copy selected in the list still goes.
+    func testTheLastCopyStaysWithNoQuestionAskedUnlessTheListenerSelectedAll() throws {
+        for selectsAll in [false, true] {
+            let copies = try identicalBooks(2, titled: "Edition")
+            let gone = try XCTUnwrap(copies.first)
+            let last = try XCTUnwrap(copies.last)
+            let library = LibraryViewModel(initializeServices: false)
+            library.library = Library(books: copies)
+            var said: [String] = []
+            let finder = DuplicateFinderModel(library: library) { said.append($0) }
+            recordingAnnouncements { finder.performScan() }
+            finder.selectedForRemoval = selectsAll ? [gone.id, last.id] : [last.id]
+            library.library.removeBook(id: gone.id)
+
+            withRemovalPreferences(confirmsFirst: false, movesToTrash: false) {
+                finder.requestRemoval(preferences: library.removalPreferences)
+            }
+
+            XCTAssertNil(finder.pendingRemoval, "nothing is asked")
+            XCTAssertEqual(library.library.books.map(\.id), selectsAll ? [] : [last.id])
+            XCTAssertEqual(FileManager.default.fileExists(atPath: last.tmbDirectory.path), !selectsAll)
+            XCTAssertEqual(said, [
+                selectsAll ? "Deleted “Edition” permanently." : "The library changed. Check your selection and try again.",
+            ])
+        }
+    }
+
+    /// A sync can also put another edition in the copy that was to stay,
+    /// whose row keeps its ID (B127). The copy selected is then the only one
+    /// of its edition, so it stays, with a question open or with none asked.
+    /// The new scan no longer lists the pair.
+    func testTheLastCopyStaysWhenTheOtherBecomesAnotherEdition() throws {
+        for confirmsFirst in [true, false] {
+            let copies = try identicalBooks(2, titled: "Edition")
+            var other = try XCTUnwrap(copies.first)
+            let selected = try XCTUnwrap(copies.last)
+            let library = LibraryViewModel(initializeServices: false)
+            library.library = Library(books: copies)
+            var said: [String] = []
+            let finder = DuplicateFinderModel(library: library) { said.append($0) }
+            recordingAnnouncements { finder.performScan() }
+            finder.selectedForRemoval = [selected.id]
+            let preferences = RemovalPreferences(confirmsFirst: confirmsFirst, movesToTrash: false)
+            if confirmsFirst { finder.requestRemoval(preferences: preferences) }
+
+            other.md5Hash = "another edition"
+            library.library = Library(books: [other, selected])
+            if confirmsFirst {
+                finder.confirm(try XCTUnwrap(finder.pendingRemoval))
+            } else {
+                finder.requestRemoval(preferences: preferences)
+            }
+
+            XCTAssertEqual(library.library.books.map(\.id), copies.map(\.id))
+            XCTAssertTrue(FileManager.default.fileExists(atPath: selected.tmbDirectory.path), "its files stay")
+            XCTAssertEqual(said, ["The library changed. Check your selection and try again."])
+            XCTAssertTrue(finder.scanResults.isEmpty)
+            XCTAssertTrue(finder.selectedForRemoval.isEmpty)
+        }
+    }
+
+    /// A scan by ISBN reads files first, so it can end while the question
+    /// about the list before it is open. A book that the new scan lists in no
+    /// group is no copy of anything, and stays.
+    func testABookStaysThatANewScanNoLongerLists() throws {
+        let copies = try identicalBooks(2, titled: "Edition")
+        var other = try XCTUnwrap(copies.first)
+        let selected = try XCTUnwrap(copies.last)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: copies)
+        var said: [String] = []
+        let finder = DuplicateFinderModel(library: library) { said.append($0) }
+        recordingAnnouncements { finder.performScan() }
+        finder.selectedForRemoval = [selected.id]
+        finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+
+        other.md5Hash = "another edition"
+        library.library = Library(books: [other, selected])
+        recordingAnnouncements { finder.performScan() }
+        XCTAssertTrue(finder.scanResults.isEmpty)
+        finder.confirm(try XCTUnwrap(finder.pendingRemoval))
+
+        XCTAssertEqual(library.library.books.map(\.id), copies.map(\.id))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: selected.tmbDirectory.path), "its files stay")
+        XCTAssertEqual(said, ["The library changed. Check your selection and try again."])
+    }
+
+    /// The question says that the other devices lose the books too only while
+    /// sync is on, so an answer to it stands only for the sync it named.
+    func testNothingGoesOnceSyncChangedDuringTheQuestion() throws {
+        for wasOn in [false, true] {
+            let copies = try identicalBooks(2, titled: "Edition")
+            let library = LibraryViewModel(initializeServices: false)
+            library.library = Library(books: copies)
+            var said: [String] = []
+            var syncIsOn = wasOn
+            let finder = DuplicateFinderModel(library: library, sayOutcome: { said.append($0) }, syncIsOn: { syncIsOn })
+            recordingAnnouncements { finder.performScan() }
+            finder.selectedForRemoval = [try XCTUnwrap(copies.last).id]
+            finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+            let pending = try XCTUnwrap(finder.pendingRemoval)
+            XCTAssertEqual(pending.question.contains("deleted on your other devices"), wasOn, pending.question)
+
+            syncIsOn.toggle()
+            finder.confirm(pending)
+
+            XCTAssertEqual(library.library.books.map(\.id), copies.map(\.id))
+            XCTAssertEqual(said, ["The library changed. Check your selection and try again."])
+            XCTAssertEqual(finder.selectedForRemoval.count, 1, "the selection stays, to be asked about again")
+        }
+    }
+
+    /// On the iPhone, which closes the readers of the books it deletes, the
+    /// question says last that a book checked stops playing (B192), and
+    /// nothing of the copy that stays.
+    func testTheFindersQuestionSaysThatACheckedBookStopsPlaying() throws {
+        let copies = try identicalBooks(2, titled: "Edition")
+        let checked = try XCTUnwrap(copies.first)
+        let staying = try XCTUnwrap(copies.last)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: copies)
+        let finder = DuplicateFinderModel(library: library)
+        recordingAnnouncements { finder.performScan() }
+        finder.selectedForRemoval = [checked.id]
+        /// The question while the book `playing` plays.
+        func question(playing: UUID?) throws -> String {
+            library.playingBookID = { playing }
+            finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+            return try XCTUnwrap(finder.pendingRemoval).question
+        }
+
+        let silent = try question(playing: nil)
+        XCTAssertEqual(try question(playing: staying.id), silent)
+        XCTAssertEqual(try question(playing: checked.id), "\(silent) “Edition” stops playing.")
+    }
+
+    /// The Mac says what a removal did, or why it did nothing, a moment after
+    /// the answer. Said at once, the closing question cuts it off (REV11 F6).
+    func testTheOutcomeIsSaidOnceTheQuestionHasClosed() throws {
+        let copies = try identicalBooks(2, titled: "Edition")
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: copies)
+        let finder = DuplicateFinderModel(library: library)
+        recordingAnnouncements { finder.performScan() }
+        finder.selectedForRemoval = [try XCTUnwrap(copies.last).id]
+        finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+        let pending = try XCTUnwrap(finder.pendingRemoval)
+        library.library.removeBook(id: try XCTUnwrap(copies.first).id)
+
+        let atOnce = recordingAnnouncements { finder.confirm(pending) }
+        XCTAssertEqual(atOnce.announcements.map(\.message), [])
+        let before = VoiceOverAnnouncer.recordedAnnouncements.count
+        XCTAssertTrue(waitUntil(timeout: 5) {
+            VoiceOverAnnouncer.recordedAnnouncements.dropFirst(before).contains { $0.message == RemovalText.libraryChanged }
+        }, "the reason was never said")
+    }
+
     /// A book that couldn't be deleted keeps its check, to be tried again,
     /// as long as the new scan still lists it. Other criteria start over:
     /// what they match hasn't been looked at.
@@ -344,7 +503,7 @@ final class RemovalOutcomeTests: XCTestCase {
             recordingAnnouncements { finder.performScan() }
             finder.selectedForRemoval = [removable.id, stuck.id]
 
-            finder.finishRemoval(of: [removable.id, stuck.id])
+            finder.requestRemoval(preferences: RemovalPreferences(confirmsFirst: false, movesToTrash: false))
 
             XCTAssertEqual(library.library.books.map(\.id), books.dropFirst().map(\.id))
             XCTAssertEqual(finder.selectedForRemoval, [stuck.id])

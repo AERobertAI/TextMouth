@@ -6,8 +6,9 @@ import ZIPFoundation
 // MARK: - TextMouth's Own Reader of OpenDocument Text
 
 /// TextMouth's own reader of OpenDocument text documents (FMT27): `.odt`
-/// files and the `.ott` template, which is the same package under another
-/// media type. It turns a document into the HTML `OwnDocumentReaders`
+/// files, the `.ott` template, which is the same package under another
+/// media type, and the flat `.fodt` (FMT59), which is the same markup in one
+/// XML file. It turns a document into the HTML `OwnDocumentReaders`
 /// describes, and runs in both apps, with no `textutil` and no AppKit.
 ///
 /// Compared with textutil's reading, which this reader replaces where
@@ -32,7 +33,8 @@ import ZIPFoundation
 /// parts, `XMLParser` with external entities off and no document type
 /// declaration allowed. Every part is held to `DocumentByteLimit` as it is
 /// inflated, and to the size the archive records for it, so a ZIP bomb is
-/// refused.
+/// refused. A flat document is held to the same limit before it is read, and
+/// parsed the same way. The first bytes tell the two apart, not the name.
 ///
 /// The specification is OpenDocument 1.3 (OASIS, 2021). The reader is
 /// written from it; odfdo (Apache 2.0) and the ODF Toolkit (Apache 2.0)
@@ -66,14 +68,19 @@ package enum ODTDocumentReader {
     ///   `DocumentTooLargeError` for a file, `content.xml`, or text past
     ///   `DocumentByteLimit`, the file system's error for a file that cannot
     ///   be read, and `TextutilConverter.Failure.unreadable` for a file that
-    ///   is not an OpenDocument text package, or whose `content.xml` is
-    ///   damaged. Only `content.xml` refuses the book.
+    ///   is neither an OpenDocument text package nor a flat text document, or
+    ///   whose content is damaged. In a package only `content.xml` refuses
+    ///   the book.
     package static func html(
         of url: URL,
         includesPages: Bool,
         reportDamagedPart: (ODTPartDamage) -> Void = ODTDocumentReader.logDamagedPart
     ) throws -> String {
         try checkSize(of: url)
+        // A package is a ZIP archive, which never begins as markup does.
+        guard !TextutilSourceCheck.beginsAsMarkup(url) else {
+            return try html(ofFlatDocument: try DocumentByteLimit.contents(of: url), includesPages: includesPages)
+        }
         let package = try Package(at: url)
         return try html(of: package, includesPages: includesPages, reportDamagedPart: reportDamagedPart)
     }
@@ -120,11 +127,7 @@ package enum ODTDocumentReader {
             limit: DocumentByteLimit.current
         )
         try reader.read()
-        let body = try reader.finish()
-
-        var document = RTFDocument()
-        document.blocks = body.blocks
-        document.pageBreaks = body.pageBreaks
+        var document = try reader.finish()
         // The names are the document's own, when it gives them. A damaged
         // metadata part loses the names and nothing else.
         do {
@@ -140,6 +143,26 @@ package enum ODTDocumentReader {
             reportDamagedPart(ODTPartDamage(file: Package.metaPath, error: error))
         }
         return RTFHTMLWriter.html(of: document, includesPages: includesPages)
+    }
+
+    /// The HTML document of the flat document `data` (FMT59): one XML file
+    /// that holds what a package keeps in its parts, the metadata and the
+    /// styles before the body that uses them, so one pass reads it all.
+    /// - Throws: `TextutilConverter.Failure.unreadable(.odt)` for one that is
+    ///   damaged anywhere, or that has no text document's body (a flat
+    ///   spreadsheet under this name, or any other XML), and
+    ///   `DocumentTooLargeError`.
+    private static func html(ofFlatDocument data: Data, includesPages: Bool) throws -> String {
+        let reader = ODTContentReader(
+            data: data,
+            file: "the document", // l10n: no (a parser's damage reason)
+            sheet: ODTStyleSheet(),
+            includesPages: includesPages,
+            limit: DocumentByteLimit.current
+        )
+        try reader.read()
+        guard reader.hasTextBody else { throw TextutilConverter.Failure.unreadable(.odt) }
+        return RTFHTMLWriter.html(of: try reader.finish(), includesPages: includesPages)
     }
 
     // MARK: The Package
@@ -253,7 +276,7 @@ package enum ODTDocumentReader {
                 )
                 // The reader only takes the checksum of what it read: a part
                 // that is not the part the archive recorded is damaged.
-                guard part.checksum == entry.checksum else { throw unreadable }
+                guard entry.matches(part.checksum) else { throw unreadable }
                 return part.data
             } catch let overflow as ArchiveEntryOverflow {
                 switch overflow {
@@ -299,8 +322,9 @@ package final class ODTMetadataReader: ODTXMLReader {
 /// The title and author an OpenDocument document's `office:meta` names,
 /// gathered from the elements a reader passes on: `dc:title` and
 /// `dc:creator`, or else `meta:initial-creator`, who made it first. The
-/// metadata part of a package and the head of a flat document (a `.fodp`)
-/// hold the same elements, so the readers of both feed this.
+/// metadata part of a package and the head of a flat document (a `.fodt`, a
+/// `.fods`, or a `.fodp`) hold the same elements, so the readers of both feed
+/// this.
 package struct OpenDocumentNames {
     /// The title, empty when the document names none.
     package private(set) var title = ""

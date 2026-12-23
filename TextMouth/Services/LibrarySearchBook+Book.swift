@@ -17,6 +17,7 @@ extension LibrarySearchBook {
             packageURL: book.tmbDirectoryName.isEmpty ? nil : package,
             isAudiobook: book.format.isAudio
         )
+        tableReading = book.tableReading
         // Where a transcript's audio is looked at before its matches are
         // given times (DR04). An explicit directory hint avoids a file
         // lookup per audiobook on the main actor. The index later tells

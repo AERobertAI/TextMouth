@@ -28,7 +28,15 @@ import TextMouthBase
 /// same once its history says its time is up. A history this version cannot
 /// read, damaged or from a later version, is left alone: no original is
 /// deleted on a guess.
+///
+/// It also deletes what an edit left half-written when TextMouth was stopped
+/// (B175, `AudioEditBookRender.removeLeftovers`), once the book is not in use.
 enum AudioOriginalSweep {
+    /// How long ago a half-written file was last written before it goes. Another copy of TextMouth, here or on a Mac that
+    /// shares the library, may still be writing it, and nothing tells this one so: a folder that a drive mirrors looks like
+    /// any other. An edit writes all the time, so an hour is a guess on the safe side.
+    static let leftoverAge: TimeInterval = 60 * 60
+
     /// What one sweep did.
     struct Result: Equatable, Sendable {
         /// Originals deleted.
@@ -40,6 +48,8 @@ enum AudioOriginalSweep {
         /// Originals whose deletion, or whose history's update, failed;
         /// tried again by the next sweep.
         var failed = 0
+        /// Half-written files of stopped edits deleted.
+        var leftovers = 0
 
         /// Adds what another sweep did.
         mutating func add(_ other: Result) {
@@ -47,6 +57,7 @@ enum AudioOriginalSweep {
             leftInCloud += other.leftInCloud
             inUse += other.inUse
             failed += other.failed
+            leftovers += other.leftovers
         }
     }
 
@@ -84,24 +95,32 @@ enum AudioOriginalSweep {
                     using: reader,
                     loadOrigin: loadOrigin
                 ) { history in
-                    sweep(&history, of: package, global: global, now: now, isInUse: isInUse)
+                    var swept = sweep(&history, of: package, global: global, now: now, isInUse: isInUse)
+                    if !isInUse(package.bookID) {
+                        swept.leftovers = AudioEditBookRender.removeLeftovers(
+                            beside: history.files.map(\.audioFile), inPackage: package.url,
+                            writtenBefore: now.addingTimeInterval(-leftoverAge)
+                        )
+                    }
+                    return swept
                 }
                 result.add(swept)
             } catch AudioEditError.historyInCloud {
                 result.leftInCloud += 1
-            } catch AudioEditError.historyFromNewerVersion, AudioEditError.historyUnusable {
+            } catch AudioEditError.historyFromNewerVersion, AudioEditError.historyUnusable, AudioEditError.missingAudio {
                 // Left alone: the history says nothing this version can trust
-                // about which originals the book still needs.
+                // about which originals the book still needs, or the package
+                // is gone, and its originals with it.
                 continue
             } catch {
                 result.failed += 1
                 logFailure(error, in: package)
             }
         }
-        if result.removed > 0 || result.leftInCloud > 0 {
+        if result.removed > 0 || result.leftInCloud > 0 || result.leftovers > 0 {
             DiagnosticLog.event(
                 .storage,
-                "AUDIO_ORIGINALS_SWEPT: removed \(result.removed) original(s); "
+                "AUDIO_ORIGINALS_SWEPT: removed \(result.removed) original(s) and \(result.leftovers) half-written file(s) of stopped edits; "
                     + "\(result.inUse) kept while their book is in use; "
                     + "\(result.leftInCloud) package(s) whose history is only in the cloud left for later"
             )
@@ -155,6 +174,7 @@ enum AudioOriginalSweep {
         } catch let error as CocoaError where error.code == .fileNoSuchFile {
             // Already gone: the history is brought up to date all the same.
         }
+        StoreFetch.noteDeleted([original.file], in: package)
     }
 
     /// Logs that an original in `package` could not be deleted, or its

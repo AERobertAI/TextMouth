@@ -185,6 +185,33 @@ package enum HTMLToMarkdownConverter {
         var start = 0
     }
 
+    /// Counts of what has been met in the cells of a row read with commas,
+    /// the rows nested in them included. They only grow, so they tell what a
+    /// cell holds (B26): whatever was counted while it was converted
+    /// (`convertRow`). The cell isn't read a second time to find it out (B92).
+    private final class Tally {
+        /// The runs of words written: text, a picture's description, or
+        /// inline code, unless it is white space alone. The marks of a
+        /// picture with no description are no words.
+        private(set) var words = 0
+        /// The blocks needing lines of their own (`HTMLReadingText.ownLineTags`).
+        private(set) var ownLineBlocks = 0
+
+        /// Counts `text`, about to be written, if it holds any words.
+        func count(text: String) {
+            if text.unicodeScalars.contains(where: { !$0.properties.isWhitespace }) {
+                words += 1
+            }
+        }
+
+        /// Counts the element named `tag` if it needs lines of its own.
+        func count(tag: String) {
+            if HTMLReadingText.ownLineTags.contains(tag) {
+                ownLineBlocks += 1
+            }
+        }
+    }
+
     /// What conversion knows about the position of the node it converts.
     private struct Context {
         /// TOC destinations, keyed by the id (or legacy anchor name) marking them.
@@ -208,6 +235,9 @@ package enum HTMLToMarkdownConverter {
         var insideLink = false
         /// Inside emphasis, whose words are marked once, by the outermost.
         var insideEmphasis = false
+        /// What the cells of the outermost row being converted hold; nil
+        /// outside the rows read with commas, where nothing asks.
+        var tally: Tally?
 
         /// Whether any page marker may be written: pages are included and the
         /// document names a page or can hold a page-break element (PG05).
@@ -241,6 +271,7 @@ package enum HTMLToMarkdownConverter {
         // lists, and landmarks) contributes no words, headings, or destinations.
         guard tag != "script", tag != "style",
               !context.readingFlow.excludes(element) else { return }
+        context.tally?.count(tag: tag)
 
         // Keep the element's words apart from its neighbors' exactly where the
         // direct reader does (HTMLReadingBoundary): a block is a paragraph of
@@ -326,7 +357,7 @@ package enum HTMLToMarkdownConverter {
                 inner.insideLink = true
                 let start = result.utf8.count
                 convertNode(element, into: &result, context: inner)
-                wrap(from: start, in: &result, opener: "[", closer: "](" + destination(href) + ")")
+                wrap(from: start, in: &result, opener: "[", closer: "](" + MarkdownLiteral.destination(href) + ")")
             }
 
         // Images — emit alt text for accessibility, read like any other text.
@@ -336,7 +367,7 @@ package enum HTMLToMarkdownConverter {
             let alt = HTMLReadingText.collapsingWhitespace((try? element.attr("alt")) ?? "")
             let src = (try? element.attr("src")) ?? ""
             appendSpaced(alt, to: &result, context: context) { core, _ in
-                "![" + MarkdownLiteral.escaped(core) + "](" + destination(src) + ")"
+                PictureMarkdown.image(core, source: src)
             }
 
         // Lists
@@ -349,12 +380,8 @@ package enum HTMLToMarkdownConverter {
             var quoted = context
             quoted.trailing = TrailingMarkers()
             convertNode(element, into: &inner, context: quoted)
-            // Prefix each line with >
-            let lines = inner.trimmingCharacters(in: writtenWhitespace)
-                .components(separatedBy: "\n")
-            for line in lines {
-                result += "> \(line)\n"
-            }
+            appendLines(
+                of: inner.trimmingCharacters(in: writtenWhitespace), opening: "> ", continuation: "> ", to: &result)
 
         // Preformatted text becomes a fenced code block holding its lines
         // exactly, which the reader reads verbatim. The fence is longer than
@@ -404,19 +431,22 @@ package enum HTMLToMarkdownConverter {
     /// Write one row of a table read with commas (B26). Each cell is
     /// converted on its own, into Markdown with marker offsets of its own,
     /// and joined to the row as the direct reader joins its words
-    /// (`TableRowMarkdown`, `HTMLReadingText.cellReading(of:)`): a cell of
-    /// words after the separator, a cell with none not at all, and a cell
+    /// (`TableRowMarkdown`, `HTMLReadingText.appendRow(_:)`): a cell of
+    /// words after the separator, a cell with none without one, and a cell
     /// holding a block needing lines of its own apart from the row's words
-    /// before and after it.
+    /// before and after it. The counts that grow while a cell is converted
+    /// say which of these it is (`Tally`).
     private static func convertRow(_ row: Element, into result: inout String, context: Context) {
         var joined = TableRowMarkdown()
+        let tally = context.tally ?? Tally()
         for child in row.getChildNodes() {
             var cell = ""
             var local = context
             local.trailing = TrailingMarkers()
+            local.tally = tally
+            let (words, ownLineBlocks) = (tally.words, tally.ownLineBlocks)
             convertChild(child, into: &cell, context: local)
-            let reading = HTMLReadingText.cellReading(of: child)
-            joined.append(cell, readsWords: reading.holdsWords, standsApart: reading.standsApart, to: &result)
+            joined.append(cell, readsWords: tally.words > words, standsApart: tally.ownLineBlocks > ownLineBlocks, to: &result)
         }
         joined.finish(&result)
         // What the row wrote is no run of page markers this conversion tracks.
@@ -598,7 +628,7 @@ package enum HTMLToMarkdownConverter {
     /// or nil when it has neither. This is what `readsOwnText` compares the
     /// element's text with when it begins no page, so its words are read
     /// whenever they are more than these attributes say.
-    private static func attributeText(of element: Element) -> String? {
+    static func attributeText(of element: Element) -> String? {
         for name in pageLabelAttributes {
             let value = (try? element.attr(name)) ?? ""
             if value.contains(where: { !$0.isWhitespace }) { return value }
@@ -703,27 +733,30 @@ package enum HTMLToMarkdownConverter {
             betweenContext.trailing = TrailingMarkers()
             itemCount += 1
             let bullet = ordered ? "\(itemCount). " : "- "
-            result += bullet
             var itemContent = ""
             var itemContext = context
             itemContext.trailing = TrailingMarkers()
             // Go through the element entry point so an id on the li itself
             // receives its annotation as well as targets inside the item.
             convertElement(item, into: &itemContent, context: itemContext)
-            // Trim the item content and indent continuation lines
-            let trimmed = itemContent.trimmingCharacters(in: writtenWhitespace)
-            let lines = trimmed.components(separatedBy: "\n")
-            for (lineIndex, line) in lines.enumerated() {
-                if lineIndex == 0 {
-                    result += line + "\n"
-                } else {
-                    // Indent continuation lines to align with content after bullet
-                    let indent = String(repeating: " ", count: bullet.count)
-                    result += indent + line + "\n"
-                }
-            }
+            // Every line after the first aligns with the words after the bullet.
+            appendLines(
+                of: itemContent.trimmingCharacters(in: writtenWhitespace),
+                opening: bullet, continuation: String(repeating: " ", count: bullet.count), to: &result)
         }
         appendBlock(between, to: &result)
+    }
+
+    /// Write `content`, the Markdown of a list item or a quotation converted
+    /// apart from its surroundings, with `opening` before its first line and
+    /// `continuation` before each other one, which keeps all of it inside.
+    /// The DTBook converter writes its items and quotations with it too.
+    static func appendLines(of content: String, opening: String, continuation: String, to result: inout String) {
+        for (index, line) in content.components(separatedBy: "\n").enumerated() {
+            result += index == 0 ? opening : continuation
+            result += line
+            result += "\n"
+        }
     }
 
     /// Write Markdown converted apart from its surroundings (the content a
@@ -765,7 +798,7 @@ package enum HTMLToMarkdownConverter {
     /// line feeds. Converted Markdown is trimmed of these alone, because
     /// `CharacterSet.whitespacesAndNewlines` also holds characters such as
     /// U+200B that are words of the reading.
-    private static let writtenWhitespace = CharacterSet(charactersIn: " \n")
+    static let writtenWhitespace = CharacterSet(charactersIn: " \n")
 
     /// Whether the next text begins a word: at the start of the Markdown, of
     /// a line, or after a space, with any page markers that end the Markdown
@@ -849,6 +882,7 @@ package enum HTMLToMarkdownConverter {
         if text.unicodeScalars.first == " ", isAtWordStart(result, context: context) {
             text.unicodeScalars.removeFirst()
         }
+        context.tally?.count(text: text)
         result += MarkdownLiteral.escaped(text)
     }
 
@@ -870,6 +904,7 @@ package enum HTMLToMarkdownConverter {
         let start = scalars.firstIndex { $0 != " " } ?? scalars.endIndex
         let end = scalars.lastIndex { $0 != " " }.map { scalars.index(after: $0) } ?? start
         let core = String(String.UnicodeScalarView(scalars[start..<end]))
+        context.tally?.count(text: core)
         if start > scalars.startIndex {
             appendText(" ", to: &result, context: context)
         }
@@ -898,23 +933,6 @@ package enum HTMLToMarkdownConverter {
         return fence + padding + code + padding + fence
     }
 
-    /// A link or image destination in angle brackets, which may hold spaces
-    /// and parentheses. Its whitespace is collapsed, because a destination
-    /// cannot span lines, and each `<`, `>`, and backslash is escaped, so
-    /// nothing in the URL can end it early. Nothing reads a destination
-    /// aloud; it is kept only so the link or image stays one.
-    private static func destination(_ url: String) -> String {
-        var escaped = String.UnicodeScalarView()
-        let collapsed = HTMLReadingText.collapsingWhitespace(url).trimmingCharacters(in: .whitespaces)
-        for scalar in collapsed.unicodeScalars {
-            if scalar == "<" || scalar == ">" || scalar == "\\" {
-                escaped.append("\\")
-            }
-            escaped.append(scalar)
-        }
-        return "<" + String(escaped) + ">"
-    }
-
     // MARK: - Inline Wrappers
 
     /// Where an inline wrapper goes in the Markdown being built: the stretch
@@ -931,8 +949,9 @@ package enum HTMLToMarkdownConverter {
     /// in `opener` and `closer`, leaving whitespace at either end outside.
     /// Words spanning lines (a block or line break inside the element) cannot
     /// form one inline span, and empty content needs no wrapper: both are
-    /// left unwrapped, so only the words remain.
-    private static func wrap(from start: Int, in result: inout String, opener: String, closer: String) {
+    /// left unwrapped, so only the words remain. The DTBook converter wraps
+    /// its links with it too.
+    static func wrap(from start: Int, in result: inout String, opener: String, closer: String) {
         guard let span = wrapSpan(from: start, in: result) else { return }
         insert(opener, closer, around: span, in: &result)
     }
@@ -970,8 +989,9 @@ package enum HTMLToMarkdownConverter {
     /// line start. Where they end with such syntax they stay unmarked, since
     /// what will follow the closer is not yet written. Nor is an opener
     /// written right after a delimiter, with which it would merge into one
-    /// run: this is what keeps emphasis beside emphasis apart.
-    private static func emphasize(from start: Int, in result: inout String, delimiter: String) {
+    /// run: this is what keeps emphasis beside emphasis apart. The DTBook
+    /// converter marks its emphasis with it too.
+    static func emphasize(from start: Int, in result: inout String, delimiter: String) {
         guard let span = emphasisSpan(from: start, in: result) else { return }
         insert(delimiter, delimiter, around: span, in: &result)
     }

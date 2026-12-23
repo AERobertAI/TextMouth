@@ -17,7 +17,7 @@ Keyboard shortcuts (FR12): the record of the shortcuts the user edited, every ac
   It is written with sorted keys so one record is always the same bytes (storedData), and read entry by entry (ShortcutEdits.reading(_:)).
   So an entry naming no action this build knows, or whose keys can't be read, is left out with a STORED_VALUE_REPAIRED line while the rest load.
   An entry naming a scope this build doesn't know, or one its action can't be given, keeps its keys at its default scope with such a line.
-  Each action works in a scope (ShortcutScope: .app, every window but an audio editor's; .library; .reader; .audioEditor; .recording, the Record window).
+  Each action works in a scope (ShortcutScope: .app, every window but an audio editor's; .library; .reader; .audioEditor; .recording, the Record window; .headings, a reader's Headings sheet).
   Its defaultScope is its group's or one of its own (ShortcutAction.defaultScopesOfTheirOwn: New from Text… and the Library menu's Import Folder… and Add Feed… in Library windows, Show Sleep Timer and the Playback menu's Copy Reading Position and Search in Book in reader windows).
   The formatted Book content's three actions (FR78) all work in reader windows by default (ShortcutScope.reader).
   The user may change it among availableScopes, which offer .app, .library, and .reader to the app's actions and the File menu's commands and fix every other's.
@@ -76,7 +76,7 @@ The file's entries (SettingsPolicy.keyboardShortcuts, whose KeyedSettingRule rea
 The exact spelling wins over another, and a name ending in an ellipsis is read with three periods or none.
 A list is an edited action's keys.
 An object (.object(keys:worksIn:)) is an edited action's keys and the scope it works in, written with ShortcutScope.title and read by ShortcutScope.named(_:), its field names in any letter case (ShortcutJSONKey), and "keys" also as one shortcut written as text.
-Text beginning with "default" is an action following the defaults, whose other words are never read, naming a Library or reader default after it ("default in reader windows: …", ShortcutScope.isSaidAsADefault).
+Text beginning with "default" is an action following the defaults, whose other words are never read, naming a Library, reader or Headings default after it ("default in reader windows: …", ShortcutScope.isSaidAsADefault).
 Any other text is one shortcut.
 A former name, as the Record window's buttons' "Recording Window: …" or the bookmark command's "Add Bookmark" (its case is still addBookmark, its name Toggle Bookmark), is read as its action's.
 It is read so here and in the stored record (ShortcutAction.formerNames, through named(_:) and exactlyNamed(_:), which ShortcutEdits.reading(_:) uses).
@@ -102,7 +102,7 @@ A change of either in the store reaches the manager through its PreferenceObserv
 <!-- id: how-shortcuts-are-observed; keys: Shortcuts tab, record a key, Works in picker, Try a Double Press, menu hints; src: TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Services/ShortcutPressDispatcher.swift, TextMouth/Views/Settings/KeyboardShortcutsSettingsView.swift, TextMouth/App/MenuCommands.swift, TextMouth/Views/Recording/RecordingWindowView.swift, TextMouth/Views/Recording/RecordingWording.swift, TextMouth/ViewModels/AudioEditorModel.swift, TextMouth/Views/AudioEditor/AudioEditorWording.swift, TextMouth/Base/CountWording.swift, TextMouth/Base/StoredPreference.swift -->
 
 - How others observe it: the manager publishes once for each change of the record (take(_:)), a change another writer makes in the store included, such as applying config.json (PreferenceObserver), and once for each change of the double-press time.
-  Key presses go by both at once ([Windows](windows.md), Key presses).
+  Key presses go by both at once ([Key presses](key-presses.md)).
   SettingsViewModel.syncToConfig lists every action in config.json (ShortcutEdits.listings(defaults:)).
   It lists an edited action as the list of its keys in force, or, when it works in a scope the user chose, an object of them and the scope's ShortcutScope.title.
   It lists every other as "default: " and its keys in force, or "default: none", with "default in Library windows: " or "default in reader windows: " where ShortcutScope.isSaidAsADefault.
@@ -126,7 +126,7 @@ A change of either in the store reaches the manager through its PreferenceObserv
   For a key equivalent's row it takes the first press at once (takesDoublePresses false).
   DoublePressTrial and ShortcutRecording measure two presses through one TwoPresses.
   Try a Double Press keeps its last outcome as text under the button (trialStatus, from the manager's lastDoublePressTrialOutcome, kept until TextMouth quits).
-  One more line of text under it says why a letter shortcut does nothing in a Library window (ShortcutsSettingsWording.letterNavigationNote, pinned by ShortcutsSettingsTabTests; the rule is under Key presses in [Windows](windows.md)).
+  One more line of text under it says why a letter shortcut does nothing in a Library window (ShortcutsSettingsWording.letterNavigationNote, pinned by ShortcutsSettingsTabTests; the rule is in [Key presses](key-presses.md#how-the-dispatcher-reads-a-press)).
   A recorder calls recordingStarted(by:) and recordingStopped(by:) to tell the manager, which holds the recorders weakly and acts on no key while one records.
   Make Double Press and Make Single Press (ShortcutsSettingsWording.pressChange(for:)) are each key button's accessibility action and context menu item, but a key equivalent's, whose row holds one key.
   A key recorded is announced through ShortcutsSettingsWording.recorded(_:for:takenFrom:nowWaitsBefore:), which adds nowWaits(_:before:) when the manager's waitingAction(for:in:) newly names an action the key's single press waits before.
@@ -136,13 +136,19 @@ A change of either in the store reaches the manager through its PreferenceObserv
   The Bookmarks menu (App/MenuCommands.swift) titles each of its items from its ShortcutAction raw value, so the menu, the Shortcuts tab, and config.json cannot name a command differently.
 
 ## A hardware keyboard on iPhone
-<!-- id: phone-keyboard-routing; keys: Command-Slash, Quick Nav, Space, double press, Escape; src: TextMouth/Platform/iOS/App/TextMouthAppDelegate.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouthiOSUITests/ScreenOpeningUITests.swift, TextMouthiOSTests/PhoneShortcutTests.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Platform/iOS/Views/Settings/PhoneShortcutSettings.swift, TextMouth/Services/KeyboardShortcutManager.swift -->
+<!-- id: phone-keyboard-routing; keys: Command-Slash, Quick Nav, Space, double press, Escape; status: incomplete; issues: FU89; src: TextMouth/Platform/iOS/App/TextMouthAppDelegate.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouthiOSUITests/ScreenOpeningUITests.swift, TextMouthiOSTests/PhoneShortcutTests.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Platform/iOS/Views/Settings/PhoneShortcutSettings.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Platform/iOS/App/PhoneShortcutKeys.swift, TextMouthiOSTests/PhoneShortcutKeysTests.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift, TextMouth/Platform/iOS/Views/Reader/PhoneBookmarksSheet.swift -->
 
 `PhoneShortcuts` filters bindings to the screen's commands and checks availability and target again at dispatch.
 The shared `ShortcutPressDispatcher` handles double presses.
+While a keyboard is connected (`PhoneHardwareKeyboard`), menus, VoiceOver actions, and the hints of buttons name the keys their screen takes (`PhoneShortcuts.namedKeys(of:on:)`).
+The Add to Library sheet takes the Library's keys for its own choices (`PhoneShortcuts.imports`), so that a press does what the row's hint says (B200).
+`PhoneBookmarksSheet` takes Add Bookmark's key the same way while its list is empty.
+The other sheets take no key of the screen under them, though the Mac's sheets do (FU89).
+A menu shows them as an item's second line (`PhoneMenuItem`), and an action says them after its name.
 A Shift fallback on a skip asks for the second step.
 The recorder checks the completed binding against the action and scope, including the requirement for Command or Control on destructive actions.
 `PhoneTitleNavigation` caches rows by revision and article setting and leaves idle Space for playback.
+Its `row(focus:voiceOverOn:)` gives a row's key no row while VoiceOver is in the navigation bar or on a heading, though the focus state can still name the row left last.
 Command-Slash ends title typing before showing help.
 
 `PhoneApplication.sendEvent` lets `MagicTapWindow` observe presses and releases even when a field or a list keeps the key.
@@ -150,6 +156,7 @@ For bare Escape it remembers the [front sheet](../platforms-phone-interface.md#p
 If the recorder or the window took the key, that ends the press.
 Otherwise the window can still give Escape to the same sheet if it is still in front.
 `PhoneKeyPresses` permits each down once until release, and refuses keys during a VoiceOver chord and for 150 milliseconds afterwards.
+The keys held are forgotten when the last keyboard goes (`forgetKeysWithTheKeyboard(center:)`), since it may never send their release.
 The scrub goes straight to the sheet's action.
 
 In run 50818926545 iOS recorded both modifier releases after Command-Shift-T, yet UIKit still reported Command and Shift on Escape.

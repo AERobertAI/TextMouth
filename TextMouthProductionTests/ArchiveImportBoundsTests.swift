@@ -53,6 +53,23 @@ final class ArchiveImportBoundsTests: XCTestCase {
         XCTAssertEqual(leftoverExtractionDirectories(), [])
     }
 
+    /// Books keep the accents of their names, however the archive stores
+    /// them: the Mac's `zip` and `ditto` write them without saying how (B188).
+    func testBooksKeepTheAccentsOfTheirNames() throws {
+        for naming in ZIPNaming.allCases {
+            let archive = try makeArchive("Library Export", [
+                TestZIPEntry("Reli\u{E9}s/Pliage \u{E0} la fran\u{E7}aise.txt", Self.notes("folding, \(naming)")),
+                TestZIPEntry("Rope Splicing.txt", Self.notes("rope, \(naming)"))
+            ])
+            try naming.repack(archive)
+
+            let result = try importBatch(archive)
+
+            XCTAssertEqual(result.failures, [], naming.rawValue)
+            XCTAssertEqual(Set(result.books.map(\.title)), ["Pliage \u{E0} la fran\u{E7}aise", "Rope Splicing"], naming.rawValue)
+        }
+    }
+
     // MARK: - Refused Before Extraction
 
     /// An archive declaring more than the limit is refused whole, the reason
@@ -209,17 +226,18 @@ final class ArchiveImportBoundsTests: XCTestCase {
         XCTAssertEqual(leftoverExtractionDirectories(), [])
     }
 
-    /// A batch whose third of six books is damaged is refused whole, never
-    /// imported with the two before it, and an archive of six damaged so
-    /// inside a batch is reported by name while the other book imports. The
-    /// six import once the archive is sound (B76).
+    /// A batch whose third of six books is damaged is refused whole, naming
+    /// that book, never imported with the two before it, and an archive of six
+    /// damaged so inside a batch is reported by name while the other book
+    /// imports. The six import once the archive is sound (B76, B191).
     func testABatchDamagedInTheMiddleIsRefusedNotImportedInPart() throws {
         let books = (1...6).map { TestZIPEntry("Book \($0).txt", Self.notes("knot \($0)")) }
         let sound = try makeArchive("Six Books", books)
         let damaged = try makeArchive("Six Books", books)
         try damageHeader(.local, of: "Book 3.txt", in: damaged)
 
-        assertBatchFails(damaged, because: "The archive is damaged, incomplete, or not a ZIP archive.")
+        let refusal = Self.damageSentence("Book 3.txt", ArchiveListing.leftOutReason)
+        assertBatchFails(damaged, because: refusal)
         XCTAssertEqual(try importBatch(sound).books.count, 6)
 
         let outer = try makeArchive("Library Export", [
@@ -227,10 +245,28 @@ final class ArchiveImportBoundsTests: XCTestCase {
         ])
         let result = try importBatch(outer)
         XCTAssertEqual(result.books.map(\.title), ["Rope Splicing"])
-        XCTAssertEqual(result.failures, [ZipImportFailure(
-            fileName: "Six.zip",
-            message: "Extracting the archive failed: The archive is damaged, incomplete, or not a ZIP archive."
-        )])
+        XCTAssertEqual(result.failures, [ZipImportFailure(fileName: "Six.zip", message: "Extracting the archive failed: \(refusal)")])
+    }
+
+    /// A DTBook on its own in a ZIP archive is a DAISY book. A damaged one can't
+    /// be told for one, so the archive is taken for a batch, and the refusal
+    /// names the file all the same (B191).
+    func testADamagedDTBookIsNamed() throws {
+        let book = Data("""
+            <?xml version="1.0" encoding="UTF-8"?>
+            <dtbook xmlns="http://www.daisy.org/z3986/2005/dtbook/" version="2005-3"><book><bodymatter><level1><h1>Leadline Readings</h1>\
+            <p>Eight fathoms at the bar.</p></level1></bodymatter></book></dtbook>
+            """.utf8)
+        for (compression, reason) in [
+            (CompressionMethod.none, "its contents do not match the checksum stored with them"),
+            (.deflate, "its compressed data could not be decoded")
+        ] {
+            let archive = try makeArchive("Harbor Soundings", [TestZIPEntry("soundings.xml", book)], compression: compression)
+            XCTAssertTrue(DAISYParser.isDAISYZip(url: archive))
+            try damageData(of: "soundings.xml", in: archive)
+            XCTAssertFalse(DAISYParser.isDAISYZip(url: archive))
+            assertBatchFails(archive, because: Self.damageSentence("soundings.xml", reason))
+        }
     }
 
     /// An archive inside whose recorded size lies is stopped and reported by
@@ -598,7 +634,7 @@ final class ArchiveImportBoundsTests: XCTestCase {
         try damageHeader(.local, of: "03.wav", in: damaged)
 
         assertImportFails(
-            damaged, at: .extractingArchive, because: "The archive is damaged, incomplete, or not a ZIP archive."
+            damaged, at: .extractingArchive, because: Self.damageSentence("03.wav", ArchiveListing.leftOutReason)
         ) {
             _ = try FileImportService.importAudioZipWithReport(from: damaged, toFolder: folderPath)
         }
@@ -625,8 +661,7 @@ final class ArchiveImportBoundsTests: XCTestCase {
     }
 
     /// A DAISY audio file whose recorded size lies fails the import, named
-    /// in the DAISY damage sentence, although the converter carries on past
-    /// an audio file it cannot copy.
+    /// in the DAISY damage sentence.
     func testDAISYAudioFileLyingAboutItsSizeFailsTheImport() throws {
         let book = try makeDAISYAudioBook("Harbor Soundings", compression: .deflate)
         try setRecordedSize(of: "part1.wav", in: book.archive, to: 10)
@@ -641,9 +676,54 @@ final class ArchiveImportBoundsTests: XCTestCase {
         }
     }
 
+    /// A DAISY audio file that is damaged inside a sound archive refuses the
+    /// book, named in the DAISY damage sentence: one whose compressed data
+    /// will not inflate, and one stored as it is whose bytes are not those the
+    /// archive was given. The second unpacks without an error, so such a book
+    /// was added without a word, to play as noise from there on (B86).
+    func testDAISYAudioBookWithADamagedTrackIsRefusedNamingIt() throws {
+        let damages: [(compression: CompressionMethod, reason: String, spoil: (URL) throws -> Void)] = [
+            (.deflate, "its compressed data could not be decoded", { try damageData(of: "part1.wav", in: $0) }),
+            (.none, "its contents do not match the checksum stored with them", {
+                try setRecordedChecksum(of: "part1.wav", in: $0, to: 1)
+            })
+        ]
+        for damage in damages {
+            let book = try makeDAISYAudioBook("Harbor Soundings", compression: damage.compression)
+            try damage.spoil(book.archive)
+
+            assertImportFails(
+                book.archive,
+                at: .convertingAudio,
+                because: "The file “part1.wav” in this book is damaged or incomplete: \(damage.reason). "
+                    + "Get a fresh copy of the book, then import it again."
+            ) {
+                _ = try FileImportService.importDAISYAudioZipWithReport(from: book.archive, toFolder: folderPath)
+            }
+        }
+    }
+
+    /// A DAISY audio book that lacks a track it plays is refused naming it
+    /// (B189). One whose archive holds the track in another folder than the
+    /// book says imports.
+    func testDAISYAudioBookThatLacksATrackIsRefusedNamingIt() throws {
+        let book = try makeDAISYAudioBook("Harbor Soundings", track: "part2.wav")
+        assertImportFails(
+            book.archive,
+            at: .convertingAudio,
+            because: "The file “part1.wav” in this book is damaged or incomplete: the book's package lists it, but it is not "
+                + "there. Get a fresh copy of the book, then import it again."
+        ) {
+            _ = try FileImportService.importDAISYAudioZipWithReport(from: book.archive, toFolder: folderPath)
+        }
+
+        let misplaced = try makeDAISYAudioBook("Harbor Soundings", track: "Sound/part1.wav")
+        let imported = try FileImportService.importDAISYAudioZipWithReport(from: misplaced.archive, toFolder: folderPath)
+        XCTAssertEqual(try BookInfo.load(from: imported.book.tmbDirectory).contentIndex?.chapters.map(\.title), ["Leadline Readings"])
+    }
+
     /// A DAISY audio book with a damaged file is refused naming it, before
-    /// any audio is converted: the converter carries on past an audio file
-    /// that is not there (B76).
+    /// any audio is converted (B76).
     func testDAISYAudioBookWithADamagedFileIsRefusedNamingIt() throws {
         let book = try makeDAISYAudioBook("Harbor Soundings")
         try damageHeader(.local, of: "part1.wav", in: book.archive)
@@ -658,12 +738,37 @@ final class ArchiveImportBoundsTests: XCTestCase {
         }
     }
 
-    /// A DAISY audio book exactly at its budget still imports.
+    /// A DAISY book kept as loose files, one of them larger than TextMouth
+    /// reads from one file, is refused naming that file before anything is
+    /// copied, as the same book in an archive is (B86).
+    func testALooseDAISYBookWithAFilePastTheLimitIsRefusedNamingIt() throws {
+        let files = DAISYPackageFixtures.navigationBook
+        let book = try DAISYPackageFixtures.writeFolder(files, named: "Rope Splicing", in: sources)
+        let limit = Int64(files["ncc.html", default: ""].utf8.count) - 1
+
+        assertImportFails(
+            book,
+            at: .readingSource,
+            because: "The file “ncc.html” in this book is damaged or incomplete: it holds more than "
+                + "\(ArchiveFigures.size(limit)), the most TextMouth reads from one file. "
+                + "Get a fresh copy of the book, then import it again."
+        ) {
+            _ = try ArchiveEntryLimits.$current.withValue(ArchiveEntryLimits(audio: limit, text: limit)) {
+                try FileImportService.importFileWithReport(from: book, toFolder: folderPath)
+            }
+        }
+    }
+
+    /// A DAISY audio book exactly at its budget still imports, though its
+    /// track is larger than a file that is read whole may be (B190).
     func testDAISYAudioBookWithinItsBudgetImports() throws {
         let book = try makeDAISYAudioBook("Harbor Soundings", compression: .deflate)
+        let small = ArchiveEntryLimits(audio: 100, text: ArchiveEntryLimits.standard.text)
 
-        let imported = try withLimits(ArchiveBudgetTests.limits(audio: book.declared)) {
-            try FileImportService.importDAISYAudioZipWithReport(from: book.archive, toFolder: folderPath)
+        let imported = try ArchiveEntryLimits.$current.withValue(small) {
+            try withLimits(ArchiveBudgetTests.limits(audio: book.declared)) {
+                try FileImportService.importDAISYAudioZipWithReport(from: book.archive, toFolder: folderPath)
+            }
         }
 
         XCTAssertEqual(try folderEntries(), [imported.book.tmbDirectoryName])
@@ -699,11 +804,12 @@ final class ArchiveImportBoundsTests: XCTestCase {
     }
 
     /// A DAISY 2.02 talking book as a ZIP archive named `name`.zip: one
-    /// heading, read from one SMIL file and a second of silence in one WAVE
-    /// file, with the total its entries declare.
+    /// heading, whose SMIL file plays "part1.wav", and a second of silence in
+    /// one WAVE file at `track`, with the total its entries declare.
     private func makeDAISYAudioBook(
         _ name: String,
-        compression: CompressionMethod = .none
+        compression: CompressionMethod = .none,
+        track: String = "part1.wav"
     ) throws -> (archive: URL, declared: Int64) {
         let navigation = """
         <?xml version="1.0" encoding="utf-8"?>
@@ -723,7 +829,7 @@ final class ArchiveImportBoundsTests: XCTestCase {
         let entries = [
             TestZIPEntry("ncc.html", Data(navigation.utf8)),
             TestZIPEntry("part1.smil", Data(smil.utf8)),
-            TestZIPEntry("part1.wav", try silence(seconds: 1))
+            TestZIPEntry(track, try silence(seconds: 1))
         ]
         let archive = try makeArchive(name, entries, compression: compression)
         return (archive, Int64(entries.map(\.data.count).reduce(0, +)))
@@ -732,6 +838,11 @@ final class ArchiveImportBoundsTests: XCTestCase {
     /// A short note about `subject`, readable as a plain-text book.
     private static func notes(_ subject: String) -> Data {
         Data("Notes on \(subject): keep the line dry and coiled after use.".utf8)
+    }
+
+    /// The refusal of an archive whose `file` is damaged, for `reason`.
+    private static func damageSentence(_ file: String, _ reason: String) -> String {
+        "The file “\(file)” in this archive is damaged or incomplete: \(reason). Get a fresh copy of the archive, then import it again."
     }
 
     /// An archive named `name`, a short tag of its own, and ".zip", holding

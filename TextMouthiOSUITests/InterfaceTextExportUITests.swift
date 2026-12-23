@@ -12,9 +12,7 @@ final class InterfaceTextExportUITests: TextMouthUITestCase {
 
     /// Swipes Settings, however long it has grown, until the button can be tapped.
     private func scrollToTheButton(in app: XCUIApplication) throws {
-        let export = app.buttons[Self.button]
-        try swipeThroughSettings(of: app) { export.exists && export.isHittable }
-        XCTAssertTrue(export.exists && export.isHittable, "No \(Self.button) button in Settings:\n\(app.debugDescription)")
+        try swipeSettings(to: app.buttons[Self.button], in: app)
     }
 
     /// Finds the button in Settings by its label, opens the exporter, cancels it, and finds the button again.

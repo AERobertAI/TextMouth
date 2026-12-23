@@ -307,6 +307,33 @@ class TextMouthUITestCase: XCTestCase {
         try type(text, into: field, named: "field labeled \"\(label)\"", in: app)
     }
 
+    /// Types `text` in the place of everything the text view `field` holds, `name` being what a failure calls it: a tap gives
+    /// it the keyboard, Command-A and Delete empty it, and only then is the text typed. `type(_:into:named:in:)` is no use
+    /// after Command-A: it taps the field again when a hardware key has put the keyboard on the screen away, and a tap lets
+    /// the selection go. Skips the test where sound isn't allowed.
+    ///
+    /// iOS puts its own keyboard away at a hardware key, and can lose that key as it does: in run 50968448763 the keyboard
+    /// went, no frame of the recording shows a selection, and the typing landed in front of the old text, a minute after the
+    /// same keys had worked. The app has no part in it: its shortcuts take no key while a text is edited
+    /// (`PhoneShortcutHost.acceptsKeys`). So a Command-A that emptied nothing is pressed again, and the log tells of it.
+    func replaceText(of field: XCUIElement, named name: String, with text: String, in app: XCUIApplication) throws {
+        try requireSound("Typing")
+        XCTAssertTrue(field.appears(within: Self.patience), "No \(name):\n\(app.debugDescription)")
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.appears(within: Self.patience), "The tap raised no keyboard")
+        dismissKeyboardIntroduction(in: app)
+        var presses = 0
+        let isEmpty = Self.repeatUntil((field.value as? String ?? "").isEmpty, atMost: 5) {
+            app.typeKey("a", modifierFlags: .command)
+            field.typeText(XCUIKeyboardKey.delete.rawValue)
+            presses += 1
+        }
+        print("Command-A and Delete in the \(name), pressed \(presses) time(s): \(isEmpty ? "empty" : "not empty")")
+        XCTAssertTrue(isEmpty, "Command-A and Delete, pressed \(presses) times, left text in the \(name):\n\(app.debugDescription)")
+        field.typeText(text)
+        XCTAssertEqual(field.value as? String, text, "The \(name) does not hold what was typed, and that alone")
+    }
+
     /// Makes an empty folder named `name` through the New Folder sheet, and
     /// returns its row once the sheet has closed. It types the name, so the
     /// caller first asks whether sound is allowed (`requireSound`).
@@ -376,6 +403,12 @@ class TextMouthUITestCase: XCTestCase {
         try elementsInOrder(of: app).map { "\($0.label)@\($0.frame)" }
     }
 
+    /// Closes the menu that a long press opened, with a tap beside it, which presses nothing under it. The keyboard's Escape
+    /// leaves such a menu open on iOS 27.2's simulator.
+    func tapBesideMenu(in app: XCUIApplication) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.9)).tap()
+    }
+
     /// Waits until the screen has stopped moving: the frames of every labeled element are the same on two reads half a
     /// second apart. A list lays its rows out lazily and a swipe's momentum carries it on after the swipe returns, so an
     /// audit made at once can read rows still being laid out or scrolled (the clipped-text finding of train 1123-0905, on a
@@ -423,7 +456,14 @@ class TextMouthUITestCase: XCTestCase {
         return swipes
     }
 
-    /// Scrolls the list on screen until the run of rows from `first` through `last` shows whole, so that one snapshot
+    /// Swipes the list on screen to `row`, toward its end or its start, and on until the whole row stands below the screen's bar, for
+    /// a press or a look at it. Fails, with the tree, when the list has no such row (`scrollToTheRun`).
+    func swipe(to row: XCUIElement, towardTheEnd: Bool, in app: XCUIApplication) throws {
+        try swipeThroughTheList(of: app, towardTheEnd: towardTheEnd) { row.exists && row.isHittable }
+        try scrollToTheRun(from: row, through: row, in: app)
+    }
+
+    /// Scrolls the list on screen until the run of rows from `first` through `last` shows whole below its bar, so that one snapshot
     /// (`elementsInOrder`) holds every row between them. A list makes its rows lazily: one swipe stopped as soon as `first`
     /// could be touched could leave the rows under it unmade, because where a swipe's momentum ends moves with anything
     /// above that changes height (train 1128-2138, where Join Sync Folder… and the braille guess switch were missing).
@@ -431,30 +471,37 @@ class TextMouthUITestCase: XCTestCase {
     /// that carry no momentum, until all of `last` is on the screen too. It waits for the screen to be still after each
     /// move and fails, with the tree, if the run never shows whole: at most twenty swipes and ten drags. The failure names
     /// the two elements by their queries, since reading the label of one that is not there fails on its own.
+    ///
+    /// For one row to tap, give it as both. A swipe can leave a row's middle under the bar, where XCUITest still calls the row
+    /// hittable and a tap does nothing (run 50984201056: Feed Info's folder row, tapped three times).
     func scrollToTheRun(from first: XCUIElement, through last: XCUIElement, in app: XCUIApplication) throws {
+        /// Where the room for the rows begins: at the bottom of the front screen's bar, the last one in the tree, or at the top
+        /// of the window when no screen has one.
+        func top() -> CGFloat {
+            app.navigationBars.allElementsBoundByIndex.last?.frame.maxY ?? app.windows.firstMatch.frame.minY
+        }
         /// Whether `element` is on the screen and can be touched.
         func showing(_ element: XCUIElement) -> Bool { element.exists && element.isHittable }
-        /// Whether `element` can be touched and its whole height is inside the window. A row whose top edge alone shows
+        /// Whether `element` can be touched and its whole height is inside that room. A row whose top edge alone shows
         /// can be touched, since XCUITest touches the middle of the part that shows, but a press at the row's own middle,
         /// as `press(switch:expecting:in:)` makes, then lands below the screen (train 1221-0246: 12 of the restart
         /// gesture row's 52 points showed, and its switch stayed off). Only the height counts: the list scrolls up and
         /// down, and a section's header is wider than the window.
         func showingWhole(_ element: XCUIElement) -> Bool {
             guard showing(element) else { return false }
-            let window = app.windows.firstMatch.frame
-            return element.frame.minY >= window.minY && element.frame.maxY <= window.maxY
+            return element.frame.minY >= top() && element.frame.maxY <= app.windows.firstMatch.frame.maxY
         }
         try Self.repeatUntil(showing(first), atMost: 20) {
             app.swipeUp()
             try waitUntilStill(app)
         }
         // From 70% of the screen's height to 45%, which brings up the rows below; the other way when `last` stands
-        // partly above the window, where a swipe's momentum can leave it. The press before the drag keeps it from
+        // partly above that room, where a swipe's momentum can leave it. The press before the drag keeps it from
         // flinging the list on.
         let lower = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.70))
         let higher = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
         try Self.repeatUntil(showingWhole(last), atMost: 10) {
-            let above = last.exists && last.frame.minY < app.windows.firstMatch.frame.minY
+            let above = last.exists && last.frame.minY < top()
             let (from, to) = above ? (higher, lower) : (lower, higher)
             from.press(forDuration: 0.1, thenDragTo: to)
             try waitUntilStill(app)
@@ -463,6 +510,48 @@ class TextMouthUITestCase: XCTestCase {
             showing(first) && showingWhole(last),
             "The rows from \(first) through \(last) never showed together:\n\(app.debugDescription)"
         )
+    }
+
+    /// The part of the window above the keyboard, once it is up, without its one-time page, and the screen is still. The bar
+    /// of suggestions counts as the keyboard's where XCUITest lists it.
+    func roomAboveTheKeyboard(in app: XCUIApplication) throws -> CGRect {
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.appears(within: Self.patience), "No keyboard came up:\n\(app.debugDescription)")
+        dismissKeyboardIntroduction(in: app)
+        try waitUntilStill(app)
+        var room = app.windows.firstMatch.frame
+        for part in [keyboard, app.otherElements["SystemInputAssistantView"]] where part.exists {
+            room.size.height = min(room.height, part.frame.minY - room.minY)
+        }
+        return room
+    }
+
+    /// Fails unless all of `field` shows above the keyboard it brought up, where a person who looks at what they type finds it.
+    func assertShowsAboveTheKeyboard(_ field: XCUIElement, in app: XCUIApplication) throws {
+        let room = try roomAboveTheKeyboard(in: app)
+        XCTAssertTrue(
+            field.exists && field.isHittable && room.contains(field.frame),
+            "\(field) is not in view above the keyboard, in \(room):\n\(app.debugDescription)"
+        )
+    }
+
+    /// Scrolls down until each of `controls`, in turn, can be pressed above the keyboard, and fails if one never can. It drags
+    /// by a quarter of the screen, with no momentum, so that none is passed by unseen.
+    func assertReachedAboveTheKeyboard(_ controls: [XCUIElement], in app: XCUIApplication) throws {
+        let room = try roomAboveTheKeyboard(in: app)
+        let lower = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+        let higher = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+        for control in controls {
+            /// Whether the control's middle, where a touch lands, is in the room.
+            func isReached() -> Bool {
+                control.exists && control.isHittable && room.contains(CGPoint(x: control.frame.midX, y: control.frame.midY))
+            }
+            let wasReached = try Self.repeatUntil(isReached(), atMost: 12) {
+                lower.press(forDuration: 0.1, thenDragTo: higher)
+                try waitUntilStill(app)
+            }
+            XCTAssertTrue(wasReached, "\(control) can't be reached above the keyboard, in \(room):\n\(app.debugDescription)")
+        }
     }
 
     /// Taps `element` until `expected` shows, at most three times, five
@@ -482,6 +571,16 @@ class TextMouthUITestCase: XCTestCase {
             if expected.appears(within: 5) { return }
         }
         XCTFail("Tapping \(what) three times did not bring up what it should:\n\(app.debugDescription)")
+    }
+
+    /// Checks that the list showing starts on `current`, the choice in force, or marks none when that is nil (FR109).
+    /// TextMouth marks the choice it sends VoiceOver to, by the app's `voiceOverFocusID`. Without VoiceOver only the mark
+    /// shows; that VoiceOver follows it is `PhoneChoicesVoiceOverUITests`'s. `row` names the list in the failure.
+    func assertListStarts(
+        on current: String?, of row: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        let start = app.buttons["vo-focus-target"]
+        XCTAssertEqual(start.exists ? start.label : nil, current, "The start of \(row)'s list", file: file, line: line)
     }
 
     // MARK: - What VoiceOver Is Given, in Order
@@ -696,14 +795,23 @@ class TextMouthUITestCase: XCTestCase {
         var labelIsPrefix = false
         /// Apple's `compactDescription` the finding must have, or none.
         var description: String?
+        /// The class Apple's `detailedDescription` must name, or none.
+        var className: String?
 
-        /// Whether the finding of `type`, on an element labeled `elementLabel`
-        /// (empty when it names none), described as `compact`, is this one.
-        func matches(type findingType: XCUIAccessibilityAuditType, label elementLabel: String, description compact: String) -> Bool {
-            guard findingType.contains(type) else { return false }
+        /// Whether `issue`, on an element labeled `elementLabel` (empty when it names none), is this finding.
+        func matches(_ issue: XCUIAccessibilityAuditIssue, label elementLabel: String) -> Bool {
+            guard issue.auditType.contains(type) else { return false }
             guard labelIsPrefix ? elementLabel.hasPrefix(label) : elementLabel == label else { return false }
-            return description.map { $0 == compact } ?? true
+            if let className, !issue.detailedDescription.contains(className) { return false }
+            return description.map { $0 == issue.compactDescription } ?? true
         }
+
+        /// A place of the suggestion bar over iOS's keyboard that holds no word, which iOS gives no description. `audit`
+        /// accepts it on every screen: a sheet that opens in its field has the keyboard up, and this class is never the app's.
+        static let emptySuggestion = Accepted(
+            type: .sufficientElementDescription, label: "", why: "an empty place of the suggestion bar over iOS's keyboard",
+            className: "TUIPredictionViewCell"
+        )
 
         /// The Library's summary row, "1 book. 2 hours, ... remaining at
         /// current speed", whose Dynamic Type finding ("partially unsupported")
@@ -973,7 +1081,8 @@ class TextMouthUITestCase: XCTestCase {
     /// 1128-1206: captions, switch labels, and an unnamed finding), on rows the same screen passed in other trains; a text
     /// that truly clips clips in every attempt, so is still found. A finding is the same in two attempts when its kind, its
     /// element's type and label, and Apple's short description are (`findingKey`): not its frame, which a row may move by a
-    /// fraction of a point between attempts, and which would let a real clip escape. Only the audits of that test use it.
+    /// fraction of a point between attempts, and which would let a real clip escape. Only the audits of that test use it, and
+    /// that of the Headings sheet (run 50968448763).
     ///
     /// Each finding names its element with its type, label, value, identifier,
     /// and frame in points (`trace(of:named:)`), so that a finding can be found on
@@ -1015,7 +1124,7 @@ class TextMouthUITestCase: XCTestCase {
                     let label = snapshot?.label ?? ""
                     let said = "[\(Self.name(of: issue.auditType))] \(Self.trace(of: snapshot, named: issue.element != nil)): \(issue.compactDescription). \(issue.detailedDescription)"
                     let key = Self.findingKey(of: issue, snapshot: snapshot)
-                    if let match = accepted.first(where: { $0.matches(type: issue.auditType, label: label, description: issue.compactDescription) }) {
+                    if let match = (accepted + [.emptySuggestion]).first(where: { $0.matches(issue, label: label) }) {
                         acceptedFindings.append("\(said) Accepted: \(match.why).")
                     } else if acceptingTextCutByTheScroll, issue.auditType == .textClipped || issue.auditType == .contrast,
                               let frame = snapshot?.frame, frame.minY < topEdge || frame.maxY > bottomEdge {

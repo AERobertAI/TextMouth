@@ -1052,15 +1052,22 @@ def counted(count, noun):
     return f"{count} {noun}" + ("" if count == 1 else "s")
 
 
-def yours_words(mac_failures, iphone_failures, compile_errors, warnings=None):
+def yours_words(mac_failures, iphone_failures, compile_errors, warnings=None, iphone_not_run=None):
     """The board post's "yours:" count. `iphone_failures` is None when the run had no iPhone tests, and the words are then
     the plain "N failures" they were; otherwise the Mac's and the iPhone's failures are counted apart. `warnings`, the
-    Swift warnings in the agent's files, is None when the train's build had none, and the words then leave them out."""
+    Swift warnings in the agent's files, is None when the train's build had none, and the words then leave them out.
+    `iphone_not_run` is a positive int when that many of the agent's iPhone classes were in a lost job, or "unknown"
+    when an iPhone job reported nothing and its classes could not be worked out safely (TL92)."""
     if iphone_failures is None:
         words = f"{counted(mac_failures, 'failure')}, {counted(compile_errors, 'compile error')}"
     else:
-        words = (f"{counted(mac_failures, 'Mac failure')}, {counted(iphone_failures, 'iPhone failure')}, "
-                 f"{counted(compile_errors, 'compile error')}")
+        iphone_part = counted(iphone_failures, "iPhone failure")
+        if iphone_not_run == "unknown":
+            iphone_part += " (some iPhone classes may not have run)"
+        elif iphone_not_run:
+            noun = "class" if iphone_not_run == 1 else "classes"
+            iphone_part += f" ({iphone_not_run} iPhone {noun} did not run)"
+        words = f"{counted(mac_failures, 'Mac failure')}, {iphone_part}, {counted(compile_errors, 'compile error')}"
     return words if warnings is None else f"{words}, {counted(warnings, 'Swift warning')}"
 
 
@@ -1109,6 +1116,80 @@ def failed_in(line, names):
     method named as `Class/testMethod`."""
     match = test_tries.FAILED_TEST.fullmatch(line)
     return bool(match) and (match.group(1) in names or f"{match.group(1)}/{match.group(2)}" in names)
+
+
+# Matches a lost iPhone job reason written by merge_ios_shards.py ("iPhone job 10 of 11 reported nothing (...)").
+LOST_IOS_JOB = re.compile(r"^iPhone job (\d+) of (\d+) reported nothing\b")
+
+
+def remote_train_request(train_dir):
+    """The remote request dict recorded in `train_dir / command.txt`, or None when missing or unreadable."""
+    try:
+        text = (train_dir / "command.txt").read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    if not text.startswith("remote: "):
+        return None
+    try:
+        data = json.loads(text.removeprefix("remote: "))
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def lost_ios_classes(train_dir, reasons, root=None):
+    """The iPhone test classes that belonged to any iPhone job that reported nothing (TL92).
+
+    Returns `[]` when no iPhone job reported nothing; a list of class/method names when every lost job's slice can be
+    reconstructed via `ios_ui_tests.slice_for` from `train_dir / command.txt` and `root` (defaults to WORKTREE); or
+    `None` when a job was lost but the deal cannot be worked out safely from what the result writer has."""
+    lost_jobs = []
+    for reason in reasons:
+        match = LOST_IOS_JOB.match(reason)
+        if match:
+            lost_jobs.append((int(match.group(1)), int(match.group(2))))
+    if not lost_jobs:
+        return []
+    tree = Path(WORKTREE if root is None else root)
+    train_request = remote_train_request(train_dir)
+    if not train_request or not tree.exists():
+        return None
+    try:
+        train_classes = ios_ui_tests.wanted(train_request, tree)
+    except (OSError, TypeError, ValueError):
+        return None
+    if not train_classes:
+        return None
+    times = ios_ui_tests.load_times(tree / "Scripts" / "agents" / "ios-class-times.json")
+    missing = []
+    for number, count in lost_jobs:
+        if count < 1 or number < 1 or number > count:
+            return None
+        missing.extend(ios_ui_tests.slice_for(train_classes, number, count, tree, times=times))
+    return list(dict.fromkeys(missing))
+
+
+def classes_in_lost(asked, lost):
+    """The names in `asked` (classes or `Class/testMethod`) covered by a lost job's `lost` slice."""
+    lost_whole = {name for name in lost if "/" not in name}
+    lost_set = set(lost)
+    return [name for name in asked if name in lost_set or shard.class_of(name) in lost_whole]
+
+
+def asks_all_ios_classes(request):
+    """Whether `request` asks for every iPhone test class, by flag (`full`, `ios_ui`) or area (`phone`, `all`)."""
+    return bool(request.get("full") or request.get("ios_ui") is True
+                or any(area in ios_ui_tests.AREAS_THAT_RUN_THEM for area in request.get("areas", [])))
+
+
+def selected_ios_classes(request, asked_mac, all_ios):
+    """Every iPhone test class (unit and interface) `request` asked for (TL92): its explicit `ios_ui_classes`, every
+    iPhone class from `ios_ui_tests.wanted` when its areas/flags run all iPhone tests (`phone`, `all`, `full`,
+    `ios_ui`), and any class of `asked_mac` (from its areas or classes) that is also an iPhone test class."""
+    explicit = list(request.get("ios_ui_classes", []))
+    wanted = ios_ui_tests.wanted(request, WORKTREE) if asks_all_ios_classes(request) and Path(WORKTREE).exists() else []
+    shared = [name for name in asked_mac if shard.class_of(name) in all_ios] if all_ios else []
+    return list(dict.fromkeys(explicit + wanted + shared))
 
 
 def remote_line(train_dir):
@@ -1215,9 +1296,13 @@ def report(train_id, base, merged, conflicts, output, train_dir, census=None, br
                     f"broke the build, and merged cleanly without it", ""]
     (train_dir / "summary.md").write_text("\n".join(summary))
 
+    all_ios = set(ios_ui_tests.all_classes(WORKTREE)) if interface_line and Path(WORKTREE).exists() else set()
+    lost_ios = lost_ios_classes(train_dir, interface[3]) if interface_line else []
     for request in merged:
         agent = request["agent"]
-        mine = [f for f in failures if failed_in(f, request["classes"])]
+        # Include every Mac class from the request's areas as well as its named classes (TL92).
+        asked_mac = selected_classes(request.get("areas", []), request.get("classes", []))
+        mine = [f for f in failures if failed_in(f, asked_mac)]
         touched = changed_files(base, request["head"])
         my_errors = errors_in_branch(errors, base, request["head"])
         lines = [f"# {agent}: train {train_id}", "", f"- Your branch: {request['branch']} at {request['head'][:8]}",
@@ -1237,18 +1322,31 @@ def report(train_id, base, merged, conflicts, output, train_dir, census=None, br
                           "the train then built again without that branch and your branch merged cleanly.", ""]
         if remote:
             lines += [remote]
-        asked_ui = request.get("ios_ui_classes", [])
+        explicit_ui = list(request.get("ios_ui_classes", []))
+        asked_ui = selected_ios_classes(request, asked_mac, all_ios) if interface_line else explicit_ui
         # The failures in the iPhone test classes this agent asked for, named as the Mac's failures are.
         mine_ui = [f for f in interface[2] if failed_in(f, asked_ui)] if interface_line else []
+        iphone_not_run = None
         if interface_line:
             lines += [interface_line]
             if asked_ui:
                 lines += [f"- Failures in the iPhone test classes you asked for: {len(mine_ui)}",
                           *[f"  - {f}" for f in mine_ui]]
+                if lost_ios is None:
+                    iphone_not_run = "unknown"
+                    lines += ["- iPhone test classes you asked for may not have run: an iPhone job reported nothing, "
+                              "and which classes were in it could not be worked out"]
+                elif lost_ios:
+                    mine_ui_not_run = classes_in_lost(asked_ui, lost_ios)
+                    if mine_ui_not_run:
+                        iphone_not_run = len(mine_ui_not_run)
+                        lines += [f"- iPhone test classes you asked for that did not run (their job reported nothing): "
+                                  f"{len(mine_ui_not_run)}", *[f"  - {name}" for name in mine_ui_not_run]]
             # The iPhone tests that passed only on a second try, told to every agent, as the Mac suite's are.
             lines += [f"- iPhone tests passed on a later try: {len(retried_ui)}", *[f"  - {r}" for r in retried_ui]]
-        elif asked_ui:
-            lines += [f"- iPhone test classes you asked for ({', '.join(asked_ui)}) did not run: only GitHub's "
+        elif explicit_ui or asks_all_ios_classes(request):
+            asked_text = ", ".join(explicit_ui) if explicit_ui else "all of them"
+            lines += [f"- iPhone test classes you asked for ({asked_text}) did not run: only GitHub's "
                       f"iPhone job runs them, and this train did not use it, or it reported nothing"]
         ios_note = ""
         if census:
@@ -1278,7 +1376,8 @@ def report(train_id, base, merged, conflicts, output, train_dir, census=None, br
         if request.get("not_run"):
             ios_note += f"; {len(request['not_run'])} of what you asked for NOT RUN on GitHub (see your result)"
         post(agent, result_post(train_id, verdict, yours_words(len(mine), len(mine_ui) if interface_line else None,
-                                                               len(my_errors), len(my_warnings) if warnings else None),
+                                                               len(my_errors), len(my_warnings) if warnings else None,
+                                                               iphone_not_run=iphone_not_run),
                                 ios_note, short_path(RESULTS / (agent + ".md")), executed))
     for agent, (request, files) in conflicts.items():
         (RESULTS / f"{agent}.md").write_text(

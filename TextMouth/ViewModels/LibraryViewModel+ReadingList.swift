@@ -46,10 +46,13 @@ extension LibraryViewModel {
 
     /// Takes the books `ids` names off the reading list, keeping the others
     /// in their order. Returns the books taken off, in the list's order;
-    /// none when none was in it, and then nothing is saved.
+    /// none when none was in it, and then nothing is saved. A finished one
+    /// that was still to leave the list waits no more, so that it stays when
+    /// the listener puts it back (B216).
     @discardableResult
     func removeFromReadingList(_ ids: [UUID]) -> [Book] {
-        editReadingList { list, books in
+        finishedBooksAwaitingRelease.subtract(ids)
+        return editReadingList { list, books in
             list.remove(Set(ids)).compactMap { books[$0] }
         }
     }
@@ -213,6 +216,15 @@ extension LibraryViewModel {
     func setReadingListRemovesFinished(_ removesFinished: Bool) {
         editReadingList { list, _ in
             list.removesFinished = removesFinished
+        }
+    }
+
+    /// Gives the reading list its own voice, speed, and pitch (FR23), or
+    /// none when `scope` is nil or off, and saves the choice; the choice
+    /// already made saves nothing.
+    func setReadingListPlaybackScope(_ scope: PlaybackScope?) {
+        editReadingList { list, _ in
+            list.playbackScope = scope?.stored
         }
     }
 

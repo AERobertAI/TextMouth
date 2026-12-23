@@ -271,7 +271,8 @@ struct SyncProjection: Equatable, Sendable {
     private(set) var leavesListAlone = false
     /// A saved book with unreadable fields is still present.
     fileprivate var unreadableBooks: Set<UUID> = []
-    /// Missing from the projection because their locations did not read.
+    /// Missing from the projection because they did not read: a bookmark's
+    /// location, or a place's own voice, speed, and pitch.
     fileprivate var unreadableMarks: Set<SyncKey> = []
     /// What a later TextMouth left in the two lists of a saved baseline (`SyncOwnList`): nothing here compares it, and
     /// it is written back.
@@ -309,6 +310,14 @@ struct SyncProjection: Equatable, Sendable {
         values[.readingListOption(.continuation)]?.stringValue != nil
             && values[.readingListOption(.skipsFinished)] != nil
             && values[.readingListOption(.removesFinished)] != nil
+    }
+
+    /// Whether `key` is that of a voice, speed, and pitch some place has of its own (FR23), and this library has the
+    /// place without them: they are off, or were lost. A feed or a folder that is gone takes them with it, and a
+    /// projection without the feeds or the reading list, or with settings it can't read, says nothing of them.
+    fileprivate func holdsPlaceWithout(_ key: SyncKey) -> Bool {
+        guard SyncPlaybackValues.kind(of: key) != nil, values[key] == nil, !unreadableMarks.contains(key) else { return false }
+        return key.rowPresence.map { values[$0] != nil } ?? !leavesListAlone
     }
 
     /// Forgets which books the reading list held, for a list that says
@@ -480,6 +489,14 @@ extension SyncProjection {
             }
         }
 
+        // The voice, speed, and pitch that a folder or the reading list has of its own (FR23).
+        var places = library.folders.map { (PlaybackPlace.folder($0.id), $0.playbackScope) }
+        places.append((.readingList, library.readingList.playbackScope))
+        for (place, scope) in places {
+            values.merge(SyncPlaybackValues.values(of: scope, at: place, using: encoder), uniquingKeysWith: { _, own in own })
+            unreadableMarks.formUnion(SyncPlaybackValues.unreadableKeys(of: scope, at: place))
+        }
+
         // The reading list: each book's order, and the list's options.
         for (order, id) in library.readingList.bookIDs.enumerated() where bookIDs.contains(id) {
             values[.readingList(book: id)] = .integer(Int64(order))
@@ -491,6 +508,7 @@ extension SyncProjection {
         // The feeds: what a person decided of each, never what a refresh read (FR56).
         if let feeds {
             values.merge(SyncFeedValues.values(of: feeds, using: encoder), uniquingKeysWith: { _, feed in feed })
+            for feed in feeds { unreadableMarks.formUnion(SyncPlaybackValues.unreadableKeys(of: feed.playbackScope, at: .feed(feed.id))) }
             // Receipts can only be added. They carry no playback state or titles.
             for feed in feeds {
                 guard let items = feed.seenItemDigests else { continue }
@@ -557,7 +575,7 @@ extension SyncProjection {
         var arrangement = SyncProjection.of(Library(), contents: [:])
         for (key, entry) in registers.entries {
             switch key {
-            case .readingList, .readingListOption: arrangement.absorb(entry)
+            case .readingList, .readingListOption, .folder(_, .speechPlayback), .folder(_, .audioPlayback): arrangement.absorb(entry)
             default: break
             }
         }
@@ -572,8 +590,9 @@ extension SyncProjection {
     }
 
     /// `library`, whose rows were just made again from the books' own files because its index was lost (B98),
-    /// with what this baseline remembers of it and no book's file holds: each folder's ID, by its path, and, when
-    /// `readingList` is true, the reading list's books, their order, and its options.
+    /// with what this baseline remembers of it and no book's file holds: each folder's ID, by its path, with its own
+    /// voice, speed, and pitch (FR23), and, when `readingList` is true, the reading list's books, their order, and its
+    /// options.
     ///
     /// Without it the loss would travel. The next record measures the library against this baseline, so a list
     /// that came back empty is the removal of every book on it, and a folder that came back under a new ID is a
@@ -591,7 +610,9 @@ extension SyncProjection {
         var used = Set(library.folders.map(\.id))
         restored.folders = library.folders.map { folder in
             guard let id = idByPath[folder.fullPath], used.insert(id).inserted else { return folder }
-            return folder.withID(id)
+            var row = folder.withID(id)
+            row.playbackScope = SyncPlaybackValues.scope(of: .folder(id), in: values)
+            return row
         }
         guard readingList else { return restored }
         // The list as the merge makes it from its keys alone.
@@ -648,6 +669,10 @@ extension SyncValueCoding {
         case .feed(_, let field):
             // A feed's setting through its own type, so a field a later TextMouth added is no change (V04).
             return SyncFeedValues.comparable(value, of: field)
+        case .folder(_, .speechPlayback), .readingListOption(.speechPlayback):
+            return SyncPlaybackValues.comparable(value, for: .speech)
+        case .folder(_, .audioPlayback), .readingListOption(.audioPlayback):
+            return SyncPlaybackValues.comparable(value, for: .audio)
         case .bookValue(_, let name):
             // A shared value without what each device decides for itself (FU25).
             return BookSharedValues.named(name)?.comparable(value) ?? value
@@ -657,8 +682,33 @@ extension SyncValueCoding {
     }
 
     /// Whether `left` and `right` are one value of `key`, as `comparable(_:for:)` reads them.
+    ///
+    /// A place with its words is one value wherever its numbers put it (B197). Each device counts them in its own
+    /// version of the book's text, and moves its places by their words when that text changes. So a reading is told by
+    /// its date, and a bookmark by its label and its date. No device then sends its own numbers as a change, which
+    /// another would answer with its own in turn, and a merge leaves a row the numbers of its own text.
     static func isSame(_ left: JSONValue, _ right: JSONValue, for key: SyncKey) -> Bool {
-        left == right || comparable(left, for: key) == comparable(right, for: key)
+        if left == right { return true }
+        let one = comparable(left, for: key), other = comparable(right, for: key)
+        if one == other { return true }
+        guard isPlaceWithWords(left, for: key), isPlaceWithWords(right, for: key) else { return false }
+        return withoutNumbers(one) == withoutNumbers(other)
+    }
+
+    /// Whether `value` is a reading position or a bookmark that holds the words around it.
+    private static func isPlaceWithWords(_ value: JSONValue, for key: SyncKey) -> Bool {
+        switch key {
+        case .book(_, .position), .bookmark: value["anchor"].map { $0 != .null } ?? false
+        default: false
+        }
+    }
+
+    /// `place`, a reading position's or a bookmark's value, without the numbers that say where it is in one text.
+    private static func withoutNumbers(_ place: JSONValue) -> JSONValue {
+        guard case .object(var members) = place else { return place }
+        members["chapterIndex"] = nil
+        members["characterOffset"] = nil
+        return .object(members)
     }
 }
 
@@ -675,8 +725,15 @@ extension SyncValueCoding {
 /// whose content is in the store come back). Then `settle` forgets the ones
 /// still missing, silently. A book a person removes in the running app is
 /// not held: it was in the library when the app started.
+///
+/// The voice, speed, and pitch that a feed, a folder, or the reading list had
+/// of its own (FR23) are held the same way. A listener who went back to an
+/// older TextMouth for a while finds a feed without them, since that version
+/// writes the feed's record without what it doesn't know. Reported, that loss
+/// would switch them off on every device.
 struct SyncLaunchHold: Sendable {
-    /// The keys held back: presence keys of books, folders, and feeds missing at launch.
+    /// The keys held back: the presence keys of books, folders, and feeds missing at launch, and the keys of a
+    /// place's own voice, speed, and pitch.
     private(set) var held: Set<SyncKey> = []
     /// Whether the launch has been looked at.
     private(set) var hasObserved = false
@@ -689,20 +746,22 @@ struct SyncLaunchHold: Sendable {
 
     init() {}
 
-    /// Looks at the library as it stands at launch: the first call holds the books and
-    /// folders the baseline has and `now` lacks, and the first call whose `now` has the
-    /// feeds holds the feeds the same way. Later calls do nothing.
+    /// Looks at the library as it stands at launch: the first call holds what of the library
+    /// the baseline has and `now` lacks, and the first call whose `now` has the feeds holds what
+    /// is missing of them the same way. Later calls hold nothing more, and let go of what is
+    /// there again: once a person has made it, or it was put back, its loss is a person's.
     mutating func observeLaunch(baseline: SyncProjection, now: SyncProjection) {
+        held = held.filter { now.values[$0] == nil }
         let observesFeeds = !hasObservedFeeds && !now.leavesFeedsAlone
         guard !hasObserved || observesFeeds else { return }
         let observesLibrary = !hasObserved
         hasObserved = true
         if observesFeeds { hasObservedFeeds = true }
         held.formUnion(baseline.values.keys.filter { key in
+            guard now.values[key] == nil, key.feedID == nil ? observesLibrary : observesFeeds else { return false }
             switch key {
-            case .book(_, .presence), .folder(_, .presence): return observesLibrary && now.values[key] == nil
-            case .feed(_, .presence): return observesFeeds && now.values[key] == nil
-            default: return false
+            case .book(_, .presence), .folder(_, .presence), .feed(_, .presence): return true
+            default: return now.holdsPlaceWithout(key)
             }
         })
     }
@@ -780,7 +839,8 @@ extension SyncMerge {
     /// - Note: The reading list is compared by order: `baseline` holds each
     ///   book's order key, `now` its place in the list, and only a book that
     ///   was moved or added is given a key (`SyncOrderKey.assign`). A place
-    ///   or bookmark that differs only in its anchor is no change.
+    ///   or bookmark that differs only in its anchor is no change, nor is
+    ///   one with words that differs only in its numbers (B197).
     static func changes(from baseline: SyncProjection, to now: SyncProjection, atLaunch: Bool) -> [SyncKey: JSONValue] {
         changes(from: baseline, to: now, reportsRemovalOfBooksAndFolders: !atLaunch, holding: [])
     }
@@ -828,6 +888,9 @@ extension SyncMerge {
             case .readingList:
                 // Membership and order are compared together below.
                 break
+            case _ where stored != .null && now.holdsPlaceWithout(key):
+                // A place's own voice, speed, and pitch were switched off (FR23), unless they were missing at launch.
+                if reportsRemoval && !held.contains(key) { changes[key] = .null }
             default:
                 break
             }

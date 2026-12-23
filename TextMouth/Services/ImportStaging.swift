@@ -84,12 +84,14 @@ final class ImportStaging {
     /// staged package exists before anything is copied, so the import
     /// names it to the step that copies, as every other import's copy is
     /// named (REV13). A copy that fails partway leaves what it copied for
-    /// `discard()`; the source is never changed.
+    /// `discard()`; the source is never changed. What is locked in it is
+    /// not in the staged package (B205).
     func copyContents(of source: URL) throws {
         let items = try FileManager.default.contentsOfDirectory(at: source, includingPropertiesForKeys: nil, options: [])
         for item in items {
             try FileManager.default.copyItem(at: item, to: directory.appendingPathComponent(item.lastPathComponent))
         }
+        SavedFile.unlockAll(in: directory)
     }
 
     /// Creates a staged package with `create`, in the folder
@@ -150,8 +152,11 @@ final class ImportStaging {
     /// Renames the staged package to its destination, which publishes the
     /// book. It never replaces anything: an item already at the destination
     /// makes it throw, and the staged package then stays for `discard()`.
+    /// Its files are on the disk first, so a power cut leaves no book of
+    /// empty files, which the sync would send to every device (B174).
     func publish() throws {
         guard !isPublished else { return }
+        try SavedFile.flushAllToDisk(at: directory)
         try FileManager.default.moveItem(at: directory, to: destination)
         isPublished = true
         Self.inUse.remove(name)
@@ -241,7 +246,7 @@ final class ImportStaging {
         for case let item as URL in items {
             let values = try? item.resourceValues(forKeys: Set(keys))
             guard values?.isSymbolicLink != true else { continue }
-            try? fileManager.setAttributes([.immutable: false], ofItemAtPath: item.path)
+            SavedFile.unlock(item)
             if values?.isDirectory == true {
                 chmod(item.path, 0o755)
             }

@@ -64,7 +64,7 @@ final class PlaceRelocatorHeadingTests: XCTestCase {
         let skipped = try SavedPlace.skip(of: try MillBook.heading(ofChapter: 2, in: mill), in: mill)
         XCTAssertNil(PlaceRelocator(oldTexts: mill, newTexts: mill).relocate(skipped))
         let outcome = PlaceRelocator(old: BookWords(texts: mill), new: BookWords(texts: mill))
-            .relocate(PlaceRelocator.Places(skippedHeadings: [skipped]), movedAt: SavedPlace.moveDate)
+            .relocate(PlaceRelocator.Places(skippedHeadings: [skipped]))
         XCTAssertEqual(outcome.places.waitingSkippedHeadings, [skipped])
         XCTAssertEqual(outcome.places.skippedHeadings, [])
         XCTAssertEqual(outcome.skippedHeadingFindings, [])
@@ -169,6 +169,24 @@ final class PlaceRelocatorHeadingTests: XCTestCase {
                      "made plain text, it waits rather than skip chapter II's exercises")
     }
 
+    /// The parts of a Japanese story, each labelled with one character, keep
+    /// their skips when the spaces at its lines' ends go (B159), and when
+    /// each of those lines was a heading too (B198). The skip of such a line
+    /// waits, since a paragraph holds it now.
+    func testPartsOfOneCharacterKeepTheirSkipsAndFalseHeadingsWait() throws {
+        let parts = ["一", "二"]
+        let new = [FerryStory.text(joiningLinesBy: "")]
+        let newHeadings = try parts.map { try section($0, at: $0, of: new) }
+        for (lineEnd, labels) in [(" ", parts), ("\n\n", Array(FerryStory.blocks.joined()))] {
+            let old = [FerryStory.text(joiningLinesBy: lineEnd)]
+            let oldHeadings = try labels.map { try section($0, at: $0, of: old) }
+            for heading in oldHeadings {
+                let moved = try relocate(heading, from: old, oldHeadings: oldHeadings, to: new, newHeadings: newHeadings)
+                XCTAssertEqual(moved?.heading, newHeadings.first { $0.text == heading.text }, "\(heading.text) \(lineEnd.debugDescription)")
+            }
+        }
+    }
+
     // MARK: - Found in the Old Text
 
     /// A skip saved without words (as every skip saved before T06 is,
@@ -257,7 +275,7 @@ final class PlaceRelocatorHeadingTests: XCTestCase {
         let soupHeadings = { (texts: [String]) throws -> [Heading] in [try self.section("The Soup", at: "The Soup", of: texts)] }
         let skipped = try SavedPlace.skip(of: pumpHeading, in: first)
         let rebuilt = PlaceRelocator(oldTexts: first, newTexts: second, oldHeadings: [pumpHeading] + (try soupHeadings(first)), newHeadings: try soupHeadings(second))
-            .relocate(PlaceRelocator.Places(skippedHeadings: [skipped]), movedAt: SavedPlace.moveDate)
+            .relocate(PlaceRelocator.Places(skippedHeadings: [skipped]))
         XCTAssertEqual(rebuilt.places.waitingSkippedHeadings, [skipped])
         XCTAssertEqual(rebuilt.places.skippedHeadings, [])
         XCTAssertEqual(rebuilt.skippedHeadingFindings, [])

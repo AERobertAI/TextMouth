@@ -116,7 +116,7 @@ final class UnlockedSourcesTests: XCTestCase {
         try UnlockedSources.unlock(fileAt: url, format: .epub, password: Secret("secret"))
         XCTAssertNoThrow(try UnlockedSources.refuseIfLocked(at: url))
         let archive = try UnlockedSources.openArchive(at: url)
-        let entry = try XCTUnwrap(archive["notes.txt"])
+        let entry = try XCTUnwrap(archive.file(at: "notes.txt"))
         let bytes = try ArchiveEntryReader.read(entry, in: archive).data
         XCTAssertEqual(String(decoding: bytes, as: UTF8.self), words)
 
@@ -184,7 +184,7 @@ final class UnlockedSourcesTests: XCTestCase {
         let keeper = folder.appendingPathComponent("Book.pdf")
         try Data("plain".utf8).write(to: leftover)
         try Data("book".utf8).write(to: keeper)
-        XCTAssertEqual(ProtectionRemoval.removeLeftovers(inPackageAt: folder), 1)
+        XCTAssertEqual(ProtectionRemoval.removeLeftovers(among: try folderListing(), inPackageAt: folder), 1)
         XCTAssertEqual(try folderListing(), ["Book.pdf"])
     }
 

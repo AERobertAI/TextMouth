@@ -76,18 +76,23 @@ extension LibraryViewModel {
     /// button asks. A book the command is not offered for
     /// (`Book.offersWebReload`), as when its key is pressed over one, says
     /// so and asks nothing of the network.
+    /// - Parameter announce: Says each message; VoiceOver when nil
+    ///   (`sayOfReload(_:of:wasOpen:by:)`).
     /// - Returns: what was said last.
     @discardableResult
     func reloadFromWebSayingOutcome(
         bookID: UUID,
         network: FeedNetwork = .app,
-        announce: @MainActor (String) -> Void = { VoiceOverAnnouncer.announce($0) }
+        announce: (@MainActor (String) -> Void)? = nil
     ) async -> String {
+        let wasOpen = isBookOpenNow(bookID)
+        /// Says `words` of this reload.
+        func say(_ words: String) { sayOfReload(words, of: bookID, wasOpen: wasOpen, by: announce) }
         guard let book = bookByID(bookID), book.offersWebReload else {
-            announce(WebSourceWording.notFromWeb)
+            say(WebSourceWording.notFromWeb)
             return WebSourceWording.notFromWeb
         }
-        announce(WebSourceWording.working)
+        say(WebSourceWording.working)
         let said: String
         switch await reloadFromWeb(bookID: bookID, network: network) {
         case .unchanged(let sentence), .updated(let sentence), .kept(let sentence):
@@ -100,9 +105,23 @@ extension LibraryViewModel {
             ])
         }
         if !said.isEmpty {
-            announce(said)
+            say(said)
         }
         return said
+    }
+
+    /// Says `words` of a reload of the book `bookID` by `announce`, or by
+    /// VoiceOver when it is nil. Once the reload has closed the reader that
+    /// had the book open as it began (`wasOpen`), as the iPhone's does for a
+    /// changed audiobook (B192), they wait for the reader's screen to leave.
+    func sayOfReload(_ words: String, of bookID: UUID, wasOpen: Bool, by announce: (@MainActor (String) -> Void)?) {
+        if let announce {
+            announce(words)
+        } else if wasOpen, !isBookOpenNow(bookID) {
+            VoiceOverAnnouncer.announceAfterReaderCloses(words, from: nil)
+        } else {
+            VoiceOverAnnouncer.announce(words)
+        }
     }
 
     // MARK: Reload
@@ -114,29 +133,26 @@ extension LibraryViewModel {
     /// transcribed or exported waits; so does one while the library's
     /// storage work is held or its text is read again. A book open in a
     /// reader does not wait when it reloads there (`reloadsWhileOpen(_:)`,
-    /// FR69); an audiobook open in a reader still does.
+    /// FR69). An audiobook open in a reader does, except on the iPhone, which
+    /// closes the reader itself once a changed copy is here
+    /// (`replaceBook(_:with:whileOpenInReader:prepare:)`, B192).
     func webReloadRefusal(of book: Book) -> String? {
-        if let held = StorageBoundary.shared.heldFor {
+        let refusal = replacementRefusal(of: book)
+        if case .storageBusy(let held)? = refusal {
             return StorageBusyError(reason: held).errorDescription
         }
         if isExtracting {
             return TextEncodingWording.extractionRefusal
         }
-        let staysOpen = reloadsWhileOpen(book)
-        if let use = feedBookUse(of: book.id), !(use == .openInReader && staysOpen) {
-            return use.refusal(of: RemovalText.quoted(book.title))
+        switch refusal {
+        case .inUse(.openInReader, _)? where closesReaders || reloadsWhileOpen(book):
+            return nil
+        case .inUse(let use, _)?:
+            return use.refusal(of: RemovalText.quoted(book.title), doing: FeedBookUse.replacingIt, retry: FeedBookUse.tryAgain)
+        default:
+            // Whatever else refuses a replacement (the audio being edited), in its own words.
+            return refusal?.sentence
         }
-        if let readingAgain = readingAgainRefusal(of: book.id) {
-            return readingAgain
-        }
-        // An export reads the old text or the new, whichever it meets, as any re-read's would.
-        if BookExportModel.booksBeingExported.contains(book.id) {
-            return TextEncodingWording.exportingRefusal(bookTitle: book.title)
-        }
-        // Whatever else refuses a replacement (the audio being edited), in its own words.
-        guard let refusal = replacementRefusal(of: book) else { return nil }
-        if staysOpen, case .inUse(.openInReader, _) = refusal { return nil }
-        return refusal.sentence
     }
 
     /// Whether a reload of `book` goes ahead while a reader has it open
@@ -239,10 +255,13 @@ extension LibraryViewModel {
 
     /// Whether the copy at `file` is of `book`'s kind, told as the import tells it: an EPUB whose
     /// `dc:format` names eBraille is a braille book (`BookFormat.promotingEBraille`), so a web book
-    /// kept as `.ebrl` reloads from an eBraille `.epub`, and an EPUB book is refused one.
+    /// kept as `.ebrl` reloads from an eBraille `.epub`, and an EPUB book is refused one. An EPUB
+    /// may hold an audiobook too, its publisher's narration (FMT46): only its import finds that out,
+    /// so an audiobook's copy is judged once it is imported (`replace`).
     private func copyIsOfBooksKind(_ file: URL, _ book: Book) -> Bool {
         guard let detected = BookFormat.detect(from: file) else { return false }
-        return BookFormat.promotingEBraille(detected, at: file) == book.format
+        let format = BookFormat.promotingEBraille(detected, at: file)
+        return format == book.format || (format == .epub && book.format.isAudio)
     }
 
     /// Decides what `download`, a copy the server sent, does to `book`: it
@@ -362,7 +381,7 @@ extension LibraryViewModel {
         if !isFirstLoad, book.reloadsInPlace, isBookOpenNow(book.id), !FileImportService.isCompressedFile(download.file) {
             return await reloadInPlace(book, with: download, recording: source, host: host, origin: origin)
         }
-        let web = WebImportOrigin(source: source, reading: webReading(of: book))
+        let web = WebImportOrigin(source: source, reading: webReading(of: book), takesNarration: book.format.isAudio)
         let copy: Book
         switch await importWebCopy(download, as: web, toFolder: book.folderPath) {
         case .success(let imported):
@@ -370,7 +389,8 @@ extension LibraryViewModel {
         case .failure(let error):
             return keepCopy(of: book, because: error.localizedDescription, logging: "the new copy could not be imported", host: host, origin: origin) // l10n: no (debug log text)
         }
-        // The copy's kind, now that it is imported: what a compressed file held may be another kind of book.
+        // The copy's kind, now that it is imported: what a compressed file held may be another kind of book,
+        // and an EPUB may hold no narration for an audiobook.
         guard isFirstLoad || copy.format == book.format else {
             try? FileImportService.deleteBookPackage(copy)
             return keepCopy(

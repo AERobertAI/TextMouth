@@ -267,11 +267,10 @@ final class PackageImportCancellationTests: XCTestCase {
         let entries = DAISYPackageFixtures.packageBook.map { TestZIPEntry($0.key, Data($0.value.utf8)) }
         let book = try archive(of: [.folder("extra/")] + entries, pathExtension: "zip")
         let opened = try ArchiveExtractor.open(book)
-        let provider = try ArchiveFileProvider(wholeArchive: opened, budget: ArchiveBudget())
+        let provider = try ArchiveFileProvider(wholeArchive: opened, holdingToDeclaredSizes: true)
         XCTAssertEqual(provider.inspection, ArchiveInspection(of: opened))
         XCTAssertEqual(provider.inspection.entryCount, entries.count + 1)
         let source = provider.outsideBudget
-        XCTAssertNil(source.budget)
         XCTAssertTrue(source.archive === opened)
         let named = try ImportedFileMetadata.readForImport(
             from: book.appendingPathExtension("absent"), format: .daisy, fallbackTitle: nil, daisyProvider: source
@@ -316,7 +315,8 @@ final class PackageImportCancellationTests: XCTestCase {
     }
 
     /// Cancel and a full disk must escape both passes through a DAISY
-    /// book's audio files. A missing source track remains recoverable.
+    /// book's audio files. A missing track refuses the book by its name when
+    /// a heading plays it (B189), and is passed over when none does.
     func testDAISYAudioCopyPreservesCancelAndFullDisk() throws {
         for path in ["audio/part1.mp3", "extra.mp3"] {
             /// Give each conversion a fresh destination so no copy is skipped.
@@ -332,7 +332,17 @@ final class PackageImportCancellationTests: XCTestCase {
             XCTAssertThrowsError(try convert(CocoaError(.fileWriteOutOfSpace))) {
                 XCTAssertTrue(ErrorLogDescription.isOutOfSpace($0), path)
             }
-            XCTAssertNoThrow(try convert(DAISYParserError.missingContent(path)), path)
+            let missing = DAISYParserError.missingContent(path)
+            guard path != "extra.mp3" else {
+                XCTAssertNoThrow(try convert(missing))
+                continue
+            }
+            XCTAssertThrowsError(try convert(missing)) {
+                XCTAssertEqual(
+                    $0.localizedDescription,
+                    DAISYParserError.malformedXML(file: path, reason: PackageDamage.missingFile).localizedDescription
+                )
+            }
         }
     }
 

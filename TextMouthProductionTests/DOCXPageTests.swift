@@ -205,8 +205,8 @@ final class DOCXPageTests: XCTestCase {
         XCTAssertEqual(reading.openings(words: 1), ["First", "Third"])
     }
 
-    /// Only a break of type page starts a page: a column break, a
-    /// text-wrapping break, and a plain line break stay newlines.
+    /// Only a break of type page starts a page: a column break keeps two
+    /// words apart, and a text-wrapping break and a plain line break end a line.
     func testOnlyBreaksOfTypePageStartAPage() throws {
         let body = [Self.paragraph(Self.run(
             Self.text("one"), "<w:br w:type=\"column\"/>", Self.text("two"), "<w:br w:type=\"textWrapping\"/>",
@@ -215,7 +215,7 @@ final class DOCXPageTests: XCTestCase {
         let reading = try read(body: body)
 
         XCTAssertEqual(reading.labels, ["1"])
-        XCTAssertEqual(reading.spoken, "one two three four")
+        XCTAssertEqual(reading.chapter.text, "one two\nthree\nfour")
         try assertSameReading(reading, body: body)
     }
 
@@ -298,6 +298,7 @@ final class DOCXPageTests: XCTestCase {
 
         XCTAssertEqual(reading.labels, ["1", "2"])
         XCTAssertEqual(reading.openings(), ["line one line", "line two"])
+        XCTAssertEqual(reading.chapter.text, "line one\nline two")
         try assertSameReading(reading, body: body)
     }
 
@@ -887,12 +888,13 @@ final class DOCXPageTests: XCTestCase {
         }
     }
 
-    /// Read the document at `url` as an import does: its Markdown, then the
-    /// content.md parse. Any damage report fails the test, and so does a line
+    /// Read the document at `url` as an import does: its Markdown, whose line
+    /// breaks stay breaks without pages too, so that only the pages differ,
+    /// then the content.md parse. Any damage report fails the test, and so does a line
     /// that begins with a comment but is not a whole marker, which would hide
     /// the rest of its line in an HTML block.
     func read(at url: URL, includesPages: Bool, file: StaticString = #filePath, line: UInt = #line) throws -> Reading {
-        let markdown = try DOCXParser.extractMarkdown(from: url, includesPages: includesPages) { damage in
+        let markdown = try DOCXParser.extractMarkdown(from: url, includesPages: includesPages, keepsLineBreaks: true) { damage in
             XCTFail("Unexpected damage report: \(damage)", file: file, line: line)
         }
         for markdownLine in markdown.split(separator: "\n", omittingEmptySubsequences: false)

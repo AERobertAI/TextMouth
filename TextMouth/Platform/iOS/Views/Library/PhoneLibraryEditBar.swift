@@ -42,15 +42,15 @@ extension PhoneLibraryView {
 
         Menu {
             ForEach(bar.readingList) { command in
-                Button(ReadingListWording.editBarLabel(command.kind, count: command.books.count)) {
+                PhoneMenuItem(ReadingListWording.editBarLabel(command.kind, count: command.books.count), shortcut: command.shortcut) {
                     changeReadingList(command)
                 }
                 .accessibilityHint(ReadingListWording.editBarHint(command.kind))
                 .disabled(command.books.isEmpty)
             }
-            if let title = bar.exportTitle() {
+            if let title = bar.exportTitle {
                 Button(title) {
-                    switch rows.checkedExport(bar.selected) {
+                    switch rows.checkedFiles(bar.selected) {
                     case .success(let books): open(.exportSelection(books), from: .bookActions)
                     case .failure(let refusal): PhoneLibraryEdit.announceResult(refusal.message)
                     }
@@ -67,12 +67,12 @@ extension PhoneLibraryView {
             }
             Divider()
             let mixed = PhoneLibraryRemoval.mixedTitle(for: bar.selected)
-            Button(mixed ?? bar.removal.menuTitle, role: .destructive) {
+            PhoneMenuItem(mixed ?? bar.removal.menuTitle, spoken: mixed ?? bar.removal.accessibilityLabel,
+                          shortcut: .removeFromLibrary, role: .destructive) {
                 withCheckedFiles(bar, moving: false) { books in
                     askToRemove(books)
                 }
             }
-            .accessibilityLabel(mixed ?? bar.removal.accessibilityLabel)
             .disabled(bar.selected.isEmpty)
         } label: {
             Label(PhoneReaderWording.bookActions, systemImage: "ellipsis.circle")

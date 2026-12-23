@@ -29,7 +29,8 @@ final class AudioEditorShortcutTests: XCTestCase {
         defer { editorWindow.close() }
         XCTAssertEqual(KeyboardShortcutManager.windowKind(ofKeyWindow: editorWindow), .audioEditor)
         XCTAssertNil(KeyboardShortcutManager.pressKind(window: .other, sheetParent: .audioEditor))
-        XCTAssertEqual(KeyboardShortcutManager.pressKind(window: .other, sheetParent: .reader), .reader)
+        XCTAssertEqual(KeyboardShortcutManager.pressKind(window: .other, sheetParent: .reader), .readerSheet)
+        XCTAssertEqual(KeyboardShortcutManager.pressKind(window: .headings, sheetParent: .reader), .headings)
         XCTAssertEqual(KeyboardShortcutManager.windowKind(ofKeyWindow: nil), .other)
         XCTAssertEqual(ShortcutScope.audioEditor.windowKinds, [.audioEditor])
         XCTAssertFalse(ShortcutScope.app.reaches(.audioEditor))
@@ -43,26 +44,29 @@ final class AudioEditorShortcutTests: XCTestCase {
     }
 
     /// A sheet over a sheet counts as the window under them both, as a sheet
-    /// counts as its window: a reader's, a Library window's, the Record
-    /// window's, or another window's shortcuts work in it, and the menus
-    /// take it for that window too; over an audio editor none match.
+    /// counts as its window: a Library window's, the Record window's, or
+    /// another window's shortcuts work in it, and the menus take it for that
+    /// window too; over a reader both are a reader's sheet, whose book is
+    /// behind them (B229); over an audio editor none match.
     /// Before, it counted as a sheet over the sheet beneath it, a titled
     /// window taken for a Library window (REV11).
     func testASheetOverASheetCountsAsTheWindowUnderneath() {
         for kind in [ShortcutWindowKind.library, .reader, .recording, .other] {
             let window = makeShortcutWindow(kind)
+            let expected = kind == .reader ? ShortcutWindowKind.readerSheet : kind
             let sheet = makeShortcutSheet(on: window)
             let sheetOverSheet = makeShortcutSheet(on: sheet)
             XCTAssertTrue(WindowCommandRouting.rootWindow(for: sheetOverSheet) === window, "\(kind)")
-            XCTAssertEqual(KeyboardShortcutManager.windowKind(ofKeyWindow: sheet), kind, "a sheet over \(kind)")
-            XCTAssertEqual(KeyboardShortcutManager.windowKind(ofKeyWindow: sheetOverSheet), kind, "a sheet over a sheet over \(kind)")
-            XCTAssertEqual(FrontWindowKind.kind(of: sheetOverSheet), kind, "the menus, a sheet over a sheet over \(kind)")
+            XCTAssertEqual(KeyboardShortcutManager.windowKind(ofKeyWindow: sheet), expected, "a sheet over \(kind)")
+            XCTAssertEqual(KeyboardShortcutManager.windowKind(ofKeyWindow: sheetOverSheet), expected, "a sheet over a sheet over \(kind)")
+            XCTAssertEqual(FrontWindowKind.kind(of: sheetOverSheet), expected, "the menus, a sheet over a sheet over \(kind)")
             XCTAssertTrue(KeyboardShortcutManager.isDialog(sheetOverSheet), "a sheet over a sheet over \(kind) is no dialog")
         }
         let editor = makeShortcutWindow(.audioEditor)
         let editorSheet = makeShortcutSheet(on: editor)
         XCTAssertNil(KeyboardShortcutManager.windowKind(ofKeyWindow: editorSheet))
         XCTAssertNil(KeyboardShortcutManager.windowKind(ofKeyWindow: makeShortcutSheet(on: editorSheet)))
+        XCTAssertEqual(FrontWindowKind.kind(of: editorSheet), .other, "to the menus, nil is no window, where every command acts")
     }
 
     // MARK: - The Defaults
@@ -90,14 +94,25 @@ final class AudioEditorShortcutTests: XCTestCase {
     /// No Command shortcut of the editor's is a menu command's, but the
     /// Edit menu's Undo, Redo, Cut, Copy, Paste, and Select All, which the
     /// editor answers itself; so Close, Quit, Minimize, Settings, and the
-    /// rest keep working in its window.
+    /// rest keep working in its window. The menus shown only with a reader
+    /// or a Library window in front are left out: they show, and answer, the
+    /// shortcuts' keys there (FR22), and none of them with an editor in
+    /// front, so Navigate > Book Info's Command-I is the editor's Info's too.
     func testTheEditorsCommandShortcutsAreNoMenuCommands() throws {
         let menu = try XCTUnwrap(NSApp.mainMenu)
         let editMenuCommands: Set<String> = ["z", "Z", "x", "c", "v", "a"]
+        let windowMenus = MenuVisibilityManager.allContextMenuTitles
         var answered: [String: String] = [:]
-        for item in Self.allItems(of: menu) where !item.keyEquivalent.isEmpty {
-            let modifiers = item.keyEquivalentModifierMask.intersection(.deviceIndependentFlagsMask)
-            answered[Self.signature(item.keyEquivalent, modifiers)] = item.title
+        for shown in menu.items where !windowMenus.contains(shown.title) {
+            for item in shown.submenu.map(Self.allItems(of:)) ?? [] where !item.keyEquivalent.isEmpty {
+                let modifiers = item.keyEquivalentModifierMask.intersection(.deviceIndependentFlagsMask)
+                answered[Self.signature(item.keyEquivalent, modifiers)] = item.title
+            }
+        }
+        XCTAssertFalse(answered.isEmpty, "no menu item has a key, so nothing is compared")
+        let manager = KeyboardShortcutManager(userDefaults: makeSandboxedPreferences("editor-window-menus"), installsEventMonitor: false)
+        for kind in [ShortcutWindowKind.reader, .library] {
+            XCTAssertEqual(manager.menuKeys(in: kind, front: .audioEditor), ShortcutKeys(), "\(kind)'s menus answer keys in an editor's window")
         }
         for action in editorActions {
             for binding in ShortcutAction.defaultBindings[action] ?? [] where binding.command || binding.control {

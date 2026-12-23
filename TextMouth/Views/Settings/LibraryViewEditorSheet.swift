@@ -292,7 +292,7 @@ struct LibraryViewEditorSheet: View {
                 .accessibilityHint(model.limitApplies ? "" : Wording.limitUnavailableHint)
                 .help(model.limitApplies ? "" : Wording.limitUnavailableHint)
             fields {
-                TextField(Wording.limitFieldLabel, value: $model.limitCount, format: .number)
+                TextField(Wording.limitFieldLabel, value: $model.limitCount, format: .interfaceNumber)
                     .numberEntry(width: 80)
                     .accessibilityLabel(Wording.limitFieldLabel)
                 Stepper(Wording.limitFieldLabel, value: $model.limitCount, in: LibraryViewLimit.countRange)
@@ -392,7 +392,7 @@ struct LibraryViewEditorSheet: View {
             .accessibilityLabel(Wording.readingStateLabel(number))
         case .addedWithin, .openedWithin:
             fields {
-                TextField(Wording.daysLabel(number), value: draft.days, format: .number)
+                TextField(Wording.daysLabel(number), value: draft.days, format: .interfaceNumber)
                     .numberEntry(width: 70)
                     .accessibilityLabel(Wording.daysLabel(number))
                 Stepper(Wording.daysLabel(number), value: draft.days, in: LibraryViewCondition.dayRange)
@@ -473,7 +473,7 @@ private extension View {
     @ViewBuilder
     func editorStepper(_ value: Int) -> some View {
         #if os(iOS)
-        accessibilityValue(value.formatted())
+        accessibilityValue(value.interfaceFormatted())
         #else
         labelsHidden()
         #endif

@@ -372,6 +372,16 @@ final class PhoneFolderSheetModel: ObservableObject {
         )
     }
 
+    /// What Delete Everything's own question says: the Mac's words, and that
+    /// a book of the folder stops playing, when one does (B192). Empty for
+    /// the other sheets.
+    func deleteQuestion(syncIsOn: Bool) -> String {
+        guard case .deleteFolder(let folder) = task, let wording = deleteWording else { return "" }
+        return library.deletionMessage(
+            wording.confirmationMessage(syncIsOn: syncIsOn), deleting: library.library.booksInFolderTree(folder.fullPath)
+        )
+    }
+
     /// The Move Contents screen's title, naming the folder; nil for the
     /// other sheets.
     var moveContentsTitle: String? {

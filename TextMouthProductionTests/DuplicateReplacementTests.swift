@@ -143,8 +143,7 @@ final class DuplicateReplacementTests: XCTestCase {
             of: existing,
             copy: Self.newTextCopy(),
             oldText: { old },
-            newText: { new },
-            movedAt: Self.date
+            newText: { new }
         )
 
         try assertPlacesStand(places, in: new, keeping: existing)
@@ -161,8 +160,7 @@ final class DuplicateReplacementTests: XCTestCase {
             of: existing,
             copy: Self.newTextCopy(),
             oldText: { throw CocoaError(.fileReadNoSuchFile) },
-            newText: { new },
-            movedAt: Self.date
+            newText: { new }
         )
 
         try assertPlacesStand(places, in: new, keeping: existing)
@@ -187,8 +185,7 @@ final class DuplicateReplacementTests: XCTestCase {
             newText: {
                 textsRead += 1
                 return nil
-            },
-            movedAt: Self.date
+            }
         )
 
         XCTAssertEqual(places, existing.relocatablePlaces)
@@ -220,7 +217,9 @@ final class DuplicateReplacementTests: XCTestCase {
     /// read with its chapter marks: each place goes through its time on the
     /// recording to the chapter that holds it, never held at the end of the
     /// first, the end of the book stays the end, and a skip waits, naming no
-    /// heading (ST04 review, finding 2).
+    /// heading (ST04 review, finding 2). The position is dated just after its
+    /// listening, not at the replacement, which once won over later listening
+    /// on another device (B197).
     func testAudiobookPlacesGoThroughTheirTimeToANewChapterList() {
         let old = Self.audioIndex([(nil, 100)])
         let new = Self.audioIndex([(nil, 40), (nil, 60)])
@@ -234,12 +233,12 @@ final class DuplicateReplacementTests: XCTestCase {
             skippedHeadings: [skip]
         )
 
-        let moved = DuplicateReplacement.movedAudioPlaces(places, from: old, to: new, at: Self.date)
+        let moved = DuplicateReplacement.movedAudioPlaces(places, from: old, to: new)
 
         XCTAssertEqual(moved.position?.chapterIndex, 1)
         XCTAssertEqual(moved.position?.characterOffset, 200)
         XCTAssertEqual(moved.position?.globalCharacterOffset, 600)
-        XCTAssertEqual(moved.position?.lastUpdated, Self.date)
+        XCTAssertEqual(moved.position?.lastUpdated, places.position.map { ReadingPosition.nextDate(after: $0.lastUpdated) })
         XCTAssertEqual(moved.bookmarks.map(\.chapterIndex), [1, 1])
         XCTAssertEqual(moved.bookmarks.map(\.characterOffset), [550, 600])
         XCTAssertEqual(moved.bookmarks.map(\.label), ["Toll", "End"])
@@ -258,8 +257,8 @@ final class DuplicateReplacementTests: XCTestCase {
             bookmarks: [Bookmark(number: 1, chapterIndex: 2, characterOffset: 30, label: "Weir", dateCreated: Self.date)]
         )
 
-        let moved = DuplicateReplacement.movedAudioPlaces(places, from: old, to: new, at: Self.date)
-        let unmoved = DuplicateReplacement.movedAudioPlaces(places, from: old, to: old, at: Self.date)
+        let moved = DuplicateReplacement.movedAudioPlaces(places, from: old, to: new)
+        let unmoved = DuplicateReplacement.movedAudioPlaces(places, from: old, to: old)
 
         XCTAssertEqual(moved.position?.chapterIndex, 2)
         XCTAssertEqual(moved.position?.characterOffset, 50)
@@ -287,8 +286,7 @@ final class DuplicateReplacementTests: XCTestCase {
             newText: {
                 textsRead += 1
                 return nil
-            },
-            movedAt: Self.date
+            }
         )
 
         XCTAssertEqual(places, existing.relocatablePlaces)
@@ -330,6 +328,36 @@ final class DuplicateReplacementTests: XCTestCase {
             "“Ep. 368” is being transcribed, and deleting its download now would lose the transcript. "
                 + "Wait until the transcription ends, or cancel it, then try again."
         )
+    }
+
+    /// A refusal names the button to choose again as the question's sheet does, and what choosing it now would cost, in
+    /// the interface's language (B150). Until December 21, 2026 both stayed English inside the translated sentences, so
+    /// the button a refusal named was on no sheet.
+    func testRefusalsNameTheButtonAsTheQuestionDoes() {
+        typealias Refusal = DuplicateReplacement.Refusal
+        let title = "Atlas of Tides"
+        let refusals: [Refusal] = [
+            .inUse(.openInReader, title: title), .inUse(.transcribing, title: title), .inUse(.exporting, title: title),
+            .audioBeingEdited(title: title), .filesInCloud(title: title),
+            .storageBusy(.movingBooksBetweenFolders), .storageBusy(.rebuildingDirectory),
+        ]
+        for (language, region) in [("ar", "EG"), ("de", "DE"), ("ja", "JP"), ("ru", "RU")] {
+            InterfaceLanguage.withScope(language: language, region: region) {
+                let button = ImportDecisionChoiceWording.replaceExisting.title
+                XCTAssertNotEqual(button, "Replace Existing", language)
+                for refusal in refusals {
+                    XCTAssertTrue(refusal.sentence.contains(button), "\(language): \(refusal.sentence)")
+                    XCTAssertFalse(refusal.sentence.contains("replacing it"), "\(language): \(refusal.sentence)")
+                }
+            }
+        }
+        InterfaceLanguage.withScope(language: "de", region: "DE") {
+            XCTAssertEqual(
+                Refusal.inUse(.transcribing, title: title).sentence,
+                "„Atlas of Tides“ wird gerade transkribiert, und das Ersetzen würde jetzt zum Verlust des Transkripts führen. "
+                    + "Warte, bis die Transkription endet, oder brich sie ab, dann wähle Vorhandenes ersetzen erneut."
+            )
+        }
     }
 
     // MARK: - Preparing the New Copy's Package
@@ -570,6 +598,28 @@ final class DuplicateReplacementTests: XCTestCase {
         XCTAssertEqual(StoreFetch.pointer(in: existing.tmbDirectory), pointer)
     }
 
+    /// What the new copy lacks of the old one was replaced with it: the
+    /// file, under another name here, and the picture descriptions. A sync
+    /// deletes those on the user's other devices, where anything else that
+    /// is gone from a package would only come back (B203).
+    func testWhatTheNewCopyLacksIsNotedAsDeleted() throws {
+        let scene = try makeScene()
+        let existing = try scene.importText(Self.oldWords, named: "Earlier Atlas", into: scene.shelf)
+        let copy = try scene.importText(Self.newWords, named: "Revised Atlas", into: scene.imports)
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+        let gone = [existing.bookFileURL.lastPathComponent, TextMouthPaths.pictureDescriptionsFileName]
+        try Data("{}".utf8).write(to: existing.tmbDirectory.appendingPathComponent(gone[1]))
+        try existing.writeSyncPointer(away: [], here: gone)
+
+        let prepared = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+        XCTAssertEqual(StoreFetch.pointer(in: prepared.movedTo)?.deleted, [gone[0]: "", gone[1]: ""])
+        XCTAssertFalse(StoreFetch.isMissingFiles(prepared.movedTo))
+        prepared.undo()
+        XCTAssertNil(StoreFetch.pointer(in: existing.tmbDirectory)?.deleted)
+    }
+
     /// Another version can arrive while originals are being copied. Never
     /// give a new copy that unchecked version, or let a failed write leave
     /// it with no version to back up against (FU76).
@@ -615,6 +665,35 @@ final class DuplicateReplacementTests: XCTestCase {
         XCTAssertEqual(StoreFetch.pointer(in: package), removed)
         XCTAssertEqual(try paths(in: copy.tmbDirectory), before)
         XCTAssertEqual(try scene.shelf.entries(), [existing.tmbDirectoryName])
+    }
+
+    /// Between the preparation and the commit, another device's version can
+    /// come in with files nobody checked, or this device's own copy can be
+    /// recorded, be it the book's first. What was handed on is out of date
+    /// then. With sync off no version counts (B173).
+    func testAPreparationIsOutOfDateOnceTheOldCopyNamesAnotherVersion() throws {
+        let scene = try makeScene()
+        let existing = try scene.importText(Self.oldWords, named: "Earlier Atlas", into: scene.shelf)
+        let copy = try scene.importText(Self.newWords, named: "Revised Atlas", into: scene.imports)
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+
+        let beforeTheFirstCopy = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+        XCTAssertTrue(beforeTheFirstCopy.isCurrent(for: existing))
+        try existing.writeSyncPointer(away: [], here: [existing.bookFileURL.lastPathComponent])
+        XCTAssertFalse(beforeTheFirstCopy.isCurrent(for: existing))
+        beforeTheFirstCopy.undo()
+
+        let afterIt = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+        XCTAssertTrue(afterIt.isCurrent(for: existing))
+        var newer = try XCTUnwrap(StoreFetch.storedPointer(in: existing.tmbDirectory))
+        newer.manifest = "newer.json"
+        try StoreFetch.write(newer, in: existing.tmbDirectory)
+        XCTAssertFalse(afterIt.isCurrent(for: existing))
+        SyncActivity.set(false)
+        XCTAssertTrue(afterIt.isCurrent(for: existing))
+        afterIt.undo()
     }
 
     /// An ordinary local book can be replaced while sync is on. A library
@@ -841,6 +920,46 @@ final class DuplicateReplacementTests: XCTestCase {
         XCTAssertTrue(preparation.hasTranscript)
     }
 
+    /// The text of a narrated EPUB (FMT46) is no transcript file, so the
+    /// question never speaks of one: a corrected edition's words take the
+    /// place of the ones the listener never touched, and the ones they
+    /// edited are kept when the same EPUB is imported again.
+    func testANarratedEPUBsTextIsNoTranscriptFile() throws {
+        let scene = try makeScene()
+        /// An EPUB whose narration reads `words` in one second.
+        func epub(reading words: String) throws -> URL {
+            var book = NarratedEPUBFixture(documents: [
+                .init("one", "<p id=\"a\">\(words)</p>", pars: [.init("one.xhtml#a", 0, 1)]),
+            ])
+            book.audio = [NarratedEPUBFixture.voice: ToneWriting.wave([.silence(1)], sampleRate: 8_000)]
+            return try book.write(in: self)
+        }
+        /// Imports the EPUB at `url` to replace `existing`: the words the
+        /// new package holds then.
+        func words(replacing existing: Book, with url: URL) throws -> [String] {
+            let copy = try FileImportService.importFileWithReport(from: url, toFolder: scene.imports.path).book
+            XCTAssertEqual(DuplicateReplacement.transcriptOutcome(replacing: existing, with: copy), .asBefore)
+            let preparation = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+            XCTAssertNil(preparation.broughtTranscriptNotUsed)
+            guard case .found(let held) = TranscriptStore.read(from: preparation.movedTo) else { return [] }
+            return held.files.flatMap(\.sentences).map(\.text)
+        }
+        let first = try epub(reading: "The ferry wait at the slip.")
+        let existing = try FileImportService.importFileWithReport(from: first, toFolder: scene.shelf.path).book
+
+        let corrected = try words(replacing: existing, with: epub(reading: "The ferry waits at the slip."))
+        XCTAssertEqual(corrected, ["The ferry waits at the slip."])
+
+        guard case .found(var edited) = TranscriptStore.read(from: existing.tmbDirectory),
+              edited.files.first?.sentences.count == 1 else {
+            return XCTFail("the narrated EPUB's transcript isn't its one sentence")
+        }
+        edited.files[0].sentences[0].rewrite(as: "The ferry waited.")
+        edited.editedAt = TranscriptFixtures.date
+        try TranscriptStore.write(edited, into: existing.tmbDirectory)
+        XCTAssertEqual(try words(replacing: existing, with: first), ["The ferry waited."])
+    }
+
     // MARK: - Analyses on Their Way
 
     /// An analysis of the old copy still on its way when the new copy took
@@ -1052,6 +1171,53 @@ final class DuplicateReplacementTests: XCTestCase {
         XCTAssertEqual(TranscriptStore.read(from: notKept.movedTo), .missing)
     }
 
+    /// An audiobook imported before B188 can have a track under a misread name,
+    /// and so in another order. The same archive imported again brings the
+    /// track under its right name: a place in it stays in it, and the
+    /// transcript goes with it, as does the one kept from before its cleanup.
+    func testPlacesAndTheTranscriptFollowATrackWhoseNameWasMisread() throws {
+        let scene = try makeScene()
+        let sounds = try [1, 2, 3].map { seconds in
+            let sound = scene.sources.appendingPathComponent("\(seconds).wav")
+            try AudioTestFixtures.writeSilence(to: sound, duration: Double(seconds))
+            return try Data(contentsOf: sound)
+        }
+        /// The audiobook of a ZIP archive of three tracks, the second of them
+        /// named `name`, in `folder`.
+        func audiobook(track name: String, archive: String, in folder: IntegrationLibraryFolder) throws -> Book {
+            let entries = zip(["Dock.wav", name, "Fanal.wav"], sounds).map { TestZIPEntry($0, $1) }
+            let archive = try writeArchive(named: archive, in: scene, holding: entries)
+            return try FileImportService.importAudioZipWithReport(from: archive, toFolder: folder.path).book
+        }
+
+        // What was read of the name when its first letter is stored as one
+        // character, which came before "Dock", and as two.
+        let name = "\u{C9}cluse.wav"
+        for (misread, chapter) in [("\u{251C}\u{EB}cluse.wav", 0), ("E\u{2560}\u{FC}cluse.wav", 1)] {
+            let copy = try audiobook(track: name, archive: "Crossings \(chapter).zip", in: scene.imports)
+            var existing = try audiobook(track: misread, archive: "Crossings Before \(chapter).zip", in: scene.shelf)
+            // Both came from one archive, as the archive's hash says.
+            existing.md5Hash = copy.md5Hash
+            existing.readingPosition = ReadingPosition(chapterIndex: chapter, characterOffset: 5)
+            var transcript = try TranscriptFixtures.transcript(of: existing, sentences: [
+                misread: [TranscriptFixtures.sentence("The ferry waits at the slip.", from: 0, to: 900)],
+            ])
+            let place = try XCTUnwrap(transcript.files.firstIndex { $0.path == misread })
+            XCTAssertEqual(place, chapter)
+            try TranscriptStore.write(transcript, into: existing.tmbDirectory)
+            try TranscriptStore.encoded(transcript).write(to: TextMouthPaths.transcriptBeforeCleanupPath(in: existing.tmbDirectory))
+
+            let prepared = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+
+            XCTAssertEqual(prepared.book.readingPosition?.chapterIndex, 1, misread)
+            XCTAssertEqual(prepared.book.readingPosition?.characterOffset, 5, misread)
+            transcript.files[place].path = name
+            XCTAssertEqual(TranscriptStore.read(from: prepared.movedTo), .found(transcript), misread)
+            let earlier = try Data(contentsOf: TextMouthPaths.transcriptBeforeCleanupPath(in: prepared.movedTo))
+            XCTAssertEqual(try TranscriptStore.decoded(earlier), transcript, misread)
+        }
+    }
+
     /// A ZIP archive named `name` in the scene's sources, holding `entries`.
     private func writeArchive(named name: String, in scene: Scene, holding entries: [TestZIPEntry]) throws -> URL {
         let made = try makeTemporaryZip(prefix: "ReplaceArchive", orderedEntries: entries)
@@ -1104,6 +1270,7 @@ final class DuplicateReplacementTests: XCTestCase {
         XCTAssertEqual(bookmark.id, existing.bookmarks.first?.id, file: file, line: line)
         XCTAssertEqual(bookmark.label, "Pilot", file: file, line: line)
         XCTAssertEqual(places.position?.characterOffset, text.range(of: Self.positionWords).location, file: file, line: line)
+        XCTAssertEqual(places.position?.lastUpdated, existing.readingPosition?.lastUpdated, "nobody read on (B197)", file: file, line: line)
     }
 
     // MARK: - Fixtures

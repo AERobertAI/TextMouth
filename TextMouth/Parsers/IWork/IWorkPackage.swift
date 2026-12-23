@@ -70,7 +70,7 @@ package enum IWorkPackage {
 
     /// What `archive` holds itself, or nil when it holds neither objects
     /// nor an iWork '09 document.
-    private static func contents(of archive: Archive, files all: [Entry]) throws -> Contents? {
+    private static func contents(of archive: Archive, files all: [ArchiveEntry]) throws -> Contents? {
         // The verifier of the document's password.
         if all.contains(where: { lastComponent(of: $0.path) == ".iwpv2" }) { // l10n: no (a name inside the file format)
             throw PasswordProtectedDocument()
@@ -95,10 +95,10 @@ package enum IWorkPackage {
     /// the reader's limit. Never mistake a prefix for the complete document.
     /// - Throws: `ArchiveBudgetError.tooManyEntries` for too many files,
     ///   `ImportCancelled`, and what `ArchiveListing` throws for a short list.
-    private static func entries(of archive: Archive, fileLimit: Int) throws -> [Entry] {
-        var entries: [Entry] = []
+    private static func entries(of archive: Archive, fileLimit: Int) throws -> [ArchiveEntry] {
+        var entries: [ArchiveEntry] = []
         var listed = 0
-        for entry in archive {
+        for entry in archive.entries {
             listed += 1
             if listed.isMultiple(of: 1_024) { try ImportCancellation.throwIfCancelled() }
             guard entry.type == .file else { continue }
@@ -107,14 +107,17 @@ package enum IWorkPackage {
             }
             entries.append(entry)
         }
-        try ArchiveListing.refuseShortListing(holding: listed, of: archive) { _, _ in IWorkDamage.malformed }
+        // The archive inside a package has no password scan, which finds a file past the count.
+        try ArchiveListing.refuseShortListing(holding: listed, of: archive, lookingPastCount: true) { _, _ in
+            IWorkDamage.malformed
+        }
         return entries
     }
 
     /// The bytes of `entry`, held to the limit on a text entry.
     /// - Throws: `DocumentTooLargeError` for an entry past it, and
     ///   `IWorkDamage.malformed` for one that cannot be unpacked.
-    private static func read(_ entry: Entry, in archive: Archive) throws -> Data {
+    private static func read(_ entry: ArchiveEntry, in archive: Archive) throws -> Data {
         let limit = ArchiveEntryLimits.current.text
         do {
             return try ArchiveEntryReader.read(entry, in: archive, limit: limit).data

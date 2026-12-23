@@ -67,13 +67,15 @@ A listener of its own on the settings model (objectWillChange) rebuilds only if 
 One file's chapter marks are not on the clock as marked: the content index keeps no mark's own start, so each chapter there starts at the sum of the placeholders before it, up to a tenth of a second per chapter before its mark, which the Headings sheet's times and Next Heading follow.
 Mending it needs the parser to keep mark starts and chaptered books analyzed again.
 With SettingsViewModel.includeSpeedWithTimes on, namedListeningSpeed (a ReaderTimeWording.ListeningSpeed) names the speed beside the status row's time left and total, Where Am I?'s time left and total, and Copy Reading Position's time left.
-It also names it beside the Headings sheet's durations (shownSpeed(_:), spokenSpeed(_:)), and an audiobook at 1x names none.
-The Search in Book sheet (BookSearchView) lists at most BookSearchEngine.resultLimit, 500, matches, and keeps every result row alive in a VStack, as the headings and bookmarks panels do, so VoiceOver's cursor is not sent back up a long list.
+It also names it beside the Headings sheet's durations (ReaderTimeWording.shown(_:speed:) and spoken(_:speed:)), and an audiobook at 1x names none.
+The Search in Book sheet (BookSearchView) lists at most BookSearchEngine.resultLimit, 500, matches, and keeps up to 250 result rows alive in a VStack, as short lists of headings and bookmarks do, so VoiceOver's cursor is not sent back up a long list.
 A kept row costs about half a millisecond and a tenth of a megabyte to draw.
 Find Duplicate Books' list (DuplicateGroupList) keeps every row of the page it shows the same way, and shows a scan's groups in pages of whole groups listing at most 40 books (DuplicateGroupPages).
 Each book's native checkbox costs 4 to 8 ms and a quarter of a megabyte to draw, so an author scan of a 700-book library (688 books in 116 groups) took 4 to 5.4 seconds and 184 MB to show at once, and its first page 0.23 seconds and 10 MB (measured in a Debug build by an opt-in benchmark).
 The library sees the cursor through LibraryViewModel: the live position about once a second (updateLiveReadingPosition, into live reading positions).
 A durable checkpoint (persistReadingPosition) comes every 30 seconds of active playback (PlaybackCheckpointPolicy) and whenever the reader pauses, stops, closes, finishes a chapter, or navigates.
+
+Headings, Bookmarks and Search in Book show hundreds of rows in a list of their own on the Mac: see [Lists with very many rows](voiceover-landing.md#lists-with-very-many-rows).
 
 ## A reader's copy of its book
 <!-- id: reader-copy-book; keys: Book copy, library row, LibraryFields, metadata edit, stale update, text encoding, Book Information; src: TextMouth/ViewModels/LibraryBookUpdates.swift, TextMouth/ViewModels/ReaderViewModel+LibraryUpdates.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift, TextMouth/Models/Book.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Models/TextEncodingRecord.swift -->
@@ -117,7 +119,7 @@ A reader's copy of its book.
 
 A book's pages (PG01 to PG04): where each page of the book begins, and the reader's moves by page.
 
-- Owner: DocumentContent.pages, a BookPages built once in DocumentContent.init from the chapters' pages (Chapter.pages, which MarkdownParser reads from content.md's page markers: [Page markers in content.md](text-caches.md)) and never assigned afterwards, so it cannot go stale.
+- Owner: DocumentContent.pages, a BookPages built once in DocumentContent.init from the chapters' pages (Chapter.pages, which MarkdownParser reads from content.md's page markers: [Page markers in content.md](page-markers.md)) and never assigned afterwards, so it cannot go stale.
   A text edit or a rebuild gives the reader new content, and with it new pages.
   BookPages holds the PageBreaks (a label, the chapter's index, and the UTF-16 offset of the page's first whole word), sorted by chapter, offset, and the order given, and total, the N of "Page 12 of N": the largest label that is a whole number, else the number of pages.
   DocumentContent moves a page that a marker puts after its chapter's last word to the first word of the next chapter that has words, since the reader never rests at a chapter's end; after the book's last word such a page stays, a page without words.
@@ -181,10 +183,20 @@ A closed reader: what a reader keeps after its window closes.
   What is left is the reader and its services, whose size does not depend on the book.
 - How others observe it: nothing reads a closed reader; ViewsAndWindowsClosedWindowTests checks that it keeps nothing that grows with its book.
 
+## Moving back while the book plays
+<!-- id: reader-move-back; keys: lastJump, targetOfMoveBack, sentenceMoveBackWindow, headingMoveBackWindow, moveBackGraceZone, jump(to:), B157, B193; src: TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/ViewModels/ReaderViewModel+Pages.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/ViewModels/ReaderViewModel.swift -->
+
+- Owner: `ReaderViewModel.lastJump`, where the last jump landed and when.
+- Who may write it: `navigateTo(chapterIndex:characterOffset:)`, as the jump ends, and a skip by time, which clears it.
+- How others observe it: `targetOfMoveBack(within:before:)` looks before that landing while the jump is younger than the window or the place still stands there, and otherwise before the place being read.
+  The window is 2 seconds by sentence and paragraph (`sentenceMoveBackWindow`) and 5 by heading, subheading, page, and bookmark (`headingMoveBackWindow`); both are guesses.
+  From a landing there is no grace zone (`moveBackGraceZone`), so a heading or a page of a word or two isn't passed over.
+- The moves by heading and by subheading all go through `jump(to:)`, which keeps the place they leave for Go Back.
+
 ## Getting a book from the cloud
 <!-- id: getting-book-from-cloud; keys: iCloud, dataless file, download progress, ReaderCloudPhase, sync wait, BookCloudStates; src: TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Services/ReaderWorkingCopy.swift, TextMouth/Models/CloudStorageContract.swift -->
 
-Getting a book from the cloud: a reader's download, in a library in a cloud location.
+Getting a book from the cloud: a reader's download, in a library in a cloud location or, while sync is on, of a book whose files are only in the sync folder.
 
 - Owner: ReaderViewModel.cloudPhase (a ReaderCloudPhase: downloading, not downloaded after a cancel, failed, or waiting for sync), which ReaderView shows in place of the book (ReaderCloudPhaseView).
   The other owner is ReaderViewModel.cloudSession (a ReaderCloudSession): where the library was found, the download under way and what it is for, its announcements, and the working copy.
@@ -201,6 +213,26 @@ Getting a book from the cloud: a reader's download, in a library in a cloud loca
   A part of the one file left that the sync service publishes gives the bar its percentage, and with it the milestones: VoiceOver hears the download start, 25, 50, and 75 percent, or the time waited every 30 seconds while there is no percentage, and the end.
   ReaderCloudWording words everything the view shows and speaks.
 - A placeholder of library sync opens through the same download view: StoreBookStorage answers its state and fetches its files from the sync folder ([Library sync: books and rules](library-sync-store.md)).
+  An open audiobook that became one ([its package was deleted](library-sync-devices.md#a-book-whose-whole-package-is-gone)) downloads before its next chapter plays (`chapterHasFileOnlyInCloud`).
+
+## Reading the saved text without the book's file
+<!-- id: reading-saved-text; keys: FR115, openSavedText, MissingBookFiles, savedTextNote, SavedTextRefusal, relocateForCertain, loadSavedText, missingFileRefusal; status: incomplete; issues: FU90; src: TextMouth/ViewModels/ReaderViewModel+SavedText.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/SyncPlaceholder.swift, TextMouth/Phone/PhoneReaderSnapshot.swift -->
+
+A text book whose file isn't on this device can be read from its content.md (FR115); an audiobook can't.
+What the person hears is in [A text book without its file](../../user/syncing-your-library.md#a-text-book-without-its-file).
+
+- Owner: `ReaderViewModel.missingFiles`, a `MissingBookFiles`: what the text shown was read without, nil while the book's files are here.
+- Who may write it: `noteMissingFiles(_:)`, after every load and when the files arrive.
+  When an opening's download fails, `openSavedText(insteadOf:)` reads content.md through `readContent` with `fromSavedText` and `BookContentAnalysisService.loadSavedText(of:)`.
+  That load rebuilds nothing, whatever the text's version and fingerprints say, since the files that are here could write a text with holes over the whole one, and it saves no index.
+  Where nothing downloads, as with sync off, the usual load reads the text and notes `.file`.
+- Places move only where their words are found for certain (`PlaceRelocator.relocateForCertain(_:within:)`).
+  A bookmark that only a guess would place stays as saved, since a guess would be saved and synced in its stead.
+  A reading position that only a guess would place throws `SavedTextRefusal.placeNotFound`, and the book stays closed.
+- How others observe it: `savedTextNote` is the reader's line on the Mac and, through `PhoneReaderSnapshot`, on the iPhone, and is spoken once after the book has opened.
+  A watch of `BookCloudStates` takes it away when the files are here, and the reader keeps the text it holds, so no place moves.
+  For `.file` nothing watches, so a file put back by hand is noticed at the next opening (FU90).
+- A command that reads the file asks `MaintenanceFileAccess.missingFileRefusal(of:)`, which words why it can't go on: Download Now can bring the file, or nothing here can.
 
 ## The cloud working copy
 <!-- id: cloud-working-copy; keys: iCloud audiobook, APFS clone, local copy, playbackURL, package copy, MachineLocalPaths; src: TextMouth/Services/ReaderWorkingCopy.swift, TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel+LibraryUpdates.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Models/CloudStorageContract.swift -->

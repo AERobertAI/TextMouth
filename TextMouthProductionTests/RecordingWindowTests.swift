@@ -120,12 +120,12 @@ final class RecordingWindowTests: XCTestCase {
             "Marks this moment. Each marker starts a chapter of the audiobook. Shortcut: Command + K.",
         ])
 
-        // Record given Option-Command-R, and Command-P given to Skip
-        // Forward, which works in the Record window too, and so takes it
-        // from Pause or Resume.
+        // Record given Option-Command-R, and Command-P given to Increase
+        // Speed, which works in the Record window too, and so takes it from
+        // Pause or Resume.
         var edits = ShortcutEdits()
         edits.setKeys([KeyBinding(key: "r", command: true, option: true)], for: .recordingRecord)
-        edits.setKeys([KeyBinding(key: "p", command: true)], for: .skipForward)
+        edits.setKeys([KeyBinding(key: "p", command: true)], for: .increaseSpeed)
         KeyboardShortcutManager.editsPreference.write(edits, to: store)
 
         XCTAssertEqual(hints(), [
@@ -648,6 +648,19 @@ final class RecordingWindowTests: XCTestCase {
             XCTAssertTrue(harness.saver.calls.isEmpty)
         }
         await harness.model.discard()
+    }
+
+    /// Escape is the window's own even where the listener gave it to an
+    /// action of the whole app, so it asks to close the window (B143).
+    func testTheWindowKeepsEscapeFromTheShortcuts() throws {
+        let harness = try RecordingWindowHarness(test: self)
+        let size = NSSize(width: 520, height: 640)
+        let view = RecordingWindowView(model: harness.model).frame(width: size.width, height: size.height)
+
+        try withHostedView(view, size: size, until: { !self.descendants(of: $0, as: KeptWindowKeysView.self).isEmpty }) { hosting in
+            hosting.window?.identifier = NSUserInterfaceItemIdentifier(RecordingWindowController.windowIdentifier)
+            try assertWindow(of: hosting, keeps: [KeyBinding(key: "escape")])
+        }
     }
 
     /// The window's shortcuts, and File > New Recording…'s, are their own

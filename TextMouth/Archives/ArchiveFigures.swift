@@ -9,7 +9,7 @@ import TextMouthBase
 package enum ArchiveFigures {
     /// `bytes` as a size, such as "2 GB".
     package static func size(_ bytes: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        bytes.interfaceFileSize()
     }
 
     /// `value` as a count, such as "12,345".

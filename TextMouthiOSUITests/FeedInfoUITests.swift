@@ -172,10 +172,9 @@ final class FeedInfoUITests: TextMouthUITestCase {
 
         // The folder row opens the list of folders, a sheet of the app's own, under the row's own title.
         let folder = app.buttons[Self.folderLabel]
-        // Stop at the folder on the way back, or at the first row if a swipe passed the folder.
+        // Stop at the folder on the way back, or at the first row if a swipe passed the folder; then clear of the sheet's bar.
         try swipeThroughTheList(of: app, towardTheEnd: false) { (folder.exists && folder.isHittable) || address.exists }
-        try swipeThroughTheList(of: app, towardTheEnd: true) { folder.exists && folder.isHittable }
-        XCTAssertTrue(folder.exists && folder.isHittable, "No folder row:\n\(app.debugDescription)")
+        try scrollToTheRun(from: folder, through: folder, in: app)
         XCTAssertEqual(folder.value as? String, StandInFeed.title, "The folder row does not say the feed's folder as its value")
         tap(folder, until: app.navigationBars[Self.folderLabel], in: app, what: Self.folderLabel)
         let choices = try elementsOfSheet(titled: Self.folderLabel, in: app)
@@ -242,16 +241,9 @@ final class FeedInfoUITests: TextMouthUITestCase {
     func testMoveToLibraryMovesADownloadedEpisodeAndItsRowSaysInLibrary() throws {
         try requireSound("Typing the feed's address")
         let app = try launchWithTheStandInFeed()
-        let notDownloaded = try openTheNewestEpisode(in: app)
-
-        // Back returns to the feed's folder, where the episode is downloaded now.
-        tap(app.navigationBars.buttons.element(boundBy: 0), until: app.navigationBars[StandInFeed.title], in: app, what: "Back")
-        XCTAssertTrue(notDownloaded.waitForNonExistence(timeout: Self.patience), "The episode's row still says Not Downloaded:\n\(app.debugDescription)")
 
         // Its row, a downloaded book's now, offers the command, as a person holding the row down finds it.
-        let episode = button(beginning: StandInFeed.newestEpisode, in: app)
-        XCTAssertTrue(episode.waitForExistence(timeout: Self.patience), "No row for the downloaded episode:\n\(app.debugDescription)")
-        episode.press(forDuration: 1.5)
+        try downloadTheNewestEpisode(in: app).press(forDuration: 1.5)
         let command = app.buttons["Move to Library…"]
         XCTAssertTrue(command.waitForExistence(timeout: Self.patience), "The downloaded episode's row has no Move to Library…:\n\(app.debugDescription)")
         command.tap()

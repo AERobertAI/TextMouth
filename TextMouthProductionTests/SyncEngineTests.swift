@@ -849,4 +849,28 @@ final class SyncEngineTests: XCTestCase {
         let contents = await engine.contents()
         XCTAssertEqual(contents[book], content)
     }
+
+    /// Another device removed one of two books. Its content stays in the registers, but it is none of the contents that
+    /// the library brings lost packages back from (B173): a placeholder would give the removed book a file again.
+    func testTheContentOfARemovedBookBringsNoPackageBack() async throws {
+        let sandbox = try makeSandboxDirectory("sync-engine-listed-contents")
+        let (_, folder) = makeDrive(sandbox)
+        let mac = try SyncEngine(local: local(sandbox, "mac"), identity: identity("Mac"))
+        let phone = try SyncEngine(local: local(sandbox, "phone"), identity: identity("iPhone", install: "install-2"))
+        let kept = SyncTestFixtures.book(title: "Kept"), removed = SyncTestFixtures.book(title: "Removed")
+        try await mac.record(library: SyncTestFixtures.library(books: [kept, removed]))
+        for book in [kept, removed] { try await mac.recordContent(SyncTestFixtures.content(of: book), for: book.id) }
+        _ = try await mac.exchange(in: folder)
+        _ = try await phone.exchange(in: folder)
+        let before = await phone.contentsOfBooksNotRemoved()
+        XCTAssertEqual(Set(before.keys), [kept.id, removed.id])
+
+        try await mac.record(library: SyncTestFixtures.library(books: [kept]))
+        _ = try await mac.exchange(in: folder)
+        _ = try await phone.exchange(in: folder)
+        let after = await phone.contentsOfBooksNotRemoved()
+        XCTAssertEqual(after, [kept.id: SyncTestFixtures.content(of: kept)])
+        let all = await phone.contents()
+        XCTAssertEqual(Set(all.keys), [kept.id, removed.id], "the removed book's content is still on record")
+    }
 }

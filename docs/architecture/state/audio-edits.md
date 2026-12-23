@@ -24,6 +24,7 @@ The edit history (FR04): an edited audiobook's audioEdits/edits.json, and a reco
   A recording's take stays recorded in its origin record, origin.json, as the Record window saved it, until the history holds more than it.
   The write that adds an edit, a marker, or a policy of the book's own, writes edits.json and strikes the take from origin.json, so exactly one record describes it.
   A history that can't be used is preserved beside itself (SavedFile.preserveUnusable, AUDIO_EDITS_FILE), and one of a later layout is left alone; neither is written over, and an editing session starts over only when asked to (startingOver).
+  Once the book's package is gone, every change is refused (`AudioEditError.missingAudio`), since the write would make the folder again (B173).
 - A podcast episode's chapters beside a book of one file (podcastChapters.json) are set aside when edits are saved (0.4.3):
   - LibraryViewModel.setAsidePodcastChapters(of:in:) moves the file to the hidden .podcastChapters.unedited.json (TextMouthPaths.podcastChaptersSetAsideFileName) when the save applies at least one edit, and the content analysis of that save does not read the chapters.
     A PODCAST_CHAPTERS_SET_ASIDE line says so, and a PODCAST_CHAPTERS_LEFT line says a move that failed, the save going on.
@@ -59,11 +60,11 @@ From the list to sound: previewing, saving, and exporting edited audio.
   The decoded floats are handed to MP3Encoder buffer by buffer (AudioEditRenderer.renderMP3, along an MP3Route), or, should LAME fail to start, rendered to float PCM and encoded by an installed ffmpeg (FFmpeg.encodeMP3).
   The AVAssetWriter path and LAME's share readStretches.
 - Who may write it: AudioEditSession, on the main actor, is the edit session the editor window's model works through (the editor window, below).
-  It changes the list only through the history store, off the main thread, checking each edit against the audio first (AudioEditError.invalidEdit, a sentence saying why), and holds a use of its book while it is open.
+  It changes the list only through the history store, off the main thread, checking each edit against the audio first (AudioEditError.editDoesNotFit, whose English reason is for the log), and holds a use of its book while it is open.
   LibraryViewModel.saveAudioEdits refuses a book open in a reader and runs AudioEditBookRender as storage work (StorageWork.audioEditing) under a use of the book.
   Under the history's lock, an imported file never rendered into has its original kept first, a clone, unless the policy keeps none.
   The edits are rendered into a hidden file beside the book's file, in its own format where TextMouth can write it (AudioRenderFormat.inPlace), and read back and checked for length.
-  It is put in the file's place in one step, or under a new name, the old file then deleted only once the book's record names the new one (LibraryPersistenceService.writePendingBookInfoNow).
+  Once its bytes are on the disk it is put in the file's place in one step, or under a new name, the old file then deleted only once the book's record names the new one (LibraryPersistenceService.writePendingBookInfoNow).
   Under the lock again, the list notes what the file holds.
   The book's audio is then analyzed afresh (BookContentAnalysisService.analyzeAudio), and its row, record, and index saved.
   Its bookmarks and saved reading position follow the sound (AudioEditPlaces.follow).
@@ -71,7 +72,8 @@ From the list to sound: previewing, saving, and exporting edited audio.
   It works the route out from the list as it opens, and knows none when the file holds edits the list no longer has.
   The save (saveAudioEdits) reads the chapters as the reader lays them over the file before the render (BookContentAnalysisService.load), and moves each place through that layout, along the route, and through the new one.
   A place is a time on the whole file in a book of one file, or on its track in a book of several, where only the saved track's places move.
-  A moved position is dated at the save, so it wins over older copies of itself; without a route, nothing moves, and an AUDIO_EDITS_SAVED line says why.
+  A moved position is dated one second after its reading (`ReadingPosition.dateOnceMoved`), so it wins over older copies of itself and loses to any later reading (B197).
+  Without a route, nothing moves, and an AUDIO_EDITS_SAVED line says why.
   Everything here works without a window.
 - How others observe it: the book's row and record take its new file, fingerprint, length, chapters, and index, with an AUDIO_EDITS_SAVED line; the reading text kept for it is dropped, and a transcript made of the old audio no longer matches its fingerprints, so it is stale.
   AudioEditSession.export writes the edits as they stand, saved or not, to a new file in an AudioExportFormat, MP3 among them without ffmpeg, leaving the book's file alone.
@@ -124,7 +126,7 @@ An MP3 file TextMouth writes (FR04): an MP3 book's save, or an export.
   Outcome.chapterMarkersLeftOut is true only when there were markers and the write failed; the file stays whole without them and AUDIO_MARKERS_NOT_WRITTEN says why, naming no folder.
 - AudioRenderFormat.holdsChapterMarkers is true for every format the editor writes (isMPEG4, MP3, isPCM), so AudioEditorWording.chaptersLeftOut never shows now.
   It stays for a format that would not hold them.
-  A saved WAVE, AIFF, or CAF book's markers read back as its chapters, a CAF's from its own bytes by CAFMarkerReader (see Chapters in WAVE, AIFF, FLAC, Ogg, and CAF files in [Imports: audio](imports-audio.md)), so a save in place says nothing of them.
+  A saved WAVE, AIFF, or CAF book's markers read back as its chapters, a CAF's from its own bytes by CAFMarkerReader (see [Imports: chapters in audio files](imports-audio-chapters.md)), so a save in place says nothing of them.
   Core Audio reports an AIFF's marker list 8 bytes short (120 of 128), so AudioMarkerList counts it by the bytes allocated.
 - Export Audio's checkbox (AudioEditorModel.exportsLabels, off until checked, for the window's life) also writes AudioEditorModel.labelEntries as an Audacity label file (AudacityLabels.text(of:)) beside the audio.
   The entries are each chapter marker and each marker, in time order.
@@ -149,6 +151,8 @@ The originals, and the original policy.
   It deletes only when the policy says its time is up, the book's file holds exactly the applied edits (AudioEditList.canForgetOriginal), and AudioEditActivity says the book is neither open in a reader nor being edited or rendered.
   Its open-in-reader mark is set at once as a reader registers or unregisters, and `openBookIDs` follows a turn later ([why](windows.md#the-registry-of-open-readers-and-when-it-publishes)).
   It asks under the history's lock, which a render takes only once its use has begun, so a render never loses the original it reads.
+  It also deletes the hidden files that renders were writing when TextMouth was stopped (`AudioEditBookRender.removeLeftovers`, B175), or originals that were being copied (`AudioEditPackage.keepOriginal`, B182), once they are an hour old: another TextMouth may still be writing a newer one.
+  A book's own file with such a name stays.
 - How others observe it: the list notes when its original was deleted, and undo stops at the audio as last rendered.
   A sweep never downloads: a package whose history is only in the cloud waits for a later sweep, on this Mac or another, deleting an original reads none of it, and a history it can't read is left alone.
   It writes AUDIO_ORIGINALS_SWEPT, and AUDIO_ORIGINAL_REMOVAL_FAILED for an original the next sweep tries again.
@@ -230,7 +234,8 @@ The editor window (FR04): one audio file of a book, open for editing.
   Tests: AudioEditorWindowTests hosts the prompt sheets and the rename row, puts the keyboard in the field (windowWithKeyboardInField), and sends keys through window.sendEvent (press), which includes AppKit's key-equivalent pass, proving that one Return runs a command once.
   Its testARowsWordsAreReadOnce skips without an assistive app.
 - How others observe it: the window shows and speaks its state: Position, Status, and Last message, which repeats the last announcement made through VoiceOverAnnouncer for a braille display.
-  AUDIO_EDITOR lines tell of a book the editor couldn't open, of a save or an export it couldn't finish, and of markers it couldn't keep, naming an error by its kind, never by a path.
+  AUDIO_EDITOR lines tell of a book the editor couldn't open, of a command it couldn't carry out (`announceFailure(_:)`), of a save or an export it couldn't finish, and of markers it couldn't keep.
+  They name an error by its kind, never by a path, and for an edit that doesn't fit they add why, in times alone.
   The editor's two settings are AudioEditorPreferences ([Preferences](preferences.md), Editor, library, feed, and transcription preferences).
   Its tests play through FakeAudioEditorPlayer, which only notes what it was asked, and record through FakeCaptureBackend, so they make no sound and need no microphone.
 

@@ -566,6 +566,34 @@ final class TMBPackageImportTests: XCTestCase {
         XCTAssertEqual(try stagedNamesInLibrary(), [])
     }
 
+    /// A package of a picture of two pages, one of which text recognition
+    /// fails on as it is taken in, keeps the text it has of that page (B56),
+    /// and nothing is reported missing; the next launch reads it once more.
+    func testAPackageKeepsTheWordsOfAPageThatIsNotReadAgain() throws {
+        let recognizer = PageImageReader.defaultRecognizer
+        defer { PageImageReader.defaultRecognizer = recognizer }
+        PageImageReader.defaultRecognizer = ScriptedPageRecognizer([
+            .lines(PageImageFixtures.paragraph(["Notice of works"])), .failure(PDFTextRecognitionError.failed("the model gave up")),
+        ])
+        let external = try makeStatefulPackage(
+            fileName: "Works Notice.tiff", content: Data(contentsOf: formatSampleURL("tiff-multipage/two-pages.tiff"))
+        )
+        /// The content.md of a picture whose pages hold `words`.
+        func content(_ words: String...) -> Data {
+            Data(PageImageText.markdown(of: words.enumerated().map { index, words in
+                PageImagePageText(title: PageImageWording.pageTitle(index + 1), paragraphs: [[words]])
+            }, includesPages: true).utf8)
+        }
+        try content("Notice", "Kept second page").write(to: TextMouthPaths.contentMarkdownPath(in: external.url))
+
+        let imported = try FileImportService.importTMBPackageWithReport(from: external.url)
+        defer { try? FileManager.default.removeItem(at: imported.book.tmbDirectory) }
+
+        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: imported.book)), content("Notice of works", "Kept second page"))
+        XCTAssertTrue(imported.report.isComplete)
+        XCTAssertTrue(PageReaderVersions.isDueForPages(imported.book))
+    }
+
     /// A fresh file's import never meets the path that keeps an edit (B12):
     /// its book records no edit, and its newly staged package holds no
     /// record and no content.md, so its text is read from its file.

@@ -143,6 +143,85 @@ final class PhoneListeningFlowTests: XCTestCase {
         XCTAssertEqual(flow.world.library.readingList.bookIDs, [flow.first.id, flow.second.id])
     }
 
+    /// Remove books when finished, last: with nothing to go on to, the book
+    /// heard last stays on the list while its reader's screen shows, and
+    /// leaves it as the listener leaves that screen (B216). VoiceOver returns
+    /// to the row that Remove from Reading List would send it to. Until then
+    /// the book is kept for the next launch, since iOS may end the app first.
+    func testLeavingAFinishedBookTakesItOffTheList() throws {
+        let flow = try makeFlow("PhoneListFinishedLeft")
+        let (library, second) = (flow.world.library, flow.second.id)
+        flow.list([flow.first, flow.second, flow.third], continuation: .stop, removesFinished: true)
+        let rows = PhoneLibraryFixture.rows(of: library, at: LibraryLocation(category: .readingList, folderPath: ""))
+        let left = try XCTUnwrap(PhoneFeedFocusRequest.returning(toBook: second, itemRow: nil, among: rows.rowIDs))
+        let neighbor = try XCTUnwrap(rows.neighbor(of: .book(second)))
+        let reader = try hearToItsEnd(flow.second, in: flow)
+        XCTAssertEqual(flow.preferences.stringArray(forKey: PhoneSession.finishedInReadingListKey), [second.uuidString])
+
+        flow.session.leaveReader()
+
+        XCTAssertTrue(reader.hasClosed, "The finished book stayed open behind the Library")
+        XCTAssertNil(flow.session.reader)
+        XCTAssertEqual(library.readingList.bookIDs, [flow.first.id, flow.third.id])
+        XCTAssertEqual(flow.preferences.stringArray(forKey: PhoneSession.finishedInReadingListKey), [])
+        XCTAssertTrue(eventually { !rows.contains(.book(second)) }, "The finished book's row stayed")
+        XCTAssertEqual(left.rowOnReturn(in: rows.rowIDs), neighbor)
+    }
+
+    /// A finished book left with something still to hear stays open, and on
+    /// the list (B216): with a sleep timer set, and gone back over and paused.
+    /// Heard to its end again, it goes.
+    func testAFinishedBookWithSomethingLeftToHearStaysOnTheList() throws {
+        preserveSleepTimers()
+        let flow = try makeFlow("PhoneListFinishedStays")
+        flow.list([flow.first, flow.second], continuation: .stop, removesFinished: true)
+        let reader = try hearToItsEnd(flow.first, in: flow)
+        /// Leaves the reader, which stays open with its book on the list.
+        func assertStays(_ why: String) {
+            flow.session.leaveReader()
+            XCTAssertFalse(reader.hasClosed, "The reader closed \(why)")
+            XCTAssertTrue(flow.world.library.readingList.contains(flow.first.id), "The book left the list \(why)")
+        }
+
+        reader.startSleepTimer(duration: .minutes(30))
+        assertStays("with a sleep timer set")
+        reader.cancelSleepTimer()
+        reader.performSkip(unit: .seconds15, forward: false)
+        reader.pause(playingPauseSound: false)
+        assertStays("though it was gone back over")
+
+        reader.handleEndOfBook()
+        flow.session.leaveReader()
+        XCTAssertTrue(reader.hasClosed)
+        XCTAssertEqual(flow.world.library.readingList.bookIDs, [flow.second.id])
+    }
+
+    /// Listening can stop at a book's end though the list goes on, as with a
+    /// sleep timer for the end of the book. Once that book's reader is left
+    /// and the book is off the list, Play from the Library or the AirPods
+    /// still goes on with the list's next book, not with the one after it in
+    /// its folder, which its own end rule names (B216).
+    func testPlayAfterLeavingAFinishedBookGoesOnThroughTheList() throws {
+        // Play from anywhere asks the app's own store to read a book from the list.
+        let flow = try makeFlow("PhoneListFinishedPlay", requests: .shared)
+        let books = [flow.first, flow.third, flow.second]
+        flow.list(books, continuation: .stop, removesFinished: true)
+        _ = try hearToItsEnd(flow.first, in: flow)
+        flow.list(books, removesFinished: true)
+        flow.session.leaveReader()
+        XCTAssertEqual(flow.world.library.readingList.bookIDs, [flow.third.id, flow.second.id])
+
+        let recorder = recordingAnnouncements {
+            XCTAssertTrue(flow.session.togglePlayPauseFromAnywhere())
+            XCTAssertTrue(eventually(within: 30) { flow.session.snapshot?.isPlaying == true }, "The next book never played")
+        }
+
+        let next = try XCTUnwrap(flow.session.reader)
+        XCTAssertEqual(next.book.id, flow.third.id)
+        XCTAssertTrue(next.isOpenedFromReadingList, "The next book is not read from the list")
+        XCTAssertEqual(recorder.announcements.map(\.message), ["Starting: C Volume"])
+    }
+
     /// When a book ends, Stop: the list's choice wins over the book's own
     /// Continue to Next Book, so nothing follows, and VoiceOver hears why.
     func testTheListsStopWinsOverTheBooksOwnEnd() throws {
@@ -564,6 +643,7 @@ final class PhoneListeningFlowTests: XCTestCase {
             XCTAssertTrue(eventually { timer.ownerID == next.readerID }, "plays: \(plays): the book moved to never took the timer")
             XCTAssertTrue(timer.isActive, "plays: \(plays): the move stopped the timer")
             XCTAssertEqual(timer.duration, .minutes(30), "plays: \(plays)")
+            assertSleepTimerShows(on: next, in: flow.session, "plays: \(plays)")
             if plays {
                 XCTAssertTrue(
                     eventually(within: 30) { flow.session.snapshot?.isPlaying == true },
@@ -576,6 +656,91 @@ final class PhoneListeningFlowTests: XCTestCase {
                 XCTAssertTrue(timer.isActive, "Back stopped the timer without a word")
                 XCTAssertEqual(timer.ownerID, next.readerID)
             }
+            flow.session.closeReader()
+        }
+    }
+
+    /// A timer for a place goes with another book played over the first (B68):
+    /// End of heading waits for the end of the heading Play begins in there,
+    /// here past a skipped section, since waiting for the heading Play is
+    /// about to say would stop the book at once; and End of book waits for
+    /// that book's end.
+    func testATimerForAPlaceWaitsForItInTheOtherBookPlayed() throws {
+        preserveSleepTimers()
+        for duration in [SleepTimerDuration.endOfHeading, .endOfBook] {
+            let context = duration.displayName
+            let flow = try makeFlow("PhoneTimerPlace\(duration == .endOfBook)")
+            let text = try importMarkdown(
+                "# Imprint\n\nPrinted at the quay.\n\n# Moorings\n\nThe moorings are noted.\n\n# Tides\n\nThe tides are noted.\n",
+                named: "Harbour Ledger.md",
+                into: flow.world
+            )
+            let reader = try openAndPlayFirst(in: flow, context)
+            // Paused, so that no end of its own comes first on a slow machine.
+            reader.pause(playingPauseSound: false)
+            reader.startSleepTimer(duration: duration)
+            let timer = reader.sleepTimerService
+            let other = try XCTUnwrap(flow.open(text, in: .allItems))
+            waitForReaderToLoad(other)
+            let imprint = try XCTUnwrap(other.headings.first { $0.text == "Imprint" }, "\(other.headings.map(\.text))")
+            _ = recordingAnnouncements { other.toggleHeadingSkip(imprint) }
+
+            flow.session.togglePlayPause()
+            XCTAssertTrue(eventually(within: 30) { reader.hasClosed }, "\(context): the text book never took over")
+
+            XCTAssertTrue(timer.isActive, "\(context): the timer ended")
+            XCTAssertEqual(timer.duration, duration, context)
+            XCTAssertEqual(timer.ownerID, other.readerID, "\(context): the book played never took the timer")
+            XCTAssertEqual(other.sleepTimerNextHeading?.text, duration == .endOfHeading ? "Tides" : nil, context)
+            XCTAssertTrue(other.isPlaybackUnderWay, "\(context): the timer stopped the book as it started")
+            flow.session.closeReader()
+        }
+    }
+
+    /// Play on the book on screen wins over a book that ended behind it, as
+    /// the last press does: the next book there, announced or still loading,
+    /// neither opens nor plays, and the timer on its way to it goes with the
+    /// book played, without a word (B68).
+    func testPlayingTheBookOnScreenEndsAHandOverBehindItAndTakesItsTimer() throws {
+        preserveSleepTimers()
+        for nextIsLoading in [false, true] {
+            let context = nextIsLoading ? "while the next book loads" : "before the next book is asked for"
+            let flow = try makeFlow("PhoneTimerHandOver\(nextIsLoading)")
+            let ended = try openAndPlayFirst(in: flow, context)
+            ended.startSleepTimer(duration: .minutes(30))
+            let timer = ended.sleepTimerService
+            let onScreen = try XCTUnwrap(flow.open(flow.third, in: .allItems))
+            waitForReaderToLoad(onScreen)
+            // The next book, once asked for, goes on loading behind the screen.
+            flow.loads.queue = holdLoads().queue
+
+            ended.handleEndOfBook()
+            if nextIsLoading {
+                XCTAssertTrue(
+                    eventually(within: 30) { flow.session.listeningReader?.book.id == flow.second.id },
+                    "\(context): the next book never went behind the screen"
+                )
+            }
+            XCTAssertTrue(timer.isHeld(forBook: flow.second.id), "\(context): the timer is not on its way to the next book")
+            let recorder = recordingAnnouncements {
+                flow.session.togglePlayPause()
+                XCTAssertTrue(
+                    eventually(within: 30) { flow.session.listeningReader == nil },
+                    "\(context): the book on screen never took over"
+                )
+                // By now the next book would have been asked for.
+                spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay + 0.1)
+            }
+
+            XCTAssertEqual(recorder.announcements.map(\.message), [], context)
+            XCTAssertTrue(timer.isActive, "\(context): the timer ended")
+            XCTAssertEqual(timer.ownerID, onScreen.readerID, "\(context): the book played never took the timer")
+            XCTAssertTrue(flow.session.reader === onScreen, "\(context): the next book took the screen")
+            XCTAssertTrue(onScreen.isPlaybackActivelyAdvancing, "\(context): the book on screen stopped")
+            XCTAssertFalse(
+                flow.world.autoplayRequests.hasRequest(for: flow.second.id),
+                "\(context): the next book is still to play when it opens"
+            )
             flow.session.closeReader()
         }
     }
@@ -819,6 +984,8 @@ final class PhoneListeningFlowTests: XCTestCase {
     private struct Flow {
         let world: IntegrationWorld
         let session: PhoneSession
+        /// Where the session keeps what the next launch reads.
+        let preferences: UserDefaults
         let requests: ReadingListOpenRequests
         /// The queue the next reader made loads its book on, which a test
         /// sets to hold a load (`holdLoads()`).
@@ -862,8 +1029,9 @@ final class PhoneListeningFlowTests: XCTestCase {
     /// here, over the world's notification center and requests and the
     /// flow's own Reading List requests, with a media session that installs
     /// nothing and the one sleep timer a phone's readers share; they close
-    /// when the test ends, before the world is taken apart.
-    private func makeFlow(_ label: String) throws -> Flow {
+    /// when the test ends, before the world is taken apart. The requests are
+    /// a store of the flow's own unless given.
+    private func makeFlow(_ label: String, requests: ReadingListOpenRequests? = nil) throws -> Flow {
         let world = try makeIntegrationWorld(label)
         let book: (String) throws -> Book = { title in
             try world.makeSilentAudioBook(title: title, trackDurations: [5, 5], endOfBook: .continueNext)
@@ -874,7 +1042,8 @@ final class PhoneListeningFlowTests: XCTestCase {
         world.library.library.folders = [BookFolder(name: world.folder.path)]
         world.settings.endOfBookBehavior = .continueNext
 
-        let requests = ReadingListOpenRequests()
+        let requests = requests ?? ReadingListOpenRequests()
+        let preferences = makeSandboxedPreferences("\(label)Session")
         let loads = ReaderLoads()
         let media = NowPlayingService(installsSystemIntegrations: false, diagnosticSink: { _ in })
         let phoneTimer = SleepTimerService()
@@ -887,7 +1056,7 @@ final class PhoneListeningFlowTests: XCTestCase {
             ),
             notificationCenter: world.notifications,
             autoplayRequests: world.autoplayRequests,
-            preferences: makeSandboxedPreferences("\(label)Session"),
+            preferences: preferences,
             makeReader: { book in
                 let reader = ReaderViewModel(
                     book: book,
@@ -910,7 +1079,37 @@ final class PhoneListeningFlowTests: XCTestCase {
             }
         )
         addTeardownBlock { session.closeReader() }
-        return Flow(world: world, session: session, requests: requests, loads: loads, first: first, second: second, third: third)
+        return Flow(
+            world: world, session: session, preferences: preferences, requests: requests, loads: loads,
+            first: first, second: second, third: third
+        )
+    }
+
+    /// Opens `book` from the Reading List, which drops its finished books, and
+    /// tells its reader that it played and ended, as its player tells it.
+    /// - Returns: The reader, resting at the end, with the book still listed.
+    private func hearToItsEnd(_ book: Book, in flow: Flow) throws -> ReaderViewModel {
+        let library = flow.world.library
+        library.observeFinishedBooks()
+        let reader = try XCTUnwrap(flow.open(book, in: .readingList))
+        waitForReaderToLoad(reader)
+        // The session keeps a book that has played as its screen is left.
+        reader.isCurrentlyPlaying = true
+        XCTAssertTrue(eventually { flow.session.snapshot?.isPlaying == true }, "The session never saw the book play")
+        reader.handleEndOfBook()
+        XCTAssertTrue(eventually { library.finishedBooksAwaitingRelease.contains(book.id) }, "The list never heard of the end")
+        XCTAssertTrue(library.readingList.contains(book.id), "The book left the list under its reader")
+        return reader
+    }
+
+    /// Opens `flow`'s first book from its row and plays it, failing the test
+    /// when it never plays, and returns its reader.
+    private func openAndPlayFirst(in flow: Flow, _ context: String) throws -> ReaderViewModel {
+        let reader = try XCTUnwrap(flow.open(flow.first, in: .allItems))
+        waitForReaderToLoad(reader)
+        flow.session.togglePlayPause()
+        XCTAssertTrue(eventually(within: 30) { flow.session.snapshot?.isPlaying == true }, "\(context): the first never played")
+        return reader
     }
 
     /// A phone's reader model over `session`, as the app's is

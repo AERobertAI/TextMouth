@@ -7,7 +7,8 @@ import TextMouthParsers
 extension LibraryViewModel {
     /// Applies the original policy to every audiobook in the library
     /// (`AudioOriginalSweep`), at `now`, on a background queue as storage
-    /// work, and hands what it did to `completion` there. Does nothing while
+    /// work, and hands what it did to `completion` there. What a stopped edit
+    /// left half-written goes too (B175). Does nothing while
     /// the data directory can't be used. The library runs it at launch,
     /// after each recording is saved, after each edit is rendered, and after
     /// a book's own policy changes; tests call it with a clock of their own.
@@ -202,8 +203,7 @@ extension LibraryViewModel {
             along: timeRoute,
             from: saved.previousLayout,
             to: analysis,
-            track: Self.track(file, savedAs: saved.render.audioFile, in: place),
-            now: now
+            track: Self.track(file, savedAs: saved.render.audioFile, in: place)
         )
         let updated = library.books[row]
         save()
@@ -332,10 +332,9 @@ extension LibraryViewModel {
     nonisolated static func setAsidePodcastChapters(of book: Book, in package: URL) {
         do {
             try DatalessFiles.withoutDownloading {
-                try moveReplacing(
-                    TextMouthPaths.podcastChaptersSetAsidePath(in: package),
-                    with: TextMouthPaths.podcastChaptersPath(in: package)
-                )
+                let chapters = TextMouthPaths.podcastChaptersPath(in: package)
+                try moveReplacing(TextMouthPaths.podcastChaptersSetAsidePath(in: package), with: chapters)
+                StoreFetch.noteDeleted([chapters.lastPathComponent], in: package)
             }
             DiagnosticLog.event(
                 .storage,
@@ -369,7 +368,9 @@ extension LibraryViewModel {
         do {
             try DatalessFiles.withoutDownloading {
                 guard !FileManager.default.fileExists(atPath: live.path) else { return }
-                try FileManager.default.moveItem(at: TextMouthPaths.podcastChaptersSetAsidePath(in: package), to: live)
+                let setAside = TextMouthPaths.podcastChaptersSetAsidePath(in: package)
+                try FileManager.default.moveItem(at: setAside, to: live)
+                StoreFetch.noteDeleted([setAside.lastPathComponent], in: package)
                 brought = true
             }
             if brought {
@@ -414,8 +415,7 @@ extension LibraryViewModel {
         along route: AudioEditorTimeMap.Route?,
         from previous: BookContentIndex?,
         to current: BookContentIndex,
-        track: AudioEditPlaces.Track?,
-        now: Date
+        track: AudioEditPlaces.Track?
     ) {
         let book = library.books[row]
         guard !book.bookmarks.isEmpty || book.readingPosition != nil, route?.isEmpty != true else { return }
@@ -433,8 +433,7 @@ extension LibraryViewModel {
             position: book.readingPosition,
             track: track,
             from: previous,
-            to: current,
-            at: now
+            to: current
         )
         library.books[row].bookmarks = moved.bookmarks
         library.books[row].readingPosition = moved.position
@@ -474,6 +473,7 @@ extension LibraryViewModel {
                     return
                 }
                 try? FileManager.default.removeItem(at: old)
+                StoreFetch.noteDeleted([replaced], replacedBy: savedAs, in: package)
             }
         }
     }

@@ -9,10 +9,12 @@ Part of [TextMouth's documentation](../../README.md).
 - The iPhone's Library lists folders and books by the view you choose, and each row's commands are on VoiceOver's Actions rotor and in its context menu, one row at a time.
 - At the Reading List, the row after Library view is Reading List Options, whose value is the choice of When a book ends, as in "Reading List Options, Play the book below".
   It opens a sheet with the list's three choices in the Mac's words (see [The options above the list](library-reading-list.md#the-options-above-the-list)): When a book ends, as three rows with the one in force read as selected, then the switches Skip finished books and Remove books when finished.
+  The last two switches give the list [a voice, speed, and pitch of its own](own-voice-and-speed.md).
   Each choice is saved as you make it, the sheet stays until Done, and VoiceOver's focus returns to Reading List Options.
   The choice to keep the list's books downloaded is in Settings (see [Syncing on the iPhone](syncing-on-iphone.md)).
 - Open a folder and choose the first button on the bottom bar, "Folder settings for …", or choose Folder Settings, the first action on the folder's row.
   After the [folder's facts](#the-folder-settings-sheet), choose a row under When a book ends and set the Skip finished books switch.
+  The last two switches give the folder [a voice, speed, and pitch of its own](own-voice-and-speed.md).
   Each change takes effect at once.
   Only the Mac offers Open the next book in.
 - For a feed's folder, the button says "Feed settings for …" and the row action is Feed Settings; both open [Feed Info](feeds-on-iphone.md#feed-info-and-show-description).
@@ -20,6 +22,7 @@ Part of [TextMouth's documentation](../../README.md).
 - To move by the books or the folders shown, turn VoiceOver's rotor to Books or Folders and swipe up or down.
 - To get a removed book back, choose Recover in [Recently Deleted](settings-storage.md#recently-deleted-on-the-iphone).
 - Before you delete a book, [check what happens on your Mac](syncing-on-iphone.md#saving-space-on-the-iphone).
+- Removing a book that plays closes its reader, so the question before it ends with "“Moby-Dick” stops playing."
 - At the top right of a Library screen, after the title, are Search Library, Edit, and Go Forward.
   VoiceOver calls Edit "Enter edit mode", with the hint "Enters edit mode, for selecting several books to move or remove."
   After you go Back from a folder, Go Forward returns to it while the same folder is still in the same place under the same name.
@@ -275,21 +278,24 @@ The Continue button names the book last opened, as in "Continue: Emma", and open
 It shows that book's time left as a row does, as in "16:00 left", and VoiceOver says it as a row does, as in "Continue listening to Emma, 16 minutes remaining"; for a finished book, which has no time left, it shows and says none, as in "Continue listening to Emma".
 
 ## The toolbar's Add and Settings buttons
-<!-- id: toolbar-add-settings-buttons; keys: plus button, Add to Library, Up One Level, New Folder, Feed Settings, Folder Settings; src: TextMouth/Views/Library/LibraryFolderSettingsTarget.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/Models/AddToLibraryWording.swift, TextMouth/Views/Library/AddToLibrarySheet.swift -->
+<!-- id: toolbar-add-settings-buttons; keys: plus button, Add to Library, Up One Level, New Folder, Feed Settings, Folder Settings, Reading List Settings; src: TextMouth/Views/Library/LibraryFolderSettingsTarget.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/Models/AddToLibraryWording.swift, TextMouth/Views/Library/AddToLibrarySheet.swift -->
 
 The toolbar's buttons for adding and for settings:
 
 - Add to Library, a plus button between Up One Level, where that shows, and the edit mode button, opens the sheet of ways to add to the library (see [Adding books](adding-books.md)).
   It replaces the old Import, New from Text, and Add Feed buttons.
-- Feed Settings or Folder Settings, between New Folder and the Sort menu, shows only in a folder of the Folders view: never at the top of the library, and in no other view.
+- Between New Folder and the Sort menu, a folder of the Folders view has Feed Settings or Folder Settings, and the Reading List has Reading List Settings.
+  The top of the library and the other views have none of them.
   A feed's folder, the folder that lists the feed's episodes or articles, gets Feed Settings, even when it also holds books of your own; any other folder gets Folder Settings.
   - Feed Settings opens the feed's Feed Info, the sheet that Command-I opens on the feed's row (see [Podcasts and article feeds](feed-commands.md)).
     VoiceOver calls the button "Feed settings for" and the feed's title, as in "Feed settings for Planet Money", and its hint is "Opens the feed's settings: where its downloads go, what it lists and downloads, and what happens when an episode ends".
   - Folder Settings opens the Folder Settings sheet (below).
     VoiceOver calls the button "Folder settings for" and the folder's name, as in "Folder settings for Classics", and its hint is "Opens the folder's settings: what it holds, and what happens when one of its books ends".
-- Folder or Feed Settings, in the Library menu after Remove from Reading List and among the Library actions of the Shortcuts tab of Settings, does what the button does for the folder the window shows.
+  - Reading List Settings opens a sheet of that name, with the list's [own voice, speed, and pitch](own-voice-and-speed.md).
+    Its hint is "Opens the Reading List's settings: the voice, speed, and pitch of the books opened from it".
+- Folder or Feed Settings, in the Library menu after Remove from Reading List and among the Library actions of the Shortcuts tab of Settings, does what the button does for the folder or the list the window shows.
   It has no key until you give it one.
-  Where the window shows no folder, because it is at the top of the library or in another category, VoiceOver says "Open a folder first to see its settings".
+  Where the window shows neither, VoiceOver says "Open a folder first to see its settings".
 
 ## The Folder Settings sheet
 <!-- id: folder-settings-sheet; keys: folder options, listening options, Open the next book in, When a book ends, Skip finished books; src: TextMouth/Views/Library/FolderSettingsSheet.swift, TextMouth/Models/FolderSettingsWording.swift, TextMouth/Models/ListeningOptions.swift, TextMouth/Models/NextBookWindow.swift -->
@@ -313,7 +319,8 @@ On the Mac, the Folder Settings sheet shows a plain folder's facts and how liste
   A dimmed choice is not in effect: Next in Folder and Previous in Folder then follow the global setting.
   The checkbox "Skip finished books", checked unless you clear it, has the hint "Applies when listening goes on to another book".
   What they do is under When a book ends, including Where the next book opens, in [Reader windows](reader-book-end.md).
-  A folder's choices apply to the books directly in it, never to those in the folders inside it.
+  These three apply to the books directly in the folder, never to those in the folders inside it.
+- Two checkboxes after them give the folder [a voice, speed, and pitch of its own](own-voice-and-speed.md), which count in the folders inside it too.
 - Done closes the sheet, and so do Return and Escape, since nothing in the sheet takes typing.
   If another window deletes the folder while the sheet is open, the sheet says "This folder is no longer in the library." in place of the folder.
 

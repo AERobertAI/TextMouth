@@ -6,24 +6,35 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 The second half of [Library sync: the folder, the outbox, and the merge](library-sync.md): how a book's files travel, how each platform reaches the folder, when sync runs, and the nine rules.
 
 ## Placeholders and the pointer
-<!-- id: library-sync-placeholders; keys: In Cloud, .storeCopy.json, StorePointer, SyncPlaceholder, StoreBookStorage, orphan adoption; src: TextMouth/Services/SyncPlaceholder.swift, TextMouth/Services/Sync/StoreBookStorage.swift, TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Services/MaintenanceFileAccess.swift -->
+<!-- id: library-sync-placeholders; keys: In Cloud, .storeCopy.json, StorePointer, SyncPlaceholder, StoreBookStorage, orphan adoption; src: TextMouth/Services/SyncPlaceholder.swift, TextMouth/Services/Sync/StoreBookStorage.swift, TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Services/Sync/SyncSpaceSettings.swift -->
 
 A book another device added, and this one hasn't fetched, is a placeholder: a package holding only its bookInfo.json, made from the row the merge gave it, and `.storeCopy.json`, its pointer.
 The pointer (`StorePointer`) names the store, the book's manifest, the manifest's `uploaded` copy, and each file with its digest, size, modification time, and whether it is `onThisDevice`.
+`onThisDevice` false means that only the sync folder has the file.
+A file marked true that the package lacks counts as away too: `StoreFetch.pointer(in:)` corrects it at each read (`StorePointer.markingMissingFilesAway`, B149, B203), so no version goes up without it, and a download brings it back.
+Only what TextMouth itself deletes is a deletion that the book's next version uploads (B38).
+Code that deletes a file inside a package says so right after, with `StoreFetch.noteDeleted(_:replacedBy:in:)`: the pointer's `deleted` then holds the file's path, with the path of the file that took its place, or an empty string.
+A stop before the note leaves a file that comes back.
+A note ends once its file is back, once the file that took its place is gone too, or once none of the book's own files is left.
+Replace Existing, a saved audio edit, a conversion, the sweeps of kept originals, unused takes and stopped saves, podcast chapters set aside or put back, and the transcript's commands all note what they delete.
 Its dot keeps it out of `isPackageContentName`, export, and an older TextMouth's search.
-`SyncPlaceholder.make` writes it, writing the same files again after a crash changes nothing, and `SyncPlaceholder.isPlaceholder` is the question: a pointer, and the book's file not on this device.
+`SyncPlaceholder.make` writes it, writing the same files again after a crash changes nothing, and `SyncPlaceholder.isPlaceholder` is the question: a pointer, or a web marker (below), and the book's file not on this device.
+`SyncPlaceholder.filesAreAway`, by which a row says In Cloud, also counts a book that lacks any of its files here (B149, B203).
 
 So every file-level check reads a placeholder as a book not downloaded, and the cloud machinery is reused:
 - `StoreBookStorage` is a `BookCloudStorage` over the live one: it answers `notDownloaded` for a placeholder and fetches it on `download(_:)`, keeping the state of a fetch under way or failed, which the package's own files can't say.
-- A book's downloads fetch one at a time: each waits until the fetch before it has stopped, its work and not only its progress, and a download that waited fetches nothing when that fetch brought the files (B51).
+- A book's downloads fetch one at a time: each waits until the fetch before it has stopped, its work and not only its progress, then looks again, and fetches nothing when the files are here (B51, B52).
 - So the row says In Cloud, Download Now and the reader's download view (with Cancel and Try Again) fetch it, and `MaintenanceFileAccess` leaves it alone.
 - `BookCloudStates.showsCloudNotes` holds while sync is on.
-- Orphan adoption keeps a placeholder (`orphanedBook`), and the path repair passes it by.
+- Orphan adoption keeps a placeholder (`orphanedBook`), and the path repair names its file in its package, as any book's.
 - A book another device reloads from the web on a schedule has no copy in the store, so its placeholder holds only a web marker (`SyncPlaceholder.makeWebPackage`, `awaitsWebLoad`).
   Where `StoreFetch` would fetch files, the host fetches the book's address (`loadWebBookForSync`); the row's `awaitsFirstLoad` says it is yet to be fetched (FR69).
 
 A pointer is read only while sync is on (R1): `SyncActivity.isOn` is readable from any thread.
-After each sync the host records its placeholders as In Cloud (`LibraryViewModel.syncDidApply`), since the cloud refresher runs only while a Mac Library window is open.
+After each sync the host records every book whose files are away (`SyncPlaceholder.filesAreAway`) as In Cloud, and stops that once they are back (`LibraryViewModel.syncDidApply`), since the cloud refresher runs only while a Mac Library window is open.
+A book that lost files outside TextMouth, some or all (`StoreFetch.wereFilesDeleted`), also gets Remove Download's mark (`LibraryCloudCommands.leaveInCloud`), so under All books it stays in the cloud until it is opened or asked for.
+Neither a kept book nor one whose download stopped part way gets the mark, so both download again.
+A book whose whole package is gone gets its placeholder back ([what each device holds](library-sync-devices.md)).
 
 ## Copies that stay on one device
 <!-- id: sync-kept-files; keys: Kept Copies, old manifests; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift -->
@@ -32,11 +43,11 @@ After each sync the host records its placeholders as In Cloud (`LibraryViewModel
 `StoreFetch` filters both pointers and manifests so a full download from an older backup cannot install another device's kept files.
 
 ### A book whose own file has such a name
-<!-- id: sync-reserved-content; keys: B135, reservedContent, content.md.edited, isKeptCopy, entriesToKeep, isNamedAsKeptHere; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Parsers/PackageFileNames.swift -->
+<!-- id: sync-reserved-content; keys: B135, reservedContent, content.md.edited, isKeptCopy, entriesToKeep, isNamedAsKeptHere, B141, cacheNamedSource; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Parsers/PackageFileNames.swift, TextMouth/Models/Sync/SyncInterfaces.swift -->
 
-Somebody can import a file named like a kept copy, such as `content.md.edited-notes.txt`.
+In an older package the book's own file can have a name like `content.md.edited-notes.txt` that matches the rule for kept copies.
 It is the book, so it travels:
-- a backup gives it the role `content` only when the library's row or the package's record names it (`StoreFetch.sourceName(in:recorded:)`), and throws `FilesAreAway` when the named file isn't in the listing;
+- a backup gives it the role `content` only when the library's row or the package's record names it (`StoreFetch.sourceName(in:recorded:)`), and throws `FilesAreAway` when the named file isn't in the listing or the package lists nothing;
 - the manifest's role tells other devices, and the pointer's `reservedContent` keeps that through a file marked away (0.6.9 ignores the key);
 - a name that is exactly a safety copy's, marker and time with no extension, is never taken for the book, whatever a manifest of 0.6.9 calls it (`isNamedAsKeptHere`).
 
@@ -44,15 +55,41 @@ It is the book, so it travels:
 An update never reads that as a deletion, and `StorePointer.entriesToKeep(besides:)` keeps the file's digest in every pointer written anew.
 Without the digest an older file would pass for a change made here and go out over a newer one.
 
+TextMouth 0.6.9 and 0.6.10 can take a new manifest without taking a change to `content.md.edited.txt`.
+They can send either a revision or the earlier download as `content` along with an unrelated change.
+When the row or record names such a file as the book's own, a new backup marks it with `cacheNamedSource`.
+If an older writer sends different bytes and this device has checked its copy, `StoreFetch` saves the incoming file as a [kept download](#a-local-edit-during-a-download).
+The next backup restores the checked copy once it is here.
+If the writer leaves the file out, a device that removed its checked copy keeps the digest it needs to fetch the book again.
+Remove Download keeps a checked copy's mark even where the store's manifest came from an older writer and lacks it.
+The only book file a version lists is the book, unless this device knows its replacement.
+A device that never had the file takes it too: an older backup may have left it out while it had a password.
+An older TextMouth leaves a former file beside its replacement and lists both: `readManifest` takes the replacement alone, and later backups leave the former file out.
+A book of several files, such as a DAISY book, keeps a file with such a name.
+
+On upgrade the pointer can name the new manifest but still give the old digest, give the new digest with a zero time for a file missing from an earlier protected backup, or list no book file at all.
+Before uploading, `needsSourceCheck(in:source:)` sends that book through the usual update even when the manifest names agree.
+If the two versions disagree, `StoreUpdatePlan.make` asks whether the local bytes can be an older download (`mayBeOlder`):
+- bytes the store doesn't hold were made here, since no blob is ever deleted, so they stay the book and the manifest's file becomes a kept download;
+- bytes it holds, and any protected file, give way to the manifest's file and become the kept download.
+
+An older backup can also leave a protected source out of its pointer entirely.
+That device can't tell whether another one has removed the password since, so `back(up:)` sends the file without the mark.
+A device with another edition keeps its own, saves the protected file as a kept download and sends its edition back.
+Before installing a change under the same name, both an update and a full fetch save the differing local file as a kept download.
+
 ## Blobs, backup, and fetch
 <!-- id: library-sync-blobs; keys: SHA-256, content-addressed, manifest, StoreBackup, StoreFetch, budget, staging, backup order; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Parsers/FileDigest.swift, TextMouth/Services/Sync/SyncCenter.swift -->
 
 A book's files are copied into `Books/<book id>/` as blobs named by their SHA-256 (`StoreBackup.back(up:)`):
-- each file is cloned into the device's `Staging/` first and hashed there, so the digest is of exactly the bytes copied, even if the book changes meanwhile;
+- each file is cloned into the device's `Staging/` first and hashed there, so the digest is of exactly the bytes copied, even if the book changes meanwhile; the clone is unlocked, since that of a file locked in Finder could be neither renamed nor deleted (B205);
+- the locked copies that earlier versions left in `Staging/` and in the book's folder go at the book's next backup (`removeLockedCopies`): only a locked one, under such a copy's name, whose SHA-256 is that of a blob the package or the folder holds whole; any other stays;
 - a blob already in the folder isn't copied again, and nothing is written over a file (R4);
 - the manifest, named by the SHA-256 of its own bytes, lists every file with its path, digest, blob, size, and role (content, record, other), and is written only when the traveling files' digests differ from the existing one's (`StoreBackup.travels`, below);
 - the pointer lists every file before the first fetch, and marks one present only by its digest;
-- a package holding a symbolic link isn't backed up, and one with `cachedAudio` leaves that out.
+- a package holding a symbolic link isn't backed up;
+- nor is one with a folder that can't be read, or that lacks a file which TextMouth didn't delete itself (B203), since what it lacks would pass for deleted on every device (B38);
+- `cachedAudio`, and what a stopped save, audio edit or conversion left half-written, stay out of the manifest (`StoreBackup.isLeftOut`); every hidden name that begins with a UUID is one of these (`isHalfWritten`).
 - Backup lists a top-level .apnx file with the role other, and fetch brings it with the book.
   `StoreManifest.contentPath` skips them even when an older manifest calls them content.
   `StoreUpdateOutcome.readsTextAgain(ofAudiobook:)` requests a new reading even when only the page file changed.
@@ -62,30 +99,56 @@ Which books go when, in `SyncCenter.backUpBooks`:
 - `StoreBackupBudget` limits what is copied but not yet evicted to 2 GB, or the free space less 1 GB when that is smaller; a book over the budget waits unless nothing is held, and then goes alone;
 - the book's `content` waits for the drive to report the upload complete, unless the drive reports no upload state.
 - a book backed up before is looked at again (`StoreBackup.look(at:)`, below), so its changes go up too;
-- a book that can't be backed up is passed by for the launch, with a `SYNC_BACKUP` line.
+- a book moved or replaced after the scan, or one that loses a file as it is copied, waits for the next run (B38);
+- a book that can't be backed up for another reason is passed by for the launch, with a `SYNC_BACKUP` line.
 
 `StoreFetch.fetch` fills a placeholder:
-- each blob goes into `Staging/`, is checked against its SHA-256 and size, and only then moved in, so a package never holds a half file; a blob that doesn't match is `.damaged` and stays in staging;
+- each blob goes into `Staging/`, is checked against its SHA-256 and size, and is moved in once its bytes are on the disk (`SavedFile.flushAllToDisk`), so a package never holds a half file;
+- a blob that doesn't match is `.damaged`, and what came of it is deleted at once;
 - a manifest path must be plain names, never `..` or absolute (`StoreFetch.isSafe`), never the pointer's own name, and a blob named `<digest>.<ext>`;
 - each blob has 60 seconds, counting only time stalled; a cancelled fetch stops between files and the pointer says what is here, so the next fetch goes on;
 - each file is written at its manifest path, and the host sets the row's `filePath` (`syncDidFetch`); the device's own record is kept;
+- the row's name is the one an import gives, the file or folder at the top of the package, and for loose DAISY files the one that stands for the book (`StoreManifest.rowNames(in:)`);
+  the next scan mends a row that names a file no longer there (`nameMissed`);
 - on the iPhone the package is left out of iCloud Backup.
+
+A row never names a half-written EPUB that a stopped save left before 0.6.11 (`EPUBParser.withoutStrays`, B182).
+Its name tells such a copy until the file is here, and then what it holds, since a listener's own edition can have such a name.
 
 ### A local edit during a download
 <!-- id: store-interrupted-download; keys: kept download, pointer, digest; src: TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreBookStorage.swift -->
 
-`StoreFetch` retains the previous digest until installation.
+`StoreFetch` retains the previous digest until installation except for a [checked source](#a-book-whose-own-file-has-such-a-name), whose new digest lets a retry fetch the right file.
 Matching an older blob in the store alone cannot prove that a file is safe to overwrite.
 An ambiguous match is copied and both digests checked before replacement.
+The digest in the kept download's name lets another update reuse the same copy.
 A local change can remain in place for backup.
 Installation checks ownership again and cannot recreate a package removed during the fetch.
+
+### Files that a power cut damaged
+<!-- id: store-damaged-files; keys: power cut, forced restart, empty file, only zeros, isEmptied, canBeRemnant, restoreRemnants, B174; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreRemoval.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Base/SavedFile.swift, TextMouthProductionTests/StoreBackupTests.swift, TextMouthProductionTests/StoreFetchTests.swift -->
+
+A power cut can leave a file empty, cut short, or with zeros where its bytes never reached the disk.
+Such a file is no change made here, so it never goes up over the good copies (B174).
+
+- One that holds nothing, though the pointer has bytes for it and another digest (`StoreBackup.isEmptied`): `back(up:)` uploads nothing, marks it away in the pointer, and throws `FilesAreAway`.
+  So the book downloads again or says In Cloud.
+- One cut short: before a changed book goes up, `StoreFetch.restoreRemnants` looks at each changed file that shows lost blocks (`canBeRemnant`).
+  Such a file is no newer than the pointer has it, and either ends with a block of 4,096 bytes or has its full length and a block of zeros.
+  Only then is the store's copy fetched: a file made only of that copy's blocks and zeros (`isRemnant`) is put back, and any other goes up as a change.
+- While it can't be compared, or the book is in use, the book waits (`UpdateDeferred`); if the store's copy is damaged too, the book is passed by for this launch.
+- A book that no sync knows yet, and whose own files all hold nothing (`isEmptiedBook`), is passed by, so another device's good copy can still go up.
+- A download or an update replaces such a file and keeps no copy of it, and Remove Download may free one though it differs from the manifest's.
+- TextMouth before 0.6.11 sends an emptied file as a change: a device that knows the file with bytes keeps its own, and its next backup sends that again.
 
 ## A book's changed files
 <!-- id: library-sync-changed-content; keys: B37, StoreBackup.travels, StoreUpdatePlan, StoreFetch.update, SyncContentUpdate, heldContents, StoreBackupLook, carryPointer; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Services/DuplicateReplacement.swift -->
 
 After a book's first copy its package can change, and the change travels as the book's next version.
-`StoreBackup.travels(_:)` excludes kept copies as well as `bookInfo.json` (the device's own record) and the text each device reads for itself (`isDerivedText`: `content.md`, the copies Edit Text keeps, the content index).
-So the book's own files, `descriptions.json`, and a transcript travel; a text cache or a record change alone makes no version, and Redo Text Extraction uploads nothing.
+`StoreBackup.travels(_:)` excludes kept copies, `bookInfo.json` (the device's own record), `content.md`, the content index and names beginning with `content.md.`.
+For [the book's own file under such a name](#a-book-whose-own-file-has-such-a-name), the scan checks an older pointer entry against its manifest when the entry exists.
+The book's own files, `descriptions.json` and a transcript travel.
+A change to the text cache or record alone makes no version, so Redo Text Extraction uploads nothing.
 A text book's Edit Text edit travels as `.editedText.json`, which `EditedTextTravel` writes from the device's content.md and reads back into it (FU26).
 A book reloaded from the web on a schedule backs up and takes no files (`Book.staysOffSyncBackup`, FR69).
 
@@ -93,8 +156,25 @@ Backing up (`SyncCenter.scanBooksForBackup`):
 - a book with a recorded `content` is looked at by `StoreBackup.look(at:)`, which compares each file's size and time with the pointer's and reads no file of an unchanged book; the result is `.unchanged`, `.changed`, or `.holdsAnotherVersion`;
 - a book in use (`isBookBusyForSync`: open, edited, exported, transcribed, fetched) is looked at once it is free;
 - `back(up:)` hashes only a file the pointer doesn't vouch for, and when no traveling file differs it names the pointer's manifest and uploads nothing;
-- the pointer keeps naming the version the device holds until the new copy is recorded (`markUploaded`), with the times as they were before the copy, so an edit made during the upload is found next time;
+- the pointer keeps naming the version the device holds until the new copy is recorded (`markUploaded`), with the times as they were before the copy, so an edit or a deletion made during the upload is found next time;
+- a copy is recorded only while the book is still in the package it was made from, so one overtaken by Replace Existing or a move is dropped;
 - Replace Existing carries the pointer into the new package (`StoreFetch.carryPointer`, only while sync is on), so its copy is that book's next version.
+  It leaves the old files' times behind, so the first backup reads the new copy's files even when name, size and time agree (B142).
+  A copy of the old files can be recorded just as the new package takes their place.
+  The new one then gets that version's pointer from the end of the upload, which looks again where the book is (`StoreBackup.handOn`).
+  Without it, the next sync took that version for another device's and brought the old file back (B173).
+  If the old package names another version by the time of the swap, the replacement stops and says that the book changed (`Preparation.isCurrent(for:)`).
+  It drops the entry for a former `content.md.` file missing from that package.
+  The row or record identifies the replacement even when its name and format both change.
+  If a different revision arrives under the old name before the replacement is sent, or without the mark after that, it becomes a kept download and the row keeps naming the replacement.
+  A marked file is the book its writer holds, so it takes an ordinary file's place, which becomes a kept download: the two can have been recorded at the same moment.
+  After the first upload, the pointer can recover the replacement even if an older backup names only the previous file or omits a protected file altogether.
+  When an older backup left a protected file out of the pointer, the file on disk tells the device to download the replacement.
+  A device taking the replacement checks the new file before retiring the old one.
+  It keeps the old file as a download only if its bytes match neither the checked earlier edition nor the replacement.
+
+### Taking another device's version
+<!-- id: library-sync-taking-content; keys: StoreUpdatePlan, StoreFetch.update, readManifest, heldContents, contentUpdates, capitals, dropped file; src: TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift -->
 
 The baseline and the registers part ways here.
 `SyncEngine.heldContents()` is the content from the baseline: the version this device uploaded or took.
@@ -104,12 +184,15 @@ A listed key stays out of `appliedKeys` until its files are here, so the baselin
 Taking it (`SyncCenter.updateContents`, `StoreFetch.update`, `StoreUpdatePlan.make`), for each book:
 - it waits while the book is in use, while its own copy is queued or on its way up, while sync may not run, and while the files can't be fetched: offline, not downloaded, no room, or a path the download rule holds back (`mayDownload(asked:)`, under The moments);
 - a file whose digest the pointer names stays; a changed file that is away stays away; a changed file this device also changed and has not uploaded is kept, and the backup then uploads the two together (`keptLocalChanges`); any other changed file is fetched, a dropped one removed;
+- a version that names none of the book's own files deletes none, since an older TextMouth can upload one after someone deleted them (`readManifest`, B38);
+- a name that differs only in capitals is one file on a Mac's volume, so that file is given its new name and never removed;
+- a file that can't be looked at puts the update off, with nothing changed;
 - every blob is checked in `Staging/` before anything in the package changes, `mayReplace` is asked again, the files move in, and the pointer is written last;
 - the device's record is never touched, and a text book's text stays for the device to read again, which moves the saved places by the words around them; an audiobook takes the index too (`takesDerivedText`);
 - `syncDidUpdateContent` then sets the row from the content (format, checksum if free, counts, the file's path) and marks a text book's cache outdated when its file or descriptions changed.
 
 When two devices record versions before either sees the other's, the registers keep the later one whole (`SyncRegisters.merge`); the earlier one's blobs stay in the folder, named by no register.
-`.holdsAnotherVersion` is a package an older TextMouth left: it merged another device's record without the files, so the package holds an older version than the one recorded, which is taken first and never uploaded.
+`.holdsAnotherVersion` asks for an update before backup when an older TextMouth may have taken another device's record without its files.
 
 ### Dating an upload
 <!-- id: library-sync-upload-stamps; keys: B136, beginBackup, AwaitingBook, finishUpload, recordContent, joiningStamp; src: TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/SyncEngine.swift -->
@@ -137,7 +220,8 @@ The engine reaches the folder only through the `SyncFolderAccess` protocol (`wit
 - a call not begun at its limit (`coordinationLimit`, 30 seconds) is cancelled as `.folderBusy`, never `.notDownloaded`, and its body never runs once the caller has given up; a body already running gets one more limit (`CoordinatedCall`);
 - `waitUntilHere`: it asks iCloud Drive for one file once, answers `.offline` at once when the network is gone, and gives up as `.notDownloaded` after a limit counting only time with no bytes arriving, so a long file that is arriving is never cancelled;
 - the upload rule (`uploadState`): a folder with no sync flags reports nothing; where flags exist a missing upload flag means not yet; a quota error is `.failed(.outOfSpace)`; any other error is still uploading, never offline;
-- `isDeleted`, which treats a folder in a trash or Recently Deleted as missing, and the sweep of `.partial-` files older than an hour.
+- `isDeleted`, which treats a folder in a trash or Recently Deleted as missing, and the sweep of `.partial-` files older than an hour, in the device's own folder at each exchange and in a book's folder at its backup (FU87).
+  It goes by the date of their attributes, since a copy has the content's date of the file it copies.
 
 The Mac's `PlainSyncFolderAccess` finds the folder from its bookmark (`DataDirectoryPreferences.makeBookmark`) and renews a stale one.
 The iPhone's `PhoneSyncFolderAccess` wraps it with the picked folder's bookmark and its security scope, opened around each `withFolder`, and turns the system's errors into `SyncProblem`s; `TextMouthAppDelegate` installs it through `SyncFolderAccessFactory`.
@@ -164,7 +248,7 @@ A run records, renews a stale bookmark, opens the folder, reads `store.json` (ex
 
 `NetworkReachability` keeps one `NWPathMonitor`, whose reports carry `isExpensive` and `isConstrained`.
 An expensive or constrained path changes no write: writes are local and iCloud Drive decides when to upload.
-It does stop downloads nobody asked for (`NetworkPathReport.allowsDownloads(asked:anyConnection:)`, below) and adds the cellular hint to a stalled fetch (`SyncActivity.pathIsCostly`).
+It does stop downloads nobody asked for (`NetworkPathReport.allowsDownloads(asked:anyConnection:)`, [after a sync](library-sync-devices.md#keep-on-all-devices-and-the-downloads-after-a-sync)) and adds the cellular hint to a stalled fetch (`SyncActivity.pathIsCostly`).
 - Sync Now's downloads count as asked (`SyncCenter.mayDownload(asked:)`), so they use any connection, as Download Now and opening a book do.
 - Any other run waits for a path that is neither expensive nor constrained, unless this device's setting "Automatic syncing uses: Any connection" (`SyncPreferences.usesAnyConnection`, never in config.json) lets it use cellular data.
   Low Data Mode holds it back either way, and nothing starts before the first path report unless asked.
@@ -177,44 +261,6 @@ It does stop downloads nobody asked for (`NetworkPathReport.allowsDownloads(aske
 - On `didEnterBackground` it begins a background hold named sync, fires `.background`, and ends the hold at whichever comes first: the sync going idle (`waitUntilIdle`), or `backgroundHold`, 20 seconds.
   `HoldEnd` makes the end run once however many times it is asked, since the idle wait can't be cancelled.
 - With sync off every handler does nothing (R1).
-
-## Keep on All Devices and the downloads after a sync
-<!-- id: library-sync-keep-downloads; keys: SyncBookField.keep, KeptBooks, keptBookIDs, setKeep, downloadEvictedKeptBooks, allowsDownloads, usesAnyConnection, Low Data Mode; src: TextMouth/Services/KeptBooks.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Feeds/NetworkReachability.swift -->
-
-Keep on All Devices is a register, `SyncBookField.keep`, `true` or `false`, stamped by `SyncCenter.setKeep(_:for:)` when a person chooses.
-`SyncProjection.of` never projects it and `SyncMerge.apply` applies it to no row, so it lives only in the registers and the folder, and adds no key to library.json, config.json, or bookInfo.json (R5).
-`SyncCenter.keptBookIDs` hands the set to `KeptBooks.setSyncedBooks`, and `KeptBooks.isKept` answers for the person's own keeps, the reading list's, and these.
-
-After each run `LibraryViewModel.syncDidApply(keptBookIDs:mayDownload:)` calls `downloadEvictedKeptBooks(in:afterSync: true)`:
-- it downloads kept and listed books that are only in the cloud here, one at a time, as many as fit in the free space less 1 GB (`downloadWhatFits`, sized from the manifests by `StoreBookStorage.bytesToDownload`);
-- `mayDownload` is `SyncCenter.mayDownload(asked:)`, `NetworkPathReport.allowsDownloads`, under The moments.
-  By default it needs a satisfied path that is neither expensive nor constrained, so it starts on Wi-Fi or Ethernet with Low Data Mode off and waits otherwise;
-  nothing starts before the first path report, except after Sync Now;
-- a library in a cloud folder is left to the cloud refresher, and a synced library to this call alone;
-- the reading list's keeping is a choice of each device (`keepsReadingListBooks`), worked out and never written (`observeReadingListKeeping`).
-
-## Freeing a synced book
-<!-- id: library-sync-freeing; keys: StoreRemoval, SyncRemovalRefusal, FreeingCheck, removeDownloadAsync, BooksOnThisDevice, SyncDeviceSettings, BooksFreedOnPurpose, sweep; src: TextMouth/Services/Sync/StoreRemoval.swift, TextMouth/Services/Sync/StoreBookStorage.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Models/Sync/SyncDeviceSettings.swift, TextMouth/Services/Sync/SyncSpaceSettings.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift -->
-
-`StoreRemoval.removeDownload(of:bookID:mayDownload:)` frees a book's own files (`StoreBackup.role` content) and leaves the record, the text, and every other file.
-Never the last copy.
-In order, each step before the next:
-- the pointer names this store and a manifest; the manifest read from the folder is what its name says;
-- every blob and the manifest are listed and `uploadState` is `.uploaded` (not `.uploading`, not `.notReported`), then each file here that would go is the manifest's by size and SHA-256;
-- each blob is read back into staging and matches the manifest;
-- the files are listed again and compared by size, time, and file number, and `FreeingCheck.current` is asked (the library's protections, row, setting, sync on, `maySyncNow`, on the main actor);
-- the pointer is written with the files away, then the entries are removed, then the folder's copies of the blobs are evicted.
-A refusal is a `SyncRemovalRefusal`, with the package unchanged; `SyncWording.removalRefusal` says it.
-`mayDownload` is false on a costly path, checked before anything is hashed.
-
-`SyncCenter.removeBookDownload` refuses while the backup has the book queued or awaiting its upload record, and unless the registers hold its content (`backupForbidsFreeing`).
-`StoreBackup.back(up:)` refuses a package whose pointer says a file is away, and `markUploaded` takes each file's `onThisDevice` from the files found.
-`BookCloudStorage.removeDownloadAsync` is the seam; `StoreBookStorage` answers it, refusing a book being fetched, and with sync off in a local library.
-
-The settings are `SyncPreferences.booksOnThisDevice`, `removeAfterDays`, and `removalsBeganAt`, with `freedOnPurpose`: machine-local keys, never in config.json.
-`SyncSpacePolicy` counts days in 24-hour units from the latest of the opening, the play, the pointer's last write, and `removalsBeganAt`.
-`LibraryCloudCommands.removeUnopenedDownloads` is the sweep after each sync: one at a time, at most 25 removals, one summary.
-`downloadMissingBooks` is All books: it checks `pathIsCostly` and the choice before each book, and skips what `BooksFreedOnPurpose` holds.
 
 ## The rules R1 to R9
 <!-- id: library-sync-rules; keys: R1 to R9, inert, outbox first, one writer, SyncLaunchHold, massRemovalLimit, SyncWording; src: TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/SyncFolderIO.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncWording.swift, TextMouthProductionTests/OnDiskContractTests.swift -->

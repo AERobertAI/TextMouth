@@ -90,11 +90,7 @@ final class FormattedTextCommandsTests: XCTestCase {
     /// window where the action works, the same presses reach it. Plain Tab
     /// and Shift-Tab are nobody's shortcut and no dialog key.
     func testASheetKeepsControlTab() throws {
-        XCTAssertTrue(controlTab.isDialogKey)
-        XCTAssertTrue(controlShiftTab.isDialogKey)
-        XCTAssertFalse(KeyBinding(key: "tab").isDialogKey)
-        XCTAssertFalse(KeyBinding(key: "tab", shift: true).isDialogKey)
-        XCTAssertFalse(KeyBinding(key: "tab", command: true, control: true).isDialogKey)
+        XCTAssertEqual(KeyBinding.dialogKeys.filter { $0.key == "tab" } as Set, [controlTab, controlShiftTab])
 
         let center = NotificationCenter()
         let manager = KeyboardShortcutManager(

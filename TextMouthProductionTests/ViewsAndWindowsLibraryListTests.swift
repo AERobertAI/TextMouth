@@ -166,6 +166,77 @@ final class ViewsAndWindowsLibraryListTests: XCTestCase {
         XCTAssertEqual(republish["LibraryBookListRow"], 0, "A publish that changed nothing redrew rows")
     }
 
+    /// A changed shortcut draws neither the list of a Library window nor any row of its 134 books again, and makes no
+    /// row's context menu, whose items are made as it opens (FR22). What follows the change is what VoiceOver is given
+    /// for the rows on screen: their actions are named again, with the new key, and no other row's are.
+    ///
+    /// The window's own view is hosted, as the app makes it, since what it hands its list decides how often the list is
+    /// drawn: with a binding made of closures it was drawn for every change around it, of a shortcut or of the window in
+    /// front (`LibraryWindowView.shownViewID`).
+    func testAChangedShortcutRedrawsNoRow() {
+        let model = LibraryViewModel(initializeServices: false)
+        // A new window shows the top of Folders: here all the books, in manual order.
+        model.library = Library(books: (0..<134).map { (number: Int) in
+            Book(
+                title: "Book \(number)", format: .epub, filePath: "/nonexistent/keys-\(number).epub",
+                md5Hash: "keys-\(number)", manualSortOrder: number
+            )
+        }, folders: [])
+        model.library.folderSortSettings[LibraryLocation(category: .folders, folderPath: "").sortSettingsKey] =
+            FolderSortSetting(sortField: .manual, sortAscending: true)
+        // From a preferences store of the test's own, watching no key presses and posting where nothing listens.
+        let shortcuts = KeyboardShortcutManager(
+            userDefaults: makeSandboxedPreferences("library-list-keys"),
+            installsEventMonitor: false,
+            notificationCenter: NotificationCenter()
+        )
+        let rowsBefore = ViewBodyCounter.count(of: "BookRow")
+        let hosted = hostOffscreen(
+            LibraryWindowView()
+                .environmentObject(model)
+                .environmentObject(SettingsViewModel(notificationCenter: NotificationCenter(), initializeServices: false))
+                .environmentObject(LibraryWindowRouter())
+                .namesShortcutKeys(of: shortcuts, in: .library)
+        )
+        defer { takeDown(hosted.window) }
+        let drawn = ["LibraryView.list", "LibraryBookListRow", "BookRow", "MenuItemKeys"]
+        settleUntilQuiet(hosted.hostingView, watching: drawn, longerThan: Self.listOwnDelay)
+        XCTAssertGreaterThan(ViewBodyCounter.count(of: "BookRow"), rowsBefore, "No row was drawn, so none could be drawn again")
+
+        var changes = 0
+        /// Gives Move Up the other of two keys, Control-Command-R and
+        /// Control-Command-Y; returns what its key is called.
+        @discardableResult
+        func changeTheShortcut() -> String {
+            changes += 1
+            let key = KeyBinding(key: changes.isMultiple(of: 2) ? "y" : "r", command: true, control: true)
+            XCTAssertNil(shortcuts.updateBindings(for: .moveBookUp, to: [key]))
+            return key.accessibleDisplayString
+        }
+        publishUntilNoneDraws(of: drawn, in: hosted.hostingView) { changeTheShortcut() }
+        let namedBefore = ViewBodyCounter.count(of: "OfferedVoiceOverActions")
+        let runs = bodyRuns(of: drawn, in: hosted.hostingView, publishing: 10, warmUps: 0) { _ in changeTheShortcut() }
+        XCTAssertEqual(runs, Dictionary(uniqueKeysWithValues: drawn.map { ($0, 0) }), "A changed shortcut drew the list again")
+        // Counted before anything reads the list: macOS 27.2 makes every row for a client that goes through them all, as the
+        // looks below do, and each row made then names its actions anew.
+        let named = ViewBodyCounter.count(of: "OfferedVoiceOverActions") - namedBefore
+        XCTAssertLessThan(named, 10 * 134 / 2, "Rows off the screen named their actions again")
+
+        /// Fails unless VoiceOver comes to be given `key` after Move Up on
+        /// every row on screen that offers it.
+        func assertMoveUpNames(_ key: String, line: UInt = #line) {
+            /// Move Up's names now, as an assistive app is given them.
+            func names() -> Set<String> {
+                let actions = clientElements(in: hosted.hostingView).flatMap { $0.accessibilityCustomActions().map(\.name) }
+                return Set(actions.filter { $0.hasPrefix(LibraryManualMove.up.title) })
+            }
+            let expected: Set<String> = ["\(LibraryManualMove.up.title), \(key)"]
+            XCTAssertTrue(waitUntil(timeout: 10) { names() == expected }, "\(names()) in place of \(expected)", line: line)
+        }
+        assertMoveUpNames(changeTheShortcut())
+        assertMoveUpNames(changeTheShortcut())
+    }
+
     // MARK: - Fixtures
 
     /// Actions that do nothing, for rows that are only compared.

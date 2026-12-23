@@ -48,6 +48,7 @@ Otherwise every Library window shows Library Not Available, and the Try Again th
 <!-- id: loading-library-feeds; keys: index repair, orphan, adopt packages, dataless, recovery, library.json; src: TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryViewModel+IndexRecovery.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel.swift -->
 
 Loading reads library.json and every feed's own index, the feeds' rows onto the library's feed shelf (see [The reading list and feed items](state/library-index-reading-feeds.md)), and repairs the index against the disk (migrateOldBooksIfNeeded):
+- a library folder that a stop left hidden between the two steps of a respelling gets its name back (`TextMouthPaths.undoStoppedRespellings(in:)`, FU87): it is named `.textmouth-rename-` and its own name; where a folder of that name is there again, both stay;
 - every feed item's row waits on the shelf meanwhile;
 - books removed with Remove from Library Only stay out;
 - the books the checkpoint journal names take the newer reading positions their records hold (adoptNewerRecordedPositions);
@@ -69,9 +70,11 @@ An unreadable index skips all of this and enters recovery instead (see [Index-wr
 - Library sync: once the library is loaded, LibraryViewModel hands SyncCenter the library (install(host:dataDirectory:)); with no sync folder set up it does nothing, and otherwise it starts the launch sync ([Library sync](state/library-sync.md)).
 
 ## Recently Deleted
-<!-- id: phone-removal-receipts; keys: removing.json, entry.json, deleting.json, recover; src: TextMouth/Services/RecentlyDeleted.swift, TextMouth/ViewModels/RecentlyDeletedBooks.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
+<!-- id: phone-removal-receipts; keys: removing.json, entry.json, deleting.json, recover; src: TextMouth/Services/RecentlyDeleted.swift, TextMouth/ViewModels/RecentlyDeletedBooks.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Models/RemovalWording.swift -->
 
 Only the phone installs `RecentlyDeletedBooks`.
+On the phone every question before a deletion ends with `RemovalText.playbackStops(title:)` while the playing book is among its books, since its reader closes first (`LibraryViewModel.deletionMessage(_:deleting:)`).
+So do the hints of Replace Existing and Remove Download (B192).
 Each removal owns a new directory under `RecentlyDeleted`, even for a book removed twice.
 `removing.json` records the book, folder ID, path within the package and deadline before the rename.
 A successful index save for the batch lets the store commit the receipt as `entry.json`.
@@ -198,7 +201,7 @@ Then the unsaved-changes guard flushes what is pending and, with nothing unsaved
 
 Step 4 is the work a quit must not cut off, which is one list of QuitHold.Work (AppDelegate.heldWork), each with a kind, a longest wait, and a phrase for what it is doing:
 - "feed downloads" keep their place, for 3 seconds at most (FeedQuitHold.longestWait), saying "keeping the place of your feed downloads for next time".
-- "text re-reads" finish a book's text read again in another encoding, for 10 seconds at most (TextRereads.longestQuitWait), saying "reading a book's text again in another encoding", or "reading the text of 3 books again in another encoding" when several run.
+- "text re-reads" finish a book's text that is being read again, for 10 seconds at most (TextRereads.longestQuitWait), saying "reading a book's text again", or "reading the text of 3 books again" when several run.
 - "speech exports" stop with their finished chapters kept, for 5 seconds at most (SpeechExportsUnderWay.longestQuitWait), saying "stopping a speech export with the chapters it finished kept", or "stopping 2 speech exports with the chapters they finished kept" when several run.
 - "feed records" finish the feed changes still queued to write, for 10 seconds at most (FeedStore.longestQuitWait, FeedStore.quitWork(longestWait:)), saying "saving the changes to your feed subscriptions"; one it gives up on is reported as unsaved first (QuitHold.Work.gaveUp), with no Retry.
 - The phrase is read when the quit is asked, not when the work is made, so a count is right.
@@ -264,4 +267,5 @@ Two AppKit facts, shown by probes in real AppKit (Scripts/test/quit-while-held.p
 <!-- id: ogg-conversion-at-launch; keys: Ogg, Vorbis, audio conversion, once per library; src: TextMouth/ViewModels/LibraryViewModel+OggConversion.swift, TextMouth/ViewModels/OggConversionProgress.swift -->
 
 convertOggBooksOnce runs beside the launch passes, once per library (preference `library.oggAudioConvertedVersion.<identity>`), a book at a time through OggConversionProgress.enqueue, each committed on the manifest sessions' queue (B06).
+It goes by the files' names (`ImportAudioConverter.isOgg(_:)`): any other file that holds Opus or Vorbis waits for its book's first Play (see [A library book's audio converted](state/imports-audio-temporary-names.md#a-library-books-audio-converted)).
 
