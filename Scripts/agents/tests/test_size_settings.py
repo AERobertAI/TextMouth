@@ -95,11 +95,28 @@ class SizeSettingsTests(unittest.TestCase):
             self.assertEqual(size_settings.resolved(LIGHT, environ), LIGHT, environ)
 
     def test_a_light_build_keeps_only_what_costs_no_memory_at_link_time(self):
-        # Full link-time optimization's link takes several GB, and the frontend flags were tested only with it.
-        self.assertEqual(size_settings.settings(profile=LIGHT), ["GCC_OPTIMIZATION_LEVEL=z"])
-        self.assertEqual(size_settings.settings(profile=AUTO, environ={}), ["GCC_OPTIMIZATION_LEVEL=z"])
+        # Full link-time optimization's link takes several GB, so no setting of it may reach a light build.
+        found = size_settings.settings(profile=LIGHT)
+        self.assertEqual(found[0], "GCC_OPTIMIZATION_LEVEL=z")
+        self.assertEqual(len(found), 2, "the C code's level, and OTHER_SWIFT_FLAGS")
+        self.assertNotIn("LTO", " ".join(found))
+        self.assertEqual(size_settings.settings(profile=AUTO, environ={}), found)
         self.assertEqual(size_settings.settings(profile=AUTO, environ={"GITHUB_ACTIONS": "true"}),
                          size_settings.settings(profile=FULL))
+
+    def test_a_light_build_generates_each_modules_code_as_one_unit(self):
+        flag = "-enable-single-module-llvm-emission"
+        self.assertIn(f"-Xfrontend {flag}", size_settings.settings(profile=LIGHT)[1])
+        # A full build's link joins the units anyway, and a build may leave the flag out by its name.
+        self.assertNotIn(flag, " ".join(size_settings.settings(profile=FULL)))
+        self.assertNotIn(flag, " ".join(size_settings.settings(without=(flag,), profile=LIGHT)))
+        self.assertIn(flag, size_settings.known_names())
+
+    def test_swift_builds_own_setting_is_not_mistaken_for_it(self):
+        # SWIFT_USE_PARALLEL_WHOLE_MODULE_OPTIMIZATION=NO only passes -num-threads 1, which still makes one object for
+        # each file: measured with Xcode 27.2, it changes no size.
+        for profile in (FULL, LIGHT):
+            self.assertNotIn("PARALLEL_WHOLE_MODULE", " ".join(size_settings.settings(profile=profile)), profile)
 
     def test_an_unknown_profile_is_refused(self):
         with self.assertRaises(size_settings.UsageError):

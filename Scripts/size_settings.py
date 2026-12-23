@@ -10,7 +10,8 @@ with all of them against the baseline of -Osize alone: the Mac app 22,295,720 to
 app 17,171,842 to 13,834,194.
 
 A build takes them by its profile (PROFILES, below): "full" takes every setting; "light" takes only those that
-cost no memory at link time; "auto", the default, is full on GitHub Actions and light anywhere else. Full
+cost no memory at link time, and a compiler flag of its own (LIGHT_FLAGS); "auto", the default, is full on GitHub
+Actions and light anywhere else. Full
 link-time optimization's last step, the link, takes several GB of memory, which can freeze a Mac with 8 GB, so
 the Makefile builds full only for `make install` and `make release`, the app that ships.
 
@@ -74,9 +75,23 @@ LIGHT = "light"
 AUTO = "auto"
 PROFILES = (FULL, LIGHT, AUTO)
 
-# What a light build keeps: the settings that make no work at link time. The frontend flags were measured and
-# tested (release-goldens.sh) only with full link-time optimization, so a light build leaves them out too.
+# What a light build keeps of SETTINGS: what makes no work at link time.
 LIGHT_SETTINGS = ("GCC_OPTIMIZATION_LEVEL",)
+
+# The frontend flags of a light build, each passed as FRONTEND_FLAGS' are. Those above were measured and tested
+# (release-goldens.sh) only with full link-time optimization, so a light build leaves them out.
+LIGHT_FLAGS = (
+    # Generate each module's machine code as one unit. A whole-module build optimizes a module's Swift as one, then
+    # hands LLVM one unit for each source file, on several threads; the code every unit needs for itself (the copies
+    # and releases of a type's values, a generic's specializations) is then in each of their objects. As one unit it
+    # is there once, and LLVM's own passes see the whole module. The first file's object then holds the module, and
+    # the others hold nothing (libtool notes that they have no symbols). A full build has no use for it: its link
+    # joins every unit anyway. The cost is time: one thread generates the module's code instead of several.
+    # Swift Build has a setting that sounds like this one, SWIFT_USE_PARALLEL_WHOLE_MODULE_OPTIMIZATION=NO. It passes
+    # only -num-threads 1, which still makes one object for each file: tried with Xcode 27.2 on a library of three
+    # files, it left the code the same size, and this flag took it from 31,276 bytes to 14,736.
+    "-enable-single-module-llvm-emission",
+)
 
 
 class UsageError(Exception):
@@ -98,11 +113,11 @@ def resolved(profile=AUTO, environ=None):
 def settings(without=(), profile=AUTO, environ=None):
     """The settings of `profile` as `NAME=VALUE` strings, in order. `without` names settings (by name) and
     frontend flags (by flag) to leave out; OTHER_SWIFT_FLAGS goes with its last flag. A light build keeps only
-    LIGHT_SETTINGS, and none of the frontend flags."""
+    LIGHT_SETTINGS, and passes LIGHT_FLAGS in place of FRONTEND_FLAGS."""
     full = resolved(profile, environ) == FULL
     out = [f"{name}={value}" for name, value in SETTINGS
            if name not in without and (full or name in LIGHT_SETTINGS)]
-    flags = [flag for flag in FRONTEND_FLAGS if flag not in without] if full else []
+    flags = [flag for flag in (FRONTEND_FLAGS if full else LIGHT_FLAGS) if flag not in without]
     if flags and "OTHER_SWIFT_FLAGS" not in without:
         out.append("OTHER_SWIFT_FLAGS=$(inherited) " + " ".join(f"-Xfrontend {flag}" for flag in flags))
     return out
@@ -113,15 +128,15 @@ USAGE = """usage: size_settings.py [--list] [--without NAME[,NAME...]] [--profil
 Prints the Release size settings of a profile, as shell-quoted words on one line (the Makefile's form), or one
 NAME=VALUE per line with --list. --without leaves out settings by name (SWIFT_LTO) and frontend flags by flag
 (-internalize-at-link), joined by commas. --profile chooses the profile: full takes every setting, light only
-those that cost no memory at link time, and auto (the default) is full on GitHub Actions and light anywhere
+those that cost no memory at link time, with a flag of its own, and auto (the default) is full on GitHub Actions and light anywhere
 else. --which prints the profile the build would take, full or light, in place of the settings. The value of
 --without and of --profile is the next argument, or follows an equals sign."""
 
 
 def known_names():
-    """Every name --without takes: each setting's name, each frontend flag, and OTHER_SWIFT_FLAGS, which holds
-    the flags."""
-    return {name for name, _ in SETTINGS} | set(FRONTEND_FLAGS) | {"OTHER_SWIFT_FLAGS"}
+    """Every name --without takes: each setting's name, each frontend flag of either profile, and OTHER_SWIFT_FLAGS,
+    which holds the flags."""
+    return {name for name, _ in SETTINGS} | set(FRONTEND_FLAGS) | set(LIGHT_FLAGS) | {"OTHER_SWIFT_FLAGS"}
 
 
 def option_value(argv, index, option):
