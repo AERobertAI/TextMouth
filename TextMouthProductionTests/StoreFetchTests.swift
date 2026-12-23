@@ -1842,12 +1842,13 @@ final class StoreFetchTests: XCTestCase {
     /// A book has a track in two formats, and one of the two is lost. The other one's new file has the name that the lost
     /// one's would have, and took the place of only one: the lost one is away. With no note to tell which, both are (B235).
     func testANewFileTookThePlaceOfOneFileOnly() async throws {
-        let tracks = ["audio/1.flac", "audio/2.flac", "audio/2.mp3"], lost = "audio/2.flac", edited = "audio/2.mp3", new = "audio/2.m4a"
-        for (isOlder, isNoted) in [(true, false), (true, true), (false, true)] {
-            let (package, backup, _, _) = try makeBook(of: tracks, isOlder: isOlder)
+        let lost = "audio/2.flac", edited = "audio/2.mp3", new = "audio/2.m4a"
+        // With another track that is as it was sent, and with none, as Replace Existing would leave the book.
+        for (isOlder, isNoted, others) in [(true, false, ["1.flac"]), (true, false, []), (true, true, ["1.flac"]), (true, true, []), (false, true, [])] {
+            let (package, backup, _, _) = try makeBook(of: others.map { "audio/\($0)" } + [lost, edited], isOlder: isOlder)
             try FileManager.default.removeItem(at: package.appendingPathComponent(lost))
             try Data("The new words.".utf8).write(to: package.appendingPathComponent(new))
-            try writeRecord(naming: "audio", playing: ["1.flac", "2.m4a"], in: package)
+            try writeRecord(naming: "audio", playing: others + ["2.m4a"], in: package)
             try FileManager.default.removeItem(at: package.appendingPathComponent(edited))
             if isNoted { StoreFetch.noteDeleted([edited], replacedBy: new, in: package) }
 
