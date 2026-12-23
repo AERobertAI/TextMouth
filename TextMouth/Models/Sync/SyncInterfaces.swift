@@ -522,6 +522,15 @@ struct StoreManifest: Codable, Equatable, Sendable {
     var formatVersion: Int
     var bookID: UUID
     var files: [File]
+    /// The versions this one was made from, by their manifests' names, the newest first, and `beginning` after the
+    /// first: whoever made it had taken each of them. So a version that isn't among them was made at the same time on
+    /// another device (B161, `fork(named:from:)`). Nil from TextMouth 0.6.10 and earlier, which don't say.
+    var madeFrom: [String]?
+
+    /// What stands in `madeFrom` before a book's first version. It names no manifest.
+    static let beginning = "beginning"
+    /// The most versions `madeFrom` names, so a book edited every day for years keeps a small manifest.
+    static let mostVersionsNamed = 100
 }
 
 /// `.storeCopy.json` in a book's package: its manifest and which files are here.
@@ -549,5 +558,10 @@ struct StorePointer: Codable, Equatable, Sendable {
     /// the path of the file that took its place, or "". They stay listed until the book's next version, which lacks them,
     /// has gone up (B38). Nothing else that makes a file go missing here deletes it on another device (B203).
     var deleted: [String: String]?
+    /// `StoreManifest.madeFrom` of the version `manifest` names, so that the next one says it without reading that (B161).
+    var madeFrom: [String]?
+    /// True where this device made that version itself, and nil where it took it from another. So it is the one to keep a
+    /// copy of a file that only the sync folder has any more (B161).
+    var madeHere: Bool?
     static let fileName = ".storeCopy.json"
 }
