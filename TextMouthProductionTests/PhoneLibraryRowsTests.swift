@@ -360,12 +360,14 @@ final class PhoneLibraryRowsTests: XCTestCase {
 
     /// XCUIVoiceOverService cannot turn a rotor. Alongside the entry
     /// tests, catch a detached modifier or a list missing its scroll ID.
+    /// Headings and Bookmarks know a row by their `ForEach`: with an `.id`
+    /// on the row, a list makes every row as it opens (B221).
     func testPhoneRotorsAreAttachedToTheListsWithTheirScrollTargets() throws {
         let views = AppSourceFile.folder.appendingPathComponent("Platform/iOS/Views")
         let lists = [
             ("Library/PhoneLibraryView", "LibraryRotors.phone(rows", ".id(PhoneLibraryFocus.row(row.id))", "proxy.scrollTo"),
-            ("Reader/PhoneHeadingsSheet", "ListRotor.headings(rows", ".id(Focus.heading(row.id))", "proxy: proxy"),
-            ("Reader/PhoneBookmarksSheet", "ListRotor.bookmarks(model.rows", ".id(Focus.bookmark(row.id))", "proxy: proxy"),
+            ("Reader/PhoneHeadingsSheet", "ListRotor.headings(rows", "ForEach(rows, id: \\.focus)", "proxy: proxy"),
+            ("Reader/PhoneBookmarksSheet", "ListRotor.bookmarks(model.rows", "ForEach(model.rows, id: \\.focus)", "proxy: proxy"),
             ("Reader/PhoneSearchSheet", "ListRotor.searchResults(model.results", "ForEach(model.results)", "proxy: proxy"),
         ]
         for (path, modifier, target, scroll) in lists {

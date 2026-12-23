@@ -74,8 +74,11 @@ final class PhoneLongListTests: XCTestCase {
             window.shortcutHosts.anyObject?.acceptsKeys == true && shows(IndexPath(item: 500, section: 1), in: window)
         }
         XCTAssertTrue(opened, "The sheet takes no keys, or opened away from its place")
-        reader.navigateToHeading(reader.headings[1_720])
-        XCTAssertTrue(eventually(within: Self.patience) { reader.currentChapterIndex == 17 })
+        let heading = reader.headings[1_720]
+        reader.navigateToHeading(heading)
+        // The sheet goes by the place that the reader shows, which follows a jump a moment later (`playbackUIRefreshInterval`).
+        let shown = eventually(within: Self.patience) { PhoneHeadingsModel(reader: reader).currentHeadingID == heading.id }
+        XCTAssertTrue(shown, "The reader never showed the heading it went to")
         let sheet = try XCTUnwrap(window.shortcutHosts.anyObject)
         for (time, key) in ["space", "k", "l"].enumerated() {
             XCTAssertFalse(sheet.press(KeyBinding(key: key), at: Double(time + 1)), "The sheet took \(key)")
