@@ -14,7 +14,16 @@ The pointer (`StorePointer`) names the store, the book's manifest, the manifest'
 A file marked true that the package lacks counts as away too: `StoreFetch.pointer(in:)` corrects it at each read (`StorePointer.markingMissingFilesAway`, B149, B203), so no version goes up without it, and a download brings it back.
 Only what TextMouth itself deletes is a deletion that the book's next version uploads (B38).
 Code that deletes a file inside a package says so right after, with `StoreFetch.noteDeleted(_:replacedBy:in:)`: the pointer's `deleted` then holds the file's path, with the path of the file that took its place, or an empty string.
-A stop before the note leaves a file that comes back.
+A stop before the note leaves a file that comes back, unless the book itself tells that it was replaced.
+
+TextMouth 0.6.10 and earlier noted nothing, so an update can meet a book that one of them replaced or edited and had not sent (B235).
+`replacedUnnoted` then takes a missing file of the book's own for replaced when both hold:
+- the record, or the index of a book of several tracks, names a file that is here and that the pointer doesn't list yet (`StoredBookRecord.openedFiles`);
+- they no longer name the missing one.
+
+Only TextMouth writes those two, and it does so before the old file goes, so a loose file in the package proves nothing.
+Where they don't tell, the file is away and a download brings it back.
+
 A note ends once its file is back, once the file that took its place is gone too, or once none of the book's own files is left.
 Replace Existing, a saved audio edit, a conversion, the sweeps of kept originals, unused takes and stopped saves, podcast chapters set aside or put back, and the transcript's commands all note what they delete.
 Its dot keeps it out of `isPackageContentName`, export, and an older TextMouth's search.
