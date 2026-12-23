@@ -1707,16 +1707,20 @@ final class StoreFetchTests: XCTestCase {
     }
 
     /// A file that is gone, and that nothing in the book itself says TextMouth replaced, is away: a loose file of the right
-    /// kind in its package proves nothing, and neither does one that the index names where it names the lost one too, a
-    /// folder whose index can't be read, or a name written with other capitals (B203, B235).
+    /// kind in its package proves nothing. Nor does a new file that is gone as well, one that the index names where it
+    /// names the lost one too, an index that only no longer names the lost one, a folder whose index can't be read, or a
+    /// name written with other capitals (B203, B235).
     func testALostFileIsNeverTakenForAReplacedOne() async throws {
         let cases: [(before: [String], lost: String, loose: String, source: String, tracks: [String])] = [
             (["minutes.txt"], "minutes.txt", "alpha.txt", "minutes.txt", []),
+            (["minutes.txt"], "minutes.txt", "alpha.txt", "notes.txt", []),
+            (["audio/1.mp3", "audio/2.mp3"], "audio/2.mp3", "audio/2.m4a", "audio", ["1.mp3"]),
             (["audio/1.mp3", "audio/2.mp3"], "audio/2.mp3", "audio/2.m4a", "audio", []),
             (["audio/1.mp3", "audio/2.mp3"], "audio/2.mp3", "audio/2.m4a", "audio", ["1.mp3", "2.mp3"]),
             (["audio/1.mp3", "audio/2.mp3"], "audio/2.mp3", "audio/3.mp3", "audio", ["1.mp3", "2.mp3", "3.mp3"]),
             (["audio/Disc/1.mp3", "audio/Disc/2.mp3"], "audio/Disc/2.mp3", "audio/3.mp3", "audio", ["disc/1.mp3", "disc/2.mp3", "3.mp3"]),
             (["Minutes.rtfd/TXT.rtf", "Minutes.rtfd/1.png"], "Minutes.rtfd/1.png", "notes.txt", "Minutes.rtfd", []),
+            (["Minutes.rtfd/TXT.rtf", "appendix.txt"], "appendix.txt", "notes.txt", "Minutes.rtfd", []),
         ]
         for (before, lost, loose, source, tracks) in cases {
             let (package, backup, sent, _) = try makeBook(of: before)
