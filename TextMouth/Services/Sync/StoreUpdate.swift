@@ -98,7 +98,7 @@ struct StoreUpdatePlan: Equatable, Sendable {
     ///     rather than a change made here. Asked only where an older TextMouth's pointer can't tell.
     ///   - fileNumber: which file of the volume a path leads to; nil when there is none.
     ///   - shared: where the two versions were made at the same time (`StoreManifest.fork`), the SHA-256 of each of the
-    ///     book's own files in the version both were made from; nil for an ordinary next version.
+    ///     book's own files in what both were made from; nil for an ordinary next version.
     ///   - added: the book's own files here that `pointer` doesn't list, as Replace Existing leaves the new one. Asked only
     ///     where one it lists is gone.
     ///   - local: what the file at a path is on this device.
@@ -417,19 +417,19 @@ extension StoreFetch {
     struct UpdateDeferred: Error, Equatable {}
 
     /// Where `manifest`, called `name`, and the version `pointer` names were made at the same time on two devices, the
-    /// SHA-256 of each of the book's own files in the version both were made from (`StoreManifest.fork`): whoever made
-    /// `manifest` had seen those, and none that came after. Nil for an ordinary next version, for which nothing more is
-    /// read.
+    /// SHA-256 of each of the book's own files in what both were made from (`StoreManifest.fork`): whoever made `manifest`
+    /// had seen those, and none that came after. Nil for an ordinary next version, for which nothing more is read.
     private func filesBeforeFork(to manifest: StoreManifest, named name: String, from pointer: StorePointer) async throws -> Set<String>? {
-        guard let shared = manifest.fork(named: name, from: pointer) else { return nil }
-        // Before its first version the book had none.
-        if shared == StoreManifest.beginning { return [] }
-        do {
-            return Set(try await storedManifest(named: shared, of: pointer.bookID).files.lazy.filter(\.isBookFile).map(\.sha256))
-        } catch SyncProblem.damaged {
-            // No later sync could read it either. Then each file that goes is kept, one too many rather than too few.
-            return []
+        guard let versions = manifest.fork(named: name, from: pointer) else { return nil }
+        var files: Set<String> = []
+        for version in versions {
+            do {
+                files.formUnion(try await storedManifest(named: version, of: pointer.bookID).files.lazy.filter(\.isBookFile).map(\.sha256))
+            } catch SyncProblem.damaged {
+                // No later sync could read it either. Then each file that goes is kept, one too many rather than too few.
+            }
         }
+        return files
     }
 
     /// The paths of the book's own files in the package at `package`, whether or not a pointer lists them. None for a

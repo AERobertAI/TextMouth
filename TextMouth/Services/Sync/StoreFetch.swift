@@ -165,17 +165,20 @@ extension StorePointer {
 }
 
 extension StoreManifest {
-    /// The newest version that this one, called `name`, and the one `pointer` names were both made from, where neither
-    /// was made from the other: two devices changed the book at the same time (B161). Nil for an ordinary next version,
-    /// and where nothing tells.
+    /// Tells whether this version, called `name`, and the one `pointer` names were made at the same time on two devices,
+    /// neither from the other (B161): then the versions that both were made from, of which the newest is enough. Nil for
+    /// an ordinary next version, and where nothing tells.
     ///
-    /// A version that TextMouth 0.6.10 or earlier made says nothing, and the ones made from it can't say what came before
-    /// it, nor do they name every version of a long line. So that this one doesn't name the other proves nothing by itself.
+    /// A version that TextMouth 0.6.10 or earlier made says nothing, the ones made from it can't say what came before it,
+    /// and none names every version of a long line. So that this one doesn't name the other proves nothing by itself.
     /// Only a version both name does, or `beginning`: the list then reaches back past the other one, and would hold it.
-    func fork(named name: String, from pointer: StorePointer) -> String? {
+    /// Where the other can't say what it was made from, that is any of the versions named here.
+    func fork(named name: String, from pointer: StorePointer) -> [String]? {
         guard let madeFrom, name != pointer.manifest, !madeFrom.contains(pointer.manifest) else { return nil }
-        let shared = (pointer.madeFrom ?? []).first { $0 == name || madeFrom.contains($0) }
-        return shared ?? (madeFrom.contains(Self.beginning) ? Self.beginning : nil)
+        let reachesBeginning = madeFrom.contains(Self.beginning)
+        guard let others = pointer.madeFrom else { return reachesBeginning ? madeFrom.filter { $0 != Self.beginning } : nil }
+        guard let shared = others.first(where: { $0 == name || madeFrom.contains($0) }) else { return reachesBeginning ? [] : nil }
+        return shared == Self.beginning ? [] : [shared]
     }
 
     /// The first of the book's own files, by path.
