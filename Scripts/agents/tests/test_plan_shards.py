@@ -48,10 +48,41 @@ class PlanShardsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "request.json"
             path.write_text(request if isinstance(request, str) else json.dumps(request))
-            out = io.StringIO()
-            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            out, self.said = io.StringIO(), io.StringIO()
+            self.summary = Path(folder) / "summary.md"
+            self.summary.write_text("An earlier step's words.\n")
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(self.said), \
+                    mock.patch.dict("os.environ", {"GITHUB_STEP_SUMMARY": str(self.summary)}):
                 status = plan_shards.main([str(path)])
+            self.summary_text = self.summary.read_text()
         return status, out.getvalue().splitlines()
+
+    def test_the_jobs_summary_says_how_many_of_the_iphones_classes_a_request_runs(self):
+        every = ios_ui_tests.all_classes()
+        interface = len(ios_ui_tests.ui_classes())
+        some = [ios_ui_tests.ui_classes()[0], self.UNIT_CLASS]
+        for request, sentence in (
+                # The mistake of December 23, 2026: a class beside "ios_ui": true is the only one that runs.
+                ({"ios_ui": True, "classes": some}, f"This request runs 2 of the iPhone's {len(every)} test classes (1 interface, "
+                                                    "1 unit), in 1 job."),
+                ({"ios_ui": True, "ios_shards": 5}, f"This request runs all {len(every)} of the iPhone's test classes ({interface} "
+                                                    f"interface, {len(every) - interface} unit), in 5 jobs."),
+                ({"classes": [f"{some[0]}/testOne", self.UNIT_CLASS]}, f"This request runs 2 of the iPhone's {len(every)} test "
+                 "classes, 1 of them only in part (1 interface, 1 unit), in 1 job."),
+                ({"classes": []}, f"This request builds the iPhone app and runs none of the iPhone's {len(every)} test classes."),
+                ({"full": True, "ios": False}, f"This request builds no iPhone app and runs none of the iPhone's {len(every)} "
+                                               "test classes.")):
+            with self.subTest(request=request):
+                status, lines = self.plan(request)
+                self.assertEqual((status, self.said.getvalue()), (0, sentence + "\n"))
+                self.assertEqual(self.summary_text, "An earlier step's words.\n" + sentence + "\n", "added to the summary")
+                self.assertNotIn(sentence, lines, "stdout holds the step's outputs alone")
+
+    def test_away_from_github_the_sentence_is_only_printed(self):
+        with mock.patch.dict("os.environ"), contextlib.redirect_stderr(io.StringIO()) as said:
+            plan_shards.os.environ.pop("GITHUB_STEP_SUMMARY", None)
+            plan_shards.say("This request runs 1 of 2.")
+        self.assertEqual(said.getvalue(), "This request runs 1 of 2.\n")
 
     def counting_ios_as(self, total_seconds):
         """A patch that counts the iPhone classes a request asks for as `total_seconds` in all, spread evenly, so a plan rests

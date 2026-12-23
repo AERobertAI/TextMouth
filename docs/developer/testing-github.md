@@ -35,6 +35,7 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
    The Mac chooses `shards` from the classes' times on the runner (`Scripts/agents/class-times.json`, one shard per 10 minutes of tests, 1 to 4); the full suite asks for 4.
 2. **Plan** (Linux, seconds).
    `Scripts/agents/plan_shards.py` reads the request and says how many test jobs to start, and whether the iPhone build is wanted (`"ios": false` leaves it out) and whether the build starts from nothing (`"cold": true`).
+   The job's summary and its log say in one sentence how many of the iPhone's classes the request runs ("4 of the iPhone's 419 test classes").
    The jobs are in `.github/workflows/tests.yml`, which `test-build.yml` (a push to `TestBuild`) and `check.yml` (the gate on main) both call.
 3. **Test** (macOS, one job per shard).
    - Each job restores the last run's build products from the cache,
@@ -74,6 +75,7 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
 
      The unit tests run first, and the interface tests wait out [a new simulator's first minutes](testing-iphone.md#a-new-simulators-first-minutes).
      `"ios": false` leaves the whole iPhone job out, and `"ios_ui": false` only the tests.
+     `"ios_ui": true` runs every iPhone class, but only when the request names none: with one named, it runs the named ones alone.
      The job restarts the audio service as the shards do.
      The tests run in one simulator: two clones (`PARALLEL_WORKERS`) took no less time on the runner's three cores, and xcodebuild printed no failure message for a failed test then.
    - **Its results** are `ios-ui-summary.txt` and `ios-ui.log`.
@@ -231,13 +233,11 @@ The runs are listed in the report of the `cisuite` branch (`ci/suite-clean`).
 - **The iPhone job** (beside the shards): the build takes 3.5 minutes and the simulator's set-up 5.8 (its first boot about 5.7), so it is on the longest path whenever it runs the interface tests.
   - **Three cuts** after run 43716590818, whose two jobs spent 11.6 and 8.2 minutes building and 3.6 and 3.4 setting up the simulator.
     The build names one architecture, since 1,086 files had been compiled twice; the keyboard settings are no longer written (the typing tests dismiss its first-use page).
-    `Scripts/agents/ios-class-times.json` held the interface classes' measured times (873 seconds, not 673), with `TARGET_SHARD_SECONDS` at 600, so the full suite stayed two iPhone jobs (it holds Xcode 27.2's now, 3,757 seconds: four jobs, the Mac one).
-    The next full run took 26.2 minutes in all, its iPhone jobs 25.1 and 26.7.
+    `Scripts/agents/ios-class-times.json` held measured times, so the full suite stayed two iPhone jobs of about 26 minutes (its tests have grown tenfold since: [five jobs](testing-iphone.md#a-new-simulators-first-minutes)).
   - **The interface tests add the most.**
     A launch of the app takes 10 to 15 seconds on the runner's three slow cores, and the tests wait for screens.
-    The 35 interface tests took about 733 seconds, and the unit bundle's 1,979 tests (the Mac's shared test files among them) 71 seconds; the whole step took 17.5 minutes, 2.3 of them the simulator's set-up.
+    In a whole suite they take 139 minutes over all jobs, and the unit tests 22.
     So the interface tests, not the unit tests, are what to split, and the iPhone job is the longest of a full run.
-    Two clones of the simulator took 17.1 minutes against 17.5 for one.
   - **Two cuts that were tried.**
     Looking with `exists` before a wait (`XCUIElement.appears(within:)`), the keyboard's one-time page checked with `exists`, and the timer test waiting for its value to change cost nothing and saved time.
     Starting the simulator while the app builds was tried and taken out: the runs that did it found `bootstatus` still waiting after 300 seconds, so did one with the change undone, and the next booted in 2.5 minutes; the cause is not known.
