@@ -158,36 +158,53 @@ enum VoiceOverAnnouncer {
         }
     }
 
-    /// Whether VoiceOver is on nothing: on an iPhone it is, for most of a
-    /// second, from a menu's closing until it lands on the screen beneath
-    /// (B232). A test says so itself.
-    static var isBetweenPlaces: @MainActor () -> Bool = {
+    /// Where VoiceOver is, as far as an answer has to know.
+    enum Place: Equatable {
+        /// Nobody tells: on a Mac, and while VoiceOver is off.
+        case unknown
+        /// On nothing, as on an iPhone for most of a second from a menu's
+        /// closing until VoiceOver lands on the screen beneath (B232).
+        case nowhere
+        /// On an element of the screen.
+        case element(ObjectIdentifier)
+    }
+
+    /// Where VoiceOver is now. A test says so itself.
+    static var place: @MainActor () -> Place = {
         #if os(iOS)
-        return reportsCompletion && UIAccessibility.focusedElement(using: .notificationVoiceOver) == nil
+        guard reportsCompletion else { return .unknown }
+        guard let element = UIAccessibility.focusedElement(using: .notificationVoiceOver) else { return .nowhere }
+        return .element(ObjectIdentifier(element as AnyObject))
         #else
-        return false
+        return .unknown
         #endif
     }
 
     /// How long an answer waits between two looks at where VoiceOver is, in
-    /// seconds. VoiceOver begins the name of the place it landed on at most
-    /// 0.2 seconds later (measured on iOS 27.2, B232).
+    /// seconds.
     static let landingLook: TimeInterval = 0.25
 
-    /// Runs `work`, which says an answer, at once, or when VoiceOver is
-    /// between two places, once it has landed and begun to name the new one:
-    /// words said before are cut off, and words said then follow the name
-    /// (B232). A screen may have nothing to land on, so after `looks` looks,
-    /// two and a half seconds, `work` runs all the same.
-    static func onceLanded(looks: Int = 10, _ work: @escaping @MainActor () -> Void) {
-        guard looks > 0, isBetweenPlaces() else { return work() }
-        PhoneAnnouncer.schedule(landingLook) {
-            if isBetweenPlaces() {
-                onceLanded(looks: looks - 1, work)
-            } else {
-                PhoneAnnouncer.schedule(landingLook) { work() }
+    /// Runs `work`, which says an answer: at once, or while VoiceOver is
+    /// nowhere, once three looks running have found it on one element
+    /// (B232). Its landing cuts off what is being said, and drops without a
+    /// word to the app what waits to be said; at times it lands a second
+    /// time half a second later. Words said once it stands still follow the
+    /// name of the place, which it is still saying. A screen may have
+    /// nothing to land on, so after twelve looks, three seconds, `work` runs
+    /// all the same.
+    static func onceLanded(_ work: @escaping @MainActor () -> Void) {
+        guard place() == .nowhere else { return work() }
+        /// Looks again in a moment: `last` is where VoiceOver was at the
+        /// last look, and `stood` how many looks before it found it there.
+        func look(_ number: Int, last: Place, stood: Int) {
+            PhoneAnnouncer.schedule(landingLook) {
+                let now = place()
+                let stands = now == last && now != .nowhere ? stood + 1 : 0
+                if stands == 2 || number == 12 { return work() }
+                look(number + 1, last: now, stood: stands)
             }
         }
+        look(1, last: .nowhere, stood: 0)
     }
 
     /// How long an announcement waits as a sheet opens, in seconds: until
@@ -450,7 +467,7 @@ final class AnnouncementResults {
         }
         guard !playing(), reports() else { return finish() }
         // Everything above is asked again after the wait.
-        if !result.hasWaitedToLand, VoiceOverAnnouncer.isBetweenPlaces() {
+        if !result.hasWaitedToLand, VoiceOverAnnouncer.place() == .nowhere {
             active?.hasWaitedToLand = true
             return VoiceOverAnnouncer.onceLanded { [weak self] in self?.speak() }
         }
