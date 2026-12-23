@@ -200,7 +200,7 @@ final class MPEG4SoundTracksTests: XCTestCase {
 
         XCTAssertEqual(firstCodec(File.file([mpegTrack([2, 2, 3])])), ".mp3")
         XCTAssertEqual(firstCodec(File.file([mpegTrack([])])), ".mp3")
-        let freeFormat = [frame[0], frame[1], 0x00, frame[3]] + empty
+        let freeFormat = Array(frame.prefix(2)) + [0x00, 0xC0] + empty
         let adts: [UInt8] = [0xFF, 0xF1, 0x50, 0x80, 0x0B, 0x1F, 0xFC] + empty
         for (name, sample) in [("nothing", []), ("zeros", empty), ("two bytes", Array(frame.prefix(2))), ("free format", freeFormat), ("ADTS", adts)] {
             XCTAssertEqual(firstCodec(file(sample)), ".mp3", name)
