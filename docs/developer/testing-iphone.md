@@ -188,7 +188,9 @@ The rule:
 On the iOS 27.2 runtime a new simulator spends the minutes after its boot on iOS's own first-run work, which keeps the runner's three cores busy.
 Every interface test of the kept trains that stalled for the runner began 10.7 to 20.9 minutes after the boot (trains 1201-0330 and 1201-0515: the app's main thread waited on a stuck voice service, the keyboard drew 80 times slower, the app's accessibility never loaded).
 Left out are the tests a run's time limit cut off, and train 1130-2350's third job, whose app hung at every launch, from 11.9 to 34.8 minutes, before fbba55d94 bounded the first launch's wait for the voice service.
-So `Scripts/agents/run-ios-ui-tests.py` makes its `xcodebuild` runs on GitHub in this order: the unit tests, which need nothing of XCTest's accessibility, then, 23 minutes after the boot (`SETTLE_MINUTES`), the late runs: the unit tests that write with the system's voices and the interface tests.
+So `Scripts/agents/run-ios-ui-tests.py` makes its `xcodebuild` runs on GitHub in this order: the unit tests, which need nothing of XCTest's accessibility, then, once the simulator is calm, the late runs: the unit tests that write with the system's voices and the interface tests.
+It is calm when the runner's one-minute load has stayed under 30 for a minute (`wait_until_calm`), no sooner than 5 minutes after the boot and at the latest after 23 (`SETTLE_MINUTES`).
+The load falls once and for good: in 68 jobs it never passed 30 again before the tests began, and the rule would have ended the wait 3.4 minutes sooner on average.
 Those are the classes of the files `SPEECH_WRITE_FILES` names (`ios_ui_tests.voice_classes`): their voice lookups wait on the same stuck service, and in a merge suite one began 9.6 minutes after the boot and waited 6.6 minutes, past its 5-minute allowance (TL38).
 When a job has both late kinds, the voice tests are a run of their own, and the interface run follows a handoff (TL51).
 xcodebuild leaves the voice tests' host app running, and the first interface test's launch has to end it.
@@ -205,7 +207,7 @@ It can split interface work across eleven jobs (`MAX_SHARDS_INTERFACE`), and a r
 The jobs past the 5 macOS jobs a free account runs at once queue for a free slot and end last (TL70); that is accepted, since the step's limit cannot rise without a push of main (the workflow guard) and a job cut off at its limit costs a whole train.
 `ScreenOrderUITests`, recorded at 194 seconds, takes 466 to 727.
 The second run's start-up costs 2 to 2.7 minutes.
-`ios-ui.log` says when the boot began and ended (`SIMULATOR_BOOT`), how long the late run waited (`SETTLE`), and the runner's one-minute load each minute after the boot (`RUNNER_LOAD`).
+`ios-ui.log` says when the boot began and ended (`SIMULATOR_BOOT`), how long the late run waited and why the wait ended (`SETTLE`), and the runner's one-minute load each minute after the boot (`RUNNER_LOAD`).
 The interface run writes `ios-ui-result.xcresult` and the unit runs `ios-unit-result.xcresult`, which a failed job uploads as `ios-ui-result-bundle` and `ios-unit-result-bundle` (3 days).
 With a run of its own for the voice tests, the early and voice runs write `ios-unit-early.xcresult` and `ios-unit-voice.xcresult`, which `xcresulttool merge` joins into `ios-unit-result.xcresult`.
 A `RESULT_BUNDLES` line says what the merge held, or why the first bundle stands alone (the two stay beside it, not uploaded).

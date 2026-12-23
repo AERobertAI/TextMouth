@@ -31,14 +31,25 @@ uitests = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(uitests)
 # The real handoff, which setUpModule replaces for every test but the ones that test it.
 REAL_HAND_OFF = uitests.hand_off
+# The real wait for a calm simulator, which setUpModule replaces for the same reason.
+REAL_WAIT = uitests.wait_until_calm
+
+
+def wait_to_the_limit(note=lambda seconds: None):
+    """A stand-in for wait_until_calm that waits for nothing, says it went on to its limit with a busy simulator, and hands
+    that limit, in seconds, to `note`, so that a test can record it or move its own clock by it."""
+    def wait(limit_seconds, floor_seconds=0.0):
+        note(limit_seconds)
+        return uitests.Settled(limit_seconds, False, 80.0)
+    return wait
 
 
 def setUpModule():
-    """No test waits for the simulator's first minutes: main() would sleep up to SETTLE_MINUTES before an interface run,
-    so every test runs with a wait that returns at once, unless it puts a recording one in its place. Nor does any test
+    """No test waits for the simulator to be calm: main() would sleep up to SETTLE_MINUTES before an interface run, so every
+    test runs with a wait that returns at once, unless it puts a recording one in its place (wait_to_the_limit). Nor does any test
     wait for a crash report, or read this Mac's own: the runner's crash folder is an empty throwaway one, unless a test
     puts its own in its place (TheSecondTryTests)."""
-    patcher = mock.patch.object(uitests, "wait_for_settle", lambda seconds: None)
+    patcher = mock.patch.object(uitests, "wait_until_calm", lambda limit, floor=0.0: uitests.Settled(0.0, True, 5.0))
     patcher.start()
     unittest.addModuleCleanup(patcher.stop)
     patcher = mock.patch.object(uitests, "wait_for_report", lambda seconds: None)
@@ -1706,17 +1717,18 @@ class TheBootAndLoadLinesTests(unittest.TestCase):
 class TheSimulatorsFirstMinutesTests(unittest.TestCase):
     """The wait for the simulator's first minutes before the interface tests, and the runs it splits the tests into."""
 
-    def test_the_wait_runs_to_the_settle_time_after_the_boot(self):
-        # Booted at 0, 5 minutes ago; 40 minutes left of the step, 20 of them the interface run's: wait 18 more.
-        self.assertEqual(uitests.settle_seconds(0, 300, 2400, 1200, settle_minutes=23), 23 * 60 - 300)
+    def test_the_wait_may_run_to_the_settle_time_after_the_boot(self):
+        # Booted at 0, 5 minutes ago; 40 minutes left of the step, 20 of them the interface run's: 18 more at the most.
+        limit = uitests.settle_limit(0, 300, 2400, 1200, settle_minutes=23)
+        self.assertEqual(limit, (23 * 60 - 300, "23 minutes after the boot is the longest wait"))
 
     def test_the_wait_never_takes_the_interface_runs_time(self):
         # 25 minutes left and 20 needed: only 5 of the 18 fit.
-        self.assertEqual(uitests.settle_seconds(0, 300, 1500, 1200, settle_minutes=23), 300)
+        self.assertEqual(uitests.settle_limit(0, 300, 1500, 1200, settle_minutes=23), (300, "the step leaves no longer wait"))
 
     def test_no_wait_once_the_boot_is_far_enough_behind_or_when_none_fits(self):
-        self.assertEqual(uitests.settle_seconds(0, 30 * 60, 2400, 1200, settle_minutes=23), 0.0)
-        self.assertEqual(uitests.settle_seconds(0, 300, 1000, 1200, settle_minutes=23), 0.0)
+        self.assertEqual(uitests.settle_limit(0, 30 * 60, 2400, 1200, settle_minutes=23).seconds, 0.0)
+        self.assertEqual(uitests.settle_limit(0, 300, 1000, 1200, settle_minutes=23).seconds, 0.0)
 
     def test_the_interface_run_is_left_its_classes_times_with_a_margin_and_its_start_up(self):
         names = ["SearchUITests", "ReaderUITests"]
@@ -1794,10 +1806,72 @@ class TheSimulatorsFirstMinutesTests(unittest.TestCase):
         self.assertEqual(uitests.only_testing([], (uitests.ios_ui_tests.UNIT_BUNDLE,)), ["-only-testing:TextMouthiOSTests"])
         self.assertEqual(uitests.only_testing([]), ["-only-testing:TextMouthiOSTests", "-only-testing:TextMouthiOSUITests"])
 
-    def test_the_settle_line(self):
-        self.assertEqual(uitests.settle_line(540.0, 1380.0, 1290.0),
-                         "SETTLE waited 9.0 minutes; the late run (interface and voice tests) begins 23.0 minutes after "
-                         "the simulator's boot, with 21.5 left for it")
+    def test_the_settle_line_says_how_long_the_wait_was_and_why_it_ended(self):
+        limit = uitests.SettleLimit(780.0, "23 minutes after the boot is the longest wait")
+        self.assertEqual(uitests.settle_line(uitests.Settled(240.0, True, 12.44), limit, 840.0, 2100.0),
+                         "SETTLE waited 4.0 minutes: the simulator was calm (the load stayed under 30 for 60 seconds, and was "
+                         "12.4); the late run (interface and voice tests) begins 14.0 minutes after the simulator's boot, with "
+                         "35.0 minutes of the step left")
+        self.assertEqual(uitests.settle_line(uitests.Settled(780.0, False, 91.0), limit, 1380.0, 1290.0),
+                         "SETTLE waited 13.0 minutes: 23 minutes after the boot is the longest wait (the load was 91.0); the "
+                         "late run (interface and voice tests) begins 23.0 minutes after the simulator's boot, with 21.5 minutes "
+                         "of the step left")
+        self.assertIn("(the load was unknown)", uitests.settle_line(uitests.Settled(780.0, False, None), limit, 0, 0))
+
+
+class TheWaitForACalmSimulatorTests(unittest.TestCase):
+    """wait_until_calm: the wait ends once the runner's load has stayed low for a minute, and at its limit whatever the load
+    is. A clock of its own stands in for the time, so no test waits."""
+
+    BUSY, LOW = 400.0, 5.0
+
+    def wait(self, load_at, limit=1200, floor=0):
+        """Runs the wait against `load_at`, a function from the seconds waited to the runner's load (an OSError it raises is a
+        load that cannot be read); returns (how it ended, when each reading was made)."""
+        clock, readings = [0.0], []
+
+        def read():
+            """The three load averages, as os.getloadavg gives them; only the first is read."""
+            readings.append(clock[0])
+            return (load_at(clock[0]), 0.0, 0.0)
+
+        def pause(seconds):
+            clock[0] += seconds
+
+        ended = REAL_WAIT(limit, floor, read=read, clock=lambda: clock[0], pause=pause)
+        return ended, readings
+
+    def test_it_ends_a_minute_after_the_load_fell(self):
+        ended, _ = self.wait(lambda now: self.BUSY if now < 300 else self.LOW)
+        self.assertEqual(ended, (300 + uitests.CALM_SECONDS, True, self.LOW))
+
+    def test_a_load_at_the_line_is_not_calm_and_the_limit_ends_the_wait(self):
+        ended, readings = self.wait(lambda now: uitests.CALM_LOAD, limit=100)
+        self.assertEqual(ended, (100, False, uitests.CALM_LOAD))
+        self.assertEqual(readings, [0, 15, 30, 45, 60, 75, 90, 100], "the last pause ends at the limit, not past it")
+
+    def test_a_load_that_rises_again_starts_the_minute_anew(self):
+        # Low from 30 s, one busy reading at 75 s, low again from 90 s on.
+        ended, _ = self.wait(lambda now: self.BUSY if now < 30 or now == 75 else self.LOW)
+        self.assertEqual(ended, (90 + uitests.CALM_SECONDS, True, self.LOW))
+
+    def test_a_low_load_soon_after_the_boot_does_not_count(self):
+        # The simulator's own work can begin a while after the boot is done, so the first minutes prove nothing.
+        ended, _ = self.wait(lambda now: self.LOW, floor=200)
+        self.assertTrue(ended.calm)
+        self.assertGreaterEqual(ended.waited, 200 + uitests.CALM_SECONDS)
+        self.assertLessEqual(ended.waited, 200 + uitests.CALM_SECONDS + uitests.CALM_POLL_SECONDS)
+        # A boot already far behind leaves nothing of the floor.
+        self.assertEqual(self.wait(lambda now: self.LOW, floor=-400)[0].waited, uitests.CALM_SECONDS)
+
+    def test_a_load_that_cannot_be_read_counts_as_busy(self):
+        def unreadable(now):
+            raise OSError("no load average")
+        self.assertEqual(self.wait(unreadable, limit=90)[0], (90, False, None))
+
+    def test_no_room_for_a_wait_is_no_wait(self):
+        ended, readings = self.wait(lambda now: self.BUSY, limit=0.0)
+        self.assertEqual((ended, len(readings)), ((0.0, False, self.BUSY), 1))
 
 
 class TheSourcesAreReadOnceTests(unittest.TestCase):
@@ -2035,7 +2109,7 @@ class RunningTheScriptTests(unittest.TestCase):
         seen, waits = [], []
         with mock.patch.object(uitests, "run_tests", lambda command, log, limit, request=None: seen.append(limit) or (0, False)), \
                 mock.patch.object(uitests, "ready_simulator", return_value=("U", "sim")), \
-                mock.patch.object(uitests, "wait_for_settle", waits.append), \
+                mock.patch.object(uitests, "wait_until_calm", wait_to_the_limit(waits.append)), \
                 mock.patch.object(uitests, "STEP_BUDGET_MINUTES", 20), \
                 mock.patch.object(uitests, "ROOT", self.root), contextlib.redirect_stdout(io.StringIO()):
             uitests.main(["--out", "out"])
@@ -2043,6 +2117,26 @@ class RunningTheScriptTests(unittest.TestCase):
         left = 20 * 60 - uitests.KILL_GRACE_SECONDS
         self.assertAlmostEqual(waits[0], left - need, delta=5)
         self.assertAlmostEqual(seen[0], need / 60, delta=0.1)
+
+    def test_a_calm_simulator_ends_the_wait_and_the_log_says_so(self):
+        # The wait is asked for with the floor's rest and the longest wait's, and what it gives back is what the log says.
+        asked = []
+
+        def calm(limit_seconds, floor_seconds=0.0):
+            """A wait of four minutes that a calm simulator ended."""
+            asked.append((limit_seconds, floor_seconds))
+            return uitests.Settled(240.0, True, 9.5)
+
+        with mock.patch.object(uitests, "run_tests", return_value=(0, False)), \
+                mock.patch.object(uitests, "ready_simulator", return_value=("U", "sim")), \
+                mock.patch.object(uitests, "wait_until_calm", calm), \
+                mock.patch.object(uitests, "ROOT", self.root), contextlib.redirect_stdout(io.StringIO()):
+            uitests.main(["--out", "out"])
+        # The boot was a moment ago, so both run from now.
+        [(limit, floor)] = asked
+        self.assertAlmostEqual(limit, uitests.SETTLE_MINUTES * 60, delta=5)
+        self.assertAlmostEqual(floor, uitests.CALM_FLOOR_MINUTES * 60, delta=5)
+        self.assertRegex((self.out / "ios-ui.log").read_text(), r"SETTLE waited 4\.0 minutes: the simulator was calm .*9\.5\)")
 
     def test_a_slow_unit_run_leaves_the_interface_run_what_the_step_has_left(self):
         # Train 1201-0948's first job: a unit run of 14.5 minutes on a runner the simulator kept busy left the interface
@@ -2067,7 +2161,7 @@ class RunningTheScriptTests(unittest.TestCase):
                                      strftime=real.strftime, gmtime=real.gmtime)
         with mock.patch.object(uitests, "run_tests", run), \
                 mock.patch.object(uitests, "ready_simulator", return_value=("U", "sim")), \
-                mock.patch.object(uitests, "wait_for_settle", wait), \
+                mock.patch.object(uitests, "wait_until_calm", wait_to_the_limit(wait)), \
                 mock.patch.object(uitests, "time", fake), \
                 mock.patch.object(uitests, "ROOT", self.root), contextlib.redirect_stdout(io.StringIO()):
             uitests.main(["--out", "out"])
@@ -2105,7 +2199,7 @@ class RunningTheScriptTests(unittest.TestCase):
 
         with mock.patch.object(uitests, "ROOT", self.root), mock.patch.object(uitests, "ready_simulator", return_value=("U", "sim")), \
                 mock.patch.object(uitests, "test_command", spy), \
-                mock.patch.object(uitests, "wait_for_settle", lambda seconds: events.append(("settle", seconds))), \
+                mock.patch.object(uitests, "wait_until_calm", wait_to_the_limit(lambda seconds: events.append(("settle", seconds)))), \
                 contextlib.redirect_stdout(io.StringIO()):
             status = uitests.main(["--out", "out"])
         summary = (self.out / "ios-ui-summary.txt").read_text()
@@ -2119,7 +2213,8 @@ class RunningTheScriptTests(unittest.TestCase):
         # The boot was a moment ago: the wait runs to SETTLE_MINUTES after it, since the step leaves the room.
         self.assertGreater(settle[1], (uitests.SETTLE_MINUTES - 1) * 60)
         self.assertLessEqual(settle[1], uitests.SETTLE_MINUTES * 60)
-        self.assertRegex((self.out / "ios-ui.log").read_text(), r"SETTLE waited 2\d\.\d minutes; the late run \(interface")
+        self.assertRegex((self.out / "ios-ui.log").read_text(), r"SETTLE waited 2\d\.\d minutes: 23 minutes after the boot is "
+                         r"the longest wait \(the load was 80\.0\); the late run \(interface")
         self.assertIn("Executed 3 tests", summary)
         self.assertIn("Unit tests (TextMouthiOSTests): 2 ran, 0 skipped, 0 failed", summary)
         self.assertIn("Interface tests (TextMouthiOSUITests): 1 ran, 0 skipped, 0 failed", summary)
@@ -2202,7 +2297,7 @@ class TheTwoRunsTests(unittest.TestCase):
         waits = []
         with mock.patch.object(uitests, "ROOT", self.root), mock.patch.object(uitests, "ready_simulator", return_value=("U", "sim")), \
                 mock.patch.object(uitests, "test_command", side_effect=lambda *args, **kwargs: next(made)), \
-                mock.patch.object(uitests, "wait_for_settle", waits.append), contextlib.redirect_stdout(io.StringIO()):
+                mock.patch.object(uitests, "wait_until_calm", wait_to_the_limit(waits.append)), contextlib.redirect_stdout(io.StringIO()):
             status = uitests.main(["--out", "out"])
         return status, (self.out / "ios-ui-summary.txt").read_text(), waits
 
@@ -2258,7 +2353,7 @@ class TheTwoRunsTests(unittest.TestCase):
 
         with mock.patch.object(uitests, "ROOT", self.root), mock.patch.object(uitests, "ready_simulator", return_value=("U", "sim")), \
                 mock.patch.object(uitests, "test_command", spy), \
-                mock.patch.object(uitests, "wait_for_settle", lambda seconds: events.append(("settle", seconds))), \
+                mock.patch.object(uitests, "wait_until_calm", wait_to_the_limit(lambda seconds: events.append(("settle", seconds)))), \
                 contextlib.redirect_stdout(io.StringIO()):
             status = uitests.main(["--out", "out"])
         summary = (self.out / "ios-ui-summary.txt").read_text()
@@ -2860,7 +2955,7 @@ class TheVoiceRunTests(unittest.TestCase):
 
         with mock.patch.object(uitests, "ROOT", self.root), mock.patch.object(uitests, "ready_simulator", return_value=("U", "sim")), \
                 mock.patch.object(uitests, "test_command", spy), mock.patch.object(uitests, "run_tests", run_tests), \
-                mock.patch.object(uitests, "wait_for_settle", lambda seconds: events.append(("settle", seconds))), \
+                mock.patch.object(uitests, "wait_until_calm", wait_to_the_limit(lambda seconds: events.append(("settle", seconds)))), \
                 mock.patch.object(uitests, "hand_off", hand_off or (lambda udid, log: events.append(("handoff", udid)) or True)), \
                 mock.patch.object(uitests, "merge_result_bundles",
                                   lambda parts, final, log: events.append(("merge", [p.name for p in parts], final.name))), \
