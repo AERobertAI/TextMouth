@@ -14,16 +14,16 @@ The pointer (`StorePointer`) names the store, the book's manifest, the manifest'
 A file marked true that the package lacks counts as away too: `StoreFetch.pointer(in:)` corrects it at each read (`StorePointer.markingMissingFilesAway`, B149, B203), so no version goes up without it, and a download brings it back.
 Only what TextMouth itself deletes is a deletion that the book's next version uploads (B38).
 Code that deletes a file inside a package says so right after, with `StoreFetch.noteDeleted(_:replacedBy:in:)`: the pointer's `deleted` then holds the file's path, with the path of the file that took its place, or an empty string.
-A stop before the note leaves a file that comes back, unless the book itself tells that it was replaced.
+A stop before the note leaves a file that comes back.
 
 TextMouth 0.6.10 and earlier noted nothing, so an update can meet a book that one of them replaced or edited and had not sent (B235).
-`replacedUnnoted` then looks for new files, which the pointer doesn't list yet, among those that the record names, or the index of a book of several tracks (`StoredBookRecord.openedFiles`).
+Only a pointer that such a version wrote last can hide one: the first pointer that a later version writes has `notesDeletions`, a key that 0.6.10 drops again, and from then on a file gone without a note was lost.
+Without that key, `replacedUnnoted` looks for new files, which the pointer doesn't list yet, among those that the record names, or the index of a book of several tracks (`StoredBookRecord.openedFiles`).
 Each must be here, or have been edited in its turn, and a missing file then counts as replaced, and is noted, in two cases:
-- an audio file, when a new one has its name with another extension, as an edit or a conversion gives it;
+- an audio file, when a new one has its name with another extension, as an edit or a conversion gives it, and took no other file's place: with two such files gone, neither counts;
 - where no such edit shows, any file that the record and the index no longer name, a transcript or picture description included, when the book opens nothing that is as the pointer lists it (`StoreBackup.isAsRecorded`), as Replace Existing leaves a book.
 
-Otherwise the file is away and a download brings it back: a loose file proves nothing, nor does an index that no longer names a track.
-A save in the audio editor makes the index afresh from the tracks that are here, so one lost before is missing from it too.
+Otherwise the file is away and a download brings it back: a loose file proves nothing, nor does an index that no longer names a track, since a save in the audio editor makes it afresh from the tracks that are here.
 
 A note ends once its file is back, once the file that took its place is gone too, or once none of the book's own files is left.
 Replace Existing, a saved audio edit, a conversion, the sweeps of kept originals, unused takes and stopped saves, podcast chapters set aside or put back, and the transcript's commands all note what they delete.
