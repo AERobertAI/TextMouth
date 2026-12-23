@@ -1907,6 +1907,7 @@ targets:
       - TextMouthProductionTests/PhoneTextRulesModelTests.swift
       - TextMouthProductionTests/SyncApplyTests.swift
       - TextMouthProductionTests/SyncBaselineTests.swift
+      - TextMouthProductionTests/SyncBothFilesKeptTests.swift
       - TextMouthProductionTests/SyncCenterTests.swift
       - TextMouthProductionTests/SyncConnectionTests.swift
       - TextMouthProductionTests/SyncEngineTests.swift

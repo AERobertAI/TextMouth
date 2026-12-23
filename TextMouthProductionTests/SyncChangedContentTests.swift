@@ -764,6 +764,48 @@ final class SyncChangedContentTests: XCTestCase {
         XCTAssertEqual(world.phone.host.updates.count, 1)
     }
 
+    /// Both devices changed the book's own file before either had the other's change (B161), and the iPhone sent its change
+    /// before the drive brought it the Mac's, or after. Either way both end with one of the two files, the other is a kept
+    /// copy on the device that had made it or was asked to take it, that device tells of it once, and nothing goes on
+    /// being sent.
+    func testBothDevicesChangedTheBooksFile() async throws {
+        for isMacsChangeLate in [false, true] {
+            let world = try await makeWorld()
+            let devices = world.folder.appendingPathComponent("Devices", isDirectory: true)
+            let aside = world.folder.deletingLastPathComponent().appendingPathComponent("On its way", isDirectory: true)
+            let changes = ["The minutes, from the Mac.", "The minutes, from the iPhone."]
+            try write(changes[0], as: Name.book, in: world.macPackage)
+            try write(changes[1], as: Name.book, in: world.phonePackage)
+            let known = Set(try FileManager.default.subpathsOfDirectory(atPath: devices.path))
+            await sync(world.mac)
+            // What the drive has yet to bring to the iPhone.
+            let late = isMacsChangeLate ? try FileManager.default.subpathsOfDirectory(atPath: devices.path).filter { !known.contains($0) } : []
+            XCTAssertEqual(late.isEmpty, !isMacsChangeLate)
+            for path in late {
+                let place = aside.appendingPathComponent(path)
+                try FileManager.default.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try FileManager.default.moveItem(at: devices.appendingPathComponent(path), to: place)
+            }
+            await sync(world.phone)
+            for path in late { try FileManager.default.moveItem(at: aside.appendingPathComponent(path), to: devices.appendingPathComponent(path)) }
+            for _ in 0..<2 {
+                await sync(world.mac)
+                await sync(world.phone)
+            }
+
+            let packages = [world.macPackage, world.phonePackage]
+            let book = try XCTUnwrap(text(of: Name.book, in: world.macPackage))
+            XCTAssertEqual(text(of: Name.book, in: world.phonePackage), book)
+            XCTAssertTrue(changes.contains(book))
+            XCTAssertEqual(try packages.flatMap(keptFiles(in:)), changes.filter { $0 != book })
+            XCTAssertEqual([world.mac, world.phone].flatMap(\.host.updates).filter(\.keptBothFiles).count, 1)
+            XCTAssertEqual(manifests(world).count, 3, "the first copy and each device's version")
+            await sync(world.mac)
+            await sync(world.phone)
+            XCTAssertEqual(manifests(world).count, 3, "at rest")
+        }
+    }
+
     /// The iPhone ran an older TextMouth when the Mac changed the book. It merged the Mac's record, and its record
     /// took the new version into its baseline (its projection was made from the registers' winner), without the
     /// files. A newer TextMouth then starts on that library: the package holds an older version than the one the

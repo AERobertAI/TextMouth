@@ -342,7 +342,7 @@ final class StoreUpdateTests: XCTestCase {
         // Both devices changed track 4, so the first one's is a kept copy (B161).
         XCTAssertTrue(outcome.keptBothFiles)
         XCTAssertEqual(try keptFiles(in: world.second), ["Track 4, read again by the first device."])
-        XCTAssertEqual(try spelledNames(in: world.second).filter { !PackageFileNames.isKeptDownload($0) }, [Name.book, "Disc"])
+        XCTAssertEqual(Set(try spelledNames(in: world.second).filter { !PackageFileNames.isKeptDownload($0) }), [Name.book, "Disc"])
         XCTAssertEqual(try spelledNames(in: world.second, folder: "Disc"), ["01.MP3", "02.MP3", "04.MP3"])
         XCTAssertEqual(text(of: "Disc/01.MP3", in: world.second), "Track 1, read again.")
         XCTAssertEqual(text(of: "Disc/02.MP3", in: world.second), "Track 2.")

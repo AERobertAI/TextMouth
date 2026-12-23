@@ -1026,6 +1026,12 @@ final class OnDiskContractTests: XCTestCase {
         )
         let manifestKeys = try Self.object(from: SyncFormats.encode(manifest))
         XCTAssertEqual(Set(manifestKeys.keys), ["formatVersion", "bookID", "files"])
+        // 0.6.10 and earlier wrote no more, and pass over this one (B161).
+        var saying = manifest
+        saying.madeFrom = [StoreManifest.beginning]
+        let sayingKeys = try Self.object(from: SyncFormats.encode(saying))
+        XCTAssertEqual(Set(sayingKeys.keys), ["formatVersion", "bookID", "files", "madeFrom"])
+        XCTAssertEqual(sayingKeys["madeFrom"] as? [String], ["beginning"])
         let manifestFile = try XCTUnwrap((manifestKeys["files"] as? [[String: Any]])?.first)
         XCTAssertEqual(Set(manifestFile.keys), ["path", "sha256", "blob", "role", "size"])
         let pointer = StorePointer(
@@ -1034,6 +1040,13 @@ final class OnDiskContractTests: XCTestCase {
         )
         let pointerKeys = try Self.object(from: SyncFormats.encode(pointer))
         XCTAssertEqual(Set(pointerKeys.keys), ["formatVersion", "storeID", "bookID", "manifest", "uploaded", "files"])
+        var made = pointer
+        made.madeFrom = ["l"]
+        made.madeHere = true
+        XCTAssertEqual(
+            Set(try Self.object(from: SyncFormats.encode(made)).keys),
+            ["formatVersion", "storeID", "bookID", "manifest", "uploaded", "files", "madeFrom", "madeHere"]
+        )
         let pointerFile = try XCTUnwrap((pointerKeys["files"] as? [[String: Any]])?.first)
         XCTAssertEqual(Set(pointerFile.keys), ["path", "sha256", "size", "modified", "onThisDevice"])
     }
