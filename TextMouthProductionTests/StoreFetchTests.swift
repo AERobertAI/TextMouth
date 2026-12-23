@@ -484,6 +484,8 @@ final class StoreFetchTests: XCTestCase {
         // The host records the new source after applying the update.
         let update = try await world.fetch.update(package: peer, to: result.manifestName, takesDerivedText: false)
         XCTAssertEqual(update.contentPath, newName)
+        // A change made here since the file was checked is told; what an older TextMouth left unclear isn't (B161).
+        XCTAssertEqual(update.keptBothFiles, edition == .edited)
         XCTAssertEqual(update.changedPaths, [newName, name].sorted())
         let source = peer.appendingPathComponent(newName)
         XCTAssertEqual(try Data(contentsOf: source), revised)
