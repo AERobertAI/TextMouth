@@ -191,6 +191,25 @@ final class SyncBothFilesKeptTests: XCTestCase {
         XCTAssertEqual(try keptFiles(in: devices[0].package), ["The minutes, from the Mac."])
     }
 
+    /// The version both devices started from is damaged in the store, or not there at all. Nothing tells then that the file
+    /// going was in both, so it is kept, and the update goes on rather than wait for a version that may never come.
+    func testAFileIsKeptWhereTheVersionBothStartedFromCannotBeRead() async throws {
+        for isDamaged in [false, true] {
+            let devices = try await makeDevices()
+            let first = devices[0].backup.folder.bookFolder(bookID).appendingPathComponent(try XCTUnwrap(StoreFetch.pointer(in: devices[0].package)).manifest)
+            try replace(minutes, with: "The minutes, from the Mac.", as: minutes, on: devices[0])
+            try send(from: devices[0])
+            try replace(minutes, with: "The minutes, from the iPhone.", as: minutes, on: devices[1])
+            let later = try send(from: devices[1])
+            if isDamaged { try Data("{".utf8).write(to: first) } else { try FileManager.default.removeItem(at: first) }
+
+            let outcome = try await take(later, on: devices[0])
+            XCTAssertTrue(outcome.keptBothFiles)
+            XCTAssertEqual(try files(on: devices[0]), [minutes: "The minutes, from the iPhone."])
+            XCTAssertEqual(try keptFiles(in: devices[0].package), ["The minutes, from the Mac."])
+        }
+    }
+
     // MARK: - One change was not sent yet
 
     /// The other device's version comes before this one sent its own change: the file here stays the book, the other's is

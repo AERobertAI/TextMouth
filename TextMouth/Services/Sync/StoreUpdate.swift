@@ -425,13 +425,14 @@ extension StoreFetch {
     /// had seen those, and none that came after. Nil for an ordinary next version, for which nothing more is read.
     private func filesBeforeFork(to manifest: StoreManifest, named name: String, from pointer: StorePointer) async throws -> Set<String>? {
         guard let versions = manifest.fork(named: name, from: pointer) else { return nil }
+        // One that is damaged, or that isn't in the folder, may never be read, and the book would wait for ever. Without it,
+        // each file that goes is kept, one too many rather than too few.
+        let present = Set(try folder.access.list(folder.bookFolder(pointer.bookID)).map(\.name))
         var files: Set<String> = []
-        for version in versions {
+        for version in versions where present.contains(version) {
             do {
                 files.formUnion(try await storedManifest(named: version, of: pointer.bookID).files.lazy.filter(\.isBookFile).map(\.sha256))
-            } catch SyncProblem.damaged {
-                // No later sync could read it either. Then each file that goes is kept, one too many rather than too few.
-            }
+            } catch SyncProblem.damaged {}
         }
         return files
     }
