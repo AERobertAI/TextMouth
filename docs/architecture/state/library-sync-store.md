@@ -17,12 +17,13 @@ Code that deletes a file inside a package says so right after, with `StoreFetch.
 A stop before the note leaves a file that comes back, unless the book itself tells that it was replaced.
 
 TextMouth 0.6.10 and earlier noted nothing, so an update can meet a book that one of them replaced or edited and had not sent (B235).
-`replacedUnnoted` then takes a missing file of the book's own for replaced when both hold:
-- the record, or the index of a book of several tracks, names a file that is here and that the pointer doesn't list yet (`StoredBookRecord.openedFiles`);
+`replacedUnnoted` then notes a missing file of the book's own as replaced when both hold:
+- the record, or the index of a book of several tracks, names new files, which the pointer doesn't list yet, and each of them is here (`StoredBookRecord.openedFiles`);
 - they no longer name the missing one.
 
 Only TextMouth writes those two, and it does so before the old file goes, so a loose file in the package proves nothing.
-Where they don't tell, the file is away and a download brings it back.
+Once none of the old files of the book's own is left, a missing transcript or picture description is noted too, since Replace Existing leaves out what doesn't fit the new file.
+Where the record and the index don't tell, the file is away and a download brings it back.
 
 A note ends once its file is back, once the file that took its place is gone too, or once none of the book's own files is left.
 Replace Existing, a saved audio edit, a conversion, the sweeps of kept originals, unused takes and stopped saves, podcast chapters set aside or put back, and the transcript's commands all note what they delete.
