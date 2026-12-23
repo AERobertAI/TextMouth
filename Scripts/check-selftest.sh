@@ -126,6 +126,11 @@ write_stubs() {
 #!/bin/bash
 # Stub make for check-selftest.sh: records the call, then imitates a target.
 #   STUB_FAIL_TARGET=<target>   that target prints a compiler-style error and fails
+#   STUB_CATALOG_UNTIL=<line>   l10n-check goes on until the stubs' log holds
+#                               <line> (10 seconds at most), then says so in
+#                               the log's own "<log>.catalog"
+#   STUB_CATALOG_STATUS=<number>  l10n-check exits with <number> (default 0)
+#   STUB_RESOLVE_SECONDS=<number>  resolve-packages takes that long
 #   STUB_RESOLVE_WRITES=<file>  resolve-packages copies <file> over Package.resolved
 #   STUB_BUILD_WRITES=<file>    build copies <file> over Package.resolved
 #   STUB_BUILD_LOG=<file>       build writes <file> as xcodebuild's Release log,
@@ -229,7 +234,18 @@ if [ "${STUB_FAIL_TARGET:-}" = "$target" ]; then
   exit 2
 fi
 case $target in
+  l10n-check)
+    # The String Catalog's check, which runs beside the steps after it: with STUB_CATALOG_UNTIL it ends once the stubs'
+    # log holds that line, or after 10 seconds without it.
+    tries=0
+    while [ -n "${STUB_CATALOG_UNTIL:-}" ] && [ "$tries" -lt 100 ] && ! grep -q -x -F "$STUB_CATALOG_UNTIL" "$STUB_LOG"; do
+      sleep 0.1
+      tries=$(( tries + 1 ))
+    done
+    echo "the catalog check ended after $tries waits" >> "$STUB_LOG.catalog"
+    exit "${STUB_CATALOG_STATUS:-0}" ;;
   resolve-packages)
+    sleep "${STUB_RESOLVE_SECONDS:-0}"
     if [ -n "${STUB_RESOLVE_WRITES:-}" ]; then cp "$STUB_RESOLVE_WRITES" "$STUB_RESOLVED"; fi ;;
   build)
     if [ -n "${STUB_BUILD_LOG:-}" ]; then
@@ -662,13 +678,16 @@ expect_absent() {
 }
 
 # expect_commands [command...]: the stubs must have recorded exactly these
-# commands, in this order; with no arguments, none at all.
+# commands, in this order; with no arguments, none at all. The String Catalog's
+# check runs beside the other steps (TL93), so where its line lands is chance,
+# and a gate that fails at once can stop it before it wrote one: it is left out
+# of both lists here, and catalog_check_cases checks it.
 expect_commands() {
   local expected="" actual
   if [[ $# -gt 0 ]]; then
-    expected=$(printf '%s\n' "$@")
+    expected=$(printf '%s\n' "$@" | grep -v -x -F "make l10n-check")
   fi
-  actual=$(cat "$stub_log")
+  actual=$(grep -v -x -F "make l10n-check" "$stub_log")
   [[ $actual == "$expected" ]] ||
     problem "commands run: [$(paste -s -d ';' - <<<"$actual")], expected [$(paste -s -d ';' - <<<"$expected")]"
 }
@@ -697,7 +716,7 @@ dry_run_cases() {
   expect_status 0
   expect_report "step 1 of 4: regenerate the Xcode project from project.yml"
   expect_report "would run: make generate"
-  expect_report "would run: make l10n-check"
+  expect_report "would run beside the next steps: make l10n-check"
   expect_report "would run: make resolve-packages"
   expect_report "would remove the compiled code of earlier builds: build/DerivedData/Build and TextMouthTests/.build"
   expect_report "would run: make build"
@@ -816,12 +835,14 @@ dry_run_cases() {
   expect_verdict "check: FAILED: step 2 of 4"
   end_case
 
-  begin_case "a dry run stops at a failed String Catalog check, before the packages are resolved"
+  begin_case "a dry run stops at a failed String Catalog check once the Release build is done, naming the check's own step"
   run_gate TEXTMOUTH_CHECK_SIMULATE_FAILURE=l10n -- --dry-run
   expect_status 1
   expect_report "simulated failure of the l10n step"
   expect_report "full log: build/check/l10n.log"
-  refute_report "step 2 of 4"
+  expect_report "would run: make build SIGN_APP=:"
+  refute_report "app-size.py"
+  refute_report "step 4 of 4"
   expect_verdict "check: FAILED: step 1 of 4 (regenerate the Xcode project from project.yml, then check the String Catalog)"
   end_case
 
@@ -1495,6 +1516,54 @@ real_run_cases() {
   end_case
 }
 
+# catalog_check_cases: the String Catalog's check runs beside the steps after it
+# (TL93), and still fails the gate, once and before the hosted suite.
+catalog_check_cases() {
+  begin_case "the String Catalog's check runs beside the Release build, and the gate waits for it before the iPhone build"
+  run_gate STUB_CATALOG_UNTIL="make build SIGN_APP=:"
+  expect_status 0
+  grep -q -x -F "make l10n-check" "$stub_log" || problem "the String Catalog's check never ran"
+  # It ended only after it saw the build begin: a gate that ran it first would have waited all 100 times.
+  if grep -q "after 100 waits" "$stub_log.catalog"; then
+    problem "the String Catalog's check did not run beside the Release build"
+  fi
+  expect_report "running beside the next steps: make l10n-check"
+  if [[ $(grep -c -F "the String Catalog's check passed" <<<"$output") -ne 1 ]]; then
+    problem "the check's result was not reported exactly once"
+  fi
+  expect_verdict "check: PASSED"
+  end_case
+
+  begin_case "a String Catalog check that fails during the Release build fails the gate before the iPhone build, naming its own step"
+  run_gate STUB_CATALOG_UNTIL="make build SIGN_APP=:" STUB_CATALOG_STATUS=2
+  expect_status 1
+  expect_commands "make generate" "make resolve-packages" "make build SIGN_APP=:"
+  expect_report "failed with exit status 2"
+  expect_report "full log: build/check/l10n.log"
+  refute_report "the String Catalog's check passed"
+  expect_verdict "check: FAILED: step 1 of 4 (regenerate the Xcode project from project.yml, then check the String Catalog)"
+  end_case
+
+  begin_case "a String Catalog check that has failed when the packages are resolved costs no Release build"
+  run_gate STUB_CATALOG_STATUS=2 STUB_RESOLVE_SECONDS=1
+  expect_status 1
+  expect_commands "make generate" "make resolve-packages"
+  expect_verdict "check: FAILED: step 1 of 4 (regenerate the Xcode project from project.yml, then check the String Catalog)"
+  end_case
+
+  begin_case "a gate that fails while the String Catalog's check runs stops the check and gives its own reason"
+  run_gate STUB_CATALOG_UNTIL="a line that never comes" STUB_FAIL_TARGET=build
+  expect_status 1
+  # The stub would write this file as it ended by itself, so nobody may still be waiting to write it.
+  sleep 0.3
+  expect_absent "$(basename "$stub_log").catalog"
+  if pgrep -f "$STUBS/make l10n-check" >/dev/null; then
+    problem "the String Catalog's check was left running"
+  fi
+  expect_verdict "check: FAILED: step 3 of 4 (build the Release app)"
+  end_case
+}
+
 # run_make_test [make arguments...]: runs the Makefile's own test target in
 # the case's sandbox, with the recording swift first on PATH and no
 # strictness from the caller's environment, storing the report in $output
@@ -1940,6 +2009,7 @@ main() {
   dry_run_cases
   refusal_cases
   real_run_cases
+  catalog_check_cases
   makefile_cases
   install_cases
   signing_identity_cases
