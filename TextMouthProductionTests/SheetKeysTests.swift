@@ -167,6 +167,39 @@ final class SheetKeysTests: XCTestCase {
         XCTAssertEqual(posted.names, [ShortcutAction.togglePlayback.rawValue])
     }
 
+    /// On the way from the book's text to Play, which the listener asked for by Control-Tab, no key ends it but one that takes the
+    /// keyboard elsewhere, as Tab may: a click does.
+    func testAKeyThatDoesNothingLeavesTheWayFromTheTextToPlay() throws {
+        let savedFront = VoiceOverLanding.isFront, savedMover = VoiceOverLanding.keyboardMover
+        defer {
+            VoiceOverLanding.isFront = savedFront
+            VoiceOverLanding.keyboardMover = savedMover
+        }
+        VoiceOverLanding.isFront = { _ in true }
+        let (manager, posted) = makeManager("out-of-the-text")
+        for (key, movesKeyboard) in [(KeyBinding.space, false), (KeyBinding(key: "escape"), false), (KeyBinding(key: "tab"), true)] {
+            let window = makeShortcutWindow(.reader)
+            let play = NSButton(), toolbar = NSButton()
+            play.setAccessibilityIdentifier(voiceOverFocusID)
+            let content = NSView()
+            content.addSubview(play)
+            content.addSubview(toolbar)
+            window.contentView = content
+            defer { window.contentView = nil }
+            var led = 0
+            VoiceOverLanding.keyboardMover = { _, _ in led += 1 }
+            VoiceOverLanding.shared.markedElementAppeared(in: window, windowRemembers: true)
+            VoiceOverLanding.shared.voiceOverLanded(on: play)
+            XCTAssertTrue(VoiceOverLanding.shared.moveToMarkedElement(in: window, leavesText: true))
+            _ = manager.handleKeyEvent(try ShortcutKeyPresses.keyPress(of: key), before: nil, in: window)
+            if movesKeyboard { XCTAssertTrue(window.makeFirstResponder(toolbar)) }
+            XCTAssertEqual(led, 0, "The keyboard did not wait after \(key.key)")
+            XCTAssertEqual(waitUntil(timeout: VoiceOverLanding.keyboardDelay + 0.5) { led == 1 }, !movesKeyboard, key.key)
+            VoiceOverLanding.shared.voiceOverLanded(on: play)
+        }
+        XCTAssertEqual(posted.names, [ShortcutAction.togglePlayback.rawValue])
+    }
+
     /// Space on the button VoiceOver came to first in a sheet ends its way to the marked one: it isn't asked there a second time,
     /// away from the button in hand. The marked one is no view, as SwiftUI's are, so that it doesn't wait for the keyboard.
     func testSpaceOnASheetsButtonEndsVoiceOversWayToAnother() throws {

@@ -698,6 +698,19 @@ final class VoiceOverLanding: NSObject {
         keyboardComesNow(to: window)
     }
 
+    /// Whether the listener has left the text of `window` for Play, and the keyboard is still to go there. VoiceOver may be on
+    /// the text until then.
+    func isLeavingText(in window: NSWindow) -> Bool {
+        courses[ObjectIdentifier(window)]?.leavesText == true && !asked.contains(window)
+    }
+
+    /// A key that no shortcut took goes on in `window`: the listener has begun, as with a click. On the way out of the text it
+    /// ends nothing, since Play is where the listener asked to go. One that takes the keyboard elsewhere there, such as Tab, has
+    /// Play leave it (`begin(in:immediately:leavesText:target:)`).
+    func keyGoesOn(in window: NSWindow) {
+        if !isLeavingText(in: window) { listenerActed(in: window) }
+    }
+
     /// A key is pressed in `window` while its marked control still waits for VoiceOver before it takes the keyboard: the
     /// control takes it now and the arrival is over, so that the key goes to the control, a letter into a field. Returns
     /// whether the control took the keyboard. The shortcut monitor asks before it reads a key: on December 20 an "f" typed as
