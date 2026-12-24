@@ -97,13 +97,12 @@ class PlanTests(unittest.TestCase):
         names = [build.name for builds in trial.PLANS.values() for build in builds]
         self.assertEqual(len(names), len(set(names)))
 
-    def test_only_what_is_still_open_is_built_each_in_a_job_of_its_own(self):
-        # The branch as it stands, with each profile's own flags: the simulator's and the Mac's apps for their launch, and
-        # the full iPhone app for its size. Two earlier runs measured everything else (see PLANS).
+    def test_only_what_is_still_open_is_built_in_one_job_the_launch_first(self):
+        # The branch as it stands, with each profile's own flags: the simulator's app for its launch, and the full
+        # iPhone app for its size. Three earlier runs measured everything else (see PLANS).
         self.assertEqual([[(build.tree, build.makes, build.profile, build.flags) for build in builds]
                           for _, builds in sorted(trial.PLANS.items())],
-                         [[(trial.BRANCH, trial.SIMULATOR, "light", None)], [(trial.BRANCH, trial.MAC, "full", None)],
-                          [(trial.BRANCH, trial.IPHONE, "full", None)]])
+                         [[(trial.BRANCH, trial.SIMULATOR, "light", None), (trial.BRANCH, trial.IPHONE, "full", None)]])
 
 
 class CommandTests(unittest.TestCase):
@@ -357,20 +356,22 @@ class VerdictTests(FolderTestCase):
     """The job's results, as the join and the Mac read them."""
 
     def test_a_trial_never_passes_and_the_join_says_why(self):
+        # Three jobs, however many PLANS has now: the join must name the one with a problem.
+        jobs = 3
         shards = self.folder / "shards"
-        for number in range(1, JOBS + 1):
+        for number in range(1, jobs + 1):
             folder = shards / f"shard-results-{number}"
             folder.mkdir(parents=True)
-            trial.write_results(folder, REQUEST, number, JOBS, ["mac-branch: gone"] if number == 2 else [], 61.0)
+            trial.write_results(folder, REQUEST, number, jobs, ["mac-branch: gone"] if number == 2 else [], 61.0)
             (folder / "run.log").write_text(f"SIZETRIAL line of {number}\n")
         joined = self.folder / "joined"
-        self.assertFalse(merge_shards.merge(shards, joined, JOBS))
+        self.assertFalse(merge_shards.merge(shards, joined, jobs))
         summary = (joined / "run-summary.txt").read_text()
         self.assertEqual(summary.splitlines()[-1], "FAILED")
         self.assertIn("runs no test; every step finished: read the SIZETRIAL lines", summary)
         self.assertIn("1 of its steps had a problem: mac-branch: gone", summary)
         self.assertIn("SIZETRIAL line of 3", (joined / "run.log").read_text())
-        self.assertEqual(json.loads((shards / "shard-results-2" / "request.json").read_text())["shard"], f"2 of {JOBS}")
+        self.assertEqual(json.loads((shards / "shard-results-2" / "request.json").read_text())["shard"], f"2 of {jobs}")
 
     def test_a_job_runs_its_own_builds_in_order(self):
         first, second, other = (trial.Build(name, trial.BRANCH, trial.MAC, "full", None) for name in ("a", "b", "c"))

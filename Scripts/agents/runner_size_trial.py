@@ -78,11 +78,11 @@ Build = collections.namedtuple("Build", "name tree makes profile flags")
 # need not be equally fast, so builds whose times are to be compared go in one job.
 # Runs 51460745053 and 51471168600 of December 23, 2026 measured the rest, which isn't built again: the light iPhone app
 # with and without the flags (Scripts/size_settings.py has the numbers), the base's full iPhone app (25,698,857 bytes), and
-# the full Mac app of the base (22,126,616) and of the branch (21,810,354), which is here for its launch alone.
+# the full Mac app of the base (22,126,616) and of the branch (21,810,354), whose launch was good in run 51484727769. Three
+# runs in a row found no runner for the simulator's job, so what is left goes in one job, the launch first.
 PLANS = {
-    1: [Build("simulator-branch", BRANCH, SIMULATOR, "light", None)],
-    2: [Build("mac-branch", BRANCH, MAC, "full", None)],
-    3: [Build("full-branch", BRANCH, IPHONE, "full", None)],
+    1: [Build("simulator-branch", BRANCH, SIMULATOR, "light", None),
+        Build("full-branch", BRANCH, IPHONE, "full", None)],
 }
 
 # The longest one build may take, in minutes, and the least that must be left of the job's time to begin one. A light
