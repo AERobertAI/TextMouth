@@ -327,7 +327,7 @@ final class LongListTests: XCTestCase {
     }
 
     /// VoiceOver sets the keyboard to each row on its way there, in a short list too. From then on the keys act on that row.
-    /// VoiceOver isn't told of it, or it would break off the row it is about to say; it is when a key moves the keyboard on.
+    /// VoiceOver is told of each, as of a row that a key moves the keyboard to, or it wouldn't follow back to the last row it was told of (B240).
     func testTheKeyboardGoesAlongWithVoiceOver() throws {
         var told: [NSObject] = []
         let teller = VoiceOverLanding.keyboardTeller
@@ -346,17 +346,18 @@ final class LongListTests: XCTestCase {
                 XCTAssertEqual(row.attribute(kAXFocusedAttribute) as? Bool, true)
                 XCTAssertTrue(isInView(index, of: view), "Row \(index) is out of view")
             }
-            XCTAssertEqual(told.count, 0)
+            let ownRows = [1_551, 1_552, 2_999].map { view.elements[$0].mainButton }
+            XCTAssertEqual(told, ownRows)
             window.sendEvent(try XCTUnwrap(keyDown(.upArrow, in: window)))
             XCTAssertEqual(view.keyboardIndex, 2_998)
-            XCTAssertEqual(told, [view.elements[2_998].mainButton])
+            XCTAssertEqual(told, ownRows + [view.elements[2_998].mainButton])
             window.sendEvent(try XCTUnwrap(keyDown(.return, in: window)))
             XCTAssertTrue(waitUntil(timeout: 10) { reader.currentChapterIndex == 29 })
         }
     }
 
     /// Where VoiceOver came into the sheet over the window beneath, the app gives the row the keyboard to bring VoiceOver there
-    /// (B240). It is told then, unlike of its own move of the keyboard, and again where the row has lost the keyboard and gets it back.
+    /// (B240). It is told then, and again where the row has lost the keyboard and gets it back.
     func testTheAppsMoveOfTheKeyboardBringsVoiceOver() throws {
         var told: [NSObject] = []
         let teller = VoiceOverLanding.keyboardTeller
@@ -383,32 +384,35 @@ final class LongListTests: XCTestCase {
         }
     }
 
-    /// Current Heading, once VoiceOver has gone on through the rows and taken the keyboard along. VoiceOver didn't follow a keyboard that only
-    /// went from row to row of the list (B240), so the window takes it for a turn, and the list gets it anew at the heading's row.
-    func testTheKeyboardLeavesTheListBeforeItBringsVoiceOverToARow() throws {
-        let (front, runs, mover) = (VoiceOverLanding.isFront, VoiceOverLanding.voiceOverRuns, VoiceOverLanding.keyboardMover)
+    /// Current Heading, once VoiceOver has gone on through the rows, the keyboard with it. VoiceOver never followed to the row that it was
+    /// told of last, here the heading as the sheet opened (B240). So it is told of each row that it takes the keyboard to.
+    func testVoiceOverIsToldOfItsRowBeforeTheKeyboardBringsItToTheHeadingAgain() {
+        let (front, runs, mover, teller) = (
+            VoiceOverLanding.isFront, VoiceOverLanding.voiceOverRuns, VoiceOverLanding.keyboardMover, VoiceOverLanding.keyboardTeller
+        )
+        defer {
+            (VoiceOverLanding.isFront, VoiceOverLanding.voiceOverRuns, VoiceOverLanding.keyboardMover, VoiceOverLanding.keyboardTeller) =
+                (front, runs, mover, teller)
+        }
         VoiceOverLanding.isFront = { _ in true }
         VoiceOverLanding.voiceOverRuns = { true }
         VoiceOverLanding.keyboardMover = VoiceOverLanding.placeKeyboard
-        defer { (VoiceOverLanding.isFront, VoiceOverLanding.voiceOverRuns, VoiceOverLanding.keyboardMover) = (front, runs, mover) }
-        let reader = makeLongBookReader(openAt: 1_550)
-        defer { reader.close() }
-        try withLongList(HeadingNavigatorView(viewModel: reader)) { hostingView, view in
-            let window = try XCTUnwrap(hostingView.window)
-            XCTAssertTrue(waitUntil(timeout: 10) { !clientElements(in: hostingView).isEmpty && VoiceOverLanding.markedElement(in: window) != nil })
-            // VoiceOver goes to a row, and sets the keyboard to it.
-            view.elements[1_553].setAccessibilityFocused(true)
-            VoiceOverLanding.shared.voiceOverLanded(on: view.elements[1_550])
-            VoiceOverLanding.shared.voiceOverLanded(on: view.elements[1_553])
-            XCTAssertTrue(window.firstResponder === view)
-            XCTAssertEqual(view.keyboardIndex, 1_553)
+        var told: [Int?] = []
+        VoiceOverLanding.keyboardTeller = { told.append(($0 as? LongListElement)?.index) }
+        let (window, view) = makeBareList()
+        defer { takeDown(window) }
+        view.show(bareContents((0..<300).map { "Row \($0)" }, landingIndex: 5))
+        // The sheet opens, and the keyboard brings VoiceOver to the heading. VoiceOver goes on, and sets the keyboard to its row.
+        VoiceOverLanding.placeKeyboard(on: view.elements[5], in: window)
+        VoiceOverLanding.shared.voiceOverLanded(on: view.elements[5])
+        view.elements[8].setAccessibilityFocused(true)
+        VoiceOverLanding.shared.voiceOverLanded(on: view.elements[8])
+        XCTAssertEqual(told, [5, 8])
 
-            VoiceOverLanding.shared.markedElementAppeared(in: window, takesKeyboard: {})
-            XCTAssertFalse(window.firstResponder === view, "The list kept the keyboard, and VoiceOver does not follow it from row to row")
-            XCTAssertTrue(waitUntil(timeout: 10) { window.firstResponder === view }, "The list did not get the keyboard back")
-            XCTAssertEqual(view.keyboardIndex, 1_550)
-            VoiceOverLanding.shared.voiceOverLanded(on: view.elements[1_550])
-        }
+        VoiceOverLanding.shared.markedElementAppeared(in: window, takesKeyboard: {})
+        XCTAssertEqual(told, [5, 8, 5])
+        XCTAssertEqual(view.keyboardIndex, 5)
+        VoiceOverLanding.shared.voiceOverLanded(on: view.elements[5])
     }
 
     /// The keyboard has the list as one stop. The keys go through every row, bring it into view, and press it.
@@ -988,10 +992,10 @@ final class LongListTests: XCTestCase {
     /// What such a list tells its view of the rows `names`. `drawn` hears which row is drawn as having the keyboard, and
     /// `pressed` which one is pressed.
     private func bareContents(
-        _ names: [String], pressed: @escaping (String) -> Void = { _ in }, drawn: @escaping (String?) -> Void = { _ in }
+        _ names: [String], landingIndex: Int? = nil, pressed: @escaping (String) -> Void = { _ in }, drawn: @escaping (String?) -> Void = { _ in }
     ) -> LongListContents {
         LongListContents(
-            ids: names, sideButtonCount: 0, rowHeight: 30, landingIndex: nil, landingRequest: 0, landingScrollsEachTime: false, rotorName: "Rows",
+            ids: names, sideButtonCount: 0, rowHeight: 30, landingIndex: landingIndex, landingRequest: 0, landingScrollsEachTime: false, rotorName: "Rows",
             rotorLabel: { names[$0] }, describe: { index in LongListRow(label: names[index], hint: "", ownPress: { pressed(names[index]) }) },
             actionName: { $0.name }, keyboardMoved: { drawn($0?.base as? String) }
         )

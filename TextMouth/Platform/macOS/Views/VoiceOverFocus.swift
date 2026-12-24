@@ -551,11 +551,10 @@ final class VoiceOverLanding: NSObject {
     /// where `target` has it already, as when the listener has gone on from there to a text, which can't have it, the window
     /// takes it first and `target` gets it back a turn later.
     ///
-    /// So it is with a row of a `LongList` that has the keyboard on another row. Told of the new row alone, VoiceOver didn't follow
-    /// in any of 39 presses of Current Heading; where the list had just got the keyboard, it did in 79 of 79 (run 51655231354).
+    /// Nor does VoiceOver follow to the element that it was told of last: in a sheet's `LongList`, 0 of 67 against 260 of 260 for
+    /// any other row (runs 51602777650 and 51655231354). So the list tells it of each row that the keyboard comes to.
     private func bringKeyboard(to target: Any, in window: NSWindow) {
-        let listHasKeyboard = (target as? LongListElement)?.isInListWithKeyboard == true
-        guard Self.hasKeyboard(target) || listHasKeyboard else { return Self.keyboardMover(target, window) }
+        guard Self.hasKeyboard(target) else { return Self.keyboardMover(target, window) }
         let key = ObjectIdentifier(window), wait = courses[key]?.wait
         window.makeFirstResponder(nil)
         DispatchQueue.main.async { [weak self, weak window] in
@@ -810,12 +809,10 @@ final class VoiceOverLanding: NSObject {
         AccessibilityNotification.ScreenChanged(NSAccessibility.unignoredDescendant(of: view) ?? view).post()
     }
 
-    /// The app's own `keyboardMover`. SwiftUI and AppKit tell VoiceOver that the keyboard came to their elements. A row of
-    /// a `LongList` takes the keyboard from VoiceOver without telling it so, and is told of here.
+    /// The app's own `keyboardMover`. SwiftUI, AppKit and a `LongList` tell VoiceOver that the keyboard came to their elements.
     static func placeKeyboard(on target: Any, in window: NSWindow) {
         if let view = target as? NSView { return giveKeyboard(to: view, in: window) }
         (target as AnyObject).setAccessibilityFocused?(true)
-        if let row = target as? LongListElement { shared.keyboardCame(to: row) }
     }
 
     /// Whether `target` can have the keyboard. SwiftUI's texts, progress bars and disabled buttons say that they can't, and

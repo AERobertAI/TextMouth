@@ -106,8 +106,10 @@ The listener counts as out of the text then (`isLeavingText`), so Control-Tab ag
 VoiceOver hears only of a keyboard that moves, so where the control has it already, the window takes it for one turn of the main queue.
 A key in that turn gives the control the keyboard first, and what it does there stands.
 A field that is typed in keeps the keyboard, or its text would be selected, and is asked for.
-The window takes it too where a long list has the keyboard on another row (`isInListWithKeyboard`).
-Told only of the list's new row, VoiceOver followed in none of 39 presses of Current Heading, and came 1.8 seconds later by the second request; where the list had just got the keyboard, it followed in 79 of 79 (run 51655231354).
+Nor does VoiceOver follow to the row of a long list that it was told of last: 0 of 67, against 260 of 260 for any other row (runs 51602777650 and 51655231354).
+While the list didn't tell it of the rows that its own moves took the keyboard to, Current Heading, in a sheet that had opened with the keyboard on the heading, brought it only by the second request, after 1.8 seconds.
+So the list tells it of each row before it lands there, as SwiftUI's controls did in 1,088 of 1,088 moves; not yet tried with VoiceOver.
+A request at once is no way there: in a long list in a sheet entered from beneath, 0.6.11's was followed in none of 9 (run 51602777650).
 A control that can't have the keyboard, such as a text, a progress bar or a dimmed button, is asked for in such a sheet after VoiceOver is told its window, as at every second request.
 That doesn't help yet: in 22 of 22 sheets that start on a text VoiceOver stayed on Close (run 51602777650).
 The window names the control as its focused element once the app has moved the keyboard there, so only a landing counts as VoiceOver's arrival then.
