@@ -980,11 +980,12 @@ def has_sender(destination):
         return True
 
 
-def check_bench(cwd, source, added):
-    """Refuses VoiceOver parts among `added` that the bench of `source`, the commit or tree they are done with, wouldn't take: the plan of
-    the list's next run would refuse the whole list for one. This checkout's bench is asked, so `source` must have the same."""
-    shared_list.check_voiceover(added)
-    if any(part.kind == "voiceover" for part in added):
+def check_bench(cwd, source, listed):
+    """Refuses VoiceOver parts among `listed` that the bench they are done with wouldn't take: that of their own version, or else of
+    `source`, a commit or tree. The plan would refuse the whole list for one of the latter, and a Mac would find out about one of the
+    former. This checkout's bench is asked, so theirs must be the same."""
+    shared_list.check_voiceover(listed)
+    for source in {part.version or source for part in listed if part.kind == "voiceover"}:
         there = call(["git", "rev-parse", "--verify", "--quiet", f"{source}:{BENCH}"], cwd=cwd).stdout.strip()
         if there != git(cwd, "hash-object", BENCH):
             raise RemoteFailure(f"{source[:9]} has another VoiceOver bench than this checkout, or none: add the parts from a checkout of "
@@ -1013,7 +1014,7 @@ def add_parts(cwd, destination, entries, version=None, before=None):
         place = len(names) if before is None else names.index(before)
         request = {**content["request"], shared_list.LIST_KEY: [*listed[:place], *entries, *listed[place:]]}
         added = [part for part in shared_list.parts(request) if part.name not in names]
-        check_bench(cwd, version or content["tree"], added)
+        check_bench(cwd, content["tree"], added)
         # Only the added parts can lack a class now, but the list's own commit isn't known here, only its tree.
         unknown = unknown_classes(cwd, content["tree"], request)
         if unknown:
@@ -1087,7 +1088,7 @@ def check_list(cwd, parent, request):
     if not listed:
         raise RemoteFailure(f"the request has no {shared_list.LIST_KEY}")
     shared_list.job_count(request, listed)
-    check_bench(cwd, parent, [part for part in listed if not part.version])
+    check_bench(cwd, parent, listed)
     unknown = unknown_classes(cwd, parent, request)
     if unknown:
         raise RemoteFailure(f"no such test class: {', '.join(unknown)}")

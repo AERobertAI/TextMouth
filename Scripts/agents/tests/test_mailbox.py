@@ -440,8 +440,14 @@ class RehearsalTests(remote_case.RemoteTestCase):
             for more in ({}, {"version": older}):
                 with self.subTest(more=more), self.assertRaisesRegex(github_run.RemoteFailure, "another VoiceOver bench"):
                     self.add(part, **more)
+            # The first list, and an added part that has its version in the file, are held against the same bench.
+            for refused in (lambda: self.send({**part, "version": older}), lambda: self.add({**part, "version": older})):
+                with self.assertRaisesRegex(github_run.RemoteFailure, "another VoiceOver bench"):
+                    refused()
+            github_run.check_list(self.repo, self.head, {"list": [{**part, "version": version}]})
             self.assertIs(self.add(part, version=version), False)
-        self.assertEqual([entry["name"] for entry in github_run.read_list(folder)["request"]["list"]], ["speed", "sheets"])
+            self.assertIs(self.add({**part, "name": "books", "version": version}), False)
+        self.assertEqual([entry["name"] for entry in github_run.read_list(folder)["request"]["list"]], ["speed", "sheets", "books"])
 
     def test_two_who_add_at_once_both_get_their_parts_in(self):
         folder = self.folder / "results"
