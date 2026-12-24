@@ -284,7 +284,7 @@ final class VoiceOverLanding: NSObject {
     /// says as it arrives when the keyboard moves meanwhile.
     private var keyboards: [ObjectIdentifier: @MainActor () -> Void] = [:]
     /// How long after VoiceOver's landing the keyboard moves: to the control that VoiceOver has come to, or, in a sheet that
-    /// it entered from beneath, to the one it is to follow it to (`leadByKeyboard(to:in:)`). In B104's focus bench of
+    /// it entered from beneath, to the one it is to follow it to (`begin(in:immediately:target:)`). In B104's focus bench of
     /// December 20 (run 50674465438), a move 0.1 seconds after the landing cut off the next row of a deleted bookmark in 5 of
     /// 10, which VoiceOver then said again from its start; 0.5 seconds after it, the row was heard once and whole, 9 of 9.
     static let keyboardDelay: TimeInterval = 0.5
@@ -394,7 +394,7 @@ final class VoiceOverLanding: NSObject {
     ) {
         let key = ObjectIdentifier(window)
         arrivalCounts[key, default: 0] += 1
-        // Play gets the keyboard only as VoiceOver is brought to it (`leadByKeyboard(to:in:)`), so nothing waits here: a
+        // Play gets the keyboard only as VoiceOver is brought to it (`keyboardMayLead(to:in:)`), so nothing waits here: a
         // key pressed as the book opens is the reader's shortcut, not Play's, and a restored reader or one without
         // VoiceOver keeps its first responder.
         if windowRemembers { remembering.add(window) } else { remembering.remove(window) }
@@ -475,7 +475,10 @@ final class VoiceOverLanding: NSObject {
                       let found = target(window) else { return }
                 let isSecond = self.asked.contains(window)
                 self.asked.add(window)
-                if !isSecond, self.keyboardMayLead(to: found, in: window) { return self.leadByKeyboard(to: target, in: window) }
+                if !isSecond, self.keyboardMayLead(to: found, in: window) {
+                    self.keyboardLeads.add(window)
+                    return self.bringKeyboard(to: found, in: window)
+                }
                 if isSecond { self.noteMisses(of: target, in: window) }
                 // VoiceOver is told first which window it is in when it came from beneath to a control that can't have the
                 // keyboard, such as a text, and at the second time, after a request or a keyboard that it didn't follow.
@@ -490,6 +493,15 @@ final class VoiceOverLanding: NSObject {
             stillHere: { [weak window] in
                 guard let window else { return false }
                 return Self.isFront(window)
+            },
+            // While VoiceOver is still coming into a sheet from beneath, the keyboard waits before it leads. Moved at once, it
+            // brought VoiceOver to the control without a word in 14 of 18 sheets, though a request followed there; after the
+            // delay VoiceOver said the control, once and whole, in 210 of 211 (run 51637923677). In the one that failed,
+            // another program had taken VoiceOver before.
+            reveal: { [weak self, weak window] ask in
+                guard let self, let window, self.comingFromBeneath.contains(window), let found = target(window),
+                      self.keyboardMayLead(to: found, in: window) else { return ask() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + Self.keyboardDelay) { ask() }
             }
         )
         asked.remove(window)
@@ -498,37 +510,19 @@ final class VoiceOverLanding: NSObject {
         wait.begin(at: initial, patience: VoiceOverArrival.patience, immediately: immediately)
     }
 
-    /// Whether VoiceOver is brought to `target` in `window` by the keyboard, which it follows, and not by a request.
+    /// Whether VoiceOver is brought to `target` in `window` by the keyboard, which it follows, and not by a request. It says the
+    /// control as it comes there, so a request is made only if it hasn't come `macRetryDelay` after the keyboard.
     ///
     /// - **In a sheet that it entered from beneath**, as it does once the listener has moved to another control than Play. In
     ///   B240's focus bench it followed no request as such a sheet opened, 49 of 49 (run 51522990301), nor Current Heading's
-    ///   later in the sheet, 34 of 34 (run 51602777650).
+    ///   later in the sheet, 34 of 34 (run 51602777650). Current Heading's keyboard brought it in 39 of 40 (run 51637923677).
     /// - **To the control that its window remembers**, Play. Where the keyboard came to Play after a request, VoiceOver broke
-    ///   "Play button" off and began again, in 142 of 142 openings (run 51602777650). Where Play has the keyboard already, as
-    ///   after a sheet, a keyboard that stays tells VoiceOver nothing, and a request has nothing to break off.
+    ///   "Play button" off and began again, in 142 of 142 openings (run 51602777650); behind the keyboard it said it once in 34
+    ///   of 34 (run 51637923677). Where Play has the keyboard already, as after a sheet, a keyboard that stays tells VoiceOver
+    ///   nothing, and a request has nothing to break off.
     private func keyboardMayLead(to target: Any, in window: NSWindow) -> Bool {
         guard Self.canHaveKeyboard(target) else { return false }
         return enteredFromBeneath.contains(window) || (remembering.contains(window) && Self.isMarked(target) && !Self.hasKeyboard(target))
-    }
-
-    /// Has the keyboard lead VoiceOver to what `target` finds in `window`. VoiceOver says the control as it comes there, so no
-    /// request is made, unless it hasn't followed after `macRetryDelay`.
-    ///
-    /// While VoiceOver is still coming into a sheet from beneath, the keyboard waits `keyboardDelay`. Moved at once, it brought
-    /// VoiceOver to the control without a word in 14 of 18 sheets, though a request followed there. After the delay VoiceOver
-    /// said the control, once and whole, in 210 of 211 sheets. Nothing waits at Current Heading, right in 39 of 40, and at Play,
-    /// right in 34 of 34. In the two that failed, another program had taken VoiceOver before (all in run 51637923677).
-    private func leadByKeyboard(to target: @escaping @MainActor (NSWindow) -> Any?, in window: NSWindow) {
-        keyboardLeads.add(window)
-        let key = ObjectIdentifier(window), wait = courses[key]?.wait
-        // Unless the arrival is over meanwhile, as once the listener has pressed a key or moved on, or another has begun.
-        let lead: @MainActor () -> Void = { [weak self, weak window, weak wait] in
-            guard let self, let window, let wait, self.courses[key]?.wait === wait,
-                  Self.isFront(window), let found = target(window) else { return }
-            self.bringKeyboard(to: found, in: window)
-        }
-        guard comingFromBeneath.contains(window) else { return lead() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.keyboardDelay) { lead() }
     }
 
     /// Brings the keyboard to `target` in `window` for VoiceOver to follow. VoiceOver is told only of a keyboard that moves. So

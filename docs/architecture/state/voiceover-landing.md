@@ -71,7 +71,7 @@ Another sheet that a shortcut opened while VoiceOver was on that button returns 
 The audio editor's Filter sheet has a target only on the Mac, so iOS chooses where to start on the iPhone.
 
 ## Where the keyboard leads VoiceOver on the Mac
-<!-- id: voiceover-keyboard-leads; keys: B240, B241, keyboardMayLead, leadByKeyboard, enteredFromBeneath, window beneath, keyboardMover, Play button; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouthProductionTests/VoiceOverLandingTests.swift -->
+<!-- id: voiceover-keyboard-leads; keys: B240, B241, keyboardMayLead, bringKeyboard, enteredFromBeneath, window beneath, keyboardMover, Play button; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouthProductionTests/VoiceOverLandingTests.swift -->
 
 On the Mac the app brings VoiceOver to a control by the keyboard, not by a request, in two cases (`keyboardMayLead`).
 VoiceOver follows the keyboard there and says the control as it comes, and a request is made only if it hasn't come 1.2 seconds later, as is to be expected with its cursor tracking off (not measured).

@@ -517,7 +517,7 @@ final class VoiceOverLandingTests: XCTestCase {
                 beneath.close()
             }
             moveOn(sheet)
-            letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + VoiceOverLanding.keyboardDelay)
+            letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + VoiceOverArrival.macRetryDelay + 0.3)
             XCTAssertEqual(moves + keyboardMoves, [], name)
         }
     }
@@ -565,8 +565,11 @@ final class VoiceOverLandingTests: XCTestCase {
             sheet.window.close()
             beneath.close()
         }
-        letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.3)
+        // The keyboard waits first, and VoiceOver has as long to follow it as it has to follow a request.
+        letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + VoiceOverArrival.macRetryDelay - 0.2)
         XCTAssertEqual(keyboardMoves, [sheet.marked])
+        XCTAssertEqual(moves, [], "VoiceOver was asked while it could still be following the keyboard")
+        letTheMainQueueRun(for: 0.5)
         XCTAssertEqual(moves, [sheet.marked], "A VoiceOver that does not follow the keyboard was never asked")
         XCTAssertEqual(told, [sheet.window])
         VoiceOverLanding.shared.voiceOverLanded(on: sheet.marked)
@@ -639,7 +642,7 @@ final class VoiceOverLandingTests: XCTestCase {
         VoiceOverLanding.shared.voiceOverLanded(on: sheet.other)
         letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.1)
         XCTAssertTrue(sheet.window.focused as? NSView === sheet.marked, "The keyboard did not move")
-        letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay)
+        letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.2)
         XCTAssertEqual(moves, [sheet.marked], "The keyboard passed for VoiceOver, which was never asked")
         XCTAssertEqual(misses.count, 1, "\(misses)")
     }
