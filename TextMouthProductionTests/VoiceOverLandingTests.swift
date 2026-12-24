@@ -575,6 +575,23 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertEqual(misses, [], "The debug log was told of a miss that wasn't one")
     }
 
+    /// The control comes into such a sheet a moment after VoiceOver: the keyboard waits all the same.
+    func testAControlThatComesAfterVoiceOverFromBeneathWaitsToo() {
+        let sheet = Place(marksControl: false), beneath = WindowBeneath(sheet: sheet.window)
+        defer {
+            sheet.window.close()
+            beneath.close()
+        }
+        VoiceOverLanding.shared.voiceOverLanded(on: beneath.skip)
+        VoiceOverLanding.shared.voiceOverLanded(on: sheet.other)
+        sheet.mark()
+        VoiceOverLanding.shared.markedElementAppeared(in: sheet.window)
+        letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay - 0.2)
+        XCTAssertEqual(keyboardMoves, [], "The keyboard moved while VoiceOver was still coming in")
+        letTheMainQueueRun(for: 0.3)
+        XCTAssertEqual(keyboardMoves, [sheet.marked], "The keyboard did not bring VoiceOver")
+    }
+
     /// The listener goes on before the keyboard has moved: by VoiceOver to another control, by a key, or out of the sheet. The
     /// keyboard stays, or it would take VoiceOver back.
     func testAListenerWhoMovesOnInASheetEnteredFromBeneathIsNotTakenBack() {
@@ -795,6 +812,29 @@ final class VoiceOverLandingTests: XCTestCase {
             letTheMainQueueRun(for: Self.aTurn)
             XCTAssertEqual(keyboardMoves, isPressed ? [] : [place.marked], "A key was pressed: \(isPressed)")
         }
+    }
+
+    /// Such a key where nothing gives the control the keyboard first, as in a sheet entered from beneath: the control gets it back.
+    func testAControlGetsTheKeyboardBackAfterAKeyInThatTurn() {
+        let sheet = Place(marksControl: false), beneath = WindowBeneath(sheet: sheet.window)
+        defer {
+            sheet.window.close()
+            beneath.close()
+        }
+        let control = DrawnControl()
+        control.setAccessibilityParent(sheet.window.contentView)
+        control.setAccessibilityFocused(true)
+        sheet.window.contentView?.setAccessibilityChildren([control])
+        var led = 0
+        VoiceOverLanding.keyboardMover = { _, _ in led += 1 }
+        VoiceOverLanding.shared.voiceOverLanded(on: beneath.skip)
+        VoiceOverLanding.shared.voiceOverLanded(on: control)
+        VoiceOverLanding.shared.voiceOverLanded(on: sheet.other)
+        VoiceOverLanding.shared.markedElementAppeared(in: sheet.window)
+        XCTAssertEqual(led, 0, "The window did not take the keyboard first")
+        XCTAssertFalse(VoiceOverLanding.shared.keyComes(in: sheet.window))
+        letTheMainQueueRun(for: Self.aTurn)
+        XCTAssertEqual(led, 1, "The control lost the keyboard")
     }
 
     /// The app has given the sheet's control the keyboard, and VoiceOver doesn't follow, as with its cursor tracking off. The
