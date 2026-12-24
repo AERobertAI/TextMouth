@@ -108,38 +108,38 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertEqual(moves, [place.marked], "VoiceOver stood in the window and was left off its new control")
     }
 
-    /// Play is asked for as any control is, and its window remembers it by the keyboard, which comes once VoiceOver has said
-    /// it. Asked for through SwiftUI's focus state, VoiceOver said "Play button 1 updated item" (B241); without the keyboard
-    /// a sheet that closed left it at "Where Am I?".
-    func testPlayGetsTheKeyboardOnceVoiceOverIsOnIt() {
+    /// Play is asked for as any control is, and its window remembers it by the keyboard, which comes as VoiceOver does. Half a
+    /// second later VoiceOver broke off "Play button" and said it again; without the keyboard a sheet that closed left
+    /// VoiceOver at "Where Am I?" (B241).
+    func testPlayGetsTheKeyboardAsVoiceOverComesToIt() {
         let place = Place()
         defer { place.window.close() }
         VoiceOverLanding.shared.markedElementAppeared(in: place.window, windowRemembers: true)
         XCTAssertEqual(moves, [], "Play was asked for before VoiceOver had landed in the window, where nothing follows")
-        // As a book opens, VoiceOver lands on the same toolbar several times within a tenth of a second.
+        // As a book opens, VoiceOver lands on the same toolbar several times, and twice more after the request.
         VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+        XCTAssertEqual(moves, [place.marked], "Play was not asked for")
         VoiceOverLanding.shared.voiceOverLanded(on: place.other)
-        XCTAssertEqual(moves, [place.marked], "Play was not asked for once")
+        letTheMainQueueRun(for: Self.aTurn)
+        XCTAssertEqual(keyboardMoves, [], "The keyboard moved before VoiceOver had come")
 
         VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
         VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
-        XCTAssertEqual(keyboardMoves, [], "The keyboard moved in the same moment as VoiceOver")
-        letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.1)
-        XCTAssertEqual(keyboardMoves, [place.marked], "The window does not remember Play")
-        XCTAssertEqual(moves, [place.marked])
+        letTheMainQueueRun(for: Self.aTurn)
+        XCTAssertEqual(keyboardMoves, [place.marked], "The keyboard did not come with VoiceOver, or came twice")
+        XCTAssertEqual(moves, [place.marked], "Play was asked for twice")
     }
 
     /// The keyboard would take VoiceOver back to Play from a control the listener has gone on to, and Play that has the
     /// keyboard, as VoiceOver gives it on the listener's own way there, needs no other.
     func testPlayGetsNoKeyboardThatItDoesntNeed() {
         for hasMovedOn in [true, false] {
-            let place = Place()
+            let place = placeAskedForPlay()
             defer { place.window.close() }
-            VoiceOverLanding.shared.markedElementAppeared(in: place.window, windowRemembers: true)
             place.marked.hasKeyboard = !hasMovedOn
             VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
             if hasMovedOn { VoiceOverLanding.shared.voiceOverLanded(on: place.other) }
-            letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.1)
+            letTheMainQueueRun(for: Self.aTurn)
             XCTAssertEqual(keyboardMoves, [], "The listener had moved on: \(hasMovedOn)")
         }
     }
@@ -147,49 +147,45 @@ final class VoiceOverLandingTests: XCTestCase {
     /// Once Play has had the keyboard, the listener's own way back to it moves nothing: with VoiceOver's cursor apart from the
     /// keyboard, the app would take the keyboard out of the text each time VoiceOver passes Play.
     func testPlayGetsTheKeyboardOnlyWhereTheAppBringsVoiceOver() {
-        let place = Place()
+        let place = placeAskedForPlay()
         defer { place.window.close() }
-        VoiceOverLanding.shared.markedElementAppeared(in: place.window, windowRemembers: true)
         for expected in ["as the book opened", "on the listener's own way"] {
             VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
-            letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.1)
+            letTheMainQueueRun(for: Self.aTurn)
             XCTAssertEqual(keyboardMoves, [place.marked], expected)
             VoiceOverLanding.shared.voiceOverLanded(on: place.other)
         }
 
-        // Control-Tab from the text brings VoiceOver to Play, and the keyboard after it.
+        // Control-Tab from the text brings VoiceOver to Play, and the keyboard with it.
         VoiceOverLanding.shared.moveToMarkedElement(in: place.window)
         VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
-        letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.1)
+        letTheMainQueueRun(for: Self.aTurn)
         XCTAssertEqual(keyboardMoves, [place.marked, place.marked], "Play was not remembered after Control-Tab")
     }
 
-    /// A key or click in the half second before Play gets the keyboard: Space leaves it on its way to Play, and one that takes
-    /// the keyboard to another place, as Control-Tab does to the text or Go to Percent to its field, keeps it there. The
-    /// shortcut monitor can see the key before the app's own does, so both ways of hearing it count.
+    /// A key or click while VoiceOver is on its way to Play: Space leaves the keyboard to Play, and one that takes it to another
+    /// place, as Control-Tab does to the text or Go to Percent to its field, keeps it there. The shortcut monitor can see the
+    /// key before the app's own does, so both ways of hearing it count.
     func testPlayDoesNotTakeTheKeyboardFromWhereTheListenerBringsIt() {
         let ways: [@MainActor (NSWindow) -> Void] = [
             { VoiceOverLanding.shared.listenerActed(in: $0) }, { _ = VoiceOverLanding.shared.keyComes(in: $0) },
         ]
         for press in ways {
             for movesKeyboard in [false, true] {
-                let place = Place()
+                let place = placeAskedForPlay()
                 defer { place.window.close() }
                 keyboardMoves = []
-                place.window.makeFirstResponder(nil)
-                VoiceOverLanding.shared.markedElementAppeared(in: place.window, windowRemembers: true)
-                VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
                 press(place.window)
                 if movesKeyboard { place.window.makeFirstResponder(place.other) }
-                // A second key goes to what has the keyboard now, and doesn't make that Play's to take.
                 press(place.window)
-                letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.1)
+                VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+                letTheMainQueueRun(for: Self.aTurn)
                 XCTAssertEqual(keyboardMoves, movesKeyboard ? [] : [place.marked], "The keyboard was moved: \(movesKeyboard)")
             }
         }
     }
 
-    /// The window closes, a sheet covers it, or VoiceOver is switched off in that half second: the keyboard stays.
+    /// The window closes, a sheet covers it, or VoiceOver is switched off just as VoiceOver lands: the keyboard stays.
     func testPlayGetsNoKeyboardOnceItsWindowOrVoiceOverHasGone() {
         let ends: [(String, @MainActor (NSWindow) -> Void)] = [
             ("closed", { $0.close() }), ("covered", { _ in VoiceOverLanding.isFront = { _ in false } }),
@@ -198,12 +194,11 @@ final class VoiceOverLandingTests: XCTestCase {
         for (name, end) in ends {
             VoiceOverLanding.isFront = { _ in true }
             VoiceOverLanding.voiceOverRuns = { true }
-            let place = Place()
+            let place = placeAskedForPlay()
             defer { place.window.close() }
-            VoiceOverLanding.shared.markedElementAppeared(in: place.window, windowRemembers: true)
             VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
             end(place.window)
-            letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.1)
+            letTheMainQueueRun(for: Self.aTurn)
             XCTAssertEqual(keyboardMoves, [], name)
         }
     }
@@ -229,21 +224,21 @@ final class VoiceOverLandingTests: XCTestCase {
             VoiceOverLanding.shared.markedElementAppeared(in: place.window, windowRemembers: true)
             VoiceOverLanding.shared.voiceOverLanded(on: place.other)
             VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
-            letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.1)
+            letTheMainQueueRun(for: Self.aTurn)
             XCTAssertTrue(place.window.firstResponder === place.other, "In front: \(isInFront)")
             XCTAssertEqual(moves + keyboardMoves, [], "In front: \(isInFront)")
         }
     }
 
-    /// VoiceOver stands on Play already as its arrival begins: a request would only have it read again.
+    /// VoiceOver stands on Play already as its arrival begins: a request, or the keyboard, would only have it read again.
     func testPlayUnderVoiceOverIsNotAskedFor() {
         let place = Place()
         defer { place.window.close() }
         VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
         VoiceOverLanding.shared.markedElementAppeared(in: place.window, windowRemembers: true)
-        letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.1)
+        letTheMainQueueRun(for: Self.aTurn)
         XCTAssertEqual(moves, [])
-        XCTAssertEqual(keyboardMoves, [place.marked], "The window does not remember Play")
+        XCTAssertEqual(keyboardMoves, [])
     }
 
     /// A landing in another window says nothing about this one.
@@ -639,6 +634,17 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertEqual(VoiceOverLanding.roles(of: element), "AXButton/AXToolbar")
         XCTAssertEqual(VoiceOverLanding.roles(of: NSButton(title: "Other", target: nil, action: nil)), "AXButton")
         XCTAssertNil(VoiceOverLanding.roles(of: nil))
+    }
+
+    /// Long enough for what waits one turn of the main queue, and far shorter than `keyboardDelay`.
+    private static let aTurn: TimeInterval = 0.05
+
+    /// A window that remembers its marked control, as the reader does Play, in which the app has just asked VoiceOver to come to it.
+    private func placeAskedForPlay() -> Place {
+        let place = Place()
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window, windowRemembers: true)
+        VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+        return place
     }
 
     /// Lets what the main queue has been given for the next `seconds` run.
