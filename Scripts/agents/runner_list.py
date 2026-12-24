@@ -11,6 +11,9 @@ reach a run's artifacts. All else is here.
   end      says how this job's parts ended, and fails if one didn't pass or isn't called done, or if the job didn't come to the end
            of the list.
 
+Before it chooses, `choose` looks for parts that the sender has added since (`read_mail`). An added part may have a version of its
+own: its files are put in place of the run's for that part, all but .github, and the tools are the run's again afterwards.
+
 An upload can fail after a part. Its job then finds no mark that the part is done, and sends the same results once more before it
 takes another part. It never runs a part twice.
 
@@ -46,6 +49,8 @@ WORK = "build/list"
 # ready, in seconds.
 GRACE_SECONDS = 60
 READY_SECONDS = 300
+# How long each of the two commands may take that fetch the mail, in seconds: without it the job goes on with the list it has.
+MAIL_SECONDS = 60
 # How much sooner than its part run-on-runner.py stops the tests, in minutes, so that it still writes their results.
 CLOSING_MINUTES = 5
 # How many times the speed test repeats its rounds.
@@ -112,19 +117,27 @@ def commands_of(part, root, folder, request_file):
     share = ["--shard", str(part.slice[0]), "--of", str(part.slice[1])]
     # The pushed commit's own files: a VoiceOver part leaves the files of the version it measured, all but .github, which holds the
     # run's request. Files that are as they should be aren't written again, so nothing is compiled for it a second time.
-    own_files = [["git", "restore", "--source=HEAD", "--staged", "--worktree", "--", ".", ":(exclude).github"], ["make", "generate"]]
+    own_files = [["git", "restore", f"--source={part.version or 'HEAD'}", "--staged", "--worktree", "--", ".", ":(exclude).github"]]
+    if part.version:
+        # `git status` has git compare the files' contents: else it would write each file again whose time was changed (the VoiceOver
+        # bench does that), and all of them be compiled. The part's log says what its version has unlike the run's.
+        own_files = [["git", "fetch", "--no-tags", "--depth=1", "origin", part.version], ["git", "status", "--short"], *own_files,
+                     ["git", "diff", "--stat", "HEAD"]]
+    generate = ["make", "generate"]
     if part.kind == "speed":
         source, program = agents / "probes" / "machine-speed.swift", root / WORK / "machine-speed"
         return [["swiftc", "-O", str(source), "-o", str(program)], [str(program), SPEED_ROUNDS]]
     if part.kind == "practice":
-        return [["sleep", str(part.request.get("seconds", 1))]]
+        return [*(own_files if part.version else []), ["sleep", str(part.request.get("seconds", 1))]]
     if part.kind == "iphone-tests":
         # A failed download doesn't stop the tests: the image has the platform (download-ios-platform.sh).
         platform = ["bash", "-c", 'bash "$0" || true', str(agents / "download-ios-platform.sh")]
-        return [*own_files, platform, script("run-ios-build.py", "--no-size"), script("run-ios-ui-tests.py", *share)]
+        return [*own_files, generate, platform, script("run-ios-build.py", "--no-size"), script("run-ios-ui-tests.py", *share)]
     tests = script("run-on-runner.py", *share, "--limit-minutes", str(max(1, part.minutes - CLOSING_MINUTES)))
-    # The VoiceOver bench puts the files of the version it measures in place itself.
-    return [tests] if part.kind == "voiceover" else [*own_files, tests]
+    # The VoiceOver bench puts the files of the version it measures in place itself, all but its tools.
+    if part.kind == "voiceover":
+        return [*(own_files if part.version else []), tests]
+    return [*own_files, generate, tests]
 
 
 def passed_by_its_summary(part, folder):
@@ -146,12 +159,14 @@ class Job:
         self.work = root / WORK
         self.work.mkdir(parents=True, exist_ok=True)
         self.number, self.attempt = int(environment["LIST_JOB"]), int(environment.get("GITHUB_RUN_ATTEMPT", 1))
-        self.parts = shared_list.parts(json.loads((root / REQUEST_FILE).read_text(encoding="utf-8")))
         self.state_file = self.work / "job.json"
-        # When the job began its first round, how many rounds it had, what it chose last with the names of the artifacts, its last
-        # claim, and its parts so far with their kinds, verdicts, turns, results' names, and how often the results were sent.
-        fresh = {"began": clock(), "rounds": 0, "parts": []}
+        # The list as the job knows it, what was wrong with the last mail, when the job began its first round, how many rounds it had,
+        # what it chose last with the names of the artifacts, its last claim, and its parts so far with their kinds, verdicts, turns,
+        # results' names, and how often the results were sent.
+        listed = json.loads((root / REQUEST_FILE).read_text(encoding="utf-8"))[shared_list.LIST_KEY]
+        fresh = {"list": listed, "mail": "", "began": clock(), "rounds": 0, "parts": []}
         self.state = json.loads(self.state_file.read_text()) if self.state_file.exists() else fresh
+        self.parts = shared_list.parts({shared_list.LIST_KEY: self.state["list"]})
 
     def keep_state(self):
         """Writes the state for the next step."""
@@ -167,8 +182,29 @@ class Job:
         """All that the marks say that were downloaded so far. A mark never changes, so those of earlier rounds still count."""
         return shared_list.read_marks(self.work / "marks")
 
+    def read_mail(self):
+        """Takes over the list that the sender has mailed to this run (shared_list.MAILBOX). With none there, or one that can't be
+        fetched, read or used, the job keeps the list it has; what was wrong stands in the results of its next part."""
+        letter, log = self.work / "letter.json", self.work / "mail.log"
+        fetch = ["git", "fetch", "--no-tags", "--depth=1", "origin", shared_list.MAILBOX]
+        show = ["bash", "-c", 'git show "FETCH_HEAD:$0" > "$1"', REQUEST_FILE, str(letter)]
+        self.state["mail"] = ""
+        try:
+            if any(self.run(command, MAIL_SECONDS, log, self.root) != 0 for command in (fetch, show)):
+                raise ValueError("it could not be fetched")
+            listed = shared_list.from_letter(json.loads(letter.read_text(encoding="utf-8")), self.environment["GITHUB_RUN_ID"],
+                                             self.state["list"])
+        except (OSError, ValueError) as problem:
+            self.state["mail"] = f"mail not taken: {problem}"
+            print(self.state["mail"])
+            return
+        if listed is not None and listed != self.state["list"]:
+            print(f"The sender has added to the list, which is now: {', '.join(entry['name'] for entry in listed)}.")
+            self.state["list"], self.parts = listed, shared_list.parts({shared_list.LIST_KEY: listed})
+
     def choose(self):
         """Chooses the next part and writes the file of the claim to it, or says that the job is over."""
+        self.read_mail()
         now = self.clock()
         left = shared_list.LIST_MINUTES - (now - self.state["began"]) / 60
         marks = self.marks()
@@ -232,9 +268,16 @@ class Job:
         folder.mkdir(parents=True, exist_ok=True)
         ready = self.make_ready(folder / "make-ready.log")
         began = self.clock()
-        verdict = self.run_part(part, folder)
+        try:
+            verdict = self.run_part(part, folder)
+        finally:
+            if part.version:
+                # The next round's scripts are the run's own again, whatever the part's version has in their place.
+                self.run(["git", "restore", "--source=HEAD", "--staged", "--worktree", "--", "Scripts"], READY_SECONDS,
+                         folder / "make-ready.log", self.root)
         result = {"name": name, "kind": part.kind, "verdict": verdict, "minutes": round((self.clock() - began) / 60, 1),
-                  "began": round(began), "job": self.number, "attempt": self.attempt, "turn": turn, "after": before, "ready": ready}
+                  "began": round(began), "job": self.number, "attempt": self.attempt, "turn": turn, "after": before, "ready": ready,
+                  "version": part.version, "mail": self.state["mail"]}
         (folder / shared_list.PART_FILE).write_text(json.dumps(result, indent=1), encoding="utf-8")
         self.write_mark(done, result)
         self.state["parts"][-1].update(verdict=verdict, sent=1)

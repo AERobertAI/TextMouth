@@ -57,6 +57,28 @@ A part is still done twice when a job misses an earlier claim: it came up too la
 That costs the part's minutes on a second Mac.
 Both jobs' results are kept, and the sender reads the first, or the one that didn't pass.
 
+## Adding parts while the list runs
+<!-- id: shared-list-mailbox; keys: mailbox, mail, letter, add_parts, version, skip ci, TestBuild; src: Scripts/agents/github_run.py, Scripts/agents/shared_list.py, Scripts/agents/runner_list.py, Scripts/agents/tests/test_mailbox.py -->
+
+`github_run.add_parts` adds parts to the list of a sender that is at work, in front of a part or at the end, from any process on the Mac.
+
+- The sender mails them: it pushes a commit with the longer list on top of the run's own commit, addressed to that run.
+  `[skip ci]` in its message keeps GitHub from starting a run for it, which would cancel the one that goes on.
+- Each job fetches `TestBuild` before it chooses a part, which needs no permission, since the repository is public.
+  A letter that it can't fetch or use changes nothing, and the next part's result says why.
+- A letter only adds: a part keeps its name, its content and its version for the whole run, so jobs that read it at different times agree.
+- A part can have a `version`, a commit of its own.
+  The job puts that commit's files in place, all but `.github`, so only what differs is compiled, and takes the run's `Scripts` back afterwards.
+- Parts that come too late for the run are in the next ordinary one.
+  If the sender has ended, `add_parts` returns False, and the sender must be started again with the same folder.
+- A list has 20 parts at most, the added ones included.
+
+The mail takes no turn in the line of the senders, since the running list has it.
+It is pushed without `--force`, so it can't replace another push.
+
+That a push with `[skip ci]` leaves the running list alone is GitHub's documentation, and not tried yet.
+Such a commit must never be behind an ordinary run's commit: GitHub starts no run if any commit of a push says it.
+
 ## Between two parts
 <!-- id: shared-list-between-parts; keys: VoiceOver, preferences, cfprefsd, simulator, make_ready, after, products; src: Scripts/agents/runner_list.py -->
 

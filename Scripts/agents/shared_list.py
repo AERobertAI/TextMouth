@@ -31,6 +31,11 @@ part is done, another job claims it with the next number (its `turn`). So do the
 once, since none of the earlier attempt's jobs still runs. Nobody waits for that: a job with nothing to do ends, and the sender asks
 again for what is missing (github_run.run_list).
 
+**Parts that are added while the list runs.** The sender pushes the longer list to the branch that the run came from, as a letter to
+the run, in a commit whose message says [skip ci], so that GitHub starts no run for it and the running one goes on. Each job looks
+there before it chooses a part (`from_letter`). The jobs may read it at different times, so a letter only adds: a part keeps its name,
+its content and its version (`version`, the commit it is done with) for the whole run. The claims do the rest, as for every part.
+
 The same module serves all three sides: the plan (plan_shards.py), the job (runner_list.py), and the sender (github_run.py).
 Python 3 standard library only, and importing it leaves no __pycache__ folder.
 """
@@ -48,7 +53,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # The request's two keys. A request with a list holds no other, since nothing else of it would run.
 LIST_KEY, JOBS_KEY = "list", "list_jobs"
 # The keys of a part.
-PART_KEYS = frozenset({"name", "kind", "minutes", "request", "slice"})
+PART_KEYS = frozenset({"name", "kind", "minutes", "request", "slice", "version"})
+# The key of a letter that says which run it is for, and the branch that letters come by. Only who may write to the repository can push.
+MAIL_KEY, MAILBOX = "mail_to", "refs/heads/TestBuild"
 # The kinds of parts, and how many minutes one takes at most unless it says so itself (runner_list.py has their commands):
 #   speed         how fast the Mac is (probes/machine-speed.swift), about two minutes;
 #   voiceover     a place of the VoiceOver bench (runner_voiceover_focus.py), whose job had 100 minutes in tests.yml;
@@ -92,6 +99,8 @@ class Part(NamedTuple):
     minutes: int
     request: dict
     slice: tuple
+    # The commit it is done with, or "" for the run's own.
+    version: str = ""
 
 
 def is_count(value, least, most):
@@ -119,7 +128,10 @@ def read_part(entry):
     share = entry.get("slice", [1, 1])
     if not isinstance(share, list) or len(share) != 2 or not is_count(share[1], 1, 99) or not is_count(share[0], 1, share[1]):
         raise ValueError(f"{name}: slice must be [I, N], the I-th of N, not {share!r}")
-    return Part(name, kind, minutes, request, tuple(share))
+    version = entry.get("version", "")
+    if "version" in entry and not (isinstance(version, str) and re.fullmatch(r"[0-9a-f]{40}", version)):
+        raise ValueError(f"{name}: version must be a commit's whole number, not {version!r}")
+    return Part(name, kind, minutes, request, tuple(share), version)
 
 
 def parts(request):
@@ -137,6 +149,19 @@ def parts(request):
     if len({part.name for part in found}) < len(found):
         raise ValueError(f"two parts of the {LIST_KEY} have the same name")
     return found
+
+
+def from_letter(letter, run, known):
+    """The list that `letter`, the request file at the mailbox's tip, has for the run with the number `run`, whose jobs have the list
+    `known`; None when it is no letter to that run. ValueError when it can't be used: the list goes on as it is then."""
+    if not isinstance(letter, dict) or letter.get(MAIL_KEY) != str(run):
+        return None
+    listed = letter.get(LIST_KEY)
+    parts({LIST_KEY: listed})
+    changed = [entry["name"] for entry in known if entry not in listed]
+    if changed:
+        raise ValueError(f"it leaves out or changes {', '.join(changed)}")
+    return listed
 
 
 def job_count(request, listed):
@@ -298,5 +323,7 @@ def results(folder):
 def result_line(content):
     """One line about a part's result (the content of its PART_FILE), for the run's page and the sender's log."""
     before = ", ".join(content.get("after", [])) or "nothing"
+    version = f", version {content['version'][:9]}" if content.get("version") else ""
+    mail = f"; {content['mail']}" if content.get("mail") else ""
     return (f"{content['name']}: {content.get('verdict')} in {content.get('minutes')} minutes, by job {content.get('job')}, "
-            f"after {before}")
+            f"after {before}{version}{mail}")
