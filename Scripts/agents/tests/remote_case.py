@@ -99,6 +99,7 @@ elif word == "download":
     folder = Path(arguments[arguments.index("-D") + 1])
     folder.mkdir(parents=True, exist_ok=True)
     for name, text in answer["files"].items():
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
         (folder / name).write_text(text)
 finish(0)
 '''

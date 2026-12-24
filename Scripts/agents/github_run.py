@@ -28,6 +28,8 @@ suite (run_suite.py --remote) go through here:
 6. A run watched through a lost connection: a poll that fails is a missed poll (`wait_for_run`), and a run whose
    results were not collected stays recorded with the tree it tested (`record_run`), so that the next send of the
    same tree collects that run's results instead of running it again (`recorded_run`).
+7. `run_list` sends a request with a list of test parts (shared_list.py), and again for the parts that are missing, until
+   all are done.
 
 Every wait has a limit. A step that cannot finish raises RemoteFailure with a
 sentence for the agents and the orchestrator; callers then leave nothing half
@@ -49,6 +51,7 @@ sys.dont_write_bytecode = True
 # python3 -I leaves the script's folder out of the search path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lock_tickets  # noqa: E402
+import shared_list  # noqa: E402
 
 # The public repository, and the one branch anything is ever pushed to.
 REPO = "AERobertAI/TextMouth"
@@ -61,6 +64,9 @@ WORKFLOW_NAME = "Test build"
 REQUEST_PATH = ".github/test-request.json"
 # The artifact the workflow always uploads: the log, the summary, and the verdict.
 ARTIFACT = "test-build-results"
+# The words that name artifacts to `gh run download`: that one, or those of a shared list's parts.
+RESULTS = ("-n", ARTIFACT)
+PART_RESULTS = ("-p", shared_list.RESULTS_PATTERN)
 # The remote `git push` goes to. Tests replace it with a throwaway repository. While it is the name
 # "origin", the push first checks that origin's push URL is this repository's (ORIGIN_URLS).
 PUSH_REMOTE = "origin"
@@ -78,8 +84,8 @@ GH = "gh"
 # Folders of the checkout the user keeps private; none may be in a pushed tree.
 PRIVATE_PREFIXES = ("build/", "humanQuestions/", "humanReports/")
 # How long a push waits for the runs already on TestBuild to end before it gives up, in minutes: as long
-# as one run may take (RUN_LIMIT_MINUTES), since the run in front may be a full suite.
-IDLE_WAIT_MINUTES = 300
+# as one run may take (LIST_RUN_LIMIT_MINUTES), since the run in front may be a shared list.
+IDLE_WAIT_MINUTES = 390
 # How often a push waiting its turn asks GitHub whether TestBuild is idle.
 IDLE_POLL_SECONDS = 30
 # How long to wait for GitHub to start the run a push caused.
@@ -95,6 +101,15 @@ RUN_APPEARS_SECONDS = 5 * 60
 # 145 minutes (run 50697333043, December 20), and a measurement of 11 jobs 140, so 140 cut both off just as
 # they ended. 300 leaves room for a slower day; GitHub's own job limits still end any run.
 RUN_LIMIT_MINUTES = 300
+# The same for a run with a shared list: its jobs may take 355 minutes (tests.yml), after the plan's 5, and GitHub looks for a Mac for
+# about 15 before it gives a job up.
+LIST_RUN_LIMIT_MINUTES = 390
+# How often at most a list is sent, and after how many runs in a row that had a Mac and brought nothing the sender stops: then the
+# parts, and not the runners, are at fault.
+LIST_ROUNDS = 12
+MOST_FRUITLESS = 2
+# What a list's folder says about the list it belongs to, and the file that keeps its run until the results are in hand.
+LIST_FILE, PENDING_FILE = "list.json", "pending.json"
 # How often to ask GitHub how the run is going.
 POLL_SECONDS = 30
 # The lock every push holds (see `push`): its file's name, in the repository's common git folder, which all worktrees share.
@@ -454,11 +469,11 @@ def _send(cwd, commit, idle_minutes, progress, description, limit_minutes=None, 
         check_workflows(cwd, commit)
         check_remote(cwd)
     # A sender waits in line for the whole turn of the one ahead: that one's wait for an idle branch, its push and
-    # registration, and its watch through a re-run (_watch_seconds, at the run limit every caller uses). Before TL85 the
+    # registration, and its watch through a re-run (_watch_seconds, at the longest limit of any caller). Before TL85 the
     # watch was waited for after the turn, in wait_until_idle on a limit of its own; without it here, a sender behind a
     # train whose lost job was re-run (gate B's first attempt took 111 minutes), or behind a train and a hand-sent run,
     # gave up while the line was held as it should be. The limit is also this sender's ticket's deadline (push_lock).
-    wait = idle_minutes * 60 + REGISTER_SECONDS + 60 + _watch_seconds(RUN_LIMIT_MINUTES)
+    wait = idle_minutes * 60 + REGISTER_SECONDS + 60 + _watch_seconds(LIST_RUN_LIMIT_MINUTES)
     with contextlib.ExitStack() as watching:
         with push_lock(cwd, wait, progress, commit, description) as ticket:
             if not recorded:
@@ -718,13 +733,13 @@ def has_no_artifact(result):
     return any(words in said for words in NO_ARTIFACT_WORDS)
 
 
-def download(run_id, destination):
-    """Downloads the run's results artifact into the folder `destination`, made if need be. Returns True when the artifact
-    was there to download, and False when the run has none (NO_ARTIFACT_WORDS). Any other failure is a lost connection:
+def download(run_id, destination, artifacts=RESULTS):
+    """Downloads the run's results artifact, or what `artifacts` names, into the folder `destination`, made if need be. Returns True
+    when it was there to download, and False when the run has none (NO_ARTIFACT_WORDS). Any other failure is a lost connection:
     it is tried again as gh_call does (a call that hangs counts as a failed try), and a download that
     still fails is a RemoteFailure (never a False, which would read as a run with no results)."""
     Path(destination).mkdir(parents=True, exist_ok=True)
-    result = gh_call(["run", "download", str(run_id), "-R", REPO, "-n", ARTIFACT, "-D", str(destination)],
+    result = gh_call(["run", "download", str(run_id), "-R", REPO, *artifacts, "-D", str(destination)],
                      final=has_no_artifact)
     if result.returncode == 0:
         return True
@@ -797,7 +812,8 @@ def recorded_run(path, key, progress=None):
             "commit": record["commit"]}
 
 
-def run_remotely(cwd, parent, request, destination, message, limit_minutes=None, progress=print, pending=None, reruns=RERUNS):
+def run_remotely(cwd, parent, request, destination, message, limit_minutes=None, progress=print, pending=None, reruns=RERUNS,
+                 artifacts=RESULTS):
     """Pushes `parent` plus `request` to TestBuild, waits for its run, and
     downloads the results into `destination`. Returns a dictionary with the
     pushed "commit", the run's "url", its "conclusion", the "minutes" from the
@@ -816,7 +832,8 @@ def run_remotely(cwd, parent, request, destination, message, limit_minutes=None,
     send that finds a record of the same tree and request collects that run's results instead of pushing again
     (recorded_run); one that ends in a RemoteFailure leaves the record for the next. `limit_minutes` is the run's own
     limit (RUN_LIMIT_MINUTES, read when this is called, when not given). `reruns` is how often at most the run is re-run for
-    jobs that no runner took, as long as its place in line lasts: a sender by hand asks for more when runners are scarce."""
+    jobs that no runner took, as long as its place in line lasts: a sender by hand asks for more when runners are scarce.
+    `artifacts` names what is downloaded (download)."""
     limit_minutes = RUN_LIMIT_MINUTES if limit_minutes is None else limit_minutes
     key = request_key(cwd, parent, request) if pending else None
     run = recorded_run(pending, key, progress) if pending else None
@@ -834,7 +851,7 @@ def run_remotely(cwd, parent, request, destination, message, limit_minutes=None,
         state = wait_for_run(run, limit_minutes, progress)
         state, rerun = rerun_lost_jobs(cwd, commit, run, state, limit_minutes, progress, deadline, reruns)
         cancelled_by = cancelling_push(run["databaseId"]) if state.get("conclusion") == "cancelled" else None
-    downloaded = download(run["databaseId"], destination)
+    downloaded = download(run["databaseId"], destination, artifacts)
     if pending:
         # The run is over and its results are in hand, or it has none to collect: nothing is left to collect later.
         write_record(pending, None)
@@ -853,3 +870,56 @@ def run_remotely(cwd, parent, request, destination, message, limit_minutes=None,
         # needed none), not from a push.
         result["collected"] = True
     return result
+
+
+def had_a_mac(result):
+    """Whether a job of the run that `result` (run_remotely's) is about had a machine: a run whose every job was given up by GitHub
+    for want of one says nothing about its parts."""
+    if result["conclusion"] == "success":
+        return True
+    return bool(failed_jobs(result["url"].rsplit("/", 1)[1], result["conclusion"])[1])
+
+
+def run_list(cwd, parent, request, destination, message, progress=print):
+    """Has the parts of the request's list done by `parent`'s version on GitHub, and again those that are missing, until each has its
+    results in `destination`, one folder for each run. Returns {"done": {part's name: its PART_FILE's content}, "missing": [names],
+    "runs": [their urls]}. A part is done once it ran to its end, whatever its verdict: one that failed is not repeated, since a pass
+    on the second try would hide the failure (TL39).
+
+    It stops with parts missing after LIST_ROUNDS runs, after MOST_FRUITLESS runs in a row that had a Mac and brought nothing, and when
+    somebody cancelled a run (one that a newer push cancelled is sent again). It asks for a list's jobs again by a new run and not by
+    GitHub's re-run, so the next sender in line has its turn between two.
+
+    A `destination` of the same list goes on where it stopped: what is there isn't asked for again, and a run that is still going, or
+    that ended meanwhile, is collected. One that belongs to another list or version is a RemoteFailure."""
+    destination = Path(destination)
+    listed = shared_list.parts(request)
+    if not listed:
+        raise RemoteFailure(f"the request has no {shared_list.LIST_KEY}")
+    shared_list.job_count(request, listed)
+    destination.mkdir(parents=True, exist_ok=True)
+    key, own = request_key(cwd, parent, request), destination / LIST_FILE
+    if own.exists() and json.loads(own.read_text(encoding="utf-8")) != key:
+        raise RemoteFailure(f"{destination} belongs to another list or version")
+    own.write_text(json.dumps(key, indent=1), encoding="utf-8")
+    runs, fruitless, stopped = [], 0, False
+    while True:
+        done = shared_list.results(destination)
+        missing = [part.name for part in listed if part.name not in done]
+        if not missing or stopped or len(runs) == LIST_ROUNDS or fruitless == MOST_FRUITLESS:
+            return {"done": done, "missing": missing, "runs": runs}
+        rest = [entry for entry in request[shared_list.LIST_KEY] if entry["name"] in missing]
+        progress(f"asking for {len(missing)} of {len(listed)} parts: {', '.join(missing)}")
+        folder = destination / f"run-{len(list(destination.glob('run-*'))) + 1}"
+        result = run_remotely(cwd, parent, {**request, shared_list.LIST_KEY: rest}, folder, message, LIST_RUN_LIMIT_MINUTES, progress,
+                              pending=destination / PENDING_FILE, reruns=0, artifacts=PART_RESULTS)
+        runs.append(result["url"])
+        new = shared_list.results(folder)
+        for content in new.values():
+            progress(shared_list.result_line(content))
+        if result["conclusion"] == "cancelled":
+            stopped = "cancelled_by" not in result
+            if stopped:
+                progress(f"{result['url']} was cancelled, and by no newer push, so nothing more is sent")
+        else:
+            fruitless = fruitless + 1 if not new and had_a_mac(result) else 0
