@@ -81,6 +81,7 @@ class Artifacts:
     def __init__(self):
         self.kept = []  # (name, job, its number, when it can be seen or None if its upload broke off, {path: bytes})
         self.chance = random.Random(51634836500)
+        self.lag = 0  # how long after the end of its upload an artifact can't be seen yet, in seconds
 
     def names(self, pattern="*"):
         """The names that match `pattern`, of every upload that GitHub gave a name."""
@@ -93,7 +94,7 @@ class Artifacts:
         if trouble == NO_CONNECTION or not files or (name, job) in [(own, by) for own, by, *_ in self.kept]:
             return False
         root = path.parent if path.is_file() else path
-        when = None if trouble == BROKEN_OFF else now + (trouble or UPLOAD_SECONDS)
+        when = None if trouble == BROKEN_OFF else now + (trouble or UPLOAD_SECONDS) + self.lag
         # The numbers that GitHub gives don't rise with the time.
         number = self.chance.random()
         self.kept.append((name, job, number, when, {each.relative_to(root): each.read_bytes() for each in files}))

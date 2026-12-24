@@ -471,7 +471,7 @@ class SharedWorkTests(unittest.TestCase):
                 self.assertGreater(sum(count > 1 for count in claimed.values()), 3, "several races must have been run")
                 self.assertEqual(sorted(self.order(world)), names(10))
 
-    def test_results_whose_upload_breaks_off_are_uploaded_again_in_the_next_round(self):
+    def test_results_whose_upload_breaks_off_are_uploaded_again_before_the_next_part(self):
         for trouble in (list_world.NO_CONNECTION, list_world.BROKEN_OFF):
             with self.subTest(trouble=trouble), tempfile.TemporaryDirectory() as folder:
                 world = list_world.World(folder, {"list": [practice("a"), practice("b")]})
@@ -479,13 +479,27 @@ class SharedWorkTests(unittest.TestCase):
                 job = world.add(1)
                 world.go()
                 self.assertEqual(self.order(world), ["a", "b"], "done once each")
+                self.assertEqual([name.split(".")[0] for name in world.artifacts.names("mark-done-*")], ["mark-done-a", "mark-done-b"])
                 self.assertEqual(set(world.results()), {"a", "b"})
                 self.assertIs(job.ended, True)
 
+    def test_a_done_mark_that_is_seen_a_little_late_costs_no_round_of_its_own(self):
+        # As in run 51651718238: the next round's download began before the list of artifacts had the mark. A job that sent the results
+        # again each time would have no rounds left for the longest list.
+        listed = names(shared_list.MOST_PARTS)
+        world = self.world(*map(practice, listed))
+        world.artifacts.lag = 2
+        job = world.add(1)
+        world.go()
+        self.assertEqual((self.order(world), job.ended), (listed, True))
+        # Only the last part has no other after it whose claim gives the mark time.
+        sent = [name.split(".")[0].removeprefix("part-") for name in world.artifacts.names("part-*")]
+        self.assertEqual(sent, [*listed, listed[-1]])
+
     def test_a_part_whose_results_never_came_up_is_not_called_done(self):
         world = self.world(practice("a"), practice("b"))
-        # Both times that they are sent: in the job's first round and in its second.
-        world.troubles.update(dict.fromkeys(("part-a.*.1", "part-a.*.2"), list_world.NO_CONNECTION))
+        # Both times that they are sent: in the job's first round and in its third. In the second it looks for the mark once more.
+        world.troubles.update(dict.fromkeys(("part-a.*.1", "part-a.*.3"), list_world.NO_CONNECTION))
         job = world.add(1)
         world.go()
         self.assertEqual(set(world.results()), {"b"})
@@ -545,6 +559,9 @@ class SharedWorkTests(unittest.TestCase):
                 if chance.random() < 0.3:
                     name = chance.choice(("mark-claim-{}.*", "part-{}.*")).format(chance.choice(listed)["name"])
                     world.troubles[name] = chance.choice((list_world.NO_CONNECTION, list_world.BROKEN_OFF))
+                else:
+                    # Not both: a job whose last results needed two uploads, and whose second mark is late, fails though all is there.
+                    world.artifacts.lag = chance.choice((0, 2))
                 for job in range(1, chance.randint(1, 5) + 1):
                     starts = chance.choice((0, 0, 0, chance.randint(1, 1200)))
                     world.add(job, starts=starts, lost_at=starts + chance.randint(60, 20_000) if chance.random() < 0.3 else None)

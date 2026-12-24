@@ -44,7 +44,8 @@ A mistake in the list, such as a test class that the version does not have, stop
   GitHub takes the same name from two jobs of a run, though `upload-artifact` says that a name is unique, and shows only one of the two.
   The first trial had parts done three times by that.
 - When the part has ended, its results are uploaded at once, and then a second mark that says so.
-  If either upload fails, the job sends the same results again in its next round, and fails at its end if that didn't help.
+  GitHub may show that mark a moment late, so the job looks for it twice, the second time after its claim to the next part.
+  If it isn't there then, an upload failed: the job sends the same results again before any other part, and fails at its end if that didn't help.
 - A job reads and writes the artifacts of its own run without any permission, so the workflow still has only `contents: read`.
 - A claim holds the time by which its job must be done: the part's minutes and 15 more.
   After that another job takes the part for lost and does it.

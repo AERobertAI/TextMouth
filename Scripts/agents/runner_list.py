@@ -161,7 +161,7 @@ class Job:
         self.state_file = self.work / "job.json"
         # The list as the job knows it, what was wrong with the last mail, when the job began its first round, how many rounds it had,
         # what it chose last with the names of the artifacts, its last claim, and its parts so far with their kinds, verdicts, turns,
-        # results' names, and how often the results were sent.
+        # results' names, how often the results were sent, and whether their mark didn't come up (`unseen`).
         listed = json.loads((root / REQUEST_FILE).read_text(encoding="utf-8"))[shared_list.LIST_KEY]
         fresh = {"list": listed, "mail": "", "began": clock(), "rounds": 0, "parts": []}
         self.state = json.loads(self.state_file.read_text()) if self.state_file.exists() else fresh
@@ -201,23 +201,26 @@ class Job:
             print(f"The sender has added to the list, which is now: {', '.join(entry['name'] for entry in listed)}.")
             self.state["list"], self.parts = listed, shared_list.parts({shared_list.LIST_KEY: listed})
 
+    def unsent(self, marks):
+        """What the state says of a part whose results this job has sent once, and which `marks` don't call done; None without one."""
+        return next((each for each in self.state["parts"] if each["sent"] == 1 and each["name"] not in marks.done), None)
+
     def choose(self):
         """Chooses the next part and writes the file of the claim to it, or says that the job is over."""
         self.read_mail()
         now = self.clock()
         left = shared_list.LIST_MINUTES - (now - self.state["began"]) / 60
         marks = self.marks()
-        own = {each["name"]: each for each in self.state["parts"]}
-        unsent = next((part for part in self.parts if part.name in own and own[part.name]["sent"] == 1
-                       and part.name not in marks.done), None)
-        if unsent:
-            own[unsent.name]["sent"] = 2
-            choice = unsent, own[unsent.name]["turn"]
-        else:
-            others = [part for part in self.parts if part.name not in own]
-            # This job's last claim counts even if it can't be seen yet: once it can, the others leave the part to this job.
-            last = {shared_list.Claim(*self.state["claim"])} if "claim" in self.state else set()
-            choice = shared_list.choose(others, marks._replace(claims=marks.claims | last), now, left, self.number, self.attempt)
+        own = {each["name"] for each in self.state["parts"]}
+        others = [part for part in self.parts if part.name not in own]
+        # This job's last claim counts even if it can't be seen yet: once it can, the others leave the part to this job.
+        last = {shared_list.Claim(*self.state["claim"])} if "claim" in self.state else set()
+        choice = shared_list.choose(others, marks._replace(claims=marks.claims | last), now, left, self.number, self.attempt)
+        unsent = self.unsent(marks)
+        # A mark that was uploaded a moment ago may not be seen yet, so while there is another part, `do` looks once more.
+        if unsent and (choice is None or unsent["unseen"]):
+            unsent["sent"] = 2
+            choice = next(part for part in self.parts if part.name == unsent["name"]), unsent["turn"]
         if choice is None:
             open_parts = [part.name for part in self.parts if part.name not in marks.done]
             print(f"Nothing is left for this job, which has {left:.0f} minutes. With other jobs, or too long for it: "
@@ -252,14 +255,22 @@ class Job:
             self.write_mark(done, json.loads((folder / shared_list.PART_FILE).read_text(encoding="utf-8")))
             self.tell("GITHUB_OUTPUT", did="true")
             return 0
-        if not shared_list.has_part(name, turn, self.marks(), self.number, self.attempt):
+        marks = self.marks()
+        unsent = self.unsent(marks)
+        if unsent:
+            # Before another part, which may take hours or cost the Mac, the next round sends these results again.
+            print(f"The mark that {unsent['name']} is done didn't come up, so {name} waits.")
+            unsent["unseen"] = True
+            self.keep_state()
+            return 0
+        if not shared_list.has_part(name, turn, marks, self.number, self.attempt):
             print(f"Another job has {name}, or this job's claim to it didn't come up.")
             return 0
         part = next(part for part in self.parts if part.name == name)
         before = [each["name"] for each in self.state["parts"]]
         # Until the part has ended, its verdict is that it broke this script off.
         self.state["parts"].append({"name": name, "kind": part.kind, "verdict": "BROKEN OFF", "turn": turn, "results": results,
-                                    "sent": 0})
+                                    "sent": 0, "unseen": False})
         self.keep_state()
         if shared_list.is_lost_on_purpose(part, turn):
             print(f"This job pretends that its machine was lost at {name}, so another job must take it.")
