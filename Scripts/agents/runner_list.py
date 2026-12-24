@@ -148,8 +148,8 @@ class Job:
         self.number, self.attempt = int(environment["LIST_JOB"]), int(environment.get("GITHUB_RUN_ATTEMPT", 1))
         self.parts = shared_list.parts(json.loads((root / REQUEST_FILE).read_text(encoding="utf-8")))
         self.state_file = self.work / "job.json"
-        # When the job began its first round, how many rounds it had, what it chose last with the names of the artifacts, and its
-        # parts so far with their kinds, verdicts, turns, results' names, and how often the results were sent.
+        # When the job began its first round, how many rounds it had, what it chose last with the names of the artifacts, its last
+        # claim, and its parts so far with their kinds, verdicts, turns, results' names, and how often the results were sent.
         fresh = {"began": clock(), "rounds": 0, "parts": []}
         self.state = json.loads(self.state_file.read_text()) if self.state_file.exists() else fresh
 
@@ -180,7 +180,9 @@ class Job:
             choice = unsent, own[unsent.name]["turn"]
         else:
             others = [part for part in self.parts if part.name not in own]
-            choice = shared_list.choose(others, marks, now, left, self.number, self.attempt)
+            # This job's last claim counts even if it can't be seen yet: once it can, the others leave the part to this job.
+            last = {shared_list.Claim(*self.state["claim"])} if "claim" in self.state else set()
+            choice = shared_list.choose(others, marks._replace(claims=marks.claims | last), now, left, self.number, self.attempt)
         if choice is None:
             open_parts = [part.name for part in self.parts if part.name not in marks.done]
             print(f"Nothing is left for this job, which has {left:.0f} minutes. With other jobs, or too long for it: "
@@ -193,7 +195,9 @@ class Job:
             claim, done, results = shared_list.artifact_names(part.name, turn, self.number, self.attempt, self.state["rounds"])
             self.state["chosen"] = {"name": part.name, "turn": turn, "done": done, "results": results}
             margin = 0 if shared_list.is_lost_on_purpose(part, turn) else shared_list.MARGIN_MINUTES
-            self.write_mark(claim, {"at": now, "until": now + 60 * (part.minutes + margin)})
+            until = now + 60 * (part.minutes + margin)
+            self.state["claim"] = shared_list.Claim(part.name, turn, self.number, self.attempt, now, until)
+            self.write_mark(claim, {"at": now, "until": until})
             self.tell("GITHUB_OUTPUT", part=part.name, claim=claim, done=done, results=results)
         self.keep_state()
         return 0

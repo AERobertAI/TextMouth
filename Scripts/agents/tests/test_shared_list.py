@@ -403,6 +403,24 @@ class SharedWorkTests(unittest.TestCase):
         world.go()
         self.assertEqual(self.order(world), ["a", "b"])
 
+    def test_a_claim_that_its_own_job_sees_last_does_not_leave_the_part_to_nobody(self):
+        # The answer to the first job's upload is lost, and the claim appears after that job has looked twice. The second job has
+        # claimed the part meanwhile, and sees the earlier claim when it looks.
+        for appears in range(20, 45):
+            with self.subTest(appears=appears), tempfile.TemporaryDirectory() as folder:
+                world = list_world.World(folder, {"list": [practice("a", 10)]})
+                whole = world.artifacts.upload
+
+                def upload(name, job, path, now, trouble=None):
+                    """The real one, but the first job's first claim takes `appears` seconds, for which its step doesn't wait."""
+                    return whole(name, job, path, now, appears if name == "mark-claim-a.1.1.1.1" else trouble)
+
+                world.artifacts.upload = upload
+                for number, start in ((1, 0), (2, 8)):
+                    world.add(number, starts=start)
+                world.go()
+                self.assertEqual(set(world.results()), {"a"})
+
     def test_a_claim_that_comes_up_too_late_costs_its_part_once_more_and_mixes_no_results(self):
         # The second job reads the clock before the first and its claim takes a minute, so that the first has looked and begun.
         world = self.world(*(practice(name, 10) for name in names(6)))
