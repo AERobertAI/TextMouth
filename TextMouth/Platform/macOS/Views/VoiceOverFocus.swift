@@ -109,11 +109,10 @@ enum VoiceOverFocusDiagnostics {
 /// current one, or another. `returnsVoiceOverOnClose`, on a sheet's control, has VoiceOver go back to where it stood
 /// in the window beneath when the sheet closes.
 ///
-/// `windowRemembers` is for the control of a window that sheets open over, the reader's Play: it gets the keyboard as the
-/// app brings VoiceOver to it, as VoiceOver gives it to a control the listener moves to. The window then names Play as its
-/// focused element, and VoiceOver goes straight back to it as a sheet closes. Without the keyboard it said "Where Am I?"
-/// there. Until B241 Play was asked for through SwiftUI's focus state, which gives it the keyboard too, but had VoiceOver
-/// say "Play button 1 updated item" in 77 of 79 openings (run 51522990301).
+/// `windowRemembers` is for the control of a window that sheets open over, the reader's Play: the app brings VoiceOver to it
+/// by the keyboard. The window then names Play as its focused element, and VoiceOver goes straight back to it as a sheet
+/// closes. Without the keyboard it said "Where Am I?" there. Until B241 Play was asked for through SwiftUI's focus state,
+/// which gives it the keyboard too, but had VoiceOver say "Play button 1 updated item" in 77 of 79 openings (run 51522990301).
 struct InitialVoiceOverFocusModifier: ViewModifier {
     /// Whether the modified element is the one.
     let isTarget: Bool
@@ -197,7 +196,8 @@ final class VoiceOverFocusTriggerView: NSView {
 /// system lacks it, every arrival falls back on `VoiceOverArrival.patience`. From the landings this class knows which
 /// window VoiceOver is in, and runs one `VoiceOverArrival` for each window that waits for it:
 /// - **A window or sheet opens.** Its marked control (`voiceOverFocusID`) reaches the window, and the arrival waits for
-///   VoiceOver's own landing there. On the control, nothing is asked. Elsewhere, VoiceOver is asked to move. A missing landing allows one retry.
+///   VoiceOver's own landing there. On the control, nothing is asked. Elsewhere, VoiceOver is asked to move, or led by the
+///   keyboard where it follows no request, or would say the control twice (`keyboardMayLead(to:in:)`). A missing landing allows one retry.
 /// - **A marked control comes into a window VoiceOver is already in** (a book that has loaded, the row after a deleted
 ///   one): VoiceOver is asked at once, since no landing of its own will follow.
 /// - **A sheet closes** whose control asked for it (`returnsVoiceOverOnClose`: Headings and the Sleep Timer). The
@@ -275,8 +275,6 @@ final class VoiceOverLanding: NSObject {
     private let windowsToReturnTo = NSHashTable<NSWindow>.weakObjects()
     /// The windows that remember their marked control for VoiceOver's return (`windowRemembers`).
     private let remembering = NSHashTable<NSWindow>.weakObjects()
-    /// The windows in which VoiceOver was asked to come to the control they remember, each with what had the keyboard then.
-    private var playRequests: [ObjectIdentifier: WeakElement] = [:]
     /// How many arrivals each window has had; it only goes up (`arrivalCount(of:)`).
     private var arrivalCounts: [ObjectIdentifier: Int] = [:]
     /// The one delayed move of each window, by a token of its own. It yields to the listener's keys and clicks and to
@@ -285,18 +283,19 @@ final class VoiceOverLanding: NSObject {
     /// How the keyboard comes to a window's marked control, kept until VoiceOver has arrived: VoiceOver drops what it
     /// says as it arrives when the keyboard moves meanwhile.
     private var keyboards: [ObjectIdentifier: @MainActor () -> Void] = [:]
-    /// How long after VoiceOver's landing on the control the keyboard follows it, but for Play, whose comes at once
-    /// (`voiceOverLanded(on:)`). In B104's focus bench of December 20
-    /// (run 50674465438), a move 0.1 seconds after the landing cut off the next row of a deleted bookmark in 5 of 10,
-    /// which VoiceOver then said again from its start; 0.5 seconds after it, the row was heard once and whole, 9 of 9.
+    /// How long after VoiceOver's landing the keyboard moves: to the control that VoiceOver has come to, or, in a sheet that
+    /// it entered from beneath, to the one it is to follow it to (`begin(in:immediately:target:)`). In B104's focus bench of
+    /// December 20 (run 50674465438), a move 0.1 seconds after the landing cut off the next row of a deleted bookmark in 5 of
+    /// 10, which VoiceOver then said again from its start; 0.5 seconds after it, the row was heard once and whole, 9 of 9.
     static let keyboardDelay: TimeInterval = 0.5
-    /// The sheets beneath which VoiceOver was seen, in the window they are attached to (`voiceOverLanded(on:)`), until it
-    /// comes to their marked control. The first request in such a sheet moves the keyboard, if the control can have it; later
-    /// ones, as after a Delete in Bookmarks, are made as in any other sheet (B221's focus bench, run 51049178711).
-    private let reachedFromBeneath = NSHashTable<NSWindow>.weakObjects()
-    /// The windows whose present arrival has asked VoiceOver once already.
+    /// The sheets that VoiceOver entered from beneath: while they were attached it was seen in the window under them
+    /// (`voiceOverLanded(on:)`). As long as such a sheet is open, VoiceOver follows the keyboard there, and hardly any request.
+    private let enteredFromBeneath = NSHashTable<NSWindow>.weakObjects()
+    /// Those of them whose marked control VoiceOver has yet to come to.
+    private let comingFromBeneath = NSHashTable<NSWindow>.weakObjects()
+    /// The windows whose present arrival has asked VoiceOver once already, by a request or by the keyboard.
     private let asked = NSHashTable<NSWindow>.weakObjects()
-    /// The sheets in whose present arrival the app moved the keyboard to the control, and VoiceOver has yet to follow it there.
+    /// The windows in whose present arrival the keyboard leads, and VoiceOver has yet to follow it to the control.
     private let keyboardLeads = NSHashTable<NSWindow>.weakObjects()
     /// The monitor of the listener's keys and clicks, while an arrival is under way.
     private var listenerMonitor: Any?
@@ -360,7 +359,6 @@ final class VoiceOverLanding: NSObject {
     /// A window closes: nothing is kept of it, and VoiceOver is no longer known to be in it.
     @objc private func heardClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow else { return }
-        playRequests[ObjectIdentifier(window)] = nil
         end(window)
         returnPoints[ObjectIdentifier(window)] = nil
         arrivalCounts[ObjectIdentifier(window)] = nil
@@ -396,8 +394,8 @@ final class VoiceOverLanding: NSObject {
     ) {
         let key = ObjectIdentifier(window)
         arrivalCounts[key, default: 0] += 1
-        // Play gets the keyboard only from VoiceOver's landing (`voiceOverLanded(on:)`), so nothing waits here: a key
-        // pressed as the book opens is the reader's shortcut, not Play's, and a restored reader or one without
+        // Play gets the keyboard only as VoiceOver is brought to it (`keyboardMayLead(to:in:)`), so nothing waits here: a
+        // key pressed as the book opens is the reader's shortcut, not Play's, and a restored reader or one without
         // VoiceOver keeps its first responder.
         if windowRemembers { remembering.add(window) } else { remembering.remove(window) }
         keyboards[key] = windowRemembers ? nil : takesKeyboard ?? Self.appKitKeyboard(in: window)
@@ -448,16 +446,19 @@ final class VoiceOverLanding: NSObject {
         takes?()
     }
 
-    /// Begins the arrival of VoiceOver in `window` at what `target` finds there, ready from the start.
-    private func begin(in window: NSWindow, target: @escaping @MainActor (NSWindow) -> Any?) {
+    /// Begins the arrival of VoiceOver in `window` at what `target` finds there, ready from the start. It waits for a landing
+    /// of VoiceOver's before it asks, or asks `immediately`, wherever VoiceOver is.
+    private func begin(in window: NSWindow, immediately: Bool = false, target: @escaping @MainActor (NSWindow) -> Any?) {
         start()
         end(window)
         guard Self.voiceOverRuns(), let found = target(window) else { return }
         // VoiceOver can already be in the window when the control comes.
         var initial: VoiceOverArrival.Landing?
-        if Self.isFront(window), let last = lastLanding, last.window.element === window {
+        if !immediately, Self.isFront(window), let last = lastLanding, last.window.element === window {
             initial = (last.element.element as? NSObject).map { Self.position($0, target: found, in: window) }
         }
+        // What has the keyboard as the arrival begins.
+        let holder = WeakElement(element: window.firstResponder)
         let wait = VoiceOverWait(
             retryDelay: VoiceOverArrival.macRetryDelay,
             current: { [weak self, weak window] in
@@ -474,20 +475,19 @@ final class VoiceOverLanding: NSObject {
             ask: { [weak self, weak window] in
                 guard let self, let window, Self.voiceOverRuns(), Self.isFront(window),
                       let found = target(window) else { return }
-                // VoiceOver came into this sheet over the window beneath, behind the keyboard, as it does once the
-                // listener has moved to another control than Play. In B240's focus bench (run 51522990301) it then
-                // followed no request, though told its window: 49 of 49 sheets. It does follow the keyboard to the control,
-                // 163 of 163 (run 51542881366), without a word; the request comes once it is there (`voiceOverLanded(on:)`).
-                let isSecond = self.asked.contains(window), isFromBeneath = self.reachedFromBeneath.contains(window)
+                let isSecond = self.asked.contains(window)
                 self.asked.add(window)
-                if !isSecond, isFromBeneath, Self.canHaveKeyboard(found) {
+                if !isSecond, self.keyboardMayLead(to: found, in: window) {
+                    // As a book opens, the listener can take the keyboard elsewhere before VoiceOver has come, as into
+                    // Formatted Text or to Go to Percent's field. Play leaves it there. Nothing else moved it in 348 openings.
+                    if self.remembering.contains(window), holder.element !== window.firstResponder { return self.end(window) }
                     self.keyboardLeads.add(window)
-                    return Self.keyboardMover(found, window)
+                    return self.bringKeyboard(to: found, in: window)
                 }
                 if isSecond { self.noteMisses(of: target, in: window) }
                 // VoiceOver is told first which window it is in when it came from beneath to a control that can't have the
-                // keyboard, such as a text, and at a second request, after one that went unfollowed.
-                if isSecond || isFromBeneath { Self.windowTeller(window) }
+                // keyboard, such as a text, and at the second time, after a request or a keyboard that it didn't follow.
+                if isSecond || self.enteredFromBeneath.contains(window) { Self.windowTeller(window) }
                 self.move(to: found, in: window)
             },
             finish: { [weak self, weak window] _ in
@@ -498,12 +498,47 @@ final class VoiceOverLanding: NSObject {
             stillHere: { [weak window] in
                 guard let window else { return false }
                 return Self.isFront(window)
+            },
+            // While VoiceOver is still coming into a sheet from beneath, the keyboard waits before it leads. Moved at once, it
+            // brought VoiceOver to the control without a word in 14 of 18 sheets, though a request followed there; after the
+            // delay VoiceOver said the control, once and whole, in 210 of 211 (run 51637923677). In the one that failed,
+            // another program had taken VoiceOver before.
+            reveal: { [weak self, weak window] ask in
+                guard let self, let window, self.comingFromBeneath.contains(window), let found = target(window),
+                      self.keyboardMayLead(to: found, in: window) else { return ask() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + Self.keyboardDelay) { ask() }
             }
         )
         asked.remove(window)
         courses[ObjectIdentifier(window)] = Course(wait: wait, target: target)
         watchListener()
-        wait.begin(at: initial, patience: VoiceOverArrival.patience)
+        wait.begin(at: initial, patience: VoiceOverArrival.patience, immediately: immediately)
+    }
+
+    /// Whether VoiceOver is brought to `target` in `window` by the keyboard, which it follows, and not by a request. It says the
+    /// control as it comes there, so a request is made only if it hasn't come `macRetryDelay` after the keyboard.
+    ///
+    /// - **In a sheet that it entered from beneath**, as it does once the listener has moved to another control than Play. In
+    ///   B240's focus bench it followed no request as such a sheet opened, 49 of 49 (run 51522990301), nor Current Heading's
+    ///   later in the sheet, 34 of 34 (run 51602777650). Current Heading's keyboard brought it in 39 of 40 (run 51637923677).
+    /// - **To the control that its window remembers**, Play. Where the keyboard came to Play after a request, VoiceOver broke
+    ///   "Play button" off and began again, in 142 of 142 openings (run 51602777650); behind the keyboard it said it once in 34
+    ///   of 34 (run 51637923677). Where Play has the keyboard already, as after a sheet, a keyboard that stays tells VoiceOver
+    ///   nothing, and a request has nothing to break off.
+    private func keyboardMayLead(to target: Any, in window: NSWindow) -> Bool {
+        guard Self.canHaveKeyboard(target) else { return false }
+        return enteredFromBeneath.contains(window) || (remembering.contains(window) && Self.isMarked(target) && !Self.hasKeyboard(target))
+    }
+
+    /// Brings the keyboard to `target` in `window` for VoiceOver to follow. VoiceOver is told only of a keyboard that moves. So
+    /// where `target` has it already, as when the listener has gone on from there to a text, which can't have it, the window
+    /// takes it first and `target` gets it back a turn later; but not from a field, whose text it would select.
+    private func bringKeyboard(to target: Any, in window: NSWindow) {
+        guard Self.hasKeyboard(target), (target as? NSControl)?.currentEditor() == nil else { return Self.keyboardMover(target, window) }
+        window.makeFirstResponder(nil)
+        DispatchQueue.main.async { [weak window] in
+            if let window, Self.isFront(window) { Self.keyboardMover(target, window) }
+        }
     }
 
     /// The second request for what `targetElement` finds in `window` is about to be made: the debug log is told that the first wasn't followed, and,
@@ -530,7 +565,7 @@ final class VoiceOverLanding: NSObject {
         let stood = beneath.flatMap { returnPoints[ObjectIdentifier($0)]?.element }
         let isListed = beneath.map { ($0.accessibilityChildren() ?? []).contains { ($0 as AnyObject) === window } }
         Self.missWriter(VoiceOverMiss.line(request: request, in: beneath == nil ? "window" : "sheet", facts: [
-            "landed": last, "on": Self.roles(of: lastLanding?.element.element), "seenBeneath": "\(reachedFromBeneath.contains(window))",
+            "landed": last, "on": Self.roles(of: lastLanding?.element.element), "seenBeneath": "\(enteredFromBeneath.contains(window))",
             "openedFrom": Self.roles(of: stood), "listed": isListed.map { "\($0)" },
         ]))
     }
@@ -564,23 +599,15 @@ final class VoiceOverLanding: NSObject {
         lastLanding = (WeakElement(element: element), WeakElement(element: window))
         (element as? LongListElement)?.voiceOverLanded()
         guard let window else { return }
-        if let sheet = window.attachedSheet { reachedFromBeneath.add(sheet) }
+        if let sheet = window.attachedSheet {
+            enteredFromBeneath.add(sheet)
+            comingFromBeneath.add(sheet)
+        }
         // On the marked control VoiceOver has come into its sheet, during the arrival or after it.
-        if reachedFromBeneath.contains(window), let marked = Self.markedElement(in: window), Self.isSame(element, marked) {
-            reachedFromBeneath.remove(window)
-            // Behind the keyboard it came without a word, and waited 10 seconds in vain (4 of 4). Asked for the control it is
-            // on, it said it once, 0.4 seconds later, in 44 of 44 sheets (run 51576289082).
-            if keyboardLeads.contains(window) { aTurnLater(on: element, in: window) { [weak self] in self?.move(to: $0, in: $1) } }
+        if comingFromBeneath.contains(window), let marked = Self.markedElement(in: window), Self.isSame(element, marked) {
+            comingFromBeneath.remove(window)
         }
         let key = ObjectIdentifier(window)
-        // Play, asked for by the app, gets the keyboard as VoiceOver comes to it, unless the listener has taken the keyboard to
-        // another place since the request, as into the text. It must come at once: half a second after the landing, VoiceOver
-        // broke off "Play button" and began to speak again, in all 58 openings whose speech the log held (run 51576289082).
-        // 0.6.11's keyboard came 0.01 seconds after the landing, and there it never did (22 openings).
-        if Self.isMarked(element), let holder = playRequests.removeValue(forKey: key), holder.element === window.firstResponder,
-           (element as AnyObject).isAccessibilityFocused?() != true {
-            aTurnLater(on: element, in: window, Self.keyboardMover)
-        }
         // The fallback has no target yet. Any intervening landing takes precedence.
         if delayed.removeValue(forKey: key) != nil { watchListener() }
         guard let course = courses[key] else {
@@ -594,15 +621,6 @@ final class VoiceOverLanding: NSObject {
         let position = Self.position(element, target: target, in: window)
         course.wait.landed(position)
         if courses[key] == nil, position != .target { keyboards[key] = nil }
-    }
-
-    /// Does `work` once AppKit has finished telling where VoiceOver landed, if VoiceOver is still on `element` in `window` then.
-    private func aTurnLater(on element: NSObject, in window: NSWindow, _ work: @escaping Mover) {
-        DispatchQueue.main.async { [weak self, weak element, weak window] in
-            guard let element, let window, Self.isFront(window), let current = self?.element(in: window),
-                  Self.isSame(current, element) else { return }
-            work(element, window)
-        }
     }
 
     /// The keyboard has come to `element`, which is no view, and VoiceOver's cursor follows. Where it landed there last it
@@ -660,12 +678,15 @@ final class VoiceOverLanding: NSObject {
     /// whether the control took the keyboard. The shortcut monitor asks before it reads a key, since it can see the key
     /// before this class's own monitor does: on December 20 an "f" typed as Search in Book opened changed the reader's
     /// forward navigation unit instead (B104's focus bench, run 50674465438).
+    ///
+    /// A key that a shortcut takes never comes to this class's monitor. In a sheet where the keyboard is yet to lead
+    /// VoiceOver, such a key ends the arrival here, as Space on the button VoiceOver is on: the listener would be taken from it.
     @discardableResult
     func keyComes(in window: NSWindow?) -> Bool {
         guard let window else { return false }
-        guard keyboards[ObjectIdentifier(window)] != nil else { return false }
-        listenerActed(in: window)
-        return true
+        let controlWaits = keyboards[ObjectIdentifier(window)] != nil
+        if controlWaits || enteredFromBeneath.contains(window) { listenerActed(in: window) }
+        return controlWaits
     }
 
     /// The element of `window` that VoiceOver is on, as far as the app was told.
@@ -709,14 +730,9 @@ final class VoiceOverLanding: NSObject {
 
     // MARK: Moving VoiceOver
 
-    /// Asks VoiceOver to move to `target` in `window`, through `mover`. If the window remembers that control, as it does Play,
-    /// the keyboard follows as VoiceOver lands there (`voiceOverLanded(on:)`). On the listener's own way to Play, whether the
-    /// keyboard goes too is for VoiceOver's own settings to say.
+    /// Asks VoiceOver to move to `target` in `window`, through `mover`.
     private func move(to target: Any, in window: NSWindow) {
         voiceOverFocusLog("moving to \(VoiceOverFocusDiagnostics.describe(target)) in \(VoiceOverFocusDiagnostics.describe(window: window))")
-        if remembering.contains(window), Self.voiceOverRuns(), Self.isMarked(target) {
-            playRequests[ObjectIdentifier(window)] = WeakElement(element: window.firstResponder)
-        }
         Self.mover(target, window)
     }
 
@@ -728,11 +744,16 @@ final class VoiceOverLanding: NSObject {
     }
 
     /// Moves VoiceOver to the marked control of `window` now, because the listener asked for something that ends there
-    /// (Control-Tab from the book's text, Cancel on the feed downloads). Returns whether the window has one.
+    /// (Control-Tab from the book's text, Cancel on the feed downloads). Returns whether the window has one. Play gets the
+    /// keyboard with it, and so VoiceOver follows that, as in an arrival; anything else is asked for once.
     @discardableResult
     func moveToMarkedElement(in window: NSWindow) -> Bool {
         end(window)
         guard let target = Self.markedElement(in: window) else { return false }
+        if Self.voiceOverRuns(), keyboardMayLead(to: target, in: window) {
+            begin(in: window, immediately: true) { Self.markedElement(in: $0) }
+            return true
+        }
         if let view = target as? NSView { Self.giveKeyboard(to: view, in: window) }
         move(to: target, in: window)
         return true
@@ -760,6 +781,9 @@ final class VoiceOverLanding: NSObject {
         if let view = target as? NSView { return view.acceptsFirstResponder }
         return (target as AnyObject).isAccessibilitySelectorAllowed?(#selector(NSAccessibilityProtocol.setAccessibilityFocused(_:))) == true
     }
+
+    /// Whether `target` has the keyboard, as it says itself.
+    private static func hasKeyboard(_ target: Any) -> Bool { (target as AnyObject).isAccessibilityFocused?() == true }
 
     /// Gives `view` the keyboard, except a field that has it: taking it again would select what was typed meanwhile.
     private static func giveKeyboard(to view: NSView, in window: NSWindow) {

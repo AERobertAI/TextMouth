@@ -178,6 +178,53 @@ final class ReaderBookContentTests: XCTestCase {
         XCTAssertNotNil(reader.formattedText)
     }
 
+    /// Control-Tab into the text while VoiceOver is still on its way to Play,
+    /// as in a book that has just opened: the keyboard no longer goes to
+    /// Play, which would take VoiceOver out of the text again (B241).
+    func testControlTabIntoTheTextEndsVoiceOversWayToPlay() throws {
+        try TestMachine.skipUnlessGitHubRunner("It makes a real reader, which hosted tests cannot yet be sure is silent (B53)")
+        let (runs, front, mover) = (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.keyboardMover)
+        defer {
+            VoiceOverLanding.voiceOverRuns = runs
+            VoiceOverLanding.isFront = front
+            VoiceOverLanding.keyboardMover = mover
+        }
+        VoiceOverLanding.voiceOverRuns = { true }
+        VoiceOverLanding.isFront = { _ in true }
+        var led = 0
+        VoiceOverLanding.keyboardMover = { _, _ in led += 1 }
+
+        for mode in [BookContentMode.plain, .formatted] {
+            for isPressed in [true, false] {
+                let settings = makeSettings()
+                settings.bookContentMode = mode
+                let reader = makeReader(format: .txt, settings: settings)
+                let view = VStack {
+                    ReaderBookContent(viewModel: reader)
+                    Button("Play") {}.accessibilityIdentifier(voiceOverFocusID)
+                }
+                let hosted = hostOffscreen(view.frame(width: 700, height: 500), size: NSSize(width: 700, height: 500))
+                defer { takeDown(hosted.window) }
+                reader.hostWindow = hosted.window
+                XCTAssertTrue(wait(in: hosted.hostingView) {
+                    // SwiftUI makes its elements at a client's question.
+                    !clientElements(in: hosted.hostingView).isEmpty && VoiceOverLanding.markedElement(in: hosted.window) != nil
+                }, "Play is not in the window")
+
+                led = 0
+                VoiceOverLanding.shared.markedElementAppeared(in: hosted.window, windowRemembers: true)
+                if isPressed {
+                    NotificationCenter.default.post(
+                        name: .moveBetweenContentAndControls, object: nil, userInfo: ["sourceWindow": hosted.window]
+                    )
+                    settle(hosted.hostingView, seconds: 0.1)
+                }
+                VoiceOverLanding.shared.voiceOverLanded(on: hosted.hostingView)
+                XCTAssertEqual(led, isPressed ? 0 : 1, "\(mode), Control-Tab pressed: \(isPressed)")
+            }
+        }
+    }
+
     /// Runs the main run loop, up to `seconds` (scaled for the machine),
     /// until `condition` holds; returns whether it came to hold.
     private func wait(_ seconds: TimeInterval = 20, in view: NSView, until condition: () -> Bool) -> Bool {

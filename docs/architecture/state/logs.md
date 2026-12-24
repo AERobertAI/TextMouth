@@ -151,6 +151,7 @@ The diagnostic logs.
 - VOICEOVER_NOT_FOLLOWED, in focus, for a request to come to a control that VoiceOver didn't follow in time ([Where VoiceOver lands](voiceover-landing.md)).
   It holds roles or traits, never an element's words, and "none" for what isn't known.
   - `request=` is 1 or 2, and `place=` is window, sheet or screen.
+  - On the Mac, request 1 can also be the keyboard's move to the control.
   - `landed=` says where VoiceOver landed last: here, elsewhere, or on the Mac beneath, in the window under the sheet.
   - On the Mac, `on=` is that element's role, and `openedFrom=` the role of the element VoiceOver stood on as the sheet began, each with `/AXToolbar` for one in a toolbar.
   - On the Mac, `seenBeneath=` says whether VoiceOver was seen under the sheet, and `listed=` whether the window names the sheet among its elements.
