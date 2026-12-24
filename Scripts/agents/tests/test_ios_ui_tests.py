@@ -548,6 +548,16 @@ class ShardingTests(TreeCase):
         self.assertEqual(slices, [["BigUITests"], ["SmallUITests", "UnitsTests"]],
                          "one interface class each, and the unit tests with the shorter one")
 
+    def test_equally_long_slices_of_unit_tests_keep_their_order_whatever_the_rounding(self):
+        # B and C take as long as A, D and E together. Before Python 3.12, `sum` made the second slice shorter by a rounding error,
+        # so the same request was dealt otherwise there than by a newer Python (which passes this test either way).
+        root = self.sized()
+        times = {"BigUITests": 100.0, "SmallUITests": 90.0,
+                 "UnitATests": 0.1, "UnitBTests": 0.2, "UnitCTests": 0.4, "UnitDTests": 0.4, "UnitETests": 0.1}
+        slices = [ui.slice_for(list(times), number, 2, root, times) for number in (1, 2)]
+        self.assertEqual(slices, [["BigUITests", "UnitBTests", "UnitCTests"],
+                                  ["SmallUITests", "UnitATests", "UnitDTests", "UnitETests"]])
+
     def test_the_voice_tests_count_with_their_runs_start_up(self):
         root = self.sized()
         (root / ui.UNIT_FOLDER / sorted(ui.SPEECH_WRITE_FILES)[0]).write_text(

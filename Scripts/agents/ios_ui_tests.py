@@ -23,6 +23,7 @@ moves their names out of a request's `"classes"` into `"ios_ui_classes"` (the ke
 before the Mac tests are planned, so a name given in either place works. The key keeps its old name though it holds
 unit test classes too. Python 3 standard library only, and importing it leaves no __pycache__ folder.
 """
+import math
 import re
 import sys
 from pathlib import Path
@@ -726,8 +727,10 @@ def slice_for(classes, number, count, root=ROOT, times=None):
             early.append(name)
     late_slices = shard.split(list(late), late, count)
     early_slices = shard.split(early, seconds, count)
-    # The heaviest late slice gets the lightest slice of unit tests, the next heaviest the next lightest, and so on.
-    heaviest_first = sorted(range(count), key=lambda i: (-sum(late[name] for name in late_slices[i]), i))
-    lightest_first = sorted(range(count), key=lambda i: (sum(seconds[name] for name in early_slices[i]), i))
+    # The heaviest late slice gets the lightest slice of unit tests, the next heaviest the next lightest, and so on. Slices are often
+    # equally long, and `sum` rounds their totals otherwise from Python 3.12 on, so it put them in another order on another computer
+    # (December 24, 2026: two jobs' unit tests changed places between the Mac and GitHub). `fsum` gives the same total everywhere.
+    heaviest_first = sorted(range(count), key=lambda i: (-math.fsum(late[name] for name in late_slices[i]), i))
+    lightest_first = sorted(range(count), key=lambda i: (math.fsum(seconds[name] for name in early_slices[i]), i))
     place = heaviest_first.index(number - 1)
     return sorted(late_slices[number - 1] + early_slices[lightest_first[place]])
