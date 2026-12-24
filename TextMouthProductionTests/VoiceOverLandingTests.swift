@@ -238,6 +238,52 @@ final class VoiceOverLandingTests: XCTestCase {
         }
     }
 
+    /// Until the keyboard goes to Play the listener counts as out of the text, though VoiceOver may still be on it: Control-Tab
+    /// again goes back in, and a sheet that opens gives VoiceOver back to Play. No earlier way out makes a later one wait.
+    func testWhatComesWhileTheKeyboardWaitsKnowsThatTheListenerHasLeftTheText() {
+        for opensASheet in [false, true] {
+            let place = placeLedToPlay(), sheet = Place().returnsVoiceOver()
+            defer {
+                place.window.close()
+                sheet.window.close()
+            }
+            XCTAssertFalse(VoiceOverLanding.shared.isLeavingText(in: place.window), "A book opens")
+            VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+            VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+            keyboardMoves = []
+            VoiceOverLanding.shared.moveToMarkedElement(in: place.window, leavesText: true)
+            XCTAssertTrue(VoiceOverLanding.shared.isLeavingText(in: place.window))
+            if opensASheet {
+                VoiceOverLanding.shared.sheetBegins(over: place.window)
+                VoiceOverLanding.shared.noteSheet(sheet.window, over: place.window)
+            } else {
+                VoiceOverLanding.shared.listenerActed(in: place.window)
+            }
+            XCTAssertFalse(VoiceOverLanding.shared.isLeavingText(in: place.window), "A sheet opened: \(opensASheet)")
+            letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.2)
+            XCTAssertEqual(keyboardMoves, [], "The keyboard went to Play, a sheet opened: \(opensASheet)")
+            if opensASheet {
+                VoiceOverLanding.shared.sheetEnded(over: place.window)
+                VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+            } else {
+                VoiceOverLanding.shared.moveToMarkedElement(in: place.window)
+            }
+            XCTAssertEqual(keyboardMoves, [place.marked], "Play was not next, a sheet opened: \(opensASheet)")
+            XCTAssertFalse(VoiceOverLanding.shared.isLeavingText(in: place.window), "The keyboard is there")
+        }
+    }
+
+    /// With VoiceOver off nothing waits as Control-Tab leaves the text.
+    func testWithoutVoiceOverPlayIsNotWaitedFor() {
+        VoiceOverLanding.voiceOverRuns = { false }
+        let place = Place()
+        defer { place.window.close() }
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window, windowRemembers: true)
+        XCTAssertTrue(VoiceOverLanding.shared.moveToMarkedElement(in: place.window, leavesText: true))
+        XCTAssertTrue(place.window.firstResponder === place.marked, "The keyboard waited")
+        XCTAssertFalse(VoiceOverLanding.shared.isLeavingText(in: place.window))
+    }
+
     /// The listener takes the keyboard elsewhere before VoiceOver has come into the window, as into Formatted Text or to Go to
     /// Percent's field: Play leaves it there. A shortcut's key alone, such as Space to play, leaves VoiceOver on its way to Play.
     func testPlayLeavesTheKeyboardWhereTheListenerHasTakenIt() {

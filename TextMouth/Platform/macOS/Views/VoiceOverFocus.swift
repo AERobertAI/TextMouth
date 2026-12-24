@@ -662,11 +662,13 @@ final class VoiceOverLanding: NSObject {
         if let beneath = sheet.sheetParent { windowsToReturnTo.add(beneath) }
     }
 
-    /// A sheet begins over `window`: the element VoiceOver stands on there is where it should return.
+    /// A sheet begins over `window`: the element VoiceOver stands on there is where it should return, or the one it was still on
+    /// its way to, such as Play after Control-Tab.
     func sheetBegins(over window: NSWindow) {
+        let goal = courses[ObjectIdentifier(window)].flatMap { $0.target(window) }.map { WeakElement(element: $0 as AnyObject) }
         end(window)
         let stoodHere = lastLanding.flatMap { $0.window.element === window ? $0.element : nil }
-        returnPoints[ObjectIdentifier(window)] = stoodHere
+        returnPoints[ObjectIdentifier(window)] = goal ?? stoodHere
     }
 
     /// The sheet over `window` has closed: VoiceOver's arrival back in the window begins. It should land where it stood
