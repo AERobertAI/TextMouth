@@ -30,13 +30,13 @@ The orchestrator's own rules are in [Orchestrating TextMouth's agents](docs/agen
 - Never read or write the user's live library at `~/.TextMouth` from a test or an experiment; copy what a test needs into its sandbox, and read its logs only to diagnose.
 - Never search from `/` or the home folder (`find`, `mdfind`, `du`, `ls -R`): it puts privacy prompts on the user's screen.
 - No path specific to this Mac goes in a tracked file: not the home folder, the repository's place, Claude Code's or `$TMPDIR`'s.
-  Nor in a commit message: the repository is public.
+  Nor in commit messages: the repository is public.
   Tools find the main checkout through git's common directory; fixtures use paths such as `/Users/reader`.
   Briefs and `build/` are gitignored.
 - A new feature's missing iPhone half holds the release, unless a limit of iOS or the user's decision explains it; the changelog says which.
   Every other iPhone gap, however old, is a P1 issue as soon as it's found: post it on the board.
 - Never play, probe, or decode Ogg through Apple's frameworks in a test or an experiment: its Vorbis decoder once took the Mac down; `make lint-ogg` flags new calls.
-- Never call a system service in a loop on this Mac (preferences, audio, speech, accessibility): one cost the user all speech.
+- Never call a system service in a loop on this Mac (preferences, audio, speech, accessibility): one took all speech away.
   Run it on GitHub.
 - Send a slow test run only if it can settle its question ([how](docs/developer/testing-voiceover.md#a-run-that-settles-its-question)).
 - Only the orchestrator merges into `main`, with `git merge --no-ff` and only after the full hosted suite is green on the merged tree; the project `CLAUDE.md` otherwise forbids merging.
