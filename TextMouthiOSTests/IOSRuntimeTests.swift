@@ -67,10 +67,11 @@ final class IOSRuntimeTests: XCTestCase {
 
     /// Two launches have stores of different names, so neither sees what the other wrote.
     func testTwoLaunchesShareNoStore() throws {
-        let runtimes = [779, 780].map { process in
+        // Counted from this process's own number: with a fixed one, a host that happened to have it would lose its store below.
+        let runtimes = [1, 2].map { step in
             TextMouthRuntime.detect(
                 environment: [TextMouthRuntime.testConfigurationVariable: "/tmp/Run.xctestconfiguration"],
-                processIdentifier: process,
+                processIdentifier: ProcessInfo.processInfo.processIdentifier + step,
                 temporaryDirectory: temporary
             )
         }
