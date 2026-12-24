@@ -355,6 +355,24 @@ final class LongListTests: XCTestCase {
         }
     }
 
+    /// Where VoiceOver came into the sheet over the window beneath, the app gives the row the keyboard to bring VoiceOver there
+    /// (B240). It is told then, unlike of its own move of the keyboard.
+    func testTheAppsMoveOfTheKeyboardBringsVoiceOver() throws {
+        var told: [NSObject] = []
+        let teller = VoiceOverLanding.keyboardTeller
+        VoiceOverLanding.keyboardTeller = { told.append($0) }
+        defer { VoiceOverLanding.keyboardTeller = teller }
+        let reader = makeLongBookReader(openAt: 1_550)
+        defer { reader.close() }
+        try withLongList(HeadingNavigatorView(viewModel: reader)) { hostingView, view in
+            let window = try XCTUnwrap(hostingView.window)
+            let marked = try XCTUnwrap(VoiceOverLanding.markedElement(in: window))
+            VoiceOverLanding.placeKeyboard(on: marked, in: window)
+            XCTAssertEqual(view.keyboardIndex, 1_550)
+            XCTAssertEqual(told, [view.elements[1_550].mainButton])
+        }
+    }
+
     /// The keyboard has the list as one stop. The keys go through every row, bring it into view, and press it.
     func testTheKeysGoThroughEveryRow() throws {
         let reader = makeLongBookReader(openAt: 1_550)
