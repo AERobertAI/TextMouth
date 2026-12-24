@@ -106,8 +106,8 @@ LIST_RUN_LIMIT_MINUTES = 390
 LIST_ROUNDS = 12
 MOST_FRUITLESS = 2
 # What a list's folder says about the list it belongs to, with the parts added since, and the file that keeps its run until the
-# results are in hand.
-LIST_FILE, PENDING_FILE = "list.json", "pending.json"
+# results are in hand. The third is locked as long as a sender is at work on the list.
+LIST_FILE, PENDING_FILE, SENDER_FILE = "list.json", "pending.json", "sender.lock"
 # What a commit's message must hold for GitHub to start no run for its push (its page "Skipping workflow runs"). It counts for every
 # commit that a push brings, so a letter to a running list (mail) must never be behind the commit of an ordinary run.
 STARTS_NO_RUN = "[skip ci]"
@@ -937,11 +937,23 @@ def write_list(destination, content):
     new.replace(Path(destination) / LIST_FILE)
 
 
+@contextlib.contextmanager
+def sender_at_work(destination):
+    """Makes the caller the one sender of the list in the folder `destination`, for the `with` block and however it ends: a second would
+    have the same parts done again. RemoteFailure when there is one."""
+    with (Path(destination) / SENDER_FILE).open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RemoteFailure(f"another sender is at work on {destination}")
+        yield
+
+
 def add_parts(cwd, destination, entries, version=None, before=None):
     """Adds the parts `entries` to the list that the folder `destination` belongs to: in front of the part named `before`, or at the end.
     With `version`, a commit, they are done with that one, and without it with the list's own. Refuses, by a RemoteFailure or a ValueError,
-    what couldn't run. Returns whether a run is there that the list's sender will mail them to; without one its next run has them, so if
-    the sender has ended it must be started again."""
+    what couldn't run. Returns whether a sender is at work that will mail them to its run. False says that there is no run yet, or no
+    sender any more: then it must be started again (run_list), and refuses if there was one after all."""
     destination = Path(destination)
     if version:
         version = git(cwd, "rev-parse", "--verify", f"{version}^{{commit}}")
@@ -968,6 +980,8 @@ def add_parts(cwd, destination, entries, version=None, before=None):
         if unknown:
             raise RemoteFailure(f"no such test class: {', '.join(unknown)}")
         write_list(destination, {**content, "request": request})
+    with contextlib.suppress(RemoteFailure), sender_at_work(destination):
+        return False
     # Read after the list was written: the sender empties the record of its run before it looks at the list for the last time.
     return read_record(destination / PENDING_FILE) is not None
 
@@ -1046,7 +1060,7 @@ def run_list(cwd, parent, request, destination, message, progress=print):
     GitHub's re-run, so the next sender in line has its turn between two.
 
     A `destination` of the same list goes on where it stopped: what is there isn't asked for again, and a run that is still going, or
-    that ended meanwhile, is collected. One that belongs to another list or version is a RemoteFailure."""
+    that ended meanwhile, is collected. One that belongs to another list or version, or has a sender at work, is a RemoteFailure."""
     destination = Path(destination)
     listed = shared_list.parts(request)
     if not listed:
@@ -1056,6 +1070,12 @@ def run_list(cwd, parent, request, destination, message, progress=print):
     if unknown:
         raise RemoteFailure(f"no such test class: {', '.join(unknown)}")
     destination.mkdir(parents=True, exist_ok=True)
+    with sender_at_work(destination):
+        return _send_until_done(cwd, parent, request, destination, message, progress)
+
+
+def _send_until_done(cwd, parent, request, destination, message, progress):
+    """What run_list does once its request is known to be sound and the folder is its own."""
     key = request_key(cwd, parent, request)
     if (destination / LIST_FILE).exists():
         # The same list, but for the parts that were added to it since.

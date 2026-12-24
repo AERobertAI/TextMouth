@@ -18,6 +18,7 @@ import tempfile
 import threading
 import types
 import unittest
+import unittest.mock
 from pathlib import Path
 
 import list_world
@@ -326,10 +327,26 @@ class RehearsalTests(remote_case.RemoteTestCase):
         self.events = [(15 * MINUTE, cut)]
         with self.assertRaises(KeyboardInterrupt):
             self.send(*listed)
-        self.assertTrue(self.add(practice("new", 1), before="a03"))
+        self.assertIs(self.add(practice("new", 1), before="a03"), False, "the run goes on, but nobody mails")
         outcome = self.send(*listed)
         self.assertEqual((outcome["missing"], len(outcome["done"]), len(self.hub.runs)), ([], 5, 1))
         self.assertEqual([name for name, *_ in self.hub.runs[0].world.done], ["a01", "a02", "new", "a03", "a04"])
+
+    def test_a_list_has_one_sender_at_a_time_even_before_its_run_has_begun(self):
+        # The sender waits in line, so there is no run yet, and what is added is no reason to start another sender.
+        self.github()
+
+        def second():
+            """Somebody adds a part and starts the sender again."""
+            self.assertIs(self.add(practice("new", 1)), False)
+            let_in = unittest.mock.patch.object(github_run, "run_remotely", side_effect=AssertionError("a second sender was let in"))
+            with let_in, self.assertRaisesRegex(github_run.RemoteFailure, "another sender is at work"):
+                self.send(practice("a", 9), said=[])
+
+        whole, once = github_run.wait_until_idle, iter([second])
+        self.patch_github(wait_until_idle=lambda *args: (next(once, lambda: None)(), whole(*args)))
+        outcome = self.send(practice("a", 9))
+        self.assertEqual((sorted(outcome["done"]), [len(run.world.done) for run in self.hub.runs]), (["a", "new"], [2]))
 
     def test_a_letter_never_replaces_another_push(self):
         listed = [practice("a", 9), practice("b", 9)]

@@ -70,7 +70,8 @@ Both jobs' results are kept, and the sender reads the first, or the one that did
 - A part can have a `version`, a commit of its own.
   The job puts that commit's files in place, all but `.github`, so only what differs is compiled, and takes the run's `Scripts` back afterwards.
 - Parts that come too late for the run are in the next ordinary one.
-  If the sender has ended, `add_parts` returns False, and the sender must be started again with the same folder.
+  If no sender is at work, or its run hasn't begun, `add_parts` returns False: start the sender again with the same folder.
+  It refuses if another is at work after all, which then sees to the new parts.
 - A list has 20 parts at most, the added ones included.
 
 The mail takes no turn in the line of the senders, since the running list has it.
