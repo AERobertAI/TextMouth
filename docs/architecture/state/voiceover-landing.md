@@ -96,8 +96,10 @@ While VoiceOver is still coming into the window, the keyboard waits 0.5 seconds 
 Any key or click in that time, a shortcut's too, leaves VoiceOver where it is; a field that takes the keyboard gets it with that key.
 Play doesn't wait.
 
-VoiceOver hears only of a keyboard that moves, so where the control has it already, the window takes it for one turn of the main queue, except from a field that is typed in.
-So it does where a long list has the keyboard on another row (`isInListWithKeyboard`).
+VoiceOver hears only of a keyboard that moves, so where the control has it already, the window takes it for one turn of the main queue.
+A key in that turn gives the control the keyboard first, and what it does there stands.
+A field that is typed in keeps the keyboard, or its text would be selected, and is asked for.
+The window takes it too where a long list has the keyboard on another row (`isInListWithKeyboard`).
 Told only of the list's new row, VoiceOver followed in none of 39 presses of Current Heading, and came 1.8 seconds later by the second request; where the list had just got the keyboard, it followed in 79 of 79 (run 51655231354).
 A control that can't have the keyboard, such as a text, a progress bar or a dimmed button, is asked for in such a sheet after VoiceOver is told its window, as at every second request.
 That doesn't help yet: in 22 of 22 sheets that start on a text VoiceOver stayed on Close (run 51602777650).
