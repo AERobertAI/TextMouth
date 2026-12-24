@@ -274,8 +274,8 @@ class TheUnitTestsTests(TreeCase):
         # The bundle's own folder holds these three; the Mac test files it shares by path add their classes (see
         # the shared-file tests above).
         self.assertTrue({"IOSRuntimeTests", "PhoneControlButtonTests", "PhoneValueRowTests"} <= set(ui.unit_classes(ROOT)))
-        # Four in IOSRuntimeTests, two of them inside #if DEBUG, which the Debug build holds.
-        self.assertEqual(ui.unit_counts(ROOT)["IOSRuntimeTests"], 4)
+        # Eight in IOSRuntimeTests, two of them inside #if DEBUG, which the Debug build holds.
+        self.assertEqual(ui.unit_counts(ROOT)["IOSRuntimeTests"], 8)
         self.assertGreaterEqual(sum(ui.unit_counts(ROOT).values()), 19)
 
 
