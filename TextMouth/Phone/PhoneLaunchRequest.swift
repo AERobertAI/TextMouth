@@ -20,8 +20,9 @@ import TextMouthBase
 /// So without asking, that app would use its real container's library, and
 /// each test would find what the last one left there. With
 /// `sandboxVariable`, `TextMouthRuntime` gives the launch what a hosted test
-/// has: an empty library and preferences in a sandbox of its own, feeds that
-/// never reach the network, and no joining of the system's media session.
+/// has: an empty library in a sandbox of its own, an empty preferences store
+/// of its own (`TextMouthRuntime.sandboxedPreferences`), feeds that never
+/// reach the network, and no joining of the system's media session.
 ///
 /// With `openVariable`, the scene delegate hands the file to the life cycle
 /// as if another app had sent it at a cold launch, so the book comes in the

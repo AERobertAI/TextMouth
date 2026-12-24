@@ -181,21 +181,22 @@ extension XCTestCase {
 
 // MARK: - Sandboxed Preferences
 
-/// A preferences store for one test, kept inside this process's sandbox.
+/// A preferences store for one test, one of this process's sandbox.
 ///
-/// `UserDefaults(suiteName:)` with a plain name keeps its property list in
-/// the user's real ~/Library/Preferences, and removing the values afterwards
-/// still leaves an empty file there; earlier runs of this suite left
-/// thousands. These stores live in the sandbox's own Library/Preferences
-/// folder instead (see `TextMouthRuntime.sandboxedPreferences(named:in:)`).
+/// On the Mac, `UserDefaults(suiteName:)` with a plain name keeps its
+/// property list in the user's real ~/Library/Preferences, and removing the
+/// values afterwards still leaves an empty file there; earlier runs of this
+/// suite left thousands. So a test never makes one itself:
+/// `TextMouthRuntime.sandboxedPreferences(named:in:)` says where these are
+/// kept on each system, and why.
 ///
 /// `@unchecked Sendable` so teardown blocks can discard it: both properties
 /// are constants, and `UserDefaults` is documented thread-safe.
 struct SandboxedPreferences: @unchecked Sendable {
     /// The store.
     let defaults: UserDefaults
-    /// The property list it is kept in, inside the sandbox.
-    let file: URL
+    /// The name the system knows it by, and the property list it is kept in.
+    let place: TextMouthRuntime.PreferencesPlace
 
     /// A new, empty store whose name starts with `label`.
     init(_ label: String) {
@@ -204,14 +205,15 @@ struct SandboxedPreferences: @unchecked Sendable {
             in: HostedTestSandbox.home
         )
         defaults = store.defaults
-        file = store.file
+        place = store.place
     }
 
-    /// Removes every value. The emptied property list stays in the sandbox:
-    /// the preferences daemon writes the removal itself, later, so deleting
-    /// the file here could not keep it gone.
+    /// Removes every value. The emptied property list stays until the sandbox
+    /// goes, on the iPhone until the next launch with tests: the preferences
+    /// daemon writes the removal itself, later, so deleting the file here
+    /// could not keep it gone.
     func discard() {
-        defaults.removePersistentDomain(forName: file.deletingPathExtension().path)
+        defaults.removePersistentDomain(forName: place.domain)
     }
 }
 
@@ -278,19 +280,20 @@ enum StoredSettingReport {
     /// searched for every one.
     static let mark = "SETTINGS_STORE_LOST_WRITE"
 
-    /// What `store`, kept in the property list `file`, holds for `key`, asked
+    /// What `store`, kept at `place`, holds for `key`, asked
     /// in three ways, since they tell different faults apart: the store's
     /// answer, which the app acts on; the whole store read at once; and the
     /// file. The file may still hold the old value for a moment after a good
     /// write, since the preferences daemon writes it later.
     ///
-    /// - Parameter file: The store's property list, or nil for a store not
-    ///   kept in the sandbox, whose file is left alone.
-    static func words(for key: String, in store: UserDefaults, file: URL?) -> String {
+    /// - Parameter place: Where the store is kept, or nil for a store that
+    ///   is not a sandbox's, whose file is left alone.
+    static func words(for key: String, in store: UserDefaults, at place: TextMouthRuntime.PreferencesPlace?) -> String {
         let answer = "the store returns \(quoted(store.object(forKey: key)))"
-        guard let file else { return answer }
-        let whole = store.persistentDomain(forName: file.deletingPathExtension().path)
-        return [answer, "read whole it holds \(quoted(whole?[key]))", fileWords(for: key, in: file)].joined(separator: ", ")
+        guard let place else { return answer }
+        let whole = store.persistentDomain(forName: place.domain)
+        return [answer, "read whole it holds \(quoted(whole?[key]))", fileWords(for: key, in: place.file)]
+            .joined(separator: ", ")
     }
 
     /// What the property list `file` holds for `key`, or which part of its
@@ -336,7 +339,7 @@ extension XCTestCase {
             value,
             "\(StoredSettingReport.mark): \(preference.key): "
                 + StoredSettingReport.words(
-                    for: preference.key, in: store, file: store === runtime.preferences ? runtime.preferencesFile : nil
+                    for: preference.key, in: store, at: store === runtime.preferences ? runtime.preferencesPlace : nil
                 ),
             file: file,
             line: line

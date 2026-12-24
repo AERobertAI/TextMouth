@@ -46,19 +46,14 @@ package struct InterfaceLanguageStore {
 
     /// The preferences the domain is in.
     package let defaults: UserDefaults
-    /// The name of the domain: the bundle's identifier for the app, a file path for a sandboxed store.
+    /// The name of the domain: the bundle's identifier for the app, or a sandboxed store's own (`PreferencesPlace`).
     package let domain: String
 
     /// The store `runtime` calls for: the app's own domain in the standard preferences, or, under hosted tests, the
     /// sandbox's own store. `bundleIdentifier` is the app's, and is only read for the standard preferences.
     package init(runtime: TextMouthRuntime = .current, bundleIdentifier: String? = Bundle.main.bundleIdentifier) {
         defaults = runtime.preferences
-        if let file = runtime.preferencesFile {
-            // `TextMouthRuntime.sandboxedPreferences` names its suite by the file's path without the extension.
-            domain = file.deletingPathExtension().path
-        } else {
-            domain = bundleIdentifier ?? ""
-        }
+        domain = runtime.preferencesPlace?.domain ?? bundleIdentifier ?? ""
     }
 
     /// A store over `defaults`' domain `domain`, for tests.

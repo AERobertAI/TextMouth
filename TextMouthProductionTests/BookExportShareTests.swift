@@ -318,13 +318,9 @@ final class BookExportShareTests: XCTestCase {
 
     // MARK: - Helpers
 
-    /// A private preferences suite for one test, cleared before and after it.
+    /// A new, empty preferences store for one test.
     private func makeDefaults(_ name: String) -> UserDefaults {
-        let suite = "BookExportShareTests.\(name)"
-        UserDefaults().removePersistentDomain(forName: suite)
-        let defaults = UserDefaults(suiteName: suite) ?? .standard
-        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
-        return defaults
+        makeSandboxedPreferences("BookExportShareTests.\(name)")
     }
 
     /// Sharing that remembers in `defaults` and stages in a sandbox folder.

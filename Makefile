@@ -477,7 +477,7 @@ lint-source-rules:
 ## timeouts. No building.
 lint-tests: lint-source-rules
 	@python3 Scripts/test/trap-lint.py --base $(LINT_BASE)
-	@python3 Scripts/test/trap-lint.py --base $(LINT_BASE) --rule async-blocking-wait --paths TextMouthiOSTests
+	@python3 Scripts/test/trap-lint.py --base $(LINT_BASE) --rule async-blocking-wait --rule hand-named-store --paths TextMouthiOSTests
 	@python3 Scripts/test/ui-loop-lint.py --base $(LINT_BASE)
 	@python3 Scripts/test/test-diff.py --base $(LINT_BASE)
 
