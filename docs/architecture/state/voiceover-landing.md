@@ -34,6 +34,7 @@ A new arrival replaces the preceding one in that place.
   Those objects compare equal, so the apps compare their `hash` values instead of object identities when deciding whether the listener moved.
   Different elements can share a hash.
 - A key press or click in the Mac window ends the wait, as does the window losing key status.
+  The app's monitor of shortcuts keeps the keys it uses from other monitors, so it tells `VoiceOverLanding` of them itself (`keyComes`).
   The iPhone stops on a touch or key press it receives, a scroll event, a text change in a field or text view, or a move through one of the app's rotors.
   It also stops when the scene becomes inactive or VoiceOver turns off.
   It checks that the same window and presentation are still in front before moving.
@@ -59,7 +60,9 @@ On the Mac, only a reader in front asks for Play, and only once VoiceOver has la
 In the focus bench on GitHub's Macs, VoiceOver followed all 305 requests made after its own landing and none of the 17 made before it.
 The keyboard brings it there ([below](#where-the-keyboard-leads-voiceover-on-the-mac)).
 With the keyboard on Play, the window remembers Play when a sheet closes (`windowRemembers`); without it VoiceOver went to Where Am I? there.
-On the listener's own way to Play the app leaves the keyboard alone, and a key or click before VoiceOver has come ends the wait.
+On the listener's own way to Play the app leaves the keyboard alone.
+Before VoiceOver has come, a click, a key that is no shortcut's, Control-Tab into the text, or a keyboard taken elsewhere, as by Go to Percent's field, ends the wait.
+Another shortcut, such as Space to play, leaves VoiceOver on its way to Play.
 Until B241 the request went through SwiftUI's focus state, which gives Play the keyboard too, but had VoiceOver say "Play button 1 updated item" in 77 of 79 openings.
 Nothing gives Play the keyboard without VoiceOver, or as a key is pressed while the book opens: that key is the reader's shortcut.
 Space plays or pauses once wherever the keyboard is, since `KeyboardShortcutManager` takes the key before any button.
@@ -74,13 +77,14 @@ The audio editor's Filter sheet has a target only on the Mac, so iOS chooses whe
 <!-- id: voiceover-keyboard-leads; keys: B240, B241, keyboardMayLead, bringKeyboard, enteredFromBeneath, window beneath, keyboardMover, Play button; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouthProductionTests/VoiceOverLandingTests.swift -->
 
 On the Mac the app brings VoiceOver to a control by the keyboard, not by a request, in two cases (`keyboardMayLead`).
-VoiceOver follows the keyboard there and says the control as it comes, and a request is made only if it hasn't come 1.2 seconds later, as is to be expected with its cursor tracking off (not measured).
+VoiceOver follows the keyboard there and says the control as it comes, and a request is made only if it hasn't come 1.2 seconds after the keyboard moved, as is to be expected with its cursor tracking off (not measured).
 
 - In a sheet that VoiceOver entered from beneath, for as long as the sheet is open.
   It comes over the window under the sheet once the listener has moved it from Play to another control, where it sets the keyboard too.
   Then it ignored the app's requests in 49 of 49 sheets as they opened, though told its window (run 51522990301), and Current Heading's in 34 of 34 (run 51602777650).
   Why isn't known: the app posts the same notices for Play and for the button beside it.
   As the sheet opens, the keyboard waits 0.5 seconds after VoiceOver's landing in it, and later, as for Current Heading, it moves at once.
+  Any key or click in that time, a shortcut's too, leaves VoiceOver where it is.
   Without the wait VoiceOver came without a word in 14 of 18 sheets; with it, it said the control once and whole in 210 of 211, and Current Heading's row in 39 of 40.
   In the two that failed, another program had taken VoiceOver before (all in run 51637923677).
 - To Play, as a book opens or Control-Tab comes from the text, unless Play has the keyboard already.
