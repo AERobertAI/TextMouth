@@ -64,9 +64,6 @@ WORKFLOW_NAME = "Test build"
 REQUEST_PATH = ".github/test-request.json"
 # The artifact the workflow always uploads: the log, the summary, and the verdict.
 ARTIFACT = "test-build-results"
-# The words that name artifacts to `gh run download`: that one, or those of a shared list's parts.
-RESULTS = ("-n", ARTIFACT)
-PART_RESULTS = ("-p", shared_list.RESULTS_PATTERN)
 # The remote `git push` goes to. Tests replace it with a throwaway repository. While it is the name
 # "origin", the push first checks that origin's push URL is this repository's (ORIGIN_URLS).
 PUSH_REMOTE = "origin"
@@ -733,7 +730,7 @@ def has_no_artifact(result):
     return any(words in said for words in NO_ARTIFACT_WORDS)
 
 
-def download(run_id, destination, artifacts=RESULTS):
+def download(run_id, destination, artifacts=("-n", ARTIFACT)):
     """Downloads the run's results artifact, or what `artifacts` names, into the folder `destination`, made if need be. Returns True
     when it was there to download, and False when the run has none (NO_ARTIFACT_WORDS). Any other failure is a lost connection:
     it is tried again as gh_call does (a call that hangs counts as a failed try), and a download that
@@ -746,6 +743,14 @@ def download(run_id, destination, artifacts=RESULTS):
     if has_no_artifact(result):
         return False
     raise RemoteFailure(f"gh run download failed: {(result.stderr or result.stdout).strip()[:300]}")
+
+
+def download_parts(run_id, destination, names):
+    """Downloads the results of the parts `names` of a shared list, each into a folder of its own in `destination`. Returns whether
+    there were any. Each part has a call of its own: a call has CALL_SECONDS, and `gh` writes over no file, so after one that broke
+    off every part that it had unpacked would fail the next."""
+    # A list and no generator, with which any() would stop at the first part that is there.
+    return any([download(run_id, Path(destination) / name, ("-p", shared_list.results_name(name, "[0-9]*"))) for name in names])
 
 
 def request_key(cwd, parent, request):
@@ -813,7 +818,7 @@ def recorded_run(path, key, progress=None):
 
 
 def run_remotely(cwd, parent, request, destination, message, limit_minutes=None, progress=print, pending=None, reruns=RERUNS,
-                 artifacts=RESULTS):
+                 parts=()):
     """Pushes `parent` plus `request` to TestBuild, waits for its run, and
     downloads the results into `destination`. Returns a dictionary with the
     pushed "commit", the run's "url", its "conclusion", the "minutes" from the
@@ -833,7 +838,7 @@ def run_remotely(cwd, parent, request, destination, message, limit_minutes=None,
     (recorded_run); one that ends in a RemoteFailure leaves the record for the next. `limit_minutes` is the run's own
     limit (RUN_LIMIT_MINUTES, read when this is called, when not given). `reruns` is how often at most the run is re-run for
     jobs that no runner took, as long as its place in line lasts: a sender by hand asks for more when runners are scarce.
-    `artifacts` names what is downloaded (download)."""
+    `parts` names the parts of a shared list whose results are downloaded in place of the run's one artifact."""
     limit_minutes = RUN_LIMIT_MINUTES if limit_minutes is None else limit_minutes
     key = request_key(cwd, parent, request) if pending else None
     run = recorded_run(pending, key, progress) if pending else None
@@ -851,7 +856,7 @@ def run_remotely(cwd, parent, request, destination, message, limit_minutes=None,
         state = wait_for_run(run, limit_minutes, progress)
         state, rerun = rerun_lost_jobs(cwd, commit, run, state, limit_minutes, progress, deadline, reruns)
         cancelled_by = cancelling_push(run["databaseId"]) if state.get("conclusion") == "cancelled" else None
-    downloaded = download(run["databaseId"], destination, artifacts)
+    downloaded = download_parts(run["databaseId"], destination, parts) if parts else download(run["databaseId"], destination)
     if pending:
         # The run is over and its results are in hand, or it has none to collect: nothing is left to collect later.
         write_record(pending, None)
@@ -920,11 +925,16 @@ def run_list(cwd, parent, request, destination, message, progress=print):
         missing = [part.name for part in listed if part.name not in done]
         if not missing or stopped or len(runs) == LIST_ROUNDS or fruitless == MOST_FRUITLESS:
             return {"done": done, "missing": missing, "runs": runs}
-        rest = [entry for entry in request[shared_list.LIST_KEY] if entry["name"] in missing]
+        rest = {**request, shared_list.LIST_KEY: [entry for entry in request[shared_list.LIST_KEY] if entry["name"] in missing]}
+        left = read_record(destination / PENDING_FILE)
+        if left:
+            # The run that an earlier call left here is of this very list, and is collected for what is still missing: some of its
+            # results may have come before the call was cut off.
+            write_record(destination / PENDING_FILE, {**left, **request_key(cwd, parent, rest)})
         progress(f"asking for {len(missing)} of {len(listed)} parts: {', '.join(missing)}")
         folder = destination / f"run-{len(list(destination.glob('run-*'))) + 1}"
-        result = run_remotely(cwd, parent, {**request, shared_list.LIST_KEY: rest}, folder, message, LIST_RUN_LIMIT_MINUTES, progress,
-                              pending=destination / PENDING_FILE, reruns=0, artifacts=PART_RESULTS)
+        result = run_remotely(cwd, parent, rest, folder, message, LIST_RUN_LIMIT_MINUTES, progress,
+                              pending=destination / PENDING_FILE, reruns=0, parts=missing)
         runs.append(result["url"])
         new = shared_list.results(folder)
         for content in new.values():

@@ -16,8 +16,8 @@ LOST_WORDS = "The job was not acquired by Runner of type hosted even after multi
 
 
 def part(name, verdict="PASSED"):
-    """The files of one part's results, as `gh run download` unpacks them."""
-    return {f"part-{name}-1/part.json": json.dumps({"name": name, "verdict": verdict, "minutes": 2, "job": 1, "after": []})}
+    """The artifact with one part's results, and its files."""
+    return {f"part-{name}-1": {"part.json": json.dumps({"name": name, "verdict": verdict, "minutes": 2, "job": 1, "after": []})}}
 
 
 def job(number, *, lost=False):
@@ -29,24 +29,25 @@ def job(number, *, lost=False):
 class ListSenderTests(remote_case.RemoteTestCase):
     """What is sent, how often, and when the sender stops."""
 
+    # The folder that the results come to.
+    results = "results"
     LIST = {"list_jobs": 2, "list": [{"name": name, "kind": "practice", "request": {"seconds": 1}} for name in ("a", "b", "c")]}
 
     def github(self, *runs, **more):
-        """Has the stand-in answer with `runs`, one after another: each is (its conclusion, its jobs that failed, the files of its
-        results). A run with no files says that it has no artifact."""
+        """Has the stand-in answer with `runs`, one after another: each is (its conclusion, its jobs that failed, its artifacts)."""
         numbered = list(enumerate(runs, 7001))
         self.gh_state({
             # Each push asks for its run twice: whether GitHub shows it, and which it is.
             "list": [[{**remote_case.STARTED, "databaseId": number, "url": URL.format(number)}] for number, _ in numbered for _ in "12"],
             "view": [{"status": "completed", "conclusion": conclusion, "url": URL.format(number), "attempt": 1}
                      for number, (conclusion, _, _) in numbered],
-            "jobs": [jobs for conclusion, jobs, files in runs if not files and conclusion == "failure"],
-            "download": [{"files": files} if files else {"fail": True} for _, _, files in runs],
+            "jobs": [jobs for conclusion, jobs, artifacts in runs if not artifacts and conclusion == "failure"],
+            "artifacts": {str(number): artifacts for number, (_, _, artifacts) in numbered},
             "annotations": {str(90 + number): [LOST_WORDS] for number in range(1, 6)}, **more})
 
-    def send(self, request=None):
-        """Sends the list; returns the outcome. What the sender says and what each push asked for are kept."""
-        self.said, self.asked = [], []
+    def setUp(self):
+        """Notes, besides, what each push asks for."""
+        super().setUp()
         whole = github_run.commit_with_request
 
         def commit_with_request(cwd, parent, request, message):
@@ -55,7 +56,11 @@ class ListSenderTests(remote_case.RemoteTestCase):
             return whole(cwd, parent, request, message)
 
         self.patch_github(commit_with_request=commit_with_request)
-        return github_run.run_list(self.repo, self.head, request or self.LIST, self.folder / "results", "Test build: list",
+
+    def send(self, request=None):
+        """Sends the list; returns the outcome. What the sender says and what each push asked for are kept."""
+        self.said, self.asked = [], []
+        return github_run.run_list(self.repo, self.head, request or self.LIST, self.folder / self.results, "Test build: list",
                                    progress=self.said.append)
 
     def reruns(self):
@@ -69,7 +74,7 @@ class ListSenderTests(remote_case.RemoteTestCase):
         self.assertEqual(self.asked, [["a", "b", "c"]])
         self.assertIn("a: PASSED in 2 minutes, by job 1, after nothing", self.said)
         download = [call for call in self.gh_calls() if call[:2] == ["run", "download"]]
-        self.assertEqual([call[call.index("-p") + 1] for call in download], ["part-*"])
+        self.assertEqual([call[call.index("-p") + 1] for call in download], [f"part-{name}-[0-9]*" for name in "abc"])
 
     def test_only_the_missing_parts_are_asked_for_again_in_their_order(self):
         self.github(("failure", [job(1)], part("b")), ("success", [], {**part("a"), **part("c")}))
@@ -106,25 +111,32 @@ class ListSenderTests(remote_case.RemoteTestCase):
         outcome = self.send()
         self.assertEqual((outcome["missing"], sorted(outcome["done"]), len(self.asked)), (["b", "c"], ["a"], 1))
 
+    def test_a_download_that_breaks_off_is_tried_again_without_the_parts_that_are_here(self):
+        self.github(("success", [], {**part("a"), **part("b"), **part("c")}), break_off={"part-b-1": 1})
+        self.assertEqual((self.send()["missing"], len(self.asked)), ([], 1))
+
     def test_a_send_that_was_cut_off_goes_on_in_the_same_folder_and_collects_its_run(self):
-        self.github(("failure", [job(1)], part("a")), ("success", [], {**part("b"), **part("c")}))
-        whole, calls = github_run.download, []
+        # The connection is lost for good at the second run's results: before the first of them, or after it.
+        for lost in "bc":
+            with self.subTest(lost=lost):
+                self.github(("failure", [job(1)], part("a")), ("success", [], {**part("b"), **part("c")}),
+                            break_off={f"part-{lost}-1": github_run.GH_ATTEMPTS})
+                self.results = f"results-{lost}"
+                with self.assertRaises(github_run.RemoteFailure):
+                    self.send()
+                state = json.loads((self.gh.parent / "state.json").read_text())
+                state["view"] = [{**state["view"][0], "headSha": self.pushed_refs()["refs/heads/TestBuild"]}]
+                self.gh_state(state)
+                self.assertEqual(self.send()["missing"], [])
+                self.assertEqual(self.asked, [], "the run of the first send was collected, and nothing pushed")
 
-        def download(*args):
-            """The connection is lost at the second run's results."""
-            calls.append(args)
-            if len(calls) == 2:
-                raise github_run.RemoteFailure("no connection")
-            return whole(*args)
-
-        self.patch_github(download=download)
+    def test_after_a_cut_a_run_that_cannot_be_collected_costs_only_the_parts_that_are_not_here(self):
+        self.github(("success", [], {**part("a"), **part("b"), **part("c")}), break_off={"part-b-1": github_run.GH_ATTEMPTS})
         with self.assertRaises(github_run.RemoteFailure):
             self.send()
-        state = json.loads((self.gh.parent / "state.json").read_text())
-        state["view"] = [{**state["view"][0], "headSha": self.pushed_refs()["refs/heads/TestBuild"]}]
-        self.gh_state(state)
-        self.assertEqual(self.send()["missing"], [])
-        self.assertEqual(self.asked, [], "the run of the first send was collected, and nothing pushed")
+        # GitHub's answer about the run now names no commit, so it isn't collected. The next run has the rest.
+        self.github(("success", [], {**part("b"), **part("c")}))
+        self.assertEqual((self.send()["missing"], self.asked), ([], [["b", "c"]]))
 
     def test_a_folder_of_another_list_is_refused(self):
         self.github(("success", [], {**part("a"), **part("b"), **part("c")}))

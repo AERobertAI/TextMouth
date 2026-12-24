@@ -243,5 +243,5 @@ class World:
     def results(self):
         """What the sender downloads: {part: its result}."""
         folder = self.folder / "downloaded"
-        self.artifacts.download(runner_list.shared_list.RESULTS_PATTERN, folder, float("inf"))
+        self.artifacts.download("part-*", folder, float("inf"))
         return runner_list.shared_list.results(folder)

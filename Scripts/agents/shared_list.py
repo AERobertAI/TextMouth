@@ -68,9 +68,8 @@ MARGIN_MINUTES = 15
 # A part's name is also the name of artifacts, folders and files.
 NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 LONGEST_NAME = 40
-# The artifacts: marks (one glob finds them all), and results (another).
+# The artifacts that are marks.
 MARKS_PATTERN = "mark-*"
-RESULTS_PATTERN = "part-*"
 # What a part's results folder says about it: its verdict, its minutes, and what ran before it.
 PART_FILE = "part.json"
 # The runners a list's jobs ask for.
