@@ -322,6 +322,31 @@ def by_size(totals):
 ModuleSplit = collections.namedtuple("ModuleSplit", "modules zero_fill moved_bytes kept_bytes")
 
 
+def counted_symbols(link_map):
+    """Each kept symbol of `link_map` that counts some of its section's bytes, as (object index, name, section, bytes), in
+    the order of addresses.
+
+    A symbol counts only the bytes of its section that no symbol at a lower address, or listed before it at the same one,
+    counted already: an alias or a folded copy counts once, a size past its section's end stops there, and a symbol in no
+    section counts nothing. A symbol of a zero-fill section (ZERO_FILL_SECTIONS) is given too: its bytes are memory, and
+    none of the file."""
+    sections = sorted(link_map.sections)
+    starts = [start for start, _, _ in sections]
+    # The highest address a symbol has counted up to. Sections never overlap, so in the order of addresses one mark serves
+    # them all.
+    covered = 0
+    for start, size, index, name in sorted(link_map.symbols, key=lambda symbol: symbol[0]):
+        found = bisect.bisect_right(starts, start) - 1
+        if found < 0:
+            continue
+        section_start, section_size, section = sections[found]
+        begin, end = max(start, covered), min(start + size, section_start + section_size)
+        if end <= begin:
+            continue
+        covered = end
+        yield index, name, section, end - begin
+
+
 def executable_by_module(link_map, app_module):
     """The executable's bytes by module, from its LinkMap, as a ModuleSplit.
 
@@ -332,38 +357,23 @@ def executable_by_module(link_map, app_module):
     what the object the map lists it under belongs to: a library by its name (by its module's, for a Swift library), the
     app, the linker, the system libraries' stubs, or link-time optimization's own object.
 
-    A symbol counts only the bytes of its section that no symbol at a lower address, or listed before it at the same one,
-    counted already: an alias or a folded copy counts once, a size past its section's end stops there, and a symbol in no
-    section counts nothing. A symbol in a zero-fill section takes memory but no byte of the file, so it counts in
-    `zero_fill`, not in `modules`."""
+    Each symbol counts the bytes counted_symbols gives it. One in a zero-fill section takes memory but no byte of the
+    file, so it counts in `zero_fill`, not in `modules`."""
     kinds = {index: object_kind(path) for index, path in link_map.objects.items()}
     own = {app_module} | {library_module(link_map.objects[index], kind) for index, kind in kinds.items()}
-    names = [mangled_module(name) for _, _, _, name in link_map.symbols]
-    named = own.intersection(names) - {None}
+    named = own.intersection(mangled_module(name) for _, _, _, name in link_map.symbols) - {None}
     labels = {index: object_label(link_map.objects[index], kind, app_module, named) for index, kind in kinds.items()}
-    sections = sorted(link_map.sections)
-    starts = [start for start, _, _ in sections]
     modules, zero_fill = {}, {}
     moved = 0
-    # The highest address a symbol has counted up to. Sections never overlap, so in the order of addresses one mark serves
-    # them all.
-    covered = 0
-    for (start, size, index, _), module in sorted(zip(link_map.symbols, names), key=lambda pair: pair[0][0]):
-        found = bisect.bisect_right(starts, start) - 1
-        if found < 0:
-            continue
-        section_start, section_size, section = sections[found]
-        begin, end = max(start, covered), min(start + size, section_start + section_size)
-        if end <= begin:
-            continue
-        covered = end
+    for index, name, section, size in counted_symbols(link_map):
+        module = mangled_module(name)
         own_line = labels.get(index, "unknown")
         line = module_label(module, app_module) if module in named else own_line
         if section in ZERO_FILL_SECTIONS:
-            zero_fill[line] = zero_fill.get(line, 0) + end - begin
+            zero_fill[line] = zero_fill.get(line, 0) + size
             continue
-        modules[line] = modules.get(line, 0) + end - begin
-        moved += (end - begin) if line != own_line else 0
+        modules[line] = modules.get(line, 0) + size
+        moved += size if line != own_line else 0
     return ModuleSplit(by_size(modules), by_size(zero_fill), moved, sum(size for _, size, _, _ in link_map.symbols))
 
 
@@ -556,7 +566,7 @@ def find_link_map(derived_data):
 
 def build_command(derived_data, profile=size_settings.AUTO):
     """The argv of the device build: Release of the target TextMouthiOS for the iphoneos SDK, arm64, unsigned, small code
-    (-Osize and the size settings of Scripts/size_settings.py's profile, "auto" by default: every one on GitHub Actions, only the light ones on a Mac, as the Makefile's development builds take them), no coverage, a link map, and the strip an archive does
+    (-Osize and the size settings of Scripts/size_settings.py's profile, "auto" by default: the full profile on GitHub Actions, the light one on a Mac, as the Makefile's development builds take them), no coverage, a link map, and the strip an archive does
     (DEPLOYMENT_POSTPROCESSING=YES: a plain build leaves the symbol table in the executable, 14.1 MB of the iPhone app's
     27.5 MB on November 16, 2026, and the App Store's app is archived; the target's own STRIP_INSTALLED_PRODUCT=YES and
     STRIP_STYLE=all then apply, and the Mac app's Release settings in project.yml say the same)."""

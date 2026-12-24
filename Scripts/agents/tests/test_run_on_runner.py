@@ -811,6 +811,40 @@ class VoiceOverProbeHookTests(RunnerTestCase):
                 self.assertEqual(self.run_with_probe(request), ["tests"])
 
 
+class SizeTrialHookTests(RunnerTestCase):
+    """A request sent by hand that asks for a size trial (runner_size_trial.py) builds and measures apps in place of the
+    tests, in every shard; no other request does."""
+
+    def run_with_trial(self, request, extra=()):
+        """Runs main() on `request` with the trial and the test command replaced by recorders; returns (main's exit status,
+        what ran, in order: ("trial", its shard, the shard count, its folder, its minutes) and "tests")."""
+        self.write_request(request)
+        happened = []
+
+        def tests(areas, classes, derived, log, jobs=3, extra=()):
+            happened.append("tests")
+            return self.child(SUMMARY_PASSED, LOG_PASSED)(areas, classes, derived, log)
+
+        def trial(request, number, count, out, limit_minutes):
+            happened.append(("trial", number, count, out, limit_minutes))
+            return 1
+
+        with mock.patch.object(runner.runner_size_trial, "run", trial), \
+                mock.patch.object(runner, "classes_of", return_value=list(request.get("classes", []))), \
+                mock.patch.object(test_command, "area_command", tests):
+            return self.run_main(extra=extra)[0], happened
+
+    def test_a_request_that_asks_runs_the_trial_and_no_test(self):
+        status, happened = self.run_with_trial({"classes": ["FooTests"], runner.runner_size_trial.REQUEST_KEY: {}},
+                                               extra=["--shard", "2", "--of", "4"])
+        self.assertEqual(happened, [("trial", 2, 4, self.out.resolve(), 5)])
+        self.assertEqual(status, 1, "the trial's own status")
+
+    def test_no_other_request_runs_it(self):
+        status, happened = self.run_with_trial({"classes": ["FooTests"]})
+        self.assertEqual((status, happened), (0, ["tests"]))
+
+
 class ShardTests(RunnerTestCase):
     """A job that runs its share of a request."""
 

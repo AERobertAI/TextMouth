@@ -9,6 +9,7 @@ import json
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -171,6 +172,27 @@ class OrdinaryWordTests(unittest.TestCase):
                 expected = glossary._word_pattern(name).sub(" ", expected)
             self.assertEqual(glossary_.mask_names(text), expected, text)
             self.assertIs(glossary_.mask_names(text), glossary_.mask_names(text), "the answer is kept")
+
+    def test_one_english_is_searched_once_for_all_its_languages(self):
+        """found_in looks for each term in an English text once, however many languages ask (`check` asks for all of them),
+        and each language still gets the terms it translates, and only those, in the glossary's order."""
+        entries = [
+            {"term": "Library", "translations": {"es": {"text": "Biblioteca"}, "fr": {"text": "Bibliothèque"}}},
+            {"term": "Bookmark", "translations": {"es": {"text": "Marcador"}}},
+            {"term": "Chapter", "translations": {"es": {"text": "Capítulo"}, "fr": {"text": "Chapitre"}}},
+        ]
+        glossary_ = glossary.Glossary([], entries)
+        with mock.patch.object(glossary_, "term_in", wraps=glossary_.term_in) as searched:
+            found = {language: [(term["term"], entry["text"]) for term, entry in
+                                glossary_.found_in("A bookmark in the library", language)]
+                     for language in ("es", "fr", "es-419", "de")}
+        self.assertEqual(found, {
+            "es": [("Library", "Biblioteca"), ("Bookmark", "Marcador")],
+            "fr": [("Library", "Bibliothèque")],
+            "es-419": [("Library", "Biblioteca"), ("Bookmark", "Marcador")],
+            "de": [],
+        })
+        self.assertEqual(searched.call_count, len(entries))
 
     def test_title_case_and_whole_labels(self):
         self.assertTrue(glossary.is_title_case("Open Recent"))

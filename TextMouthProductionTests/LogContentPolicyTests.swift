@@ -211,16 +211,14 @@ final class LogContentPolicyTests: XCTestCase {
     /// a count, a number, or a sentence in the interface's language: the log
     /// is English for everyone, so one search finds a line in every report.
     func testNoLogCallWritesBookTextRulesTitlesOrAbsolutePaths() throws {
-        let sources = try AppSourceFile.all()
-        let calls = sources.flatMap { LogCallScanner.calls(in: $0.text, file: $0.name) }
+        let scan = try AppLogScan.ofTheApp.get()
 
         // A scanner that found nothing would pass without checking anything.
-        XCTAssertGreaterThan(calls.count, 150, "log calls found")
+        XCTAssertGreaterThan(scan.calls.count, 150, "log calls found")
         for function in LogCallScanner.loggingFunctions {
-            XCTAssertTrue(calls.contains { $0.function == function.name }, "no call to \(function.name) found")
+            XCTAssertTrue(scan.calls.contains { $0.function == function.name }, "no call to \(function.name) found")
         }
-        let violations = calls.flatMap(LogCallScanner.violations(in:))
-            + sources.flatMap { LogCallScanner.taggedLiteralViolations(in: $0.text, file: $0.name) }
+        let violations = scan.calls.flatMap(LogCallScanner.violations(in:)) + scan.taggedLiteralViolations
         XCTAssertEqual(violations.map(\.description), [])
     }
 
@@ -248,9 +246,10 @@ final class LogContentPolicyTests: XCTestCase {
         }
         """#
 
-        let calls = LogCallScanner.calls(in: sample, file: "Sample.swift")
+        let code = LogCallScanner.withoutCommentLines(sample)
+        let calls = LogCallScanner.calls(inCode: code, file: "Sample.swift")
         let found = (calls.flatMap(LogCallScanner.violations(in:))
-            + LogCallScanner.taggedLiteralViolations(in: sample, file: "Sample.swift"))
+            + LogCallScanner.taggedLiteralViolations(inCode: code, file: "Sample.swift"))
             .sorted { ($0.line, $0.found) < ($1.line, $1.found) }
 
         XCTAssertEqual(calls.map(\.line), [2, 3, 4, 8, 9, 10, 11, 12, 13, 14, 16])
@@ -541,16 +540,44 @@ final class LogContentPolicyTests: XCTestCase {
     /// renamed. EPUB's incomplete-content tag is built from the book's
     /// format, so its parts are checked instead.
     func testEventTagsAreUnchangedInTheSource() throws {
-        let code = try AppSourceFile.all()
-            .map { LogCallScanner.withoutCommentLines($0.text) }
-            .joined(separator: "\n")
+        let scan = try AppLogScan.ofTheApp.get()
 
         for tag in Self.eventTags where tag != "EPUB_INCOMPLETE_CONTENT" {
-            let spelled = ["\"\(tag):", "\"\(tag) ", "\"\(tag)\""].contains { code.contains($0) }
-            XCTAssertTrue(spelled, "\(tag) no longer begins a string literal in the app's code")
+            XCTAssertTrue(scan.tags.contains(tag), "\(tag) no longer begins a string literal in the app's code")
         }
         XCTAssertEqual("\(BookFormat.epub.rawValue.uppercased())_INCOMPLETE_CONTENT", "EPUB_INCOMPLETE_CONTENT")
-        XCTAssertTrue(code.contains("_INCOMPLETE_CONTENT\""))
+        XCTAssertTrue(scan.endsALiteralWithIncompleteContent)
+    }
+
+    /// The scanner knows a tag only where it begins a string literal and
+    /// ends there, at a colon, a space, or the closing quote: a renamed tag,
+    /// one with words before it, one that begins a longer tag, and one in a
+    /// line that is only a comment all count as gone.
+    func testScannerFindsTheTagsThatBeginLiterals() {
+        let sample = #"""
+        DiagnosticLog.event(.import, "TAG_WITH_COLON: \(count)")
+        DiagnosticLog.event(.import, "TAG_WITH_SPACE \(count)")
+        let tag = "TAG_ALONE"
+        let both = ["FIRST_2", "SECOND_2"]
+        DiagnosticLog.event(.import, "words, then TAG_IN_THE_MIDDLE: \(count)")
+        DiagnosticLog.event(.import, "LONGER_TAG_NOW: \(count)")
+        DiagnosticLog.event(.import, "TAG_THEN_DOT. \(count)")
+        // DiagnosticLog.event(.import, "TAG_IN_A_COMMENT: \(count)")
+        """#
+
+        XCTAssertEqual(
+            LogCallScanner.tags(inCode: LogCallScanner.withoutCommentLines(sample)),
+            ["TAG_WITH_COLON", "TAG_WITH_SPACE", "TAG_ALONE", "FIRST_2", "SECOND_2", "LONGER_TAG_NOW"]
+        )
+    }
+
+    /// Every tag of the list is one the scanner can read: capital letters,
+    /// digits, and underscores, a letter first. Another kind of tag would be
+    /// reported as gone though the app still writes it.
+    func testEveryEventTagIsOneTheScannerReads() {
+        for tag in Self.eventTags {
+            XCTAssertEqual(LogCallScanner.tags(inCode: "\"\(tag): \""), [tag])
+        }
     }
 
     /// An event line is written with nothing before its tag but the
@@ -582,11 +609,10 @@ final class LogContentPolicyTests: XCTestCase {
     /// TextMouthPaths, where the logs' folder is resolved, hands lines to
     /// the log writer itself.
     func testOnlyThePolicyCallsTheWriter() throws {
-        let sources = try AppSourceFile.all()
+        let scan = try AppLogScan.ofTheApp.get()
+        // Each calling file once, in path order, as the scan read them.
         let callers = { (function: String) in
-            sources.filter { source in
-                LogCallScanner.calls(in: source.text, file: source.name).contains { $0.function == function }
-            }.map(\.name)
+            scan.filesByFunction[function] ?? []
         }
         let writingDirectly = callers("TextMouthPaths.appendLog")
 
@@ -599,6 +625,45 @@ final class LogContentPolicyTests: XCTestCase {
                     + "`DiagnosticLog.event(.import, line)` for a one-off tagged line, or "
                     + "`DiagnosticLog.trace(.playback, line)` for routine chatter, in the category that fits."
             )
+        }
+    }
+}
+
+// MARK: - The Scan of the App
+
+/// What `LogCallScanner` finds in the whole of the app's source. Reading it
+/// takes seconds, and three tests ask for it, so it is read once
+/// (`ofTheApp`) and only what was found is kept, never the source.
+private struct AppLogScan {
+    /// Every log call, file by file in path order.
+    private(set) var calls: [LogCallScanner.Call] = []
+    /// What the tagged string literals must not hold but do.
+    private(set) var taggedLiteralViolations: [LogCallScanner.Violation] = []
+    /// Every tag that begins a string literal.
+    private(set) var tags: Set<String> = []
+    /// Whether some string literal ends in `_INCOMPLETE_CONTENT`, the part
+    /// of EPUB's tag that is spelled out in the source.
+    private(set) var endsALiteralWithIncompleteContent = false
+    /// The names of the files that call each logging function, one for each
+    /// file, in path order.
+    private(set) var filesByFunction: [String: [String]] = [:]
+
+    /// The scan of the app, made by the first test that asks. A failure to
+    /// read the source is kept too, and thrown to every test that asks.
+    static let ofTheApp = Result { AppLogScan(of: try AppSourceFile.all()) }
+
+    /// Reads each of `sources` once.
+    init(of sources: [AppSourceFile]) {
+        for source in sources {
+            let code = LogCallScanner.withoutCommentLines(source.text)
+            let found = LogCallScanner.calls(inCode: code, file: source.name)
+            calls += found
+            for function in Set(found.map(\.function)) {
+                filesByFunction[function, default: []].append(source.name)
+            }
+            taggedLiteralViolations += LogCallScanner.taggedLiteralViolations(inCode: code, file: source.name)
+            tags.formUnion(LogCallScanner.tags(inCode: code))
+            endsALiteralWithIncompleteContent = endsALiteralWithIncompleteContent || code.contains("_INCOMPLETE_CONTENT\"")
         }
     }
 }
@@ -687,6 +752,12 @@ private enum LogCallScanner {
     /// The start of a string literal that begins with a tag: an event line.
     static let taggedLiteralPattern = #""[A-Z][A-Z0-9]*(_[A-Z0-9]+)+[: ]"#
 
+    /// A tag that begins a string literal, its group 1: capital letters,
+    /// digits, and underscores up to a colon, a space, or the closing quote,
+    /// which is looked at but not taken, since it may open the next literal
+    /// in the eyes of a search that doesn't know which quote closes.
+    static let literalTagPattern = #""([A-Z][A-Z0-9_]*)(?=[: "])"#
+
     // MARK: Checking
 
     /// What `call` must not write: book text, rules, and the interface's
@@ -702,12 +773,13 @@ private enum LogCallScanner {
         return found.map { Violation(file: call.file, line: call.line, found: "\($0) in \(call.function)") }
     }
 
-    /// What the tagged string literals in `source`, the text of the file
-    /// named `file`, must not hold: book text, rules, or absolute paths.
-    /// Titles are allowed, since a tagged line is an event.
-    static func taggedLiteralViolations(in source: String, file: String) -> [Violation] {
+    /// What the tagged string literals in `code`, the text of the file named
+    /// `file` without its comment lines (`withoutCommentLines`), must not
+    /// hold: book text, rules, or absolute paths. Titles are allowed, since a
+    /// tagged line is an event.
+    static func taggedLiteralViolations(inCode code: String, file: String) -> [Violation] {
         var violations: [Violation] = []
-        let lines = withoutCommentLines(source).components(separatedBy: "\n")
+        let lines = code.components(separatedBy: "\n")
         for (offset, line) in lines.enumerated() {
             let text = line as NSString
             for match in regex(taggedLiteralPattern).matches(in: line, range: NSRange(location: 0, length: text.length)) {
@@ -758,10 +830,18 @@ private enum LogCallScanner {
 
     // MARK: Finding Calls
 
-    /// The log calls in `source`, the text of the file named `file`, in
-    /// the order of their lines.
-    static func calls(in source: String, file: String) -> [Call] {
-        let characters = Array(withoutCommentLines(source))
+    /// The tags that begin a string literal in `code`, the text of a file
+    /// without its comment lines: `"TAG:`, `"TAG `, or `"TAG"`.
+    static func tags(inCode code: String) -> Set<String> {
+        let text = code as NSString
+        let matches = regex(literalTagPattern).matches(in: code, range: NSRange(location: 0, length: text.length))
+        return Set(matches.map { text.substring(with: $0.range(at: 1)) })
+    }
+
+    /// The log calls in `code`, the text of the file named `file` without
+    /// its comment lines, in the order of their lines.
+    static func calls(inCode code: String, file: String) -> [Call] {
+        let characters = Array(code)
         var calls: [Call] = []
         for function in loggingFunctions where function.file == nil || function.file == file {
             let name = Array(function.name + "(")

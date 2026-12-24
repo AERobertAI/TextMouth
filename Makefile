@@ -82,10 +82,12 @@ SMALL_CODE = $(if $(filter Release,$(CONFIG)),SWIFT_OPTIMIZATION_LEVEL=-Osize)
 # (a value holds spaces and a "$(inherited)" xcodebuild reads itself).
 #
 # Which of them a build takes is its profile, SIZE_PROFILE: "full" takes them
-# all, "light" only those that cost no memory at link time, and "auto" is full
-# on GitHub Actions and light on a Mac. Full link-time optimization's link
-# takes several GB of memory, which can freeze a Mac with 8 GB, so a Mac builds
-# full only the app that ships: `make install` and `make release` (below).
+# all, "light" leaves out link-time optimization and generates each module's
+# code as one unit instead, and "auto" is full on GitHub Actions and light on a
+# Mac. Full link-time optimization's link takes several GB of memory, which can
+# freeze a Mac with 8 GB, so a Mac builds full only the app that ships: `make
+# install` and `make release` (below). A light build's compiler takes much
+# memory too (Scripts/size_settings.py has the numbers).
 # Every other build on a Mac, `make build`, `make check`, and the golden tests
 # among them, is light. Give it on the command line to choose another, as in
 # `make install SIZE_PROFILE=light`. No settings at all is an error, since every
@@ -333,10 +335,13 @@ uninstall:
 
 ## Run tests against the real application through the hosted test runner,
 ## building in TEST_DERIVED_DATA when it names a folder, with the performance
-## baselines tests strict when PERFORMANCE_STRICT is 1
+## baselines tests strict when PERFORMANCE_STRICT is 1, and with the host-free
+## tests beside the hosted ones (Scripts/agents/bundles_beside.py) when
+## BUNDLES_BESIDE is 1, not after them
 test:
 	@echo "==> Running hosted production tests..."
 	@cd TextMouthTests && TEXTMOUTH_TEST_DERIVED_DATA="$(TEST_DERIVED_DATA)" \
+		$(if $(filter 1,$(BUNDLES_BESIDE)),TEXTMOUTH_TEST_BUNDLES_BESIDE=1) \
 		$(if $(filter 1,$(PERFORMANCE_STRICT)),TEST_RUNNER_TEXTMOUTH_PERFORMANCE_STRICT=1) swift run 2>&1
 	@echo ""
 
