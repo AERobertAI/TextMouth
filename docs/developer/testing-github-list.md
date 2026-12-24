@@ -75,7 +75,8 @@ Each part's `part.json` has its verdict, its minutes, the parts that ran before 
 ## Sending a list
 <!-- id: shared-list-send; keys: run_list, missing parts, rounds, resume, part.json; src: Scripts/agents/github_run.py, Scripts/agents/tests/test_list_sender.py -->
 
-`github_run.run_list` sends the list, downloads the results, and sends the missing parts again until every part ran to its end.
+`github_run.run_list` sends the list and sends the missing parts again until every part ran to its end.
+It downloads each part's results while the run goes on, about half a minute after they were uploaded.
 
 - A part that failed counts as done: a pass on a second try would hide the failure.
 - It stops after 12 runs, after two in a row that had a Mac and brought nothing, or when somebody cancelled a run.

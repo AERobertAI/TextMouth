@@ -567,7 +567,7 @@ def cancelling_push(run_id):
     return min(pushes, key=lambda run: (run["createdAt"], run["databaseId"]), default={}).get("url")
 
 
-def wait_for_run(run, limit_minutes=RUN_LIMIT_MINUTES, progress=None, attempt=1):
+def wait_for_run(run, limit_minutes=RUN_LIMIT_MINUTES, progress=None, attempt=1, meanwhile=None):
     """Waits for `run` (as find_run returns it) to complete; returns its final state: {"status", "conclusion", "url",
     "attempt"}, plus "lost_minutes" (how long, in all, GitHub could not be asked) when any poll was missed. `attempt` is the
     attempt of the run to wait for: a re-run run shows its first attempt's completed state for a moment, which is not the end.
@@ -576,7 +576,9 @@ def wait_for_run(run, limit_minutes=RUN_LIMIT_MINUTES, progress=None, attempt=1)
     GitHub, whatever the Mac can see (the lid closed on battery cut the connection for 35 and 90 minutes on November 17,
     2026, and a passed run's results were never collected). So the wait goes on until `limit_minutes` on CLOCK, which
     does not count the Mac's sleep, and `progress` (when given) is told when the connection is lost and when it is back,
-    with how long it was out. Past the limit is a RemoteFailure, which says so when the connection was still lost."""
+    with how long it was out. Past the limit is a RemoteFailure, which says so when the connection was still lost.
+
+    `meanwhile`, when given, is called after each poll that found the run still going."""
     started = CLOCK()
     state = run
     lost_since = None
@@ -607,6 +609,8 @@ def wait_for_run(run, limit_minutes=RUN_LIMIT_MINUTES, progress=None, attempt=1)
             if progress:
                 progress(f"GitHub is back; it could not be asked for {lost_seconds / 60:.0f} minutes in all")
         state.setdefault("url", run["url"])
+        if meanwhile and state.get("status") != "completed":
+            meanwhile()
     if lost_seconds:
         state["lost_minutes"] = round(lost_seconds / 60, 1)
     return state
@@ -745,12 +749,31 @@ def download(run_id, destination, artifacts=("-n", ARTIFACT)):
     raise RemoteFailure(f"gh run download failed: {(result.stderr or result.stdout).strip()[:300]}")
 
 
+def part_artifacts(run_id):
+    """The names of the artifacts with results of a shared list's parts that the run has by now. GitHub shows an artifact as soon as its
+    upload has ended, while the run goes on."""
+    names, page = [], 1
+    while True:
+        found = gh_json("api", f"repos/{REPO}/actions/runs/{run_id}/artifacts?per_page=100&page={page}").get("artifacts", [])
+        names += [each["name"] for each in found if shared_list.part_of(each["name"])]
+        if len(found) < 100:
+            return names
+        page += 1
+
+
 def download_parts(run_id, destination, names):
-    """Downloads the results of the parts `names` of a shared list, each into a folder of its own in `destination`. Returns whether
-    there were any. Each part has a call of its own: a call has CALL_SECONDS, and `gh` writes over no file, so after one that broke
-    off every part that it had unpacked would fail the next."""
-    # A list and no generator, with which any() would stop at the first part that is there.
-    return any([download(run_id, Path(destination) / name, ("-p", shared_list.results_pattern(name))) for name in names])
+    """Downloads what the run has by now of the results of the parts `names` of a shared list and `destination` hasn't, each artifact
+    into a folder of its own in its part's. Yields each folder at once, so that one is known even if the next download breaks off. A
+    folder is there whole or not at all, so a download that broke off is simply made again."""
+    for artifact in part_artifacts(run_id):
+        folder = Path(destination) / str(shared_list.part_of(artifact)) / artifact
+        if folder.parent.name in names and not folder.exists():
+            folder.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=destination) as scratch:
+                if not download(run_id, Path(scratch) / artifact, ("-n", artifact)):
+                    continue
+                (Path(scratch) / artifact).rename(folder)
+            yield folder
 
 
 def request_key(cwd, parent, request):
@@ -818,7 +841,7 @@ def recorded_run(path, key, progress=None):
 
 
 def run_remotely(cwd, parent, request, destination, message, limit_minutes=None, progress=print, pending=None, reruns=RERUNS,
-                 parts=()):
+                 collect=None):
     """Pushes `parent` plus `request` to TestBuild, waits for its run, and
     downloads the results into `destination`. Returns a dictionary with the
     pushed "commit", the run's "url", its "conclusion", the "minutes" from the
@@ -838,7 +861,8 @@ def run_remotely(cwd, parent, request, destination, message, limit_minutes=None,
     (recorded_run); one that ends in a RemoteFailure leaves the record for the next. `limit_minutes` is the run's own
     limit (RUN_LIMIT_MINUTES, read when this is called, when not given). `reruns` is how often at most the run is re-run for
     jobs that no runner took, as long as its place in line lasts: a sender by hand asks for more when runners are scarce.
-    `parts` names the parts of a shared list whose results are downloaded in place of the run's one artifact."""
+    `collect` stands in for the download of the run's one artifact (a shared list has many): it is called with the run, its commit and
+    whether the run still goes on, after each poll and once at the end, and returns whether there were results."""
     limit_minutes = RUN_LIMIT_MINUTES if limit_minutes is None else limit_minutes
     key = request_key(cwd, parent, request) if pending else None
     run = recorded_run(pending, key, progress) if pending else None
@@ -853,10 +877,10 @@ def run_remotely(cwd, parent, request, destination, message, limit_minutes=None,
             if pending:
                 record_run(pending, key, run, commit)
         progress(f"run {run['url']}")
-        state = wait_for_run(run, limit_minutes, progress)
+        state = wait_for_run(run, limit_minutes, progress, FIRST_ATTEMPT, collect and functools.partial(collect, run, commit, True))
         state, rerun = rerun_lost_jobs(cwd, commit, run, state, limit_minutes, progress, deadline, reruns)
         cancelled_by = cancelling_push(run["databaseId"]) if state.get("conclusion") == "cancelled" else None
-    downloaded = download_parts(run["databaseId"], destination, parts) if parts else download(run["databaseId"], destination)
+    downloaded = collect(run, commit, False) if collect else download(run["databaseId"], destination)
     if pending:
         # The run is over and its results are in hand, or it has none to collect: nothing is left to collect later.
         write_record(pending, None)
@@ -894,11 +918,37 @@ def had_a_mac(result):
     return bool(failed_jobs(result["url"].rsplit("/", 1)[1], result["conclusion"])[1])
 
 
+class Collector:
+    """What the sender of a shared list does while a run of it goes on, and once more at its end: it downloads each part's results as
+    soon as they are there."""
+
+    def __init__(self, folder, names, progress):
+        """The results of the parts `names` go to `folder`."""
+        self.folder, self.names, self.progress, self.troubles = folder, names, progress, set()
+
+    def __call__(self, run, commit, going):
+        """Collects what `run` has by now. While it is `going`, trouble is told and tried again at the next call; at the end it is
+        raised."""
+        try:
+            for folder in download_parts(run["databaseId"], self.folder, self.names):
+                for content in shared_list.results(folder).values():
+                    self.progress(shared_list.result_line(content))
+        except RemoteFailure as trouble:
+            if not going:
+                raise
+            if str(trouble) not in self.troubles:
+                self.troubles.add(str(trouble))
+                self.progress(f"while the run goes on: {trouble}")
+        return bool(shared_list.results(self.folder))
+
+
 def run_list(cwd, parent, request, destination, message, progress=print):
     """Has the parts of the request's list done by `parent`'s version on GitHub, and again those that are missing, until each has its
     results in `destination`, one folder for each run. Returns {"done": {part's name: its PART_FILE's content}, "missing": [names],
     "runs": [their urls]}. A part is done once it ran to its end, whatever its verdict: one that failed is not repeated, since a pass
     on the second try would hide the failure (TL39).
+
+    The results come while the run goes on (Collector).
 
     It stops with parts missing after LIST_ROUNDS runs, after MOST_FRUITLESS runs in a row that had a Mac and brought nothing, and when
     somebody cancelled a run (one that a newer push cancelled is sent again). It asks for a list's jobs again by a new run and not by
@@ -933,15 +983,13 @@ def run_list(cwd, parent, request, destination, message, progress=print):
             write_record(destination / PENDING_FILE, {**left, **request_key(cwd, parent, rest)})
         progress(f"asking for {len(missing)} of {len(listed)} parts: {', '.join(missing)}")
         folder = destination / f"run-{len(list(destination.glob('run-*'))) + 1}"
+        folder.mkdir()
         result = run_remotely(cwd, parent, rest, folder, message, LIST_RUN_LIMIT_MINUTES, progress,
-                              pending=destination / PENDING_FILE, reruns=0, parts=missing)
+                              pending=destination / PENDING_FILE, reruns=0, collect=Collector(folder, missing, progress))
         runs.append(result["url"])
-        new = shared_list.results(folder)
-        for content in new.values():
-            progress(shared_list.result_line(content))
         if result["conclusion"] == "cancelled":
             stopped = "cancelled_by" not in result
             if stopped:
                 progress(f"{result['url']} was cancelled, and by no newer push, so nothing more is sent")
         else:
-            fruitless = fruitless + 1 if not new and had_a_mac(result) else 0
+            fruitless = fruitless + 1 if not shared_list.results(folder) and had_a_mac(result) else 0

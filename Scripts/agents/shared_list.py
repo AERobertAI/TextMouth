@@ -217,9 +217,10 @@ def artifact_names(name, turn, job, attempt, round_number):
     return f"mark-claim-{numbers}", f"mark-done-{numbers}", f"part-{numbers}"
 
 
-def results_pattern(name):
-    """What finds the results of the part `name` among the run's artifacts, from whichever job."""
-    return f"part-{name}.*"
+def part_of(artifact):
+    """The name of the part whose results the artifact called `artifact` holds, or None for a mark."""
+    kind, _, rest = artifact.partition("-")
+    return rest.split(".")[0] if kind == "part" else None
 
 
 def read_marks(folder):

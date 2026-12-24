@@ -74,7 +74,20 @@ class ListSenderTests(remote_case.RemoteTestCase):
         self.assertEqual(self.asked, [["a", "b", "c"]])
         self.assertIn("a: PASSED in 2 minutes, by job 1, after nothing", self.said)
         download = [call for call in self.gh_calls() if call[:2] == ["run", "download"]]
-        self.assertEqual([call[call.index("-p") + 1] for call in download], [f"part-{name}.*" for name in "abc"])
+        self.assertEqual([call[call.index("-n") + 1] for call in download], [f"part-{name}.1.1.1.1" for name in "abc"])
+
+    def test_a_parts_results_come_while_the_run_goes_on_and_only_once(self):
+        self.github(("success", [], {**part("a"), **part("b"), **part("c")}))
+        state = json.loads((self.gh.parent / "state.json").read_text())
+        state["view"] = [{**state["view"][0], "status": "in_progress", "conclusion": ""}, *state["view"]]
+        # Twice as long as the downloads' tries: the first look finds no connection, and that ends nothing.
+        self.gh_state({**state, "break_off": {"part-b.1.1.1.1": github_run.GH_ATTEMPTS}})
+        self.assertEqual(self.send()["missing"], [])
+        calls = [call[:2] + call[-3:-2] for call in self.gh_calls() if call[:2] in (["run", "view"], ["run", "download"])]
+        first_end = [index for index, call in enumerate(calls) if call[1] == "view"][1]
+        self.assertIn("part-a.1.1.1.1", str(calls[:first_end]))
+        self.assertEqual(sum("a: PASSED" in text for text in self.said), 1)
+        self.assertTrue(any(text.startswith("while the run goes on: gh run download failed") for text in self.said))
 
     def test_only_the_missing_parts_are_asked_for_again_in_their_order(self):
         self.github(("failure", [job(1)], part("b")), ("success", [], {**part("a"), **part("c")}))
