@@ -56,8 +56,8 @@ final class PhoneLongListTests: XCTestCase {
         }
     }
 
-    /// C, the key of Current Heading, brings the list to the heading being read, where the book has got to since the sheet opened
-    /// (FR119). The reader's own keys do nothing under the sheet (B229).
+    /// Control-C, the key of Current Heading, brings the list to the heading being read, where the book has got to since the sheet
+    /// opened (FR119, FR120). C alone and the reader's own keys do nothing under the sheet (B229).
     func testCurrentHeadingReturnsToTheHeadingBeingRead() throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let former = scene.keyWindow
@@ -80,10 +80,10 @@ final class PhoneLongListTests: XCTestCase {
         let shown = eventually(within: Self.patience) { PhoneHeadingsModel(reader: reader).currentHeadingID == heading.id }
         XCTAssertTrue(shown, "The reader never showed the heading it went to")
         let sheet = try XCTUnwrap(window.shortcutHosts.anyObject)
-        for (time, key) in ["space", "k", "l"].enumerated() {
+        for (time, key) in ["space", "k", "l", "c"].enumerated() {
             XCTAssertFalse(sheet.press(KeyBinding(key: key), at: Double(time + 1)), "The sheet took \(key)")
         }
-        XCTAssertTrue(sheet.press(KeyBinding(key: "c"), at: 10))
+        XCTAssertTrue(sheet.press(KeyBinding(key: "c", control: true), at: 10))
         XCTAssertTrue(eventually(within: Self.patience) { shows(IndexPath(item: 1_720, section: 1), in: window) }, "The list didn't come along")
     }
 

@@ -89,7 +89,11 @@ The user pressed Space on the Sleep Timer's "10 minutes" several times, and the 
   With VoiceOver off or elsewhere, a field with the keyboard, or an alert or an Open or Save panel in front, Space goes on to the window.
   Text that is only read is no such field.
 - The Headings sheet is told from the others by its window's identifier (`HeadingNavigatorView.windowIdentifier`), for the key of its Current Heading button (FR119).
-  That action's scope, `ShortcutScope.headings`, is fixed, so its C is free everywhere else.
+  That action's scope, `ShortcutScope.headings`, is fixed, so its Control-C is free everywhere else.
+  It was C in 0.6.11 (FR120): VoiceOver's Quick Nav takes a letter alone, and on the iPhone C is its next form control.
+- Control-C arrives with the character U+0003, the keypad Enter's too.
+  `KeyBinding.from(event:)` and `phoneKey(_:)` go by the characters without modifiers, which are "c".
+  On a layout that isn't Latin those are its own letter, so there a default that is a letter, alone or with Control, doesn't match (read from the layouts' tables, not tried).
 
 ### The keys a menu names
 <!-- id: keys-a-menu-names; keys: FR22, badge, key equivalent, ShortcutMenuItem, context menu, VoiceOver action, dimmed item; src: TextMouth/Views/ShortcutKeys.swift, TextMouth/App/MenuCommands.swift, TextMouth/Platform/macOS/App/FrontWindowKind.swift, TextMouth/Platform/iOS/App/PhoneShortcutKeys.swift, TextMouthProductionTests/ShortcutKeysTests.swift, TextMouthProductionTests/MenuKeyShortcutTests.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift -->

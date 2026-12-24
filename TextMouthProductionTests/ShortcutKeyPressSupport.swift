@@ -34,15 +34,33 @@ enum ShortcutKeyPresses {
         // A key a binding spells is matched by its character, which Shift
         // capitalizes as the keyboard does; its code goes unread.
         let characters = named?.characters ?? (binding.shift ? binding.key.uppercased() : binding.key)
-        return try keyDown(keyCode: named?.keyCode ?? 0, characters: characters, modifiers: flags, at: time)
+        return try keyDown(
+            keyCode: named?.keyCode ?? 0,
+            characters: binding.control ? controlCharacter(of: characters) ?? characters : characters,
+            ignoringModifiers: characters,
+            modifiers: flags,
+            at: time
+        )
+    }
+
+    /// The control character the keyboard gives a Latin letter with Control
+    /// held, U+0003 for Control-C, or nil for any other key. The event's
+    /// `characters` hold it, and the letter stays in its
+    /// `charactersIgnoringModifiers` (measured for FR120 from an event made
+    /// for the key's code).
+    static func controlCharacter(of letter: String) -> String? {
+        guard letter.count == 1, let ascii = letter.lowercased().first?.asciiValue, (97...122).contains(ascii) else { return nil }
+        return String(UnicodeScalar(ascii - 96))
     }
 
     /// A key-down event giving `characters` for the key with code
     /// `keyCode`, `modifiers` held, at `time`; for `isRepeat`, one the keyboard
-    /// sends while the key is held down.
+    /// sends while the key is held down. `ignoringModifiers` is what the key
+    /// gives without them, where that is something else, as with Control.
     static func keyDown(
         keyCode: UInt16,
         characters: String,
+        ignoringModifiers: String? = nil,
         modifiers: NSEvent.ModifierFlags,
         at time: TimeInterval = ProcessInfo.processInfo.systemUptime,
         isRepeat: Bool = false
@@ -55,7 +73,7 @@ enum ShortcutKeyPresses {
             windowNumber: 0,
             context: nil,
             characters: characters,
-            charactersIgnoringModifiers: characters,
+            charactersIgnoringModifiers: ignoringModifiers ?? characters,
             isARepeat: isRepeat,
             keyCode: keyCode
         )

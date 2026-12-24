@@ -278,7 +278,7 @@ Each row offers Go To and Skip Section or Include Section in its context menu an
 Its hint says "Goes to this heading and closes the list."
 The level filter, Show levels, offers Level 1, Levels 1 to 2, and so on, and All levels.
 Current Heading, the button beside it, brings the list and VoiceOver back to the heading being read, however far you have gone from it.
-Its key is C, in this list alone; the list stays open, and the book goes on as it is.
+Its key is Control-C, in this list alone; the list stays open, and the book goes on as it is.
 
 ### Show Bookmarks
 <!-- id: reader-show-bookmarks; keys: bookmark list, rotor, added date, Add Bookmark key, no bookmarks; src: TextMouth/Views/Reader/BookmarkPanelView.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift -->

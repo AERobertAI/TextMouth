@@ -157,8 +157,10 @@ final class ShortcutMigrationTests: XCTestCase {
         XCTAssertEqual(inForce[.togglePlayback], [space, plainK])
     }
 
-    /// The former defaults are exactly the three that ever changed.
-    func testTheFormerDefaultsAreTheThreeThatEverChanged() {
+    /// The former defaults are exactly the three that changed before the
+    /// record. A default changed since, as Current Heading's C was (FR120),
+    /// stays out: in this table, a listener's own C would be no choice of theirs.
+    func testTheFormerDefaultsAreTheThreeChangedBeforeTheRecord() {
         XCTAssertEqual(ShortcutAction.formerDefaultBindings, [
             .moveBookUp: [[KeyBinding(key: "upArrow", option: true, control: true)]],
             .moveBookDown: [[KeyBinding(key: "downArrow", option: true, control: true)]],
