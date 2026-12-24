@@ -872,6 +872,15 @@ def run_remotely(cwd, parent, request, destination, message, limit_minutes=None,
     return result
 
 
+def unknown_classes(cwd, commit, request):
+    """The test classes that `request`, or a part of its list, names and that no test source of `commit` has. A run with such a name
+    would run nothing for it, or fail after its build, so a sender asks before it sends."""
+    asked = [request, *(part.request for part in shared_list.parts(request))]
+    names = sorted({str(name).split("/")[0] for each in asked for name in each.get("classes", [])})
+    return [name for name in names
+            if call(["git", "grep", "-qwF", f"class {name}", commit, "--", "*Tests/*.swift"], cwd=cwd).returncode != 0]
+
+
 def had_a_mac(result):
     """Whether a job of the run that `result` (run_remotely's) is about had a machine: a run whose every job was given up by GitHub
     for want of one says nothing about its parts."""
@@ -897,6 +906,9 @@ def run_list(cwd, parent, request, destination, message, progress=print):
     if not listed:
         raise RemoteFailure(f"the request has no {shared_list.LIST_KEY}")
     shared_list.job_count(request, listed)
+    unknown = unknown_classes(cwd, parent, request)
+    if unknown:
+        raise RemoteFailure(f"no such test class: {', '.join(unknown)}")
     destination.mkdir(parents=True, exist_ok=True)
     key, own = request_key(cwd, parent, request), destination / LIST_FILE
     if own.exists() and json.loads(own.read_text(encoding="utf-8")) != key:

@@ -143,5 +143,16 @@ class ListSenderTests(remote_case.RemoteTestCase):
         self.assertEqual((self.asked, self.pushed_refs(), (self.folder / "results").exists()), ([], {}, False))
 
 
+    def test_a_test_class_that_the_version_does_not_have_is_refused_before_anything_is_sent(self):
+        self.github()
+        head = self.commit("AppTests/OneTests.swift", "final class OneTests: XCTestCase {}")
+        listed = {"list": [{"name": "mac", "kind": "mac-tests", "request": {"classes": ["OneTests/testIt", "TwoTests", "One"]}}]}
+        self.assertEqual(github_run.unknown_classes(self.repo, head, listed), ["One", "TwoTests"])
+        self.assertEqual(github_run.unknown_classes(self.repo, head, {"classes": ["OneTests"]}), [])
+        with self.assertRaisesRegex(github_run.RemoteFailure, "no such test class: One, TwoTests"):
+            github_run.run_list(self.repo, head, listed, self.folder / "results", "Test build: list", progress=print)
+        self.assertEqual(self.pushed_refs(), {})
+
+
 if __name__ == "__main__":
     unittest.main()

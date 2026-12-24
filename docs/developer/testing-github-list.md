@@ -15,7 +15,7 @@ The list has not run on GitHub yet: its tests carry out the workflow's steps wit
 ```json
 {"list_jobs": 3,
  "list": [{"name": "speed", "kind": "speed"},
-          {"name": "settings", "kind": "mac-tests", "minutes": 40, "request": {"classes": ["ConfigServiceTests"]}}]}
+          {"name": "settings", "kind": "mac-tests", "minutes": 40, "request": {"classes": ["ConfigSyncTests"]}}]}
 ```
 
 - A request with a list holds nothing but `list` and `list_jobs`, and the run's other jobs don't start.
@@ -31,7 +31,7 @@ The list has not run on GitHub yet: its tests carry out the workflow's steps wit
   Then it is stopped, and its result says `STOPPED`.
   Each kind has a default (`KINDS`).
 
-A mistake in the list stops the send, or the plan at the latest, and never a Mac.
+A mistake in the list, such as a test class that the version does not have, stops the send, or the plan at the latest, and never a Mac.
 
 ## How the jobs share a list
 <!-- id: shared-list-marks; keys: mark, artifact name, overwrite, claim, race, turn, in doubt, 330 minutes; src: .github/actions/next-part/action.yml, Scripts/agents/shared_list.py, Scripts/agents/runner_list.py -->
