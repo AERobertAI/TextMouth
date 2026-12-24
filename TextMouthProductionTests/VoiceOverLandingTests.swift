@@ -522,6 +522,58 @@ final class VoiceOverLandingTests: XCTestCase {
         }
     }
 
+    /// Space, on the button that VoiceOver came to first, is a shortcut's key: the monitor of the shortcuts keeps it from the
+    /// app's other monitor. It too ends the wait, or the keyboard would take VoiceOver from the button in hand. The control is
+    /// an element that is no view, as SwiftUI's are, so nothing else gives it the keyboard.
+    func testAShortcutsKeyEndsTheKeyboardsWaitInASheetEnteredFromBeneath() {
+        for isPressed in [true, false] {
+            let sheet = Place(marksControl: false), beneath = WindowBeneath(sheet: sheet.window)
+            defer {
+                sheet.window.close()
+                beneath.close()
+            }
+            let control = DrawnControl()
+            control.setAccessibilityParent(sheet.window.contentView)
+            sheet.window.contentView?.setAccessibilityChildren([control])
+            var led = 0
+            VoiceOverLanding.keyboardMover = { target, _ in if target as AnyObject === control { led += 1 } }
+            VoiceOverLanding.shared.markedElementAppeared(in: sheet.window)
+            VoiceOverLanding.shared.voiceOverLanded(on: beneath.skip)
+            VoiceOverLanding.shared.voiceOverLanded(on: sheet.other)
+            letTheMainQueueRun(for: 0.2)
+            if isPressed {
+                XCTAssertFalse(VoiceOverLanding.shared.keyComes(in: sheet.window), "The key went to a control that waits for none")
+            }
+            letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay)
+            XCTAssertEqual(led, isPressed ? 0 : 1, "A key was pressed: \(isPressed)")
+        }
+    }
+
+    /// A letter typed while the keyboard still waits goes into the sheet's field, which keeps the keyboard: moved to it again, it
+    /// would select what was typed.
+    func testALetterTypedInASheetEnteredFromBeneathGoesIntoItsField() throws {
+        let sheet = Place(marksControl: false), beneath = WindowBeneath(sheet: sheet.window)
+        defer {
+            sheet.window.close()
+            beneath.close()
+        }
+        let field = NSTextField(string: "")
+        try XCTUnwrap(field.cell).setAccessibilityIdentifier(voiceOverFocusID)
+        sheet.window.contentView?.addSubview(field)
+        VoiceOverLanding.shared.markedElementAppeared(in: sheet.window)
+        VoiceOverLanding.shared.voiceOverLanded(on: beneath.skip)
+        VoiceOverLanding.shared.voiceOverLanded(on: sheet.other)
+        letTheMainQueueRun(for: 0.2)
+
+        XCTAssertTrue(VoiceOverLanding.shared.keyComes(in: sheet.window), "The letter went to a shortcut")
+        let editor = try XCTUnwrap(field.currentEditor(), "The letter did not go into the field")
+        editor.string = "q"
+        editor.selectedRange = NSRange(location: 1, length: 0)
+        letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + VoiceOverArrival.macRetryDelay + 0.3)
+        XCTAssertEqual(moves + keyboardMoves, [], "The listener was interrupted")
+        XCTAssertEqual(editor.selectedRange, NSRange(location: 1, length: 0), "The next letter would replace the first")
+    }
+
     /// The control is asked for once more while the keyboard still waits, as by a second Current Heading or by a command that
     /// moves to it: the keyboard moves once.
     func testTwoArrivalsInASheetEnteredFromBeneathMoveTheKeyboardOnce() {
@@ -809,6 +861,12 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertEqual(VoiceOverLanding.shared.arrivalCount(of: place.window), 1)
         XCTAssertTrue(VoiceOverLanding.shared.moveToMarkedElement(in: place.window))
         XCTAssertEqual(moves, [place.marked])
+    }
+
+    /// A marked control that is no view and can have the keyboard, as SwiftUI's buttons are.
+    private final class DrawnControl: NSAccessibilityElement {
+        override func accessibilityIdentifier() -> String { voiceOverFocusID }
+        override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool { true }
     }
 
     /// A field that says that it has the keyboard, as SwiftUI's does.

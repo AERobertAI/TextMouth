@@ -673,12 +673,15 @@ final class VoiceOverLanding: NSObject {
     /// whether the control took the keyboard. The shortcut monitor asks before it reads a key, since it can see the key
     /// before this class's own monitor does: on December 20 an "f" typed as Search in Book opened changed the reader's
     /// forward navigation unit instead (B104's focus bench, run 50674465438).
+    ///
+    /// A key that a shortcut takes never comes to this class's monitor. In a sheet where the keyboard is yet to lead
+    /// VoiceOver, such a key ends the arrival here, as Space on the button VoiceOver is on: the listener would be taken from it.
     @discardableResult
     func keyComes(in window: NSWindow?) -> Bool {
         guard let window else { return false }
-        guard keyboards[ObjectIdentifier(window)] != nil else { return false }
-        listenerActed(in: window)
-        return true
+        let controlWaits = keyboards[ObjectIdentifier(window)] != nil
+        if controlWaits || enteredFromBeneath.contains(window) { listenerActed(in: window) }
+        return controlWaits
     }
 
     /// The element of `window` that VoiceOver is on, as far as the app was told.
