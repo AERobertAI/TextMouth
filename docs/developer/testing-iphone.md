@@ -227,7 +227,7 @@ Five jobs leave room for only about a minute of new interface tests.
 When new ones make that test fail, raise the number of jobs, or the step's limit, which takes a push of main (the workflow guard).
 A sixth job waits for one of the 5 machines, so the whole suite then takes two rounds.
 The whole suite's last run in ten jobs took 38 to 47 minutes a job (run 51380092372).
-Five jobs should take 40 to 45 each, an estimate until a whole run has measured it.
+Five jobs should take 37 to 45 each, an estimate until a whole run has measured it.
 
 ## The simulator's services that are off
 <!-- id: simulator-idle-services; keys: ios_services, QUIET_SERVICES, BUSIEST, PosterBoard, launchd, disabled.plist, simslim; src: Scripts/agents/quiet_simulator.py, Scripts/agents/run-ios-ui-tests.py, Scripts/agents/tests/test_quiet_simulator.py -->
