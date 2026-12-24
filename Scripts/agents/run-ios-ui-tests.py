@@ -1013,12 +1013,7 @@ def app_pids(listing, bundle_id=APP_BUNDLE_ID):
     """The process ids of the app `bundle_id` in `listing`, the text of `launchctl list` run inside the simulator: the lines
     whose first column is a number (a loaded job that is not running has "-") and whose label names the app."""
     label = re.compile(r"(?:UIKitApplication:|application\.)" + re.escape(bundle_id) + r"(?:\[|\.\d|$)")
-    pids = []
-    for line in listing.splitlines():
-        columns = line.split(None, 2)
-        if len(columns) == 3 and columns[0].isdigit() and label.match(columns[2].strip()):
-            pids.append(int(columns[0]))
-    return pids
+    return [pid for name, pid in quiet_simulator.launchd_list(listing).items() if pid is not None and label.match(name)]
 
 
 def running_pids(udid, bundle_id=APP_BUNDLE_ID):
@@ -1314,8 +1309,6 @@ def main(argv):
             return finish(not_run_lines("FAILED", f"the simulator could not be made ready: {failure}"), 1)
         boot_done = time.time()
         log.write(boot_line(boot_began, boot_done) + "\n")
-        log.write("QUIET_SERVICES after the boot: " + (quiet_simulator.stop_running(udid, simctl) if quiet else
-                                                       "all are on, as the request asks") + "\n")
         log.flush()
         setup_seconds = time.monotonic() - started
         # The tests get what the step has left, never more than they were asked to take.
@@ -1353,6 +1346,11 @@ def main(argv):
                     log.write(busiest_line(time.time() - boot_done) + "\n")
                 log.flush()
                 settled = True
+                # Asked only now, because launchd gives no answer in the first minutes. What the answer takes is the step's
+                # time, so it comes out of the late runs'.
+                asked_at = time.monotonic()
+                log.write(f"QUIET_SERVICES {quiet_simulator.check(udid, simctl, quiet)}\n")
+                remaining -= time.monotonic() - asked_at
             # A run leaves the late runs after it the time they need.
             room = remaining - sum(run_need_seconds(later, ROOT) for later in runs[index + 1:] if later.late)
             # Each run has its own limit (DEFAULT_LIMIT_MINUTES), within the room the step leaves it.
@@ -1368,6 +1366,8 @@ def main(argv):
             timed_out = timed_out or run_timed_out
         # Two runs of the unit tests (the early run and the voice tests') have two bundles, of which the workflow uploads one.
         if len(runs) > 2:
+        if not settled:
+            log.write("QUIET_SERVICES NOT CHECKED: no test of this job waits for a calm simulator\n")
             merge_result_bundles([run.result_bundle for run in runs[:-1]], out / UNIT_RESULT, log)
         # A test XCTest failed because SpringBoard crashed in TL49's way gets a second try. Never after a run its limit
         # stopped: the tests it cut off fail the job whatever a second try did.

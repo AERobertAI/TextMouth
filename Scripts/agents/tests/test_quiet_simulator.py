@@ -37,9 +37,8 @@ class TheListOfServicesTests(unittest.TestCase):
                 self.assertTrue(name.startswith("com.apple."))
                 self.assertEqual([part for part in self.NEEDED if part.lower() in name.lower()], [])
 
-    def test_no_service_is_listed_twice_and_the_ones_left_alone_are_on_the_list(self):
+    def test_no_service_is_listed_twice(self):
         self.assertEqual(len(set(quiet.IDLE_SERVICES)), len(quiet.IDLE_SERVICES))
-        self.assertLessEqual(quiet.ONLY_BEFORE_THE_BOOT, set(quiet.IDLE_SERVICES))
 
     def test_the_iphone_app_uses_none_of_the_frameworks_behind_the_list(self):
         # Widgets and Live Activities, Shortcuts and Siri, the photo picker, the Health app, Spotlight and push messages: an app
@@ -64,7 +63,7 @@ class SwitchingOffTests(unittest.TestCase):
         return plistlib.loads(quiet.overrides_path(udid, self.root).read_bytes())
 
     def test_a_new_simulator_gets_every_idle_service_switched_off(self):
-        self.assertEqual(quiet.switch_off("U", self.root), "14 idle services switched off before the boot")
+        self.assertEqual(quiet.switch_off("U", self.root), "asked for: 14 idle services off from the boot on")
         self.assertEqual(self.read(), {name: True for name in quiet.IDLE_SERVICES})
         self.assertEqual(quiet.overrides_path("U", self.root),
                          self.root / "com.apple.CoreSimulator.SimDevice.U" / "disabled.plist")
@@ -99,53 +98,57 @@ class SwitchingOffTests(unittest.TestCase):
                 self.assertTrue(quiet.wanted_off(request))
 
 
-class AfterTheBootTests(unittest.TestCase):
-    """What stop_running asks the simulator's launchd, and what it says of the answers."""
+class TheCheckTests(unittest.TestCase):
+    """What `check` asks the simulator's launchd, and what it says of the answers."""
 
-    LISTING = ("PID\tStatus\tLabel\n101\t0\tcom.apple.SpringBoard\n102\t0\tcom.apple.apsd\n-\t0\tcom.apple.chronod\n"
-               "103\t0\tcom.apple.PosterBoard\n104\t-9\tcom.apple.suggestd\n")
+    HEADING = "PID\tStatus\tLabel\n"
+    OTHERS = "101\t0\tcom.apple.SpringBoard\n-\t0\tcom.apple.gamed\n104\t-9\tcom.apple.voiced\n"
 
-    def stop(self, listing, stopped=0, seconds=0, **arguments):
-        """Runs stop_running against a simulator that lists `listing`, where each stop answers `stopped` and takes `seconds`;
-        returns (its words, the launchctl calls made)."""
-        calls, clock = [], [0.0]
-
+    def check(self, answered, **arguments):
+        """Runs `check` against a simulator whose launchd gives `answered`; returns its words."""
         def simctl(*args, timeout, tolerate_timeout):
-            """Answers the list, and each stop."""
-            self.assertEqual(args[:3], ("spawn", "U", "launchctl"))
+            """The one question that is asked."""
+            self.assertEqual(args, ("spawn", "U", "launchctl", "list"))
             self.assertTrue(tolerate_timeout, "a call past its limit must not fail the job")
-            calls.append(args[3:])
-            if args[3] == "list":
-                return listing
-            clock[0] += seconds
-            return answer(status=stopped)
+            return answered
+        return quiet.check("U", simctl, **arguments)
 
-        return quiet.stop_running("U", simctl, clock=lambda: clock[0], **arguments), calls
+    def test_a_list_is_read_as_what_is_loaded_and_what_runs(self):
+        self.assertEqual(quiet.launchd_list(self.HEADING + self.OTHERS + "odd line\n"),
+                         {"com.apple.SpringBoard": 101, "com.apple.gamed": None, "com.apple.voiced": 104})
 
-    def test_only_services_with_a_process_run(self):
-        self.assertEqual(quiet.running_among(self.LISTING), ["com.apple.PosterBoard", "com.apple.apsd", "com.apple.suggestd"])
+    def test_none_loaded_is_off_and_the_words_count_what_else_runs(self):
+        self.assertEqual(self.check(answer(self.HEADING + self.OTHERS)),
+                         "OFF: of the 14 idle services 0 run and 0 are loaded, of 2 running and 3 loaded in all")
 
-    def test_the_ones_that_run_anyway_are_stopped_but_for_the_wallpapers(self):
-        words, calls = self.stop(answer(self.LISTING))
-        self.assertEqual(words, "3 ran anyway: com.apple.PosterBoard (left alone), com.apple.apsd (stopped), "
-                                "com.apple.suggestd (stopped)")
-        self.assertEqual(calls, [("list",), ("bootout", "system/com.apple.apsd"), ("bootout", "system/com.apple.suggestd")])
+    def test_one_that_is_loaded_and_does_not_run_is_no_proof(self):
+        # launchd loads no service that is switched off, so this simulator may never have read the file.
+        self.assertEqual(self.check(answer(self.HEADING + self.OTHERS + "-\t0\tcom.apple.chronod\n")),
+                         "NOT PROVEN: of the 14 idle services 0 run and 1 are loaded, of 2 running and 4 loaded in all: "
+                         "com.apple.chronod")
 
-    def test_when_none_runs_nothing_more_is_asked(self):
-        self.assertEqual(self.stop(answer("101\t0\tcom.apple.SpringBoard\n")), ("none of them runs", [("list",)]))
+    def test_those_that_run_though_they_were_switched_off_are_named(self):
+        listing = self.HEADING + self.OTHERS + ("102\t0\tcom.apple.apsd\n103\t0\tcom.apple.PosterBoard\n"
+                                                "-\t0\tcom.apple.chronod\n")
+        self.assertEqual(self.check(answer(listing)), "NOT OFF: of the 14 idle services 2 run and 3 are loaded, of 4 running "
+                                                      "and 6 loaded in all: com.apple.PosterBoard, com.apple.apsd")
 
-    def test_a_stop_that_fails_and_one_past_the_limit_are_said(self):
-        self.assertIn("com.apple.apsd (not stopped)", self.stop(answer(self.LISTING), stopped=3)[0])
-        words, _ = self.stop(answer(self.LISTING), seconds=60, limit_seconds=50)
-        self.assertIn("com.apple.apsd (stopped), com.apple.suggestd (no time left to stop it)", words)
+    def test_with_every_service_left_on_the_words_say_so_and_how_many_run(self):
+        # Such a job shows that the check can see these services at all.
+        self.assertEqual(self.check(answer(self.HEADING + self.OTHERS + "102\t0\tcom.apple.apsd\n"), quiet=False),
+                         "left on, as the request asks: of the 14 idle services 1 run and 1 are loaded, of 3 running and 4 "
+                         "loaded in all: com.apple.apsd")
 
-    def test_a_simulator_that_does_not_answer_is_said_and_fails_nothing(self):
-        slow = subprocess.CompletedProcess([], 124, "", "simctl spawn did not finish\nin 30 seconds")
-        self.assertEqual(self.stop(slow)[0], "could not see whether they run: simctl spawn did not finish in 30 seconds")
+    def test_no_answer_is_never_a_proof(self):
+        late = subprocess.CompletedProcess([], 124, "", "simctl spawn did not finish\nin 30 seconds")
+        self.assertEqual(self.check(late), "NOT CHECKED: simctl spawn did not finish in 30 seconds")
+        for empty in ("", self.HEADING, self.HEADING + "-\t0\tcom.apple.gamed\n"):
+            with self.subTest(empty=empty):
+                self.assertEqual(self.check(answer(empty)), "NOT CHECKED: launchd's list names no service that runs")
 
         def broken(*args, **kwargs):
             raise RuntimeError("could not start simctl")
-        self.assertEqual(quiet.stop_running("U", broken), "could not see whether they run: could not start simctl")
+        self.assertEqual(quiet.check("U", broken), "NOT CHECKED: could not start simctl")
 
 
 class TheBusiestProgramsTests(unittest.TestCase):

@@ -8,11 +8,13 @@ On a GitHub runner's three cores that work starves the tests (TL36), so the inte
 There are two steps, both called by run-ios-ui-tests.py, on a GitHub runner only:
 
 - `switch_off`, before the boot: launchd inside the simulator reads the services that are switched off from a file on the
-  runner, so they never start. The file's place and form are not documented by Apple.
-- `stop_running`, after the boot: asks launchd which of them run anyway, and stops those, so that the step above failing
-  costs time and not the tests.
+  runner, so they never start. Apple doesn't document the file's place and form, so a new iOS may stop reading it.
+- `check`, once the wait for a calm simulator is over: asks launchd which of them run, and says so in the log. Right after the
+  boot it gave four jobs no answer in 30 seconds; later in the same run it answered another question in 2 (GitHub run
+  51537469925, December 24, 2026).
 
-Neither can fail the job: what went wrong is in the words they return, which the log keeps.
+Neither can fail the job: what went wrong is in the words they return, which the log keeps. A check that got no answer says
+NOT CHECKED. Services that run in spite of the file cost time, and no test: the wait for a calm simulator is then longer.
 
 **The list is short on purpose.** Each service on it was seen using the processor after a first boot by another project that ran
 its tests on the same runner and the same iOS runtime, or by TL36. A service that a test needs must never be on it: the voices
@@ -21,8 +23,7 @@ the device, and the on-device language model all stay on. A request with "ios_se
 out whether a failure comes from this.
 
 Sources: github.com/deviantintegral/healthtracker/pull/201 (the services, measured on iOS 27.2),
-github.com/callstackincubator/react-native-harness/pull/304 and github.com/MobAI-App/simslim (the file, and why the wallpapers
-are never stopped in a simulator that runs already).
+github.com/callstackincubator/react-native-harness/pull/304 and github.com/MobAI-App/simslim (the file).
 
 Python 3 standard library only, and importing it leaves no __pycache__ folder.
 """
@@ -30,7 +31,6 @@ import os
 import plistlib
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 # Importing this module must leave no __pycache__ folder in the repository.
@@ -55,16 +55,12 @@ IDLE_SERVICES = (
     "com.apple.icloudmailagent",                # iCloud Mail
     "com.apple.healthappd",                     # the Health app
 )
-# These are only kept from starting: in a simulator that runs already the Home Screen starts its wallpapers again when they are
-# stopped, so one that started is left alone.
-ONLY_BEFORE_THE_BOOT = frozenset({"com.apple.PosterBoard"})
 # The request key, and its value that leaves every service on.
 SERVICES_KEY = "ios_services"
 ALL_SERVICES = "all"
 # Where the simulator's launchd keeps what is switched off, a folder for each simulator (see overrides_path).
 OVERRIDES_ROOT = Path("/private/var/tmp")
-# How long stop_running may take in all, and one of its calls, in seconds.
-STOP_SECONDS = 90
+# How long a question to the simulator's launchd, or to the runner's `ps`, may take, in seconds.
 CALL_SECONDS = 30
 
 
@@ -94,44 +90,47 @@ def switch_off(udid, root=None):
         half.replace(path)
     except (OSError, ValueError, plistlib.InvalidFileException) as error:
         return f"could not switch the idle services off: {type(error).__name__}: {error}"
-    return f"{len(IDLE_SERVICES)} idle services switched off before the boot"
+    # What is written is not yet what launchd does: `check` finds that out.
+    return f"asked for: {len(IDLE_SERVICES)} idle services off from the boot on"
 
 
-def running_among(listing, services=IDLE_SERVICES):
-    """Those of `services` that run, by `listing`, the text of `launchctl list` inside the simulator: a line has a process id (or
-    "-" for one that is loaded and does not run), a status, and the service's name."""
+def launchd_list(listing):
+    """{service: its process id, or None when it is loaded and doesn't run} by `listing`, the text of `launchctl list` inside
+    the simulator. A line has the process id (or "-"), a status, and the name; the heading and any odd line are left out."""
     rows = [line.split(None, 2) for line in listing.splitlines()]
-    running = {row[2].strip() for row in rows if len(row) == 3 and row[0].isdigit()}
-    return [name for name in services if name in running]
+    return {row[2].strip(): None if row[0] == "-" else int(row[0])
+            for row in rows if len(row) == 3 and (row[0] == "-" or row[0].isdigit())}
 
 
-def stop_running(udid, simctl, limit_seconds=STOP_SECONDS, clock=time.monotonic):
-    """Stops the idle services that run in the booted simulator `udid` though they were switched off, but for
-    ONLY_BEFORE_THE_BOOT. `simctl` is run-ios-ui-tests.py's. No call begins after `limit_seconds`. Returns the log's words for what it found and did."""
-    began = clock()
+def check(udid, simctl, quiet=True):
+    """Asks launchd in the booted simulator `udid` which of IDLE_SERVICES run, and returns the log's words for the answer:
 
-    def launchctl(*words):
-        """One launchctl call inside the simulator; one that cannot even start is a failed call too."""
-        try:
-            return simctl("spawn", udid, "launchctl", *words, timeout=CALL_SECONDS, tolerate_timeout=True)
-        except Exception as failure:  # the caller's SimulatorFailure, a class this module cannot name
-            return subprocess.CompletedProcess(words, 1, "", str(failure))
+    - "OFF" when launchd has loaded none of them, which is how it treats a service that is switched off;
+    - "NOT OFF", with their names, when some run though they were switched off;
+    - "NOT PROVEN" when none runs just now, but some are loaded, as they are in a simulator that never read the file;
+    - "NOT CHECKED" when launchd gave no answer to judge by.
 
-    listed = launchctl("list")
+    With `quiet` false they were left on, and the words say how many run: such a job shows that the check can see them.
+    `simctl` is run-ios-ui-tests.py's."""
+    try:
+        listed = simctl("spawn", udid, "launchctl", "list", timeout=CALL_SECONDS, tolerate_timeout=True)
+    except Exception as failure:  # the caller's SimulatorFailure, a class this module cannot name
+        return f"NOT CHECKED: {failure}"
     if listed.returncode != 0:
-        return f"could not see whether they run: {' '.join((listed.stderr or listed.stdout).split())[-200:]}"
-    ran = running_among(listed.stdout)
-    if not ran:
-        return "none of them runs"
-    outcomes = []
-    for name in ran:
-        if name in ONLY_BEFORE_THE_BOOT:
-            outcomes.append(f"{name} (left alone)")
-        elif clock() - began >= limit_seconds:
-            outcomes.append(f"{name} (no time left to stop it)")
-        else:
-            outcomes.append(f"{name} ({'stopped' if launchctl('bootout', f'system/{name}').returncode == 0 else 'not stopped'})")
-    return f"{len(ran)} ran anyway: {', '.join(outcomes)}"
+        return f"NOT CHECKED: {' '.join((listed.stderr or listed.stdout).split())[-200:]}"
+    services = launchd_list(listed.stdout)
+    everything = sum(pid is not None for pid in services.values())
+    if not everything:
+        return "NOT CHECKED: launchd's list names no service that runs"
+    loaded = [name for name in IDLE_SERVICES if name in services]
+    running = [name for name in loaded if services[name] is not None]
+    if not quiet:
+        verdict = "left on, as the request asks"
+    else:
+        verdict = "NOT OFF" if running else "NOT PROVEN" if loaded else "OFF"
+    named = f": {', '.join(running or loaded)}" if loaded else ""
+    return (f"{verdict}: of the {len(IDLE_SERVICES)} idle services {len(running)} run and {len(loaded)} are loaded, "
+            f"of {everything} running and {len(services)} loaded in all{named}")
 
 
 def busiest(count=6, run=subprocess.run):

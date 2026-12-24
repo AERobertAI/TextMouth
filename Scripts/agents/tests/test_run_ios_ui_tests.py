@@ -63,7 +63,7 @@ def setUpModule():
     # Mac keeps its simulators' switched-off services (test_quiet_simulator.py tests all three).
     overrides = tempfile.TemporaryDirectory()
     unittest.addModuleCleanup(overrides.cleanup)
-    for name, stand_in in (("stop_running", lambda udid, simctl: "none of them runs"), ("busiest", lambda: "nothing 0 %"),
+    for name, stand_in in (("check", lambda udid, simctl, quiet: f"asked, quiet {quiet}"), ("busiest", lambda: "nothing 0 %"),
                            ("OVERRIDES_ROOT", Path(overrides.name))):
         patcher = mock.patch.object(uitests.quiet_simulator, name, stand_in)
         patcher.start()
@@ -1630,7 +1630,7 @@ class SettingUpTheSimulatorTests(unittest.TestCase):
             udid, sentence = uitests.ready_simulator(log, quiet=True)
         self.assertEqual(udid, "NEWUDID")
         self.assertIn("NEWUDID", sentence)
-        self.assertEqual(log.getvalue().count("QUIET_SERVICES 14 idle services switched off before the boot"), 2,
+        self.assertEqual(log.getvalue().count("QUIET_SERVICES asked for: 14 idle services off from the boot on"), 2,
                          "the new device boots with its services off too")
         self.assertEqual(boots, ["OLDUDID", "NEWUDID"])
         names = [name for name, _ in calls]
@@ -2172,7 +2172,46 @@ class RunningTheScriptTests(unittest.TestCase):
                     uitests.main(["--out", "out"])
                 self.assertEqual(asked, [off])
                 log = (self.out / "ios-ui.log").read_text()
-                self.assertIn("QUIET_SERVICES after the boot: " + ("none of them runs" if off else "all are on, as the request asks"), log)
+                # Asked once, after the wait, when launchd answers.
+                self.assertEqual(re.findall(r"^QUIET_SERVICES (.*)$", log, re.M), [f"asked, quiet {off}"])
+                self.assertLess(log.index("SETTLE waited"), log.index("QUIET_SERVICES"))
+
+    def test_a_job_whose_tests_wait_for_nothing_says_that_the_services_are_not_checked(self):
+        self.add_unit_tests()
+        self.request({"classes": ["IOSRuntimeTests"]})
+        with mock.patch.object(uitests, "run_tests", return_value=(0, False)), \
+                mock.patch.object(uitests, "ready_simulator", return_value=("U", "sim")), \
+                mock.patch.object(uitests, "ROOT", self.root), contextlib.redirect_stdout(io.StringIO()):
+            uitests.main(["--out", "out"])
+        log = (self.out / "ios-ui.log").read_text()
+        self.assertEqual(re.findall(r"^QUIET_SERVICES (.*)$", log, re.M),
+                         ["NOT CHECKED: no test of this job waits for a calm simulator"])
+
+    def test_the_time_the_services_check_takes_comes_out_of_the_late_runs(self):
+        limits = []
+
+        def slow_check(udid, simctl, quiet):
+            """A check that takes 30 seconds, by the clock main reads."""
+            clock[0] += 30
+            return "NOT CHECKED: no answer"
+
+        def run(command, log, limit, request):
+            """A run of tests that only notes the limit it was given."""
+            limits.append(limit)
+            return 0, False
+
+        for seconds in (0, 30):
+            clock = [1000.0]
+            fake = types.SimpleNamespace(monotonic=lambda: clock[0], time=lambda: clock[0], sleep=lambda seconds: None,
+                                         strftime=time.strftime, gmtime=time.gmtime)
+            with mock.patch.object(uitests, "time", fake), mock.patch.object(uitests, "STEP_BUDGET_MINUTES", 30), \
+                    mock.patch.object(uitests, "wait_until_calm", lambda limit, floor: uitests.Settled(0.0, True, 5.0)), \
+                    mock.patch.object(uitests.quiet_simulator, "check", slow_check if seconds else lambda *a: "checked"), \
+                    mock.patch.object(uitests, "run_tests", run), \
+                    mock.patch.object(uitests, "ready_simulator", return_value=("U", "sim")), \
+                    mock.patch.object(uitests, "ROOT", self.root), contextlib.redirect_stdout(io.StringIO()):
+                uitests.main(["--out", "out"])
+        self.assertAlmostEqual((limits[0] - limits[-1]) * 60, 30, delta=0.01)
 
     def test_the_log_says_what_kept_the_runner_busy_before_the_wait_and_after_one_without_a_calm_simulator(self):
         for calm, lines in ((True, 1), (False, 2)):

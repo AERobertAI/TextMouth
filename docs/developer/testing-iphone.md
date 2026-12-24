@@ -225,8 +225,17 @@ The simulator on GitHub boots with 14 of iOS's services switched off, so that it
 An app that begins to use one of them (a widget, a Shortcuts action, the photo picker, Health, push) needs its service taken off the list; `test_quiet_simulator.py` fails when the app imports such a framework.
 
 - The services are written into the file from which the simulator's launchd reads what is off, before the boot.
-  Apple does not document that file, so after the boot the script asks which of them run anyway and stops those.
-- `ios-ui.log` says what came of both (`QUIET_SERVICES`), and which programs kept the runner busy before the wait and after one that ended without a calm simulator (`BUSIEST`).
+  Apple does not document that file, so a new iOS may stop reading it.
+- When the wait for a calm simulator is over, the script asks launchd which of them run, and changes nothing.
+  Right after the boot launchd gave no answer in 30 seconds.
+- The `QUIET_SERVICES` lines of `ios-ui.log` hold both steps.
+  The first says only what was asked for; the second is the check:
+  - `OFF`: launchd has loaded none of them.
+  - `NOT OFF`: the services it names run.
+  - `NOT PROVEN`: none runs, but the ones it names are loaded.
+  - `NOT CHECKED`: launchd gave no answer, or no test of the job waits for a calm simulator.
+- The check never fails the job: a service that still runs only makes the wait longer.
+- `BUSIEST` lines name the programs that kept the runner busy before the wait, and after one that ended without a calm simulator.
 - To learn whether a failure comes from a service that is off, send the same request with `"ios_services": "all"`.
 
 ## SpringBoard's crash and the second try
