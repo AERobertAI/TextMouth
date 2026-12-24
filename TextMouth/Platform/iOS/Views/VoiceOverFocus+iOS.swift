@@ -543,7 +543,7 @@ struct InitialVoiceOverFocusModifier: ViewModifier {
     let isTarget: Bool
     /// Whether the Mac returns VoiceOver to where it stood when this sheet closes; unused on the iPhone.
     var returnsVoiceOverOnClose = false
-    /// Whether the Mac asks through SwiftUI's focus state, so that its window remembers the control; unused on the iPhone.
+    /// Whether the Mac's window remembers the control for VoiceOver's return, by the keyboard's focus; unused on the iPhone.
     var windowRemembers = false
     /// Counts the Mac's requests for the element; unused on the iPhone.
     var request = 0
