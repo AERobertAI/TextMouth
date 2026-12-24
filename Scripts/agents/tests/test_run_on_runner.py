@@ -860,6 +860,15 @@ class ShardTests(RunnerTestCase):
             self.assertEqual((one["areas"], one["full"]), ([], False), "a slice names classes and is never the full suite")
         self.assertEqual([one["shard"] for one in slices], ["1 of 3", "2 of 3", "3 of 3"])
 
+    def test_the_slices_of_a_request_for_the_full_suite_are_every_class_once_dealt_as_the_merge_gates_are(self):
+        # Two parts of a list asked for the whole suite in two pieces by "full" alone, and ran nothing (December 24, 2026).
+        self.write_request({"full": True, "no_warnings": True})
+        part, gate = runner.read_request(self.request), {"areas": ["all"], "classes": [], "full": True}
+        slices, gates = ([runner.sliced(request, number, 2)["classes"] for number in (1, 2)] for request in (part, gate))
+        every = [name for name, found in runner.testkit.mac_test_classes(runner.ROOT).items() if found.runnable]
+        self.assertEqual(sorted(slices[0] + slices[1]), sorted(every))
+        self.assertEqual(slices, gates)
+
     def test_one_shard_leaves_the_request_alone(self):
         request = {"areas": ["stats"], "classes": [], "full": True}
         self.assertIs(runner.sliced(request, 1, 1), request)
