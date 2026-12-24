@@ -55,7 +55,10 @@ def tell(text):
 
 def read_request(path):
     """The request with a list in the file `path`. A ValueError says what is wrong with it."""
-    request = json.loads(Path(path).read_text(encoding="utf-8"))
+    try:
+        request = json.loads(Path(path).read_text(encoding="utf-8"))
+    except json.JSONDecodeError as mistake:
+        raise ValueError(f"{path} is no JSON: {mistake}")
     if not shared_list.parts(request):
         raise ValueError(f'{path} has no list: it must hold {{"list": [...]}}')
     return request
@@ -70,7 +73,7 @@ def send(given):
     if given.dry_run:
         github_run.check_list(ROOT, head, request)
         github_run.check_push(ROOT, github_run.commit_with_request(ROOT, head, request, given.message))
-        print(f"{shared_list.sentence(listed, shared_list.job_count(request, listed))} It could be sent. Nothing was.")
+        print(f"It could be sent. Nothing was. {shared_list.sentence(listed, shared_list.job_count(request, listed))}")
         return 0
     outcome = github_run.run_list(ROOT, head, request, Path(given.folder).resolve(), given.message, progress=tell)
     print("\n".join(lines(given.folder)))
@@ -146,14 +149,14 @@ def lines(folder, now=None):
         said.append(f"Not passed: {', '.join(bad)}.")
     if len(done) < len(listed) and not github_run.has_sender(folder):
         said.append("No sender is at work: send the list again with the same folder.")
-    said += [f"The run: {run['url']}"] if run else []
     said += macs
     for name in done:
         said.append(shared_list.result_line(results[name]) + "." if name in results else f"{name}: done, and its results are on their way.")
         said += [f"The logs of {name}: {place}" for place in sorted(folder.glob(f"run-*/{name}/*")) if name in bad]
     if left:
         said.append(f"Left, the next one first: {', '.join(left)}.")
-    return said
+    # An address is long to listen to, so it comes last.
+    return said + ([f"The run: {run['url']}"] if run else [])
 
 
 def main(argv):

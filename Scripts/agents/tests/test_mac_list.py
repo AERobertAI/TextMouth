@@ -90,7 +90,7 @@ class SendTests(MacListCase):
         self.commit("AppTests/OneTests.swift", "final class OneTests: XCTestCase {}")
         status, said = self.do("send", self.results, "--dry-run", entries=entries)
         self.assertEqual(status, 0, said)
-        self.assertIn("a list of 1 part in 1 job on xcode-27: mac. It could be sent. Nothing was.", said)
+        self.assertRegex(said, "^It could be sent. Nothing was. .* a list of 1 part in 1 job on xcode-27: mac.\n$")
         self.commit("build/notes.txt")
         self.assertIn("private paths", self.do("send", self.results, "--dry-run", entries=entries)[1])
         self.assertEqual((self.pushed_refs(), self.results.exists()), ({}, False))
@@ -103,7 +103,10 @@ class SendTests(MacListCase):
     def test_a_file_without_a_list_is_refused(self):
         empty = self.folder / "empty.json"
         empty.write_text("{}")
-        for command, path, why in (("send", empty, "has no list"), ("add", empty, "has no list"), ("add", self.folder / "none.json", "No such file")):
+        broken = self.folder / "broken.json"
+        broken.write_text('{"list": [}')
+        for command, path, why in (("send", empty, "has no list"), ("add", empty, "has no list"), ("add", self.folder / "none.json", "No such file"),
+                                   ("send", broken, "broken.json is no JSON: ")):
             with self.subTest(command=command, path=path.name):
                 status, said = self.do(command, path, self.results)
                 self.assertEqual((status, why in said, said.startswith("mac-list: ")), (1, True, True), said)
@@ -151,10 +154,10 @@ class StatusTests(MacListCase):
                             ("claim-phone.1.2.1.1", 50), ("done-phone.1.2.1.1", 80), ("claim-books.1.2.1.2", 81)])
         times = [mac_list.clock(mac_list.seconds_of(stamp(minute))) for minute in (65, 81)]
         self.assertEqual(said, [
-            "2 of 5 parts are done, 2 at work, 1 left.", "Not passed: rest.", f"The run: {RUN['url']}",
+            "2 of 5 parts are done, 2 at work, 1 left.", "Not passed: rest.",
             f"Mac 1 is at sheets since {times[0]}, for 30 minutes.", f"Mac 2 is at books since {times[1]}, for 14 minutes.",
             "Mac 3 isn't there yet.", "rest: FAILED in 14 minutes, on Mac 1, after nothing.", f"The logs of rest: {folder}",
-            "phone: done, and its results are on their way.", "Left, the next one first: last."])
+            "phone: done, and its results are on their way.", "Left, the next one first: last.", f"The run: {RUN['url']}"])
 
     def test_a_race_for_a_part_gives_it_to_the_first_and_the_other_is_between_two(self):
         said = self.stands(52, [job(1), job(2)], [("claim-rest.1.2.1.1", 50), ("claim-rest.1.1.1.1", 51)])
@@ -166,8 +169,8 @@ class StatusTests(MacListCase):
         marks = [("claim-rest.1.2.1.1", 50)]
         at = [mac_list.clock(mac_list.seconds_of(stamp(minute))) for minute in (70, 60, 95)]
         said = self.stands(71, ended, marks, lost=[ended[2]["name"]], sender=False)
-        self.assertEqual(said[1:7], [
-            "No sender is at work: send the list again with the same folder.", f"The run: {RUN['url']}",
+        self.assertEqual(said[1:6], [
+            "No sender is at work: send the list again with the same folder.",
             f"Mac 1 ended at {at[0]}: nothing was left for it.", f"Mac 2 ended at {at[1]}: GitHub says failure.",
             f"It was at rest, which another Mac can take from {at[2]} on.", "Mac 3 never came: GitHub had none free."])
         # Another Mac has taken it since.
