@@ -527,15 +527,17 @@ final class VoiceOverLanding: NSObject {
         ]))
     }
 
-    /// The accessibility role of `element`, with "/AXToolbar" after it for one in a toolbar; nil when it has none.
-    private static func roles(of element: AnyObject?) -> String? {
-        guard let role = (element as? NSAccessibilityProtocol)?.accessibilityRole() else { return nil }
+    /// The accessibility role of `element`, with "/AXToolbar" after it for one in a toolbar; nil when it has none. SwiftUI's
+    /// elements answer without adopting NSAccessibilityProtocol, and AppKit keeps a control's role on its cell.
+    static func roles(of element: AnyObject?) -> String? {
+        let element = (element as? NSControl)?.cell ?? element
+        guard let role = element?.accessibilityRole?() ?? nil else { return nil }
         // Up through the elements that hold it. A chain that never ends must not keep the main thread busy.
-        var holder = (element as? NSAccessibilityProtocol)?.accessibilityParent()
+        var holder = element?.accessibilityParent?() as AnyObject?
         for _ in 0..<64 {
-            guard let held = holder as? NSAccessibilityProtocol else { break }
-            if held.accessibilityRole() == .toolbar { return "\(role.rawValue)/\(NSAccessibility.Role.toolbar.rawValue)" }
-            holder = held.accessibilityParent()
+            guard let held = holder else { break }
+            if held.accessibilityRole?() == .toolbar { return "\(role.rawValue)/\(NSAccessibility.Role.toolbar.rawValue)" }
+            holder = held.accessibilityParent?() as AnyObject?
         }
         return role.rawValue
     }

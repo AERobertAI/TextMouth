@@ -559,6 +559,23 @@ final class VoiceOverLandingTests: XCTestCase {
         }
     }
 
+    /// The log's line names the roles of SwiftUI's elements too, which answer without adopting NSAccessibilityProtocol, and says
+    /// which of them are in a toolbar.
+    func testTheLogNamesTheRoleOfAnyElement() {
+        /// An element as SwiftUI's are: it answers and adopts nothing.
+        final class Element: NSObject {
+            let holder: Element?
+            init(in holder: Element?) { self.holder = holder }
+            @objc func accessibilityRole() -> NSAccessibility.Role? { holder == nil ? .toolbar : .button }
+            @objc func accessibilityParent() -> Any? { holder }
+        }
+        let element = Element(in: Element(in: nil))
+        XCTAssertFalse((element as AnyObject) is NSAccessibilityProtocol, "It adopts the protocol, so this test shows nothing")
+        XCTAssertEqual(VoiceOverLanding.roles(of: element), "AXButton/AXToolbar")
+        XCTAssertEqual(VoiceOverLanding.roles(of: NSButton(title: "Other", target: nil, action: nil)), "AXButton")
+        XCTAssertNil(VoiceOverLanding.roles(of: nil))
+    }
+
     /// Lets what the main queue has been given for the next `seconds` run.
     private func letTheMainQueueRun(for seconds: TimeInterval) {
         RunLoop.main.run(until: Date().addingTimeInterval(seconds))
