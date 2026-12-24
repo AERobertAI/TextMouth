@@ -59,11 +59,14 @@ When VoiceOver is seen in the window beneath a sheet, that sheet's first request
 VoiceOver comes into a sheet that way once the listener has moved it from Play to another control, where it sets the keyboard too.
 In B240's focus bench (run 51522990301) it then ignored the app's requests in 49 of 49 sheets, though told its window, but followed the keyboard to the control in 40 of 40 and said it once.
 Why VoiceOver ignores them isn't known: the app posts the same notices for Play and for the button beside it.
-A second request, for a VoiceOver that doesn't follow the keyboard, first tells it which window it is in and then asks as in any other sheet.
+A control that can't have the keyboard, such as a text, a progress bar or a dimmed button, is asked for at once instead, after VoiceOver is told its window.
+A second request, for a VoiceOver that doesn't follow the keyboard, does the same.
+The window names the control as its focused element once the app has moved the keyboard there, so in such a sheet only a landing counts as VoiceOver's arrival.
 
 On the Mac, only a reader in front asks for Play, and only once VoiceOver has landed in its window.
 In the focus bench on GitHub's Macs, VoiceOver followed all 305 requests made after its own landing and none of the 17 made before it.
-Play gets the keyboard 0.5 seconds after VoiceOver has landed on it, as VoiceOver gives it to a control the listener moves to, and the window so remembers Play when a sheet closes (`windowRemembers`).
+Play gets the keyboard 0.5 seconds after the app has brought VoiceOver to it, as VoiceOver gives it to a control the listener moves to, and the window so remembers Play when a sheet closes (`windowRemembers`).
+On the listener's own way to Play the app leaves the keyboard alone, and a key or click in that half second that takes it to the text or a field keeps it there.
 Without the keyboard, VoiceOver went to Where Am I? there.
 Until B241 the request went through SwiftUI's focus state, which gives Play the keyboard too, but had VoiceOver say "Play button 1 updated item" in 77 of 79 openings.
 Asked for by the app's own notice and given the keyboard after it, it was "Play button" in 83 of 84, and VoiceOver was back on Play in 82 of 83 closed sheets.
