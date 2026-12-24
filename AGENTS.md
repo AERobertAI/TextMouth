@@ -38,6 +38,11 @@ The orchestrator's own rules are in [Orchestrating TextMouth's agents](docs/agen
 - Never play, probe, or decode Ogg through Apple's frameworks in a test or an experiment: its Vorbis decoder once took the Mac down; `make lint-ogg` flags new calls.
 - Never call a system service in a loop on this Mac (preferences, audio, speech, accessibility): one such experiment cost the user all speech.
   Run it on GitHub.
+- A slow test run must be able to settle its question before it is sent, VoiceOver runs above all: never wait an hour for one or two tries of each case.
+  - Repeat the user's exact steps as one case, and change one thing at a time in the others.
+  - Say beforehand how often each case is tried, and how rare a fault that would still miss (the orchestrator's numbers: 30 tries without a failure rule out one in ten, 60 one in twenty).
+  - When a case fails, the run spends the rest of its time on it and its nearest neighbours.
+  - Use a job's whole time, or several jobs, and report tries and failures for each case, with what stays open.
 - Only the orchestrator merges into `main`, with `git merge --no-ff` and only after the full hosted suite is green on the merged tree; the project `CLAUDE.md` otherwise forbids merging.
   Every merge is recorded in the TODO, closes its issues (`record-merge.py --close`), and is described in the pages under `docs/` by a documentation pass.
 - Follow `CLAUDE.md`'s Code Style, Git Workflow, and Accessibility; each commit has a test, and every control is keyboard-operable with every value spoken.
