@@ -25,6 +25,8 @@ A new arrival replaces the preceding one in that place.
   The first landing elsewhere counts as the system's own even if it comes after an early request.
   A repeated landing there or a late title alone leaves the retry in place.
   A landing on another control ends the arrival.
+- The debug log gets a VOICEOVER_NOT_FOLLOWED line as the second request is made, and another if VoiceOver isn't on the control as long after it (B240).
+  See [Log tags: VoiceOver](logs.md#log-tags-voiceover).
 - An import's question on the iPhone comes up right after another sheet or an alert, and VoiceOver can land twice: on the message, then on the title as the sheet finishes appearing.
   A landing on the message ends that arrival only once the first 1.5 seconds are over.
   The request comes 0.35 seconds after a landing on the title, as a request made at once was sometimes followed in silence.
