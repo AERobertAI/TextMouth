@@ -398,8 +398,9 @@ final class VoiceOverLanding: NSObject {
         // key pressed as the book opens is the reader's shortcut, not Play's, and a restored reader or one without
         // VoiceOver keeps its first responder.
         if windowRemembers { remembering.add(window) } else { remembering.remove(window) }
-        // VoiceOver is in the window already as Current Heading is pressed there, or a bookmark deleted.
-        if !windowRemembers, lastLanding?.window.element !== window { comingIn.add(window) }
+        // VoiceOver is in the window already as Current Heading is pressed there, or a bookmark deleted. Play never waits, not even
+        // where another control had the mark before it, such as a download's progress, and VoiceOver never came to that one.
+        if windowRemembers { comingIn.remove(window) } else if lastLanding?.window.element !== window { comingIn.add(window) }
         keyboards[key] = windowRemembers ? nil : takesKeyboard ?? Self.appKitKeyboard(in: window)
         if returnsVoiceOverOnClose { voiceOverReturns(afterSheet: window) }
         // Play too waits for VoiceOver's own landing. In B104's focus bench 305 of 305 requests made after it were

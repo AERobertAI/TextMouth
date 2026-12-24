@@ -128,6 +128,18 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertEqual(misses, [], "The debug log was told of a miss that wasn't one")
     }
 
+    /// A download's progress had the mark before Play, and VoiceOver never came to it: Play gets the keyboard at once all the same.
+    func testPlayDoesNotWaitAfterAnotherMarkedControl() {
+        let place = Place(takesKeyboard: false)
+        defer { place.window.close() }
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window)
+        VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+        VoiceOverLanding.shared.voiceOverLanded(on: place.another)
+        place.marked.refusesFirstResponder = false
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window, windowRemembers: true)
+        XCTAssertEqual(keyboardMoves, [place.marked], "The keyboard did not come to Play at once")
+    }
+
     /// Where Play has the keyboard, as after a sheet, moving it there again tells VoiceOver nothing: Play is asked for.
     func testPlayThatHasTheKeyboardIsAskedFor() {
         let place = Place()
