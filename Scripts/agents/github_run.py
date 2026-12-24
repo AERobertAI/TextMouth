@@ -986,11 +986,8 @@ def add_parts(cwd, destination, entries, version=None, before=None):
             raise RemoteFailure(f"the list has no part {before}")
         place = len(names) if before is None else names.index(before)
         request = {**content["request"], shared_list.LIST_KEY: [*listed[:place], *entries, *listed[place:]]}
-        parts = shared_list.parts(request)
-        added = [part for part in parts if part.name not in names]
+        added = [part for part in shared_list.parts(request) if part.name not in names]
         check_bench(cwd, version or content["tree"], added)
-        if shared_list.runner_for(parts) != shared_list.runner_for(shared_list.parts(content["request"])):
-            raise RemoteFailure("the list's jobs run on Linux, where only practice parts can")
         # Only the added parts can lack a class now, but the list's own commit isn't known here, only its tree.
         unknown = unknown_classes(cwd, content["tree"], request)
         if unknown:

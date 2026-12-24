@@ -67,6 +67,8 @@ Both jobs' results are kept, and the sender reads the first, or the one that did
 - Each job fetches `TestBuild` before it chooses a part, which needs no permission, since the repository is public.
   A letter that it can't fetch or use changes nothing, and the next part's result says why.
 - A letter only adds: a part keeps its name, its content and its version for the whole run, so jobs that read it at different times agree.
+- A run keeps the number and the kind of machines it began with, so a short list that is to grow needs `list_jobs`.
+  A part that needs a Mac waits for the next run if this one has only practice parts, and so is on Linux.
 - A part can have a `version`, a commit of its own.
   The job puts that commit's files in place, all but `.github`, so only what differs is compiled, and takes the run's `Scripts` back afterwards.
 - Parts that come too late for the run are in the next ordinary one.

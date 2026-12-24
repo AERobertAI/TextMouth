@@ -157,10 +157,12 @@ def from_letter(letter, run, known):
     if not isinstance(letter, dict) or letter.get(MAIL_KEY) != str(run):
         return None
     listed = letter.get(LIST_KEY)
-    parts({LIST_KEY: listed})
+    found = parts({LIST_KEY: listed})
     changed = [entry["name"] for entry in known if entry not in listed]
     if changed:
         raise ValueError(f"it leaves out or changes {', '.join(changed)}")
+    if runner_for(found) != runner_for(parts({LIST_KEY: known})):
+        raise ValueError("it has a part that needs a Mac, which only the next run gets")
     return listed
 
 

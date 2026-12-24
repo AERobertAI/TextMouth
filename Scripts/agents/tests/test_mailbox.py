@@ -194,7 +194,8 @@ class GitHub:
         world.folder.mkdir()
         # The plan stops at a request that it can't use, and then no job starts.
         with contextlib.suppress(ValueError):
-            shared_list.parts(world.request)
+            on_linux = shared_list.runner_for(shared_list.parts(world.request)) == shared_list.PRACTICE_RUNNER
+            world.machine["RUNNER_OS"] = "Linux" if on_linux else "macOS"
             for job in range(1, self.jobs + 1):
                 world.add(job, starts=case.now + 20)
         self.runs.append(types.SimpleNamespace(number=number, world=world, sha=tip, began=case.now, ended=None))
@@ -317,6 +318,14 @@ class RehearsalTests(remote_case.RemoteTestCase):
                 runs[second] = len(self.hub.runs)
         self.assertEqual(set(runs.values()), {1, 2}, f"both cases must have come up: {runs}")
 
+    def test_a_part_that_needs_a_mac_waits_for_the_next_run_when_this_one_is_on_linux(self):
+        self.github()
+        self.events = [(MINUTE, lambda: self.add({"name": "speed", "kind": "speed"}, before="b"))]
+        outcome = self.send(practice("a", 4), practice("b", 4))
+        self.assertEqual([(run.world.machine["RUNNER_OS"], [name for name, *_ in run.world.done]) for run in self.hub.runs],
+                         [("Linux", ["a", "b"]), ("macOS", ["speed"])])
+        self.assertRegex(outcome["done"]["b"]["mail"], "^mail not taken: .* a Mac")
+
     def test_what_is_added_after_the_sender_has_ended_is_done_when_it_is_started_again(self):
         self.github()
         self.send(practice("a", 1))
@@ -392,7 +401,6 @@ class RehearsalTests(remote_case.RemoteTestCase):
         private = self.commit("build/notes.txt")
         for entries, more, why in (([practice("a")], {}, "the same name"), ([practice("b")], {"before": "z"}, "no part z"),
                                    ([practice(name) for name in NAMES[:20]], {}, "1 to 20 parts"),
-                                   ([{"name": "b", "kind": "mac-tests", "request": {"classes": ["OneTests"]}}], {}, "run on Linux"),
                                    ([practice("b")], {"version": private}, "private paths"),
                                    ([practice("b")], {"version": "nowhere"}, "rev-parse failed"),
                                    ([{"name": "b", "kind": "sped"}], {}, "not one of")):
