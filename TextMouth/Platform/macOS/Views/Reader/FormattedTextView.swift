@@ -56,7 +56,7 @@ enum ReaderControlsFocus {
     /// whatever the first responder is.
     static func place(in window: NSWindow) {
         window.makeFirstResponder(nil)
-        VoiceOverLanding.shared.moveToMarkedElement(in: window)
+        VoiceOverLanding.shared.moveToMarkedElement(in: window, leavesText: true)
     }
 }
 

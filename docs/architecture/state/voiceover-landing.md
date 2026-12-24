@@ -95,7 +95,8 @@ VoiceOver follows the keyboard there and says the control as it comes, and a req
 
 While VoiceOver is still coming into the window, the keyboard waits 0.5 seconds after its first landing there (`comingIn`); once VoiceOver is in it, as for Current Heading, it moves at once.
 Any key or click in that time, a shortcut's too, leaves VoiceOver where it is; a field that takes the keyboard gets it with that key.
-Play doesn't wait.
+Play doesn't wait as a book opens.
+Control-Tab out of Formatted Text does wait: VoiceOver then lands on the book's title by itself, 0.03 to 0.07 seconds after the key, and it followed neither a keyboard that had gone to Play before that nor a request 1.2 seconds later, 13 of 13 (run 51655231354).
 
 VoiceOver hears only of a keyboard that moves, so where the control has it already, the window takes it for one turn of the main queue.
 A key in that turn gives the control the keyboard first, and what it does there stands.

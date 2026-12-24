@@ -216,6 +216,28 @@ final class VoiceOverLandingTests: XCTestCase {
         }
     }
 
+    /// Out of Formatted Text, VoiceOver lands by itself on the book's title first, and the keyboard goes to Play only after that. A
+    /// key pressed meanwhile leaves VoiceOver where it is.
+    func testControlTabOutOfFormattedTextWaitsForVoiceOversOwnLanding() {
+        for pressesAKey in [false, true] {
+            let place = placeLedToPlay()
+            defer { place.window.close() }
+            VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+            moves = []
+            keyboardMoves = []
+            XCTAssertTrue(VoiceOverLanding.shared.moveToMarkedElement(in: place.window, leavesText: true))
+            VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+            letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay - 0.2)
+            XCTAssertEqual(keyboardMoves, [], "The keyboard did not wait")
+            if pressesAKey { VoiceOverLanding.shared.listenerActed(in: place.window) }
+            letTheMainQueueRun(for: 0.4)
+            XCTAssertEqual(keyboardMoves, pressesAKey ? [] : [place.marked], "A key was pressed: \(pressesAKey)")
+            VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+            letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.3)
+            XCTAssertEqual(moves, [], "VoiceOver was asked though it had come")
+        }
+    }
+
     /// The listener takes the keyboard elsewhere before VoiceOver has come into the window, as into Formatted Text or to Go to
     /// Percent's field: Play leaves it there. A shortcut's key alone, such as Space to play, leaves VoiceOver on its way to Play.
     func testPlayLeavesTheKeyboardWhereTheListenerHasTakenIt() {

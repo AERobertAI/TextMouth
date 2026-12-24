@@ -291,7 +291,8 @@ final class VoiceOverLanding: NSObject {
     /// The sheets that VoiceOver entered from beneath: while they were attached it was seen in the window under them
     /// (`voiceOverLanded(on:)`). As long as such a sheet is open, VoiceOver follows the keyboard there, and hardly any request.
     private let enteredFromBeneath = NSHashTable<NSWindow>.weakObjects()
-    /// The windows that VoiceOver is still coming into: it has yet to come to the marked control, other than Play.
+    /// The windows that VoiceOver is still coming into, or back into from the text of Formatted Text: it has yet to come to the
+    /// marked control. For Play as a book opens nothing waits, so its window isn't among them then.
     private let comingIn = NSHashTable<NSWindow>.weakObjects()
     /// The windows whose present arrival has asked VoiceOver once already, by a request or by the keyboard.
     private let asked = NSHashTable<NSWindow>.weakObjects()
@@ -765,11 +766,15 @@ final class VoiceOverLanding: NSObject {
     /// Moves VoiceOver to the marked control of `window` now, because the listener asked for something that ends there
     /// (Control-Tab from the book's text, Cancel on the feed downloads). Returns whether the window has one. Play gets the
     /// keyboard with it, and so VoiceOver follows that, as in an arrival; anything else is asked for once.
+    ///
+    /// The keyboard waits when it `leavesText`. VoiceOver then lands by itself on the book's title, 0.03 to 0.07 seconds after the
+    /// key, and followed neither a keyboard that had gone to Play before that nor a request after it, 13 of 13 (run 51655231354).
     @discardableResult
-    func moveToMarkedElement(in window: NSWindow) -> Bool {
+    func moveToMarkedElement(in window: NSWindow, leavesText: Bool = false) -> Bool {
         end(window)
         guard let target = Self.markedElement(in: window) else { return false }
         if Self.voiceOverRuns(), keyboardMayLead(to: target, in: window) {
+            if leavesText { comingIn.add(window) }
             begin(in: window, immediately: true) { Self.markedElement(in: $0) }
             return true
         }
