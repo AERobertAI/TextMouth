@@ -20,6 +20,11 @@ as check.yml) and writes its lines to $GITHUB_OUTPUT:
                                     builds the iPhone app at all);
   mac_size=true|false               whether the size job measures the Mac app ("mac_size": true);
   size=true|false                   whether the size job runs at all: either of the two. It takes one of the macOS jobs.
+  list=true|false                   whether the request holds a list of parts (shared_list.py). Then its own jobs do everything, and
+                                    none of the others runs:
+  list_jobs=N                       and
+  list_matrix={"shard":[1,...,N]}   how many jobs share the list;
+  list_runner=xcode-27|ubuntu-24.04 the runner they ask for: Linux only for a list that tries nothing but the list itself.
 The Mac chose N when it made the request (the "shards" key, from shard.shard_count); this clamps
 it to 1..shard.MAX_SHARDS so that a request cannot ask for more jobs than the workflow allows, to what the iPhone jobs and the
 size job leave of the 5 macOS jobs a free account runs at once, and treats a missing or odd value as 1. Two plans pass the 5,
@@ -42,6 +47,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ios_ui_tests  # noqa: E402
 import shard  # noqa: E402
+import shared_list  # noqa: E402
 
 
 # How many macOS jobs a free account runs at once (GitHub's limit for a public repository). A job past it waits for a free one,
@@ -156,7 +162,14 @@ def main(argv):
         print(f"plan_shards: cannot read the request {argv[0]}: {error}", file=sys.stderr)
         return 2
     request = request if isinstance(request, dict) else {}
-    ios_on = flag(request, "ios", True) == "true"
+    try:
+        listed = shared_list.parts(request)
+        list_jobs = shared_list.job_count(request, listed)
+        shared_list.check_voiceover(listed)
+    except ValueError as error:
+        print(f"plan_shards: {error}", file=sys.stderr)
+        return 2
+    ios_on = flag(request, "ios", True) == "true" and not listed
     ios_size, mac_size = sizes_asked(request, ios_on)
     size = ios_size or mac_size
     mac_wanted = shard_total(request)
@@ -178,14 +191,18 @@ def main(argv):
     print("matrix=" + json.dumps({"shard": list(range(1, count + 1))}, separators=(",", ":")))
     # One line, with no raw newline (ASCII escapes), since $GITHUB_OUTPUT reads a line as one value.
     print("request=" + json.dumps(request, separators=(",", ":")))
-    print(f"ios={flag(request, 'ios', True)}")
+    print(f"ios={'true' if ios_on else 'false'}")
     print(f"cold={flag(request, 'cold', False)}")
     print(f"ios_shards={ios_count}")
     print("ios_matrix=" + json.dumps({"shard": list(range(1, ios_count + 1))}, separators=(",", ":")))
     print(f"ios_size={'true' if ios_size else 'false'}")
     print(f"mac_size={'true' if mac_size else 'false'}")
     print(f"size={'true' if size else 'false'}")
-    say(iphone_sentence(asked, counts, ios_jobs))
+    print(f"list={'true' if listed else 'false'}")
+    print(f"list_jobs={list_jobs}")
+    print("list_matrix=" + json.dumps({"shard": list(range(1, list_jobs + 1))}, separators=(",", ":")))
+    print(f"list_runner={shared_list.runner_for(listed)}")
+    say(shared_list.sentence(listed, list_jobs) if listed else iphone_sentence(asked, counts, ios_jobs))
     return 0
 
 

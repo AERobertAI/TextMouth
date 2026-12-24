@@ -1,0 +1,247 @@
+"""list_world.py: a stand-in for GitHub that runs the workflow's shared list (TL95), for the tests.
+
+It reads the steps of tests.yml's job `list` and of .github/actions/next-part from the files themselves and carries them out: the
+conditions, `continue-on-error`, the outputs and the environment that steps hand on, and runner_list.py's own code. Only three things
+are made up:
+
+- the artifacts (Artifacts), with the rules the design stands on: a run has each name once, an upload of a name that is there
+  fails, an artifact can be seen once its upload has ended, and a download that finds only one unpacks it without a folder;
+- the time. Each job has a clock of its own, and the job whose clock is furthest behind does the next step, so that the jobs see
+  each other's uploads in the right order, and hours pass at once;
+- the commands of the parts, which only move the clock. No command is ever run, whatever a step asks for.
+"""
+import functools
+import json
+import re
+from fnmatch import fnmatchcase
+from pathlib import Path
+
+import yaml
+
+import remote_case  # noqa: F401  (puts the scripts' folder on the path)
+import runner_list  # noqa: E402
+
+REPO = Path(runner_list.ROOT)
+WORKFLOW = REPO / ".github" / "workflows" / "tests.yml"
+ACTIONS = {"./.github/actions/next-part": REPO / ".github" / "actions" / "next-part" / "action.yml"}
+# How long the small steps take, in seconds.
+UPLOAD_SECONDS, STEP_SECONDS = 3, 2
+# What an upload can meet, beside a name that is used already: no connection, or one that ends once GitHub has given the name.
+NO_CONNECTION, BROKEN_OFF = "no connection", "broken off"
+
+
+@functools.cache
+def steps_of_the_files():
+    """The job `list` of tests.yml, and the steps of each action of the repository's own that it uses, read once."""
+    job = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["list"]
+    return job, {name: yaml.safe_load(path.read_text(encoding="utf-8"))["runs"]["steps"] for name, path in ACTIONS.items()}
+
+
+def value_of(term, steps, environment):
+    """The value of one term of an expression: a text in quotes, a step's output or outcome, or a variable. A missing one is empty,
+    as on GitHub. Anything else is an error, so that a new kind of expression can't pass unseen."""
+    if term.startswith("'"):
+        return term[1:-1]
+    found = re.fullmatch(r"steps\.(\w+)\.(?:outputs\.(\w+)|(outcome))", term)
+    if found:
+        step = steps.get(found[1], {})
+        return step.get("outputs", {}).get(found[2], "") if found[2] else step.get("outcome", "")
+    found = re.fullmatch(r"env\.(\w+)", term)
+    if found:
+        return environment.get(found[1], "")
+    raise AssertionError(f"the stand-in doesn't know the expression {term!r}")
+
+
+def holds(condition, steps, environment):
+    """Whether a step's `if` holds. The jobs here are never cancelled, and no step that may fail does so without
+    `continue-on-error`, or ends its round (Actor.round)."""
+    if condition is None:
+        return True
+    text = re.fullmatch(r"\$\{\{ (.*) \}\}", condition)[1].replace("!cancelled()", "'' == ''")
+
+    def comparison(words):
+        """Whether one `A == B` or `A != B` holds."""
+        left, sign, right = re.fullmatch(r"(\S+) (==|!=) (\S+)", words.strip()).groups()
+        return (value_of(left, steps, environment) == value_of(right, steps, environment)) == (sign == "==")
+
+    return any(all(comparison(each) for each in either.split("&&")) for either in text.split("||"))
+
+
+def filled(text, steps, environment):
+    """`text` with the value of each expression in it."""
+    return re.sub(r"\$\{\{ (.*?) \}\}", lambda found: value_of(found[1], steps, environment), str(text))
+
+
+class Artifacts:
+    """The artifacts of one run."""
+
+    def __init__(self):
+        self.kept = {}  # {name: (when it can be seen, {path: bytes})}, with None for the time when its upload broke off
+
+    def upload(self, name, path, now, trouble=None):
+        """Uploads the file or folder `path` as `name` at the time `now`; returns whether it worked. `trouble` is what it meets."""
+        if name in self.kept or trouble == NO_CONNECTION:
+            return False
+        files = [path] if path.is_file() else [each for each in path.rglob("*") if each.is_file()]
+        if not files:
+            return False
+        root = path.parent if path.is_file() else path
+        self.kept[name] = (None if trouble else now + UPLOAD_SECONDS, {each.relative_to(root): each.read_bytes() for each in files})
+        return not trouble
+
+    def seen(self, pattern, now):
+        """The names that match `pattern` and can be seen at the time `now`."""
+        return sorted(name for name, (when, _) in self.kept.items() if when is not None and when <= now and fnmatchcase(name, pattern))
+
+    def download(self, pattern, folder, now):
+        """Unpacks what `pattern` finds into `folder`: each into a folder of its own name, but a single one right there."""
+        names = self.seen(pattern, now)
+        for name in names:
+            for path, content in self.kept[name][1].items():
+                target = folder / path if len(names) == 1 else folder / name / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(content)
+
+
+class Actor:
+    """One job of the list, on a machine of its own."""
+
+    def __init__(self, world, number, starts=0, lost_at=None, attempt=1, ahead=0):
+        """The job `number` gets its machine at the time `starts`, and loses it at `lost_at`, both in seconds. The machine's clock is
+        `ahead` of the true time by so many."""
+        self.world, self.number, self.now, self.lost_at, self.ahead = world, number, starts, lost_at, ahead
+        self.ended = None  # the job's result, once it has ended by itself
+        self.root = world.folder / f"job-{number}-{attempt}"
+        self.home = self.root / "home"
+        (self.root / ".github").mkdir(parents=True)
+        self.home.mkdir()
+        (self.root / runner_list.REQUEST_FILE).write_text(json.dumps(world.request))
+        self.files = {name: self.root / name for name in ("GITHUB_OUTPUT", "GITHUB_ENV", "GITHUB_STEP_SUMMARY")}
+        for path in self.files.values():
+            path.touch()
+        self.environment = {**{name: str(path) for name, path in self.files.items()}, "GITHUB_ACTIONS": "true",
+                            "GITHUB_RUN_ATTEMPT": str(attempt), "LIST_JOB": str(number), **world.machine}
+        self.going = self.steps()
+
+    def command(self, command, seconds, log, cwd):
+        """Stands in for runner_list.run_command: the time passes that the command takes, or its limit, and nothing is run."""
+        self.world.commands.append((self.number, command))
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with open(log, "a") as file:
+            file.write(f"$ {' '.join(command)}\n")
+        takes, status = self.world.outcome(command)
+        self.now += min(takes, seconds)
+        return None if takes > seconds else status
+
+    def told(self, name):
+        """What a step wrote to the file of the variable `name`, which is then empty again."""
+        lines = self.files[name].read_text().splitlines()
+        self.files[name].write_text("")
+        return dict(line.split("=", 1) for line in lines)
+
+    def script(self, command, extra):
+        """Does the `run` of a step; returns whether it worked."""
+        if re.fullmatch(r"sleep \d+", command):
+            self.now += int(command.split()[1])
+            return True
+        step = re.fullmatch(r"python3 -I -B Scripts/agents/runner_list\.py (choose|do|end)", command)[1]
+        environment = {**self.environment, **extra}
+        job = runner_list.Job(self.root, self.home, environment, lambda: self.now + self.ahead, self.command)
+        began, parts = self.now, len(job.state["parts"])
+        self.now += STEP_SECONDS
+        try:
+            status = getattr(job, step)()
+        except self.world.BREAKS:
+            status = 1
+        if len(job.state["parts"]) > parts:
+            self.world.done.append((job.state["parts"][-1]["name"], self.number, began, self.now))
+        return status == 0
+
+    def action(self, step, steps):
+        """Does the `uses` of a round's step; returns whether it worked."""
+        uses = step["uses"].split("@")[0]
+        given = {name: filled(value, steps, self.environment) for name, value in step["with"].items()}
+        now, self.now = self.now, self.now + UPLOAD_SECONDS
+        if uses == "actions/download-artifact":
+            self.world.artifacts.download(given["pattern"], self.root / given["path"], now)
+            return True
+        assert uses == "actions/upload-artifact" and given["overwrite"] == "False" and given["if-no-files-found"] == "error"
+        return self.world.artifacts.upload(given["name"], self.root / given["path"], now, self.world.trouble(given["name"]))
+
+    def round(self, steps_of_round):
+        """Does the steps of one round, pausing before each so that other jobs can act; returns whether the round worked."""
+        steps = {}
+        for step in steps_of_round:
+            yield
+            outcome = "skipped"
+            if holds(step.get("if"), steps, self.environment):
+                extra = {name: filled(value, steps, self.environment) for name, value in step.get("env", {}).items()}
+                worked = self.script(step["run"], extra) if "run" in step else self.action(step, steps)
+                outcome = "success" if worked else "failure"
+            self.environment.update(self.told("GITHUB_ENV"))
+            if "id" in step:
+                steps[step["id"]] = {"outcome": outcome, "outputs": self.told("GITHUB_OUTPUT")}
+            if outcome == "failure" and not step.get("continue-on-error"):
+                return False
+        return True
+
+    def steps(self):
+        """Does the job's steps from its first round on, pausing as `round` does."""
+        worked = True
+        for step in self.world.job["steps"]:
+            if step.get("uses") in ACTIONS:
+                if holds(step.get("if"), {}, self.environment):
+                    fine = yield from self.round(self.world.actions[step["uses"]])
+                    worked = worked and (fine or bool(step.get("continue-on-error")))
+            elif "runner_list.py" in step.get("run", ""):
+                yield
+                worked = self.script(step["run"], {}) and worked
+        self.ended = worked
+
+
+class World:
+    """One run of the workflow with a list."""
+
+    # What may break a script off in these tests.
+    BREAKS = (RuntimeError,)
+
+    def __init__(self, folder, request, machine=None):
+        """The run keeps its files in `folder`; `machine` holds the variables that tell what machine a job is on (Linux by default,
+        where nothing is made ready)."""
+        self.folder, self.request = Path(folder), request
+        self.machine = {"RUNNER_OS": "Linux", "RUNNER_ENVIRONMENT": "github-hosted"} if machine is None else machine
+        self.job, self.actions = steps_of_the_files()
+        self.artifacts, self.actors = Artifacts(), []
+        self.done = []  # (part, job, when it began, when it ended) of each part that a job ran, whether or not it was lost
+        self.commands = []  # (job, command) of each command
+        self.troubles = {}  # {an artifact's name: what its next upload meets}
+
+    def outcome(self, command):
+        """How long `command` takes, in seconds, and its exit status: a practice part sleeps, and all else is over at once."""
+        return (float(command[1]), 0) if command[0] == "sleep" else (0, 0)
+
+    def trouble(self, name):
+        """What the upload of `name` meets, once."""
+        return self.troubles.pop(name, None)
+
+    def add(self, *args, **more):
+        """Adds a job (Actor)."""
+        self.actors.append(Actor(self, *args, **more))
+        return self.actors[-1]
+
+    def go(self):
+        """Lets every job go on until it has ended or its machine is lost."""
+        going = list(self.actors)
+        while going:
+            actor = min(going, key=lambda each: each.now)
+            if actor.lost_at is not None and actor.now >= actor.lost_at:
+                going.remove(actor)
+                continue
+            if next(actor.going, "ended") == "ended":
+                going.remove(actor)
+
+    def results(self):
+        """What the sender downloads: {part: its result}."""
+        folder = self.folder / "downloaded"
+        self.artifacts.download("part-*", folder, float("inf"))
+        return runner_list.shared_list.results(folder)

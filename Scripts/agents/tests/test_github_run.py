@@ -1579,9 +1579,11 @@ class RunLimitTests(unittest.TestCase):
         workflow = Path(github_run.__file__).resolve().parents[2] / ".github" / "workflows" / "tests.yml"
         jobs = yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"]
         plan, join = jobs["plan"]["timeout-minutes"], jobs["collect"]["timeout-minutes"]
-        longest = max(job["timeout-minutes"] for name, job in jobs.items() if name not in ("plan", "collect"))
+        longest = max(job["timeout-minutes"] for name, job in jobs.items() if name not in ("plan", "list", "collect"))
         self.assertGreaterEqual(github_run.RUN_LIMIT_MINUTES, plan + longest + join + self.RUNNER_WAIT_MINUTES)
-        self.assertGreaterEqual(github_run.IDLE_WAIT_MINUTES, github_run.RUN_LIMIT_MINUTES,
+        # A shared list's run has the plan and the list's own jobs, and no join.
+        self.assertGreaterEqual(github_run.LIST_RUN_LIMIT_MINUTES, plan + jobs["list"]["timeout-minutes"] + self.RUNNER_WAIT_MINUTES)
+        self.assertGreaterEqual(github_run.IDLE_WAIT_MINUTES, max(github_run.RUN_LIMIT_MINUTES, github_run.LIST_RUN_LIMIT_MINUTES),
                                 "a push waits as long as the run in front of it may take")
 
 

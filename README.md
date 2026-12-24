@@ -101,6 +101,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
   - [Tar and Zstandard tests](docs/developer/testing-tar.md): the `tar` and `zstd` areas and samples.
   - [Formatted Book content tests](docs/developer/testing-formatted-text.md): the `formatted` area and its printed lines.
   - [Tests on GitHub Actions](docs/developer/testing-github.md): the runner, and how it differs.
+  - [Tests on GitHub Actions: a shared list](docs/developer/testing-github-list.md): several Macs, one list.
   - [Tests on GitHub Actions: safety](docs/developer/testing-github-safety.md): what the workflow may read and push.
   - [Testing the iPhone app](docs/developer/testing-iphone.md): the phone area, the two iOS test targets.
   - [Mac tests the iPhone shares](docs/developer/testing-iphone-shared.md): shared test files, fences, the iPhone-only classes.

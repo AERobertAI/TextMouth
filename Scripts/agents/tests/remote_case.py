@@ -34,11 +34,14 @@ import github_run  # noqa: E402  (imported by path, after sys.path is set)
 #   "view":     the answers to `run view`, the same way
 #   "download": the answers to `run download`, the same way: {"files": {name: text}},
 #               or {"fail": true} (with "message": what gh says; "no artifact" unless given)
+#   "artifacts": {run's id: {artifact's name: {file: text}}}, for `run download -p PATTERN`, which unpacks each artifact that matches
+#               into a folder of its name, one after another, and as the real gh writes over no file
+#   "break_off": {artifact's name: N}: its first N downloads by pattern break off, after those before it were unpacked
 #   "fail":     a command word (such as "list") to answer with an error
 #   "fail_first": {command word: N}: that word's first N calls fail, and the rest are answered as usual
 # and appends each call's arguments to "calls".
 FAKE_GH = r'''#!/usr/bin/env python3
-import json, sys
+import fnmatch, json, sys
 from pathlib import Path
 
 here = Path(__file__).resolve().parent
@@ -91,6 +94,24 @@ if word == "list":
     print(json.dumps([{**run, "headSha": sha if run.get("headSha") == "@SHA" else run.get("headSha")} for run in runs]))
 elif word == "view":
     print(json.dumps(next_answer("view") or {}))
+elif word == "download" and "-p" in arguments:
+    pattern, folder = (arguments[arguments.index(option) + 1] for option in ("-p", "-D"))
+    found = {name: files for name, files in state.get("artifacts", {}).get(arguments[2], {}).items() if fnmatch.fnmatchcase(name, pattern)}
+    if not found:
+        print("no artifact matches any of the names or patterns provided", file=sys.stderr)
+        finish(1)
+    for name, files in found.items():
+        if state.get("break_off", {}).get(name, 0) > 0:
+            state["break_off"][name] -= 1
+            print(f"error downloading {name}: connection reset by peer", file=sys.stderr)
+            finish(1)
+        for path, text in files.items():
+            target = Path(folder) / name / path
+            if target.exists():
+                print(f"error downloading {name}: error extracting: file exists", file=sys.stderr)
+                finish(1)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text)
 elif word == "download":
     answer = next_answer("download") or {"fail": True}
     if answer.get("fail"):

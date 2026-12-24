@@ -1,0 +1,170 @@
+"""Tests of github_run.run_list (TL95): how a sender has a shared list done, and asks again for what is missing.
+
+Run with: python3 -I -B -m unittest discover -s Scripts/agents/tests -p test_list_sender.py
+
+GitHub is a stand-in, and the branch it is sent to a folder (remote_case.py).
+"""
+import json
+import unittest
+
+import remote_case
+import github_run  # noqa: E402
+
+URL = "https://github.example/runs/{}"
+# What GitHub says about a job that no runner took.
+LOST_WORDS = "The job was not acquired by Runner of type hosted even after multiple attempts"
+
+
+def part(name, verdict="PASSED"):
+    """The artifact with one part's results, and its files."""
+    return {f"part-{name}-1": {"part.json": json.dumps({"name": name, "verdict": verdict, "minutes": 2, "job": 1, "after": []})}}
+
+
+def job(number, *, lost=False):
+    """A job of the list that failed, as `gh api` shows it: one that no runner took, or one that did."""
+    return {"id": 90 + number if lost else number, "name": f"tests / work through the list (job {number} of 2)", "status": "completed",
+            "conclusion": "failure", "steps": [] if lost else [{"name": "Check out the commit"}]}
+
+
+class ListSenderTests(remote_case.RemoteTestCase):
+    """What is sent, how often, and when the sender stops."""
+
+    # The folder that the results come to.
+    results = "results"
+    LIST = {"list_jobs": 2, "list": [{"name": name, "kind": "practice", "request": {"seconds": 1}} for name in ("a", "b", "c")]}
+
+    def github(self, *runs, **more):
+        """Has the stand-in answer with `runs`, one after another: each is (its conclusion, its jobs that failed, its artifacts)."""
+        numbered = list(enumerate(runs, 7001))
+        self.gh_state({
+            # Each push asks for its run twice: whether GitHub shows it, and which it is.
+            "list": [[{**remote_case.STARTED, "databaseId": number, "url": URL.format(number)}] for number, _ in numbered for _ in "12"],
+            "view": [{"status": "completed", "conclusion": conclusion, "url": URL.format(number), "attempt": 1}
+                     for number, (conclusion, _, _) in numbered],
+            "jobs": [jobs for conclusion, jobs, artifacts in runs if not artifacts and conclusion == "failure"],
+            "artifacts": {str(number): artifacts for number, (_, _, artifacts) in numbered},
+            "annotations": {str(90 + number): [LOST_WORDS] for number in range(1, 6)}, **more})
+
+    def setUp(self):
+        """Notes, besides, what each push asks for."""
+        super().setUp()
+        whole = github_run.commit_with_request
+
+        def commit_with_request(cwd, parent, request, message):
+            """Notes the names that this push asks for."""
+            self.asked.append([entry["name"] for entry in request["list"]])
+            return whole(cwd, parent, request, message)
+
+        self.patch_github(commit_with_request=commit_with_request)
+
+    def send(self, request=None):
+        """Sends the list; returns the outcome. What the sender says and what each push asked for are kept."""
+        self.said, self.asked = [], []
+        return github_run.run_list(self.repo, self.head, request or self.LIST, self.folder / self.results, "Test build: list",
+                                   progress=self.said.append)
+
+    def reruns(self):
+        """The calls that asked GitHub to run a run again."""
+        return [call for call in self.gh_calls() if call[:2] == ["run", "rerun"]]
+
+    def test_a_list_that_is_done_in_one_run_is_sent_once_and_its_parts_are_downloaded(self):
+        self.github(("success", [], {**part("a"), **part("b"), **part("c")}))
+        outcome = self.send()
+        self.assertEqual((sorted(outcome["done"]), outcome["missing"], outcome["runs"]), (["a", "b", "c"], [], [URL.format(7001)]))
+        self.assertEqual(self.asked, [["a", "b", "c"]])
+        self.assertIn("a: PASSED in 2 minutes, by job 1, after nothing", self.said)
+        download = [call for call in self.gh_calls() if call[:2] == ["run", "download"]]
+        self.assertEqual([call[call.index("-p") + 1] for call in download], [f"part-{name}-[0-9]*" for name in "abc"])
+
+    def test_only_the_missing_parts_are_asked_for_again_in_their_order(self):
+        self.github(("failure", [job(1)], part("b")), ("success", [], {**part("a"), **part("c")}))
+        outcome = self.send()
+        self.assertEqual(self.asked, [["a", "b", "c"], ["a", "c"]])
+        self.assertEqual((outcome["missing"], len(outcome["runs"])), ([], 2))
+        self.assertEqual(self.reruns(), [], "GitHub's own re-run would ask for whole jobs")
+
+    def test_a_part_that_failed_is_done_and_not_repeated(self):
+        self.github(("failure", [job(1)], {**part("a", "FAILED"), **part("b"), **part("c")}))
+        outcome = self.send()
+        self.assertEqual((outcome["done"]["a"]["verdict"], len(self.asked)), ("FAILED", 1))
+
+    def test_as_long_as_no_mac_is_free_the_list_is_sent_again_up_to_its_limit(self):
+        self.github(("failure", [job(1, lost=True), job(2, lost=True)], {}))
+        outcome = self.send()
+        self.assertEqual(len(self.asked), github_run.LIST_ROUNDS)
+        self.assertEqual(outcome["missing"], ["a", "b", "c"])
+
+    def test_two_runs_in_a_row_that_had_a_mac_and_brought_nothing_end_it(self):
+        self.github(("failure", [job(1), job(2, lost=True)], {}))
+        self.assertEqual((self.send()["missing"], len(self.asked)), (["a", "b", "c"], github_run.MOST_FRUITLESS))
+
+    def test_a_run_that_a_newer_push_cancelled_is_sent_again(self):
+        times = {"workflowName": "Test build", "event": "push", "createdAt": "2026-12-24T10:00:00Z", "updatedAt": "2026-12-24T11:00:00Z"}
+        own = {**times, "databaseId": 7001, "url": URL.format(7001), "status": "completed", "startedAt": "2026-12-24T10:00:00Z"}
+        newer = {**times, "databaseId": 7002, "url": URL.format(7002), "status": "completed", "createdAt": "2026-12-24T10:30:00Z"}
+        runs = ("cancelled", [], part("a")), ("success", [], {**part("b"), **part("c")})
+        self.github(*runs, active=[[own, newer]])
+        self.assertEqual((self.send()["missing"], self.asked), ([], [["a", "b", "c"], ["b", "c"]]))
+
+    def test_a_run_that_a_person_cancelled_is_the_last(self):
+        self.github(("cancelled", [], part("a")))
+        outcome = self.send()
+        self.assertEqual((outcome["missing"], sorted(outcome["done"]), len(self.asked)), (["b", "c"], ["a"], 1))
+
+    def test_a_download_that_breaks_off_is_tried_again_without_the_parts_that_are_here(self):
+        self.github(("success", [], {**part("a"), **part("b"), **part("c")}), break_off={"part-b-1": 1})
+        self.assertEqual((self.send()["missing"], len(self.asked)), ([], 1))
+
+    def test_a_send_that_was_cut_off_goes_on_in_the_same_folder_and_collects_its_run(self):
+        # The connection is lost for good at the second run's results: before the first of them, or after it.
+        for lost in "bc":
+            with self.subTest(lost=lost):
+                self.github(("failure", [job(1)], part("a")), ("success", [], {**part("b"), **part("c")}),
+                            break_off={f"part-{lost}-1": github_run.GH_ATTEMPTS})
+                self.results = f"results-{lost}"
+                with self.assertRaises(github_run.RemoteFailure):
+                    self.send()
+                state = json.loads((self.gh.parent / "state.json").read_text())
+                state["view"] = [{**state["view"][0], "headSha": self.pushed_refs()["refs/heads/TestBuild"]}]
+                self.gh_state(state)
+                self.assertEqual(self.send()["missing"], [])
+                self.assertEqual(self.asked, [], "the run of the first send was collected, and nothing pushed")
+
+    def test_after_a_cut_a_run_that_cannot_be_collected_costs_only_the_parts_that_are_not_here(self):
+        self.github(("success", [], {**part("a"), **part("b"), **part("c")}), break_off={"part-b-1": github_run.GH_ATTEMPTS})
+        with self.assertRaises(github_run.RemoteFailure):
+            self.send()
+        # GitHub's answer about the run now names no commit, so it isn't collected. The next run has the rest.
+        self.github(("success", [], {**part("b"), **part("c")}))
+        self.assertEqual((self.send()["missing"], self.asked), ([], [["b", "c"]]))
+
+    def test_a_folder_of_another_list_is_refused(self):
+        self.github(("success", [], {**part("a"), **part("b"), **part("c")}))
+        self.send()
+        with self.assertRaisesRegex(github_run.RemoteFailure, "another list or version"):
+            self.send({**self.LIST, "list_jobs": 1})
+
+    def test_a_mistyped_list_is_refused_before_anything_is_sent(self):
+        self.github()
+        with self.assertRaisesRegex(ValueError, "not one of"):
+            self.send({"list": [{"name": "a", "kind": "sped"}]})
+        with self.assertRaisesRegex(ValueError, "list_jobs"):
+            self.send({**self.LIST, "list_jobs": 9})
+        with self.assertRaisesRegex(github_run.RemoteFailure, "has no list"):
+            self.send({"classes": ["FooTests"]})
+        self.assertEqual((self.asked, self.pushed_refs(), (self.folder / "results").exists()), ([], {}, False))
+
+
+    def test_a_test_class_that_the_version_does_not_have_is_refused_before_anything_is_sent(self):
+        self.github()
+        head = self.commit("AppTests/OneTests.swift", "final class OneTests: XCTestCase {}")
+        listed = {"list": [{"name": "mac", "kind": "mac-tests", "request": {"classes": ["OneTests/testIt", "TwoTests", "One"]}}]}
+        self.assertEqual(github_run.unknown_classes(self.repo, head, listed), ["One", "TwoTests"])
+        self.assertEqual(github_run.unknown_classes(self.repo, head, {"classes": ["OneTests"]}), [])
+        with self.assertRaisesRegex(github_run.RemoteFailure, "no such test class: One, TwoTests"):
+            github_run.run_list(self.repo, head, listed, self.folder / "results", "Test build: list", progress=print)
+        self.assertEqual(self.pushed_refs(), {})
+
+
+if __name__ == "__main__":
+    unittest.main()

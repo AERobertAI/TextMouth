@@ -134,7 +134,7 @@ class PlanShardsTests(unittest.TestCase):
         request = {"areas": ["all"], "classes": ["A\nB", "Café"], "shards": 2, "full": True}
         lines = self.plan(request)[1]
         self.assertEqual(len([l for l in lines if l.startswith("request=")]), 1)
-        self.assertEqual(len(lines), 10, "one output line each: no raw newline may split the request")
+        self.assertEqual(len(lines), 14, "one output line each: no raw newline may split the request")
         self.assertEqual(json.loads(self.output(request)["request"]), request)
 
     def test_the_iphone_build_is_on_unless_the_request_turns_it_off(self):

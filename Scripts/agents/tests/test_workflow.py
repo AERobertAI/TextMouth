@@ -2,22 +2,28 @@
 
 Run with: python3 -I -B -m unittest discover -s Scripts/agents/tests
 
-Three files make the run (the first two are workflows):
+Four files make the run (the first two are workflows):
 - .github/workflows/test-build.yml  the caller for a push to the branch TestBuild;
 - .github/workflows/tests.yml       the jobs themselves (plan, test shards, iPhone build, join), which
                                     check.yml, the reproducibility gate on main, calls too;
-- .github/actions/setup-xcode/action.yml  the Xcode and XcodeGen every macOS job sets up.
+- .github/actions/setup-xcode/action.yml  the Xcode and XcodeGen every macOS job sets up;
+- .github/actions/next-part/action.yml    one round of a job that works on a shared list of parts.
 
 The repository is public, so what may start these workflows, what they may read, and what code they
 may run matter. Python has no YAML reader in its standard library, so these tests read the files
 as text: they check the lines that carry each rule, which the files' layout keeps simple.
 """
+import json
+import os
 import re
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
 import remote_case  # noqa: F401  (puts the scripts' folder on the path)
 import github_run  # noqa: E402
+import shared_list  # noqa: E402
 import test_command  # noqa: E402
 
 REPO = Path(test_command.AGENTS).parents[1]
@@ -26,6 +32,7 @@ CALLER = WORKFLOWS / "test-build.yml"
 JOBS = WORKFLOWS / "tests.yml"
 CHECK = WORKFLOWS / "check.yml"
 SETUP_ACTION = REPO / ".github" / "actions" / "setup-xcode" / "action.yml"
+NEXT_PART = REPO / ".github" / "actions" / "next-part" / "action.yml"
 
 
 def code_of(path):
@@ -122,13 +129,13 @@ class JobsTests(unittest.TestCase):
         self.assertNotIn("secrets", self.code)
         self.assertNotIn("GITHUB_TOKEN", self.code)
 
-    def test_every_action_is_githubs_own_and_pinned_to_a_full_commit_hash_or_the_repositorys_own_setup(self):
+    def test_every_action_is_githubs_own_and_pinned_to_a_full_commit_hash_or_the_repositorys_own(self):
         uses = re.findall(r"uses:\s*(\S+)", self.code)
         self.assertGreaterEqual(len(uses), 5)
         for use in uses:
             with self.subTest(use=use):
                 self.assertRegex(use, r"^(actions/(checkout|cache/restore|cache/save|upload-artifact|download-artifact)"
-                                      r"@[0-9a-f]{40}|\./\.github/actions/setup-xcode)$")
+                                      r"@[0-9a-f]{40}|\./\.github/actions/(setup-xcode|next-part))$")
 
     def test_the_request_given_as_an_input_or_planned_reaches_a_job_only_through_the_environment(self):
         # Text of the request must never be part of a script, where a quote or a $( ) in it would be code.
@@ -137,20 +144,21 @@ class JobsTests(unittest.TestCase):
             with self.subTest(line=line.strip()):
                 self.assertRegex(line, r"^\s+REQUEST_JSON: \$\{\{", "the request may only be set as an environment value")
 
-    def test_there_are_five_jobs_plan_test_ios_size_and_collect(self):
+    def test_there_are_six_jobs_plan_test_ios_size_list_and_collect(self):
         self.assertEqual(re.findall(r"(?m)^  ([a-z]+):\n", self.code.split("\njobs:\n")[1]),
-                         ["plan", "test", "ios", "size", "collect"])
+                         ["plan", "test", "ios", "size", "list", "collect"])
 
     def test_only_the_test_iphone_and_size_jobs_use_a_macos_runner_and_the_others_are_cheap_linux_jobs(self):
         for name in ("test", "ios", "size"):
             self.assertIn("runs-on: xcode-27", self.job(name), "the runner-images Xcode 27 image (macos-26 has Xcode 26 only)")
         for name in ("plan", "collect"):
             self.assertRegex(self.job(name), r"runs-on: ubuntu-24\.04\n")
-        for name in ("plan", "test", "ios", "size", "collect"):
+        self.assertIn("runs-on: ${{ needs.plan.outputs.list_runner }}\n", self.job("list"), "the plan says which of the two")
+        for name in ("plan", "test", "ios", "size", "list", "collect"):
             self.assertRegex(self.job(name), r"timeout-minutes: \d+\n")
 
     def test_the_macos_jobs_set_up_the_pinned_xcode_through_the_one_local_action(self):
-        for name in ("test", "ios", "size"):
+        for name in ("test", "ios", "size", "list"):
             self.assertIn("uses: ./.github/actions/setup-xcode", self.job(name))
         self.assertNotIn("xcodegen.zip", self.code, "the toolchain is pinned in the local action alone")
         self.assertNotIn("XCODE_VERSION", self.code)
@@ -488,6 +496,74 @@ def uploads_of(job):
 def run_argument(command, option):
     """The value after `option` in a step's `run` command."""
     return re.search(rf"{re.escape(option)} (\S+)", command).group(1)
+
+
+class SharedListTests(unittest.TestCase):
+    """The job `list` and its rounds: what test_shared_list.py, which carries out their steps, can't see."""
+
+    @classmethod
+    def setUpClass(cls):
+        import yaml
+        cls.jobs = yaml.safe_load(JOBS.read_text(encoding="utf-8"))["jobs"]
+        cls.job = cls.jobs["list"]
+        cls.steps = yaml.safe_load(NEXT_PART.read_text(encoding="utf-8"))["runs"]["steps"]
+
+    def test_a_request_runs_either_the_list_or_the_other_jobs(self):
+        self.assertEqual(self.job["if"], "${{ needs.plan.outputs.list == 'true' }}")
+        self.assertEqual(self.jobs["test"]["if"], "${{ needs.plan.outputs.list != 'true' }}")
+        self.assertIn("needs.plan.outputs.list != 'true'", self.jobs["collect"]["if"])
+        # The plan itself turns the other two off (test_shared_list.py, PlanTests).
+        self.assertEqual((self.jobs["ios"]["if"], self.jobs["size"]["if"]),
+                         ("${{ needs.plan.outputs.ios == 'true' }}", "${{ needs.plan.outputs.size == 'true' }}"))
+
+    def test_a_list_that_the_plan_refuses_fails_the_plan(self):
+        step = next(step for step in self.jobs["plan"]["steps"] if step.get("id") == "plan")
+        # The two commands that GitHub documents for a step's shell. Only the one that is named fails when the plan does,
+        # whose output goes through tee.
+        shell = {None: ["bash", "-e"], "bash": ["bash", "--noprofile", "--norc", "-eo", "pipefail"]}[step.get("shell")]
+        for kind, stops in (("sped", True), ("speed", False)):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as folder:
+                (Path(folder) / ".github").mkdir()
+                (Path(folder) / "Scripts").symlink_to(REPO / "Scripts")
+                environment = {"PATH": os.environ["PATH"], "GITHUB_OUTPUT": str(Path(folder) / "output"),
+                               "REQUEST_JSON": json.dumps({"list": [{"name": "speed", "kind": kind}]})}
+                done = subprocess.run([*shell, "-c", step["run"]], cwd=folder, env=environment, capture_output=True, text=True)
+                self.assertIs(done.returncode != 0, stops, done.stderr)
+
+    def test_the_job_ends_before_githubs_limit_and_after_its_last_part(self):
+        self.assertLess(self.job["timeout-minutes"], 360)
+        self.assertGreaterEqual(self.job["timeout-minutes"], shared_list.LIST_MINUTES + shared_list.MARGIN_MINUTES)
+        self.assertIs(self.job["strategy"]["fail-fast"], False)
+
+    def test_there_are_rounds_for_the_longest_list_and_every_mac_but_one_lost_and_they_are_all_alike(self):
+        rounds = [step for step in self.job["steps"] if step.get("uses") == "./.github/actions/next-part"]
+        # A turn of a part costs a job one round at most, whether it does the part or loses the race for it (test_shared_list.py).
+        # Each Mac that is lost adds a turn, and the last round finds that nothing is left. Three are for results sent again.
+        self.assertGreaterEqual(len(rounds), shared_list.MOST_PARTS + (shared_list.MOST_JOBS - 1) + 1 + 3)
+        self.assertTrue(all(each == rounds[0] for each in rounds))
+        self.assertIs(rounds[0]["continue-on-error"], True)
+
+    def test_a_rounds_actions_are_githubs_own_and_the_same_versions_as_the_workflows(self):
+        uses = {step["uses"] for step in self.steps if "uses" in step}
+        self.assertEqual({use.split("@")[0] for use in uses}, {"actions/upload-artifact", "actions/download-artifact"})
+        for use in uses:
+            self.assertIn(f"uses: {use} #", JOBS.read_text(encoding="utf-8"))
+
+    def test_an_upload_never_overwrites_because_a_refused_name_is_what_tells_that_a_part_is_taken(self):
+        uploads = [step for step in self.steps if "upload-artifact" in step.get("uses", "")]
+        self.assertEqual(len(uploads), 4)
+        for step in uploads:
+            with self.subTest(step=step["name"]):
+                self.assertIs(step["with"]["overwrite"], False)
+                self.assertEqual(step["with"]["if-no-files-found"], "error")
+                self.assertIs(step["continue-on-error"], True)
+
+    def test_a_round_reads_the_marks_by_the_names_they_have_and_needs_no_permission(self):
+        for step in self.steps:
+            if "download-artifact" in step.get("uses", ""):
+                self.assertEqual(step["with"], {"pattern": shared_list.MARKS_PATTERN, "path": "build/list/marks"})
+        for word in ("token", "secrets", "permissions"):
+            self.assertNotIn(word, code_of(NEXT_PART))
 
 
 class ParsedWorkflowTests(unittest.TestCase):
