@@ -254,6 +254,8 @@ final class VoiceOverLanding: NSObject {
     private struct Course {
         let wait: VoiceOverWait
         let target: @MainActor (NSWindow) -> Any?
+        /// Whether the listener has left the book's text for the control (`isLeavingText(in:)`).
+        let leavesText: Bool
     }
 
     /// An element held without keeping it.
@@ -291,8 +293,7 @@ final class VoiceOverLanding: NSObject {
     /// The sheets that VoiceOver entered from beneath: while they were attached it was seen in the window under them
     /// (`voiceOverLanded(on:)`). As long as such a sheet is open, VoiceOver follows the keyboard there, and hardly any request.
     private let enteredFromBeneath = NSHashTable<NSWindow>.weakObjects()
-    /// The windows that VoiceOver is still coming into, or back into from the text of Formatted Text: it has yet to come to the
-    /// marked control. For Play as a book opens nothing waits, so its window isn't among them then.
+    /// The windows that VoiceOver is still coming into: it has yet to come to the marked control, other than Play.
     private let comingIn = NSHashTable<NSWindow>.weakObjects()
     /// The windows whose present arrival has asked VoiceOver once already, by a request or by the keyboard.
     private let asked = NSHashTable<NSWindow>.weakObjects()
@@ -454,8 +455,11 @@ final class VoiceOverLanding: NSObject {
     }
 
     /// Begins the arrival of VoiceOver in `window` at what `target` finds there, ready from the start. It waits for a landing
-    /// of VoiceOver's before it asks, or asks `immediately`, wherever VoiceOver is.
-    private func begin(in window: NSWindow, immediately: Bool = false, target: @escaping @MainActor (NSWindow) -> Any?) {
+    /// of VoiceOver's before it asks, or asks `immediately`, wherever VoiceOver is. When it `leavesText`, the keyboard waits
+    /// before it leads (`moveToMarkedElement(in:leavesText:)`).
+    private func begin(
+        in window: NSWindow, immediately: Bool = false, leavesText: Bool = false, target: @escaping @MainActor (NSWindow) -> Any?
+    ) {
         start()
         end(window)
         guard Self.voiceOverRuns(), let found = target(window) else { return }
@@ -511,13 +515,13 @@ final class VoiceOverLanding: NSObject {
             // delay VoiceOver said the control, once and whole, in 210 of 211 (run 51637923677). In the one that failed, another
             // program had taken VoiceOver before.
             reveal: { [weak self, weak window] ask in
-                guard let self, let window, self.comingIn.contains(window), let found = target(window),
+                guard let self, let window, leavesText || self.comingIn.contains(window), let found = target(window),
                       self.keyboardMayLead(to: found, in: window) else { return ask() }
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.keyboardDelay) { ask() }
             }
         )
         asked.remove(window)
-        courses[ObjectIdentifier(window)] = Course(wait: wait, target: target)
+        courses[ObjectIdentifier(window)] = Course(wait: wait, target: target, leavesText: leavesText)
         watchListener()
         wait.begin(at: initial, patience: VoiceOverArrival.patience, immediately: immediately)
     }
@@ -767,15 +771,15 @@ final class VoiceOverLanding: NSObject {
     /// (Control-Tab from the book's text, Cancel on the feed downloads). Returns whether the window has one. Play gets the
     /// keyboard with it, and so VoiceOver follows that, as in an arrival; anything else is asked for once.
     ///
-    /// The keyboard waits when it `leavesText`. VoiceOver then lands by itself on the book's title, 0.03 to 0.07 seconds after the
-    /// key, and followed neither a keyboard that had gone to Play before that nor a request after it, 13 of 13 (run 51655231354).
+    /// The keyboard waits when it `leavesText`. Where Play got it in the turn in which the text lost it, VoiceOver went to the
+    /// book's title instead, 0.02 to 0.06 seconds later, and followed no request after that, 12 of 12. With half a second between
+    /// the two it stayed where it was meanwhile, and then followed the keyboard to Play, 10 of 10 (`final-lead-order`).
     @discardableResult
     func moveToMarkedElement(in window: NSWindow, leavesText: Bool = false) -> Bool {
         end(window)
         guard let target = Self.markedElement(in: window) else { return false }
         if Self.voiceOverRuns(), keyboardMayLead(to: target, in: window) {
-            if leavesText { comingIn.add(window) }
-            begin(in: window, immediately: true) { Self.markedElement(in: $0) }
+            begin(in: window, immediately: true, leavesText: leavesText) { Self.markedElement(in: $0) }
             return true
         }
         if let view = target as? NSView { Self.giveKeyboard(to: view, in: window) }

@@ -216,10 +216,10 @@ final class VoiceOverLandingTests: XCTestCase {
         }
     }
 
-    /// Out of Formatted Text, VoiceOver lands by itself on the book's title first, and the keyboard goes to Play only after that. A
-    /// key pressed meanwhile leaves VoiceOver where it is.
-    func testControlTabOutOfFormattedTextWaitsForVoiceOversOwnLanding() {
-        for pressesAKey in [false, true] {
+    /// Out of the book's text, the keyboard goes to Play half a second after the text lost it, wherever VoiceOver may land by itself
+    /// meanwhile. A click in that time leaves VoiceOver where it is.
+    func testOutOfTheTextTheKeyboardWaitsBeforeItGoesToPlay() {
+        for clicks in [false, true] {
             let place = placeLedToPlay()
             defer { place.window.close() }
             VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
@@ -229,9 +229,9 @@ final class VoiceOverLandingTests: XCTestCase {
             VoiceOverLanding.shared.voiceOverLanded(on: place.other)
             letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay - 0.2)
             XCTAssertEqual(keyboardMoves, [], "The keyboard did not wait")
-            if pressesAKey { VoiceOverLanding.shared.listenerActed(in: place.window) }
+            if clicks { VoiceOverLanding.shared.listenerActed(in: place.window) }
             letTheMainQueueRun(for: 0.4)
-            XCTAssertEqual(keyboardMoves, pressesAKey ? [] : [place.marked], "A key was pressed: \(pressesAKey)")
+            XCTAssertEqual(keyboardMoves, clicks ? [] : [place.marked], "The listener clicked: \(clicks)")
             VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
             letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.3)
             XCTAssertEqual(moves, [], "VoiceOver was asked though it had come")
