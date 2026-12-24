@@ -190,9 +190,9 @@ def git(cwd, *args, env=None, input_text=None):
 
 def commit_with_request(cwd, parent, request, message):
     """Makes a commit whose tree is `parent`'s plus the request file, with
-    `parent` as its parent, and returns its SHA. The versions that parts of a
-    list name are parents too, so that a push takes them along and the runners
-    can fetch them. Nothing in `cwd`'s
+    `parent` as its parent, and returns its SHA. The commits that parts of a
+    list name (shared_list.commits) are parents too, so that a push takes them
+    along and the runners can fetch them. Nothing in `cwd`'s
     working tree or index changes, and the commit holds only what git tracks:
     the tree is `parent`'s, so an untracked file can't be in it."""
     with tempfile.TemporaryDirectory() as scratch:
@@ -201,11 +201,18 @@ def commit_with_request(cwd, parent, request, message):
         blob = git(cwd, "hash-object", "-w", "--stdin", input_text=json.dumps(request, indent=2) + "\n")
         git(cwd, "update-index", "--add", "--cacheinfo", f"100644,{blob},{REQUEST_PATH}", env=env)
         tree = git(cwd, "write-tree", env=env)
-    versions = {entry["version"] for entry in request.get(shared_list.LIST_KEY, []) if "version" in entry} - {parent}
-    # A push's own check (check_workflows) sees the files of its last commit only. No job uses a version's .github, but it is published.
+    versions = shared_list.commits(request) - {parent}
     for version in versions:
-        check_workflows(cwd, version)
+        check_version(cwd, version)
     return git(cwd, "commit-tree", tree, *(word for each in (parent, *sorted(versions)) for word in ("-p", each)), "-m", message)
+
+
+def check_version(cwd, commit):
+    """Raises RemoteFailure unless `commit`, which a part of a list names, is here and may be published beside the run's own. No job uses
+    its .github, but a push's own check of the workflow files sees those of its last commit only."""
+    git(cwd, "rev-parse", "--verify", f"{commit}^{{commit}}")
+    check_public_tree(cwd, commit)
+    check_workflows(cwd, commit)
 
 
 def nul_split(text):
@@ -286,6 +293,13 @@ def check_remote(cwd):
     url = result.stdout.strip()
     if result.returncode != 0 or url not in ORIGIN_URLS:
         raise RemoteFailure(f"refusing to push: origin's push URL is {url or 'unknown'}, not {ORIGIN_URLS[0]}")
+
+
+def check_push(cwd, commit):
+    """Raises RemoteFailure when `commit` may not be pushed to TestBuild from here."""
+    check_public_tree(cwd, commit)
+    check_workflows(cwd, commit)
+    check_remote(cwd)
 
 
 def active_runs():
@@ -474,9 +488,7 @@ def _send(cwd, commit, idle_minutes, progress, description, limit_minutes=None, 
         return
     if not recorded:
         # A refused push should never wait. A recorded run needs no new push.
-        check_public_tree(cwd, commit)
-        check_workflows(cwd, commit)
-        check_remote(cwd)
+        check_push(cwd, commit)
     # A sender waits in line for the whole turn of the one ahead: that one's wait for an idle branch, its push and
     # registration, and its watch through a re-run (_watch_seconds, at the longest limit of any caller). Before TL85 the
     # watch was waited for after the turn, in wait_until_idle on a limit of its own; without it here, a sender behind a
@@ -973,9 +985,9 @@ def add_parts(cwd, destination, entries, version=None, before=None):
     destination = Path(destination)
     if version:
         version = git(cwd, "rev-parse", "--verify", f"{version}^{{commit}}")
-        check_public_tree(cwd, version)
-        check_workflows(cwd, version)
         entries = [{**entry, "version": version} for entry in entries]
+    for commit in shared_list.commits({shared_list.LIST_KEY: entries}):
+        check_version(cwd, commit)
     # Two that add at once wait for each other here, so that neither's parts are lost.
     with (destination / (LIST_FILE + ".lock")).open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -1015,9 +1027,7 @@ def mail(cwd, run_id, commit, listed, done, message):
         letter = {shared_list.MAIL_KEY: str(run_id),
                   shared_list.LIST_KEY: [entry for entry in listed if entry["name"] in known or entry["name"] in new]}
         made = commit_with_request(cwd, tip, letter, f"{message} {STARTS_NO_RUN}")
-        check_public_tree(cwd, made)
-        check_workflows(cwd, made)
-        check_remote(cwd)
+        check_push(cwd, made)
         result = call(["git", "push", "--no-follow-tags", PUSH_REMOTE, f"{made}:refs/heads/{BRANCH}"], cwd=cwd)
         if result.returncode != 0:
             raise RemoteFailure(f"the mail was not pushed: {(result.stderr or result.stdout).strip()[:300]}")
@@ -1079,6 +1089,7 @@ def run_list(cwd, parent, request, destination, message, progress=print):
     if not listed:
         raise RemoteFailure(f"the request has no {shared_list.LIST_KEY}")
     shared_list.job_count(request, listed)
+    check_bench(cwd, parent, [part for part in listed if not part.version])
     unknown = unknown_classes(cwd, parent, request)
     if unknown:
         raise RemoteFailure(f"no such test class: {', '.join(unknown)}")

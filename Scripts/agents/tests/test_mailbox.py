@@ -280,7 +280,7 @@ class RehearsalTests(remote_case.RemoteTestCase):
         self.assertEqual((outcome["missing"], len(outcome["runs"])), ([], 1))
         self.assertLess(self.minute("short: PASSED"), 6)
         self.assertGreater(self.minute("long: PASSED"), 60)
-        self.assertEqual([text for _, text in self.said if "PASSED" in text].count("short: PASSED in 2.0 minutes, by job 1, after nothing"), 1)
+        self.assertEqual([text for _, text in self.said if "PASSED" in text].count("short: PASSED in 2.0 minutes, on Mac 1, after nothing"), 1)
 
     def test_parts_that_are_added_are_mailed_and_done_in_the_same_run_with_their_own_version(self):
         self.github(jobs=2)
@@ -403,6 +403,7 @@ class RehearsalTests(remote_case.RemoteTestCase):
                                    ([practice(name) for name in NAMES[:20]], {}, "1 to 20 parts"),
                                    ([practice("b")], {"version": private}, "private paths"),
                                    ([practice("b")], {"version": "nowhere"}, "rev-parse failed"),
+                                   ([{**practice("b"), "request": {"commit": private}}], {}, "private paths"),
                                    ([{"name": "b", "kind": "sped"}], {}, "not one of")):
             with self.subTest(why=why), self.assertRaisesRegex((github_run.RemoteFailure, ValueError), why):
                 self.add(*entries, **more)

@@ -166,6 +166,12 @@ def from_letter(letter, run, known):
     return listed
 
 
+def commits(request):
+    """The commits beside the run's own that the parts of the request's list need on GitHub: the versions that parts are done with, and
+    those of the app that a VoiceOver part measures, which its bench's request names by "commit"."""
+    return set(re.findall(r'"(?:version|commit)": "([0-9a-f]{40})"', json.dumps(request.get(LIST_KEY, []))))
+
+
 def job_count(request, listed):
     """How many jobs work on the list: the request's number, else one for each part of `listed`, as far as GitHub runs them at
     once."""
@@ -327,5 +333,5 @@ def result_line(content):
     before = ", ".join(content.get("after", [])) or "nothing"
     version = f", version {content['version'][:9]}" if content.get("version") else ""
     mail = f"; {content['mail']}" if content.get("mail") else ""
-    return (f"{content['name']}: {content.get('verdict')} in {content.get('minutes')} minutes, by job {content.get('job')}, "
+    return (f"{content['name']}: {content.get('verdict')} in {content.get('minutes')} minutes, on Mac {content.get('job')}, "
             f"after {before}{version}{mail}")
