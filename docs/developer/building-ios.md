@@ -208,7 +208,7 @@ It takes the heavy-work lock, so it waits behind any build already going on this
 - installs with `xcrun devicectl device install app`, and tells you to open TextMouth on your iPhone.
 
 Its variables:
-- `SIZE_PROFILE=light` is the default, since the iPhone's size is not what matters yet and the full profile's link takes several GB of memory.
+- `SIZE_PROFILE=light` is the default, since the full profile's link takes several GB of memory; the light app is 25.7 MB, and its compiler takes much memory too ([The light build](building-release.md#the-light-build)).
   `SIZE_PROFILE=full` takes every size setting, and says to quit other heavy apps first (see [The Release size settings](building-release.md#the-release-size-settings)).
 - `TEAM=<10-character team identifier>`, else the environment variable `TEXTMOUTH_TEAM`, else the one team in Xcode's preferences.
   With several teams the command lists their names and asks for `TEAM=`.
@@ -233,6 +233,7 @@ The command prints the fixes for the errors a person is likely to meet:
 - **Expired profile:** run again, which makes a new one.
 - **Bundle identifier another team holds:** use the team that holds it (`TEAM=`), or sign the other Apple ID out of Xcode's Accounts.
 - **No team:** step 1.
+  If Xcode remembers a team but is signed out of every Apple ID, the command stops before the build and says to sign in again.
   If Xcode's preferences hold an Apple ID but no team, a sign-in was begun and not finished: the message says to sign in again in Xcode > Settings > Accounts, or to give `TEAM=`.
 - **iPhone newer than this Xcode supports:** update Xcode.
 

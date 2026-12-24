@@ -88,6 +88,13 @@ FINISH_SIGN_IN_STEPS = """Xcode has your Apple ID, but its sign-in is not finish
   2. Sign in to your Apple ID again there.
   3. Run this command again.
 Or give the team's 10-character identifier yourself with TEAM=<identifier> (make) or --team (the script)."""
+# Said when Xcode remembers a team and its list of Apple IDs is empty: it was signed out. Xcode would begin the build and
+# end it with "No Accounts: Add a new account in Accounts settings."
+SIGN_IN_AGAIN_STEPS = """Xcode is signed out of your Apple ID, so it cannot sign the app. It still remembers your team.
+  1. Open Xcode, then choose Xcode > Settings > Accounts (named Apple Accounts in Xcode 27).
+  2. Choose Sign In, and sign in to your Apple ID.
+  3. Open your account there, then its team: Xcode 27 saves a team only once its page has been opened.
+  4. Run this command again."""
 # The preferences key under which Xcode lists the Apple IDs it has been given.
 APPLE_ID_LISTS_KEY = "DVTDeveloperAccountManagerAppleIDLists"
 
@@ -129,28 +136,38 @@ def teams_in_preferences(preferences):
 
 def has_apple_id(preferences):
     """True when Xcode's preferences hold at least one account identifier under APPLE_ID_LISTS_KEY. The form of the value
-    is not relied on: any non-empty text found anywhere inside it (in a list, or a dict's keys or values) counts. Only
-    the fact is used; the identifier itself is never shown."""
+    is not relied on: any non-empty text found anywhere inside it (in a list, or a dict's keys or values) counts, except
+    a list's own name, as in {"IDE.Identifiers.Prod": []}. Only the fact is used; the identifier itself is never shown."""
     def holds_text(value):
         if isinstance(value, str):
             return bool(value.strip())
         if isinstance(value, dict):
-            return any(holds_text(key) or holds_text(item) for key, item in value.items())
+            return any(holds_text(item) or (holds_text(key) and not isinstance(item, list)) for key, item in value.items())
         if isinstance(value, (list, tuple)):
             return any(holds_text(item) for item in value)
         return False
     return isinstance(preferences, dict) and holds_text(preferences.get(APPLE_ID_LISTS_KEY))
 
 
+def is_signed_out(preferences):
+    """True when Xcode's list of Apple IDs is there, in the form Xcode 27 gives it (named lists), and every list is empty.
+    Without the key, or in a form this script does not know, the answer is False: Xcode itself then decides."""
+    lists = preferences.get(APPLE_ID_LISTS_KEY) if isinstance(preferences, dict) else None
+    return isinstance(lists, dict) and bool(lists) and all(isinstance(each, list) and not each for each in lists.values())
+
+
 def choose_team(flag, environ, read_preferences):
     """The Team to sign for. The flag wins, then the environment's TEXTMOUTH_TEAM (each gives only an identifier, so
     its name is not known), then the one team in Xcode's preferences, which `read_preferences()` gives. Raises
-    MissingStep, with the steps to take, when there is none, several, or a form it does not recognize."""
+    MissingStep, with the steps to take, when there is none, several, or a form it does not recognize, and when Xcode
+    remembers teams but is signed out of every Apple ID."""
     given = flag or environ.get(TEAM_ENVIRONMENT)
     if given:
         return Team(given, "", False)
     preferences = read_preferences()
     teams, recognized = teams_in_preferences(preferences)
+    if teams and is_signed_out(preferences):
+        raise MissingStep(SIGN_IN_AGAIN_STEPS)
     if len(teams) == 1:
         return teams[0]
     if len(teams) > 1:
@@ -316,8 +333,8 @@ FAILURE_HINTS = (
      r"bundle identifier.{0,60}(not available|already|in use)|identifier.{0,40}already in use",
      "Another team already holds this app's bundle identifier, so your team cannot sign it. "
      "Use the team that holds it (TEAM=...), or sign out the other Apple ID in Xcode > Settings > Accounts."),
-    (r"no account for team|no accounts? with|requires a development team|no team found|add an account",
-     "Xcode has no Apple ID for this team. Add it in Xcode > Settings > Accounts, then run this again."),
+    (r"no account for team|no accounts?(:| with)|requires a development team|no team found|add an account",
+     "Xcode has no Apple ID for this team. Sign in to it in Xcode > Settings > Accounts, then run this again."),
     (r"device is locked|locked device|please unlock|unlock (the|your) (device|iphone)",
      "The iPhone is locked. Unlock it, keep it awake, and run this again."),
     (r"is not installed\. please download|platform.{0,40}not installed|iOS .{0,20}(not installed|must be installed)",

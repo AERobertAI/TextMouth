@@ -267,12 +267,18 @@ final class InterfaceTextShippedPackTests: XCTestCase {
     /// fill leaves every line unchanged (each equals its `base`), an Export applies every line in full, and the plural lines
     /// are `plural` in every language, though the pack stores a plural whose forms read alike as one text. Then one file
     /// filled for all 25 languages, the largest the app writes, is read, not refused for its size. The sizes are printed.
+    ///
+    /// The app fills such a file one language at a time, and each time reads and writes the whole file, so filling it 25
+    /// times over took most of this test. The first three languages are filled so, and give the very bytes that one fill
+    /// of the third gives in a file of the first two put together as plain JSON (`fileHolding`). So the last language is
+    /// filled in a file of the other 24 put together, which writes all 25 as the app does.
     func testAFillAndAnExportOfEveryLanguageReadBackWithNoLineIgnored() throws {
         let host = try shipped()
         let engine = InterfaceTextEngine(tables: host.pack, report: { _ in })
         let english = try XCTUnwrap(engine.reference(language: "en"))
         var wrong: [String] = []
-        var everyLanguage: Data?
+        // Each language's own fill, in the languages' order.
+        var fills: [Data] = []
         var sizes: [String] = []
         for language in host.languages {
             let reference = try XCTUnwrap(engine.reference(language: language))
@@ -287,15 +293,38 @@ final class InterfaceTextShippedPackTests: XCTestCase {
                 wrong.append("export \(language): \(exported.ignored.count) ignored, \(exported.inUse.count) in use; first \(exported.ignored.prefix(3))")
             }
             sizes.append("\(language) \(fill.count)")
-            everyLanguage = InterfaceTextOverridesWriter.filled(existing: everyLanguage, reference: reference) ?? everyLanguage
+            fills.append(fill)
         }
         XCTAssertTrue(wrong.isEmpty, "\(wrong.count) differ:\n" + wrong.prefix(Self.listed).joined(separator: "\n"))
-        let all = try XCTUnwrap(everyLanguage)
+
+        /// `existing` with `language` filled in, as the app fills it.
+        func filling(_ language: String, in existing: Data?) throws -> Data {
+            let reference = try XCTUnwrap(engine.reference(language: language))
+            return try XCTUnwrap(InterfaceTextOverridesWriter.filled(existing: existing, reference: reference), "no fill for \(language)")
+        }
+        let firstThree = host.languages.prefix(3)
+        let oneByOne = try firstThree.reduce(nil) { try filling($1, in: $0) }
+        let third = try XCTUnwrap(firstThree.last)
+        XCTAssertEqual(
+            oneByOne, try filling(third, in: try Self.fileHolding(fills.prefix(2))),
+            "a file filled one language at a time differs from one put together"
+        )
+        let all = try filling(try XCTUnwrap(host.languages.last), in: try Self.fileHolding(fills.dropLast()))
         print("Shipped pack: fill sizes \(sizes.joined(separator: ", ")); all 25 languages in one file: \(all.count) bytes (limit \(InterfaceTextOverridesFile.largestSize))")
         let combined = InterfaceTextOverridesFile.read(all, reference: english)
         XCTAssertNil(combined.fileProblem, "a file filled for all 25 languages is refused: \(all.count) bytes")
         XCTAssertEqual(combined.ignored.count, 0)
         XCTAssertEqual(combined.unchanged, host.ids.count * host.languages.count)
+    }
+
+    /// One file with the languages of every one of `fills`, put together as plain JSON, not by the app's writer.
+    private static func fileHolding(_ fills: some Sequence<Data>) throws -> Data {
+        var languages: [String: Any] = [:]
+        for fill in fills {
+            let file = try XCTUnwrap(try JSONSerialization.jsonObject(with: fill) as? [String: Any])
+            languages.merge(try XCTUnwrap(file["languages"] as? [String: Any])) { _, new in new }
+        }
+        return try JSONSerialization.data(withJSONObject: ["version": InterfaceTextOverridesFile.version, "languages": languages])
     }
 
     // MARK: - The bundle

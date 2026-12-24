@@ -24,8 +24,9 @@
 #                                for Swift and C, -Oz for C, and
 #                                -conditional-runtime-records), so the
 #                                optimizer's output is what is tested; on a Mac
-#                                only -Oz for C, since full LTO's link takes
-#                                several GB of memory. One flag is LEFT OUT:
+#                                no LTO, whose link takes several GB of memory,
+#                                but each module's code generated as one unit.
+#                                One flag is LEFT OUT of both:
 #                                -internalize-at-link makes public symbols
 #                                internal at link time, and the test bundle links
 #                                against the app's symbols (BUNDLE_LOADER), so it

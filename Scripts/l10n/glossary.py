@@ -114,6 +114,9 @@ class Glossary:
         # mask_names' answers by text: `check` masks the same English once for every term it looks for (4.8 million
         # times for 46,715 strings on November 20, 2026), and the names never change once a glossary is made.
         self._masked = {}
+        # _terms_found's answers by text: `check` looks for the same terms in one English text once for each language,
+        # and the terms never change once a glossary is made either.
+        self._found = {}
 
     # ---- reading ----
 
@@ -239,14 +242,16 @@ class Glossary:
             code = code.rsplit("-", 1)[0]
         return None
 
+    def _terms_found(self, english):
+        """The terms found in `english` (see term_in), in the glossary's order, whatever languages translate them."""
+        if english not in self._found:
+            self._found[english] = [term for term in self.terms if self.term_in(term, english)]
+        return self._found[english]
+
     def found_in(self, english, language):
         """The (term, entry) pairs for the terms found in `english` that have a translation in `language` (see term_in)."""
-        found = []
-        for term in self.terms:
-            entry = self.translation_of(term, language)
-            if entry and self.term_in(term, english):
-                found.append((term, entry))
-        return found
+        pairs = ((term, self.translation_of(term, language)) for term in self._terms_found(english))
+        return [(term, entry) for term, entry in pairs if entry]
 
     def terms_in(self, english, language):
         """The terms found in `english` that have a translation in `language`, as dicts for a batch: the term, its

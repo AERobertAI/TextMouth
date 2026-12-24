@@ -46,6 +46,10 @@ def listing(*entries):
     return {"info": {"outcome": "success"}, "result": {"devices": list(entries)}}
 
 
+# Xcode 27's list of Apple IDs when nobody is signed in.
+SIGNED_OUT = {"IDE.Identifiers.Prod": [], "IDE.Prod": []}
+
+
 class TeamTests(unittest.TestCase):
     """Choosing the team: the flag, the environment, and Xcode's preferences."""
 
@@ -102,6 +106,27 @@ class TeamTests(unittest.TestCase):
             with self.subTest(held=held), self.assertRaises(tool.MissingStep) as caught:
                 tool.choose_team(None, {}, lambda: {"DVTDeveloperAccountManagerAppleIDLists": held})
             self.assertIn("Add your Apple ID", str(caught.exception))
+
+    def test_a_lists_own_name_is_no_apple_id(self):
+        # Xcode 27's form with nobody signed in and no team.
+        with self.assertRaises(tool.MissingStep) as caught:
+            tool.choose_team(None, {}, lambda: {"DVTDeveloperAccountManagerAppleIDLists": SIGNED_OUT})
+        self.assertIn("Add your Apple ID", str(caught.exception))
+
+    def test_a_remembered_team_with_nobody_signed_in_says_to_sign_in_again(self):
+        for teams in ([TEAM_A], [TEAM_A, TEAM_B]):
+            preferences = {"DVTDeveloperAccountManagerAppleIDLists": SIGNED_OUT, "IDEProvisioningTeamByIdentifier": {"a": teams}}
+            with self.subTest(teams=len(teams)), self.assertRaises(tool.MissingStep) as caught:
+                tool.choose_team(None, {}, lambda: preferences)
+            self.assertIn("Xcode is signed out", str(caught.exception))
+            self.assertIn("Sign In", str(caught.exception))
+
+    def test_only_empty_lists_in_the_known_form_count_as_signed_out(self):
+        # One account in one of the lists, no key at all, and forms the script does not know: Xcode decides.
+        for held in ({"IDE.Identifiers.Prod": [{"identifier": "x"}], "IDE.Prod": []}, None, {}, [], {"IDE.Prod": "text"}):
+            preferences = {"DVTDeveloperAccountManagerAppleIDLists": held, "IDEProvisioningTeamByIdentifier": {"a": [TEAM_A]}}
+            with self.subTest(held=held):
+                self.assertEqual(tool.choose_team(None, {}, lambda: preferences).team_id, "AAAAAAAAAA")
 
     def test_a_team_wins_over_an_apple_id_list(self):
         preferences = {"DVTDeveloperAccountManagerAppleIDLists": ["reader@example.com"],
@@ -359,6 +384,7 @@ class FailureHintTests(unittest.TestCase):
             ("error: Failed to register bundle identifier. The app identifier \"a.b\" cannot be registered to your "
              "development team because it is not available.", "Another team already holds"),
             ("error: No Account for Team \"AAAAAAAAAA\"", "Settings > Accounts"),
+            ("error: No Accounts: Add a new account in Accounts settings.", "Settings > Accounts"),
             ("The device is locked.", "Unlock it"),
             ("iOS 26.0 is not installed. Please download and install the platform", "Settings > Components"),
             ("Unable to find a destination matching the provided destination specifier", "destination"),
@@ -526,6 +552,13 @@ class MainTests(unittest.TestCase):
         status, out, err = self.run_main()
         self.assertEqual(status, 2)
         self.assertIn("Xcode > Settings > Accounts", err)
+        self.assertEqual(self.commands, [])
+
+    def test_being_signed_out_stops_with_status_2_before_anything_runs(self):
+        self.prefs = {"DVTDeveloperAccountManagerAppleIDLists": SIGNED_OUT, "IDEProvisioningTeamByIdentifier": {"a": [TEAM_A]}}
+        status, _, err = self.run_main()
+        self.assertEqual(status, 2)
+        self.assertIn("Xcode is signed out", err)
         self.assertEqual(self.commands, [])
 
     def test_no_device_stops_with_status_2_before_the_build(self):
