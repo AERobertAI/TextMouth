@@ -92,9 +92,10 @@ When it needs what only the app can do, it declares a protocol or a hook, and th
    A string that no person reads, such as a log line, is marked `// l10n: no (reason)`.
 
 ## No reflection metadata
-<!-- id: libraries-no-reflection-metadata; keys: SWIFT_REFLECTION_METADATA_LEVEL, SelfDescribingCase, NamedCase, ReflectionPrintGuard, Mirror, String(reflecting:), DeprecatedDeclaration, any Error; src: project.yml, TextMouth/Base/SelfDescribingCase.swift, TextMouth/Base/ReflectionPrintGuard.swift, TextMouth/Base/ErrorLogDescription.swift, TextMouthModuleTests/ReflectionPrintResolver.swift, TextMouthModuleTests/CaseDescriptionTests.swift -->
+<!-- id: libraries-no-reflection-metadata; keys: SWIFT_REFLECTION_METADATA_LEVEL, SelfDescribingCase, NamedCase, ReflectionPrintGuard, Mirror, String(reflecting:), DeprecatedDeclaration, any Error; src: project.yml, TextMouth/Parsers/SwiftSoupErrorText.swift, TextMouth/Base/SelfDescribingCase.swift, TextMouth/Base/ReflectionPrintGuard.swift, TextMouth/Base/ErrorLogDescription.swift, TextMouthModuleTests/ReflectionPrintResolver.swift, TextMouthModuleTests/CaseDescriptionTests.swift -->
 
 The six libraries are built with `SWIFT_REFLECTION_METADATA_LEVEL: none` in every configuration, Debug included, so the suite tests what ships; it saves 231,256 bytes of the iPhone app and 280,848 of the Mac app ([the measurement](../../research/SWIFT-REFLECTION-LIBRARIES-2026-12-05.md)).
+SwiftSoup is built without it too, and `SwiftSoupErrorText.swift` in Parsers gives its error the text it had.
 The apps and the test bundles keep the metadata, since SwiftUI and the tests read it.
 
 - **What stops working.**

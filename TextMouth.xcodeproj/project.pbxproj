@@ -236,6 +236,7 @@
 		0C175454C735BA9A25683DEA /* PageImageReader+Formats.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFF135D3C51B62986232DBD9 /* PageImageReader+Formats.swift */; };
 		0C1F938631F4C2F6C5153CAF /* LogTestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7737CBC22E37E0A50EFE0839 /* LogTestSupport.swift */; };
 		0C3040011E1DC94CD901CDA5 /* LegacyPowerPointSlides.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4B7F796326813B7F6F65E3B /* LegacyPowerPointSlides.swift */; };
+		0C5F48E851EBD3EEED1FF515 /* SwiftSoupErrorText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C7639BC69F3100D453C325F /* SwiftSoupErrorText.swift */; };
 		0C691E9E0325B596D657AF93 /* PhoneTranscriptionCommandTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 621D6E9BB8167162E750B2EE /* PhoneTranscriptionCommandTests.swift */; };
 		0C6B1DCB552640396782A862 /* LaunchSeams.swift in Sources */ = {isa = PBXBuildFile; fileRef = C465AE5B3BD85EF8E9E42832 /* LaunchSeams.swift */; };
 		0C7EC4D0461E4EB6B0370E66 /* PhoneFeedsHub.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8D6D0D62E7B310877C9C141 /* PhoneFeedsHub.swift */; };
@@ -954,6 +955,7 @@
 		322FB7F319A1A8803F9E3D0F /* PlaybackPlaces.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D9D4F589DFA69A58B419105 /* PlaybackPlaces.swift */; };
 		324ACB2198DD703130EFA666 /* LibraryViewModel+FolderManagement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 969830FA3CFFC902338D9B57 /* LibraryViewModel+FolderManagement.swift */; };
 		324DC9065800316352BE50E1 /* CueSheetImportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 567BD9711EF3142860100425 /* CueSheetImportTests.swift */; };
+		32618447FFF9028DE90E72D5 /* SwiftSoupErrorText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C7639BC69F3100D453C325F /* SwiftSoupErrorText.swift */; };
 		3268DA9E12908E89222FA1BD /* EBrailleReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5124102C54BF82CB1697B9BB /* EBrailleReader.swift */; };
 		326C26719385BA27485C660D /* AppleConvertedSamples.swift in Sources */ = {isa = PBXBuildFile; fileRef = A27669C4B025F88A76E2E45E /* AppleConvertedSamples.swift */; };
 		326E8CB0A0281EE93E31869B /* OfficeCryptoDecryptor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2C56135E0AB2A5543E9F5F /* OfficeCryptoDecryptor.swift */; };
@@ -7465,6 +7467,7 @@
 		9C118831C3D440EAC1B87EBB /* FolderDuplicateRepairTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderDuplicateRepairTests.swift; sourceTree = "<group>"; };
 		9C37670DB3EF15CEE96A14C4 /* StableSort.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StableSort.swift; sourceTree = "<group>"; };
 		9C6AA44891C5E26689668466 /* ImportDecisionSheetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportDecisionSheetTests.swift; sourceTree = "<group>"; };
+		9C7639BC69F3100D453C325F /* SwiftSoupErrorText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwiftSoupErrorText.swift; sourceTree = "<group>"; };
 		9C78C4BF6B2C184DD616962A /* ReaderViewModel+Unlock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ReaderViewModel+Unlock.swift"; sourceTree = "<group>"; };
 		9CAE3FEBBC126033BF3765EC /* SilentKeyEquivalent+iOS.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SilentKeyEquivalent+iOS.swift"; sourceTree = "<group>"; };
 		9CF0C9FDF0AF967C7758E7E2 /* OwnReaderCancellationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OwnReaderCancellationTests.swift; sourceTree = "<group>"; };
@@ -10014,6 +10017,7 @@
 				D2DBB56EB2CAB66BCF662BBD /* SSMLReader.swift */,
 				12F899161B1C83FB4E1D09C5 /* SubRipReader.swift */,
 				F8ACA25E6F8C1D1969695445 /* SubstitutionRule.swift */,
+				9C7639BC69F3100D453C325F /* SwiftSoupErrorText.swift */,
 				277336A49C6F00B50A90782A /* TextCacheFingerprint.swift */,
 				1A4E578C5D2D203D19826D77 /* TextDecoderWording.swift */,
 				1FF6DC8AAE29810C04E9864F /* TextEncodingByteGrammar.swift */,
@@ -15963,6 +15967,7 @@
 				0A9475E621BF378DAFB2CE20 /* SpreadsheetReader.swift in Sources */,
 				09200E6BF1BDB071E90FF702 /* SubRipReader.swift in Sources */,
 				9DF54D82B0C3753ABD6B5694 /* SubstitutionRule.swift in Sources */,
+				0C5F48E851EBD3EEED1FF515 /* SwiftSoupErrorText.swift in Sources */,
 				E12985799B992C1D9EECFD7F /* TTADecoder.swift in Sources */,
 				3288B9E8D7BF4F3ACA86FA88 /* TTMLReader.swift in Sources */,
 				CA7AE7B1FA46A1D1B032391B /* TextCacheFingerprint.swift in Sources */,
@@ -18671,6 +18676,7 @@
 				F39FF4A22F62A073D6E5E2BD /* SpreadsheetReader.swift in Sources */,
 				DD74C6910758608425272A4F /* SubRipReader.swift in Sources */,
 				0F3A0DCF484FCFE0BE0A7AB3 /* SubstitutionRule.swift in Sources */,
+				32618447FFF9028DE90E72D5 /* SwiftSoupErrorText.swift in Sources */,
 				A81DDF4A73BB181C289D40A6 /* TTADecoder.swift in Sources */,
 				F0ABF4F00B50C6A84A120356 /* TTMLReader.swift in Sources */,
 				593F3A6098C32214A9725FD5 /* TextCacheFingerprint.swift in Sources */,
@@ -19436,6 +19442,7 @@
 				PRODUCT_MODULE_NAME = TextMouth;
 				PRODUCT_NAME = TextMouth;
 				SDKROOT = iphoneos;
+				STRIPFLAGS = "-N";
 				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Vendor/lame/include $(SRCROOT)/Vendor/ObjCExceptionCatcher/include $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(SRCROOT)/TextMouthFFmpeg/include $(TEXTMOUTH_CMARK_INCLUDES)";
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEXTMOUTH_VERSION_SUFFIX = "";
@@ -19611,6 +19618,7 @@
 				SKIP_INSTALL = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-Osize";
+				SWIFT_REFLECTION_METADATA_LEVEL = none;
 				SWIFT_SUPPRESS_WARNINGS = YES;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -19696,6 +19704,7 @@
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = TextMouth/Resources/Info.plist;
+				INFOPLIST_OUTPUT_FORMAT = binary;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -19874,6 +19883,7 @@
 				SKIP_INSTALL = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-Osize";
+				SWIFT_REFLECTION_METADATA_LEVEL = none;
 				SWIFT_SUPPRESS_WARNINGS = YES;
 			};
 			name = Release;
@@ -20147,6 +20157,7 @@
 				PRODUCT_NAME = SwiftSoup;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
+				SWIFT_REFLECTION_METADATA_LEVEL = none;
 				SWIFT_SUPPRESS_WARNINGS = YES;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -20618,6 +20629,7 @@
 				PRODUCT_NAME = SwiftSoup;
 				SDKROOT = macosx;
 				SKIP_INSTALL = YES;
+				SWIFT_REFLECTION_METADATA_LEVEL = none;
 				SWIFT_SUPPRESS_WARNINGS = YES;
 			};
 			name = Debug;
@@ -20678,6 +20690,7 @@
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = TextMouth/Resources/Info.plist;
+				INFOPLIST_OUTPUT_FORMAT = binary;
 				LD_EXPORT_SYMBOLS = NO;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -20689,6 +20702,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.textmouth.TextMouth;
 				PRODUCT_NAME = TextMouth;
 				SDKROOT = macosx;
+				STRIPFLAGS = "-N";
 				STRIP_INSTALLED_PRODUCT = YES;
 				STRIP_STYLE = all;
 				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Vendor/lame/include $(SRCROOT)/Vendor/ObjCExceptionCatcher/include $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(SRCROOT)/TextMouthFFmpeg/include $(TEXTMOUTH_CMARK_INCLUDES)";

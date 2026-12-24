@@ -27,6 +27,8 @@ A request sent by hand may carry "type_select_probe": true, which lets LibraryTy
 otherwise, since it costs about 72 seconds and its findings are settled). One may also ask for the VoiceOver probe
 (runner_voiceover_probe.py, which names its request key), which the first shard runs before its tests, whatever classes
 the request names: it asks whether VoiceOver starts, moves, and speaks on the runner, and it is no verdict on the tests.
+And one may ask for a size trial (runner_size_trial.py, which names its key too): the job then builds and measures apps,
+and runs no test.
 
 Before the build the derived-data folder's module caches are emptied when they were made on another runner image or
 toolchain (runner_module_cache.py); a run whose build still fails with "has been modified since the module file", before
@@ -66,6 +68,7 @@ import runner_ax_probe  # noqa: E402
 import runner_module_cache  # noqa: E402
 import runner_diagnose  # noqa: E402
 import runner_settings  # noqa: E402
+import runner_size_trial  # noqa: E402
 import runner_voiceover_probe  # noqa: E402
 import ios_ui_tests  # noqa: E402
 import shard  # noqa: E402
@@ -474,6 +477,12 @@ def main(argv):
     if not 1 <= args.shard <= max(1, args.of):
         print(f"run-on-runner: shard {args.shard} is not among {args.of}", file=sys.stderr)
         return 2
+    if runner_size_trial.asked(request):
+        # A request sent by hand builds and measures apps in place of the tests, and writes its own results.
+        status = runner_size_trial.run(request, args.shard, args.of, out, args.limit_minutes)
+        if (out / "summary.md").is_file():
+            print((out / "summary.md").read_text())
+        return status
     try:
         read_skips()  # A bad line stops the job before the build, naming the line.
     except BadSkipLine as error:
