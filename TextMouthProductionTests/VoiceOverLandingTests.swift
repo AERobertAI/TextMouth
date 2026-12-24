@@ -144,6 +144,70 @@ final class VoiceOverLandingTests: XCTestCase {
         }
     }
 
+    /// Once Play has had the keyboard, the listener's own way back to it moves nothing: with VoiceOver's cursor apart from the
+    /// keyboard, the app would take the keyboard out of the text each time VoiceOver passes Play.
+    func testPlayGetsTheKeyboardOnlyWhereTheAppBringsVoiceOver() {
+        let place = Place()
+        defer { place.window.close() }
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window, windowRemembers: true)
+        for expected in ["as the book opened", "on the listener's own way"] {
+            VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+            letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.1)
+            XCTAssertEqual(keyboardMoves, [place.marked], expected)
+            VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+        }
+
+        // Control-Tab from the text brings VoiceOver to Play, and the keyboard after it.
+        VoiceOverLanding.shared.moveToMarkedElement(in: place.window)
+        VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+        letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.1)
+        XCTAssertEqual(keyboardMoves, [place.marked, place.marked], "Play was not remembered after Control-Tab")
+    }
+
+    /// A key or click in the half second before Play gets the keyboard: Space leaves it on its way to Play, and one that takes
+    /// the keyboard to another place, as Control-Tab does to the text or Go to Percent to its field, keeps it there. The
+    /// shortcut monitor can see the key before the app's own does, so both ways of hearing it count.
+    func testPlayDoesNotTakeTheKeyboardFromWhereTheListenerBringsIt() {
+        let ways: [@MainActor (NSWindow) -> Void] = [
+            { VoiceOverLanding.shared.listenerActed(in: $0) }, { _ = VoiceOverLanding.shared.keyComes(in: $0) },
+        ]
+        for press in ways {
+            for movesKeyboard in [false, true] {
+                let place = Place()
+                defer { place.window.close() }
+                keyboardMoves = []
+                place.window.makeFirstResponder(nil)
+                VoiceOverLanding.shared.markedElementAppeared(in: place.window, windowRemembers: true)
+                VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+                press(place.window)
+                if movesKeyboard { place.window.makeFirstResponder(place.other) }
+                // A second key goes to what has the keyboard now, and doesn't make that Play's to take.
+                press(place.window)
+                letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.1)
+                XCTAssertEqual(keyboardMoves, movesKeyboard ? [] : [place.marked], "The keyboard was moved: \(movesKeyboard)")
+            }
+        }
+    }
+
+    /// The window closes, a sheet covers it, or VoiceOver is switched off in that half second: the keyboard stays.
+    func testPlayGetsNoKeyboardOnceItsWindowOrVoiceOverHasGone() {
+        let ends: [(String, @MainActor (NSWindow) -> Void)] = [
+            ("closed", { $0.close() }), ("covered", { _ in VoiceOverLanding.isFront = { _ in false } }),
+            ("VoiceOver off", { _ in VoiceOverLanding.voiceOverRuns = { false } }),
+        ]
+        for (name, end) in ends {
+            VoiceOverLanding.isFront = { _ in true }
+            VoiceOverLanding.voiceOverRuns = { true }
+            let place = Place()
+            defer { place.window.close() }
+            VoiceOverLanding.shared.markedElementAppeared(in: place.window, windowRemembers: true)
+            VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+            end(place.window)
+            letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.1)
+            XCTAssertEqual(keyboardMoves, [], name)
+        }
+    }
+
     /// A key pressed as a book opens is the reader's: Space, J, K and L must not go to Play in place of the shortcut.
     func testAKeyAsABookOpensIsNotGivenToPlay() {
         let place = Place()
