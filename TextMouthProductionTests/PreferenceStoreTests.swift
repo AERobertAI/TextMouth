@@ -45,7 +45,7 @@ final class PreferenceStoreTests: XCTestCase {
     /// Reuse one file for the silent tests. The preferences service may
     /// keep a file descriptor for each domain even after its last use.
     private static let suite = SandboxedPreferences("silent")
-    private static let silent = SilentDefaults(suiteName: suite.file.deletingPathExtension().path)
+    private static let silent = SilentDefaults(suiteName: suite.place.domain)
 
     /// Each case has distinct keys. Clear the suite between cases and
     /// iterations, and keep an ordinary handle for the same-suite check.
