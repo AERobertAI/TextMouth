@@ -529,7 +529,13 @@ struct ReaderBookContent: View {
     /// goes to the paragraph it was last on there, or the one being spoken.
     /// With the text hidden it says so, and focus stays.
     private func moveBetweenContentAndControls() {
-        switch shownMode.move(focusIsInContent: focusIsInContent) {
+        let move = shownMode.move(focusIsInContent: focusIsInContent)
+        #if os(macOS)
+        // In a book that has just opened, VoiceOver can still be on its way
+        // to Play, and the keyboard with it: the listener goes elsewhere.
+        if move != .sayHidden, let window = viewModel.hostWindow { VoiceOverLanding.shared.listenerActed(in: window) }
+        #endif
+        switch move {
         case .toControls:
             moveFocusToControls()
         case .intoFormattedText:
