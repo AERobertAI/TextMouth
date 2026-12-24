@@ -325,12 +325,11 @@ class Job:
             for place in SETTINGS:
                 (self.work / "kept" / place).mkdir(parents=True, exist_ok=True)
                 self.state["kept"][place] = order("rsync", "-a", f"{self.home / place}/", f"{self.work / 'kept' / place}/") == 0
-            if any(part.kind == "voiceover" for part in self.parts):
-                # By SQLite, since the system has the databases open. Only a copy that was made is put back: SQLite would empty a
-                # database for want of one.
-                copies = {f"/{PERMISSIONS}": self.work / "kept" / "system.db", str(self.home / PERMISSIONS): self.work / "kept" / "user.db"}
-                self.state["permissions"] = [(database, str(copy)) for database, copy in copies.items()
-                                             if order("sudo", "sqlite3", database, f".backup '{copy}'") == 0]
+            # The permissions too, whatever the list has: a VoiceOver part may still come by mail. By SQLite, since the system has the
+            # databases open. Only a copy that was made is put back: SQLite would empty a database for want of one.
+            copies = {f"/{PERMISSIONS}": self.work / "kept" / "system.db", str(self.home / PERMISSIONS): self.work / "kept" / "user.db"}
+            self.state["permissions"] = [(database, str(copy)) for database, copy in copies.items()
+                                         if order("sudo", "sqlite3", database, f".backup '{copy}'") == 0]
         else:
             order("sudo", "killall", "-KILL", *LEFT_RUNNING)
             # The service that holds the settings in memory ends before they are put back, so that it can't write over them, and

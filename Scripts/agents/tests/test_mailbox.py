@@ -106,6 +106,22 @@ class JobTests(unittest.TestCase):
         world.go()
         self.assertEqual(self.order(world), [*NAMES[:3], "new"])
 
+    def test_a_job_that_expected_no_voiceover_part_puts_back_what_a_mailed_one_changed(self):
+        old = [{"name": "speed", "kind": "speed"}, {"name": "mac", "kind": "mac-tests", "request": {"classes": ["OneTests"]}}]
+        mailed = [{"name": name, "kind": "voiceover", "request": {"a_place": {}}} for name in ("sheets", "books")]
+        world = list_world.World(self.work, {"list": old}, {"RUNNER_OS": "macOS", "RUNNER_ENVIRONMENT": "github-hosted"})
+        world.outcome = lambda command: (60, 1 if command[0] == "pgrep" else 0)
+        job = world.add(1)
+        world.at(2 * MINUTE, lambda: world.push(letter([old[0], *mailed, old[1]])))
+        world.go()
+        self.assertEqual((self.order(world), job.ended), (["speed", "sheets", "books", "mac"], True))
+        self.assertEqual({name: result["ready"] for name, result in world.results().items()}, dict.fromkeys(self.order(world), []))
+        # Both databases are copied once, and put back after each part from the first of VoiceOver's on.
+        words = [next((word for word in (".backup", ".restore", "run-on-runner.py") if word in " ".join(command)), None)
+                 for _, command in world.commands]
+        test, back = "run-on-runner.py", [".restore"] * 2
+        self.assertEqual([word for word in words if word], [".backup"] * 2 + [test, *back, test, *back, test])
+
     def test_one_job_has_rounds_for_the_longest_list_though_it_came_in_many_letters(self):
         listed = [practice(name, 5) for name in NAMES[:shared_list.MOST_PARTS]]
         world = list_world.World(self.work, {"list": listed[:2]})

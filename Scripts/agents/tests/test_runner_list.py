@@ -163,8 +163,10 @@ class ReadyTests(MacCase):
         self.assertFalse([line for line in self.commands(world, "sudo sqlite3") if ".restore" in line])
         self.assertEqual(world.results()["speed"]["ready"], ["not all permissions were put back"])
 
-    def test_without_a_voiceover_part_no_permission_is_touched(self):
-        self.assertFalse([line for line in self.commands(self.work(self.SPEED, self.OTHER)) if "sqlite3" in line or "tccd" in line])
+    def test_without_a_voiceover_part_the_permissions_are_copied_and_not_touched(self):
+        lines = self.commands(self.work(self.SPEED, self.OTHER))
+        self.assertEqual([".backup" in line for line in lines if "sqlite3" in line], [True, True])
+        self.assertFalse([line for line in lines if "tccd" in line])
 
     def test_the_library_and_the_benchs_loose_files_go_and_its_builds_stay(self):
         world = list_world.World(self.folder, {"list": [self.SPEED, self.OTHER]}, MAC)
