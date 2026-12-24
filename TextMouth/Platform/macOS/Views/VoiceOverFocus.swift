@@ -482,8 +482,9 @@ final class VoiceOverLanding: NSObject {
                       let found = target(window) else { return }
                 // VoiceOver came into this sheet over the window beneath, behind the keyboard, as it does once the
                 // listener has moved to another control than Play. In B240's focus bench (run 51522990301) it then
-                // followed no request, though told its window: 49 of 49 sheets. It did follow the keyboard to the control
-                // there, 40 of 40, and said it once.
+                // followed no request, though told its window: 49 of 49 sheets. It does follow the keyboard to the control,
+                // 163 of 163 (run 51542881366), but wasn't heard to say it in the 1.4 seconds these sheets stayed open. In
+                // sheets that had been open for some 15 seconds it did say it, 40 of 40.
                 let isSecond = self.asked.contains(window), isFromBeneath = self.reachedFromBeneath.contains(window)
                 self.asked.add(window)
                 if !isSecond, isFromBeneath, Self.canHaveKeyboard(found) { return Self.keyboardMover(found, window) }
