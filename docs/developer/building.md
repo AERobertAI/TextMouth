@@ -25,7 +25,7 @@ Run these from the repository root:
 ### Building, installing, and signing
 <!-- id: building-installing-signing; keys: make build, make install, make uninstall, SMALL_CODE, Release, dSYM, atos, codesign; src: Makefile, project.yml, Scripts/keep-installed-dsym.sh, Scripts/make-signing-identity.sh, TextMouthBraille/main.c -->
 
-- `make build` regenerates the project and builds the Release app as build/TextMouth.app, about 22 MB light on a Mac and 18 MB with every size setting (see [The Release size settings](building-release.md#the-release-size-settings)):
+- `make build` regenerates the project and builds the Release app as build/TextMouth.app, 21.8 MB with every size setting (see [The Release size settings](building-release.md#the-release-size-settings)):
   - without the code coverage Xcode's scheme gathers for tests;
   - with code nothing reaches left out;
   - and with its symbols stripped into build/DerivedData/Build/Products/Release/TextMouth.app.dSYM, which the next Release build replaces.
@@ -156,6 +156,7 @@ They then merge the result, `libtmffmpeg.a`, into the library they link, which t
 The user's real limit for the Mac app is 30 MB, and 40 MB a strict one; the 20 MB of before was a target to optimize under.
 `make check` warns above 30 MB and fails the app above 40 MB (see The make check gate, below).
 The FFmpeg helper took the Release app from 18.5 MB (version 0.5.0) to 21.0 MB (21,008,340 bytes), 2.5 MB of it the helper; the iPhone app is measured by `make ios-size` (see [Building TextMouthiOS for the simulator](building-ios.md)).
+Stripping the whole symbol table (`strip -N`), a binary Info.plist, and leaving out SwiftSoup's reflection metadata took the app with every size setting from 22,126,616 bytes to 21,810,354, measured on GitHub.
 Compiling the app and its packages for size (`-Osize`, and no export trie; see Make targets, above) brought the Release app from 23,545,276 bytes to 18,983,332 bytes, 19.0 MB, its executable from 22,820,048 to 18,258,016 bytes, in 35 files, measured by `make check`.
 Vendoring SwiftSoup then brought the Release app to 17,888,466 bytes.
 The price was slower HTML parsing at import, about 4 ms more for each megabyte of EPUB, since the SwiftSoup package parsed 43% slower at `-Osize`.
