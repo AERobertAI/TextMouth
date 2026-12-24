@@ -566,7 +566,7 @@ def find_link_map(derived_data):
 
 def build_command(derived_data, profile=size_settings.AUTO):
     """The argv of the device build: Release of the target TextMouthiOS for the iphoneos SDK, arm64, unsigned, small code
-    (-Osize and the size settings of Scripts/size_settings.py's profile, "auto" by default: every one on GitHub Actions, only the light ones on a Mac, as the Makefile's development builds take them), no coverage, a link map, and the strip an archive does
+    (-Osize and the size settings of Scripts/size_settings.py's profile, "auto" by default: the full profile on GitHub Actions, the light one on a Mac, as the Makefile's development builds take them), no coverage, a link map, and the strip an archive does
     (DEPLOYMENT_POSTPROCESSING=YES: a plain build leaves the symbol table in the executable, 14.1 MB of the iPhone app's
     27.5 MB on November 16, 2026, and the App Store's app is archived; the target's own STRIP_INSTALLED_PRODUCT=YES and
     STRIP_STYLE=all then apply, and the Mac app's Release settings in project.yml say the same)."""
