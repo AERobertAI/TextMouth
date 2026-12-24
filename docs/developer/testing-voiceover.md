@@ -14,6 +14,20 @@ Each test skips unless `TEXTMOUTH_VOICEOVER_PROBE` is 1.
 `run-ios-ui-tests.py` hands that variable to the test runner on a GitHub runner only, and a Python test fails if any other tracked file names the key or the variable.
 A test also leaves VoiceOver alone when it is on already, and turns it off in a teardown added before it turns it on.
 
+## A run that settles its question
+<!-- id: runs-that-settle; keys: tries, repeats, cases, rare fault, focus bench, plan of a run; src: Scripts/agents/runner_voiceover_probe.py -->
+
+The user's rule for every slow run, VoiceOver's above all: don't wait an hour for one or two tries of each case.
+Before a run is sent, its plan says:
+- **The cases:** one repeats the user's exact steps, and the others change one thing at a time.
+- **The tries of each case,** and how rare a fault they would still miss.
+  The numbers are the orchestrator's: 30 tries without a failure rule out one in ten, and 60 one in twenty.
+  A fault that belongs to a window or a launch is counted in windows or launches.
+- **What it does when a case fails:** the rest of its time goes to that case and its nearest neighbours.
+- **Its time:** a job's whole limit, or several jobs that each say something alone.
+
+The report gives tries and failures for each case, and what stays open.
+
 ## Testing where VoiceOver lands
 <!-- id: testing-voiceover-arrival; keys: B104, VoiceOverArrivalTests, VoiceOverLandingTests, PhoneValueRowTests, focus, retry, silent landing; src: TextMouthProductionTests/VoiceOverArrivalTests.swift, TextMouthProductionTests/VoiceOverLandingTests.swift, TextMouthiOSTests/PhoneValueRowTests.swift, TextMouth/Services/VoiceOverArrival.swift, Scripts/test/areas.conf, project.yml -->
 
