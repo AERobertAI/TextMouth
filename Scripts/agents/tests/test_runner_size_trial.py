@@ -3,8 +3,8 @@ tests.
 
 Run with: python3 -I -B -m unittest discover -s Scripts/agents/tests
 
-No test builds, launches, or fetches anything: the builds are stand-ins, and the logs and tool outputs are samples of what
-Xcode 27.2 prints.
+No test builds or fetches anything, or launches the app: the builds are stand-ins, a shell script stands in for the app, and
+the logs and tool outputs are samples of what Xcode 27.2 prints.
 """
 import contextlib
 import gzip
@@ -12,7 +12,9 @@ import io
 import json
 import os
 import plistlib
+import re
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -210,21 +212,87 @@ class MemoryTests(unittest.TestCase):
         self.assertEqual(trial.label_of("ld", ["ld", "-o"]), "ld", "a cut-off line names nothing")
 
 
-class LaunchTests(unittest.TestCase):
-    """What counts as a launch."""
+class LaunchTests(FolderTestCase):
+    """What counts as a good launch."""
+
+    # What an app that opened its library adds to the library's folder.
+    OPENED = ["Library", "Logs", trial.IDENTITY]
 
     def test_an_app_that_ends_did_not_stay_up(self):
         answers = iter([True, True, False])
         self.assertEqual(trial.stayed_up(lambda: next(answers), pause=lambda _: None), 2)
         self.assertEqual(trial.stayed_up(lambda: True, seconds=5, pause=lambda _: None), 5)
 
-    def test_a_launch_needs_the_time_the_files_and_no_crash_report(self):
-        full = trial.STAY_UP_SECONDS
-        self.assertTrue(trial.launch_verdict("x", full, 3, [])[0])
-        for seconds, wrote, reports in ((full - 1, 3, []), (full, 0, []), (full, 3, [Path("/r/TextMouth-1.ips")])):
-            launched, line = trial.launch_verdict("x", seconds, wrote, reports)
-            self.assertFalse(launched)
-            self.assertIn("DID NOT", line)
+    def test_a_good_launch_needs_the_time_the_library_and_no_crash_report(self):
+        full, report = trial.STAY_UP_SECONDS, Path("/r/TextMouth-1.ips")
+        good, line = trial.launch_verdict("x", full, self.OPENED, [])
+        self.assertTrue(good)
+        self.assertEqual(line, "launch of x: GOOD, up for 30 of 30 seconds, its library opened, 3 files and folders added, "
+                               "0 crash reports.")
+        unread = f"{trial.INDEX}{trial.UNREADABLE_MARK}20261223T000000Z"
+        for seconds, added, reports, said in (
+                (full - 1, self.OPENED, [], "up for 29 of 30"), (full, self.OPENED, [report], "1 crash reports: TextMouth-1.ips"),
+                (full, [], [], "NOT opened, 0 files and folders added, 0 crash reports. Added: nothing."),
+                # Files alone are not enough: the library's identity must be among them, and no copy of a damaged index.
+                (full, ["Library", "Logs"], [], "NOT opened"), (full, [*self.OPENED, unread], [], "NOT opened")):
+            good, line = trial.launch_verdict("x", seconds, added, reports)
+            self.assertFalse(good, said)
+            self.assertIn("NOT GOOD", line)
+            self.assertIn(said, line)
+
+    def launch(self, script):
+        """launch_mac's pair for an app that is the shell `script`, whose $2 is its data folder. The launch waits
+        until the script is done, and the trial looks for logs and crash reports in a temporary home folder."""
+        done = self.folder / "done"
+        executable = self.folder / "TextMouth.app" / "Contents" / "MacOS" / "TextMouth"
+        executable.parent.mkdir(parents=True)
+        executable.write_text(f"#!/bin/sh\n{script}\n: > '{done}'\nexec sleep 60\n")
+        executable.chmod(0o755)
+
+        def up(alive):
+            """Waits for the script, at most ten seconds, and says that it stayed up if it did."""
+            ends = time.monotonic() + 10
+            while not done.exists() and time.monotonic() < ends:
+                time.sleep(0.01)
+            return trial.STAY_UP_SECONDS if alive() else 0
+        self.change("stayed_up", up)
+        with mock.patch.object(Path, "home", return_value=self.folder / "home"):
+            return trial.launch_mac(self.folder / "TextMouth.app", "x", self.out)
+
+    def test_the_mac_app_is_given_a_library_and_only_what_it_adds_counts(self):
+        good, line = self.launch(f'[ -f "$2/{trial.INDEX}" ] && echo "{{}}" > "$2/{trial.IDENTITY}"')
+        self.assertTrue(good, line)
+        self.assertIn("1 files and folders added", line, "the library it was given is not counted")
+        self.assertEqual(json.loads((self.out / "x-data" / trial.INDEX).read_text()), trial.EMPTY_LIBRARY)
+
+    def test_a_mac_app_that_stays_up_without_its_library_is_no_good_launch(self):
+        good, line = self.launch(":")
+        self.assertFalse(good)
+        self.assertIn("up for 30 of 30 seconds, its library NOT opened, 0 files", line)
+
+    def test_the_logs_the_mac_app_writes_elsewhere_are_kept(self):
+        logs = self.folder / "home" / trial.MAC_LOGS
+        logs.mkdir(parents=True)
+        (logs / "debug.log").write_text("DATA_DIRECTORY_UNAVAILABLE")
+        self.launch(":")
+        self.assertTrue((self.out / "x-logs" / "debug.log").is_file())
+
+    def test_the_library_is_named_and_written_as_the_app_does_it(self):
+        def source(path):
+            """The Swift file at `path` in the app's sources."""
+            return (AGENTS.parents[1] / "TextMouth" / path).read_text()
+
+        def keys(text):
+            """The keys of the file's coding keys that have a line of their own: `case a, b, c`."""
+            block = text.partition("enum CodingKeys: String, CodingKey, CaseIterable")[2] or text
+            return set(re.search(r"case (\w+(?:, \w+){2,})\n", block).group(1).split(", "))
+        reading_list = source("Models/ReadingList.swift")
+        self.assertEqual(set(trial.EMPTY_LIBRARY), keys(source("Models/Library.swift")))
+        # The scope is written only when one is set.
+        self.assertEqual(set(trial.EMPTY_LIBRARY["readingList"]) | {"playbackScope"}, keys(reading_list))
+        self.assertIn(f"case {trial.EMPTY_LIBRARY['readingList']['continuation']}\n", reading_list)
+        self.assertIn(f'static let fileName = "{trial.IDENTITY}"', source("Services/LibraryIdentity.swift"))
+        self.assertIn(f'static let unreadableCopyMarker = "{trial.UNREADABLE_MARK}"', source("Parsers/PackageFileNames.swift"))
 
 
 class TrialTests(FolderTestCase):

@@ -350,6 +350,19 @@ def load(name, path):
 
 # Where macOS writes a crash report, of the simulator's apps too.
 CRASH_REPORTS = Path("Library") / "Logs" / "DiagnosticReports"
+# Where the Mac app writes its own logs while it cannot use its library's folder (TextMouthPaths.logDestination).
+MAC_LOGS = Path("Library") / "Logs" / "TextMouth"
+# The files a library is known by: its index, and the identity marker the app gives a library that has none as it opens it
+# (LibraryIdentity.fileName, LibraryViewModel.recordLibraryIdentity). And the mark in the name of the copy it keeps of an
+# index it could not read (PackageFileNames.unreadableCopyMarker).
+INDEX = "library.json"
+IDENTITY = "library-identity.json"
+UNREADABLE_MARK = ".unreadable-"
+# An empty library, as the app writes its index (Library.encode, ReadingList.encode).
+EMPTY_LIBRARY = {"books": [], "folders": [], "folderSortSettings": {},
+                 "readingList": {"bookIDs": [], "continuation": "playBookBelow", "removesFinished": False, "skipsFinished": True}}
+# How many of the paths an app added a launch that is not good names.
+ADDED_NAMED = 12
 
 
 def crash_reports(since):
@@ -367,37 +380,54 @@ def stayed_up(alive, seconds=STAY_UP_SECONDS, pause=time.sleep):
     return seconds
 
 
-def launch_verdict(name, seconds, wrote, reports):
-    """`(launched, the report's line)` of a launch: it stayed up the whole time, wrote files, and left no crash report."""
-    launched = seconds >= STAY_UP_SECONDS and wrote > 0 and not reports
-    return launched, (f"launch of {name}: {'STAYED UP' if launched else 'DID NOT'}, {seconds} of {STAY_UP_SECONDS} seconds, "
-                      f"{wrote} files and folders in its data folder, "
-                      f"{len(reports)} crash reports{': ' + ', '.join(path.name for path in reports) if reports else ''}.")
+def launch_verdict(name, seconds, added, reports):
+    """`(good, the report's line)` of a launch. It is good when the app stayed up the whole time, opened its library, and
+    left no crash report. `added`, the paths the app added to its folder, says whether it opened the library: it then gave
+    it an identity marker, and kept no copy of an index it could not read. An app that stays up without its library, as it
+    does when the library is missing, showed only the window that says so."""
+    names = [path.rpartition("/")[2] for path in added]
+    opened = IDENTITY in names and not any(UNREADABLE_MARK in each for each in names)
+    good = seconds >= STAY_UP_SECONDS and opened and not reports
+    line = (f"launch of {name}: {'GOOD' if good else 'NOT GOOD'}, up for {seconds} of {STAY_UP_SECONDS} seconds, its library "
+            f"{'opened' if opened else 'NOT opened'}, {len(added)} files and folders added, "
+            f"{len(reports)} crash reports{': ' + ', '.join(path.name for path in reports) if reports else ''}.")
+    return good, line if good else f"{line} Added: {', '.join(added[:ADDED_NAMED]) or 'nothing'}."
 
 
-def files_in(folder):
-    """How many files and folders are in `folder`, at any depth."""
-    return sum(1 for _ in Path(folder).rglob("*"))
+def paths_in(folder):
+    """The files and folders in `folder`, at any depth, as paths relative to it."""
+    return {path.relative_to(folder).as_posix() for path in Path(folder).rglob("*")}
+
+
+def make_library(data):
+    """Makes the folder `data`, with an empty library in it. A chosen data folder without a library is, to the app, a
+    library that is missing: it says so in its window, and writes nothing (DataDirectoryAvailability.swift)."""
+    data.mkdir(parents=True)
+    (data / INDEX).write_text(json.dumps(EMPTY_LIBRARY, sort_keys=True, separators=(",", ":")), encoding="utf-8")
 
 
 def launch_mac(app, name, folder):
-    """Launches the Mac app at `app` with a data folder of its own in `folder`, the way the preference that moves the
-    library is read from a command line, and returns launch_verdict's pair."""
+    """Launches the Mac app at `app` with a library of its own in `folder`, the way the preference that moves the library is
+    read from a command line, and returns launch_verdict's pair. The library stays in `folder` with the logs in it, and so
+    do the logs the app writes elsewhere while it cannot use its library."""
     data = folder / f"{name}-data"
-    data.mkdir(parents=True)
+    make_library(data)
+    before = paths_in(data)
     began = time.time()
     with open(folder / f"{name}-launch.log", "wb") as log:
         process = subprocess.Popen([str(app / "Contents" / "MacOS" / "TextMouth"), "-textMouthDataDirectory", str(data)],
                                    stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
         seconds = stayed_up(lambda: process.poll() is None)
-        wrote = files_in(data)
+        added = sorted(paths_in(data) - before)
         process.terminate()
         try:
             process.wait(timeout=HELPER_SECONDS)
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
-    return launch_verdict(name, seconds, wrote, crash_reports(began))
+    if (Path.home() / MAC_LOGS).is_dir():
+        shutil.copytree(Path.home() / MAC_LOGS, folder / f"{name}-logs", dirs_exist_ok=True)
+    return launch_verdict(name, seconds, added, crash_reports(began))
 
 
 def helper_lines(app):
@@ -423,23 +453,28 @@ def helper_lines(app):
 
 def launch_in_simulator(app, name, folder):
     """Installs and launches the app at `app` in an iPhone simulator, and returns launch_verdict's pair. The simulator is
-    the interface tests' (run-ios-ui-tests.py readies it), and its apps are processes of this Mac, which `ps` sees."""
+    the interface tests' (run-ios-ui-tests.py readies it), and its apps are processes of this Mac, which `ps` sees. The app
+    makes its own library, at its first launch, in the container the simulator gave it."""
     interface = load("run_ios_ui_tests", AGENTS / "run-ios-ui-tests.py")
     bundle = plistlib.loads((app / "Info.plist").read_bytes())["CFBundleIdentifier"]
     with open(folder / f"{name}-simulator.log", "w", encoding="utf-8") as log:
         udid, _ = interface.ready_simulator(log)
     installed = interface.simctl("install", udid, str(app), timeout=300)
+    held = interface.simctl("get_app_container", udid, bundle, "data")
+    container = held.stdout.strip()
+    # What the simulator put there itself is not the app's.
+    before = paths_in(container) if container else set()
     began = time.time()
     launched = interface.simctl("launch", udid, bundle, timeout=120)
     pid = launched.stdout.strip().rpartition(" ")[2]
-    if installed.returncode or launched.returncode or not pid.isdigit():
-        said = (installed.stderr + launched.stderr + launched.stdout).strip()
-        return False, f"launch of {name}: DID NOT start in the simulator: {said[-400:]}"
+    if installed.returncode or not container or launched.returncode or not pid.isdigit():
+        said = (installed.stderr + held.stderr + launched.stderr + launched.stdout).strip()
+        return False, f"launch of {name}: NOT GOOD, it did not start in the simulator: {said[-400:]}"
     seconds = stayed_up(lambda: common.run(["ps", "-p", pid])[0] == 0)
-    container = interface.simctl("get_app_container", udid, bundle, "data").stdout.strip()
+    added = sorted(paths_in(container) - before)
     interface.simctl("io", udid, "screenshot", str(folder / f"{name}.png"))
     interface.simctl("terminate", udid, bundle)
-    return launch_verdict(name, seconds, files_in(container) if container else 0, crash_reports(began))
+    return launch_verdict(name, seconds, added, crash_reports(began))
 
 
 # ---------------------------------------------------------------------------
@@ -543,18 +578,18 @@ class Trial:
         return lines
 
     def launch(self, build, app):
-        """Launches what `build` made, when it is a build to launch. For the simulator, an app that does not stay up is
-        built once more with the ordinary strip and launched again, which says whether the strip is to blame."""
+        """Launches what `build` made, when it is a build to launch. For the simulator, an app whose launch is not
+        good is built once more with the ordinary strip and launched again, which says whether the strip is to blame."""
         if build.makes == MAC:
             for line in helper_lines(app):
                 self.say(f"{build.name}: {line}")
-            launched, line = launch_mac(app, build.name, self.kept)
+            good, line = launch_mac(app, build.name, self.kept)
         elif build.makes == SIMULATOR:
-            launched, line = launch_in_simulator(app, build.name, self.kept)
+            good, line = launch_in_simulator(app, build.name, self.kept)
         else:
             return
         self.say(line)
-        if launched:
+        if good:
             return
         self.problem(line)
         if build.makes == SIMULATOR and self.minutes_left() >= LEAST_MINUTES:
