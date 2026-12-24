@@ -43,7 +43,7 @@ A new arrival replaces the preceding one in that place.
 ## What each app adds as VoiceOver lands
 <!-- id: voiceover-arrival-by-app; keys: VoiceOverLanding, text field, keyboard, FR109, systemFocusOnArrival; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Platform/iOS/Views/VoiceOverFocus+iOS.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Platform/iOS/Views/PhoneChoiceSheet.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift -->
 
-On the Mac, a marked control that takes the keyboard, other than Play, gets it 0.5 seconds after VoiceOver has landed on it.
+On the Mac, a marked control that takes the keyboard gets it as VoiceOver is brought there ([below](#where-the-keyboard-leads-voiceover-on-the-mac)), or 0.5 seconds after VoiceOver has landed on it by itself.
 VoiceOver drops what it was about to say when the keyboard moves while it is still arriving.
 In the focus bench, Bookmarks and Search in Book were silent in all 80 openings in which the keyboard moved 0.1 to 0.15 seconds after the sheet came.
 A move 0.1 seconds after the landing cut off a deleted bookmark's next row in 5 of 10, which VoiceOver then said again from its start.
@@ -76,22 +76,31 @@ The audio editor's Filter sheet has a target only on the Mac, so iOS chooses whe
 ## Where the keyboard leads VoiceOver on the Mac
 <!-- id: voiceover-keyboard-leads; keys: B240, B241, keyboardMayLead, bringKeyboard, enteredFromBeneath, window beneath, keyboardMover, Play button; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouthProductionTests/VoiceOverLandingTests.swift -->
 
-On the Mac the app brings VoiceOver to a control by the keyboard, not by a request, in two cases (`keyboardMayLead`).
+On the Mac the app brings VoiceOver to a control by the keyboard, not by a request, in three cases (`keyboardMayLead`).
 VoiceOver follows the keyboard there and says the control as it comes, and a request is made only if it hasn't come 1.2 seconds after the keyboard moved, as is to be expected with its cursor tracking off (not measured).
 
 - In a sheet that VoiceOver entered from beneath, for as long as the sheet is open.
   It comes over the window under the sheet once the listener has moved it from Play to another control, where it sets the keyboard too.
   Then it ignored the app's requests in 49 of 49 sheets as they opened, though told its window (run 51522990301), and Current Heading's in 34 of 34 (run 51602777650).
   Why isn't known: the app posts the same notices for Play and for the button beside it.
-  As the sheet opens, the keyboard waits 0.5 seconds after VoiceOver's landing in it, and later, as for Current Heading, it moves at once.
-  Any key or click in that time, a shortcut's too, leaves VoiceOver where it is.
-  Without the wait VoiceOver came without a word in 14 of 18 sheets; with it, it said the control once and whole in 210 of 211, and Current Heading's row in 39 of 40.
+  Without the wait below VoiceOver came without a word in 14 of 18 sheets; with it, it said the control once and whole in 210 of 211, and Current Heading's row in 39 of 40.
   In the two that failed, another program had taken VoiceOver before (all in run 51637923677).
 - To Play, as a book opens or Control-Tab comes from the text, unless Play has the keyboard already.
   VoiceOver said "Play button" once in 34 of 34 (run 51637923677).
   Where the keyboard came to Play after a request instead, VoiceOver broke the words off and began again in 142 of 142 (run 51602777650).
+- To a control that takes the keyboard anyway: a text field, a bookmark's row, and Current Heading's row.
+  Where the keyboard came 0.5 seconds after a request instead, VoiceOver began Current Heading's row again in 5 of 5, and broke the name of Search in Book's field off in 11 of 30 (runs 51637923677 and 51655231354).
+  Headings and the Sleep Timer take no keyboard as they open, and nothing broke off what VoiceOver said there after a request.
 
-VoiceOver hears only of a keyboard that moves, so where the control has it already, the window takes it for one turn of the main queue, except from a field that is typed in.
+While VoiceOver is still coming into the window, the keyboard waits 0.5 seconds after its first landing there (`comingIn`); once VoiceOver is in it, as for Current Heading, it moves at once.
+Any key or click in that time, a shortcut's too, leaves VoiceOver where it is; a field that takes the keyboard gets it with that key.
+Play doesn't wait.
+
+VoiceOver hears only of a keyboard that moves, so where the control has it already, the window takes it for one turn of the main queue.
+A key in that turn gives the control the keyboard first, and what it does there stands.
+A field that is typed in keeps the keyboard, or its text would be selected, and is asked for.
+The window takes it too where a long list has the keyboard on another row (`isInListWithKeyboard`).
+Told only of the list's new row, VoiceOver followed in none of 39 presses of Current Heading, and came 1.8 seconds later by the second request; where the list had just got the keyboard, it followed in 79 of 79 (run 51655231354).
 A control that can't have the keyboard, such as a text, a progress bar or a dimmed button, is asked for in such a sheet after VoiceOver is told its window, as at every second request.
 That doesn't help yet: in 22 of 22 sheets that start on a text VoiceOver stayed on Close (run 51602777650).
 The window names the control as its focused element once the app has moved the keyboard there, so only a landing counts as VoiceOver's arrival then.
@@ -139,8 +148,7 @@ With the same book, 7 of 7 openings were right and said whole, after 1.6 seconds
 ## Current Heading, a landing asked for again
 <!-- id: current-heading-landing; keys: FR119, Current Heading, LongListLanding.request, scrollsEachTime, Control-C in Headings, sayMarkedElementAgain; src: TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/Platform/macOS/Views/LongList.swift, TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Platform/iOS/Views/Reader/PhoneHeadingsSheet.swift, TextMouthProductionTests/LongListTests.swift -->
 
-The button (FR119) counts up `LongListLanding.request`, the list brings the row to its middle and VoiceOver to it, and the keyboard follows.
-In a sheet that VoiceOver entered from beneath the keyboard leads instead ([Where the keyboard leads](#where-the-keyboard-leads-voiceover-on-the-mac)).
+The button (FR119) counts up `LongListLanding.request`, the list brings the row to its middle, and the keyboard leads VoiceOver to it ([Where the keyboard leads](#where-the-keyboard-leads-voiceover-on-the-mac)).
 VoiceOver says nothing of a move to the row it is on, so markedElementAppeared then has the row's name announced.
 In a short list the marked row and the others have one shape (InitialVoiceOverFocusModifier): a row that is marked, or no longer is, stays the element VoiceOver may be on.
 A short list scrolls with a ScrollViewReader and gives the row's landing the new count.
