@@ -20,6 +20,8 @@ A list's Macs build from nothing once and keep what they built.
    What decides something comes first.
    Long work that can wait comes last: it keeps the Macs busy until more parts are added, since a Mac with nothing to do ends.
    Parts of 25 to 60 minutes bring results early.
+   A VoiceOver part of about 30 windows took 22 to 30 minutes with its build, and 37 with three versions of the app.
+   To learn whether a change made something worse, let one part try the published version and the new one by turns.
 3. **Check and send it.**
    The second command runs for hours, so give it to a background task.
 
@@ -41,6 +43,7 @@ A list's Macs build from nothing once and keep what they built.
 
 **When Macs are scarce,** GitHub gives up a job after 15 to 20 minutes without one, and the Macs that came do the whole list.
 What is missing when the run ends is asked for by a new run.
+When there were enough, three Macs came within 5 minutes and did 18 parts in 3 and a half hours, 12 of them added on the way.
 
 ## How fast a GitHub Mac is
 <!-- id: shared-list-mac-speed; keys: M1, 3 cores, 7 GB, slower, benchmark, minutes of a part; src: Scripts/agents/probes/machine-speed.swift -->
@@ -124,7 +127,7 @@ The tests carry out the workflow's steps with a stand-in for GitHub (`Scripts/ag
 <!-- id: shared-list-mailbox; keys: mailbox, mail, letter, add_parts, version, skip ci, TestBuild; src: Scripts/agents/github_run.py, Scripts/agents/shared_list.py, Scripts/agents/runner_list.py, Scripts/agents/tests/test_mailbox.py -->
 
 `mac-list.py add` adds parts to the list of a sender that is at work, in front of a part or at the end.
-On Linux a part was done 97 seconds after it was mailed; a Mac takes one when it has ended the part it is at.
+A Mac takes an added part when it has ended the one it is at, so put it in front of the part that can wait longest.
 
 - The sender mails them: it pushes a commit with the longer list on top of the run's own commit, addressed to that run.
   `[skip ci]` in its message keeps GitHub from starting a run for it, which would cancel the one that goes on.
@@ -196,7 +199,6 @@ Each with what it costs, and when it can go.
 
 Not seen on a Mac yet, only in the tests or on Linux:
 - a lost Mac's part taken over by another;
-- a part that was added while the list ran, and one with a `version`;
 - VoiceOver's permissions and settings put back before the next part.
 
 ## Adding a kind of part
