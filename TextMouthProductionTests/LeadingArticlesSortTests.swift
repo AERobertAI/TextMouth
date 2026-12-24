@@ -157,16 +157,16 @@ final class LeadingArticlesSortTests: XCTestCase {
             model.displayedBooks(at: location, matching: search).map(\.title)
         }
 
-        LeadingArticles.preference.write(.partOfTitle, to: store)
+        writeSetting(.partOfTitle, as: LeadingArticles.preference, to: store)
         let asWritten = ["A Tale of Two Cities", "Die Verwandlung", "Gulliver's Travels", "Ivanhoe", "The Hobbit"]
         XCTAssertEqual(model.leadingArticles, .partOfTitle)
         XCTAssertEqual(listed(), asWritten)
         XCTAssertEqual(listed("hobbit, the"), [])
 
-        LeadingArticles.preference.write(.ignoredWhenTyping, to: store)
+        writeSetting(.ignoredWhenTyping, as: LeadingArticles.preference, to: store)
         XCTAssertEqual(listed(), asWritten, "the second choice changes only where typing goes")
 
-        LeadingArticles.preference.write(.ignoredWhenTypingAndSorting, to: store)
+        writeSetting(.ignoredWhenTypingAndSorting, as: LeadingArticles.preference, to: store)
         let before = model.listCache.derivationCount
         XCTAssertEqual(listed(), ["Die Verwandlung", "Gulliver's Travels", "The Hobbit", "Ivanhoe", "A Tale of Two Cities"])
         XCTAssertGreaterThan(model.listCache.derivationCount, before, "the list was not derived again for the setting")
@@ -194,10 +194,10 @@ final class LeadingArticlesSortTests: XCTestCase {
         let arranged = ["A Tale of Two Cities", "The Hobbit", "Ivanhoe"]
 
         for choice in LeadingArticles.allCases {
-            LeadingArticles.preference.write(choice, to: store)
+            writeSetting(choice, as: LeadingArticles.preference, to: store)
             XCTAssertEqual(model.displayedBooks(at: readingList, matching: "").map(\.title), arranged, "\(choice)")
         }
-        LeadingArticles.preference.write(.ignoredWhenTypingAndSorting, to: store)
+        writeSetting(.ignoredWhenTypingAndSorting, as: LeadingArticles.preference, to: store)
         let shown = model.displayedBooks(at: readingList, matching: "").map { book in
             model.rowTitle(of: book, articles: model.leadingArticles) ?? book.title
         }
@@ -229,7 +229,7 @@ final class LeadingArticlesSortTests: XCTestCase {
             .ignoredWhenTypingAndSorting: ["Hobbit, The", "Ivanhoe", "Tale of Two Cities, A", "Verwandlung, Die"],
         ]
         for choice in LeadingArticles.allCases {
-            LeadingArticles.preference.write(choice, to: store)
+            writeSetting(choice, as: LeadingArticles.preference, to: store)
             let books = model.displayedBooks(at: location, matching: "")
             let entries = model.booksRotorEntries(of: books, articles: model.leadingArticles)
             XCTAssertEqual(entries.map(\.label), expected[choice], "\(choice)")

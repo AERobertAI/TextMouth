@@ -44,6 +44,29 @@ final class HostedTestIsolationTests: XCTestCase {
         XCTAssertTrue(file.path.hasPrefix(runtime.homeDirectory.path + "/"), file.path)
     }
 
+    /// The report of a lost write names what the store returns, and which part
+    /// of the file's path is missing; without a file it asks only the store.
+    func testTheReportOfALostWriteSaysWhatTheStoreAndItsFileHold() throws {
+        let key = "leadingArticles"
+        let empty = TextMouthRuntime.sandboxedPreferences(named: "report", in: try makeSandboxDirectory("LostWrite"))
+        XCTAssertEqual(StoredSettingReport.words(for: key, in: empty.defaults, file: nil), "the store returns nothing")
+        XCTAssertEqual(
+            StoredSettingReport.words(for: key, in: empty.defaults, file: empty.file),
+            "the store returns nothing, read whole it holds nothing, its folder is missing"
+        )
+
+        // A file made by hand stands for one the daemon has written.
+        let folder = try makeSandboxDirectory("LostWriteFile")
+        let file = folder.appendingPathComponent("other.plist")
+        XCTAssertTrue(
+            StoredSettingReport.words(for: key, in: empty.defaults, file: file).hasSuffix("its file is missing")
+        )
+        try PropertyListSerialization.data(fromPropertyList: [key: "partOfTitle"], format: .binary, options: 0).write(to: file)
+        XCTAssertTrue(
+            StoredSettingReport.words(for: key, in: empty.defaults, file: file).hasSuffix("its file holds \"partOfTitle\"")
+        )
+    }
+
     /// The host-free bundle's guard (TextMouthModuleTests' HostFreeBundleTests)
     /// proves TextMouth.app is not in its process by finding no class named
     /// "TextMouth.AppDelegate". In this process, which the app hosts, that very
