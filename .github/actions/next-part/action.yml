@@ -3,14 +3,13 @@
 #
 #   1. download every job's marks;
 #   2. choose the most important part that nobody has done or has;
-#   3. take it, by uploading a mark whose name only this part and turn have. GitHub refuses a name that the run has already
-#      (upload-artifact's `overwrite`, false here), so of two jobs that ask at once one gets the part;
-#   4. do it, and upload its results at once, so that a Mac that is lost later costs none of them;
+#   3. claim it, by uploading a mark, and wait, and download every job's marks again: the earliest claim has the part, and all
+#      jobs see the same ones. The names can't settle it, since GitHub takes the same name from two jobs of a run;
+#   4. do it, if this job has it, and upload its results at once, so that a Mac that is lost later costs none of them;
 #   5. say that it is done, by a second mark, only once the results are uploaded. If either upload fails, the next round sends the
-#      same results again, under a name of its own: the upload that broke off may have used up the first.
+#      same results again. Every upload has a name of its own, since one that broke off may have used up its name.
 #
-# An upload can also fail for want of a connection, and its step doesn't tell which it was. So a job whose mark failed uploads it
-# under a name of its own too, and reads the marks once more, a little later: runner_list.py then knows who has the part.
+# A claim that takes longer to come up than the wait may be seen too late, and its part be done twice, which does no harm.
 #
 # Uploads and downloads are steps because only actions can reach a run's artifacts. They need no permission: these are the
 # artifacts of the run itself. No step sets a limit, which GitHub doesn't offer in a composite action: runner_list.py stops a
@@ -32,37 +31,24 @@ runs:
       shell: bash
       run: python3 -I -B Scripts/agents/runner_list.py choose
 
-    - name: Take the part
-      id: taken
+    - name: Claim the part
       if: ${{ steps.choice.outputs.part != '' }}
       continue-on-error: true
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
       with:
-        name: ${{ steps.choice.outputs.taken }}
-        path: build/list/${{ steps.choice.outputs.taken }}.json
+        name: ${{ steps.choice.outputs.claim }}
+        path: build/list/${{ steps.choice.outputs.claim }}.json
         overwrite: false
         if-no-files-found: error
         retention-days: 5
 
-    - name: Ask for the part under another name
-      if: ${{ steps.taken.outcome == 'failure' }}
-      continue-on-error: true
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-      with:
-        name: ${{ steps.choice.outputs.doubt }}
-        path: build/list/${{ steps.choice.outputs.doubt }}.json
-        overwrite: false
-        if-no-files-found: error
-        retention-days: 5
-
-    # The other job may have the name already and its mark not yet uploaded.
-    - name: Give another job's mark time to appear
-      if: ${{ steps.taken.outcome == 'failure' }}
+    - name: Give every other job's claim time to appear
+      if: ${{ steps.choice.outputs.part != '' }}
       shell: bash
       run: sleep 20
 
     - name: Download the marks again
-      if: ${{ steps.taken.outcome == 'failure' }}
+      if: ${{ steps.choice.outputs.part != '' }}
       continue-on-error: true
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
@@ -73,8 +59,6 @@ runs:
       id: part
       if: ${{ steps.choice.outputs.part != '' }}
       shell: bash
-      env:
-        TAKEN: ${{ steps.taken.outcome }}
       run: python3 -I -B Scripts/agents/runner_list.py do
 
     - name: Upload the part's results
