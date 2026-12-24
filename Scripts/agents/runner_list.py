@@ -11,6 +11,9 @@ reach a run's artifacts. All else is here.
   end      says how this job's parts ended, and fails if one didn't pass or isn't called done, or if the job didn't come to the end
            of the list.
 
+Before it chooses, `choose` looks for parts that the sender has added since (`read_mail`). An added part may have a version of its
+own: its files are put in place of the run's for that part, all but .github, and the tools are the run's again afterwards.
+
 An upload can fail after a part. Its job then finds no mark that the part is done, and sends the same results once more before it
 takes another part. It never runs a part twice.
 
@@ -46,6 +49,8 @@ WORK = "build/list"
 # ready, in seconds.
 GRACE_SECONDS = 60
 READY_SECONDS = 300
+# How long each of the two commands may take that fetch the mail, in seconds: without it the job goes on with the list it has.
+MAIL_SECONDS = 60
 # How much sooner than its part run-on-runner.py stops the tests, in minutes, so that it still writes their results.
 CLOSING_MINUTES = 5
 # How many times the speed test repeats its rounds.
@@ -101,6 +106,17 @@ def is_hosted_mac(environment):
             and environment.get("RUNNER_OS") == "macOS")
 
 
+def is_missing(folder):
+    """Whether there surely is no `folder`: one that can't be looked at may be there."""
+    try:
+        folder.stat()
+    except FileNotFoundError:
+        return True
+    except OSError:
+        pass
+    return False
+
+
 def commands_of(part, root, folder, request_file):
     """The commands that do `part`, one after another, writing their results into `folder`. Each needs the one before it."""
     agents = root / "Scripts" / "agents"
@@ -110,21 +126,28 @@ def commands_of(part, root, folder, request_file):
         return ["python3", "-I", "-B", str(agents / name), "--request", str(request_file), "--out", str(folder), *more]
 
     share = ["--shard", str(part.slice[0]), "--of", str(part.slice[1])]
-    # The pushed commit's own files: a VoiceOver part leaves the files of the version it measured, all but .github, which holds the
-    # run's request. Files that are as they should be aren't written again, so nothing is compiled for it a second time.
-    own_files = [["git", "restore", "--source=HEAD", "--staged", "--worktree", "--", ".", ":(exclude).github"], ["make", "generate"]]
+    # The files of the part's version, or the pushed commit's own, since the part before may have left others: all but .github, which
+    # holds the run's request. `git status` has git compare the files' contents: else it would write each file again whose time was
+    # changed (the VoiceOver bench does that), and all of them be compiled.
+    own_files = [["git", "status", "--short"],
+                 ["git", "restore", f"--source={part.version or 'HEAD'}", "--staged", "--worktree", "--", ".", ":(exclude).github"]]
+    if part.version:
+        # The part's log says what its version has unlike the run's.
+        own_files = [["git", "fetch", "--no-tags", "--depth=1", "origin", part.version], *own_files, ["git", "diff", "--stat", "HEAD"]]
+    # For the kinds that need no file of the app, or put its files in place themselves, all but the tools, as the VoiceOver bench does.
+    tools = own_files if part.version else []
+    generate = ["make", "generate"]
     if part.kind == "speed":
         source, program = agents / "probes" / "machine-speed.swift", root / WORK / "machine-speed"
-        return [["swiftc", "-O", str(source), "-o", str(program)], [str(program), SPEED_ROUNDS]]
+        return [*tools, ["swiftc", "-O", str(source), "-o", str(program)], [str(program), SPEED_ROUNDS]]
     if part.kind == "practice":
-        return [["sleep", str(part.request.get("seconds", 1))]]
+        return [*tools, ["sleep", str(part.request.get("seconds", 1))]]
     if part.kind == "iphone-tests":
         # A failed download doesn't stop the tests: the image has the platform (download-ios-platform.sh).
         platform = ["bash", "-c", 'bash "$0" || true', str(agents / "download-ios-platform.sh")]
-        return [*own_files, platform, script("run-ios-build.py", "--no-size"), script("run-ios-ui-tests.py", *share)]
+        return [*own_files, generate, platform, script("run-ios-build.py", "--no-size"), script("run-ios-ui-tests.py", *share)]
     tests = script("run-on-runner.py", *share, "--limit-minutes", str(max(1, part.minutes - CLOSING_MINUTES)))
-    # The VoiceOver bench puts the files of the version it measures in place itself.
-    return [tests] if part.kind == "voiceover" else [*own_files, tests]
+    return [*tools, tests] if part.kind == "voiceover" else [*own_files, generate, tests]
 
 
 def passed_by_its_summary(part, folder):
@@ -146,12 +169,14 @@ class Job:
         self.work = root / WORK
         self.work.mkdir(parents=True, exist_ok=True)
         self.number, self.attempt = int(environment["LIST_JOB"]), int(environment.get("GITHUB_RUN_ATTEMPT", 1))
-        self.parts = shared_list.parts(json.loads((root / REQUEST_FILE).read_text(encoding="utf-8")))
         self.state_file = self.work / "job.json"
-        # When the job began its first round, how many rounds it had, what it chose last with the names of the artifacts, its last
-        # claim, and its parts so far with their kinds, verdicts, turns, results' names, and how often the results were sent.
-        fresh = {"began": clock(), "rounds": 0, "parts": []}
+        # The list as the job knows it, what was wrong with the last mail, when the job began its first round, how many rounds it had,
+        # what it chose last with the names of the artifacts, its last claim, and its parts so far with their kinds, verdicts, turns,
+        # results' names, how often the results were sent, and whether their mark didn't come up (`unseen`).
+        listed = json.loads((root / REQUEST_FILE).read_text(encoding="utf-8"))[shared_list.LIST_KEY]
+        fresh = {"list": listed, "mail": "", "began": clock(), "rounds": 0, "parts": []}
         self.state = json.loads(self.state_file.read_text()) if self.state_file.exists() else fresh
+        self.parts = shared_list.parts({shared_list.LIST_KEY: self.state["list"]})
 
     def keep_state(self):
         """Writes the state for the next step."""
@@ -167,22 +192,46 @@ class Job:
         """All that the marks say that were downloaded so far. A mark never changes, so those of earlier rounds still count."""
         return shared_list.read_marks(self.work / "marks")
 
+    def read_mail(self):
+        """Takes over the list that the sender has mailed to this run (shared_list.MAILBOX). With none there, or one that can't be
+        fetched, read or used, the job keeps the list it has; what was wrong stands in the results of its next part."""
+        letter, log = self.work / "letter.json", self.work / "mail.log"
+        fetch = ["git", "fetch", "--no-tags", "--depth=1", "origin", shared_list.MAILBOX]
+        show = ["bash", "-c", 'git show "FETCH_HEAD:$0" > "$1"', REQUEST_FILE, str(letter)]
+        self.state["mail"] = ""
+        try:
+            if any(self.run(command, MAIL_SECONDS, log, self.root) != 0 for command in (fetch, show)):
+                raise ValueError("it could not be fetched")
+            listed = shared_list.from_letter(json.loads(letter.read_text(encoding="utf-8")), self.environment["GITHUB_RUN_ID"],
+                                             self.state["list"])
+        except (OSError, ValueError) as problem:
+            self.state["mail"] = f"mail not taken: {problem}"
+            print(self.state["mail"])
+            return
+        if listed is not None and listed != self.state["list"]:
+            print(f"The sender has added to the list, which is now: {', '.join(entry['name'] for entry in listed)}.")
+            self.state["list"], self.parts = listed, shared_list.parts({shared_list.LIST_KEY: listed})
+
+    def unsent(self, marks):
+        """What the state says of a part whose results this job has sent once, and which `marks` don't call done; None without one."""
+        return next((each for each in self.state["parts"] if each["sent"] == 1 and each["name"] not in marks.done), None)
+
     def choose(self):
         """Chooses the next part and writes the file of the claim to it, or says that the job is over."""
+        self.read_mail()
         now = self.clock()
         left = shared_list.LIST_MINUTES - (now - self.state["began"]) / 60
         marks = self.marks()
-        own = {each["name"]: each for each in self.state["parts"]}
-        unsent = next((part for part in self.parts if part.name in own and own[part.name]["sent"] == 1
-                       and part.name not in marks.done), None)
-        if unsent:
-            own[unsent.name]["sent"] = 2
-            choice = unsent, own[unsent.name]["turn"]
-        else:
-            others = [part for part in self.parts if part.name not in own]
-            # This job's last claim counts even if it can't be seen yet: once it can, the others leave the part to this job.
-            last = {shared_list.Claim(*self.state["claim"])} if "claim" in self.state else set()
-            choice = shared_list.choose(others, marks._replace(claims=marks.claims | last), now, left, self.number, self.attempt)
+        own = {each["name"] for each in self.state["parts"]}
+        others = [part for part in self.parts if part.name not in own]
+        # This job's last claim counts even if it can't be seen yet: once it can, the others leave the part to this job.
+        last = {shared_list.Claim(*self.state["claim"])} if "claim" in self.state else set()
+        choice = shared_list.choose(others, marks._replace(claims=marks.claims | last), now, left, self.number, self.attempt)
+        unsent = self.unsent(marks)
+        # A mark that was uploaded a moment ago may not be seen yet, so while there is another part, `do` looks once more.
+        if unsent and (choice is None or unsent["unseen"]):
+            unsent["sent"] = 2
+            choice = next(part for part in self.parts if part.name == unsent["name"]), unsent["turn"]
         if choice is None:
             open_parts = [part.name for part in self.parts if part.name not in marks.done]
             print(f"Nothing is left for this job, which has {left:.0f} minutes. With other jobs, or too long for it: "
@@ -217,14 +266,22 @@ class Job:
             self.write_mark(done, json.loads((folder / shared_list.PART_FILE).read_text(encoding="utf-8")))
             self.tell("GITHUB_OUTPUT", did="true")
             return 0
-        if not shared_list.has_part(name, turn, self.marks(), self.number, self.attempt):
+        marks = self.marks()
+        unsent = self.unsent(marks)
+        if unsent:
+            # Before another part, which may take hours or cost the Mac, the next round sends these results again.
+            print(f"The mark that {unsent['name']} is done didn't come up, so {name} waits.")
+            unsent["unseen"] = True
+            self.keep_state()
+            return 0
+        if not shared_list.has_part(name, turn, marks, self.number, self.attempt):
             print(f"Another job has {name}, or this job's claim to it didn't come up.")
             return 0
         part = next(part for part in self.parts if part.name == name)
         before = [each["name"] for each in self.state["parts"]]
         # Until the part has ended, its verdict is that it broke this script off.
         self.state["parts"].append({"name": name, "kind": part.kind, "verdict": "BROKEN OFF", "turn": turn, "results": results,
-                                    "sent": 0})
+                                    "sent": 0, "unseen": False})
         self.keep_state()
         if shared_list.is_lost_on_purpose(part, turn):
             print(f"This job pretends that its machine was lost at {name}, so another job must take it.")
@@ -232,9 +289,16 @@ class Job:
         folder.mkdir(parents=True, exist_ok=True)
         ready = self.make_ready(folder / "make-ready.log")
         began = self.clock()
-        verdict = self.run_part(part, folder)
+        try:
+            verdict = self.run_part(part, folder)
+        finally:
+            if part.version:
+                # The next round's scripts are the run's own again, whatever the part's version has in their place.
+                self.run(["git", "restore", "--source=HEAD", "--staged", "--worktree", "--", "Scripts"], READY_SECONDS,
+                         folder / "make-ready.log", self.root)
         result = {"name": name, "kind": part.kind, "verdict": verdict, "minutes": round((self.clock() - began) / 60, 1),
-                  "began": round(began), "job": self.number, "attempt": self.attempt, "turn": turn, "after": before, "ready": ready}
+                  "began": round(began), "job": self.number, "attempt": self.attempt, "turn": turn, "after": before, "ready": ready,
+                  "version": part.version, "mail": self.state["mail"]}
         (folder / shared_list.PART_FILE).write_text(json.dumps(result, indent=1), encoding="utf-8")
         self.write_mark(done, result)
         self.state["parts"][-1].update(verdict=verdict, sent=1)
@@ -282,19 +346,22 @@ class Job:
             self.state["kept"] = {}
             for place in SETTINGS:
                 (self.work / "kept" / place).mkdir(parents=True, exist_ok=True)
-                self.state["kept"][place] = order("rsync", "-a", f"{self.home / place}/", f"{self.work / 'kept' / place}/") == 0
-            if any(part.kind == "voiceover" for part in self.parts):
-                # By SQLite, since the system has the databases open. Only a copy that was made is put back: SQLite would empty a
-                # database for want of one.
-                copies = {f"/{PERMISSIONS}": self.work / "kept" / "system.db", str(self.home / PERMISSIONS): self.work / "kept" / "user.db"}
-                self.state["permissions"] = [(database, str(copy)) for database, copy in copies.items()
-                                             if order("sudo", "sqlite3", database, f".backup '{copy}'") == 0]
+                # An empty copy is the whole of a folder that isn't there yet, as VoiceOver's on a fresh Mac.
+                self.state["kept"][place] = (is_missing(self.home / place)
+                                             or order("rsync", "-a", f"{self.home / place}/", f"{self.work / 'kept' / place}/") == 0)
+            # The permissions too, whatever the list has: a VoiceOver part may still come by mail. By SQLite, since the system has the
+            # databases open. Only a copy that was made is put back: SQLite would empty a database for want of one.
+            copies = {f"/{PERMISSIONS}": self.work / "kept" / "system.db", str(self.home / PERMISSIONS): self.work / "kept" / "user.db"}
+            self.state["permissions"] = [(database, str(copy)) for database, copy in copies.items()
+                                         if order("sudo", "sqlite3", database, f".backup '{copy}'") == 0]
         else:
             order("sudo", "killall", "-KILL", *LEFT_RUNNING)
             # The service that holds the settings in memory ends before they are put back, so that it can't write over them, and
             # after it, so that it reads them.
             order("killall", "-KILL", "cfprefsd")
             for place, whole in self.state["kept"].items():
+                if is_missing(self.home / place) and not any((self.work / "kept" / place).iterdir()):
+                    continue
                 # Files that are new go too, but only if the copy surely had all that there were.
                 status = order("rsync", "-a", "-i", *(["--delete"] if whole else []), f"{self.work / 'kept' / place}/", f"{self.home / place}/")
                 if status != 0 or not whole:

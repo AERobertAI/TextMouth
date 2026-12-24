@@ -30,6 +30,26 @@ Every commit the run builds is compiled on the Mac first, a bench-only one too: 
 
 The report gives tries and failures for each case, and what stays open.
 
+## The time that VoiceOver takes
+<!-- id: voiceover-tests-time; keys: speaking rate, fastest, Play button, typeKey, 1.16 seconds, moves, usual rate; src: -->
+
+Most of a Mac test's time goes into VoiceOver's speech and XCTest's waits, and two changes shorten both.
+They were measured in run 51637923677, and are in the VoiceOver bench, which is not on main yet.
+
+- **The fastest rate.**
+  "Play button" takes 0.33 s and not 1.16.
+  The bench raises the rate as a listener does: with VO, Command and Shift held down, Right Arrow until VoiceOver says "Rate", then Up Arrow until it says nothing new.
+  The length of "Play button" in the report tells whether that worked.
+- **Quicker moves.**
+  A move takes 0.4 s and not 1.2, since XCTest waits twice for a key that VoiceOver keeps for itself, and the bench cuts those waits short.
+  The last move before a step that is measured keeps its 1.2 s, so that VoiceOver has been on the control as long as in earlier runs.
+
+The usual rate is still needed:
+- to prove that a phrase is said to its end, since a longer phrase can be broken off for longer, and most listeners don't use the fastest rate;
+- to compare with a run that was measured at the usual rate.
+
+In a [list of parts](testing-github-list.md), the parts at the usual rate come before the fast ones, until a result has shown that the rate is put back between two parts.
+
 ## Testing where VoiceOver lands
 <!-- id: testing-voiceover-arrival; keys: B104, VoiceOverArrivalTests, VoiceOverLandingTests, PhoneValueRowTests, focus, retry, silent landing; src: TextMouthProductionTests/VoiceOverArrivalTests.swift, TextMouthProductionTests/VoiceOverLandingTests.swift, TextMouthiOSTests/PhoneValueRowTests.swift, TextMouth/Services/VoiceOverArrival.swift, Scripts/test/areas.conf, project.yml -->
 

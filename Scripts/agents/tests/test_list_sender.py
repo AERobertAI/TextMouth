@@ -5,7 +5,9 @@ Run with: python3 -I -B -m unittest discover -s Scripts/agents/tests -p test_lis
 GitHub is a stand-in, and the branch it is sent to a folder (remote_case.py).
 """
 import json
+import sys
 import unittest
+from unittest import mock
 
 import remote_case
 import github_run  # noqa: E402
@@ -72,9 +74,22 @@ class ListSenderTests(remote_case.RemoteTestCase):
         outcome = self.send()
         self.assertEqual((sorted(outcome["done"]), outcome["missing"], outcome["runs"]), (["a", "b", "c"], [], [URL.format(7001)]))
         self.assertEqual(self.asked, [["a", "b", "c"]])
-        self.assertIn("a: PASSED in 2 minutes, by job 1, after nothing", self.said)
+        self.assertIn("a: PASSED in 2 minutes, on Mac 1, after nothing", self.said)
         download = [call for call in self.gh_calls() if call[:2] == ["run", "download"]]
-        self.assertEqual([call[call.index("-p") + 1] for call in download], [f"part-{name}.*" for name in "abc"])
+        self.assertEqual([call[call.index("-n") + 1] for call in download], [f"part-{name}.1.1.1.1" for name in "abc"])
+
+    def test_a_parts_results_come_while_the_run_goes_on_and_only_once(self):
+        self.github(("success", [], {**part("a"), **part("b"), **part("c")}))
+        state = json.loads((self.gh.parent / "state.json").read_text())
+        state["view"] = [{**state["view"][0], "status": "in_progress", "conclusion": ""}, *state["view"]]
+        # Twice as long as the downloads' tries: the first look finds no connection, and that ends nothing.
+        self.gh_state({**state, "break_off": {"part-b.1.1.1.1": github_run.GH_ATTEMPTS}})
+        self.assertEqual(self.send()["missing"], [])
+        calls = [call[:2] + call[-3:-2] for call in self.gh_calls() if call[:2] in (["run", "view"], ["run", "download"])]
+        first_end = [index for index, call in enumerate(calls) if call[1] == "view"][1]
+        self.assertIn("part-a.1.1.1.1", str(calls[:first_end]))
+        self.assertEqual(sum("a: PASSED" in text for text in self.said), 1)
+        self.assertTrue(any(text.startswith("while the run goes on: gh run download failed") for text in self.said))
 
     def test_only_the_missing_parts_are_asked_for_again_in_their_order(self):
         self.github(("failure", [job(1)], part("b")), ("success", [], {**part("a"), **part("c")}))
@@ -152,8 +167,23 @@ class ListSenderTests(remote_case.RemoteTestCase):
             self.send({**self.LIST, "list_jobs": 9})
         with self.assertRaisesRegex(github_run.RemoteFailure, "has no list"):
             self.send({"classes": ["FooTests"]})
+        with self.assertRaisesRegex(ValueError, "no VoiceOver bench"), mock.patch.dict(sys.modules, {"runner_voiceover_focus": None}):
+            self.send({"list": [{"name": "sheets", "kind": "voiceover", "request": {"a_place": {}}}]})
         self.assertEqual((self.asked, self.pushed_refs(), (self.folder / "results").exists()), ([], {}, False))
 
+    def test_the_versions_of_the_app_that_a_part_measures_go_along_so_that_the_macs_can_fetch_them(self):
+        self.asked = []
+        app = self.commit("App/New.swift")
+
+        def pushed(commit):
+            """What would be pushed for a part that measures `commit`, with its parents."""
+            request = {"a_place": {"candidates": [{"name": "new", "commit": commit}]}}
+            made = github_run.commit_with_request(self.repo, self.head, {"list": [{"name": "sheets", "kind": "voiceover", "request": request}]}, "run")
+            return self.git("rev-list", "--parents", "-n", "1", made).split()
+
+        self.assertEqual(pushed(app)[1:], [self.head, app])
+        with self.assertRaisesRegex(github_run.RemoteFailure, "rev-parse failed"):
+            pushed("0" * 40)
 
     def test_a_test_class_that_the_version_does_not_have_is_refused_before_anything_is_sent(self):
         self.github()
@@ -161,6 +191,8 @@ class ListSenderTests(remote_case.RemoteTestCase):
         listed = {"list": [{"name": "mac", "kind": "mac-tests", "request": {"classes": ["OneTests/testIt", "TwoTests", "One"]}}]}
         self.assertEqual(github_run.unknown_classes(self.repo, head, listed), ["One", "TwoTests"])
         self.assertEqual(github_run.unknown_classes(self.repo, head, {"classes": ["OneTests"]}), [])
+        # Unknown iPhone classes are left out there in silence, and with "ios_ui" all classes run when none is left.
+        self.assertEqual(github_run.unknown_classes(self.repo, head, {"ios_ui": True, "ios_ui_classes": ["OneTests", "PhoneTests"]}), ["PhoneTests"])
         with self.assertRaisesRegex(github_run.RemoteFailure, "no such test class: One, TwoTests"):
             github_run.run_list(self.repo, head, listed, self.folder / "results", "Test build: list", progress=print)
         self.assertEqual(self.pushed_refs(), {})

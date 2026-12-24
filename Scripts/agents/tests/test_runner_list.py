@@ -34,10 +34,13 @@ class MacCase(unittest.TestCase):
         self.folder = Path(folder.name)
 
     def work(self, *listed, outcome=None, machine=None):
-        """Has one job do the parts `listed`; returns its run. `outcome` says for a command how long it takes, and its status."""
+        """Has one job, whose home has all SETTINGS, do the parts `listed`; returns its run. `outcome` says for a command how long it
+        takes, and its status."""
         world = list_world.World(self.folder, {"list": list(listed)}, MAC if machine is None else machine)
         world.outcome = outcome or (lambda command: (1, 1 if command[0] == "pgrep" else 0))
-        world.add(1)
+        job = world.add(1)
+        for place in runner_list.SETTINGS:
+            (job.home / place).mkdir(parents=True)
         with contextlib.redirect_stdout(io.StringIO()):
             world.go()
         return world
@@ -70,11 +73,12 @@ class KindTests(MacCase):
         mac = self.of("mac-tests", request={"classes": ["FooTests"]})
         phone = self.of("iphone-tests", request={"ios_ui": True}, slice=[1, 3])
         for commands in (mac, phone):
-            self.assertEqual(commands[:2], ["git restore --source=HEAD --staged --worktree -- . :(exclude).github", "make generate"])
-        self.assertIn("run-on-runner.py", mac[2])
-        self.assertEqual([line.split("/agents/")[1].split()[0] for line in phone[2:]],
+            self.assertEqual(commands[:3], ["git status --short", "git restore --source=HEAD --staged --worktree -- . :(exclude).github",
+                                            "make generate"])
+        self.assertIn("run-on-runner.py", mac[3])
+        self.assertEqual([line.split("/agents/")[1].split()[0] for line in phone[3:]],
                          ["download-ios-platform.sh", "run-ios-build.py", "run-ios-ui-tests.py"])
-        self.assertTrue(phone[4].endswith("--request REQUEST --out OUT --shard 1 --of 3"))
+        self.assertTrue(phone[5].endswith("--request REQUEST --out OUT --shard 1 --of 3"))
 
     def test_every_script_that_a_part_runs_is_there_and_takes_its_options(self):
         for kind in ("mac-tests", "iphone-tests"):
@@ -120,6 +124,27 @@ class ReadyTests(MacCase):
         self.assertTrue(ends[0] < between.index(back[0]) and between.index(back[1]) < ends[1])
         self.assertLess(ends[1], between.index("killall -KILL VoiceOver"))
 
+    def test_settings_that_a_fresh_mac_does_not_have_go_once_a_part_has_made_them(self):
+        # GitHub's Macs have no folder for VoiceOver's settings before VoiceOver was on (run 51655231354).
+        world = list_world.World(self.folder, {"list": [self.SPEED, self.OTHER, {**self.SPEED, "name": "third"}]}, MAC)
+        job = world.add(1)
+        common, voiceovers = (job.home / place for place in runner_list.SETTINGS)
+        common.mkdir(parents=True)
+
+        def outcome(command):
+            """The second part turns VoiceOver on."""
+            if command[-1] == "4" and any("--delete" in earlier for _, earlier in world.commands):
+                voiceovers.mkdir(parents=True, exist_ok=True)
+            return 1, 1 if command[0] == "pgrep" else 0
+
+        world.outcome = outcome
+        with contextlib.redirect_stdout(io.StringIO()):
+            world.go()
+        copied = [command[-1] for _, command in world.commands if command[0] == "rsync"]
+        self.assertEqual(copied[1:], [f"{common}/", f"{common}/", f"{voiceovers}/"], "one copy, then what is there before each later part")
+        self.assertIn("--delete", self.commands(world, "rsync")[-1])
+        self.assertEqual({name: result["ready"] for name, result in world.results().items()}, {"speed": [], "other": [], "third": []})
+
     def test_a_copy_that_was_not_whole_deletes_nothing_and_the_result_says_so(self):
         world = self.work(self.SPEED, self.OTHER, outcome=lambda command: (1, 1 if command[0] in ("pgrep", "rsync") else 0))
         self.assertFalse([line for line in self.commands(world, "rsync") if "--delete" in line])
@@ -162,8 +187,10 @@ class ReadyTests(MacCase):
         self.assertFalse([line for line in self.commands(world, "sudo sqlite3") if ".restore" in line])
         self.assertEqual(world.results()["speed"]["ready"], ["not all permissions were put back"])
 
-    def test_without_a_voiceover_part_no_permission_is_touched(self):
-        self.assertFalse([line for line in self.commands(self.work(self.SPEED, self.OTHER)) if "sqlite3" in line or "tccd" in line])
+    def test_without_a_voiceover_part_the_permissions_are_copied_and_not_touched(self):
+        lines = self.commands(self.work(self.SPEED, self.OTHER))
+        self.assertEqual([".backup" in line for line in lines if "sqlite3" in line], [True, True])
+        self.assertFalse([line for line in lines if "tccd" in line])
 
     def test_the_library_and_the_benchs_loose_files_go_and_its_builds_stay(self):
         world = list_world.World(self.folder, {"list": [self.SPEED, self.OTHER]}, MAC)

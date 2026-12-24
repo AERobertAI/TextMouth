@@ -165,7 +165,8 @@ def main(argv):
     try:
         listed = shared_list.parts(request)
         list_jobs = shared_list.job_count(request, listed)
-        shared_list.check_voiceover(listed)
+        # A part with a version of its own has that version's bench, which the sender has asked (github_run.check_bench).
+        shared_list.check_voiceover([part for part in listed if not part.version])
     except ValueError as error:
         print(f"plan_shards: {error}", file=sys.stderr)
         return 2

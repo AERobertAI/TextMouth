@@ -1,7 +1,7 @@
 """list_world.py: a stand-in for GitHub that runs the workflow's shared list (TL95), for the tests.
 
 It reads the steps of tests.yml's job `list` and of .github/actions/next-part from the files themselves and carries them out: the
-conditions, `continue-on-error`, the outputs and the environment that steps hand on, and runner_list.py's own code. Only three things
+conditions, `continue-on-error`, the outputs and the environment that steps hand on, and runner_list.py's own code. Only four things
 are made up:
 
 - the artifacts (Artifacts), as GitHub kept them in the first trial: two jobs can upload the same name, one job can't upload a
@@ -9,7 +9,8 @@ are made up:
   without a folder if it finds only one;
 - the time. Each job has a clock of its own, and the job whose clock is furthest behind does the next step, so that the jobs see
   each other's uploads in the right order, and hours pass at once;
-- the commands of the parts, which only move the clock. No command is ever run, whatever a step asks for.
+- the commands of the parts, which only move the clock. No command is ever run, whatever a step asks for;
+- the branch TestBuild, by which parts are added while the run goes on (World.push).
 """
 import functools
 import json
@@ -80,6 +81,7 @@ class Artifacts:
     def __init__(self):
         self.kept = []  # (name, job, its number, when it can be seen or None if its upload broke off, {path: bytes})
         self.chance = random.Random(51634836500)
+        self.lag = 0  # how long after the end of its upload an artifact can't be seen yet, in seconds
 
     def names(self, pattern="*"):
         """The names that match `pattern`, of every upload that GitHub gave a name."""
@@ -92,7 +94,7 @@ class Artifacts:
         if trouble == NO_CONNECTION or not files or (name, job) in [(own, by) for own, by, *_ in self.kept]:
             return False
         root = path.parent if path.is_file() else path
-        when = None if trouble == BROKEN_OFF else now + (trouble or UPLOAD_SECONDS)
+        when = None if trouble == BROKEN_OFF else now + (trouble or UPLOAD_SECONDS) + self.lag
         # The numbers that GitHub gives don't rise with the time.
         number = self.chance.random()
         self.kept.append((name, job, number, when, {each.relative_to(root): each.read_bytes() for each in files}))
@@ -127,15 +129,25 @@ class Actor:
         (self.root / ".github").mkdir(parents=True)
         self.home.mkdir()
         (self.root / runner_list.REQUEST_FILE).write_text(json.dumps(world.request))
+        self.fetched = ""  # the request file at TestBuild's tip, as this job fetched it last
         self.files = {name: self.root / name for name in ("GITHUB_OUTPUT", "GITHUB_ENV", "GITHUB_STEP_SUMMARY")}
         for path in self.files.values():
             path.touch()
         self.environment = {**{name: str(path) for name, path in self.files.items()}, "GITHUB_ACTIONS": "true",
-                            "GITHUB_RUN_ATTEMPT": str(attempt), "LIST_JOB": str(number), **world.machine}
+                            "GITHUB_RUN_ATTEMPT": str(attempt), "GITHUB_RUN_ID": str(world.number), "LIST_JOB": str(number),
+                            **world.machine}
         self.going = self.steps()
 
     def command(self, command, seconds, log, cwd):
-        """Stands in for runner_list.run_command: the time passes that the command takes, or its limit, and nothing is run."""
+        """Stands in for runner_list.run_command: the time passes that the command takes, or its limit, and nothing is run. The two
+        that fetch the mail get what TestBuild's tip has, and aren't among the world's commands."""
+        if command[0] == "git" and command[-1] == runner_list.shared_list.MAILBOX:
+            self.now += 1
+            self.fetched = self.world.tip
+            return 0 if self.fetched is not None else 1
+        if "FETCH_HEAD" in " ".join(command):
+            Path(command[-1]).write_text(self.fetched)
+            return 0
         self.world.commands.append((self.number, command))
         log.parent.mkdir(parents=True, exist_ok=True)
         with open(log, "a") as file:
@@ -220,10 +232,12 @@ class World:
     # What may break a script off in these tests.
     BREAKS = (RuntimeError,)
 
-    def __init__(self, folder, request, machine=None):
-        """The run keeps its files in `folder`; `machine` holds the variables that tell what machine a job is on (Linux by default,
-        where nothing is made ready)."""
-        self.folder, self.request = Path(folder), request
+    def __init__(self, folder, request, machine=None, number=7001):
+        """The run with the number `number` keeps its files in `folder`; `machine` holds the variables that tell what machine a job is
+        on (Linux by default, where nothing is made ready)."""
+        self.folder, self.request, self.number = Path(folder), request, number
+        # The request file at TestBuild's tip, or None while nobody can fetch it, and what is to happen at which time.
+        self.tip, self.events, self.cancelled = json.dumps(request), [], False
         self.machine = {"RUNNER_OS": "Linux", "RUNNER_ENVIRONMENT": "github-hosted"} if machine is None else machine
         self.job, self.actions = steps_of_the_files()
         self.artifacts, self.actors = Artifacts(), []
@@ -245,16 +259,35 @@ class World:
         self.actors.append(Actor(self, *args, **more))
         return self.actors[-1]
 
-    def go(self):
-        """Lets every job go on until it has ended or its machine is lost."""
-        going = list(self.actors)
-        while going:
+    def push(self, text, message="[skip ci]"):
+        """Somebody pushes a commit with the request file `text` and that `message` to TestBuild while the run goes on.
+
+        As in run 51652505945: with [skip ci] in the message the push starts no run, so the workflow's concurrency group hears nothing,
+        and this run goes on. Any other push cancels it."""
+        self.tip = text
+        self.cancelled = self.cancelled or "[skip ci]" not in message
+
+    def at(self, when, event):
+        """Has the function `event` called at the time `when`."""
+        self.events.append((when, event))
+
+    def going(self):
+        """The jobs that go on: not ended, nor lost, nor cancelled."""
+        return [] if self.cancelled else [each for each in self.actors if each.ended is None
+                                          and (each.lost_at is None or each.now < each.lost_at)]
+
+    def go(self, until=float("inf")):
+        """Lets every job go on until it has ended or its machine is lost, or up to the time `until`."""
+        while going := self.going():
             actor = min(going, key=lambda each: each.now)
-            if actor.lost_at is not None and actor.now >= actor.lost_at:
-                going.remove(actor)
-                continue
-            if next(actor.going, "ended") == "ended":
-                going.remove(actor)
+            due = min(self.events, key=lambda each: each[0], default=None)
+            if due and due[0] <= min(actor.now, until):
+                self.events.remove(due)
+                due[1]()
+            elif actor.now >= until:
+                return
+            else:
+                next(actor.going, None)
 
     def results(self):
         """What the sender downloads: {part: its result}."""
