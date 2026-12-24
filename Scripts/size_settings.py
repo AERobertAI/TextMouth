@@ -9,11 +9,12 @@ Measured by the study of November 23, 2026 (research/SWIFT-SIZE-FLAGS-2026-11-23
 with all of them against the baseline of -Osize alone: the Mac app 22,295,720 to 18,125,080 bytes, the iPhone
 app 17,171,842 to 13,834,194.
 
-A build takes them by its profile (PROFILES, below): "full" takes every setting; "light" takes only those that
-cost no memory at link time, and the compiler flags of LIGHT_FLAGS; "auto", the default, is full on GitHub
-Actions and light anywhere else. Full
-link-time optimization's last step, the link, takes several GB of memory, which can freeze a Mac with 8 GB, so
-the Makefile builds full only for `make install` and `make release`, the app that ships.
+A build takes them by its profile (PROFILES, below): "full" takes every setting; "light" leaves out link-time
+optimization, and generates each module's code as one unit instead (LIGHT_FLAGS); "auto", the default, is full on
+GitHub Actions and light anywhere else. Full link-time optimization's last step, the link, takes several GB of
+memory (11.6 GB for the Mac app on GitHub's runner on December 23, 2026), which can freeze a Mac with 8 GB, so the
+Makefile builds full only for `make install` and `make release`, the app that ships. A light build has no such link,
+but its compiler takes much memory too: see LIGHT_FLAGS.
 
 Usage (Python 3 standard library only):
     python3 -I -B Scripts/size_settings.py          # the settings as shell-quoted words, for the Makefile
@@ -80,19 +81,33 @@ PROFILES = (FULL, LIGHT, AUTO)
 LIGHT_SETTINGS = ("GCC_OPTIMIZATION_LEVEL",)
 
 # The frontend flags of a light build, each passed as FRONTEND_FLAGS' are: one of its own, then the full build's.
+#
+# Measured on GitHub's runner (3 cores, Xcode 27.2) on December 23, 2026, on the light iPhone app of version 0.6.11, with
+# the branch that brought these flags in (runs 51460745053 and 51471168600; Scripts/agents/runner_size_trial.py). That
+# branch's three other savings are in every line but the first, so the first two lines do not give one flag's own saving.
+#   before the branch                     32,033,417 bytes
+#   -conditional-runtime-records alone    31,748,945
+#   -internalize-at-link alone            31,101,649
+#   one unit and the records              26,318,209
+#   all three, the light build now        25,693,769   (the full build before the branch: 25,698,857)
+# The light Mac app was not measured, nor was any light build's memory or time on a Mac with 8 GB.
 LIGHT_FLAGS = (
     # Generate each module's machine code as one unit. A whole-module build optimizes a module's Swift as one, then
     # hands LLVM one unit for each source file, on several threads; the code every unit needs for itself (the copies
     # and releases of a type's values, a generic's specializations) is then in each of their objects. As one unit it
     # is there once, and LLVM's own passes see the whole module. The first file's object then holds the module, and
     # the others hold nothing (libtool notes that they have no symbols). A full build has no use for it: its link
-    # joins every unit anyway. The cost is time: one thread generates the module's code instead of several.
+    # joins every unit anyway.
+    # It costs memory and time. The app module's compiler reached 9.3 GB at its peak where it had reached 7.1 (the
+    # process's own footprint, which counts what macOS compressed), and the Parsers module's 4.1 GB where it had reached
+    # 3.0; and one thread generates a module's code instead of several, so the app was built in 16.0 minutes where the
+    # same job built it in 9.9 without this flag.
     # Swift Build has a setting that sounds like this one, SWIFT_USE_PARALLEL_WHOLE_MODULE_OPTIMIZATION=NO. It passes
     # only -num-threads 1, which still makes one object for each file: tried with Xcode 27.2 on a library of three
     # files, it left the code the same size, and this flag took it from 31,276 bytes to 14,736.
     "-enable-single-module-llvm-emission",
-    # Without full link-time optimization these two act on less: the compiler's own passes over one module see the records,
-    # and the linker, not the optimizer, drops the public symbols nothing uses.
+    # These two cost no memory that was measured. On top of the others, -internalize-at-link took 624,440 bytes off, 344,064 of
+    # them from the link-edit data, and the linker's peak from 451 to 179 MB.
     *FRONTEND_FLAGS,
 )
 
@@ -130,10 +145,10 @@ USAGE = """usage: size_settings.py [--list] [--without NAME[,NAME...]] [--profil
 
 Prints the Release size settings of a profile, as shell-quoted words on one line (the Makefile's form), or one
 NAME=VALUE per line with --list. --without leaves out settings by name (SWIFT_LTO) and frontend flags by flag
-(-internalize-at-link), joined by commas. --profile chooses the profile: full takes every setting, light only
-those that cost no memory at link time, with flags of its own, and auto (the default) is full on GitHub Actions and light anywhere
-else. --which prints the profile the build would take, full or light, in place of the settings. The value of
---without and of --profile is the next argument, or follows an equals sign."""
+(-internalize-at-link), joined by commas. --profile chooses the profile: full takes every setting, light leaves out
+link-time optimization and has one flag of its own, and auto (the default) is full on GitHub Actions and light
+anywhere else. --which prints the profile the build would take, full or light, in place of the settings. The value
+of --without and of --profile is the next argument, or follows an equals sign."""
 
 
 def known_names():
