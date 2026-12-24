@@ -25,7 +25,9 @@ import runner_size_trial as trial  # noqa: E402
 import shard  # noqa: E402
 
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
-REQUEST = {"areas": [], "classes": [], "shards": 4, "ios": False, "cold": True, trial.REQUEST_KEY: {"base": COMMIT}}
+# The trial's jobs, and a request for them.
+JOBS = len(trial.PLANS)
+REQUEST = {"areas": [], "classes": [], "shards": JOBS, "ios": False, "cold": True, trial.REQUEST_KEY: {"base": COMMIT}}
 RUNNER = {"GITHUB_ACTIONS": "true"}
 
 
@@ -71,11 +73,12 @@ class RequestTests(FolderTestCase):
     def test_nothing_happens_anywhere_but_on_a_github_runner(self):
         with mock.patch.object(trial, "Trial", side_effect=AssertionError("a trial began")):
             for environment in ({}, {"GITHUB_ACTIONS": "false"}, {"CI": "true"}):
-                self.assertEqual(self.quietly(lambda: trial.run(REQUEST, 1, 4, self.out, 80, environment)), 2)
+                self.assertEqual(self.quietly(lambda: trial.run(REQUEST, 1, JOBS, self.out, 80, environment)), 2)
         self.assertEqual(list(self.out.iterdir()), [])
 
     def test_a_request_that_cannot_run_fails_with_its_reason(self):
-        for request, count, said in (({trial.REQUEST_KEY: {}}, 4, "40 characters"), (REQUEST, 1, '"shards": 4, not 1')):
+        for request, count, said in (({trial.REQUEST_KEY: {}}, JOBS, "40 characters"),
+                                     (REQUEST, JOBS + 1, f'"shards": {JOBS}, not {JOBS + 1}')):
             self.assertEqual(self.quietly(lambda: trial.run(request, 1, count, self.out, 80, RUNNER)), 1)
             self.assertIn(said, (self.out / "run-summary.txt").read_text())
 
@@ -86,29 +89,21 @@ class RequestTests(FolderTestCase):
 
 
 class PlanTests(unittest.TestCase):
-    """The four jobs' builds."""
+    """Each job's builds."""
 
-    def test_each_job_has_builds_and_each_name_is_one_builds(self):
-        self.assertEqual(sorted(trial.PLANS), [1, 2, 3, 4])
-        self.assertLessEqual(len(trial.PLANS), shard.MAX_SHARDS)
+    def test_the_jobs_are_numbered_from_one_and_each_name_is_one_builds(self):
+        self.assertEqual(sorted(trial.PLANS), list(range(1, JOBS + 1)))
+        self.assertLessEqual(JOBS, shard.MAX_SHARDS)
         names = [build.name for builds in trial.PLANS.values() for build in builds]
         self.assertEqual(len(names), len(set(names)))
 
-    def test_the_compile_time_with_and_without_one_unit_is_measured_on_one_machine(self):
-        flags = [build.flags for build in trial.PLANS[1]]
-        self.assertIn((), flags)
-        self.assertIn((trial.ONE_UNIT,), flags)
-
-    def test_each_flag_is_measured_alone_and_the_branch_as_it_stands(self):
-        light = [build.flags for builds in trial.PLANS.values() for build in builds
-                 if build.makes == trial.IPHONE and build.profile == "light" and build.tree == trial.BRANCH]
-        for flags in ((), (trial.ONE_UNIT,), (trial.RECORDS,), (trial.INTERNALIZE,), None):
-            self.assertIn(flags, light)
-
-    def test_the_branch_is_built_full_for_both_platforms_and_the_base_where_it_is_not_measured_yet(self):
-        full = {(build.tree, build.makes) for builds in trial.PLANS.values() for build in builds if build.profile == "full"}
-        # The base's iPhone app is missing on purpose: run 51460745053 measured it (see PLANS).
-        self.assertEqual(full, {(trial.BRANCH, trial.IPHONE), (trial.BASE, trial.MAC), (trial.BRANCH, trial.MAC)})
+    def test_only_what_is_still_open_is_built_each_in_a_job_of_its_own(self):
+        # The branch as it stands, with each profile's own flags: the simulator's and the Mac's apps for their launch, and
+        # the full iPhone app for its size. Two earlier runs measured everything else (see PLANS).
+        self.assertEqual([[(build.tree, build.makes, build.profile, build.flags) for build in builds]
+                          for _, builds in sorted(trial.PLANS.items())],
+                         [[(trial.BRANCH, trial.SIMULATOR, "light", None)], [(trial.BRANCH, trial.MAC, "full", None)],
+                          [(trial.BRANCH, trial.IPHONE, "full", None)]])
 
 
 class CommandTests(unittest.TestCase):
@@ -132,7 +127,8 @@ class CommandTests(unittest.TestCase):
             return next((word for word in self.command(flags=flags) if word.startswith(trial.FLAGS_SETTING)), None)
         self.assertIsNone(passed(()))
         self.assertEqual(passed(("-one", "-two")), "OTHER_SWIFT_FLAGS=$(inherited) -Xfrontend -one -Xfrontend -two")
-        self.assertIn(trial.ONE_UNIT, passed(None), "the branch's own light build")
+        for flag in (trial.ONE_UNIT, trial.RECORDS, trial.INTERNALIZE):
+            self.assertIn(flag, passed(None), "the branch's own light build")
 
     def test_a_full_build_is_full_and_the_simulators_differs_in_the_sdk_alone(self):
         self.assertIn("SWIFT_LTO=YES", self.command(profile="full"))
@@ -362,26 +358,28 @@ class VerdictTests(FolderTestCase):
 
     def test_a_trial_never_passes_and_the_join_says_why(self):
         shards = self.folder / "shards"
-        for number in range(1, 5):
+        for number in range(1, JOBS + 1):
             folder = shards / f"shard-results-{number}"
             folder.mkdir(parents=True)
-            trial.write_results(folder, REQUEST, number, 4, ["mac-base: gone"] if number == 4 else [], 61.0)
+            trial.write_results(folder, REQUEST, number, JOBS, ["mac-branch: gone"] if number == 2 else [], 61.0)
             (folder / "run.log").write_text(f"SIZETRIAL line of {number}\n")
         joined = self.folder / "joined"
-        self.assertFalse(merge_shards.merge(shards, joined, 4))
+        self.assertFalse(merge_shards.merge(shards, joined, JOBS))
         summary = (joined / "run-summary.txt").read_text()
         self.assertEqual(summary.splitlines()[-1], "FAILED")
         self.assertIn("runs no test; every step finished: read the SIZETRIAL lines", summary)
-        self.assertIn("1 of its steps had a problem: mac-base: gone", summary)
+        self.assertIn("1 of its steps had a problem: mac-branch: gone", summary)
         self.assertIn("SIZETRIAL line of 3", (joined / "run.log").read_text())
-        self.assertEqual(json.loads((shards / "shard-results-2" / "request.json").read_text())["shard"], "2 of 4")
+        self.assertEqual(json.loads((shards / "shard-results-2" / "request.json").read_text())["shard"], f"2 of {JOBS}")
 
     def test_a_job_runs_its_own_builds_in_order(self):
+        first, second, other = (trial.Build(name, trial.BRANCH, trial.MAC, "full", None) for name in ("a", "b", "c"))
+        self.change("PLANS", {1: [other], 2: [first, second]})
         steps = []
         with mock.patch.object(trial.Trial, "step", lambda self, build: steps.append(build.name)), \
                 mock.patch.object(trial.common, "run", return_value=(0, "")):
-            self.assertEqual(self.quietly(lambda: trial.run(REQUEST, 4, 4, self.out, 80, RUNNER)), 1)
-        self.assertEqual(steps, ["mac-base", "mac-branch"])
+            self.assertEqual(self.quietly(lambda: trial.run(REQUEST, 2, 2, self.out, 80, RUNNER)), 1)
+        self.assertEqual(steps, ["a", "b"])
 
 
 if __name__ == "__main__":

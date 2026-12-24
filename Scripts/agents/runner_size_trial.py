@@ -2,9 +2,10 @@
 
 A request sent by hand with "size_trial": {"base": "<full commit>"} makes the test jobs of the workflow build and measure
 apps instead of running tests: run-on-runner.py hands such a request to `run`, whatever else it says. The branch is the
-commit that was pushed; the base is fetched and checked out beside it, and each is built by its own scripts and project.
-The request needs "shards": 4, since each job makes its own part of the builds (PLANS), "ios": false, which keeps the
-workflow's iPhone jobs out, and "cold": true, since a build restored from a cache measures no time.
+commit that was pushed; the base is fetched and checked out beside it when PLANS has a build of it, and each is built by its
+own scripts and project.
+The request needs as many "shards" as PLANS has jobs, since each job makes its own part of the builds, "ios": false, which
+keeps the workflow's iPhone jobs out, and "cold": true, since a build restored from a cache measures no time.
 
 Each build says, on lines that begin with SIZETRIAL (in the job's log, and in run.log, which the Mac downloads):
   - how long it took, and what `/usr/bin/time -l` said of it;
@@ -13,7 +14,7 @@ Each build says, on lines that begin with SIZETRIAL (in the job's log, and in ru
   - what the build's log shows of the settings under trial: the compilations that carried each flag, and each strip;
   - the app's size as Scripts/ios/app-size.py measures it, and the parts of the executable the savings act on;
   - for an iPhone app, the bytes of the Mac's own screens in it (Scripts/ios/mac_only_screens.py).
-Two of the jobs then launch what they built: the Mac app with a data folder of its own, and the app for the simulator.
+A Mac app and an app for the simulator are then launched, each with a library of its own.
 
 **It never passes.** A job of this kind runs no test, so its verdict is FAILED, with a reason that says whether every step
 finished. That also keeps its files: the workflow uploads build/remote/result.xcresult for a job that failed, so the link
@@ -73,20 +74,15 @@ INTERNALIZE = "-internalize-at-link"
 # it passes in place of the profile's own (None: the profile's own).
 Build = collections.namedtuple("Build", "name tree makes profile flags")
 
-# The four jobs' builds, in order. Times are only compared within a job, since two runners need not be equally fast: the
-# first job has the light build with and without ONE_UNIT. The iPhone app of the base, light and full, was measured in run
-# 51460745053 on December 23, 2026 (32,033,417 and 25,698,857 bytes) and isn't built again.
+# Each job's builds, in order: what the branch bench/size-settings still has open. A job is one runner, and two runners
+# need not be equally fast, so builds whose times are to be compared go in one job.
+# Runs 51460745053 and 51471168600 of December 23, 2026 measured the rest, which isn't built again: the light iPhone app
+# with and without the flags (Scripts/size_settings.py has the numbers), the base's full iPhone app (25,698,857 bytes), and
+# the full Mac app of the base (22,126,616) and of the branch (21,810,354), which is here for its launch alone.
 PLANS = {
-    1: [Build("light-no-flags", BRANCH, IPHONE, "light", ()),
-        Build("light-one-unit", BRANCH, IPHONE, "light", (ONE_UNIT,))],
-    2: [Build("light-records", BRANCH, IPHONE, "light", (RECORDS,)),
-        Build("light-branch", BRANCH, IPHONE, "light", None),
-        Build("light-internalize", BRANCH, IPHONE, "light", (INTERNALIZE,)),
-        Build("light-all-three", BRANCH, IPHONE, "light", (ONE_UNIT, RECORDS, INTERNALIZE))],
-    3: [Build("full-branch", BRANCH, IPHONE, "full", None),
-        Build("simulator-branch", BRANCH, SIMULATOR, "light", None)],
-    4: [Build("mac-base", BASE, MAC, "full", None),
-        Build("mac-branch", BRANCH, MAC, "full", None)],
+    1: [Build("simulator-branch", BRANCH, SIMULATOR, "light", None)],
+    2: [Build("mac-branch", BRANCH, MAC, "full", None)],
+    3: [Build("full-branch", BRANCH, IPHONE, "full", None)],
 }
 
 # The longest one build may take, in minutes, and the least that must be left of the job's time to begin one. A light
