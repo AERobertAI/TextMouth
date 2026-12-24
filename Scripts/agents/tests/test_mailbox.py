@@ -433,9 +433,36 @@ class RehearsalTests(remote_case.RemoteTestCase):
         github_run.write_list(folder, github_run.request_key(self.repo, self.head, {"list": listed}))
         version = self.commit("AppTests/OneTests.swift", "final class OneTests: XCTestCase {}")
         part = {"name": "mac", "kind": "mac-tests", "request": {"classes": ["OneTests"]}}
+        self.deals("OneTests")
         with self.assertRaisesRegex(github_run.RemoteFailure, "no such test class: OneTests"):
             self.add(part)
         self.assertIs(self.add(part, version=version), False, "no run is there to mail it to")
+
+    def test_a_part_that_would_run_no_test_is_refused_and_its_own_version_is_asked(self):
+        folder = self.folder / "results"
+        folder.mkdir()
+        github_run.write_list(folder, github_run.request_key(self.repo, self.head, {"list": [{"name": "speed", "kind": "speed"}]}))
+        version, asked = self.commit("new.txt"), []
+
+        def dealt(cwd, source, parts):
+            """The version has classes for every part, and what the list is done with only for the parts called "fine"."""
+            asked.append((source, [part.name for part in parts]))
+            return {part.name: ["OneTests"] if source == version or part.name == "fine" else [] for part in parts}
+
+        self.patch_github(dealt=dealt)
+        suite = {"name": "suite-3", "kind": "mac-tests", "request": {"full": True}, "slice": [3, 4]}
+        fine, phone = {**suite, "name": "fine"}, {"name": "phone", "kind": "iphone-tests", "request": {"ios_ui": True}}
+        why = "^suite-3 would run no test: piece 3 of 4 of its request has no class for mac-tests; phone would run no test: its request has no class for i"
+        for refused in (lambda: self.add(fine, suite, phone), lambda: self.send(fine, suite, phone)):
+            with self.assertRaisesRegex(github_run.RemoteFailure, why):
+                refused()
+        self.assertIs(self.add(suite, version=version), False)
+        self.assertIs(self.add(fine), False)
+        names = [name for _, name in asked]
+        self.assertEqual(names, [["fine", "suite-3", "phone"]] * 2 + [["suite-3"], ["fine"]], "only the added parts are asked about, all at once")
+        self.patch_github(dealt=lambda cwd, source, parts: {"phone": "no area named 'fone'"})
+        with self.assertRaisesRegex(github_run.RemoteFailure, "^phone: no area named 'fone'"):
+            self.add(phone)
 
     def test_a_voiceover_part_is_refused_unless_what_it_is_done_with_has_the_bench_that_was_asked(self):
         folder = self.folder / "results"

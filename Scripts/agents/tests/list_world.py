@@ -27,6 +27,8 @@ import runner_list  # noqa: E402
 REPO = Path(runner_list.ROOT)
 WORKFLOW = REPO / ".github" / "workflows" / "tests.yml"
 ACTIONS = {"./.github/actions/next-part": REPO / ".github" / "actions" / "next-part" / "action.yml"}
+# The scripts that run tests, and the file in which each says how they went.
+SUMMARY_OF = {"run-on-runner.py": "run-summary.txt", "run-ios-ui-tests.py": "ios-ui-summary.txt"}
 # How long the small steps take, in seconds.
 UPLOAD_SECONDS, STEP_SECONDS = 3, 2
 # What an upload can meet, beside a name that is used already: no connection, or one that ends once GitHub has given the name.
@@ -154,6 +156,9 @@ class Actor:
             file.write(f"$ {' '.join(command)}\n")
         takes, status = self.world.outcome(command)
         self.now += min(takes, seconds)
+        summary = SUMMARY_OF.get(Path(command[3]).name) if "--out" in command else None
+        if summary and self.world.summary is not None:
+            (Path(command[command.index("--out") + 1]) / summary).write_text(self.world.summary)
         return None if takes > seconds else status
 
     def told(self, name):
@@ -243,6 +248,7 @@ class World:
         self.artifacts, self.actors = Artifacts(), []
         self.done = []  # (part, job, when it began, when it ended) of each part that a job ran, whether or not it was lost
         self.commands = []  # (job, command) of each command
+        self.summary = "Executed 3 tests, with 0 failures\n"  # what a script says that ran tests, or None if it leaves no file
         self.troubles = {}  # {a pattern: what the next upload of a name that matches it meets}
 
     def outcome(self, command):

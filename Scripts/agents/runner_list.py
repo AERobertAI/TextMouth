@@ -40,6 +40,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import runner_settings  # noqa: E402  (the one check that a step runs on a GitHub runner)
 import shared_list  # noqa: E402
+import test_bundles  # noqa: E402  (the numbers of an Executed line)
 
 ROOT = Path(__file__).resolve().parents[2]
 # The request of the run, and the job's own folder, both from the repository's root.
@@ -72,6 +73,10 @@ AFTER_VOICEOVER = (
 LIBRARY = ".TextMouth"
 # What a part may leave running, by the programs' names: `log` is the reader of the system's log that the VoiceOver bench starts.
 LEFT_RUNNING = ("TextMouth", "xcodebuild", "Simulator", "log", "VoiceOver")
+# The file in which the script of each kind that runs tests says how they went.
+SUMMARIES = {"voiceover": "run-summary.txt", "mac-tests": "run-summary.txt", "iphone-tests": "ios-ui-summary.txt"}
+# The verdict on a part of such a kind whose commands all ended well without a test.
+RAN_NOTHING = "FAILED: ran no test"
 # Where the VoiceOver bench works: its builds are folders there, and everything else is one measurement's.
 BENCH_FOLDER = "build/focus"
 
@@ -150,13 +155,12 @@ def commands_of(part, root, folder, request_file):
     return [*tools, tests] if part.kind == "voiceover" else [*own_files, generate, tests]
 
 
-def passed_by_its_summary(part, folder):
-    """Whether the results in `folder` say that `part` passed, for the one kind whose commands can end well without that:
-    run-ios-ui-tests.py ends with 0 when the app didn't compile and no test ran."""
-    if part.kind != "iphone-tests":
-        return True
-    summary = folder / "ios-ui-summary.txt"
-    return summary.exists() and summary.read_text(encoding="utf-8").startswith("iOS UI tests: PASSED")
+def ran_a_test(part, folder):
+    """Whether the results in `folder` count a test of `part` that ran and wasn't skipped. The scripts end well without one: that is right
+    for a job of an ordinary run that was dealt no class, and for the iPhone's when the app didn't compile, which another step tells."""
+    summary = folder / SUMMARIES[part.kind]
+    text = summary.read_text(encoding="utf-8", errors="replace") if summary.exists() else ""
+    return any(int(counted[1]) > int(counted[2] or 0) for counted in test_bundles.EXECUTED.finditer(text))
 
 
 class Job:
@@ -311,7 +315,7 @@ class Job:
         return 0
 
     def run_part(self, part, folder):
-        """Runs the commands of `part` within its minutes, and returns its verdict: PASSED, FAILED, or STOPPED."""
+        """Runs the commands of `part` within its minutes, and returns its verdict: PASSED, FAILED, RAN_NOTHING, or STOPPED."""
         log, request_file = folder / "part.log", folder / "part-request.json"
         request_file.write_text(json.dumps(part.request, indent=1), encoding="utf-8")
         end, status = self.clock() + 60 * part.minutes, 0
@@ -323,8 +327,10 @@ class Job:
             print("\n".join(log.read_text(encoding="utf-8", errors="replace").splitlines()[-LINES_SHOWN:]))
         if status is None:
             return "STOPPED"
-        if status != 0 or not passed_by_its_summary(part, folder):
+        if status != 0:
             return "FAILED"
+        if part.kind in SUMMARIES and not ran_a_test(part, folder):
+            return RAN_NOTHING
         # The result bundle is large, and only a failure is looked into.
         for bundle in folder.glob("*.xcresult"):
             shutil.rmtree(bundle)

@@ -221,8 +221,9 @@ def print_progress(log, finished):
 
 def classes_of(request):
     """The test classes a request names, in order and without repeats: its areas expanded by
-    run-area.py (which lists an area's classes, and every class for "all"), then its own classes."""
-    names = test_command.area_names(request["areas"])
+    run-area.py (which lists an area's classes, and every class for "all"), then its own classes.
+    The full suite is every class, whether or not the request names "all" beside it."""
+    names = test_command.area_names([testkit.ALL_AREA] if request.get("full") else request["areas"])
     listed = []
     if names:
         listed = subprocess.run(["python3", "-I", "Scripts/test/run-area.py", "--list", *names], cwd=ROOT,

@@ -69,6 +69,8 @@ KINDS = {"speed": 15, "voiceover": 100, "mac-tests": 85, "iphone-tests": 80, "pr
 BENCH_KEY = "voiceover_focus"
 # The kinds whose script reads a request of the part's own.
 WITH_REQUEST = frozenset({"voiceover", "mac-tests", "iphone-tests", "practice"})
+# Those whose request says which test classes run (dealt_classes.py).
+WITH_CLASSES = frozenset({"mac-tests", "iphone-tests"})
 # How long a job goes on taking parts, in minutes: one is begun only if its own minutes still fit. GitHub ends a job after 6
 # hours; the difference holds what comes before the first part and after the last (tests.yml's limit for the job).
 LIST_MINUTES = 330
