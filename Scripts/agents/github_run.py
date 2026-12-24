@@ -995,6 +995,39 @@ def check_bench(cwd, source, listed):
                                 "the version that they are to be done with, and name that version")
 
 
+def dealt(cwd, source, asked):
+    """Which test classes the parts `asked` would run with the files of `source`, a commit or tree, by its own scripts: {name: [classes]}, or
+    a sentence in place of the classes (dealt_classes.py). They read a copy of the files, so that `cwd` can have others."""
+    with tempfile.TemporaryDirectory() as folder:
+        files = [name for name in git(cwd, "ls-tree", "--name-only", source).splitlines()
+                 if name in ("Scripts", "project.yml") or name.endswith("Tests")]
+        git(cwd, "archive", "--format=tar", f"--output={folder}/files.tar", source, "--", *files)
+        unpacked = call(["tar", "-xf", "files.tar"], cwd=folder)
+        parts = {part.name: [part.kind, part.request, *part.slice] for part in asked}
+        said = call([sys.executable, "-I", "-B", str(Path(__file__).resolve().parent / "dealt_classes.py"), folder], input_text=json.dumps(parts))
+    if unpacked.returncode or said.returncode:
+        why = (unpacked.stderr or said.stderr).strip().splitlines()[-1:]
+        raise RemoteFailure(f"{source[:9]} can't say which tests its parts would run: {' '.join(why)[:300]}")
+    return json.loads(said.stdout)
+
+
+def check_dealt(cwd, source, listed):
+    """Refuses parts among `listed` that would run no test with their own version, or else with `source`, a commit or tree: a Mac would be
+    taken for nothing. Such are a request that names no class of its kind, and a slice with more pieces than there are classes."""
+    asked = [part for part in listed if part.kind in shared_list.WITH_CLASSES]
+    answers, refused = {}, []
+    for version in {part.version or source for part in asked}:
+        answers.update(dealt(cwd, version, [part for part in asked if (part.version or source) == version]))
+    for part in asked:
+        if isinstance(answers[part.name], str):
+            refused.append(f"{part.name}: {answers[part.name]}")
+        elif not answers[part.name]:
+            piece = f"piece {part.slice[0]} of {part.slice[1]} of " if part.slice[1] > 1 else ""
+            refused.append(f"{part.name} would run no test: {piece}its request has no class for {part.kind}")
+    if refused:
+        raise RemoteFailure(f"{'; '.join(refused)}. The whole suite, also in pieces, is \"areas\": [\"all\"] in every version")
+
+
 def add_parts(cwd, destination, entries, version=None, before=None):
     """Adds the parts `entries` to the list that the folder `destination` belongs to: in front of the part named `before`, or at the end.
     With `version`, a commit, they are done with that one, and without it with the list's own. Refuses, by a RemoteFailure or a ValueError,
@@ -1022,6 +1055,7 @@ def add_parts(cwd, destination, entries, version=None, before=None):
         unknown = unknown_classes(cwd, content["tree"], request)
         if unknown:
             raise RemoteFailure(f"no such test class: {', '.join(unknown)}")
+        check_dealt(cwd, content["tree"], added)
         write_list(destination, {**content, "request": request})
     # Read after the list was written: the sender empties the record of its run before it looks at the list for the last time.
     return has_sender(destination) and read_record(destination / PENDING_FILE) is not None
@@ -1095,6 +1129,7 @@ def check_list(cwd, parent, request):
     unknown = unknown_classes(cwd, parent, request)
     if unknown:
         raise RemoteFailure(f"no such test class: {', '.join(unknown)}")
+    check_dealt(cwd, parent, listed)
 
 
 def run_list(cwd, parent, request, destination, message, progress=print):

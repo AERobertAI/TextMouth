@@ -195,6 +195,10 @@ class RemoteTestCase(unittest.TestCase):
             self.addCleanup(setattr, github_run, name, getattr(github_run, name))
             setattr(github_run, name, value)
 
+    def deals(self, *names):
+        """Has every version deal each part the classes `names`: the throwaway repository has no scripts to ask (github_run.dealt)."""
+        self.patch_github(dealt=lambda cwd, source, asked: {part.name: list(names) for part in asked})
+
     def gh_state(self, state):
         """Writes the fake gh's state (see FAKE_GH)."""
         (self.gh.parent / "state.json").write_text(json.dumps(state))

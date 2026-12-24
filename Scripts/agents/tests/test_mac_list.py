@@ -89,6 +89,7 @@ class SendTests(MacListCase):
         entries = [{"name": "mac", "kind": "mac-tests", "request": {"classes": ["OneTests"]}}]
         self.assertEqual(self.do("send", self.results, "--dry-run", entries=entries), (1, "mac-list: no such test class: OneTests\n"))
         self.commit("AppTests/OneTests.swift", "final class OneTests: XCTestCase {}")
+        self.deals("OneTests")
         status, said = self.do("send", self.results, "--dry-run", entries=entries)
         self.assertEqual(status, 0, said)
         self.assertRegex(said, "^It could be sent. Nothing was. .* a list of 1 part in 1 job on xcode-27: mac.\n$")
