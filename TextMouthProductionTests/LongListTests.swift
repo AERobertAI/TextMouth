@@ -366,6 +366,8 @@ final class LongListTests: XCTestCase {
         defer { reader.close() }
         try withLongList(HeadingNavigatorView(viewModel: reader)) { hostingView, view in
             let window = try XCTUnwrap(hostingView.window)
+            // SwiftUI shows its elements once a client has asked for them, which no earlier test need have done.
+            XCTAssertTrue(waitUntil(timeout: 10) { !clientElements(in: hostingView).isEmpty && VoiceOverLanding.markedElement(in: window) != nil })
             let marked = try XCTUnwrap(VoiceOverLanding.markedElement(in: window))
             VoiceOverLanding.placeKeyboard(on: marked, in: window)
             XCTAssertEqual(view.keyboardIndex, 1_550)
