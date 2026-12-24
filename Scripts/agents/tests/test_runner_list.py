@@ -33,11 +33,12 @@ class MacCase(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
 
-    def work(self, *listed, outcome=None, machine=None):
+    def work(self, *listed, outcome=None, machine=None, **more):
         """Has one job, whose home has all SETTINGS, do the parts `listed`; returns its run. `outcome` says for a command how long it
-        takes, and its status."""
+        takes, and its status, and `summary` what the tests' script leaves (list_world.World)."""
         world = list_world.World(self.folder, {"list": list(listed)}, MAC if machine is None else machine)
         world.outcome = outcome or (lambda command: (1, 1 if command[0] == "pgrep" else 0))
+        world.summary = more.get("summary", world.summary)
         job = world.add(1)
         for place in runner_list.SETTINGS:
             (job.home / place).mkdir(parents=True)
@@ -91,14 +92,6 @@ class KindTests(MacCase):
                     text = script.read_text(encoding="utf-8")
                     for option in (word for word in command if word.startswith("--")):
                         self.assertIn(f'"{option}"', text)
-
-    def test_iphone_tests_pass_only_when_their_summary_says_so(self):
-        listed = {"name": "phone", "kind": "iphone-tests", "request": {"ios_ui": True}}
-        self.assertEqual(self.work(listed).results()["phone"]["verdict"], "FAILED", "no test ran")
-        part = shared_list.read_part(listed)
-        for words, passed in (("iOS UI tests: PASSED (3 tests)", True), ("iOS UI tests: FAILED", False)):
-            (self.folder / "ios-ui-summary.txt").write_text(words)
-            self.assertIs(runner_list.passed_by_its_summary(part, self.folder), passed)
 
 
 class ReadyTests(MacCase):
@@ -239,6 +232,28 @@ class ResultTests(MacCase):
                 world = self.work({"name": "mac", "kind": "mac-tests", "request": {"classes": ["FooTests"]}}, outcome=outcome)
                 self.assertEqual(world.results()["mac"]["verdict"], "FAILED" if status else "PASSED")
                 self.assertIs(any(self.folder.rglob("Tests.xcresult")), kept)
+
+    def test_a_part_that_ran_no_test_did_not_pass_and_everything_that_tells_of_it_says_so(self):
+        # What the scripts leave when they end well without a test: run-on-runner.py's words in run 1 of December 24, 2026, whose parts
+        # were called PASSED; tests that were all skipped; run-ios-ui-tests.py's when nothing was asked or the app didn't compile; no file.
+        nothing = ("Executed 0 tests, with 0 tests skipped and 0 failures (0 unexpected) in 0.000 (0.000) seconds\nPASSED in 0 seconds\n",
+                   "Executed 2 tests, with 2 tests skipped and 0 failures (0 unexpected) in 0.1 (0.1) seconds\nPASSED in 9 seconds\n",
+                   "iOS UI tests: NOT RUN\nReason: the iPhone build did not pass, so there is no test bundle to run\n", None)
+        something = ("Executed 1 test, with 0 failures (0 unexpected) in 0 (0) seconds\nPASSED\n",
+                     "iOS UI tests: PASSED\nExecuted 3 tests, with 2 tests skipped and 0 failures (0 unexpected) in 1.0 (1.0) seconds\n")
+        for kind in runner_list.SUMMARIES:
+            listed = {"name": "it", "kind": kind, "request": {"classes": ["FooTests"]}}
+            for summary in (*nothing, *something):
+                with self.subTest(kind=kind, summary=summary), tempfile.TemporaryDirectory() as folder:
+                    self.folder = Path(folder)
+                    world = self.work(listed, summary=summary)
+                    result, ran = world.results()["it"], summary in something
+                    self.assertEqual(result["verdict"], "PASSED" if ran else "FAILED: ran no test")
+                    self.assertIs(world.actors[0].ended, ran, "the job's last step")
+                    self.assertEqual("it: FAILED: ran no test in " in shared_list.result_line(result), not ran)
+
+    def test_a_part_without_tests_of_the_app_passes_without_one(self):
+        self.assertEqual(self.work({"name": "it", "kind": "speed"}, summary=None).results()["it"]["verdict"], "PASSED")
 
     def test_after_a_command_that_fails_the_next_is_not_run(self):
         world = self.work({"name": "speed", "kind": "speed"}, outcome=lambda command: (1, 1 if command[0] == "swiftc" else 0))

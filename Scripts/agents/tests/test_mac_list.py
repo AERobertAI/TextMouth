@@ -73,13 +73,14 @@ class SendTests(MacListCase):
                        "view": [{"status": "completed", "conclusion": ended, "url": RUN["url"], "attempt": 1}]})
 
     def test_a_send_ends_with_how_the_list_stands_and_its_status_says_whether_all_passed(self):
-        for verdict, status in (("PASSED", 0), ("FAILED", 1)):
+        for verdict, status in (("PASSED", 0), ("FAILED", 1), ("FAILED: ran no test", 1)):
             with self.subTest(verdict=verdict):
                 self.results = self.folder / verdict
                 self.github(a=verdict, b="PASSED")
                 ended, said = self.do("send", self.results, entries=[practice("a"), practice("b")])
                 self.assertEqual(ended, status, said)
                 self.assertRegex(said, rf"\n\d\d:\d\d a: {verdict} in 2 minutes")
+                self.assertIn(f"\na: {verdict} in 2 minutes, on Mac 1, after nothing.\n", said)
                 self.assertIn("\n2 of 2 parts are done, 0 at work, 0 left.\n", said)
                 self.assertEqual("Not passed: a." in said, status == 1)
                 self.assertEqual(f"The logs of a: {self.results / 'run-1/a/part-a.1.1.1.1'}\n" in said, status == 1)
