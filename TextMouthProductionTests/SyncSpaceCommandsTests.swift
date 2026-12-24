@@ -1093,7 +1093,7 @@ private final class SpaceFixture {
         let arrivals = arrivals
         let costly = costly
         let settingsNow = settingsNow
-        let freed = BooksFreedOnPurpose(store: UserDefaults(suiteName: "SyncSpaceFixture-\(UUID().uuidString)") ?? .standard)
+        let freed = BooksFreedOnPurpose(store: SandboxedPreferences("SyncSpaceFixture").defaults)
         self.freed = freed
         commands = LibraryCloudCommands(
             states: states,

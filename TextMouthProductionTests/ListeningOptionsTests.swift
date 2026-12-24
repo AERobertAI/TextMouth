@@ -323,10 +323,8 @@ final class ListeningOptionsTests: XCTestCase {
     /// An enum setting is read from a store as Settings reads it: a missing
     /// key and an unknown raw value read as the rule's default, and a known
     /// raw value as its case.
-    func testAnEnumRuleReadsItsStoredValue() throws {
-        let suite = "ListeningOptionsTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    func testAnEnumRuleReadsItsStoredValue() {
+        let defaults = makeSandboxedPreferences("ListeningOptionsTests")
         let rule = SettingsPolicy.endOfBookBehavior
 
         XCTAssertEqual(rule.storedValue(in: defaults), rule.defaultValue, "no key")
