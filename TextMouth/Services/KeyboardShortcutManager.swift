@@ -683,8 +683,10 @@ final class KeyboardShortcutManager: ObservableObject {
             return trial.take(stroke, at: event.timestamp, isRepeat: event.isARepeat)
         }
         // A Space can be for the button VoiceOver is on, which need not have
-        // the keyboard (B229). Held down, it presses once.
+        // the keyboard (B229). Held down, it presses once. The listener acts
+        // on that button, so VoiceOver isn't asked to another one after it.
         if stroke == .space, let keyWindow, !Self.isTypedIn(firstResponder), Self.spaceIsForElement(in: keyWindow) {
+            VoiceOverLanding.shared.listenerActed(in: keyWindow)
             if !event.isARepeat { VoiceOverLanding.shared.pressElement() }
             return true
         }

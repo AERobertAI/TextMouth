@@ -684,8 +684,8 @@ final class VoiceOverLanding: NSObject {
         if returningSheets.contains(sheet) { windowsToReturnTo.add(window) }
     }
 
-    /// The listener pressed the mouse in `window`, or a key that no shortcut took: its arrival is over, and a field has the
-    /// keyboard before the key goes on, so that no letter is lost.
+    /// The listener pressed the mouse in `window`, a key that no shortcut took, or Space on the button VoiceOver is on: its
+    /// arrival is over, and a field has the keyboard before the key goes on, so that no letter is lost.
     func listenerActed(in window: NSWindow) {
         end(window)
         guard keyboards[ObjectIdentifier(window)] != nil else { return }

@@ -167,6 +167,38 @@ final class SheetKeysTests: XCTestCase {
         XCTAssertEqual(posted.names, [ShortcutAction.togglePlayback.rawValue])
     }
 
+    /// Space on the button VoiceOver came to first in a sheet ends its way to the marked one: it isn't asked there a second time,
+    /// away from the button in hand. The marked one is no view, as SwiftUI's are, so that it doesn't wait for the keyboard.
+    func testSpaceOnASheetsButtonEndsVoiceOversWayToAnother() throws {
+        let savedFront = VoiceOverLanding.isFront, savedMover = VoiceOverLanding.mover
+        defer {
+            VoiceOverLanding.isFront = savedFront
+            VoiceOverLanding.mover = savedMover
+        }
+        VoiceOverLanding.isFront = { _ in true }
+        var asked = 0
+        VoiceOverLanding.mover = { _, _ in asked += 1 }
+        let (manager, posted) = makeManager("way-in-a-sheet")
+        for isPressed in [false, true] {
+            let sheet = makeShortcutSheet(on: makeShortcutWindow(.reader))
+            let button = CountingButton(in: sheet), marked = NSAccessibilityElement()
+            marked.setAccessibilityIdentifier(voiceOverFocusID)
+            marked.setAccessibilityParent(sheet.contentView)
+            sheet.contentView?.setAccessibilityChildren([marked])
+            asked = 0
+            VoiceOverLanding.shared.markedElementAppeared(in: sheet)
+            VoiceOverLanding.shared.voiceOverLanded(on: button)
+            XCTAssertEqual(asked, 1, "VoiceOver wasn't asked to the marked button")
+            if isPressed {
+                XCTAssertTrue(manager.handleKeyEvent(try ShortcutKeyPresses.keyPress(of: .space), before: nil, in: sheet))
+            }
+            let isAskedAgain = waitUntil(timeout: VoiceOverArrival.macRetryDelay + 0.5) { asked == 2 }
+            XCTAssertEqual(isAskedAgain, !isPressed, "Space was pressed: \(isPressed)")
+            XCTAssertEqual(button.presses, isPressed ? 1 : 0)
+        }
+        XCTAssertEqual(posted.names, [])
+    }
+
     /// The user's own case: Space on "10 minutes" sets that timer, and the reader hears nothing of the key.
     func testSpaceSetsTheTimerVoiceOverIsOn() throws {
         let (manager, posted) = makeManager("timer")
