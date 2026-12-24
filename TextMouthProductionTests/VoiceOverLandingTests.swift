@@ -591,7 +591,8 @@ final class VoiceOverLandingTests: XCTestCase {
 
     /// A window that names as its focused element what a test says has the keyboard, or else what AppKit does.
     private final class FocusNamingWindow: NSWindow {
-        var focused: Any?
+        /// AppKit asks on the main thread, where the tests set it, but doesn't declare so.
+        nonisolated(unsafe) var focused: Any?
         override var accessibilityFocusedUIElement: Any? { focused ?? super.accessibilityFocusedUIElement }
     }
 
