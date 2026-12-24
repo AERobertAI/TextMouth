@@ -195,7 +195,12 @@ final class SheetKeysTests: XCTestCase {
             let isTaken = manager.handleKeyEvent(press, keyWindow: makeShortcutWindow(kind), firstResponder: nil)
             XCTAssertEqual(isTaken, kind == .headings, "\(kind)")
         }
-        XCTAssertEqual(posted.names, [ShortcutAction.goToCurrentHeading.rawValue])
+        // A long book's list, or a button of the sheet, has the keyboard.
+        let headings = makeShortcutWindow(.headings)
+        for responder in [NSTableView(), NSButton()] {
+            XCTAssertTrue(manager.handleKeyEvent(press, keyWindow: headings, firstResponder: responder), "\(type(of: responder))")
+        }
+        XCTAssertEqual(posted.names, Array(repeating: ShortcutAction.goToCurrentHeading.rawValue, count: 3))
     }
 
     /// In Headings, VoiceOver's Quick Nav has the letters (FR120): C alone is free there, and no action of that list alone has a
@@ -234,6 +239,30 @@ final class SheetKeysTests: XCTestCase {
         XCTAssertEqual(posted.names, [ShortcutAction.goToCurrentHeading.rawValue])
     }
 
+    /// A listener who took the key away from Current Heading isn't given another (FR120).
+    func testTheMoveToControlCGivesNoKeyBackThatWasRemoved() throws {
+        let (manager, posted) = makeManager("removed", edits: ShortcutEdits([.goToCurrentHeading: []]))
+        let headings = makeShortcutWindow(.headings)
+        for key in [KeyBinding(key: "c"), Self.controlC] {
+            XCTAssertFalse(manager.handleKeyEvent(try ShortcutKeyPresses.keyPress(of: key), keyWindow: headings, firstResponder: nil), key.configText)
+        }
+        XCTAssertEqual(posted.names, [])
+        XCTAssertEqual(row(of: .goToCurrentHeading, in: manager), "Current Heading: No shortcut. Works in the headings list. Edited.")
+    }
+
+    /// Current Heading had no key in 0.6.11 where the listener had given C to an action that works in Headings too. That action
+    /// keeps C, and Current Heading has a key again (FR120).
+    func testAnActionThatHadTakenCKeepsItAndCurrentHeadingHasControlC() throws {
+        let ownC = KeyBinding(key: "c")
+        let (manager, posted) = makeManager("c-elsewhere", edits: ShortcutEdits([.whereAmI: [ownC]]))
+        let headings = makeShortcutWindow(.headings)
+        for key in [ownC, Self.controlC] {
+            XCTAssertTrue(manager.handleKeyEvent(try ShortcutKeyPresses.keyPress(of: key), keyWindow: headings, firstResponder: nil), key.configText)
+        }
+        XCTAssertEqual(posted.names, [ShortcutAction.whereAmI, .goToCurrentHeading].map(\.rawValue))
+        XCTAssertEqual(row(of: .goToCurrentHeading, in: manager), "Current Heading: Control + C. Works in the headings list.")
+    }
+
     /// A listener who gave Control-C to another action keeps it there (FR120). Where that action works in Headings too, Current
     /// Heading goes without a key, and its row in Settings says which action has it. Where it doesn't, each has its own.
     func testAControlCChosenForAnotherActionStaysThere() throws {
@@ -243,7 +272,8 @@ final class SheetKeysTests: XCTestCase {
         XCTAssertEqual(manager.bindingsFor(.whereAmI), [Self.controlC])
         XCTAssertEqual(manager.bindingsFor(.goToCurrentHeading), [])
         XCTAssertEqual(
-            manager.defaultKeysHeldElsewhere(for: .goToCurrentHeading), [DefaultKeyHeldElsewhere(key: Self.controlC, holder: .whereAmI)]
+            row(of: .goToCurrentHeading, in: manager),
+            "Current Heading: No shortcut. Works in the headings list. Where Am I? has its default, Control + C."
         )
         XCTAssertTrue(manager.handleKeyEvent(press, keyWindow: headings, firstResponder: nil))
         XCTAssertEqual(posted.names, [ShortcutAction.whereAmI.rawValue])
@@ -296,6 +326,14 @@ final class SheetKeysTests: XCTestCase {
         let store = makeSandboxedPreferences("sheet-keys-\(label)")
         if edits != ShortcutEdits() { KeyboardShortcutManager.editsPreference.write(edits, to: store) }
         return (KeyboardShortcutManager(userDefaults: store, installsEventMonitor: false, notificationCenter: center), PostedShortcutActions(on: center))
+    }
+
+    /// What VoiceOver says of `action`'s row in the Shortcuts tab.
+    private func row(of action: ShortcutAction, in manager: KeyboardShortcutManager) -> String {
+        ShortcutsSettingsWording.rowLabel(
+            for: action, keys: manager.bindingsFor(action), isEdited: manager.isEdited(action),
+            defaultsHeldElsewhere: manager.defaultKeysHeldElsewhere(for: action), worksIn: manager.scope(of: action)
+        )
     }
 
     /// Shows `view` in `sheet`, which is never on the screen.
