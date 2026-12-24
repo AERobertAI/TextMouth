@@ -203,19 +203,31 @@ Each run has its own limit (`DEFAULT_LIMIT_MINUTES`, 40) within what the step le
 A run with interface tests splits the iPhone's work as finely as a phone-only run (`plan_shards.asks_interface_tests`).
 With five iPhone jobs or more the Mac still takes every shard it asked for, since one machine can't run its whole suite in 80 minutes (train 1220-0559).
 The planner uses measured times from `ios-class-times.json` and estimates new classes until measured.
-It splits interface work across five jobs at the most (`MAX_SHARDS_INTERFACE`), and a request may ask for up to eleven itself (`ios_shards`).
-Interface tests are dealt to the jobs by themselves, the unit tests after them, because only what waits for a calm simulator decides when a job ends (`slice_for`).
-Five jobs of the whole suite leave each simulator 11 minutes after its boot to become calm (`CALM_BY_MINUTES` in `test_plan_shards.py`), six leave 17, and seven 21.
-When new interface tests make that test fail, raise the number of jobs, or the step's limit, which takes a push of main (the workflow guard).
 Jobs past the 5 macOS jobs a free account runs at once wait for a free one and end last (TL70).
-`ScreenOrderUITests`, recorded at 194 seconds, takes 466 to 727.
-The second run's start-up costs 2 to 2.7 minutes.
+The late run's start-up and closing take 2.1 minutes in the middle, and 3.5 at the most (30 jobs).
 `ios-ui.log` says when the boot began and ended (`SIMULATOR_BOOT`), how long the late run waited and why the wait ended (`SETTLE`), and the runner's one-minute load each minute after the boot (`RUNNER_LOAD`).
 The interface run writes `ios-ui-result.xcresult` and the unit runs `ios-unit-result.xcresult`, which a failed job uploads as `ios-ui-result-bundle` and `ios-unit-result-bundle` (3 days).
 With a run of its own for the voice tests, the early and voice runs write `ios-unit-early.xcresult` and `ios-unit-voice.xcresult`, which `xcresulttool merge` joins into `ios-unit-result.xcresult`.
 A `RESULT_BUNDLES` line says what the merge held, or why the first bundle stands alone (the two stay beside it, not uploaded).
 A test past its time allowance is failed in the summary even when it printed "passed" after, as is any test in xcodebuild's closing `Failing tests:` list.
 Each run's `-only-testing` names come from one reading of each bundle's sources (`ios_ui_tests.bundles_of`): read again for each class, a job's 70 to 75 classes took 5 to 6.4 minutes after the boot (train 1201-0330).
+
+## How many iPhone jobs
+<!-- id: iphone-job-count; keys: MAX_SHARDS_INTERFACE, CALM_BY_MINUTES, INTERFACE_TIME_MARGIN, ios_shards, slice_for, TL93; src: Scripts/agents/ios_ui_tests.py, Scripts/agents/plan_shards.py, Scripts/agents/tests/test_plan_shards.py, Scripts/agents/ios-class-times.json -->
+
+The planner splits interface work across five jobs at the most (`MAX_SHARDS_INTERFACE`), and a request may ask for up to eleven itself (`ios_shards`).
+Interface tests are dealt to the jobs by themselves, the unit tests after them, because only what waits for a calm simulator decides when a job ends (`slice_for`).
+Five jobs of the whole suite leave each simulator 11 minutes after its boot to become calm (`CALM_BY_MINUTES` in `test_plan_shards.py`), six leave 17, and seven 21.
+Without its idle services the simulator was calm after 7.7 to 10.8 minutes (four jobs of run 51537469925).
+A job that is not calm by then begins its interface tests anyway.
+That start is no worse than before: the load at minute 11 was 22 to 39 in those four jobs, and the ten jobs of run 51380092372, with every service on, passed with peaks of 92 to 301 during their interface tests.
+A job of five is stopped, and fails, when its interface tests take 1.25 to 1.3 times their recorded times; the slowest of 34 jobs took 1.15 times.
+Send the classes that a stopped job did not run again as a new request.
+Five jobs leave room for only about a minute of new interface tests.
+When new ones make that test fail, raise the number of jobs, or the step's limit, which takes a push of main (the workflow guard).
+A sixth job waits for one of the 5 machines, so the whole suite then takes two rounds.
+The whole suite's last run in ten jobs took 38 to 47 minutes a job (run 51380092372).
+Five jobs should take 40 to 45 each, an estimate until a whole run has measured it.
 
 ## The simulator's services that are off
 <!-- id: simulator-idle-services; keys: ios_services, QUIET_SERVICES, BUSIEST, PosterBoard, launchd, disabled.plist, simslim; src: Scripts/agents/quiet_simulator.py, Scripts/agents/run-ios-ui-tests.py, Scripts/agents/tests/test_quiet_simulator.py -->

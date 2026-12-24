@@ -145,7 +145,7 @@ KEYBOARD_PROBE_SECONDS = range(10, 231)
 RUNNER_KEYBOARD_PROBE_VARIABLE = "TEST_RUNNER_TEXTMOUTH_KEYBOARD_PROBE"
 # The longest one xcodebuild run of the iPhone tests may take, in minutes; each run (the unit tests', then the interface
 # tests') has its own, within what the step leaves it (STEP_BUDGET_MINUTES). Five jobs of the whole suite hold up to
-# 28.5 minutes of interface tests each, by their mean times on the runner; 40 is that times INTERFACE_TIME_MARGIN, and the
+# 28.6 minutes of interface tests each, by their mean times on the runner; 40 is that times INTERFACE_TIME_MARGIN, and the
 # run's start-up, so that a slower runner gives no false "stopped at its time limit".
 # One limit for both runs let a unit run slowed by the simulator's first minutes take the interface run's time: in train
 # 1201-0948's first job a unit run of 14.5 minutes left the interface run 20.5 of the step's 28.6, and cut off its last test.
@@ -161,7 +161,8 @@ SETTLE_MINUTES = 23
 # The simulator is calm once the runner's one-minute load has stayed under CALM_LOAD for CALM_SECONDS. The load is 250 to 650
 # in the first minutes after a boot and falls once, for good: in 68 jobs of December 21 to 23, 2026, 58 were calm by this rule
 # before SETTLE_MINUTES, the earliest at 11.0 minutes and the middle one at 19.5, and in none of them did the load pass 30
-# again before the tests began. The tests themselves then keep it at 30 to 150.
+# again before the tests began. The tests themselves then keep it at 30 to 150. Without the idle services (quiet_simulator.py)
+# four jobs of December 24 were calm after 7.7 to 10.8 minutes, and their tests kept the load at 3 to 65.
 CALM_LOAD = 30
 CALM_SECONDS = 60
 # How soon after the boot the simulator may count as calm, in minutes. Another project saw its wallpapers start drawing 1.5
@@ -172,7 +173,8 @@ CALM_POLL_SECONDS = 15
 # What an interface run takes besides its classes' recorded times, in minutes.
 INTERFACE_RUN_OVERHEAD_MINUTES = ios_ui_tests.LATE_RUN_START_MINUTES
 # The interface classes' recorded times (ios-class-times.json) are multiplied by this for their run's share of the step: a
-# run is slower than its classes' sum when the runner is loaded.
+# run is slower than its classes' sum when the runner is loaded. The slowest of 34 jobs of December 21 to 24, 2026 took 1.15
+# times its classes' sum.
 INTERFACE_TIME_MARGIN = 1.25
 # The least time worth running the tests in, in minutes: with less left after a slow set-up, the run fails at once, saying so.
 LEAST_TEST_MINUTES = 5
@@ -1344,13 +1346,13 @@ def main(argv):
                 log.write(settle_line(wait, limit, time.time() - boot_done, remaining) + "\n")
                 if not wait.calm:
                     log.write(busiest_line(time.time() - boot_done) + "\n")
-                log.flush()
-                settled = True
                 # Asked only now, because launchd gives no answer in the first minutes. What the answer takes is the step's
                 # time, so it comes out of the late runs'.
                 asked_at = time.monotonic()
                 log.write(f"QUIET_SERVICES {quiet_simulator.check(udid, simctl, quiet)}\n")
                 remaining -= time.monotonic() - asked_at
+                log.flush()
+                settled = True
             # A run leaves the late runs after it the time they need.
             room = remaining - sum(run_need_seconds(later, ROOT) for later in runs[index + 1:] if later.late)
             # Each run has its own limit (DEFAULT_LIMIT_MINUTES), within the room the step leaves it.
@@ -1364,10 +1366,10 @@ def main(argv):
             # The verdict is of every run: one that failed, or was stopped, fails them all.
             status = status or run_status
             timed_out = timed_out or run_timed_out
-        # Two runs of the unit tests (the early run and the voice tests') have two bundles, of which the workflow uploads one.
-        if len(runs) > 2:
         if not settled:
             log.write("QUIET_SERVICES NOT CHECKED: no test of this job waits for a calm simulator\n")
+        # Two runs of the unit tests (the early run and the voice tests') have two bundles, of which the workflow uploads one.
+        if len(runs) > 2:
             merge_result_bundles([run.result_bundle for run in runs[:-1]], out / UNIT_RESULT, log)
         # A test XCTest failed because SpringBoard crashed in TL49's way gets a second try. Never after a run its limit
         # stopped: the tests it cut off fail the job whatever a second try did.

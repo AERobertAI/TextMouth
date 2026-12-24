@@ -326,7 +326,8 @@ class PlanShardsTests(unittest.TestCase):
     BOOT_MINUTES = 2
     # The minute after its boot by which a simulator without its idle services (quiet_simulator.py) is taken to be calm: every
     # job's step must leave its wait at least this long, with the tests' own margin (INTERFACE_TIME_MARGIN) kept. Interface
-    # tests that began 10.7 to 20.9 minutes after the boot failed at random while those services ran.
+    # tests that began 10.7 to 20.9 minutes after the boot failed at random while those services ran. Without them four jobs
+    # were calm after 7.7 to 10.8 minutes (run 51537469925).
     CALM_BY_MINUTES = 11
 
     @staticmethod

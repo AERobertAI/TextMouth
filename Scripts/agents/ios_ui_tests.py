@@ -647,12 +647,18 @@ MAX_SHARDS = 3
 # (unit tests 3.6, interface tests 11.3) down to about 11.
 MAX_SHARDS_WITH_ROOM = 4
 # The most iPhone jobs the plan takes for a request that runs interface tests (B70, TL93): as many as the macOS jobs a free
-# account runs at once. More only wait in line, each with its own 20 minutes of building and booting before its first interface
-# test. Each job must fit in its 55-minute step: the boot, the wait for a calm simulator, and its tests, 28 minutes of them in
-# five jobs of the whole suite. That leaves the wait about 11 minutes after the boot (test_plan_shards.py holds the plan to
-# it), which is enough only because the simulator boots without the services that kept it busy for 20 (quiet_simulator.py).
-# When interface tests are added and that test fails, this must rise, or the step's limit, which takes a push of main (the
-# workflow guard). Six jobs leave the wait 17 minutes, seven 21.
+# account runs at once. A sixth would wait for a free one, and the whole suite would take two rounds of jobs, not one.
+# Each job must fit in its 55-minute step: the boot, the wait for a calm simulator, and its interface tests, up to 28.6 minutes
+# of them in five jobs of the whole suite.
+#
+# - The wait: five jobs leave it 11 minutes after the boot (test_plan_shards.py holds the plan to it). Without its idle
+#   services (quiet_simulator.py) the simulator was calm after 7.7 to 10.8 minutes in the four jobs of run 51537469925, and at
+#   minute 11 the runner's load was 22 to 39, where it was 67 to 525 in 30 jobs with them.
+# - A slow machine: in 34 jobs of December 21 to 24, 2026 the interface tests took 0.86 to 1.15 times their recorded times. A
+#   job of five is stopped at its limit from 1.25 to 1.3 times on.
+#
+# When interface tests are added and that test fails, this must rise (six jobs leave the wait 17 minutes, seven 21), or the
+# step's limit, which takes a push of main (the workflow guard).
 MAX_SHARDS_INTERFACE = 5
 # The most a request with interface tests may ask for itself ("ios_shards"), for a day when the simulators are slow to calm.
 MAX_SHARDS_ASKED = 11
@@ -660,8 +666,9 @@ MAX_SHARDS_ASKED = 11
 # idle macOS slot costs the Mac tests nothing, so the plan splits finer than TARGET_SHARD_SECONDS, which weighs a job against
 # the Mac shards it would displace. At 600 seconds a split saves about 5 minutes of the slowest job's tests.
 TARGET_SHARD_SECONDS_WITH_ROOM = 600
-# What a run of tests on the simulator takes besides its classes' recorded times, in minutes: xcodebuild's start-up and the
-# app's install (2 to 2.7 minutes), with a margin.
+# What a run of tests on the simulator takes besides its classes' recorded times, in minutes: xcodebuild's start-up, the app's
+# install, and the closing of the result bundle. In 30 jobs of December 21 to 24, 2026 it was 2.1 in the middle and 3.5 at the
+# most, read from a log with one line a minute.
 LATE_RUN_START_MINUTES = 4
 
 
