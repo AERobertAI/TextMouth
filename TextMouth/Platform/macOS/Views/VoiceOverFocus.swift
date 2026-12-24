@@ -248,6 +248,9 @@ final class VoiceOverLanding: NSObject {
         if !TextMouthRuntime.current.hostsTestBundle { NSAccessibility.post(element: element, notification: .focusedUIElementChanged) }
     }
 
+    /// What writes the line about a request VoiceOver didn't follow (`VoiceOverMiss`). A test may put a recorder here.
+    static var missWriter: @MainActor (String) -> Void = { DiagnosticLog.event(.focus, $0) }
+
     /// Whether VoiceOver runs. A test answers in its place.
     static var voiceOverRuns: @MainActor () -> Bool = { NSWorkspace.shared.isVoiceOverEnabled }
 
@@ -471,14 +474,16 @@ final class VoiceOverLanding: NSObject {
             },
             ask: { [weak self, weak window] in
                 guard let self, let window, Self.voiceOverRuns(), Self.isFront(window),
-                      let target = target(window) else { return }
+                      let found = target(window) else { return }
                 // VoiceOver is told which window it is in when it was seen in the window beneath this sheet, or when an
                 // earlier request went unfollowed. Opened from another control than Play, Headings and the Sleep Timer
                 // had VoiceOver land on the book's window first, and then came to their control in 2 of 16 openings;
                 // told, in 16 of 16 (B104's focus bench, December 20, run 50674465438).
-                if self.asked.contains(window) || self.reachedFromBeneath.contains(window) { Self.windowTeller(window) }
+                let isSecond = self.asked.contains(window)
+                if isSecond { self.noteMisses(of: target, in: window) }
+                if isSecond || self.reachedFromBeneath.contains(window) { Self.windowTeller(window) }
                 self.asked.add(window)
-                self.move(to: target, in: window)
+                self.move(to: found, in: window)
             },
             finish: { [weak self, weak window] _ in
                 guard let window else { return }
@@ -496,6 +501,48 @@ final class VoiceOverLanding: NSObject {
         courses[ObjectIdentifier(window)] = Course(wait: wait, target: target)
         watchListener()
         wait.begin(at: initial, patience: VoiceOverArrival.patience)
+    }
+
+    /// The second request for what `targetElement` finds in `window` is about to be made: the debug log is told that the first wasn't followed, and,
+    /// if VoiceOver isn't on it as long after the second as after the first, that the second wasn't either.
+    private func noteMisses(of targetElement: @escaping @MainActor (NSWindow) -> Any?, in window: NSWindow) {
+        noteMiss(ofRequest: 1, in: window)
+        let count = arrivalCount(of: window)
+        DispatchQueue.main.asyncAfter(deadline: .now() + VoiceOverArrival.macRetryDelay) { [weak self, weak window] in
+            guard let self, let window, self.arrivalCount(of: window) == count, Self.voiceOverRuns(), Self.isFront(window),
+                  let target = targetElement(window) else { return }
+            if let element = self.element(in: window), Self.isSame(element, target) { return }
+            self.noteMiss(ofRequest: 2, in: window)
+        }
+    }
+
+    /// Tells the debug log that VoiceOver didn't follow the `request`th request in `window`, and what may explain it: the element it landed on last,
+    /// and in which window; whether it was seen beneath this sheet; the element it stood on when the sheet began; and whether the window beneath
+    /// names the sheet among its elements, which is where VoiceOver looks for it.
+    private func noteMiss(ofRequest request: Int, in window: NSWindow) {
+        let beneath = window.sheetParent
+        let last = lastLanding.map { landing in
+            landing.window.element === window ? "here" : landing.window.element === beneath && beneath != nil ? "beneath" : "elsewhere"
+        }
+        let stood = beneath.flatMap { returnPoints[ObjectIdentifier($0)]?.element }
+        let isListed = beneath.map { ($0.accessibilityChildren() ?? []).contains { ($0 as AnyObject) === window } }
+        Self.missWriter(VoiceOverMiss.line(request: request, in: beneath == nil ? "window" : "sheet", facts: [
+            "landed": last, "on": Self.roles(of: lastLanding?.element.element), "seenBeneath": "\(reachedFromBeneath.contains(window))",
+            "openedFrom": Self.roles(of: stood), "listed": isListed.map { "\($0)" },
+        ]))
+    }
+
+    /// The accessibility role of `element`, with "/AXToolbar" after it for one in a toolbar; nil when it has none.
+    private static func roles(of element: AnyObject?) -> String? {
+        guard let role = (element as? NSAccessibilityProtocol)?.accessibilityRole() else { return nil }
+        // Up through the elements that hold it. A chain that never ends must not keep the main thread busy.
+        var holder = (element as? NSAccessibilityProtocol)?.accessibilityParent()
+        for _ in 0..<64 {
+            guard let held = holder as? NSAccessibilityProtocol else { break }
+            if held.accessibilityRole() == .toolbar { return "\(role.rawValue)/\(NSAccessibility.Role.toolbar.rawValue)" }
+            holder = held.accessibilityParent()
+        }
+        return role.rawValue
     }
 
     /// AppKit identifies the window title separately from its controls.

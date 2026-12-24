@@ -16,6 +16,9 @@ final class VoiceOverLandingTests: XCTestCase {
     private var savedMover: VoiceOverLanding.Mover?
     private var savedTeller: (@MainActor (NSWindow) -> Void)?
     private var savedVoiceOverRuns: (@MainActor () -> Bool)?
+    private var savedMissWriter: (@MainActor (String) -> Void)?
+    /// What the debug log would have been told of requests that weren't followed, in order.
+    private var misses: [String] = []
 
     override func setUp() async throws {
         savedFront = VoiceOverLanding.isFront
@@ -30,9 +33,13 @@ final class VoiceOverLandingTests: XCTestCase {
         told = []
         VoiceOverLanding.windowTeller = { [weak self] window in self?.told.append(window) }
         VoiceOverLanding.voiceOverRuns = { true }
+        savedMissWriter = VoiceOverLanding.missWriter
+        misses = []
+        VoiceOverLanding.missWriter = { [weak self] line in self?.misses.append(line) }
     }
 
     override func tearDown() async throws {
+        if let savedMissWriter { VoiceOverLanding.missWriter = savedMissWriter }
         if let savedFront { VoiceOverLanding.isFront = savedFront }
         if let savedMover { VoiceOverLanding.mover = savedMover }
         if let savedTeller { VoiceOverLanding.windowTeller = savedTeller }
@@ -467,6 +474,34 @@ final class VoiceOverLandingTests: XCTestCase {
     private final class WindowBeneath: NSWindow {
         weak var sheetAbove: NSWindow?
         override var attachedSheet: NSWindow? { sheetAbove }
+    }
+
+    /// The debug log is told of each request that VoiceOver didn't follow, with roles and never with words: B240's two sheets left no line at all.
+    /// Two windows wait at once. VoiceOver comes to the control of one after the second request, and never to the other's.
+    func testRequestsThatAreNotFollowedAreWrittenToTheLog() throws {
+        let missed = Place(), reached = Place()
+        defer {
+            missed.window.close()
+            reached.window.close()
+        }
+        for place in [reached, missed] {
+            VoiceOverLanding.shared.markedElementAppeared(in: place.window)
+            VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+        }
+        XCTAssertEqual(misses, [], "A request was called missed as it was made")
+
+        letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.4)
+        XCTAssertEqual(misses.count, 2, "\(misses)")
+        XCTAssertTrue(misses.allSatisfy { $0.hasPrefix("VOICEOVER_NOT_FOLLOWED: request=1 place=window landed=") }, "\(misses)")
+
+        VoiceOverLanding.shared.voiceOverLanded(on: reached.marked)
+        letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.4)
+        let last = try XCTUnwrap(misses.last)
+        XCTAssertEqual(misses.count, 3, "\(misses)")
+        XCTAssertTrue(last.hasPrefix("VOICEOVER_NOT_FOLLOWED: request=2 place=window landed=elsewhere on="), last)
+        for name in ["Other", "Marked", "VoiceOver landing test"] {
+            XCTAssertFalse(misses.joined().contains(name), "The log was told an element's words")
+        }
     }
 
     /// Lets what the main queue has been given for the next `seconds` run.

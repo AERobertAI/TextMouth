@@ -494,6 +494,14 @@ final class VoiceOverArrivalTests: XCTestCase {
         XCTAssertEqual(record.written, [nil, "row"])
     }
 
+    /// The debug log's line about a request that wasn't followed names what was found, in order, and says so of what wasn't (B240).
+    func testTheLineAboutAMissedRequestNamesEachFact() {
+        XCTAssertEqual(
+            VoiceOverMiss.line(request: 2, in: "sheet", facts: ["landed": "beneath", "openedFrom": nil]),
+            "VOICEOVER_NOT_FOLLOWED: request=2 place=sheet landed=beneath openedFrom=none"
+        )
+    }
+
     /// What a request wrote to its state, and what it put off by a turn.
     @MainActor
     private final class RequestRecord {

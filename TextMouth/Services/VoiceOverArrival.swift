@@ -192,6 +192,17 @@ final class VoiceOverWait {
     }
 }
 
+/// What the debug log says of a request that VoiceOver didn't follow, so that a failure that happens once explains itself (B240). It holds
+/// roles, never an element's words, which can be a book's.
+enum VoiceOverMiss {
+    /// The line about the `request`th request, 1 or 2, for the control of `place`, a "sheet", "window" or "screen". Each of `facts` is a name and
+    /// what was found; one that wasn't found is told as "none".
+    static func line(request: Int, in place: String, facts: KeyValuePairs<String, String?>) -> String {
+        let told = facts.map { " \($0.key)=\($0.value ?? "none")" }.joined()
+        return "VOICEOVER_NOT_FOLLOWED: request=\(request) place=\(place)\(told)"
+    }
+}
+
 /// How a control that SwiftUI draws is told from others and asked for, where VoiceOver's focus is held in an
 /// `AccessibilityFocusState` (the iPhone's screens). Both rules are what round 1 of B104's focus bench disproved the
 /// opposite of, kept apart from the views so that a test holds them.

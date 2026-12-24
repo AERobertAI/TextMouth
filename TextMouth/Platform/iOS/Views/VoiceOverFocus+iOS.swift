@@ -134,6 +134,9 @@ final class VoiceOverLanding: NSObject {
     /// Whether VoiceOver runs. A test answers in its place.
     static var voiceOverRuns: @MainActor () -> Bool = { UIAccessibility.isVoiceOverRunning }
 
+    /// What writes the line about a request VoiceOver didn't follow (`VoiceOverMiss`). A test may put a recorder here.
+    static var missWriter: @MainActor (String) -> Void = { DiagnosticLog.event(.focus, $0) }
+
     /// The arrival under way, if any, with what it needs.
     private var course: (
         wait: VoiceOverWait, target: Target, place: Place, unreached: (@MainActor () -> Void)?, whenOver: (@MainActor () -> Void)?
@@ -144,6 +147,8 @@ final class VoiceOverLanding: NSObject {
     private var waiting: [@MainActor () -> Void] = []
     /// A pending focus-state write belongs to one arrival, including its last request.
     private var revision = 0
+    /// Whether the arrival under way has asked VoiceOver once already.
+    private var hasAsked = false
 
     private override init() {}
 
@@ -169,6 +174,7 @@ final class VoiceOverLanding: NSObject {
     ) {
         end()
         revision &+= 1
+        hasAsked = false
         guard Self.voiceOverRuns() else {
             whenOver?()
             onLanding?()
@@ -180,8 +186,10 @@ final class VoiceOverLanding: NSObject {
             retryDelay: VoiceOverArrival.phoneRetryDelay,
             settling: settling,
             current: { place.current(for: target) },
-            ask: {
+            ask: { [weak self] in
                 guard Self.voiceOverRuns() else { return }
+                if self?.hasAsked == true { self?.noteMisses(of: target, in: place) }
+                self?.hasAsked = true
                 target.ask()
             },
             finish: { [weak self, expected = revision] reached in
@@ -200,6 +208,23 @@ final class VoiceOverLanding: NSObject {
         let inspect = place.canInspectOnArrival(waitForLanding: waitForLanding)
         timer.begin(at: inspect ? place.current(for: target) : nil, patience: wait,
                     immediately: immediately && place.leaving == nil)
+    }
+
+    /// The second request for `target` is about to be made: the debug log is told that the first wasn't followed, and, if VoiceOver isn't on the
+    /// target as long after the second as after the first, that the second wasn't either. Each line holds the traits of the element VoiceOver is on.
+    private func noteMisses(of target: Target, in place: Place) {
+        /// Writes the line about the `request`th request.
+        func note(_ request: Int) {
+            let element = Self.current
+            Self.missWriter(VoiceOverMiss.line(request: request, in: place.covered.isEmpty ? "screen" : "sheet", facts: [
+                "landed": element.map { place.holds($0) ? "here" : "elsewhere" }, "traits": element.map { "\($0.accessibilityTraits.rawValue)" },
+            ]))
+        }
+        note(1)
+        DispatchQueue.main.asyncAfter(deadline: .now() + VoiceOverArrival.phoneRetryDelay) { [weak self, expected = revision] in
+            guard self?.revision == expected, Self.voiceOverRuns(), place.isCurrent, place.current(for: target) != .target else { return }
+            note(2)
+        }
     }
 
     /// Go to Spoken Passage changes the page as well as moving focus. Run the command only
