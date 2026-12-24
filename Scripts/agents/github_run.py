@@ -651,13 +651,17 @@ def is_lost_job(job, annotations, run_conclusion):
     return job.get("conclusion") == "cancelled" and not job.get("steps") and run_conclusion != "cancelled"
 
 
+def jobs_of(run_id):
+    """The jobs of the run's latest attempt, as `gh api` shows them."""
+    return gh_json("api", f"repos/{REPO}/actions/runs/{run_id}/jobs?per_page=100").get("jobs", [])
+
+
 def failed_jobs(run_id, run_conclusion):
     """({the names of the jobs of the run's latest attempt that never had a runner}, [the names of the other jobs that
     ended without success]): the jobs are read with `gh api` (see is_lost_job). A job's annotations that cannot be read
     count as none (the job is then lost only by having no steps)."""
-    jobs = gh_json("api", f"repos/{REPO}/actions/runs/{run_id}/jobs?per_page=100").get("jobs", [])
     lost, others = [], []
-    for job in jobs:
+    for job in jobs_of(run_id):
         if job.get("status") != "completed" or job.get("conclusion") in (None, "success", "skipped", "neutral"):
             continue
         try:
@@ -773,15 +777,15 @@ def download(run_id, destination, artifacts=("-n", ARTIFACT)):
     raise RemoteFailure(f"gh run download failed: {(result.stderr or result.stdout).strip()[:300]}")
 
 
-def part_artifacts(run_id):
-    """The names of the artifacts with results of a shared list's parts that the run has by now. GitHub shows an artifact as soon as its
-    upload has ended, while the run goes on."""
-    names, page = [], 1
+def artifacts_of(run_id):
+    """The artifacts that the run has by now, as `gh api` shows them. GitHub shows one as soon as its upload has ended, while the run
+    goes on."""
+    artifacts, page = [], 1
     while True:
         found = gh_json("api", f"repos/{REPO}/actions/runs/{run_id}/artifacts?per_page=100&page={page}").get("artifacts", [])
-        names += [each["name"] for each in found if shared_list.part_of(each["name"])]
+        artifacts += found
         if len(found) < 100:
-            return names
+            return artifacts
         page += 1
 
 
@@ -789,7 +793,8 @@ def download_parts(run_id, destination, names):
     """Downloads what the run has by now of the results of the parts `names` of a shared list and `destination` hasn't, each artifact
     into a folder of its own in its part's. Yields each folder at once, so that one is known even if the next download breaks off. A
     folder is there whole or not at all, so a download that broke off is simply made again."""
-    for artifact in part_artifacts(run_id):
+    for artifact in (each["name"] for each in artifacts_of(run_id)):
+        # A mark is of no part (None), which `names` never has.
         folder = Path(destination) / str(shared_list.part_of(artifact)) / artifact
         if folder.parent.name in names and not folder.exists():
             folder.parent.mkdir(parents=True, exist_ok=True)
@@ -966,6 +971,15 @@ def sender_at_work(destination):
         yield
 
 
+def has_sender(destination):
+    """Whether a sender is at work on the list in the folder `destination`."""
+    try:
+        with sender_at_work(destination):
+            return False
+    except RemoteFailure:
+        return True
+
+
 def check_bench(cwd, source, added):
     """Refuses VoiceOver parts among `added` that the bench of `source`, the commit or tree they are done with, wouldn't take: the plan of
     the list's next run would refuse the whole list for one. This checkout's bench is asked, so `source` must have the same."""
@@ -1005,10 +1019,8 @@ def add_parts(cwd, destination, entries, version=None, before=None):
         if unknown:
             raise RemoteFailure(f"no such test class: {', '.join(unknown)}")
         write_list(destination, {**content, "request": request})
-    with contextlib.suppress(RemoteFailure), sender_at_work(destination):
-        return False
     # Read after the list was written: the sender empties the record of its run before it looks at the list for the last time.
-    return read_record(destination / PENDING_FILE) is not None
+    return has_sender(destination) and read_record(destination / PENDING_FILE) is not None
 
 
 def mail(cwd, run_id, commit, listed, done, message):
@@ -1069,6 +1081,18 @@ class Collector:
         return bool(shared_list.results(self.folder))
 
 
+def check_list(cwd, parent, request):
+    """Raises a RemoteFailure or a ValueError when the parts of the request's list couldn't run with `parent`'s version."""
+    listed = shared_list.parts(request)
+    if not listed:
+        raise RemoteFailure(f"the request has no {shared_list.LIST_KEY}")
+    shared_list.job_count(request, listed)
+    check_bench(cwd, parent, [part for part in listed if not part.version])
+    unknown = unknown_classes(cwd, parent, request)
+    if unknown:
+        raise RemoteFailure(f"no such test class: {', '.join(unknown)}")
+
+
 def run_list(cwd, parent, request, destination, message, progress=print):
     """Has the parts of the request's list done by `parent`'s version on GitHub, and again those that are missing, until each has its
     results in `destination`, one folder for each run. Returns {"done": {part's name: its PART_FILE's content}, "missing": [names],
@@ -1085,14 +1109,7 @@ def run_list(cwd, parent, request, destination, message, progress=print):
     A `destination` of the same list goes on where it stopped: what is there isn't asked for again, and a run that is still going, or
     that ended meanwhile, is collected. One that belongs to another list or version, or has a sender at work, is a RemoteFailure."""
     destination = Path(destination)
-    listed = shared_list.parts(request)
-    if not listed:
-        raise RemoteFailure(f"the request has no {shared_list.LIST_KEY}")
-    shared_list.job_count(request, listed)
-    check_bench(cwd, parent, [part for part in listed if not part.version])
-    unknown = unknown_classes(cwd, parent, request)
-    if unknown:
-        raise RemoteFailure(f"no such test class: {', '.join(unknown)}")
+    check_list(cwd, parent, request)
     destination.mkdir(parents=True, exist_ok=True)
     with sender_at_work(destination):
         return _send_until_done(cwd, parent, request, destination, message, progress)
