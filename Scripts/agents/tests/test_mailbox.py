@@ -383,6 +383,15 @@ class RehearsalTests(remote_case.RemoteTestCase):
                 self.add(*entries, **more)
         self.assertEqual(github_run.read_list(self.folder / "results"), before)
 
+    def test_a_version_with_other_workflow_files_than_mains_is_refused_in_the_first_list_too(self):
+        self.github()
+        self.head = self.commit(github_run.WORKFLOW_FILE, "as on main")
+        self.git("update-ref", f"refs/remotes/{github_run.MAIN_REF}", self.head)
+        version = self.commit(github_run.WORKFLOW_FILE, "changed")
+        with self.assertRaisesRegex(github_run.RemoteFailure, "only workflow changes already on main"):
+            self.send(practice("a", 1, version=version))
+        self.assertEqual(self.pushed_refs(), {})
+
     def test_a_class_that_the_parts_version_does_not_have_is_refused_and_one_that_only_it_has_is_not(self):
         folder = self.folder / "results"
         folder.mkdir()

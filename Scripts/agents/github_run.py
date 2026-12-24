@@ -200,6 +200,9 @@ def commit_with_request(cwd, parent, request, message):
         git(cwd, "update-index", "--add", "--cacheinfo", f"100644,{blob},{REQUEST_PATH}", env=env)
         tree = git(cwd, "write-tree", env=env)
     versions = {entry["version"] for entry in request.get(shared_list.LIST_KEY, []) if "version" in entry} - {parent}
+    # A push's own check (check_workflows) sees the files of its last commit only. No job uses a version's .github, but it is published.
+    for version in versions:
+        check_workflows(cwd, version)
     return git(cwd, "commit-tree", tree, *(word for each in (parent, *sorted(versions)) for word in ("-p", each)), "-m", message)
 
 
