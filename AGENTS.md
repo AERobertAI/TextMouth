@@ -28,16 +28,17 @@ The orchestrator's own rules are in [Orchestrating TextMouth's agents](docs/agen
 - `github_run.py`'s workflow guard is on: a change to `.github/workflows/` or `.github/actions/` runs on `TestBuild` only after it is on GitHub's main, so it ships with a release push after an outside review.
 - Nothing on this Mac may start an iPhone simulator: the iPhone tests run on GitHub, and `make typecheck-ios` needs only Xcode's SDK.
 - Never read or write the user's live library at `~/.TextMouth` from a test or an experiment; copy what a test needs into its sandbox, and read its logs only to diagnose.
-- Never search from `/` or the home folder (`find`, `mdfind`, `du`, `ls -R`): it walks the user's folders and cloud drives and puts privacy prompts on their screen.
-- No path specific to this Mac goes in a tracked file: not the home folder, the repository's location, Claude Code's folders, or `$TMPDIR`'s.
-  This holds for commit messages too, since the repository is public.
-  Tools find the main checkout through git's common directory, and fixtures use made-up paths such as `/Users/reader`.
-  Briefs and `build/` are gitignored and stay on the Mac.
+- Never search from `/` or the home folder (`find`, `mdfind`, `du`, `ls -R`): it puts privacy prompts on the user's screen.
+- No path specific to this Mac goes in a tracked file: not the home folder, the repository's place, Claude Code's or `$TMPDIR`'s.
+  Nor in commit messages: the repository is public.
+  Tools find the main checkout through git's common directory; fixtures use paths such as `/Users/reader`.
+  Briefs and `build/` are gitignored.
 - A new feature's missing iPhone half holds the release, unless a limit of iOS or the user's decision explains it; the changelog says which.
   Every other iPhone gap, however old, is a P1 issue as soon as it's found: post it on the board.
 - Never play, probe, or decode Ogg through Apple's frameworks in a test or an experiment: its Vorbis decoder once took the Mac down; `make lint-ogg` flags new calls.
-- Never call a system service in a loop on this Mac (preferences, audio, speech, accessibility): one such experiment cost the user all speech.
+- Never call a system service in a loop on this Mac (preferences, audio, speech, accessibility): one took all speech away.
   Run it on GitHub.
+- Send a slow test run only if it can settle its question ([how](docs/developer/testing-voiceover.md#a-run-that-settles-its-question)).
 - Only the orchestrator merges into `main`, with `git merge --no-ff` and only after the full hosted suite is green on the merged tree; the project `CLAUDE.md` otherwise forbids merging.
   Every merge is recorded in the TODO, closes its issues (`record-merge.py --close`), and is described in the pages under `docs/` by a documentation pass.
 - Follow `CLAUDE.md`'s Code Style, Git Workflow, and Accessibility; each commit has a test, and every control is keyboard-operable with every value spoken.
@@ -45,7 +46,7 @@ The orchestrator's own rules are in [Orchestrating TextMouth's agents](docs/agen
   A test that may crash the host when the code under test is broken (an Objective-C exception raised on purpose, a stack filled) calls `try TestMachine.skipUnlessGitHubRunner(_:)` first, so it runs only on GitHub ([A test that may crash the host](docs/developer/testing.md)).
 - No test may play sound aloud or record from a real microphone without an opt-in environment variable.
 - Clear only TextMouth's own caches: other apps' caches and the user's Trash are theirs.
-- The usage rule in the user's global instructions (wrap up when a limit is nearly spent) holds unless your launch message says the user overrode it; then keep working until the API refuses you, and leave unmerged branches on their worktrees for the reset.
+- The usage rule in the user's global instructions (wrap up when a limit is nearly spent) holds unless your launch message says the user overrode it; then keep working until the API refuses you, and leave unmerged branches on their worktrees.
 
 ## How a task agent works
 

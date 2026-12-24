@@ -130,12 +130,12 @@ def stop_group(process):
     process.wait()
 
 
-def run_build(command, log, limit_minutes):
-    """Runs `command` from the repository's root with its whole output in `log`; returns (its exit status, whether the
-    limit stopped it). A signal to make alone would leave xcodebuild building, so the command leads a process group of
-    its own, and a build past the limit is stopped whole (stop_group)."""
+def run_build(command, log, limit_minutes, folder=None):
+    """Runs `command` from `folder` (the repository's root when None), with its whole output in `log`; returns (its exit
+    status, whether the limit stopped it). A signal to make alone would leave xcodebuild building, so the command leads a
+    process group of its own, and a build past the limit is stopped whole (stop_group)."""
     with open(log, "wb") as sink:
-        process = subprocess.Popen(command, cwd=ROOT, stdout=sink, stderr=subprocess.STDOUT, start_new_session=True)
+        process = subprocess.Popen(command, cwd=folder or ROOT, stdout=sink, stderr=subprocess.STDOUT, start_new_session=True)
         try:
             return process.wait(timeout=limit_minutes * 60), False
         except subprocess.TimeoutExpired:

@@ -394,12 +394,14 @@ def english_problems(cat, found=None):
     form) equals the code's English exactly, each ID the code calls is in the catalog, and each ID that is not stale has a
     call."""
     problems = []
+    # Asked once: finding the catalog's languages reads every string of it.
+    languages = [cat.source_language] + cat.languages()
     for key in cat.translatable():
         label = quote(key)
         english = translate.english_values(cat, key)
         if not english:
             problems.append(f"{label}: no English text (`en`); `sync` writes it from the code")
-        for language in [cat.source_language] + cat.languages():
+        for language in languages:
             for unit in cat.units(key, language):
                 if catalog.counts_as_text(unit.state) and unit.value:
                     where = f" ({unit.path})" if unit.path else ""

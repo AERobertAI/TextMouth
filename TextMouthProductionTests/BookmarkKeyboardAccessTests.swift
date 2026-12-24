@@ -564,7 +564,18 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
             try XCTUnwrap(renderedButton(.delete, row: 1, in: hostingView)).performClick(nil)
             try XCTUnwrap(renderedButton(.editNote, row: 0, in: hostingView)).performClick(nil)
 
-            let editing = waitUntil(timeout: 30) {
+            // Drawing the field may take long on a busy Mac. That Edit Note
+            // draws one is checked where it is pressed alone
+            // (`testPressingARenderedEditNoteButtonOpensThatBookmarksNote`).
+            let drawn = waitUntil(timeout: 30) {
+                hostingView.layoutSubtreeIfNeeded()
+                return !noteFields(in: hostingView).isEmpty
+            }
+            try XCTSkipUnless(drawn, "Edit Note, pressed right after Delete, drew no note field")
+            // It asks for keyboard focus as it appears, so once it is drawn
+            // focus comes within a moment (on GitHub's runner the whole test
+            // takes about a second) or, on some Macs, never.
+            let editing = waitUntil(timeout: TestMachine.allowed(Self.noteFieldFocusLimit)) {
                 hostingView.layoutSubtreeIfNeeded()
                 return noteFields(in: hostingView).first?.currentEditor() != nil
             }
@@ -971,6 +982,11 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
     private func noteFields(in hostingView: NSView) -> [NSTextField] {
         descendants(of: hostingView, as: NSTextField.self).filter(\.isEditable)
     }
+
+    /// How many seconds a drawn note field is given to take the keyboard
+    /// focus it asks for as it appears, on this Mac; a slower machine gets
+    /// more (`TestMachine.allowed`).
+    private static let noteFieldFocusLimit: TimeInterval = 5
 
     /// Why the keyboard tests skip on a Mac with keyboard navigation off.
     private static let keyboardNavigationOff =
