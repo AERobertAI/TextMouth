@@ -641,6 +641,9 @@ final class LongListElement: NSAccessibilityElement, NSAccessibilityElementProto
     /// The row's own button: the row itself, unless it is a group.
     var mainButton: LongListElement { buttons.first ?? self }
 
+    /// Whether the keyboard is on any row of the element's list.
+    var isInListWithKeyboard: Bool { list.map { $0.window?.firstResponder === $0 } ?? false }
+
     /// VoiceOver has landed on the element.
     func voiceOverLanded() {
         if let index { list?.voiceOverCame(toRow: index) }

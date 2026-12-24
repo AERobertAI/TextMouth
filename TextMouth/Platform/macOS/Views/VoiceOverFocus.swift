@@ -539,8 +539,12 @@ final class VoiceOverLanding: NSObject {
     /// Brings the keyboard to `target` in `window` for VoiceOver to follow. VoiceOver is told only of a keyboard that moves. So
     /// where `target` has it already, as when the listener has gone on from there to a text, which can't have it, the window
     /// takes it first and `target` gets it back a turn later; but not from a field, whose text it would select.
+    ///
+    /// So it is with a row of a `LongList` that has the keyboard on another row. Told of the new row alone, VoiceOver didn't follow
+    /// in any of 39 presses of Current Heading; where the list had just got the keyboard, it did in 79 of 79 (run 51655231354).
     private func bringKeyboard(to target: Any, in window: NSWindow) {
-        guard Self.hasKeyboard(target), (target as? NSControl)?.currentEditor() == nil else { return Self.keyboardMover(target, window) }
+        let listHasKeyboard = (target as? LongListElement)?.isInListWithKeyboard == true
+        guard Self.hasKeyboard(target) || listHasKeyboard, (target as? NSControl)?.currentEditor() == nil else { return Self.keyboardMover(target, window) }
         window.makeFirstResponder(nil)
         DispatchQueue.main.async { [weak window] in
             if let window, Self.isFront(window) { Self.keyboardMover(target, window) }

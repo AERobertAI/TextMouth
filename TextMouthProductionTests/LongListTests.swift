@@ -383,6 +383,34 @@ final class LongListTests: XCTestCase {
         }
     }
 
+    /// Current Heading, once VoiceOver has gone on through the rows and taken the keyboard along. VoiceOver didn't follow a keyboard that only
+    /// went from row to row of the list (B240), so the window takes it for a turn, and the list gets it anew at the heading's row.
+    func testTheKeyboardLeavesTheListBeforeItBringsVoiceOverToARow() throws {
+        let (front, runs, mover) = (VoiceOverLanding.isFront, VoiceOverLanding.voiceOverRuns, VoiceOverLanding.keyboardMover)
+        VoiceOverLanding.isFront = { _ in true }
+        VoiceOverLanding.voiceOverRuns = { true }
+        VoiceOverLanding.keyboardMover = VoiceOverLanding.placeKeyboard
+        defer { (VoiceOverLanding.isFront, VoiceOverLanding.voiceOverRuns, VoiceOverLanding.keyboardMover) = (front, runs, mover) }
+        let reader = makeLongBookReader(openAt: 1_550)
+        defer { reader.close() }
+        try withLongList(HeadingNavigatorView(viewModel: reader)) { hostingView, view in
+            let window = try XCTUnwrap(hostingView.window)
+            XCTAssertTrue(waitUntil(timeout: 10) { !clientElements(in: hostingView).isEmpty && VoiceOverLanding.markedElement(in: window) != nil })
+            // VoiceOver goes to a row, and sets the keyboard to it.
+            view.elements[1_553].setAccessibilityFocused(true)
+            VoiceOverLanding.shared.voiceOverLanded(on: view.elements[1_550])
+            VoiceOverLanding.shared.voiceOverLanded(on: view.elements[1_553])
+            XCTAssertTrue(window.firstResponder === view)
+            XCTAssertEqual(view.keyboardIndex, 1_553)
+
+            VoiceOverLanding.shared.markedElementAppeared(in: window, takesKeyboard: {})
+            XCTAssertFalse(window.firstResponder === view, "The list kept the keyboard, and VoiceOver does not follow it from row to row")
+            XCTAssertTrue(waitUntil(timeout: 10) { window.firstResponder === view }, "The list did not get the keyboard back")
+            XCTAssertEqual(view.keyboardIndex, 1_550)
+            VoiceOverLanding.shared.voiceOverLanded(on: view.elements[1_550])
+        }
+    }
+
     /// The keyboard has the list as one stop. The keys go through every row, bring it into view, and press it.
     func testTheKeysGoThroughEveryRow() throws {
         let reader = makeLongBookReader(openAt: 1_550)
