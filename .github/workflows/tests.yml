@@ -15,7 +15,7 @@
 # It uses only GitHub's own actions, pinned to full commit hashes with their release tags alongside, and the
 # repository's own local action .github/actions/setup-xcode.
 #
-# Five jobs:
+# Six jobs, of which a request with a list of parts runs only the plan and `list`, and every other request all but `list`:
 #   plan     (Linux, seconds)  reads the request and says how many shards it wants, whether the iPhone app is built, and
 #                               which apps' sizes are measured.
 #   test     (macOS, a matrix)  one job per shard: builds the app, with last run's build products restored from the
@@ -41,6 +41,10 @@
 #                               (Scripts/agents/mac_size.py). It runs beside the other jobs, not in them, and takes one of
 #                               the 5 macOS jobs. It uploads size-results; a measurement that fails says "Size: not
 #                               measured" and fails nothing else.
+#   list     (macOS, a matrix)  for a request sent by hand with a list of test parts (Scripts/agents/shared_list.py): each job
+#                               takes the most important part that no job has done or has, uploads its results, and takes the
+#                               next, until none is left or its time is over. Its sender downloads the parts' own artifacts, so
+#                               nothing is joined.
 #   collect  (Linux, seconds)  joins the shards' results, the iPhone build's, and the sizes, into the one result the Mac
 #                               downloads (artifact test-build-results: the log, the short summary the train reads, the
 #                               request, the iPhone build's summary and errors, the Mac app's size, and a page for the
@@ -76,6 +80,10 @@ jobs:
       ios_size: ${{ steps.plan.outputs.ios_size }}
       mac_size: ${{ steps.plan.outputs.mac_size }}
       size: ${{ steps.plan.outputs.size }}
+      list: ${{ steps.plan.outputs.list }}
+      list_jobs: ${{ steps.plan.outputs.list_jobs }}
+      list_matrix: ${{ steps.plan.outputs.list_matrix }}
+      list_runner: ${{ steps.plan.outputs.list_runner }}
     steps:
       - name: Check out the commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -102,6 +110,8 @@ jobs:
   test:
     name: test (shard ${{ matrix.shard }} of ${{ needs.plan.outputs.shards }})
     needs: plan
+    # A request with a list of parts has jobs of its own (`list`).
+    if: ${{ needs.plan.outputs.list != 'true' }}
     runs-on: xcode-27
     # The longest one job may take. The runner script stops the tests
     # before this, at 80 minutes, so that the results are written and uploaded.
@@ -523,11 +533,79 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
+  list:
+    name: work through the list (job ${{ matrix.shard }} of ${{ needs.plan.outputs.list_jobs }})
+    needs: plan
+    if: ${{ needs.plan.outputs.list == 'true' }}
+    # A Mac, but for a list that only tries the list itself (shared_list.runner_for).
+    runs-on: ${{ needs.plan.outputs.list_runner }}
+    # GitHub ends a job after 360 minutes. No part is begun that couldn't end within 330 (shared_list.LIST_MINUTES); the rest is
+    # for what comes before the first part and after the last. A job that has nothing left to do ends at once.
+    timeout-minutes: 355
+    strategy:
+      # The jobs share the list, so one that fails leaves its parts to the others.
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.list_matrix) }}
+    env:
+      LIST_JOB: ${{ matrix.shard }}
+    steps:
+      - name: Check out the commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Write the request
+        env:
+          REQUEST_JSON: ${{ needs.plan.outputs.request }}
+        run: printf '%s\n' "$REQUEST_JSON" > .github/test-request.json
+
+      - name: Set up Xcode and XcodeGen
+        if: ${{ runner.os == 'macOS' }}
+        uses: ./.github/actions/setup-xcode
+
+      # One round takes one part, does it, and uploads its results (.github/actions/next-part). A round uses up one turn of one
+      # part, done here or lost to another job, so there are a few more rounds than a list has parts (shared_list.MOST_PARTS),
+      # for the parts of lost Macs. The first round that finds nothing to do sets LIST_OVER. A round that breaks costs its part
+      # and not the others, and the last step tells of it.
+      - &round
+        name: Do the next part of the list
+        if: ${{ !cancelled() && env.LIST_OVER != 'true' }}
+        continue-on-error: true
+        uses: ./.github/actions/next-part
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+
+      - name: How did this job's parts end?
+        if: ${{ !cancelled() }}
+        run: python3 -I -B Scripts/agents/runner_list.py end
+
   collect:
     name: join the results
     needs: [plan, test, ios, size]
-    # Whether the shards passed, failed, or were stopped; not when there was no plan to follow.
-    if: ${{ always() && needs.plan.result == 'success' }}
+    # Whether the shards passed, failed, or were stopped; not when there was no plan to follow, or only a list, whose parts have
+    # artifacts of their own.
+    if: ${{ always() && needs.plan.result == 'success' && needs.plan.outputs.list != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

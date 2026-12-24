@@ -1,0 +1,254 @@
+"""Tests of runner_list.py (TL95): the commands of each kind of part, how the Mac is made ready between parts, and how a command is
+stopped. test_shared_list.py has the jobs' work together.
+
+Run with: python3 -I -B -m unittest discover -s Scripts/agents/tests -p test_runner_list.py
+
+No command that touches this Mac is run: a list keeps what would have been (list_world.py). Only StoppingTests starts processes,
+harmless ones of its own.
+"""
+import contextlib
+import io
+import json
+import os
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import list_world
+import runner_list
+import shared_list
+
+# The variables of a step on one of GitHub's Macs.
+MAC = {"RUNNER_OS": "macOS", "RUNNER_ENVIRONMENT": "github-hosted"}
+
+
+class MacCase(unittest.TestCase):
+    """A run on GitHub's Macs, whose commands are only written down."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+
+    def work(self, *listed, outcome=None, machine=None):
+        """Has one job do the parts `listed`; returns its run. `outcome` says for a command how long it takes, and its status."""
+        world = list_world.World(self.folder, {"list": list(listed)}, MAC if machine is None else machine)
+        world.outcome = outcome or (lambda command: (1, 1 if command[0] == "pgrep" else 0))
+        world.add(1)
+        with contextlib.redirect_stdout(io.StringIO()):
+            world.go()
+        return world
+
+    def commands(self, world, begin=None):
+        """The commands that were run, each as one line, or those that begin with `begin`."""
+        lines = [" ".join(command) for _, command in world.commands]
+        return [line for line in lines if begin is None or line.startswith(begin)]
+
+
+class KindTests(MacCase):
+    """What each kind of part runs."""
+
+    def of(self, kind, **more):
+        """The commands of a part of `kind`, as lines with ROOT for the checkout and OUT for the part's folder."""
+        part = shared_list.read_part({"name": "it", "kind": kind, **more})
+        commands = runner_list.commands_of(part, Path("ROOT"), Path("OUT"), Path("REQUEST"))
+        return [" ".join(command) for command in commands]
+
+    def test_the_speed_test_is_compiled_and_run_with_four_rounds(self):
+        self.assertEqual(self.of("speed"), ["swiftc -O ROOT/Scripts/agents/probes/machine-speed.swift -o ROOT/build/list/machine-speed",
+                                            "ROOT/build/list/machine-speed 4"])
+        self.assertTrue((runner_list.ROOT / "Scripts/agents/probes/machine-speed.swift").is_file())
+
+    def test_a_voiceover_part_is_the_bench_with_the_parts_request_and_share(self):
+        self.assertEqual(self.of("voiceover", request={"voiceover_focus": {}}, slice=[2, 4], minutes=90),
+                         ["python3 -I -B ROOT/Scripts/agents/run-on-runner.py --request REQUEST --out OUT --shard 2 --of 4 --limit-minutes 85"])
+
+    def test_tests_of_the_app_run_in_the_commits_own_files(self):
+        mac = self.of("mac-tests", request={"classes": ["FooTests"]})
+        phone = self.of("iphone-tests", request={"ios_ui": True}, slice=[1, 3])
+        for commands in (mac, phone):
+            self.assertEqual(commands[:2], ["git restore --source=HEAD --staged --worktree -- . :(exclude).github", "make generate"])
+        self.assertIn("run-on-runner.py", mac[2])
+        self.assertEqual([line.split("/agents/")[1].split()[0] for line in phone[2:]],
+                         ["download-ios-platform.sh", "run-ios-build.py", "run-ios-ui-tests.py"])
+        self.assertTrue(phone[4].endswith("--request REQUEST --out OUT --shard 1 --of 3"))
+
+    def test_every_script_that_a_part_runs_is_there_and_takes_its_options(self):
+        for kind in ("mac-tests", "iphone-tests"):
+            part = shared_list.read_part({"name": "it", "kind": kind, "request": {"classes": ["FooTests"]}})
+            for command in runner_list.commands_of(part, runner_list.ROOT, Path("OUT"), Path("REQUEST")):
+                script = next((Path(word) for word in command if "/agents/" in word), None)
+                if script is None:
+                    continue
+                with self.subTest(script=script.name):
+                    text = script.read_text(encoding="utf-8")
+                    for option in (word for word in command if word.startswith("--")):
+                        self.assertIn(f'"{option}"', text)
+
+    def test_iphone_tests_pass_only_when_their_summary_says_so(self):
+        listed = {"name": "phone", "kind": "iphone-tests", "request": {"ios_ui": True}}
+        self.assertEqual(self.work(listed).results()["phone"]["verdict"], "FAILED", "no test ran")
+        part = shared_list.read_part(listed)
+        for words, passed in (("iOS UI tests: PASSED (3 tests)", True), ("iOS UI tests: FAILED", False)):
+            (self.folder / "ios-ui-summary.txt").write_text(words)
+            self.assertIs(runner_list.passed_by_its_summary(part, self.folder), passed)
+
+
+class ReadyTests(MacCase):
+    """The Mac between two parts."""
+
+    SPEED, OTHER = {"name": "speed", "kind": "speed"}, {"name": "other", "kind": "speed"}
+
+    def test_the_settings_are_copied_before_the_first_part_and_put_back_before_the_next(self):
+        world = self.work(self.SPEED, self.OTHER)
+        commands = self.commands(world)
+        parts = [place for place, line in enumerate(commands) if line.endswith("machine-speed 4")]
+        first, between = commands[:parts[0]], commands[parts[0] + 1:parts[1]]
+        self.assertEqual([line.split()[:2] for line in first if line.startswith("rsync")], [["rsync", "-a"]] * 2)
+        self.assertFalse([line for line in first if "KILL" in line], "nothing is ended before the first part")
+        back = [line for line in between if line.startswith("rsync")]
+        self.assertEqual([line.split()[:4] for line in back], [["rsync", "-a", "-i", "--delete"]] * 2)
+        copies = [command[-2:] for _, command in world.commands if command[0] == "rsync"]
+        self.assertEqual([command[::-1] for command in copies[:2]], copies[2:], "what was copied goes back where it was")
+        self.assertEqual([source.endswith(f"/{place}/") for (source, _), place in zip(copies, runner_list.SETTINGS)], [True, True])
+        # What holds settings in memory ends before they are put back and after it.
+        ends = [place for place, line in enumerate(between) if line == "killall -KILL cfprefsd"]
+        self.assertEqual(len(ends), 2)
+        self.assertTrue(ends[0] < between.index(back[0]) and between.index(back[1]) < ends[1])
+        self.assertLess(ends[1], between.index("killall -KILL VoiceOver"))
+
+    def test_a_copy_that_was_not_whole_deletes_nothing_and_the_result_says_so(self):
+        world = self.work(self.SPEED, self.OTHER, outcome=lambda command: (1, 1 if command[0] in ("pgrep", "rsync") else 0))
+        self.assertFalse([line for line in self.commands(world, "rsync") if "--delete" in line])
+        self.assertEqual(world.results()["speed"]["ready"], [])
+        self.assertEqual(len(world.results()["other"]["ready"]), 2)
+
+    def test_a_voiceover_that_would_not_end_is_told_of_in_the_result(self):
+        world = self.work(self.SPEED, outcome=lambda command: (1, 0))
+        self.assertEqual(world.results()["speed"]["ready"], ["VoiceOver was still on"])
+
+    def test_simulators_are_shut_down_only_after_a_part_that_had_one(self):
+        phone = {"name": "phone", "kind": "iphone-tests", "request": {"ios_ui": True}}
+        world = self.work(self.SPEED, self.OTHER, phone)
+        self.assertEqual(self.commands(world, "xcrun"), [])
+        self.folder = self.folder / "second"
+        self.folder.mkdir()
+        world = self.work(phone, self.SPEED)
+        self.assertEqual(self.commands(world, "xcrun"), ["xcrun simctl shutdown all", "xcrun simctl erase all"])
+
+    def test_the_library_and_the_benchs_loose_files_go_and_its_builds_stay(self):
+        world = list_world.World(self.folder, {"list": [self.SPEED, self.OTHER]}, MAC)
+        job = world.add(1)
+        library, bench = job.home / runner_list.LIBRARY, job.root / runner_list.BENCH_FOLDER
+
+        def outcome(command):
+            """The first part leaves a library, a product, and a loose file; the second must not find the first or the last."""
+            if command[-1] == "4" and not bench.exists():
+                library.mkdir()
+                (bench / "app-DerivedData").mkdir(parents=True)
+                (bench / "samples.json").touch()
+            elif command[-1] == "4":
+                self.assertEqual((library.exists(), [path.name for path in bench.iterdir()]), (False, ["app-DerivedData"]))
+            return 1, 0
+
+        world.outcome = outcome
+        with contextlib.redirect_stdout(io.StringIO()):
+            world.go()
+        self.assertEqual(len(world.results()), 2)
+
+    def test_anywhere_but_on_githubs_macs_nothing_is_made_ready(self):
+        for machine in ({"RUNNER_OS": "Linux", "RUNNER_ENVIRONMENT": "github-hosted"}, {"RUNNER_OS": "macOS"},
+                        {"RUNNER_OS": "macOS", "RUNNER_ENVIRONMENT": "self-hosted"}):
+            with self.subTest(machine=machine), tempfile.TemporaryDirectory() as folder:
+                self.folder = Path(folder)
+                world = self.work(self.SPEED, self.OTHER, machine=machine)
+                self.assertEqual({command[0].split("/")[-1] for _, command in world.commands}, {"swiftc", "machine-speed"})
+
+
+class ResultTests(MacCase):
+    """What a part leaves for its sender."""
+
+    def test_the_large_result_bundle_is_kept_only_when_the_part_did_not_pass(self):
+        for status, kept in ((0, False), (1, True)):
+            with self.subTest(status=status), tempfile.TemporaryDirectory() as folder:
+                self.folder = Path(folder)
+
+                def outcome(command):
+                    """The tests leave a bundle in their folder, and end with `status`."""
+                    if "--out" in command:
+                        (Path(command[command.index("--out") + 1]) / "Tests.xcresult").mkdir()
+                        return 60, status
+                    return 1, 0
+
+                world = self.work({"name": "mac", "kind": "mac-tests", "request": {"classes": ["FooTests"]}}, outcome=outcome)
+                self.assertEqual(world.results()["mac"]["verdict"], "FAILED" if status else "PASSED")
+                self.assertIs(any(self.folder.rglob("Tests.xcresult")), kept)
+
+    def test_after_a_command_that_fails_the_next_is_not_run(self):
+        world = self.work({"name": "speed", "kind": "speed"}, outcome=lambda command: (1, 1 if command[0] == "swiftc" else 0))
+        self.assertEqual([line for line in self.commands(world) if line.endswith("machine-speed 4")], [])
+        self.assertEqual(world.results()["speed"]["verdict"], "FAILED")
+
+
+class RefusalTests(unittest.TestCase):
+    """The script changes the settings of the Mac it runs on, so it must never do that on a person's."""
+
+    def test_off_a_github_runner_it_does_nothing(self):
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}), mock.patch.object(runner_list, "Job") as job:
+            for step in ("choose", "do", "end"):
+                with contextlib.redirect_stderr(io.StringIO()) as said:
+                    self.assertEqual(runner_list.main([step]), 2)
+                self.assertIn("only on a GitHub runner", said.getvalue())
+        job.assert_not_called()
+
+
+class StoppingTests(unittest.TestCase):
+    """How a part's command runs and is stopped, with processes of the test's own."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        self.log = self.folder / "part.log"
+
+    def run_script(self, script, seconds):
+        """Runs the Python text `script` for at most `seconds`."""
+        return runner_list.run_command([sys.executable, "-I", "-B", "-c", script], seconds, self.log, self.folder)
+
+    def test_a_command_ends_with_its_own_status_and_its_words_are_in_the_log(self):
+        self.assertEqual(self.run_script("import sys; print('hello'); sys.exit(3)", 30), 3)
+        self.assertIn("hello", self.log.read_text())
+
+    def test_a_command_that_is_not_there_is_a_failure_and_no_error(self):
+        self.assertEqual(runner_list.run_command(["no-such-program"], 5, self.log, self.folder), 127)
+
+    def test_a_command_over_its_time_may_end_what_it_began_and_takes_its_children_with_it(self):
+        child = "import time; time.sleep(60)"
+        script = ("import subprocess, sys, time\n"
+                  f"child = subprocess.Popen([sys.executable, '-c', {child!r}])\n"
+                  "open('child', 'w').write(str(child.pid))\n"
+                  "try:\n    time.sleep(60)\n"
+                  "except KeyboardInterrupt:\n    open('ended', 'w').write('by itself')\n")
+        began = time.monotonic()
+        self.assertIsNone(self.run_script(script, 2))
+        self.assertLess(time.monotonic() - began, 30)
+        self.assertEqual((self.folder / "ended").read_text(), "by itself")
+        child_id = int((self.folder / "child").read_text())
+        for _ in range(50):
+            try:
+                os.kill(child_id, 0)
+            except ProcessLookupError:
+                return
+            time.sleep(0.1)
+        self.fail("the command's child still runs")
+
+    def test_a_command_that_does_not_listen_is_killed(self):
+        with mock.patch.object(runner_list, "GRACE_SECONDS", 1):
+            self.assertIsNone(self.run_script("import signal, time\nsignal.signal(signal.SIGINT, signal.SIG_IGN)\ntime.sleep(60)", 2))
+
+
+if __name__ == "__main__":
+    unittest.main()

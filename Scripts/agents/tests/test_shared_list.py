@@ -1,14 +1,24 @@
-"""Tests of the shared list of test parts (TL95): what a request may hold.
+"""Tests of the shared list of test parts (TL95): what a request may hold, and what several jobs make of it together.
 
 Run with: python3 -I -B -m unittest discover -s Scripts/agents/tests -p test_shared_list.py
+
+The jobs are the workflow's own steps, carried out by list_world.py, in which nothing is run and no time passes.
 """
+import contextlib
+import io
+import json
+import random
 import sys
+import tempfile
 import types
 import unittest
+from pathlib import Path
 from unittest import mock
 
-import remote_case  # noqa: F401  (puts the scripts' folder on the path)
-import shared_list  # noqa: E402
+import list_world
+import plan_shards
+import runner_list
+import shared_list
 
 MINUTE = 60
 
@@ -93,6 +103,245 @@ class VoiceOverPartTests(unittest.TestCase):
             self.check({**part, "request": {"voiceover": {}}}, self.bench(4))
         with self.assertRaisesRegex(ValueError, "this commit has no VoiceOver bench"):
             self.check(part, None)
+
+
+class PlanTests(unittest.TestCase):
+    """What the plan prints for a request with a list."""
+
+    def plan(self, request):
+        """The plan's exit status, its output lines as a dictionary, and what it said."""
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "request.json"
+            path.write_text(json.dumps(request))
+            out, said = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(said), mock.patch.dict("os.environ"):
+                plan_shards.os.environ.pop("GITHUB_STEP_SUMMARY", None)
+                status = plan_shards.main([str(path)])
+        return status, dict(line.split("=", 1) for line in out.getvalue().splitlines()), said.getvalue()
+
+    def test_a_list_has_its_own_jobs_and_starts_none_of_the_others(self):
+        status, lines, said = self.plan({"list_jobs": 2, "list": [{"name": "speed", "kind": "speed"}, practice("a"), practice("b")]})
+        self.assertEqual(status, 0)
+        self.assertEqual((lines["list"], lines["list_jobs"], lines["list_matrix"], lines["list_runner"]),
+                         ("true", "2", '{"shard":[1,2]}', "xcode-27"))
+        self.assertEqual((lines["ios"], lines["size"]), ("false", "false"))
+        self.assertEqual(said, "This request works through a list of 3 parts in 2 jobs on xcode-27: speed, a, b.\n")
+
+    def test_a_request_without_a_list_is_planned_as_before(self):
+        status, lines, _ = self.plan({"classes": ["FooTests"], "shards": 2})
+        self.assertEqual((status, lines["list"], lines["shards"], lines["ios"]), (0, "false", "2", "true"))
+
+    def test_a_list_that_cannot_be_used_stops_at_the_plan(self):
+        status, lines, said = self.plan({"list": [{"name": "speed", "kind": "sped"}]})
+        self.assertEqual((status, lines), (2, {}))
+        self.assertIn("plan_shards: speed: the kind is 'sped'", said)
+
+
+class SharedWorkTests(unittest.TestCase):
+    """Several jobs at one list, by the workflow's own steps."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        # What the steps print is of interest only on GitHub.
+        quiet = contextlib.redirect_stdout(io.StringIO())
+        quiet.__enter__()
+        self.addCleanup(quiet.__exit__, None, None, None)
+
+    def world(self, *listed):
+        """A run whose request has the parts `listed`."""
+        return list_world.World(self.folder, {"list": list(listed)})
+
+    def order(self, world, number=None):
+        """The parts in the order they were begun, all of them or those of the job `number`."""
+        return [name for name, job, began, _ in sorted(world.done, key=lambda each: each[2]) if number in (None, job)]
+
+    def test_one_job_alone_does_everything_in_order_of_importance_and_ends_at_once(self):
+        world = self.world(*map(practice, names(6)))
+        job = world.add(1)
+        world.go()
+        self.assertEqual(self.order(world), names(6))
+        self.assertEqual({name: result["verdict"] for name, result in world.results().items()}, dict.fromkeys(names(6), "PASSED"))
+        self.assertIs(job.ended, True)
+        self.assertLess(job.now, 6 * 5 * MINUTE + 3 * MINUTE, "nothing but the parts takes time")
+
+    def test_each_result_says_what_ran_before_it_on_the_same_mac(self):
+        world = self.world(*map(practice, names(3)))
+        world.add(1)
+        world.go()
+        self.assertEqual([world.results()[name]["after"] for name in names(3)], [[], ["a01"], ["a01", "a02"]])
+
+    def test_the_longest_list_fits_into_the_jobs_rounds(self):
+        world = self.world(*map(practice, names(shared_list.MOST_PARTS)))
+        world.add(1)
+        world.go()
+        self.assertEqual(self.order(world), names(shared_list.MOST_PARTS))
+
+    def test_jobs_that_ask_in_the_same_second_get_different_parts_and_the_most_important_go_first(self):
+        world = self.world(*map(practice, names(10)))
+        jobs = [world.add(number) for number in (1, 2, 3)]
+        world.go()
+        self.assertEqual(sorted(self.order(world)), names(10), "each part once")
+        self.assertEqual(sorted(self.order(world)[:3]), names(3))
+        self.assertTrue(all(job.ended for job in jobs), "a race that is lost is no failure")
+        self.assertEqual({result["verdict"] for result in world.results().values()}, {"PASSED"})
+        self.assertLess(max(job.now for job in jobs), 4 * 5 * MINUTE + 5 * MINUTE, "three jobs take about a third of the time")
+
+    def test_a_job_that_gets_its_mac_late_helps_with_what_is_left_and_one_that_comes_too_late_ends_at_once(self):
+        world = self.world(*map(practice, names(6)))
+        world.add(1)
+        world.add(2, starts=12 * MINUTE)
+        late = world.add(3, starts=50 * MINUTE)
+        world.go()
+        self.assertEqual(sorted(self.order(world)), names(6))
+        self.assertTrue(self.order(world, 2))
+        self.assertEqual(self.order(world, 3), [])
+        self.assertLess(late.now, 51 * MINUTE)
+        self.assertIs(late.ended, True)
+
+    def test_a_part_whose_mac_was_lost_is_taken_by_another_job_once_its_time_is_over(self):
+        world = self.world(practice("important", 10), *(practice(name, 10) for name in names(6)))
+        world.add(1, lost_at=5 * MINUTE)
+        world.add(2, starts=1 * MINUTE)
+        world.go()
+        self.assertEqual(set(world.results()), {"important", *names(6)})
+        self.assertEqual(world.results()["important"]["turn"], 2)
+        begins = [began for name, job, began, _ in world.done if (name, job) == ("important", 2)]
+        self.assertEqual(len(begins), 1)
+        self.assertGreaterEqual(begins[0], (11 + shared_list.MARGIN_MINUTES) * MINUTE, "not before the lost Mac had had its time")
+
+    def test_nobody_waits_for_a_part_whose_mac_was_lost_and_the_sender_sees_that_it_is_missing(self):
+        world = self.world(practice("important", 60), practice("small"))
+        world.add(1, lost_at=5 * MINUTE)
+        other = world.add(2, starts=1 * MINUTE)
+        world.go()
+        self.assertEqual(set(world.results()), {"small"})
+        self.assertLess(other.now, 8 * MINUTE)
+
+    def test_a_lost_mac_costs_only_the_part_it_was_at(self):
+        world = self.world(*map(practice, names(5)))
+        world.add(1, lost_at=17 * MINUTE)
+        world.go()
+        self.assertEqual(sorted(world.results()), names(3))
+
+    def test_near_the_end_of_its_time_a_job_takes_what_still_fits_and_then_ends(self):
+        # 330 minutes: 100, 100 and 100 leave no room for a fourth, but for the short one after it.
+        world = self.world(*(practice(name, 99) for name in names(4)), practice("short", 10), practice("shorter", 20, minutes=25))
+        job = world.add(1)
+        world.go()
+        self.assertEqual(self.order(world), ["a01", "a02", "a03", "short"])
+        self.assertIs(job.ended, True, "a list that isn't finished is no failure of the job")
+        self.assertLess(job.now, world.job["timeout-minutes"] * MINUTE)
+
+    def test_a_part_that_takes_too_long_is_stopped_and_the_next_goes_on(self):
+        world = self.world(practice("endless", 500, minutes=30), practice("next"))
+        job = world.add(1)
+        world.go()
+        self.assertEqual({name: result["verdict"] for name, result in world.results().items()}, {"endless": "STOPPED", "next": "PASSED"})
+        self.assertIs(job.ended, False, "the job's page shows that a part didn't pass")
+        self.assertLess(job.now, 40 * MINUTE)
+
+    def test_a_part_that_cannot_be_taken_for_want_of_a_connection_is_done_all_the_same(self):
+        for trouble in (list_world.NO_CONNECTION, list_world.BROKEN_OFF):
+            with self.subTest(trouble=trouble), tempfile.TemporaryDirectory() as folder:
+                world = list_world.World(folder, {"list": [practice("a"), practice("b")]})
+                world.troubles["mark-taken-a-1"] = trouble
+                world.add(1)
+                world.go()
+                self.assertEqual(self.order(world), ["a", "b"])
+                self.assertEqual(set(world.results()), {"a", "b"})
+
+    def test_when_a_parts_own_mark_can_never_be_uploaded_one_job_still_does_it_and_the_others_go_on(self):
+        for starts in ((0, 0, 0), (0, 40, 90)):
+            with self.subTest(starts=starts), tempfile.TemporaryDirectory() as folder:
+                world = list_world.World(folder, {"list": [practice(name) for name in names(5)]})
+                world.troubles["mark-taken-a01-1"] = list_world.BROKEN_OFF
+                for number, start in enumerate(starts, 1):
+                    world.add(number, starts=start)
+                world.go()
+                self.assertEqual(sorted(self.order(world)), names(5), "each part once")
+                self.assertEqual(sorted(world.results()), names(5))
+
+    def test_results_whose_upload_breaks_off_are_uploaded_under_another_name(self):
+        for trouble in (list_world.NO_CONNECTION, list_world.BROKEN_OFF):
+            with self.subTest(trouble=trouble), tempfile.TemporaryDirectory() as folder:
+                world = list_world.World(folder, {"list": [practice("a"), practice("b")]})
+                world.troubles["part-a-1"] = trouble
+                world.add(1)
+                world.go()
+                self.assertEqual(self.order(world), ["a", "b"], "done once each")
+                self.assertEqual(set(world.results()), {"a", "b"})
+
+    def test_a_part_whose_results_never_came_up_is_not_called_done(self):
+        world = self.world(practice("a"), practice("b"))
+        world.troubles.update({"part-a-1": list_world.NO_CONNECTION, "part-a-1-again": list_world.NO_CONNECTION})
+        world.add(1)
+        world.go()
+        self.assertEqual(set(world.results()), {"b"})
+        self.assertEqual(world.artifacts.seen("mark-done-*", float("inf")), ["mark-done-b-1"])
+
+    def test_a_run_started_again_does_only_what_is_missing_and_waits_for_no_job_of_the_attempt_before(self):
+        world = self.world(*map(practice, names(4)))
+        world.add(1, lost_at=8 * MINUTE)
+        world.go()
+        world.actors.clear()
+        world.add(1, starts=9 * MINUTE, attempt=2)
+        world.go()
+        self.assertEqual(sorted(world.results()), names(4))
+        self.assertEqual(self.order(world)[2:], ["a02", "a03", "a04"], "a01 was done, and a02 had only been begun")
+
+    def test_a_part_that_breaks_the_script_off_costs_that_part_alone_and_the_job_fails(self):
+        world = self.world(practice("a"), practice("broken"), practice("c"))
+        whole = runner_list.Job.run_part
+
+        def run_part(job, part, folder):
+            """The real one, but for the part that breaks off."""
+            if part.name == "broken":
+                raise RuntimeError("no such thing")
+            return whole(job, part, folder)
+
+        with mock.patch.object(runner_list.Job, "run_part", run_part):
+            job = world.add(1)
+            world.go()
+        self.assertEqual(set(world.results()), {"a", "c"})
+        self.assertIs(job.ended, False)
+
+    def test_a_job_whose_every_round_breaks_fails(self):
+        world = self.world(practice("a"))
+        with mock.patch.object(shared_list, "choose", side_effect=RuntimeError):
+            job = world.add(1)
+            world.go()
+        self.assertIs(job.ended, False)
+
+    def test_in_many_chance_runs_every_part_is_done_once_or_its_mac_was_lost(self):
+        """100 runs of 1 to 5 jobs and 1 to 20 parts, with Macs that come late, Macs that are lost, and uploads in trouble."""
+        chance = random.Random(95)
+        retaken = 0
+        for number in range(100):
+            listed = [practice(name, chance.choice((1, 3, 10, 40, 90))) for name in names(chance.randint(1, 20))]
+            with self.subTest(run=number), tempfile.TemporaryDirectory() as folder:
+                world = list_world.World(folder, {"list": listed})
+                if chance.random() < 0.3:
+                    name = chance.choice(("mark-taken-{}-1", "part-{}-1")).format(chance.choice(listed)["name"])
+                    world.troubles[name] = chance.choice((list_world.NO_CONNECTION, list_world.BROKEN_OFF))
+                for job in range(1, chance.randint(1, 5) + 1):
+                    starts = chance.choice((0, 0, 0, chance.randint(1, 1200)))
+                    world.add(job, starts=starts, lost_at=starts + chance.randint(60, 20_000) if chance.random() < 0.3 else None)
+                world.go()
+                results, whole = world.results(), [job for job in world.actors if job.lost_at is None]
+                # The parts that were run on Macs that weren't lost.
+                ended = [name for name, number, _, _ in world.done if number in {job.number for job in whole}]
+                self.assertEqual(len(ended), len(set(ended)), "a part was done twice by jobs that both had their Mac")
+                begun_by_lost = {name for name, job, _, _ in world.done if name not in ended}
+                if whole:
+                    room = [part for part in listed if part["name"] not in results and part["name"] not in begun_by_lost]
+                    for part in room:
+                        self.assertTrue(all((shared_list.LIST_MINUTES - part["minutes"]) * MINUTE < job.now for job in whole),
+                                        f"{part['name']} would still have fitted, and nobody did it")
+                    self.assertTrue(all(job.ended for job in whole))
+                retaken += any(result["turn"] > 1 for result in results.values())
+        self.assertGreater(retaken, 2, "some runs must have had a part of a lost Mac done again")
 
 
 if __name__ == "__main__":
