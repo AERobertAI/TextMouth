@@ -288,8 +288,8 @@ final class VoiceOverLanding: NSObject {
     /// which VoiceOver then said again from its start; 0.5 seconds after it, the row was heard once and whole, 9 of 9.
     static let keyboardDelay: TimeInterval = 0.5
     /// The sheets beneath which VoiceOver was seen, in the window they are attached to (`voiceOverLanded(on:)`), until it
-    /// comes to their marked control. The first request in such a sheet moves the keyboard; later ones, as after a Delete in
-    /// Bookmarks, are made as in any other sheet (B221's focus bench, run 51049178711).
+    /// comes to their marked control. The first request in such a sheet moves the keyboard, if the control can have it; later
+    /// ones, as after a Delete in Bookmarks, are made as in any other sheet (B221's focus bench, run 51049178711).
     private let reachedFromBeneath = NSHashTable<NSWindow>.weakObjects()
     /// The windows whose present arrival has asked VoiceOver once already.
     private let asked = NSHashTable<NSWindow>.weakObjects()
@@ -473,14 +473,13 @@ final class VoiceOverLanding: NSObject {
                 // listener has moved to another control than Play. In B240's focus bench (run 51522990301) it then
                 // followed no request, though told its window: 49 of 49 sheets. It did follow the keyboard to the control
                 // there, 40 of 40, and said it once.
-                let isSecond = self.asked.contains(window)
+                let isSecond = self.asked.contains(window), isFromBeneath = self.reachedFromBeneath.contains(window)
                 self.asked.add(window)
-                if !isSecond, self.reachedFromBeneath.contains(window) { return Self.keyboardMover(found, window) }
-                // A second request, after one that went unfollowed, tells VoiceOver first which window it is in.
-                if isSecond {
-                    self.noteMisses(of: target, in: window)
-                    Self.windowTeller(window)
-                }
+                if !isSecond, isFromBeneath, Self.canHaveKeyboard(found) { return Self.keyboardMover(found, window) }
+                if isSecond { self.noteMisses(of: target, in: window) }
+                // VoiceOver is told first which window it is in when it came from beneath to a control that can't have the
+                // keyboard, such as a text, and at a second request, after one that went unfollowed.
+                if isSecond || isFromBeneath { Self.windowTeller(window) }
                 self.move(to: found, in: window)
             },
             finish: { [weak self, weak window] _ in
@@ -730,6 +729,13 @@ final class VoiceOverLanding: NSObject {
         if let view = target as? NSView { return giveKeyboard(to: view, in: window) }
         (target as AnyObject).setAccessibilityFocused?(true)
         if let row = target as? LongListElement { shared.keyboardCame(to: row) }
+    }
+
+    /// Whether `target` can have the keyboard. SwiftUI's texts, progress bars and disabled buttons say that they can't, and
+    /// its other controls that they can (a scratch program on macOS 27.2, December 24, 2026).
+    static func canHaveKeyboard(_ target: Any) -> Bool {
+        if let view = target as? NSView { return view.acceptsFirstResponder }
+        return (target as AnyObject).isAccessibilitySelectorAllowed?(#selector(NSAccessibilityProtocol.setAccessibilityFocused(_:))) == true
     }
 
     /// Gives `view` the keyboard, except a field that has it: taking it again would select what was typed meanwhile.

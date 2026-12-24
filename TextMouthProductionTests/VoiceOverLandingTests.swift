@@ -461,6 +461,24 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertEqual(misses.count, 1, "\(misses)")
     }
 
+    /// A text, a progress bar or a dimmed button can't have the keyboard. In a sheet reached from beneath such a control is
+    /// asked for at once, after VoiceOver is told its window, and not only by the second request.
+    func testAControlThatCantHaveTheKeyboardIsAskedForAtOnceFromBeneath() {
+        let sheet = Place(), beneath = WindowBeneath(sheet: sheet.window)
+        defer {
+            sheet.window.close()
+            beneath.close()
+        }
+        sheet.marked.refusesFirstResponder = true
+        XCTAssertFalse(VoiceOverLanding.canHaveKeyboard(sheet.marked), "The button takes the keyboard, so this test shows nothing")
+        VoiceOverLanding.shared.markedElementAppeared(in: sheet.window)
+        VoiceOverLanding.shared.voiceOverLanded(on: beneath.skip)
+        VoiceOverLanding.shared.voiceOverLanded(on: sheet.other)
+        XCTAssertEqual(keyboardMoves, [], "The keyboard was given to a control that can't have it")
+        XCTAssertEqual(moves, [sheet.marked], "VoiceOver was not asked")
+        XCTAssertEqual(told, [sheet.window], "VoiceOver was not told its window before the request")
+    }
+
     /// Elsewhere the first request goes alone, as it was measured; a second one, after the first went unfollowed, tells
     /// VoiceOver its window first.
     func testOnlyASecondRequestTellsVoiceOverItsWindow() {
