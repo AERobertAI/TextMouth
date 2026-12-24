@@ -18,9 +18,10 @@ The files under TextMouthTests/Sources/Tests are older scenario groups that proj
 A process hosting tests never touches your data.
 When the XCTestConfigurationFilePath environment variable is set, as XCTest sets it, TextMouth keeps these in a sandbox folder named TextMouthTests- followed by the process number, in the temporary directory:
 
-- its data directory,
-- this Mac's own folders (its Logs folder, its folders in Application Support, and its caches), and
-- its preferences.
+- its data directory, and
+- this Mac's own folders (its Logs folder, its folders in Application Support, and its caches).
+
+Its preferences are [a store of the process's own](#where-a-hosted-tests-preferences-are-kept).
 
 In that process, VoiceOver announcements made through the app's announcer are recorded instead of spoken, macOS is never asked for the microphone unless you run the microphone test (below), and a test that leaves a reader window open fails.
 The iPhone app that an interface test launches is a process of its own: it keeps to a sandbox too, but posts its announcements as the app does, so a test that turns VoiceOver on hears them.
@@ -30,14 +31,37 @@ Nor does that process post a notification, or ask permission for one.
 A test reads a folder panel's settings as a value (`FolderPanelSettings`) and never builds a real `NSOpenPanel`: in a sandboxed host that starts the open-and-save panel service, which can take the person's keyboard focus.
 
 ### Test sandboxes
-<!-- id: test-sandboxes; keys: temporary directory, sandbox sweep, abandonedSandboxes, TEXTMOUTH_KEEP_SANDBOX, leftover sandboxes, writeSetting, SETTINGS_STORE_LOST_WRITE; src: TextMouth/Base/TextMouthRuntime.swift, TextMouthProductionTests/HostedTestIsolationTests.swift, TextMouthProductionTests/HostedTestObservers.swift, TextMouthProductionTests/HostedTestIsolationSupport.swift -->
+<!-- id: test-sandboxes; keys: temporary directory, sandbox sweep, abandonedSandboxes, TEXTMOUTH_KEEP_SANDBOX, leftover sandboxes; src: TextMouth/Base/TextMouthRuntime.swift, TextMouthProductionTests/HostedTestIsolationTests.swift, TextMouthProductionTests/HostedTestObservers.swift, TextMouthProductionTests/HostedTestIsolationSupport.swift -->
 
 Each run deletes its sandbox as it finishes, and, as it starts, deletes in the background the sandboxes that earlier runs left behind, such as one that crashed.
 The system reuses process numbers, so a sandbox counts as left behind once no process with its number is running, or the one running started more than an hour after the sandbox was made.
 With TEST_RUNNER_TEXTMOUTH_KEEP_SANDBOX=1, a run keeps its sandbox for you to look inside, with a KEPT-SANDBOX.txt file in it that keeps later sweeps away; a later run given the same process number moves it aside, adding -kept- and a short suffix to its name.
 
+### Where a hosted test's preferences are kept
+<!-- id: hosted-tests-preferences; keys: UserDefaults, suiteName, sandboxedPreferences, managed preferences, cfprefsd, stale setting, writeSetting, SETTINGS_STORE_LOST_WRITE; src: TextMouth/Base/TextMouthRuntime.swift, TextMouthProductionTests/HostedTestIsolationSupport.swift, TextMouthiOSTests/IOSRuntimeTests.swift; issues: Q76 -->
+
+`TextMouthRuntime.sandboxedPreferences(named:in:)` makes every store of the hosted tests, the process's own and those a test gets from `makeSandboxedPreferences(_:)`.
+A test never calls `UserDefaults(suiteName:)` with a name of its own.
+
+- **On the iPhone** a store has a plain name that starts with its sandbox's, and iOS keeps it in the app's container, beside the app's real settings.
+  A launch with tests deletes the stores of earlier ones.
+- **On the Mac** a store is named by the path of a file in the sandbox.
+  A plain name would leave a file in your own `~/Library/Preferences`, even once its values are removed.
+
+**Why a path is a bad name.**
+For every store the system also looks for the settings an administrator manages, which come before the store's own.
+It looks in `/Library/Managed Preferences`, for a file of the store's name, and an absolute path leads from there back to the store's own file.
+So the store is read twice, and the copy that counts as the administrator's comes first.
+That copy is normally read again at every look, since its number (one more with each write) differs from the one the system expects.
+When the two happen to be equal, the copy counts as current, and its old value covers whatever is written next, until the expected number changes.
+Nothing is lost: the store read as a whole, and its file, hold what was written.
+Tests of the iPhone suite failed by it (Q76).
+The Mac's stores are open to the same fault by the way they are named; none is known to have shown it.
+A relative path is no way out: from either folder, one that leads to the temporary directory passes the root, and ends at the same file.
+
+**The alarm.**
 A test of what a setting changes writes it with `writeSetting(_:as:to:)`, which checks that the store gives the value back.
-A failure that begins with SETTINGS_STORE_LOST_WRITE is the store's and not the feature's: an iPhone simulator's store has gone on returning the old value after a write, and the message says what it held.
+A failure that begins with SETTINGS_STORE_LOST_WRITE is the store's and not the feature's, and the message says what the store and its file held.
 
 ### Running the suite
 <!-- id: running-suite; keys: ProductionTestRunner, test runner, Package.swift, DerivedData, parallel testing, one test class; src: Makefile, project.yml, TextMouthTests/Package.swift, TextMouthTests/ProductionTestRunner/main.swift, Scripts/test/run-area.py, Scripts/test/areas.conf -->
