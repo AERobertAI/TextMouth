@@ -26,6 +26,8 @@ Before a run is sent, its plan says:
 - **What it does when a case fails:** the rest of its time goes to that case and its nearest neighbours.
 - **Its time:** a job's whole limit, or several jobs that each say something alone.
 
+Every commit the run builds is compiled on the Mac first, a bench-only one too: `python3 -I Scripts/ios/typecheck.py --platform macos --ref COMMIT` (`make typecheck-mac` checks only HEAD).
+
 The report gives tries and failures for each case, and what stays open.
 
 ## Testing where VoiceOver lands
