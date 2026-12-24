@@ -172,8 +172,8 @@ Each with what it costs, and when it can go.
   The jobs read the mail at different times, and would disagree.
   Add the right part under another name, and ignore the wrong one's result.
 - **A version's `.github` must equal the one on GitHub's main**, and so must that of an app version that a VoiceOver part measures.
-  An older or newer one is refused.
-  Make a scratch commit of that version with main's `.github`, and name that.
+  Only a commit that GitHub's main has, such as a published version, may have an older one.
+  For any other, make a scratch commit of that version with main's `.github`, and name that.
 - **A change to the list's own workflow files needs a push of main first** ([the guard](testing-github-safety.md#safety)).
   So whatever can be done in Python is not done in a step.
 - **Nobody can log in to a Mac** by SSH to look at it live.

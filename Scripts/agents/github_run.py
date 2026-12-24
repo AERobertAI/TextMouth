@@ -209,10 +209,12 @@ def commit_with_request(cwd, parent, request, message):
 
 def check_version(cwd, commit):
     """Raises RemoteFailure unless `commit`, which a part of a list names, is here and may be published beside the run's own. No job uses
-    its .github, but a push's own check of the workflow files sees those of its last commit only."""
+    its .github, but a push's own check of the workflow files sees those of its last commit only. One that GitHub's main has already,
+    such as a published version of the app, may have older workflow files: the push publishes nothing of it."""
     git(cwd, "rev-parse", "--verify", f"{commit}^{{commit}}")
-    check_public_tree(cwd, commit)
-    check_workflows(cwd, commit)
+    if call(["git", "merge-base", "--is-ancestor", commit, MAIN_REF], cwd=cwd).returncode != 0:
+        check_public_tree(cwd, commit)
+        check_workflows(cwd, commit)
 
 
 def nul_split(text):

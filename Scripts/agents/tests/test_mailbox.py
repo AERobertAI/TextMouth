@@ -418,6 +418,14 @@ class RehearsalTests(remote_case.RemoteTestCase):
             self.send(practice("a", 1, version=version))
         self.assertEqual(self.pushed_refs(), {})
 
+    def test_an_older_version_of_githubs_main_is_done_though_its_workflow_files_are_older_too(self):
+        # Such as a published version of the app, which a VoiceOver part measures beside the new one.
+        self.github()
+        older = self.commit(github_run.WORKFLOW_FILE, "older")
+        self.head = self.commit(github_run.WORKFLOW_FILE, "as on main")
+        self.git("update-ref", f"refs/remotes/{github_run.MAIN_REF}", self.head)
+        self.assertEqual(self.send(practice("a", 1, version=older))["missing"], [])
+
     def test_a_class_that_the_parts_version_does_not_have_is_refused_and_one_that_only_it_has_is_not(self):
         folder = self.folder / "results"
         folder.mkdir()
