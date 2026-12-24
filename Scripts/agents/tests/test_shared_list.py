@@ -303,23 +303,34 @@ class SharedWorkTests(unittest.TestCase):
                 self.assertEqual(sorted(self.order(world)), names(5), "each part once")
                 self.assertEqual(sorted(world.results()), names(5))
 
-    def test_results_whose_upload_breaks_off_are_uploaded_under_another_name(self):
+    def test_results_whose_upload_breaks_off_are_uploaded_again_in_the_next_round(self):
         for trouble in (list_world.NO_CONNECTION, list_world.BROKEN_OFF):
             with self.subTest(trouble=trouble), tempfile.TemporaryDirectory() as folder:
                 world = list_world.World(folder, {"list": [practice("a"), practice("b")]})
                 world.troubles["part-a-1"] = trouble
-                world.add(1)
+                job = world.add(1)
                 world.go()
                 self.assertEqual(self.order(world), ["a", "b"], "done once each")
                 self.assertEqual(set(world.results()), {"a", "b"})
+                self.assertIs(job.ended, True)
 
     def test_a_part_whose_results_never_came_up_is_not_called_done(self):
         world = self.world(practice("a"), practice("b"))
-        world.troubles.update({"part-a-1": list_world.NO_CONNECTION, "part-a-1-again": list_world.NO_CONNECTION})
-        world.add(1)
+        world.troubles.update(dict.fromkeys(("part-a-1", "part-a-1-again", "part-a-2"), list_world.NO_CONNECTION))
+        job = world.add(1)
         world.go()
         self.assertEqual(set(world.results()), {"b"})
         self.assertEqual(world.artifacts.seen("mark-done-*", float("inf")), ["mark-done-b-1"])
+        self.assertEqual(self.order(world), ["a", "b"], "a job does no part twice")
+        self.assertIs(job.ended, False, "a part passed, but nobody can see that")
+
+    def test_a_part_that_nobody_was_told_is_done_is_not_done_again_by_the_same_job(self):
+        world = self.world(*(practice(name, 30) for name in names(4)))
+        world.troubles["mark-done-a01-1"] = list_world.NO_CONNECTION
+        job = world.add(1)
+        world.go()
+        self.assertEqual(self.order(world), names(4))
+        self.assertIs(job.ended, True)
 
     def test_a_run_started_again_does_only_what_is_missing_and_waits_for_no_job_of_the_attempt_before(self):
         world = self.world(*map(practice, names(4)))

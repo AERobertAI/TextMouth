@@ -39,6 +39,7 @@ A mistake in the list, such as a test class that the version does not have, stop
 - A job takes a part by uploading a small artifact, a mark, whose name only that part has.
   GitHub refuses a name that the run has already, so of two jobs that ask at once one gets the part.
 - When the part has ended, its results are uploaded at once, and then a second mark that says so.
+  If either upload fails, the job sends the same results again in its next round, and fails at its end if that didn't help.
 - A job reads and writes the artifacts of its own run without any permission, so the workflow still has only `contents: read`.
 - A mark holds the time by which its job must be done: the part's minutes and 15 more.
   After that another job takes the part for lost and does it.

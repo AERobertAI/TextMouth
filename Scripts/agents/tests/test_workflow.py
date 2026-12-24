@@ -549,7 +549,7 @@ class SharedListTests(unittest.TestCase):
 
     def test_an_upload_never_overwrites_because_a_refused_name_is_what_tells_that_a_part_is_taken(self):
         uploads = [step for step in self.steps if "upload-artifact" in step.get("uses", "")]
-        self.assertEqual(len(uploads), 5)
+        self.assertEqual(len(uploads), 4)
         for step in uploads:
             with self.subTest(step=step["name"]):
                 self.assertIs(step["with"]["overwrite"], False)

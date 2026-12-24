@@ -8,7 +8,11 @@ that it is done. The uploads are steps of the round, since GitHub lets only acti
   choose   writes the chosen part's names to the step's outputs, or LIST_OVER=true for the job's later steps;
   do       runs the chosen part, unless its mark couldn't be uploaded (TAKEN is not "success") because another job has the part
            (shared_list.has_part). In doubt it runs it: a part done twice does no harm, and one done by nobody does;
-  end      says how this job's parts ended, and fails if one didn't pass, or if the job didn't come to the end of the list.
+  end      says how this job's parts ended, and fails if one didn't pass or isn't called done, or if the job didn't come to the end
+           of the list.
+
+An upload can fail after a part. Its job then finds no mark that the part is done, and sends the same results once more, as the
+part's next turn, before it takes another part. It never runs a part twice.
 
 Before each part the Mac is made as it was before the first one (`make_ready`): what a part left running ends, the settings of the
 user and of VoiceOver are put back, the app's library goes, and simulators are shut down and erased. The builds stay, so a part
@@ -135,7 +139,8 @@ class Job:
         self.number, self.attempt = int(environment["LIST_JOB"]), int(environment.get("GITHUB_RUN_ATTEMPT", 1))
         self.parts = shared_list.parts(json.loads((root / REQUEST_FILE).read_text(encoding="utf-8")))
         self.state_file = self.work / "job.json"
-        # When the job began its first round, the part it chose last, and its parts so far with their kinds and verdicts.
+        # When the job began its first round, the part it chose last, and its parts so far with their kinds, verdicts, turns, and how
+        # often their results were sent.
         self.state = json.loads(self.state_file.read_text()) if self.state_file.exists() else {"began": clock(), "parts": []}
 
     def keep_state(self):
@@ -157,7 +162,14 @@ class Job:
         now = self.clock()
         left = shared_list.LIST_MINUTES - (now - self.state["began"]) / 60
         marks = self.marks()
-        choice = shared_list.choose(self.parts, marks, now, left, self.attempt)
+        own = {each["name"]: each for each in self.state["parts"]}
+        unsent = next((part for part in self.parts if part.name in own and own[part.name]["sent"] == 1
+                       and not shared_list.is_done(part.name, marks)), None)
+        if unsent:
+            own[unsent.name]["sent"] = 2
+            choice = unsent, own[unsent.name]["turn"] + 1
+        else:
+            choice = shared_list.choose([part for part in self.parts if part.name not in own], marks, now, left, self.attempt)
         if choice is None:
             open_parts = [part.name for part in self.parts if not shared_list.is_done(part.name, marks)]
             print(f"Nothing is left for this job, which has {left:.0f} minutes. With other jobs, or too long for it: "
@@ -181,17 +193,24 @@ class Job:
         (self.work / f"{name}.json").write_text(json.dumps(content), encoding="utf-8")
 
     def do(self):
-        """Runs the chosen part and writes its results, and the file of the mark that it is done."""
+        """Runs the chosen part, or takes its results if this job ran it before, and writes the file of the mark that it is done."""
         name, turn = self.state["chosen"]["name"], self.state["chosen"]["turn"]
         if self.environment.get("TAKEN") != "success" and not shared_list.has_part(name, turn, self.marks(), self.number, self.attempt):
             print(f"Another job has {name}.")
             return 0
+        folder = self.work / "parts" / shared_list.results_name(name, turn)
+        earlier = next((each["turn"] for each in self.state["parts"] if each["name"] == name), None)
+        if earlier:
+            print(f"This job has done {name}. Its results are sent again.")
+            folder.with_name(shared_list.results_name(name, earlier)).rename(folder)
+            self.write_mark(shared_list.done_mark(name, turn), json.loads((folder / shared_list.PART_FILE).read_text(encoding="utf-8")))
+            self.tell("GITHUB_OUTPUT", did="true")
+            return 0
         part = next(part for part in self.parts if part.name == name)
         before = [each["name"] for each in self.state["parts"]]
         # Until the part has ended, its verdict is that it broke this script off.
-        self.state["parts"].append({"name": name, "kind": part.kind, "verdict": "BROKEN OFF"})
+        self.state["parts"].append({"name": name, "kind": part.kind, "verdict": "BROKEN OFF", "turn": turn, "sent": 0})
         self.keep_state()
-        folder = self.work / "parts" / shared_list.results_name(name, turn)
         folder.mkdir(parents=True, exist_ok=True)
         ready = self.make_ready(folder / "make-ready.log")
         began = self.clock()
@@ -200,7 +219,7 @@ class Job:
                   "began": round(began), "job": self.number, "attempt": self.attempt, "turn": turn, "after": before, "ready": ready}
         (folder / shared_list.PART_FILE).write_text(json.dumps(result, indent=1), encoding="utf-8")
         self.write_mark(shared_list.done_mark(name, turn), result)
-        self.state["parts"][-1]["verdict"] = verdict
+        self.state["parts"][-1].update(verdict=verdict, sent=1)
         self.keep_state()
         line = shared_list.result_line(result)
         print(line)
@@ -278,16 +297,19 @@ class Job:
         return notes
 
     def end(self):
-        """Says how this job's parts ended. Fails if one didn't pass, so that the run's page shows it, and if no round came to find
-        nothing left: then rounds broke, which their steps don't show."""
+        """Says how this job's parts ended. Fails if one didn't pass or isn't called done, so that the run's page shows it, and if no
+        round came to find nothing left: then rounds broke, which their steps don't show."""
+        marks = self.marks()
+        fine = [part for part in self.state["parts"] if part["verdict"] == "PASSED" and shared_list.is_done(part["name"], marks)]
         for part in self.state["parts"]:
-            print(f"{part['name']}: {part['verdict']}")
+            told = "" if shared_list.is_done(part["name"], marks) else ", but its results may not have been uploaded"
+            print(f"{part['name']}: {part['verdict']}{told}")
         if not self.state["parts"]:
             print("This job did no part.")
         over = self.environment.get("LIST_OVER") == "true"
         if not over:
             print("This job didn't come to the end of the list. Its steps above say why.")
-        return 0 if over and all(part["verdict"] == "PASSED" for part in self.state["parts"]) else 1
+        return 0 if over and len(fine) == len(self.state["parts"]) else 1
 
 
 def main(argv):

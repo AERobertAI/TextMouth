@@ -6,7 +6,8 @@
 #   3. take it, by uploading a mark whose name only this part and turn have. GitHub refuses a name that the run has already
 #      (upload-artifact's `overwrite`, false here), so of two jobs that ask at once one gets the part;
 #   4. do it, and upload its results at once, so that a Mac that is lost later costs none of them;
-#   5. say that it is done, by a second mark, only once the results are uploaded.
+#   5. say that it is done, by a second mark, only once the results are uploaded. If either upload fails, the next round sends the
+#      same results again, under a name of its own: the upload that broke off may have used up the first.
 #
 # An upload can also fail for want of a connection, and its step doesn't tell which it was. So a job whose mark failed uploads it
 # under a name of its own too, and reads the marks once more, a little later: runner_list.py then knows who has the part.
@@ -88,21 +89,8 @@ runs:
         if-no-files-found: error
         retention-days: 5
 
-    # Under a name of its own: the upload that broke off may have used up the first.
-    - name: Upload the part's results again
-      id: again
-      if: ${{ steps.results.outcome == 'failure' }}
-      continue-on-error: true
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-      with:
-        name: ${{ steps.choice.outputs.results }}-again
-        path: build/list/parts/${{ steps.choice.outputs.results }}
-        overwrite: false
-        if-no-files-found: error
-        retention-days: 5
-
     - name: Say that the part is done
-      if: ${{ steps.results.outcome == 'success' || steps.again.outcome == 'success' }}
+      if: ${{ steps.results.outcome == 'success' }}
       continue-on-error: true
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
       with:
