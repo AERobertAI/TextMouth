@@ -552,18 +552,6 @@ final class VoiceOverLandingTests: XCTestCase {
         /// A third control, for a listener who moves on.
         let another = NSButton(title: "Another", target: nil, action: nil)
 
-        /// Names one of the window's controls.
-        enum Control { case marked, other, another }
-
-        /// The control that `name` stands for.
-        func control(_ name: Control) -> NSButton {
-            switch name {
-            case .marked: marked
-            case .other: other
-            case .another: another
-            }
-        }
-
         /// A window with both controls, the first marked unless `marksControl` is false.
         init(marksControl: Bool = true) {
             window = NSWindow(
