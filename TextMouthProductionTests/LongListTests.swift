@@ -356,7 +356,7 @@ final class LongListTests: XCTestCase {
     }
 
     /// Where VoiceOver came into the sheet over the window beneath, the app gives the row the keyboard to bring VoiceOver there
-    /// (B240). It is told then, unlike of its own move of the keyboard.
+    /// (B240). It is told then, unlike of its own move of the keyboard, and again where the row has lost the keyboard and gets it back.
     func testTheAppsMoveOfTheKeyboardBringsVoiceOver() throws {
         var told: [NSObject] = []
         let teller = VoiceOverLanding.keyboardTeller
@@ -370,6 +370,14 @@ final class LongListTests: XCTestCase {
             VoiceOverLanding.placeKeyboard(on: marked, in: window)
             XCTAssertEqual(view.keyboardIndex, 1_550)
             XCTAssertEqual(told, [view.elements[1_550].mainButton])
+
+            let row = view.elements[1_550].mainButton
+            XCTAssertTrue(row.isAccessibilityFocused(), "The row doesn't say that it has the keyboard")
+            window.makeFirstResponder(nil)
+            XCTAssertFalse(row.isAccessibilityFocused(), "The row still says that it has the keyboard")
+            VoiceOverLanding.placeKeyboard(on: marked, in: window)
+            XCTAssertTrue(row.isAccessibilityFocused(), "The row did not get the keyboard back")
+            XCTAssertEqual(told, [row, row])
         }
     }
 
