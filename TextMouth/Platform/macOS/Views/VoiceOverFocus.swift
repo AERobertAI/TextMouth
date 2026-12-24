@@ -457,6 +457,8 @@ final class VoiceOverLanding: NSObject {
         if !immediately, Self.isFront(window), let last = lastLanding, last.window.element === window {
             initial = (last.element.element as? NSObject).map { Self.position($0, target: found, in: window) }
         }
+        // What has the keyboard as the arrival begins.
+        let holder = WeakElement(element: window.firstResponder)
         let wait = VoiceOverWait(
             retryDelay: VoiceOverArrival.macRetryDelay,
             current: { [weak self, weak window] in
@@ -476,6 +478,9 @@ final class VoiceOverLanding: NSObject {
                 let isSecond = self.asked.contains(window)
                 self.asked.add(window)
                 if !isSecond, self.keyboardMayLead(to: found, in: window) {
+                    // As a book opens, the listener can take the keyboard elsewhere before VoiceOver has come, as into
+                    // Formatted Text or to Go to Percent's field. Play leaves it there. Nothing else moved it in 348 openings.
+                    if self.remembering.contains(window), holder.element !== window.firstResponder { return self.end(window) }
                     self.keyboardLeads.add(window)
                     return self.bringKeyboard(to: found, in: window)
                 }

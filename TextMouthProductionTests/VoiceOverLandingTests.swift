@@ -183,9 +183,26 @@ final class VoiceOverLandingTests: XCTestCase {
         }
     }
 
-    /// A key or click before VoiceOver has come into the window: the listener has begun, and the keyboard stays where it is, as
-    /// in the text after Control-Tab. The shortcut monitor can see the key before the app's own does, so both ways of hearing
-    /// it count.
+    /// The listener takes the keyboard elsewhere before VoiceOver has come into the window, as into Formatted Text or to Go to
+    /// Percent's field: Play leaves it there. A shortcut's key alone, such as Space to play, leaves VoiceOver on its way to Play.
+    func testPlayLeavesTheKeyboardWhereTheListenerHasTakenIt() {
+        for takesKeyboard in [true, false] {
+            let place = Place()
+            defer { place.window.close() }
+            keyboardMoves = []
+            VoiceOverLanding.shared.markedElementAppeared(in: place.window, windowRemembers: true)
+            XCTAssertFalse(VoiceOverLanding.shared.keyComes(in: place.window), "The key went to Play")
+            if takesKeyboard { XCTAssertTrue(place.window.makeFirstResponder(place.another)) }
+            VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+            XCTAssertEqual(keyboardMoves, takesKeyboard ? [] : [place.marked], "The listener took the keyboard: \(takesKeyboard)")
+            VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+            letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.3)
+            XCTAssertEqual(moves, [], "The listener took the keyboard: \(takesKeyboard)")
+        }
+    }
+
+    /// A key that is no shortcut's, or a click, before VoiceOver has come into the window: the listener has begun, and the
+    /// keyboard stays where it is. The monitor of the shortcuts sees such a key first, and then the app's other one.
     func testPlayDoesNotTakeTheKeyboardFromAListenerWhoHasBegun() {
         let ways: [@MainActor (NSWindow) -> Void] = [
             { VoiceOverLanding.shared.listenerActed(in: $0) },
