@@ -115,29 +115,28 @@ def commands_of(part, root, folder, request_file):
         return ["python3", "-I", "-B", str(agents / name), "--request", str(request_file), "--out", str(folder), *more]
 
     share = ["--shard", str(part.slice[0]), "--of", str(part.slice[1])]
-    # The pushed commit's own files: a VoiceOver part leaves the files of the version it measured, all but .github, which holds the
-    # run's request. Files that are as they should be aren't written again, so nothing is compiled for it a second time.
-    own_files = [["git", "restore", f"--source={part.version or 'HEAD'}", "--staged", "--worktree", "--", ".", ":(exclude).github"]]
+    # The files of the part's version, or the pushed commit's own, since the part before may have left others: all but .github, which
+    # holds the run's request. `git status` has git compare the files' contents: else it would write each file again whose time was
+    # changed (the VoiceOver bench does that), and all of them be compiled.
+    own_files = [["git", "status", "--short"],
+                 ["git", "restore", f"--source={part.version or 'HEAD'}", "--staged", "--worktree", "--", ".", ":(exclude).github"]]
     if part.version:
-        # `git status` has git compare the files' contents: else it would write each file again whose time was changed (the VoiceOver
-        # bench does that), and all of them be compiled. The part's log says what its version has unlike the run's.
-        own_files = [["git", "fetch", "--no-tags", "--depth=1", "origin", part.version], ["git", "status", "--short"], *own_files,
-                     ["git", "diff", "--stat", "HEAD"]]
+        # The part's log says what its version has unlike the run's.
+        own_files = [["git", "fetch", "--no-tags", "--depth=1", "origin", part.version], *own_files, ["git", "diff", "--stat", "HEAD"]]
+    # For the kinds that need no file of the app, or put its files in place themselves, all but the tools, as the VoiceOver bench does.
+    tools = own_files if part.version else []
     generate = ["make", "generate"]
     if part.kind == "speed":
         source, program = agents / "probes" / "machine-speed.swift", root / WORK / "machine-speed"
-        return [["swiftc", "-O", str(source), "-o", str(program)], [str(program), SPEED_ROUNDS]]
+        return [*tools, ["swiftc", "-O", str(source), "-o", str(program)], [str(program), SPEED_ROUNDS]]
     if part.kind == "practice":
-        return [*(own_files if part.version else []), ["sleep", str(part.request.get("seconds", 1))]]
+        return [*tools, ["sleep", str(part.request.get("seconds", 1))]]
     if part.kind == "iphone-tests":
         # A failed download doesn't stop the tests: the image has the platform (download-ios-platform.sh).
         platform = ["bash", "-c", 'bash "$0" || true', str(agents / "download-ios-platform.sh")]
         return [*own_files, generate, platform, script("run-ios-build.py", "--no-size"), script("run-ios-ui-tests.py", *share)]
     tests = script("run-on-runner.py", *share, "--limit-minutes", str(max(1, part.minutes - CLOSING_MINUTES)))
-    # The VoiceOver bench puts the files of the version it measures in place itself, all but its tools.
-    if part.kind == "voiceover":
-        return [*(own_files if part.version else []), tests]
-    return [*own_files, generate, tests]
+    return [*tools, tests] if part.kind == "voiceover" else [*own_files, generate, tests]
 
 
 def passed_by_its_summary(part, folder):

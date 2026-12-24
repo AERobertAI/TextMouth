@@ -392,6 +392,14 @@ class RehearsalTests(remote_case.RemoteTestCase):
 class VersionTests(remote_case.RemoteTestCase):
     """The commands of the mail and of a part with its own version, run by a real git in a clone like a runner's."""
 
+    def test_a_part_of_every_kind_begins_with_the_files_of_its_version(self):
+        for kind in shared_list.KINDS:
+            part = {"name": "a", "kind": kind, "version": "0" * 40, **({"request": {"x": 1}} if kind in shared_list.WITH_REQUEST else {})}
+            with self.subTest(kind=kind):
+                commands = runner_list.commands_of(shared_list.read_part(part), self.repo, self.folder, "REQUEST")
+                self.assertEqual([command[1] for command in commands[:4]], ["fetch", "status", "restore", "diff"])
+                self.assertIn("--source=" + "0" * 40, commands[2])
+
     def test_a_job_reads_the_letter_and_puts_a_version_in_place_and_away_again(self):
         self.commit("Scripts/tool.py", "old tool")
         self.commit("App/same.swift")
@@ -428,10 +436,13 @@ class VersionTests(remote_case.RemoteTestCase):
         self.assertEqual((clone / "App/main.swift").read_text(), "new\n")
         self.assertEqual((clone / "App/same.swift").stat().st_mtime, 1, "a file that is the same isn't built again")
         self.assertIn("App/main.swift", (out / "part.log").read_text(), "the log says what the version has unlike the run's")
-        # A part of the run's own version puts everything back.
+        # A part of the run's own version puts everything back, and it too leaves a file alone that is the same.
+        os.utime(clone / "App/same.swift", (2, 2))
         for command in runner_list.commands_of(shared_list.read_part({"name": "c", "kind": "mac-tests", "request": {"classes": ["X"]}}),
-                                               clone, out, "REQUEST")[:1]:
-            subprocess.run(command, cwd=clone, check=True)
+                                               clone, out, "REQUEST"):
+            if command[0] == "git":
+                subprocess.run(command, cwd=clone, check=True, stdout=subprocess.DEVNULL)
+        self.assertEqual((clone / "App/same.swift").stat().st_mtime, 2)
         self.assertEqual(((clone / "App/main.swift").read_text(), (clone / "App/gone.swift").exists(), (clone / "App/more.swift").exists()),
                          ("old\n", True, False))
         self.assertEqual((clone / "Scripts/tool.py").read_text(), "old tool\n")

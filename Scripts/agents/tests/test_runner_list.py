@@ -70,11 +70,12 @@ class KindTests(MacCase):
         mac = self.of("mac-tests", request={"classes": ["FooTests"]})
         phone = self.of("iphone-tests", request={"ios_ui": True}, slice=[1, 3])
         for commands in (mac, phone):
-            self.assertEqual(commands[:2], ["git restore --source=HEAD --staged --worktree -- . :(exclude).github", "make generate"])
-        self.assertIn("run-on-runner.py", mac[2])
-        self.assertEqual([line.split("/agents/")[1].split()[0] for line in phone[2:]],
+            self.assertEqual(commands[:3], ["git status --short", "git restore --source=HEAD --staged --worktree -- . :(exclude).github",
+                                            "make generate"])
+        self.assertIn("run-on-runner.py", mac[3])
+        self.assertEqual([line.split("/agents/")[1].split()[0] for line in phone[3:]],
                          ["download-ios-platform.sh", "run-ios-build.py", "run-ios-ui-tests.py"])
-        self.assertTrue(phone[4].endswith("--request REQUEST --out OUT --shard 1 --of 3"))
+        self.assertTrue(phone[5].endswith("--request REQUEST --out OUT --shard 1 --of 3"))
 
     def test_every_script_that_a_part_runs_is_there_and_takes_its_options(self):
         for kind in ("mac-tests", "iphone-tests"):
