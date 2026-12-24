@@ -92,8 +92,10 @@ jobs:
 
       # A push without a request has nothing to run: say so, plainly. The input, when a caller gave one, is the request.
       # It goes through the environment and not into the script's text, so that no character of it is ever code.
+      # The shell is named because only then does a plan that fails before the pipe fail the step (pipefail).
       - name: Read the request
         id: plan
+        shell: bash
         env:
           REQUEST_JSON: ${{ inputs.request-json }}
         run: |

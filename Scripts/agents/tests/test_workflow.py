@@ -13,7 +13,11 @@ The repository is public, so what may start these workflows, what they may read,
 may run matter. Python has no YAML reader in its standard library, so these tests read the files
 as text: they check the lines that carry each rule, which the files' layout keeps simple.
 """
+import json
+import os
 import re
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -511,6 +515,20 @@ class SharedListTests(unittest.TestCase):
         # The plan itself turns the other two off (test_shared_list.py, PlanTests).
         self.assertEqual((self.jobs["ios"]["if"], self.jobs["size"]["if"]),
                          ("${{ needs.plan.outputs.ios == 'true' }}", "${{ needs.plan.outputs.size == 'true' }}"))
+
+    def test_a_list_that_the_plan_refuses_fails_the_plan(self):
+        step = next(step for step in self.jobs["plan"]["steps"] if step.get("id") == "plan")
+        # The two commands that GitHub documents for a step's shell. Only the one that is named fails when the plan does,
+        # whose output goes through tee.
+        shell = {None: ["bash", "-e"], "bash": ["bash", "--noprofile", "--norc", "-eo", "pipefail"]}[step.get("shell")]
+        for kind, stops in (("sped", True), ("speed", False)):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as folder:
+                (Path(folder) / ".github").mkdir()
+                (Path(folder) / "Scripts").symlink_to(REPO / "Scripts")
+                environment = {"PATH": os.environ["PATH"], "GITHUB_OUTPUT": str(Path(folder) / "output"),
+                               "REQUEST_JSON": json.dumps({"list": [{"name": "speed", "kind": kind}]})}
+                done = subprocess.run([*shell, "-c", step["run"]], cwd=folder, env=environment, capture_output=True, text=True)
+                self.assertIs(done.returncode != 0, stops, done.stderr)
 
     def test_the_job_ends_before_githubs_limit_and_after_its_last_part(self):
         self.assertLess(self.job["timeout-minutes"], 360)
