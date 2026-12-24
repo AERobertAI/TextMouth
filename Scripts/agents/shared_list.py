@@ -48,7 +48,8 @@ PART_KEYS = frozenset({"name", "kind", "minutes", "request", "slice"})
 #   mac-tests     what run-on-runner.py does with the part's request, such as the classes it names;
 #   iphone-tests  the iPhone app's build (20 minutes at most) and run-ios-ui-tests.py (54), with the part's request;
 #   practice      waits for the request's "seconds". A list of nothing else runs on Linux, where machines are plenty, to try
-#                 the list itself.
+#                 the list itself. With "lost" in its request, its first so many turns end as if their machine were lost
+#                 (is_lost_on_purpose).
 KINDS = {"speed": 15, "voiceover": 100, "mac-tests": 85, "iphone-tests": 80, "practice": 2}
 # The kinds whose script reads a request of the part's own.
 WITH_REQUEST = frozenset({"voiceover", "mac-tests", "iphone-tests", "practice"})
@@ -138,6 +139,12 @@ def job_count(request, listed):
     if not is_count(wanted, 1, MOST_JOBS):
         raise ValueError(f"{JOBS_KEY} must be a whole number from 1 to {MOST_JOBS}, not {wanted!r}")
     return wanted
+
+
+def is_lost_on_purpose(part, turn):
+    """Whether the `turn`-th turn of `part` only pretends that its machine was lost: it does nothing and says nothing, and its mark runs
+    out with the part's own minutes, without the margin, so that a trial soon shows whether another job takes the part over."""
+    return part.kind == "practice" and turn <= part.request.get("lost", 0)
 
 
 def runner_for(listed):

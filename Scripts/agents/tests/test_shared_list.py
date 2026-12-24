@@ -281,6 +281,25 @@ class SharedWorkTests(unittest.TestCase):
         self.assertEqual(set(world.results()), {"small"})
         self.assertLess(other.now, 8 * MINUTE)
 
+    def test_a_practice_part_that_pretends_its_machine_was_lost_is_soon_taken_over_by_another_job(self):
+        # The list of the trial on Linux: whoever loses the first part, somebody else still works when its mark runs out.
+        lost = {"name": "lost", "kind": "practice", "minutes": 1, "request": {"seconds": 1, "lost": 1}}
+        quick = [{"name": name, "kind": "practice", "request": {"seconds": 1}} for name in names(10)]
+        for starts in ((0, 0, 0, 0, 0), (0, 5, 9, 20, 30), (0, 60, 60, 70, 70)):
+            with self.subTest(starts=starts), tempfile.TemporaryDirectory() as folder:
+                world = list_world.World(folder, {"list": [lost, practice("long-1", 1.5), practice("long-2", 1.5), *quick]})
+                for number, start in enumerate(starts, 1):
+                    world.add(number, starts=start)
+                world.go()
+                results = world.results()
+                self.assertEqual(set(results), {"lost", "long-1", "long-2", *names(10)})
+                turns = [(number, began) for name, number, began, _ in world.done if name == "lost"]
+                self.assertEqual((len(turns), results["lost"]["turn"]), (2, 2))
+                self.assertNotEqual(turns[0][0], turns[1][0])
+                self.assertGreaterEqual(turns[1][1] - turns[0][1], 55)
+                self.assertLess(max(job.now for job in world.actors), 5 * MINUTE)
+                self.assertEqual([job.number for job in world.actors if not job.ended], [turns[0][0]], "only the job that lost it fails")
+
     def test_a_lost_mac_costs_only_the_part_it_was_at(self):
         world = self.world(*map(practice, names(5)))
         world.add(1, lost_at=17 * MINUTE)

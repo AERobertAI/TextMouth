@@ -189,9 +189,9 @@ class Job:
             print(f"Next: {part.name}, turn {turn}, at most {part.minutes} of the {left:.0f} minutes left.")
             self.state["chosen"] = {"name": part.name, "turn": turn}
             taken, doubt = shared_list.taken_mark(part.name, turn), shared_list.doubt_mark(part.name, turn, self.number)
+            margin = 0 if shared_list.is_lost_on_purpose(part, turn) else shared_list.MARGIN_MINUTES
             for mark in (taken, doubt):
-                self.write_mark(mark, {"job": self.number, "attempt": self.attempt,
-                                       "until": now + 60 * (part.minutes + shared_list.MARGIN_MINUTES)})
+                self.write_mark(mark, {"job": self.number, "attempt": self.attempt, "until": now + 60 * (part.minutes + margin)})
             self.tell("GITHUB_OUTPUT", part=part.name, taken=taken, doubt=doubt, done=shared_list.done_mark(part.name, turn),
                       results=shared_list.results_name(part.name, turn))
         self.keep_state()
@@ -220,6 +220,9 @@ class Job:
         # Until the part has ended, its verdict is that it broke this script off.
         self.state["parts"].append({"name": name, "kind": part.kind, "verdict": "BROKEN OFF", "turn": turn, "sent": 0})
         self.keep_state()
+        if shared_list.is_lost_on_purpose(part, turn):
+            print(f"This job pretends that its machine was lost at {name}, so another job must take it.")
+            return 1
         folder.mkdir(parents=True, exist_ok=True)
         ready = self.make_ready(folder / "make-ready.log")
         began = self.clock()
