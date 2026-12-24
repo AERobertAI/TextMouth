@@ -213,6 +213,16 @@ class SharedWorkTests(unittest.TestCase):
         self.assertEqual({result["verdict"] for result in world.results().values()}, {"PASSED"})
         self.assertLess(max(job.now for job in jobs), 4 * 5 * MINUTE + 5 * MINUTE, "three jobs take about a third of the time")
 
+    def test_races_that_a_job_loses_never_keep_it_from_the_end_of_the_list(self):
+        # Parts of a second or two, so that five jobs ask at once again and again.
+        world = self.world(*(practice(name, 0.02) for name in names(shared_list.MOST_PARTS)))
+        jobs = [world.add(number) for number in range(1, shared_list.MOST_JOBS + 1)]
+        world.go()
+        races = [sum(name.endswith(f"-job{job.number}") for name in world.artifacts.kept) for job in jobs]
+        self.assertGreater(max(races), 4, "a job must have lost more races than there are rounds to spare")
+        self.assertEqual(sorted(self.order(world)), names(shared_list.MOST_PARTS))
+        self.assertEqual([job.ended for job in jobs], [True] * len(jobs))
+
     def test_a_job_that_gets_its_mac_late_helps_with_what_is_left_and_one_that_comes_too_late_ends_at_once(self):
         world = self.world(*map(practice, names(6)))
         world.add(1)

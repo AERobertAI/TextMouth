@@ -566,14 +566,18 @@ jobs:
         uses: ./.github/actions/setup-xcode
 
       # One round takes one part, does it, and uploads its results (.github/actions/next-part). A round uses up one turn of one
-      # part, done here or lost to another job, so there are a few more rounds than a list has parts (shared_list.MOST_PARTS),
-      # for the parts of lost Macs. The first round that finds nothing to do sets LIST_OVER. A round that breaks costs its part
-      # and not the others, and the last step tells of it.
+      # part, done here or lost to another job, so 28 rounds are enough for the longest list (shared_list.MOST_PARTS, 20), a part
+      # done again for each of 4 lost Macs, the round that finds nothing to do, and 3 in which results are sent again. The round
+      # that finds nothing sets LIST_OVER. A round that breaks costs its part and not the others, and the last step tells of it.
       - &round
         name: Do the next part of the list
         if: ${{ !cancelled() && env.LIST_OVER != 'true' }}
         continue-on-error: true
         uses: ./.github/actions/next-part
+      - *round
+      - *round
+      - *round
+      - *round
       - *round
       - *round
       - *round

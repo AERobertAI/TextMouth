@@ -535,9 +535,11 @@ class SharedListTests(unittest.TestCase):
         self.assertGreaterEqual(self.job["timeout-minutes"], shared_list.LIST_MINUTES + shared_list.MARGIN_MINUTES)
         self.assertIs(self.job["strategy"]["fail-fast"], False)
 
-    def test_there_are_more_rounds_than_the_longest_list_has_parts_and_they_are_all_alike(self):
+    def test_there_are_rounds_for_the_longest_list_and_every_mac_but_one_lost_and_they_are_all_alike(self):
         rounds = [step for step in self.job["steps"] if step.get("uses") == "./.github/actions/next-part"]
-        self.assertGreater(len(rounds), shared_list.MOST_PARTS + 1, "one more finds that nothing is left")
+        # A turn of a part costs a job one round at most, whether it does the part or loses the race for it (test_shared_list.py).
+        # Each Mac that is lost adds a turn, and the last round finds that nothing is left. Three are for results sent again.
+        self.assertGreaterEqual(len(rounds), shared_list.MOST_PARTS + (shared_list.MOST_JOBS - 1) + 1 + 3)
         self.assertTrue(all(each == rounds[0] for each in rounds))
         self.assertIs(rounds[0]["continue-on-error"], True)
 
