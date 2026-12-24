@@ -62,7 +62,8 @@ Parts run one after another on a Mac, and before each `make_ready` puts back wha
 - simulators are shut down and erased.
 
 Builds stay, so parts that need the same version compile it once.
-Screen Sharing is not started again after the bench's `untracked` place switched it off, so put that place last.
+Two things of the VoiceOver bench stay: the accessibility permissions it gives programs, and Screen Sharing switched off by its place `untracked`.
+So put `untracked` after the other places, and look at `after` when a test's result depends on either.
 
 Each part's `part.json` has its verdict, its minutes, the parts that ran before it on that Mac (`after`), and what couldn't be put back (`ready`).
 
