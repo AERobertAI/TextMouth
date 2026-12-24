@@ -182,7 +182,7 @@ Each with what it costs, and when it can go.
 
 Not seen on a Mac yet, only in the tests or on Linux:
 - a lost Mac's part taken over by another;
-- a part with a `version`;
+- a part that was added while the list ran, and one with a `version`;
 - VoiceOver's permissions and settings put back before the next part.
 
 ## Adding a kind of part
