@@ -750,7 +750,7 @@ def download_parts(run_id, destination, names):
     there were any. Each part has a call of its own: a call has CALL_SECONDS, and `gh` writes over no file, so after one that broke
     off every part that it had unpacked would fail the next."""
     # A list and no generator, with which any() would stop at the first part that is there.
-    return any([download(run_id, Path(destination) / name, ("-p", shared_list.results_name(name, "[0-9]*"))) for name in names])
+    return any([download(run_id, Path(destination) / name, ("-p", shared_list.results_pattern(name))) for name in names])
 
 
 def request_key(cwd, parent, request):

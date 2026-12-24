@@ -2,17 +2,17 @@
 """runner_list.py: one GitHub job's work on a shared list of test parts (shared_list.py says how the jobs share it; TL95).
 
 The job (tests.yml, `list`) repeats one round, .github/actions/next-part, until this script says that nothing is left. A round
-downloads the marks, asks `choose` for a part, uploads the mark that takes it, has `do` run it, and uploads its results and the mark
-that it is done. The uploads are steps of the round, since GitHub lets only actions reach a run's artifacts. All else is here.
+downloads the marks, asks `choose` for a part, uploads the claim to it, downloads the marks again a little later, has `do` run the
+part, and uploads its results and the mark that it is done. The uploads are steps of the round, since GitHub lets only actions
+reach a run's artifacts. All else is here.
 
   choose   writes the chosen part's names to the step's outputs, or LIST_OVER=true for the job's later steps;
-  do       runs the chosen part, unless its mark couldn't be uploaded (TAKEN is not "success") because another job has the part
-           (shared_list.has_part). In doubt it runs it: a part done twice does no harm, and one done by nobody does;
+  do       runs the chosen part, if the marks that were read after its claim say that this job has it (shared_list.has_part);
   end      says how this job's parts ended, and fails if one didn't pass or isn't called done, or if the job didn't come to the end
            of the list.
 
-An upload can fail after a part. Its job then finds no mark that the part is done, and sends the same results once more, as the
-part's next turn, before it takes another part. It never runs a part twice.
+An upload can fail after a part. Its job then finds no mark that the part is done, and sends the same results once more before it
+takes another part. It never runs a part twice.
 
 Before each part the Mac is made as it was before the first one (`make_ready`): what a part left running ends, the settings of the
 user and of VoiceOver are put back, the app's library goes, and simulators are shut down and erased. The builds stay, so a part
@@ -148,9 +148,10 @@ class Job:
         self.number, self.attempt = int(environment["LIST_JOB"]), int(environment.get("GITHUB_RUN_ATTEMPT", 1))
         self.parts = shared_list.parts(json.loads((root / REQUEST_FILE).read_text(encoding="utf-8")))
         self.state_file = self.work / "job.json"
-        # When the job began its first round, the part it chose last, and its parts so far with their kinds, verdicts, turns, and how
-        # often their results were sent.
-        self.state = json.loads(self.state_file.read_text()) if self.state_file.exists() else {"began": clock(), "parts": []}
+        # When the job began its first round, how many rounds it had, what it chose last with the names of the artifacts, and its
+        # parts so far with their kinds, verdicts, turns, results' names, and how often the results were sent.
+        fresh = {"began": clock(), "rounds": 0, "parts": []}
+        self.state = json.loads(self.state_file.read_text()) if self.state_file.exists() else fresh
 
     def keep_state(self):
         """Writes the state for the next step."""
@@ -163,37 +164,37 @@ class Job:
             file.writelines(f"{name}={value}\n" for name, value in values.items())
 
     def marks(self):
-        """Every mark downloaded so far. A mark never changes, so those of earlier rounds still count."""
+        """All that the marks say that were downloaded so far. A mark never changes, so those of earlier rounds still count."""
         return shared_list.read_marks(self.work / "marks")
 
     def choose(self):
-        """Chooses the next part and writes the file of the mark that takes it, or says that the job is over."""
+        """Chooses the next part and writes the file of the claim to it, or says that the job is over."""
         now = self.clock()
         left = shared_list.LIST_MINUTES - (now - self.state["began"]) / 60
         marks = self.marks()
         own = {each["name"]: each for each in self.state["parts"]}
         unsent = next((part for part in self.parts if part.name in own and own[part.name]["sent"] == 1
-                       and not shared_list.is_done(part.name, marks)), None)
+                       and part.name not in marks.done), None)
         if unsent:
             own[unsent.name]["sent"] = 2
-            choice = unsent, own[unsent.name]["turn"] + 1
+            choice = unsent, own[unsent.name]["turn"]
         else:
-            choice = shared_list.choose([part for part in self.parts if part.name not in own], marks, now, left, self.attempt)
+            others = [part for part in self.parts if part.name not in own]
+            choice = shared_list.choose(others, marks, now, left, self.number, self.attempt)
         if choice is None:
-            open_parts = [part.name for part in self.parts if not shared_list.is_done(part.name, marks)]
+            open_parts = [part.name for part in self.parts if part.name not in marks.done]
             print(f"Nothing is left for this job, which has {left:.0f} minutes. With other jobs, or too long for it: "
                   f"{', '.join(open_parts) or 'none'}.")
             self.tell("GITHUB_ENV", LIST_OVER="true")
         else:
             part, turn = choice
             print(f"Next: {part.name}, turn {turn}, at most {part.minutes} of the {left:.0f} minutes left.")
-            self.state["chosen"] = {"name": part.name, "turn": turn}
-            taken, doubt = shared_list.taken_mark(part.name, turn), shared_list.doubt_mark(part.name, turn, self.number)
+            self.state["rounds"] += 1
+            claim, done, results = shared_list.artifact_names(part.name, turn, self.number, self.attempt, self.state["rounds"])
+            self.state["chosen"] = {"name": part.name, "turn": turn, "done": done, "results": results}
             margin = 0 if shared_list.is_lost_on_purpose(part, turn) else shared_list.MARGIN_MINUTES
-            for mark in (taken, doubt):
-                self.write_mark(mark, {"job": self.number, "attempt": self.attempt, "until": now + 60 * (part.minutes + margin)})
-            self.tell("GITHUB_OUTPUT", part=part.name, taken=taken, doubt=doubt, done=shared_list.done_mark(part.name, turn),
-                      results=shared_list.results_name(part.name, turn))
+            self.write_mark(claim, {"at": now, "until": now + 60 * (part.minutes + margin)})
+            self.tell("GITHUB_OUTPUT", part=part.name, claim=claim, done=done, results=results)
         self.keep_state()
         return 0
 
@@ -203,22 +204,23 @@ class Job:
 
     def do(self):
         """Runs the chosen part, or takes its results if this job ran it before, and writes the file of the mark that it is done."""
-        name, turn = self.state["chosen"]["name"], self.state["chosen"]["turn"]
-        if self.environment.get("TAKEN") != "success" and not shared_list.has_part(name, turn, self.marks(), self.number, self.attempt):
-            print(f"Another job has {name}.")
-            return 0
-        folder = self.work / "parts" / shared_list.results_name(name, turn)
-        earlier = next((each["turn"] for each in self.state["parts"] if each["name"] == name), None)
+        name, turn, done, results = (self.state["chosen"][key] for key in ("name", "turn", "done", "results"))
+        folder = self.work / "parts" / results
+        earlier = next((each for each in self.state["parts"] if each["name"] == name), None)
         if earlier:
             print(f"This job has done {name}. Its results are sent again.")
-            folder.with_name(shared_list.results_name(name, earlier)).rename(folder)
-            self.write_mark(shared_list.done_mark(name, turn), json.loads((folder / shared_list.PART_FILE).read_text(encoding="utf-8")))
+            folder.with_name(earlier["results"]).rename(folder)
+            self.write_mark(done, json.loads((folder / shared_list.PART_FILE).read_text(encoding="utf-8")))
             self.tell("GITHUB_OUTPUT", did="true")
+            return 0
+        if not shared_list.has_part(name, turn, self.marks(), self.number, self.attempt):
+            print(f"Another job has {name}, or this job's claim to it didn't come up.")
             return 0
         part = next(part for part in self.parts if part.name == name)
         before = [each["name"] for each in self.state["parts"]]
         # Until the part has ended, its verdict is that it broke this script off.
-        self.state["parts"].append({"name": name, "kind": part.kind, "verdict": "BROKEN OFF", "turn": turn, "sent": 0})
+        self.state["parts"].append({"name": name, "kind": part.kind, "verdict": "BROKEN OFF", "turn": turn, "results": results,
+                                    "sent": 0})
         self.keep_state()
         if shared_list.is_lost_on_purpose(part, turn):
             print(f"This job pretends that its machine was lost at {name}, so another job must take it.")
@@ -230,7 +232,7 @@ class Job:
         result = {"name": name, "kind": part.kind, "verdict": verdict, "minutes": round((self.clock() - began) / 60, 1),
                   "began": round(began), "job": self.number, "attempt": self.attempt, "turn": turn, "after": before, "ready": ready}
         (folder / shared_list.PART_FILE).write_text(json.dumps(result, indent=1), encoding="utf-8")
-        self.write_mark(shared_list.done_mark(name, turn), result)
+        self.write_mark(done, result)
         self.state["parts"][-1].update(verdict=verdict, sent=1)
         self.keep_state()
         line = shared_list.result_line(result)
@@ -326,9 +328,9 @@ class Job:
         """Says how this job's parts ended. Fails if one didn't pass or isn't called done, so that the run's page shows it, and if no
         round came to find nothing left: then rounds broke, which their steps don't show."""
         marks = self.marks()
-        fine = [part for part in self.state["parts"] if part["verdict"] == "PASSED" and shared_list.is_done(part["name"], marks)]
+        fine = [part for part in self.state["parts"] if part["verdict"] == "PASSED" and part["name"] in marks.done]
         for part in self.state["parts"]:
-            told = "" if shared_list.is_done(part["name"], marks) else ", but its results may not have been uploaded"
+            told = "" if part["name"] in marks.done else ", but its results may not have been uploaded"
             print(f"{part['name']}: {part['verdict']}{told}")
         if not self.state["parts"]:
             print("This job did no part.")

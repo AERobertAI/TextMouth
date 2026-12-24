@@ -17,7 +17,7 @@ LOST_WORDS = "The job was not acquired by Runner of type hosted even after multi
 
 def part(name, verdict="PASSED"):
     """The artifact with one part's results, and its files."""
-    return {f"part-{name}-1": {"part.json": json.dumps({"name": name, "verdict": verdict, "minutes": 2, "job": 1, "after": []})}}
+    return {f"part-{name}.1.1.1.1": {"part.json": json.dumps({"name": name, "verdict": verdict, "minutes": 2, "job": 1, "after": []})}}
 
 
 def job(number, *, lost=False):
@@ -74,7 +74,7 @@ class ListSenderTests(remote_case.RemoteTestCase):
         self.assertEqual(self.asked, [["a", "b", "c"]])
         self.assertIn("a: PASSED in 2 minutes, by job 1, after nothing", self.said)
         download = [call for call in self.gh_calls() if call[:2] == ["run", "download"]]
-        self.assertEqual([call[call.index("-p") + 1] for call in download], [f"part-{name}-[0-9]*" for name in "abc"])
+        self.assertEqual([call[call.index("-p") + 1] for call in download], [f"part-{name}.*" for name in "abc"])
 
     def test_only_the_missing_parts_are_asked_for_again_in_their_order(self):
         self.github(("failure", [job(1)], part("b")), ("success", [], {**part("a"), **part("c")}))
@@ -112,7 +112,7 @@ class ListSenderTests(remote_case.RemoteTestCase):
         self.assertEqual((outcome["missing"], sorted(outcome["done"]), len(self.asked)), (["b", "c"], ["a"], 1))
 
     def test_a_download_that_breaks_off_is_tried_again_without_the_parts_that_are_here(self):
-        self.github(("success", [], {**part("a"), **part("b"), **part("c")}), break_off={"part-b-1": 1})
+        self.github(("success", [], {**part("a"), **part("b"), **part("c")}), break_off={"part-b.1.1.1.1": 1})
         self.assertEqual((self.send()["missing"], len(self.asked)), ([], 1))
 
     def test_a_send_that_was_cut_off_goes_on_in_the_same_folder_and_collects_its_run(self):
@@ -120,7 +120,7 @@ class ListSenderTests(remote_case.RemoteTestCase):
         for lost in "bc":
             with self.subTest(lost=lost):
                 self.github(("failure", [job(1)], part("a")), ("success", [], {**part("b"), **part("c")}),
-                            break_off={f"part-{lost}-1": github_run.GH_ATTEMPTS})
+                            break_off={f"part-{lost}.1.1.1.1": github_run.GH_ATTEMPTS})
                 self.results = f"results-{lost}"
                 with self.assertRaises(github_run.RemoteFailure):
                     self.send()
@@ -131,7 +131,7 @@ class ListSenderTests(remote_case.RemoteTestCase):
                 self.assertEqual(self.asked, [], "the run of the first send was collected, and nothing pushed")
 
     def test_after_a_cut_a_run_that_cannot_be_collected_costs_only_the_parts_that_are_not_here(self):
-        self.github(("success", [], {**part("a"), **part("b"), **part("c")}), break_off={"part-b-1": github_run.GH_ATTEMPTS})
+        self.github(("success", [], {**part("a"), **part("b"), **part("c")}), break_off={"part-b.1.1.1.1": github_run.GH_ATTEMPTS})
         with self.assertRaises(github_run.RemoteFailure):
             self.send()
         # GitHub's answer about the run now names no commit, so it isn't collected. The next run has the rest.

@@ -10,24 +10,31 @@ A request sent by hand may hold a list of parts, the most important first, and n
 `list_jobs` is how many Macs are asked for at once. A part has a `name`, a `kind` (KINDS), at most `minutes` to run, the
 `request` that its kind's script reads in place of the run's own, and the `slice` [I, N] of that request it does.
 
-**How the jobs tell each other what is taken.** The name of an artifact is unique in a run, and GitHub refuses a second
-upload of the same name (actions/upload-artifact, "overwrite"). So a job takes a part by uploading a small file, a mark, under a
-name that only this part has: of two jobs that ask at once, one gets it. A second mark says that the part is done and its results
-are uploaded. Every job reads all marks before it chooses. That needs no permission beyond reading the repository, since an
-action reads and writes the artifacts of its own run without one.
+**How the jobs tell each other what is taken.** By small files that they upload as artifacts of the run, its marks. No upload is
+refused because another job was first: GitHub takes the same name from two jobs of a run, though the action's page says otherwise
+(run 51634836500, December 24, 2026). So a job announces, waits, and looks:
 
-**In doubt.** An upload also fails without a connection, or when an earlier one of the same name broke off, and its step doesn't
-tell which it was. So a job whose mark failed uploads it under a name of its own too, and reads the marks again a little later. If
-nobody has the part's own mark then, the job with the lowest number among those in doubt does it (`has_part`).
+1. it reads all marks, chooses the first part that nobody has done or has, and uploads a claim to it under a name of its own;
+2. it waits 20 seconds (.github/actions/next-part) and reads all marks again;
+3. the earliest claim has the part (`holder`), by the time in it and then by the job's number. The jobs that claimed the part see
+   the same claims, so they agree, even if their clocks don't. Whoever hasn't got it chooses again.
 
-**A part whose Mac was lost.** A mark says until when its job can have the part. Once that time is over without a mark that the
-part is done, another job takes it by a mark with the next number (its `turn`). So do the jobs of a run that was started again, at
+A job whose own claim didn't come up doesn't see it either, and tries again. When a part is done and its results are uploaded,
+another mark says so. All that needs no permission beyond reading the repository, since an action reads and writes the artifacts
+of its own run without one.
+
+**What remains.** A claim can take longer to come up than the others wait, and so appear when another job has looked and begun. If
+its time is the earlier one all the same, its job begins too. That costs the part's minutes on a second Mac, and never a result.
+
+**A part whose Mac was lost.** A claim says until when its job can have the part. Once that time is over without a mark that the
+part is done, another job claims it with the next number (its `turn`). So do the jobs of a run that was started again, at
 once, since none of the earlier attempt's jobs still runs. Nobody waits for that: a job with nothing to do ends, and the sender asks
 again for what is missing (github_run.run_list).
 
 The same module serves all three sides: the plan (plan_shards.py), the job (runner_list.py), and the sender (github_run.py).
 Python 3 standard library only, and importing it leaves no __pycache__ folder.
 """
+import contextlib
 import json
 import re
 import sys
@@ -178,85 +185,90 @@ def sentence(listed, jobs):
 # The marks.
 # ---------------------------------------------------------------------------
 
-def taken_mark(name, turn):
-    """The name of the mark by which a job takes the part `name` for the `turn`-th time (from 1)."""
-    return f"mark-taken-{name}-{turn}"
+# The name of a mark's file: what it says of which part, and the numbers of the turn, the job, the run's attempt, and the job's round.
+MARK_FILE = re.compile(rf"mark-(?P<says>claim|done)-(?P<part>{NAME.pattern})"
+                       r"\.(?P<turn>\d+)\.(?P<job>\d+)\.(?P<attempt>\d+)\.\d+\.json")
 
 
-def doubt_mark(name, turn, job):
-    """The name of the mark by which the job number `job` asks for that turn when it couldn't upload the turn's own mark."""
-    return f"{taken_mark(name, turn)}-job{job}"
+class Claim(NamedTuple):
+    """What a mark says by which the job number `job` of the run's `attempt` claims a part's `turn`: when it did, and until when it
+    can have the part, both in seconds since 1970."""
+
+    part: str
+    turn: int
+    job: int
+    attempt: int
+    at: float
+    until: float
 
 
-def done_mark(name, turn):
-    """The name of the mark that says that the part `name` is done and its results are uploaded, in its `turn`-th turn."""
-    return f"mark-done-{name}-{turn}"
+class Marks(NamedTuple):
+    """All that the marks say: the claims, and the names of the parts that are done."""
+
+    claims: frozenset
+    done: frozenset
 
 
-def results_name(name, turn):
-    """The name of the artifact with the results of the part `name` from its `turn`-th turn. Each turn has names of its own: a Mac
-    lost in the middle of an upload may leave a name that nobody can use again."""
-    return f"part-{name}-{turn}"
+def artifact_names(name, turn, job, attempt, round_number):
+    """The names of the three artifacts of a job's round with the part `name`: its claim, its mark that the part is done, and the
+    part's results. No other upload of the run has them: a job can't use a name again whose upload broke off, and two jobs' files
+    under one name would hide each other. The dots, which a part's name can't have, tell the numbers from it."""
+    numbers = f"{name}.{turn}.{job}.{attempt}.{round_number}"
+    return f"mark-claim-{numbers}", f"mark-done-{numbers}", f"part-{numbers}"
+
+
+def results_pattern(name):
+    """What finds the results of the part `name` among the run's artifacts, from whichever job."""
+    return f"part-{name}.*"
 
 
 def read_marks(folder):
-    """The marks downloaded into `folder`, as {mark's name: what it holds}. Each is a file named after its mark, found at any
-    depth: actions/download-artifact gives each artifact a folder of its own, but not when it finds only one. One that can't be
-    read is empty: it still says that a part is done, but holds none (is_held), since a part done twice does no harm."""
-    marks = {}
+    """The Marks downloaded into `folder`. Their files are found at any depth: actions/download-artifact gives each artifact a
+    folder of its own, but not when it finds only one. A claim that can't be read claims nothing: a part done twice does no harm."""
+    claims, done = set(), set()
     for path in Path(folder).rglob("mark-*.json"):
-        try:
-            content = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            content = {}
-        marks[path.stem] = (content if isinstance(content, dict) else {}) or marks.get(path.stem, {})
-    return marks
+        found = MARK_FILE.fullmatch(path.name)
+        if found and found["says"] == "done":
+            done.add(found["part"])
+        elif found:
+            numbers = (int(found[number]) for number in ("turn", "job", "attempt"))
+            with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
+                content = json.loads(path.read_text(encoding="utf-8"))
+                claims.add(Claim(found["part"], *numbers, float(content["at"]), float(content["until"])))
+    return Marks(frozenset(claims), frozenset(done))
 
 
-def is_done(name, marks):
-    """Whether a mark says that the part `name` is done, in whichever turn."""
-    pattern = re.compile(re.escape(done_mark(name, "")) + r"\d+")
-    return any(pattern.fullmatch(mark) for mark in marks)
+def holder(name, turn, marks):
+    """The claim that has the `turn`-th turn of the part `name`, or None when nobody claims it."""
+    claims = [claim for claim in marks.claims if (claim.part, claim.turn) == (name, turn)]
+    return min(claims, key=lambda claim: (claim.at, claim.job), default=None)
 
 
-def is_held(mark, now, attempt):
-    """Whether the job that uploaded `mark` can still have its part at the time `now`, seen from a job of the run's `attempt`."""
-    return mark.get("attempt") == attempt and now < mark.get("until", now)
-
-
-def marks_of_turn(name, turn, marks):
-    """What the marks for the `turn`-th turn of the part `name` hold: the turn's own, and those of jobs in doubt."""
-    pattern = re.compile(re.escape(taken_mark(name, turn)) + r"(-job\d+)?")
-    return [content for mark, content in marks.items() if pattern.fullmatch(mark)]
-
-
-def next_turn(name, marks, now, attempt):
-    """The number of the turn in which the part `name` can be taken now, or None while another job has it."""
+def next_turn(name, marks, now, job, attempt):
+    """The number of the turn in which the job number `job` of the run's `attempt` can claim the part `name` at the time `now`, or None
+    while another job has it. A turn that this job has already, by a claim that it couldn't see in time, is its own."""
     turn = 1
-    while found := marks_of_turn(name, turn, marks):
-        if any(is_held(mark, now, attempt) for mark in found):
-            return None
+    while claim := holder(name, turn, marks):
+        if claim.attempt == attempt and now < claim.until:
+            return turn if claim.job == job else None
         turn += 1
     return turn
 
 
 def has_part(name, turn, marks, job, attempt):
-    """Whether the job number `job` of the run's `attempt`, which couldn't upload the mark for this turn of the part `name`, does
-    the part all the same. The turn's own mark decides if it can be read: it may be this job's after all, when only GitHub's answer
-    was lost. Without it nobody has the part, and the lowest number does it among the jobs that ask for it."""
-    own = marks.get(taken_mark(name, turn))
-    if own:
-        return (own.get("job"), own.get("attempt")) == (job, attempt)
-    return all(mark.get("job", job) >= job for mark in marks_of_turn(name, turn, marks))
+    """Whether the job number `job` of the run's `attempt` has the part `name` in its `turn`-th turn, by the marks that it reads some
+    time after its claim."""
+    claim = holder(name, turn, marks)
+    return name not in marks.done and claim is not None and (claim.job, claim.attempt) == (job, attempt)
 
 
-def choose(listed, marks, now, minutes_left, attempt):
-    """The part a job takes next, as (Part, its turn): the first of `listed` that nobody has done or has, and that still fits into
-    the job's `minutes_left`. None when there is none, which is the job's end."""
+def choose(listed, marks, now, minutes_left, job, attempt):
+    """The part that the job number `job` claims next, as (Part, its turn): the first of `listed` that nobody has done or has, and
+    that still fits into the job's `minutes_left`. None when there is none, which is the job's end."""
     for part in listed:
-        if part.minutes > minutes_left or is_done(part.name, marks):
+        if part.minutes > minutes_left or part.name in marks.done:
             continue
-        turn = next_turn(part.name, marks, now, attempt)
+        turn = next_turn(part.name, marks, now, job, attempt)
         if turn is not None:
             return part, turn
     return None
