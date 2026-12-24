@@ -63,7 +63,7 @@ class KindTests(MacCase):
         self.assertTrue((runner_list.ROOT / "Scripts/agents/probes/machine-speed.swift").is_file())
 
     def test_a_voiceover_part_is_the_bench_with_the_parts_request_and_share(self):
-        self.assertEqual(self.of("voiceover", request={"voiceover_focus": {}}, slice=[2, 4], minutes=90),
+        self.assertEqual(self.of("voiceover", request={"a_place": {}}, slice=[2, 4], minutes=90),
                          ["python3 -I -B ROOT/Scripts/agents/run-on-runner.py --request REQUEST --out OUT --shard 2 --of 4 --limit-minutes 85"])
 
     def test_tests_of_the_app_run_in_the_commits_own_files(self):
@@ -139,7 +139,7 @@ class ReadyTests(MacCase):
         world = self.work(phone, self.SPEED)
         self.assertEqual(self.commands(world, "xcrun"), ["xcrun simctl shutdown all", "xcrun simctl erase all"])
 
-    SHEETS = {"name": "sheets", "kind": "voiceover", "request": {"voiceover_focus": {}}}
+    SHEETS = {"name": "sheets", "kind": "voiceover", "request": {"a_place": {}}}
 
     def test_after_a_voiceover_part_the_permissions_the_logs_settings_and_screen_sharing_are_put_back(self):
         world = self.work(self.SHEETS, self.SPEED)

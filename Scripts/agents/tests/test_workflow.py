@@ -549,12 +549,12 @@ class SharedListTests(unittest.TestCase):
         for use in uses:
             self.assertIn(f"uses: {use} #", JOBS.read_text(encoding="utf-8"))
 
-    def test_an_upload_never_overwrites_because_a_refused_name_is_what_tells_that_a_part_is_taken(self):
+    def test_every_upload_has_the_name_of_its_own_that_the_choice_gave_it_and_may_fail(self):
         uploads = [step for step in self.steps if "upload-artifact" in step.get("uses", "")]
-        self.assertEqual(len(uploads), 4)
+        self.assertEqual([step["with"]["name"] for step in uploads],
+                         [f"${{{{ steps.choice.outputs.{name} }}}}" for name in ("claim", "results", "done")])
         for step in uploads:
             with self.subTest(step=step["name"]):
-                self.assertIs(step["with"]["overwrite"], False)
                 self.assertEqual(step["with"]["if-no-files-found"], "error")
                 self.assertIs(step["continue-on-error"], True)
 

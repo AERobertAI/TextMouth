@@ -4,14 +4,16 @@ It reads the steps of tests.yml's job `list` and of .github/actions/next-part fr
 conditions, `continue-on-error`, the outputs and the environment that steps hand on, and runner_list.py's own code. Only three things
 are made up:
 
-- the artifacts (Artifacts), with the rules the design stands on: a run has each name once, an upload of a name that is there
-  fails, an artifact can be seen once its upload has ended, and a download that finds only one unpacks it without a folder;
+- the artifacts (Artifacts), as GitHub kept them in the first trial: two jobs can upload the same name, one job can't upload a
+  name twice, an artifact can be seen once its upload has ended, and a download by a pattern gives one artifact of each name,
+  without a folder if it finds only one;
 - the time. Each job has a clock of its own, and the job whose clock is furthest behind does the next step, so that the jobs see
   each other's uploads in the right order, and hours pass at once;
 - the commands of the parts, which only move the clock. No command is ever run, whatever a step asks for.
 """
 import functools
 import json
+import random
 import re
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -73,32 +75,41 @@ def filled(text, steps, environment):
 
 
 class Artifacts:
-    """The artifacts of one run."""
+    """The artifacts of one run, as GitHub kept them in run 51634836500: a name is unique in a job and not in the run."""
 
     def __init__(self):
-        self.kept = {}  # {name: (when it can be seen, {path: bytes})}, with None for the time when its upload broke off
+        self.kept = []  # (name, job, its number, when it can be seen or None if its upload broke off, {path: bytes})
+        self.chance = random.Random(51634836500)
 
-    def upload(self, name, path, now, trouble=None):
-        """Uploads the file or folder `path` as `name` at the time `now`; returns whether it worked. `trouble` is what it meets."""
-        if name in self.kept or trouble == NO_CONNECTION:
-            return False
+    def names(self, pattern="*"):
+        """The names that match `pattern`, of every upload that GitHub gave a name."""
+        return [name for name, *_ in self.kept if fnmatchcase(name, pattern)]
+
+    def upload(self, name, job, path, now, trouble=None):
+        """Uploads the file or folder `path` as `name` for `job` at the time `now`; returns whether it worked. `trouble` is what it
+        meets: one of the two above, or how many seconds it takes."""
         files = [path] if path.is_file() else [each for each in path.rglob("*") if each.is_file()]
-        if not files:
+        if trouble == NO_CONNECTION or not files or (name, job) in [(own, by) for own, by, *_ in self.kept]:
             return False
         root = path.parent if path.is_file() else path
-        self.kept[name] = (None if trouble else now + UPLOAD_SECONDS, {each.relative_to(root): each.read_bytes() for each in files})
-        return not trouble
+        when = None if trouble == BROKEN_OFF else now + (trouble or UPLOAD_SECONDS)
+        # The numbers that GitHub gives don't rise with the time.
+        number = self.chance.random()
+        self.kept.append((name, job, number, when, {each.relative_to(root): each.read_bytes() for each in files}))
+        return when is not None
 
     def seen(self, pattern, now):
-        """The names that match `pattern` and can be seen at the time `now`."""
-        return sorted(name for name, (when, _) in self.kept.items() if when is not None and when <= now and fnmatchcase(name, pattern))
+        """What a download by `pattern` finds at the time `now`, as {name: files}: of those with the same name the one with the
+        highest number, as actions/download-artifact takes it."""
+        found = [each for each in self.kept if each[3] is not None and each[3] <= now and fnmatchcase(each[0], pattern)]
+        return {name: files for name, _, _, _, files in sorted(found, key=lambda each: each[2])}
 
     def download(self, pattern, folder, now):
         """Unpacks what `pattern` finds into `folder`: each into a folder of its own name, but a single one right there."""
-        names = self.seen(pattern, now)
-        for name in names:
-            for path, content in self.kept[name][1].items():
-                target = folder / path if len(names) == 1 else folder / name / path
+        found = self.seen(pattern, now)
+        for name, files in found.items():
+            for path, content in files.items():
+                target = folder / path if len(found) == 1 else folder / name / path
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(content)
 
@@ -166,7 +177,11 @@ class Actor:
             self.world.artifacts.download(given["pattern"], self.root / given["path"], now)
             return True
         assert uses == "actions/upload-artifact" and given["overwrite"] == "False" and given["if-no-files-found"] == "error"
-        return self.world.artifacts.upload(given["name"], self.root / given["path"], now, self.world.trouble(given["name"]))
+        trouble = self.world.trouble(given["name"])
+        if trouble not in (None, NO_CONNECTION, BROKEN_OFF):
+            self.now = now + trouble
+        job = self.number, self.environment["GITHUB_RUN_ATTEMPT"]
+        return self.world.artifacts.upload(given["name"], job, self.root / given["path"], now, trouble)
 
     def round(self, steps_of_round):
         """Does the steps of one round, pausing before each so that other jobs can act; returns whether the round worked."""
@@ -214,7 +229,7 @@ class World:
         self.artifacts, self.actors = Artifacts(), []
         self.done = []  # (part, job, when it began, when it ended) of each part that a job ran, whether or not it was lost
         self.commands = []  # (job, command) of each command
-        self.troubles = {}  # {an artifact's name: what its next upload meets}
+        self.troubles = {}  # {a pattern: what the next upload of a name that matches it meets}
 
     def outcome(self, command):
         """How long `command` takes, in seconds, and its exit status: a practice part sleeps, and all else is over at once."""
@@ -222,7 +237,8 @@ class World:
 
     def trouble(self, name):
         """What the upload of `name` meets, once."""
-        return self.troubles.pop(name, None)
+        pattern = next((pattern for pattern in self.troubles if fnmatchcase(name, pattern)), None)
+        return self.troubles.pop(pattern, None)
 
     def add(self, *args, **more):
         """Adds a job (Actor)."""

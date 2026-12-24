@@ -4,6 +4,7 @@ Run with: python3 -I -B -m unittest discover -s Scripts/agents/tests -p test_sha
 
 The jobs are the workflow's own steps, carried out by list_world.py, in which nothing is run and no time passes.
 """
+import collections
 import contextlib
 import io
 import json
@@ -91,15 +92,15 @@ class VoiceOverPartTests(unittest.TestCase):
 
     def bench(self, jobs):
         """A stand-in for the bench, for whose requests `jobs` Mac jobs are planned."""
-        return types.SimpleNamespace(REQUEST_KEY="voiceover_focus",
-                                     asked=lambda request: types.SimpleNamespace(jobs=lambda platform: jobs) if "voiceover_focus" in request else None)
+        return types.SimpleNamespace(REQUEST_KEY="a_place",
+                                     asked=lambda request: types.SimpleNamespace(jobs=lambda platform: jobs) if "a_place" in request else None)
 
     def test_a_voiceover_part_is_one_of_the_jobs_that_the_bench_would_have_had(self):
-        part = {"name": "sheets", "kind": "voiceover", "request": {"voiceover_focus": {}}, "slice": [2, 4]}
+        part = {"name": "sheets", "kind": "voiceover", "request": {"a_place": {}}, "slice": [2, 4]}
         self.check(part, self.bench(4))
         with self.assertRaisesRegex(ValueError, "slice"):
             self.check(part, self.bench(3))
-        with self.assertRaisesRegex(ValueError, "must hold voiceover_focus"):
+        with self.assertRaisesRegex(ValueError, "must hold a_place"):
             self.check({**part, "request": {"voiceover": {}}}, self.bench(4))
         with self.assertRaisesRegex(ValueError, "this commit has no VoiceOver bench"):
             self.check(part, None)
@@ -140,26 +141,71 @@ class PlanTests(unittest.TestCase):
 class MarkTests(unittest.TestCase):
     """What a job makes of the marks it has downloaded."""
 
-    def test_a_mark_that_cannot_be_read_holds_no_part_and_a_done_one_still_says_done(self):
-        with tempfile.TemporaryDirectory() as name:
-            folder = Path(name)
-            for mark, text in (("mark-taken-a-1", '{"job": 2, "unt'), ("mark-taken-b-1", ""), ("mark-taken-c-1", "[]"), ("mark-done-d-1", "")):
-                (folder / f"{mark}.json").write_text(text)
-            marks = shared_list.read_marks(folder)
-        listed = shared_list.parts({"list": [practice(part) for part in "dabc"]})
-        self.assertEqual(shared_list.choose(listed, marks, now=0, minutes_left=300, attempt=1), (listed[1], 2))
-        for part in "abc":
-            self.assertEqual(shared_list.next_turn(part, marks, 0, 1), 2)
-            self.assertIs(shared_list.has_part(part, 1, marks, job=1, attempt=1), True, "better twice than by nobody")
+    def marks(self, **files):
+        """The marks of files with the names and texts `files`, in which __ stands for a dot and _ for a hyphen."""
+        with tempfile.TemporaryDirectory() as folder:
+            for name, text in files.items():
+                (Path(folder) / f"{name.replace('__', '.').replace('_', '-')}.json").write_text(text)
+            return shared_list.read_marks(folder)
 
-    def test_of_two_copies_of_a_mark_the_one_that_can_be_read_counts(self):
-        # The download that finds one mark puts it elsewhere than the next, which finds more.
-        for broken in ("mark-taken-a-1.json", "mark-taken-a-1/mark-taken-a-1.json"):
-            with self.subTest(broken=broken), tempfile.TemporaryDirectory() as name:
-                (Path(name) / "mark-taken-a-1").mkdir()
-                for path in ("mark-taken-a-1.json", "mark-taken-a-1/mark-taken-a-1.json"):
-                    (Path(name) / path).write_text("" if path == broken else '{"job": 2, "attempt": 1, "until": 60}')
-                self.assertIsNone(shared_list.next_turn("a", shared_list.read_marks(name), 0, 1))
+    def test_a_claim_that_cannot_be_read_claims_nothing_and_a_done_mark_still_says_done(self):
+        marks = self.marks(mark_claim_a__1__2__1__1='{"at": 5, "unt', mark_claim_b__1__2__1__1="", mark_claim_c__1__2__1__1="[]",
+                           mark_done_d__1__2__1__1="")
+        self.assertEqual(marks, (frozenset(), {"d"}))
+        listed = shared_list.parts({"list": [practice(part) for part in "dabc"]})
+        self.assertEqual(shared_list.choose(listed, marks, now=0, minutes_left=300, job=1, attempt=1), (listed[1], 1))
+
+    def test_a_claim_is_found_beside_the_others_and_in_a_folder_of_its_own(self):
+        # The download that finds one mark puts it elsewhere than the next, which finds more. A copy that broke off changes nothing.
+        name = "mark-claim-a-1.1.2.1.3"
+        for broken in (f"{name}.json", f"{name}/{name}.json", None):
+            with self.subTest(broken=broken), tempfile.TemporaryDirectory() as folder:
+                (Path(folder) / name).mkdir()
+                for path in (f"{name}.json", f"{name}/{name}.json"):
+                    (Path(folder) / path).write_text("" if path == broken else '{"at": 7, "until": 60}')
+                claim = shared_list.Claim("a-1", turn=1, job=2, attempt=1, at=7, until=60)
+                self.assertEqual(shared_list.read_marks(folder), ({claim}, frozenset()))
+
+    def test_the_earliest_claim_has_the_part_and_of_two_at_the_same_time_the_lower_job(self):
+        def claims(*given):
+            """The marks with claims to the part a: each is (job, time)."""
+            return shared_list.Marks(frozenset(shared_list.Claim("a", 1, job, 1, at, at + 60) for job, at in given), frozenset())
+
+        for given, has in ((((3, 5.1), (1, 5.2), (2, 5.3)), 3), (((3, 5), (2, 5), (1, 6)), 2)):
+            with self.subTest(given=given):
+                self.assertEqual([job for job in (1, 2, 3) if shared_list.has_part("a", 1, claims(*given), job, 1)], [has])
+
+    def test_a_job_can_claim_again_what_it_has_already_and_nobody_else_can_before_its_time_is_over(self):
+        marks = shared_list.Marks(frozenset({shared_list.Claim("a", 1, 2, 1, 0, 60)}), frozenset())
+        self.assertEqual([shared_list.next_turn("a", marks, 30, job, 1) for job in (1, 2)], [None, 1])
+        self.assertEqual([shared_list.next_turn("a", marks, 60, job, 1) for job in (1, 2)], [2, 2])
+        self.assertEqual(shared_list.next_turn("a", marks, 30, 2, 2), 2, "the run was started again")
+
+
+class StandInTests(unittest.TestCase):
+    """The stand-in for GitHub keeps artifacts as GitHub did in the first trial, which the claims must live with."""
+
+    def test_two_jobs_can_use_a_name_and_one_job_only_once_and_a_download_shows_one_of_them(self):
+        artifacts = list_world.Artifacts()
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "mark.json"
+            file.write_text("{}")
+            self.assertEqual([artifacts.upload("mark", job, file, now=0) for job in (1, 2, 3, 1)], [True, True, True, False])
+        self.assertEqual(artifacts.names(), ["mark"] * 3)
+        self.assertEqual(list(artifacts.seen("mark*", float("inf"))), ["mark"])
+
+
+class ResultsTests(unittest.TestCase):
+    """What the sender reads from the results."""
+
+    def test_of_a_part_that_two_jobs_did_a_failure_is_never_hidden_and_else_the_first_counts(self):
+        for verdicts, job in ((("PASSED", "PASSED"), 1), (("PASSED", "FAILED"), 2), (("STOPPED", "PASSED"), 1), (("FAILED", "STOPPED"), 1)):
+            with self.subTest(verdicts=verdicts), tempfile.TemporaryDirectory() as folder:
+                for number, verdict in enumerate(verdicts, 1):
+                    results = Path(folder) / f"part-a.1.{number}.1.1"
+                    results.mkdir()
+                    (results / shared_list.PART_FILE).write_text(json.dumps({"name": "a", "verdict": verdict, "job": number}))
+                self.assertEqual(shared_list.results(folder)["a"]["job"], job)
 
 
 class SharedWorkTests(unittest.TestCase):
@@ -189,7 +235,7 @@ class SharedWorkTests(unittest.TestCase):
         self.assertEqual(self.order(world), names(6))
         self.assertEqual({name: result["verdict"] for name, result in world.results().items()}, dict.fromkeys(names(6), "PASSED"))
         self.assertIs(job.ended, True)
-        self.assertLess(job.now, 6 * 5 * MINUTE + 3 * MINUTE, "nothing but the parts takes time")
+        self.assertLess(job.now, 6 * 5 * MINUTE + 6 * MINUTE, "a round takes less than a minute besides its part")
 
     def test_each_result_says_what_ran_before_it_on_the_same_mac(self):
         world = self.world(*map(practice, names(3)))
@@ -218,7 +264,7 @@ class SharedWorkTests(unittest.TestCase):
         world = self.world(*(practice(name, 0.02) for name in names(shared_list.MOST_PARTS)))
         jobs = [world.add(number) for number in range(1, shared_list.MOST_JOBS + 1)]
         world.go()
-        races = [sum(name.endswith(f"-job{job.number}") for name in world.artifacts.kept) for job in jobs]
+        races = [len(world.artifacts.names(f"mark-claim-*.{job.number}.1.*")) - len(self.order(world, job.number)) for job in jobs]
         self.assertGreater(max(races), 4, "a job must have lost more races than there are rounds to spare")
         self.assertEqual(sorted(self.order(world)), names(shared_list.MOST_PARTS))
         self.assertEqual([job.ended for job in jobs], [True] * len(jobs))
@@ -254,7 +300,7 @@ class SharedWorkTests(unittest.TestCase):
 
         def upload(name, *args):
             """The real one, after which the first job's Mac is gone once its first results are there."""
-            if name == "part-a-1":
+            if name.startswith("part-a.1.1."):
                 lost.lost_at = 0
             return whole(name, *args)
 
@@ -280,6 +326,30 @@ class SharedWorkTests(unittest.TestCase):
         world.go()
         self.assertEqual(set(world.results()), {"small"})
         self.assertLess(other.now, 8 * MINUTE)
+
+    def test_the_trials_list_has_jobs_ask_at_once_for_most_parts_and_a_lost_machines_part_taken_over(self):
+        # The list of the second trial on Linux: parts as long as a lost race takes, so that jobs that began together ask together
+        # again and again. Whoever loses the first part, somebody else still works when its claim runs out.
+        lost = {"name": "lost", "kind": "practice", "minutes": 1, "request": {"seconds": 1, "lost": 1}}
+        same = [f"same-{number:02}" for number in range(1, 11)]
+        listed = [lost, *(practice(name, 28 / 60, 2) for name in same), practice("long-1", 1.5, 4), practice("long-2", 1.5, 4)]
+        for starts, contested in (((0, 0, 0, 0, 0), 13), ((0, 1, 2, 2, 3), 13), ((0, 5, 9, 20, 30), 2), ((0, 60, 60, 70, 70), 11)):
+            with self.subTest(starts=starts), tempfile.TemporaryDirectory() as folder:
+                world = list_world.World(folder, {"list": listed})
+                for number, start in enumerate(starts, 1):
+                    world.add(number, starts=start)
+                world.go()
+                claimed = collections.Counter(name.split(".")[0] for name in world.artifacts.names("mark-claim-*"))
+                self.assertGreaterEqual(sum(count > 1 for count in claimed.values()), contested)
+                self.assertEqual(sorted(self.order(world)), sorted(["lost", "lost", "long-1", "long-2", *same]))
+                results = world.results()
+                self.assertEqual(set(results), {part["name"] for part in listed})
+                turns = [(number, began) for name, number, began, _ in world.done if name == "lost"]
+                self.assertEqual((len(turns), results["lost"]["turn"]), (2, 2))
+                self.assertNotEqual(turns[0][0], turns[1][0])
+                self.assertGreaterEqual(turns[1][1] - turns[0][1], 55)
+                self.assertLess(max(job.now for job in world.actors), 10 * MINUTE)
+                self.assertEqual([job.number for job in world.actors if not job.ended], [turns[0][0]], "only the job that lost it fails")
 
     def test_a_lost_mac_costs_only_the_part_it_was_at(self):
         world = self.world(*map(practice, names(5)))
@@ -319,32 +389,86 @@ class SharedWorkTests(unittest.TestCase):
         self.assertIs(job.ended, False, "the job's page shows that a part didn't pass")
         self.assertLess(job.now, 40 * MINUTE)
 
-    def test_a_part_that_cannot_be_taken_for_want_of_a_connection_is_done_all_the_same(self):
+    def test_a_claim_that_does_not_come_up_is_made_again_or_another_job_does_the_part(self):
         for trouble in (list_world.NO_CONNECTION, list_world.BROKEN_OFF):
-            with self.subTest(trouble=trouble), tempfile.TemporaryDirectory() as folder:
-                world = list_world.World(folder, {"list": [practice("a"), practice("b")]})
-                world.troubles["mark-taken-a-1"] = trouble
-                world.add(1)
-                world.go()
-                self.assertEqual(self.order(world), ["a", "b"])
-                self.assertEqual(set(world.results()), {"a", "b"})
+            for starts in ((0,), (0, 0, 0), (0, 40, 90)):
+                with self.subTest(trouble=trouble, starts=starts), tempfile.TemporaryDirectory() as folder:
+                    world = list_world.World(folder, {"list": [practice(name) for name in names(5)]})
+                    world.troubles["mark-claim-a01.*"] = trouble
+                    jobs = [world.add(number, starts=start) for number, start in enumerate(starts, 1)]
+                    world.go()
+                    self.assertEqual(sorted(self.order(world)), names(5), "each part once")
+                    self.assertEqual(sorted(world.results()), names(5))
+                    self.assertEqual([job.ended for job in jobs], [True] * len(jobs))
 
-    def test_when_a_parts_own_mark_can_never_be_uploaded_one_job_still_does_it_and_the_others_go_on(self):
-        for starts in ((0, 0, 0), (0, 40, 90)):
-            with self.subTest(starts=starts), tempfile.TemporaryDirectory() as folder:
-                world = list_world.World(folder, {"list": [practice(name) for name in names(5)]})
-                world.troubles["mark-taken-a01-1"] = list_world.BROKEN_OFF
-                for number, start in enumerate(starts, 1):
+    def test_a_job_that_could_not_look_after_its_claim_still_does_the_part(self):
+        world = self.world(practice("a"), practice("b"))
+        whole, calls = world.artifacts.download, []
+
+        def download(*args):
+            """The real one, but for the second call: the first look after a claim."""
+            calls.append(args)
+            if len(calls) != 2:
+                whole(*args)
+
+        world.artifacts.download = download
+        world.add(1)
+        world.go()
+        self.assertEqual(self.order(world), ["a", "b"])
+
+    def test_a_claim_that_its_own_job_sees_last_does_not_leave_the_part_to_nobody(self):
+        # The answer to the first job's upload is lost, and the claim appears after that job has looked twice. The second job has
+        # claimed the part meanwhile, and sees the earlier claim when it looks.
+        for appears in range(20, 45):
+            with self.subTest(appears=appears), tempfile.TemporaryDirectory() as folder:
+                world = list_world.World(folder, {"list": [practice("a", 10)]})
+                whole = world.artifacts.upload
+
+                def upload(name, job, path, now, trouble=None):
+                    """The real one, but the first job's first claim takes `appears` seconds, for which its step doesn't wait."""
+                    return whole(name, job, path, now, appears if name == "mark-claim-a.1.1.1.1" else trouble)
+
+                world.artifacts.upload = upload
+                for number, start in ((1, 0), (2, 8)):
                     world.add(number, starts=start)
                 world.go()
-                self.assertEqual(sorted(self.order(world)), names(5), "each part once")
-                self.assertEqual(sorted(world.results()), names(5))
+                self.assertEqual(set(world.results()), {"a"})
+
+    def test_a_claim_that_comes_up_too_late_costs_its_part_once_more_and_mixes_no_results(self):
+        # The second job reads the clock before the first and its claim takes a minute, so that the first has looked and begun.
+        world = self.world(*(practice(name, 10) for name in names(6)))
+        world.troubles["mark-claim-a01.1.2.*"] = 60
+        jobs = [world.add(1, starts=1), world.add(2)]
+        world.go()
+        self.assertEqual(sorted(self.order(world)), ["a01", *names(6)])
+        self.assertEqual(len(world.artifacts.names("part-a01.*")), 2, "each job's results are there")
+        self.assertEqual(sorted(world.results()), names(6))
+        self.assertEqual([job.ended for job in jobs], [True, True])
+
+    def test_a_late_claim_that_is_not_the_earliest_costs_nothing(self):
+        world = self.world(*(practice(name, 10) for name in names(6)))
+        world.troubles["mark-claim-a01.1.2.*"] = 60
+        for number, start in ((1, 0), (2, 1)):
+            world.add(number, starts=start)
+        world.go()
+        self.assertEqual(sorted(self.order(world)), names(6))
+
+    def test_five_jobs_whose_clocks_differ_and_that_ask_at_once_again_and_again_do_each_part_once(self):
+        for clocks in ((0, 0, 0, 0, 0), (0, -7, 3, 12, -20), (90, -90, 0, 45, -45)):
+            with self.subTest(clocks=clocks), tempfile.TemporaryDirectory() as folder:
+                world = list_world.World(folder, {"list": [practice(name, 0.5) for name in names(10)]})
+                for number, ahead in enumerate(clocks, 1):
+                    world.add(number, ahead=ahead)
+                world.go()
+                claimed = collections.Counter(name.split(".")[0] for name in world.artifacts.names("mark-claim-*"))
+                self.assertGreater(sum(count > 1 for count in claimed.values()), 3, "several races must have been run")
+                self.assertEqual(sorted(self.order(world)), names(10))
 
     def test_results_whose_upload_breaks_off_are_uploaded_again_in_the_next_round(self):
         for trouble in (list_world.NO_CONNECTION, list_world.BROKEN_OFF):
             with self.subTest(trouble=trouble), tempfile.TemporaryDirectory() as folder:
                 world = list_world.World(folder, {"list": [practice("a"), practice("b")]})
-                world.troubles["part-a-1"] = trouble
+                world.troubles["part-a.*"] = trouble
                 job = world.add(1)
                 world.go()
                 self.assertEqual(self.order(world), ["a", "b"], "done once each")
@@ -353,17 +477,18 @@ class SharedWorkTests(unittest.TestCase):
 
     def test_a_part_whose_results_never_came_up_is_not_called_done(self):
         world = self.world(practice("a"), practice("b"))
-        world.troubles.update(dict.fromkeys(("part-a-1", "part-a-1-again", "part-a-2"), list_world.NO_CONNECTION))
+        # Both times that they are sent: in the job's first round and in its second.
+        world.troubles.update(dict.fromkeys(("part-a.*.1", "part-a.*.2"), list_world.NO_CONNECTION))
         job = world.add(1)
         world.go()
         self.assertEqual(set(world.results()), {"b"})
-        self.assertEqual(world.artifacts.seen("mark-done-*", float("inf")), ["mark-done-b-1"])
+        self.assertEqual([name.split(".")[0] for name in world.artifacts.names("mark-done-*")], ["mark-done-b"])
         self.assertEqual(self.order(world), ["a", "b"], "a job does no part twice")
         self.assertIs(job.ended, False, "a part passed, but nobody can see that")
 
     def test_a_part_that_nobody_was_told_is_done_is_not_done_again_by_the_same_job(self):
         world = self.world(*(practice(name, 30) for name in names(4)))
-        world.troubles["mark-done-a01-1"] = list_world.NO_CONNECTION
+        world.troubles["mark-done-a01.*"] = list_world.NO_CONNECTION
         job = world.add(1)
         world.go()
         self.assertEqual(self.order(world), names(4))
@@ -411,7 +536,7 @@ class SharedWorkTests(unittest.TestCase):
             with self.subTest(run=number), tempfile.TemporaryDirectory() as folder:
                 world = list_world.World(folder, {"list": listed})
                 if chance.random() < 0.3:
-                    name = chance.choice(("mark-taken-{}-1", "part-{}-1")).format(chance.choice(listed)["name"])
+                    name = chance.choice(("mark-claim-{}.*", "part-{}.*")).format(chance.choice(listed)["name"])
                     world.troubles[name] = chance.choice((list_world.NO_CONNECTION, list_world.BROKEN_OFF))
                 for job in range(1, chance.randint(1, 5) + 1):
                     starts = chance.choice((0, 0, 0, chance.randint(1, 1200)))
@@ -421,9 +546,11 @@ class SharedWorkTests(unittest.TestCase):
                 # The parts that were run on Macs that weren't lost.
                 ended = [name for name, number, _, _ in world.done if number in {job.number for job in whole}]
                 self.assertEqual(len(ended), len(set(ended)), "a part was done twice by jobs that both had their Mac")
-                begun_by_lost = {name for name, job, _, _ in world.done if name not in ended}
+                # What a lost Mac had claimed, whether or not it had begun, is kept for it until its time is over.
+                lost = [job.number for job in world.actors if job not in whole]
+                kept = {part["name"] for part in listed for job in lost if world.artifacts.names(f"mark-claim-{part['name']}.*.{job}.1.*")}
                 if whole:
-                    room = [part for part in listed if part["name"] not in results and part["name"] not in begun_by_lost]
+                    room = [part for part in listed if part["name"] not in results and part["name"] not in kept]
                     for part in room:
                         self.assertTrue(all((shared_list.LIST_MINUTES - part["minutes"]) * MINUTE < job.now for job in whole),
                                         f"{part['name']} would still have fitted, and nobody did it")
