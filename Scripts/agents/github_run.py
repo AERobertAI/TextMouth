@@ -936,7 +936,8 @@ def unknown_classes(cwd, commit, request):
     """The test classes that `request`, or a part of its list, names and that no test source of `commit`, or of the part's own version,
     has. A run with such a name would run nothing for it, or fail after its build, so a sender asks before it sends."""
     asked = [(commit, request), *((part.version or commit, part.request) for part in shared_list.parts(request))]
-    names = sorted({(str(name).split("/")[0], version) for version, each in asked for name in each.get("classes", [])})
+    names = sorted({(str(name).split("/")[0], version) for version, each in asked
+                    for name in [*each.get("classes", []), *each.get("ios_ui_classes", [])]})
     return [name for name, version in names
             if call(["git", "grep", "-qwF", f"class {name}", version, "--", "*Tests/*.swift"], cwd=cwd).returncode != 0]
 

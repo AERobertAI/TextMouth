@@ -191,6 +191,8 @@ class ListSenderTests(remote_case.RemoteTestCase):
         listed = {"list": [{"name": "mac", "kind": "mac-tests", "request": {"classes": ["OneTests/testIt", "TwoTests", "One"]}}]}
         self.assertEqual(github_run.unknown_classes(self.repo, head, listed), ["One", "TwoTests"])
         self.assertEqual(github_run.unknown_classes(self.repo, head, {"classes": ["OneTests"]}), [])
+        # Unknown iPhone classes are left out there in silence, and with "ios_ui" all classes run when none is left.
+        self.assertEqual(github_run.unknown_classes(self.repo, head, {"ios_ui": True, "ios_ui_classes": ["OneTests", "PhoneTests"]}), ["PhoneTests"])
         with self.assertRaisesRegex(github_run.RemoteFailure, "no such test class: One, TwoTests"):
             github_run.run_list(self.repo, head, listed, self.folder / "results", "Test build: list", progress=print)
         self.assertEqual(self.pushed_refs(), {})
