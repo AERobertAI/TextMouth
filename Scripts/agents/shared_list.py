@@ -115,7 +115,7 @@ def read_part(entry):
     name, kind = entry["name"], entry.get("kind")
     if not NAME.fullmatch(name) or len(name) > LONGEST_NAME:
         raise ValueError(f"{name!r} is no name for a part: small letters, digits, and single hyphens, {LONGEST_NAME} at most")
-    if kind not in KINDS:
+    if not isinstance(kind, str) or kind not in KINDS:
         raise ValueError(f"{name}: the kind is {kind!r}, not one of {', '.join(KINDS)}")
     if not set(entry) <= PART_KEYS:
         raise ValueError(f"{name}: a part has no {', '.join(sorted(set(entry) - PART_KEYS))}")
@@ -176,7 +176,7 @@ def job_count(request, listed):
 def is_lost_on_purpose(part, turn):
     """Whether the `turn`-th turn of `part` only pretends that its machine was lost: it does nothing and says nothing, and its mark runs
     out with the part's own minutes, without the margin, so that a trial soon shows whether another job takes the part over."""
-    return part.kind == "practice" and turn <= part.request.get("lost", 0)
+    return part.kind == "practice" and is_count(part.request.get("lost"), turn, MOST_JOBS)
 
 
 def runner_for(listed):

@@ -74,7 +74,8 @@ class JobTests(unittest.TestCase):
         new = practice("new")
         for text, why in (("{", "Expecting"), (None, "could not be fetched"), (letter([*old[:2], new]), "leaves out or changes a03"),
                           (letter([*old[:2], practice("a03", 9), new]), "leaves out or changes a03"),
-                          (letter([*old, {**new, "kind": "sped"}]), "not one of"), (letter("abc"), "must hold"),
+                          (letter([*old, {**new, "kind": "sped"}]), "not one of"),
+                          (letter([*old, {**new, "kind": []}]), "not one of"), (letter("abc"), "must hold"),
                           (letter([*old, {**new, "version": "--help"}]), "a commit's whole number"),
                           (letter([practice(name) for name in NAMES[:21]]), "1 to 20 parts"), (letter([*old, new], run=7002), ""),
                           ('{"list": []}', "")):
@@ -86,6 +87,14 @@ class JobTests(unittest.TestCase):
                 self.assertEqual(self.order(world), NAMES[:3])
                 self.assertIs(job.ended, True)
                 self.assertRegex(world.results()["a02"]["mail"], f"^mail not taken: .*{why}" if why else "^$")
+
+    def test_a_mailed_part_with_a_mistyped_key_for_the_trial_is_done_like_any_other(self):
+        old = [practice(name) for name in NAMES[:2]]
+        world = list_world.World(self.work, {"list": old})
+        world.add(1)
+        world.at(2 * MINUTE, lambda: world.push(letter([{**practice("new"), "request": {"seconds": 1, "lost": "1"}}, *old])))
+        world.go()
+        self.assertEqual(self.order(world), ["a01", "new", "a02"])
 
     def test_after_mail_that_could_not_be_fetched_the_next_look_finds_it(self):
         old = [practice(name) for name in NAMES[:3]]
