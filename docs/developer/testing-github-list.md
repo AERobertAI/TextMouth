@@ -27,7 +27,7 @@ The list has not run on GitHub yet: its tests carry out the workflow's steps wit
   - `iphone-tests` builds the iPhone app and runs its tests;
   - `practice` only waits, and a list of nothing else runs on Linux, to try the list itself.
 - `request` is the request that the kind's script reads, and `slice` (`[2, 4]`) the share of it that this part does.
-- `minutes` is the most the part may take, builds included.
+- `minutes` is the most the part may take, builds included, and 300 at most.
   Then it is stopped, and its result says `STOPPED`.
   Each kind has a default (`KINDS`).
 

@@ -58,7 +58,7 @@ class RequestTests(unittest.TestCase):
                              ({**speed, "name": "a--b"}, "no name"), ({**speed, "name": "x" * 41}, "no name"),
                              ({**speed, "kind": "sped"}, "not one of"), ({**speed, "minuets": 3}, "has no minuets"),
                              ({**speed, "minutes": 0}, "minutes must"), ({**speed, "minutes": True}, "minutes must"),
-                             ({**speed, "minutes": shared_list.LIST_MINUTES + 1}, "minutes must"),
+                             ({**speed, "minutes": shared_list.MOST_MINUTES + 1}, "minutes must"),
                              ({**speed, "request": {"classes": []}}, "takes no request"), ({"name": "a", "kind": "mac-tests"}, "needs"),
                              ({**speed, "slice": [3, 2]}, "slice must"), ({**speed, "slice": 2}, "slice must")):
             self.refused({"list": [entry]}, words)
@@ -258,6 +258,21 @@ class SharedWorkTests(unittest.TestCase):
         self.assertEqual(self.order(world), ["a01", "a02", "a03", "short"])
         self.assertIs(job.ended, True, "a list that isn't finished is no failure of the job")
         self.assertLess(job.now, world.job["timeout-minutes"] * MINUTE)
+
+    def test_parts_that_ask_for_the_most_minutes_are_done_even_after_races_that_are_lost(self):
+        # The most minutes that a request may ask for: the plan refuses one more.
+        most = next(minutes for minutes in range(shared_list.LIST_MINUTES, 0, -1) if self.allowed(minutes))
+        world = self.world(*(practice(name, 5, minutes=most) for name in names(shared_list.MOST_JOBS)))
+        for number in range(1, shared_list.MOST_JOBS + 1):
+            world.add(number)
+        world.go()
+        self.assertEqual(sorted(world.results()), names(shared_list.MOST_JOBS))
+
+    def allowed(self, minutes):
+        """Whether a part may ask for so many `minutes`."""
+        with contextlib.suppress(ValueError):
+            return bool(shared_list.parts({"list": [practice("a", minutes=minutes)]}))
+        return False
 
     def test_a_part_that_takes_too_long_is_stopped_and_the_next_goes_on(self):
         world = self.world(practice("endless", 500, minutes=30), practice("next"))

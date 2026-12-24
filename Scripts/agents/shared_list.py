@@ -55,6 +55,8 @@ WITH_REQUEST = frozenset({"voiceover", "mac-tests", "iphone-tests", "practice"})
 # How long a job goes on taking parts, in minutes: one is begun only if its own minutes still fit. GitHub ends a job after 6
 # hours; the difference holds what comes before the first part and after the last (tests.yml's limit for the job).
 LIST_MINUTES = 330
+# The most minutes a part may ask for: fewer than a job has, since some pass before it gets one (a download, races that are lost).
+MOST_MINUTES = 300
 # The most parts a list may have. Each round of the job (tests.yml) uses up one turn of one part, done here or lost to
 # another job, so there are more rounds than this.
 MOST_PARTS = 20
@@ -102,8 +104,8 @@ def read_part(entry):
     if not set(entry) <= PART_KEYS:
         raise ValueError(f"{name}: a part has no {', '.join(sorted(set(entry) - PART_KEYS))}")
     minutes = entry.get("minutes", KINDS[kind])
-    if not is_count(minutes, 1, LIST_MINUTES):
-        raise ValueError(f"{name}: minutes must be a whole number from 1 to {LIST_MINUTES}, not {minutes!r}")
+    if not is_count(minutes, 1, MOST_MINUTES):
+        raise ValueError(f"{name}: minutes must be a whole number from 1 to {MOST_MINUTES}, not {minutes!r}")
     request = entry.get("request", {})
     if not isinstance(request, dict) or bool(request) != (kind in WITH_REQUEST):
         raise ValueError(f"{name}: a part of the kind {kind} {'needs' if kind in WITH_REQUEST else 'takes no'} request")
