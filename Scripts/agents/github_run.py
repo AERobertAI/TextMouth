@@ -108,8 +108,8 @@ MOST_FRUITLESS = 2
 # What a list's folder says about the list it belongs to, with the parts added since, and the file that keeps its run until the
 # results are in hand. The third is locked as long as a sender is at work on the list.
 LIST_FILE, PENDING_FILE, SENDER_FILE = "list.json", "pending.json", "sender.lock"
-# What a commit's message must hold for GitHub to start no run for its push (its page "Skipping workflow runs"). It counts for every
-# commit that a push brings, so a letter to a running list (mail) must never be behind the commit of an ordinary run.
+# What the message of a push's last commit must hold for GitHub to start no run for it (its page "Skip workflow runs"). GitHub's
+# announcement of 2021 says "any commit", but run 51652505945 started though a commit behind its own had the words.
 STARTS_NO_RUN = "[skip ci]"
 # How often to ask GitHub how the run is going.
 POLL_SECONDS = 30

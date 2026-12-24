@@ -77,8 +77,8 @@ Both jobs' results are kept, and the sender reads the first, or the one that did
 The mail takes no turn in the line of the senders, since the running list has it.
 It is pushed without `--force`, so it can't replace another push.
 
-That a push with `[skip ci]` leaves the running list alone is GitHub's documentation, and not tried yet.
-Such a commit must never be behind an ordinary run's commit: GitHub starts no run if any commit of a push says it.
+In the first trial, on Linux, a letter started no run and the list's run went on.
+Only the message of a push's last commit counts, though GitHub's announcement says "any": that run itself had started with such a commit behind its own.
 
 ## Between two parts
 <!-- id: shared-list-between-parts; keys: VoiceOver, preferences, cfprefsd, simulator, make_ready, after, products; src: Scripts/agents/runner_list.py -->

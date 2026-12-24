@@ -10,7 +10,7 @@ are made up:
 - the time. Each job has a clock of its own, and the job whose clock is furthest behind does the next step, so that the jobs see
   each other's uploads in the right order, and hours pass at once;
 - the commands of the parts, which only move the clock. No command is ever run, whatever a step asks for;
-- the branch TestBuild, by which parts are added while the run goes on (World.push, which rests on an assumption).
+- the branch TestBuild, by which parts are added while the run goes on (World.push).
 """
 import functools
 import json
@@ -261,8 +261,8 @@ class World:
     def push(self, text, message="[skip ci]"):
         """Somebody pushes a commit with the request file `text` and that `message` to TestBuild while the run goes on.
 
-        ASSUMED, by GitHub's documentation, until a trial has shown it: with [skip ci] in the message the push starts no run, so
-        the workflow's concurrency group hears nothing, and this run goes on. Any other push cancels it."""
+        As in run 51652505945: with [skip ci] in the message the push starts no run, so the workflow's concurrency group hears nothing,
+        and this run goes on. Any other push cancels it."""
         self.tip = text
         self.cancelled = self.cancelled or "[skip ci]" not in message
 
