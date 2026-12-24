@@ -296,6 +296,8 @@ final class VoiceOverLanding: NSObject {
     private let reachedFromBeneath = NSHashTable<NSWindow>.weakObjects()
     /// The windows whose present arrival has asked VoiceOver once already.
     private let asked = NSHashTable<NSWindow>.weakObjects()
+    /// The sheets in whose present arrival the app moved the keyboard to the control, and VoiceOver has yet to follow it there.
+    private let keyboardLeads = NSHashTable<NSWindow>.weakObjects()
     /// The monitor of the listener's keys and clicks, while an arrival is under way.
     private var listenerMonitor: Any?
     /// Whether the notifications below are watched.
@@ -464,7 +466,7 @@ final class VoiceOverLanding: NSObject {
                       let focused = window.perform(AccessibilityGetter.focused)?.takeUnretainedValue() else { return nil }
                 // Once the app itself has moved the keyboard there, the window's focus says nothing of VoiceOver, whose
                 // landing would have ended the arrival.
-                if self.asked.contains(window), self.reachedFromBeneath.contains(window) { return nil }
+                if self.keyboardLeads.contains(window) { return nil }
                 // Window focus can confirm the target. Elsewhere it may just be keyboard focus,
                 // so only an actual cursor notification is allowed to count as the listener moving.
                 return Self.isSame(Self.control(of: focused), target) ? .target : nil
@@ -475,11 +477,13 @@ final class VoiceOverLanding: NSObject {
                 // VoiceOver came into this sheet over the window beneath, behind the keyboard, as it does once the
                 // listener has moved to another control than Play. In B240's focus bench (run 51522990301) it then
                 // followed no request, though told its window: 49 of 49 sheets. It does follow the keyboard to the control,
-                // 163 of 163 (run 51542881366), but wasn't heard to say it in the 1.4 seconds these sheets stayed open. In
-                // sheets that had been open for some 15 seconds it did say it, 40 of 40.
+                // 163 of 163 (run 51542881366), without a word; the request comes once it is there (`voiceOverLanded(on:)`).
                 let isSecond = self.asked.contains(window), isFromBeneath = self.reachedFromBeneath.contains(window)
                 self.asked.add(window)
-                if !isSecond, isFromBeneath, Self.canHaveKeyboard(found) { return Self.keyboardMover(found, window) }
+                if !isSecond, isFromBeneath, Self.canHaveKeyboard(found) {
+                    self.keyboardLeads.add(window)
+                    return Self.keyboardMover(found, window)
+                }
                 if isSecond { self.noteMisses(of: target, in: window) }
                 // VoiceOver is told first which window it is in when it came from beneath to a control that can't have the
                 // keyboard, such as a text, and at a second request, after one that went unfollowed.
@@ -564,6 +568,9 @@ final class VoiceOverLanding: NSObject {
         // On the marked control VoiceOver has come into its sheet, during the arrival or after it.
         if reachedFromBeneath.contains(window), let marked = Self.markedElement(in: window), Self.isSame(element, marked) {
             reachedFromBeneath.remove(window)
+            // Behind the keyboard it came without a word, and waited 10 seconds in vain (4 of 4). Asked for the control it is
+            // on, it said it once, 0.4 seconds later, in 44 of 44 sheets (run 51576289082).
+            if keyboardLeads.contains(window) { aTurnLater(on: element, in: window) { [weak self] in self?.move(to: $0, in: $1) } }
         }
         let key = ObjectIdentifier(window)
         // Play, asked for by the app, gets the keyboard as VoiceOver comes to it, unless the listener has taken the keyboard to
@@ -677,6 +684,7 @@ final class VoiceOverLanding: NSObject {
     private func end(_ window: NSWindow) {
         let key = ObjectIdentifier(window)
         delayed[key] = nil
+        keyboardLeads.remove(window)
         courses.removeValue(forKey: key)?.wait.cancel()
         watchListener()
     }
