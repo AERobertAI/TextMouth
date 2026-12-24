@@ -111,6 +111,8 @@ LIST_FILE, PENDING_FILE, SENDER_FILE = "list.json", "pending.json", "sender.lock
 # What the message of a push's last commit must hold for GitHub to start no run for it (its page "Skip workflow runs"). GitHub's
 # announcement of 2021 says "any commit", but run 51652505945 started though a commit behind its own had the words.
 STARTS_NO_RUN = "[skip ci]"
+# The VoiceOver bench, which not every version has.
+BENCH = "Scripts/agents/runner_voiceover_focus.py"
 # How often to ask GitHub how the run is going.
 POLL_SECONDS = 30
 # The lock every push holds (see `push`): its file's name, in the repository's common git folder, which all worktrees share.
@@ -952,6 +954,17 @@ def sender_at_work(destination):
         yield
 
 
+def check_bench(cwd, source, added):
+    """Refuses VoiceOver parts among `added` that the bench of `source`, the commit or tree they are done with, wouldn't take: the plan of
+    the list's next run would refuse the whole list for one. This checkout's bench is asked, so `source` must have the same."""
+    shared_list.check_voiceover(added)
+    if any(part.kind == "voiceover" for part in added):
+        there = call(["git", "rev-parse", "--verify", "--quiet", f"{source}:{BENCH}"], cwd=cwd).stdout.strip()
+        if there != git(cwd, "hash-object", BENCH):
+            raise RemoteFailure(f"{source[:9]} has another VoiceOver bench than this checkout, or none: add the parts from a checkout of "
+                                "the version that they are to be done with, and name that version")
+
+
 def add_parts(cwd, destination, entries, version=None, before=None):
     """Adds the parts `entries` to the list that the folder `destination` belongs to: in front of the part named `before`, or at the end.
     With `version`, a commit, they are done with that one, and without it with the list's own. Refuses, by a RemoteFailure or a ValueError,
@@ -975,7 +988,7 @@ def add_parts(cwd, destination, entries, version=None, before=None):
         request = {**content["request"], shared_list.LIST_KEY: [*listed[:place], *entries, *listed[place:]]}
         parts = shared_list.parts(request)
         added = [part for part in parts if part.name not in names]
-        shared_list.check_voiceover(added)
+        check_bench(cwd, version or content["tree"], added)
         if shared_list.runner_for(parts) != shared_list.runner_for(shared_list.parts(content["request"])):
             raise RemoteFailure("the list's jobs run on Linux, where only practice parts can")
         # Only the added parts can lack a class now, but the list's own commit isn't known here, only its tree.

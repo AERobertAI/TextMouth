@@ -14,6 +14,7 @@ import json
 import os
 import random
 import subprocess
+import sys
 import tempfile
 import threading
 import types
@@ -418,6 +419,20 @@ class RehearsalTests(remote_case.RemoteTestCase):
         with self.assertRaisesRegex(github_run.RemoteFailure, "no such test class: OneTests"):
             self.add(part)
         self.assertIs(self.add(part, version=version), False, "no run is there to mail it to")
+
+    def test_a_voiceover_part_is_refused_unless_what_it_is_done_with_has_the_bench_that_was_asked(self):
+        folder = self.folder / "results"
+        folder.mkdir()
+        github_run.write_list(folder, github_run.request_key(self.repo, self.head, {"list": [{"name": "speed", "kind": "speed"}]}))
+        bench = types.SimpleNamespace(REQUEST_KEY="a_place", asked=lambda request: types.SimpleNamespace(jobs=lambda platform: 1))
+        part = {"name": "sheets", "kind": "voiceover", "request": {"a_place": {}}}
+        older, version = self.commit(github_run.BENCH, "older"), self.commit(github_run.BENCH, "this checkout's")
+        with unittest.mock.patch.dict(sys.modules, {"runner_voiceover_focus": bench}):
+            for more in ({}, {"version": older}):
+                with self.subTest(more=more), self.assertRaisesRegex(github_run.RemoteFailure, "another VoiceOver bench"):
+                    self.add(part, **more)
+            self.assertIs(self.add(part, version=version), False)
+        self.assertEqual([entry["name"] for entry in github_run.read_list(folder)["request"]["list"]], ["speed", "sheets"])
 
     def test_two_who_add_at_once_both_get_their_parts_in(self):
         folder = self.folder / "results"

@@ -128,6 +128,13 @@ class PlanTests(unittest.TestCase):
         self.assertEqual((lines["ios"], lines["size"]), ("false", "false"))
         self.assertEqual(said, "This request works through a list of 3 parts in 2 jobs on xcode-27: speed, a, b.\n")
 
+    def test_a_part_with_a_version_is_not_held_against_the_bench_of_the_runs_own_commit(self):
+        # A mailed part that is still open is in the next run's list too.
+        part = {"name": "sheets", "kind": "voiceover", "request": {"a_place": {}}}
+        for entry, status in ((part, 2), ({**part, "version": "0" * 40}, 0)):
+            with self.subTest(entry=entry), mock.patch.dict(sys.modules, {"runner_voiceover_focus": None}):
+                self.assertEqual(self.plan({"list": [{"name": "speed", "kind": "speed"}, entry]})[0], status)
+
     def test_a_request_without_a_list_is_planned_as_before(self):
         status, lines, _ = self.plan({"classes": ["FooTests"], "shards": 2})
         self.assertEqual((status, lines["list"], lines["shards"], lines["ios"]), (0, "false", "2", "true"))

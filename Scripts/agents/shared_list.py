@@ -185,8 +185,8 @@ def runner_for(listed):
 
 
 def check_voiceover(listed):
-    """Raises ValueError when a VoiceOver part of `listed` can't run: its bench isn't in this checkout, or doesn't take the part's
-    request. Only the plan asks, since it alone has the commit that will run."""
+    """Raises ValueError when a VoiceOver part of `listed` can't run with this checkout's bench: it has none, or one that doesn't take the
+    part's request. So only a caller asks that has the bench which the parts will run with."""
     for part in listed:
         if part.kind != "voiceover":
             continue
