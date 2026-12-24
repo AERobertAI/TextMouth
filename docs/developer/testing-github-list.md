@@ -59,12 +59,11 @@ Parts run one after another on a Mac, and before each `make_ready` puts back wha
 
 - the app, VoiceOver, simulators, `xcodebuild` and readers of the system's log are ended;
 - the user's settings and VoiceOver's own are put back from a copy made before the first part;
+- after a VoiceOver part, the permissions, the system log's settings for the speech engine, and Screen Sharing are as they were;
 - the app's library is moved away;
 - simulators are shut down and erased.
 
 Builds stay, so parts that need the same version compile it once.
-Two things of the VoiceOver bench stay: the accessibility permissions it gives programs, and Screen Sharing switched off by its place `untracked`.
-So put `untracked` after the other places, and look at `after` when a test's result depends on either.
 
 Each part's `part.json` has its verdict, its minutes, the parts that ran before it on that Mac (`after`), and what couldn't be put back (`ready`).
 

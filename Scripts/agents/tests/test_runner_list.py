@@ -139,6 +139,32 @@ class ReadyTests(MacCase):
         world = self.work(phone, self.SPEED)
         self.assertEqual(self.commands(world, "xcrun"), ["xcrun simctl shutdown all", "xcrun simctl erase all"])
 
+    SHEETS = {"name": "sheets", "kind": "voiceover", "request": {"voiceover_focus": {}}}
+
+    def test_after_a_voiceover_part_the_permissions_the_logs_settings_and_screen_sharing_are_put_back(self):
+        world = self.work(self.SHEETS, self.SPEED)
+        lines = self.commands(world)
+        part = next(place for place, line in enumerate(lines) if "run-on-runner.py" in line)
+        asked = [command for _, command in world.commands if command[:2] == ["sudo", "sqlite3"]]
+        copied, back = asked[:2], asked[2:]
+        self.assertEqual([command[2] for command in copied], [f"/{runner_list.PERMISSIONS}", str(world.actors[0].home / runner_list.PERMISSIONS)])
+        self.assertEqual([[*command[:3], command[3].replace(".restore ", ".backup ")] for command in back], copied, "each from its own copy")
+        self.assertLess(lines.index(" ".join(copied[1])), part)
+        restored = lines.index(" ".join(back[1]))
+        self.assertTrue(part < restored < lines.index("sudo killall tccd"), "what holds the permissions in memory ends after that")
+        for command in runner_list.AFTER_VOICEOVER:
+            self.assertEqual(lines.count(" ".join(command)), 1)
+        self.assertEqual(world.results()["speed"]["ready"], [])
+
+    def test_permissions_that_were_not_copied_are_left_alone_and_the_result_says_so(self):
+        # SQLite puts back nothing from a copy that isn't there, and so empties the database.
+        world = self.work(self.SHEETS, self.SPEED, outcome=lambda command: (1, 1 if command[0] == "pgrep" or command[1] == "sqlite3" else 0))
+        self.assertFalse([line for line in self.commands(world, "sudo sqlite3") if ".restore" in line])
+        self.assertEqual(world.results()["speed"]["ready"], ["not all permissions were put back"])
+
+    def test_without_a_voiceover_part_no_permission_is_touched(self):
+        self.assertFalse([line for line in self.commands(self.work(self.SPEED, self.OTHER)) if "sqlite3" in line or "tccd" in line])
+
     def test_the_library_and_the_benchs_loose_files_go_and_its_builds_stay(self):
         world = list_world.World(self.folder, {"list": [self.SPEED, self.OTHER]}, MAC)
         job = world.add(1)

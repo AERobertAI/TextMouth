@@ -54,6 +54,15 @@ SPEED_ROUNDS = "4"
 LINES_SHOWN = 40
 # The folders of settings in the user's home that are put back: every preference, and VoiceOver's own.
 SETTINGS = ("Library/Preferences", "Library/Group Containers/group.com.apple.VoiceOver/Library/Preferences")
+# The database of what programs may do, accessibility among it: the system's from / and the user's from the home.
+PERMISSIONS = "Library/Application Support/com.apple.TCC/TCC.db"
+# What undoes the rest of a VoiceOver part's changes (ready_voiceover in runner_voiceover_focus.py): the log's settings for the
+# speech engine, which make it write much more, and Screen Sharing switched off.
+AFTER_VOICEOVER = (
+    ("sudo", "rm", "-f", "/Library/Preferences/Logging/Subsystems/com.apple.Accessibility.plist"),
+    ("sudo", "/usr/bin/log", "config", "--subsystem", "com.apple.Accessibility", "--reset"),
+    ("sudo", "launchctl", "bootstrap", "system", "/System/Library/LaunchDaemons/com.apple.screensharing.plist"),
+)
 # The app's library in the user's home.
 LIBRARY = ".TextMouth"
 # What a part may leave running, by the programs' names: `log` is the reader of the system's log that the VoiceOver bench starts.
@@ -265,6 +274,12 @@ class Job:
             for place in SETTINGS:
                 (self.work / "kept" / place).mkdir(parents=True, exist_ok=True)
                 self.state["kept"][place] = order("rsync", "-a", f"{self.home / place}/", f"{self.work / 'kept' / place}/") == 0
+            if any(part.kind == "voiceover" for part in self.parts):
+                # By SQLite, since the system has the databases open. Only a copy that was made is put back: SQLite would empty a
+                # database for want of one.
+                copies = {f"/{PERMISSIONS}": self.work / "kept" / "system.db", str(self.home / PERMISSIONS): self.work / "kept" / "user.db"}
+                self.state["permissions"] = [(database, str(copy)) for database, copy in copies.items()
+                                             if order("sudo", "sqlite3", database, f".backup '{copy}'") == 0]
         else:
             order("sudo", "killall", "-KILL", *LEFT_RUNNING)
             # The service that holds the settings in memory ends before they are put back, so that it can't write over them, and
@@ -284,8 +299,16 @@ class Job:
             for path in (self.root / BENCH_FOLDER).glob("*"):
                 if path.is_file():
                     path.unlink()
+            kinds = {part["kind"] for part in self.state["parts"][:-1]}
+            if "voiceover" in kinds:
+                back = [order("sudo", "sqlite3", database, f".restore '{copy}'") for database, copy in self.state["permissions"]]
+                if back != [0, 0]:
+                    notes.append("not all permissions were put back")
+                order("sudo", "killall", "tccd")
+                for command in AFTER_VOICEOVER:
+                    order(*command)
             # Asked only after a part that had one: asking starts the simulators' service.
-            if any(part["kind"] == "iphone-tests" for part in self.state["parts"][:-1]):
+            if "iphone-tests" in kinds:
                 order("xcrun", "simctl", "shutdown", "all")
                 order("xcrun", "simctl", "erase", "all")
         # As the other jobs do before their tests (tests.yml, "Restart the audio service").
