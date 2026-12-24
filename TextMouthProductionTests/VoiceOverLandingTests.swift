@@ -763,9 +763,13 @@ final class VoiceOverLandingTests: XCTestCase {
         field.setAccessibilityIdentifier(voiceOverFocusID)
         XCTAssertTrue(sheet.window.makeFirstResponder(field))
         XCTAssertNotNil(field.currentEditor(), "The field isn't typed in, so this shows nothing")
+        moves = []
+        keyboardMoves = []
         VoiceOverLanding.shared.markedElementAppeared(in: sheet.window)
         letTheMainQueueRun(for: Self.aTurn)
         XCTAssertNotNil(field.currentEditor(), "The field lost the keyboard")
+        XCTAssertEqual(moves, [field], "VoiceOver was not asked, though a keyboard that stays tells it nothing")
+        XCTAssertEqual(keyboardMoves, [], "The field was given the keyboard that it has")
     }
 
     /// The app has given the sheet's control the keyboard, and VoiceOver doesn't follow, as with its cursor tracking off. The

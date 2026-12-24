@@ -531,21 +531,23 @@ final class VoiceOverLanding: NSObject {
     ///   "Play button" off and began again, in 142 of 142 openings (run 51602777650); behind the keyboard it said it once in 34
     ///   of 34 (run 51637923677). Where Play has the keyboard already, as after a sheet, a keyboard that stays tells VoiceOver
     ///   nothing, and a request has nothing to break off.
+    ///
+    /// A field that is typed in has the keyboard, and would have its text selected if it got it anew: it is asked for.
     private func keyboardMayLead(to target: Any, in window: NSWindow) -> Bool {
-        guard Self.canHaveKeyboard(target) else { return false }
+        guard Self.canHaveKeyboard(target), (target as? NSControl)?.currentEditor() == nil else { return false }
         return enteredFromBeneath.contains(window) || keyboards[ObjectIdentifier(window)] != nil
             || (remembering.contains(window) && Self.isMarked(target) && !Self.hasKeyboard(target))
     }
 
     /// Brings the keyboard to `target` in `window` for VoiceOver to follow. VoiceOver is told only of a keyboard that moves. So
     /// where `target` has it already, as when the listener has gone on from there to a text, which can't have it, the window
-    /// takes it first and `target` gets it back a turn later; but not from a field, whose text it would select.
+    /// takes it first and `target` gets it back a turn later.
     ///
     /// So it is with a row of a `LongList` that has the keyboard on another row. Told of the new row alone, VoiceOver didn't follow
     /// in any of 39 presses of Current Heading; where the list had just got the keyboard, it did in 79 of 79 (run 51655231354).
     private func bringKeyboard(to target: Any, in window: NSWindow) {
         let listHasKeyboard = (target as? LongListElement)?.isInListWithKeyboard == true
-        guard Self.hasKeyboard(target) || listHasKeyboard, (target as? NSControl)?.currentEditor() == nil else { return Self.keyboardMover(target, window) }
+        guard Self.hasKeyboard(target) || listHasKeyboard else { return Self.keyboardMover(target, window) }
         window.makeFirstResponder(nil)
         DispatchQueue.main.async { [weak window] in
             if let window, Self.isFront(window) { Self.keyboardMover(target, window) }
