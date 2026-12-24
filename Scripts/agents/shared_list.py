@@ -4,7 +4,7 @@ A request sent by hand may hold a list of parts, the most important first, and n
 
     {"list_jobs": 3,
      "list": [{"name": "speed", "kind": "speed"},
-              {"name": "sheets", "kind": "voiceover", "minutes": 100, "request": {"voiceover_focus": {...}}, "slice": [2, 4]},
+              {"name": "sheets", "kind": "voiceover", "minutes": 100, "request": {...}, "slice": [2, 4]},
               {"name": "settings", "kind": "mac-tests", "minutes": 40, "request": {"classes": ["ConfigSyncTests"]}}]}
 
 `list_jobs` is how many Macs are asked for at once. A part has a `name`, a `kind` (KINDS), at most `minutes` to run, the

@@ -91,15 +91,15 @@ class VoiceOverPartTests(unittest.TestCase):
 
     def bench(self, jobs):
         """A stand-in for the bench, for whose requests `jobs` Mac jobs are planned."""
-        return types.SimpleNamespace(REQUEST_KEY="voiceover_focus",
-                                     asked=lambda request: types.SimpleNamespace(jobs=lambda platform: jobs) if "voiceover_focus" in request else None)
+        return types.SimpleNamespace(REQUEST_KEY="a_place",
+                                     asked=lambda request: types.SimpleNamespace(jobs=lambda platform: jobs) if "a_place" in request else None)
 
     def test_a_voiceover_part_is_one_of_the_jobs_that_the_bench_would_have_had(self):
-        part = {"name": "sheets", "kind": "voiceover", "request": {"voiceover_focus": {}}, "slice": [2, 4]}
+        part = {"name": "sheets", "kind": "voiceover", "request": {"a_place": {}}, "slice": [2, 4]}
         self.check(part, self.bench(4))
         with self.assertRaisesRegex(ValueError, "slice"):
             self.check(part, self.bench(3))
-        with self.assertRaisesRegex(ValueError, "must hold voiceover_focus"):
+        with self.assertRaisesRegex(ValueError, "must hold a_place"):
             self.check({**part, "request": {"voiceover": {}}}, self.bench(4))
         with self.assertRaisesRegex(ValueError, "this commit has no VoiceOver bench"):
             self.check(part, None)
