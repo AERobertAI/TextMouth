@@ -106,9 +106,10 @@ class Artifacts:
 class Actor:
     """One job of the list, on a machine of its own."""
 
-    def __init__(self, world, number, starts=0, lost_at=None, attempt=1):
-        """The job `number` gets its machine at the time `starts`, and loses it at `lost_at`, both in seconds."""
-        self.world, self.number, self.now, self.lost_at = world, number, starts, lost_at
+    def __init__(self, world, number, starts=0, lost_at=None, attempt=1, ahead=0):
+        """The job `number` gets its machine at the time `starts`, and loses it at `lost_at`, both in seconds. The machine's clock is
+        `ahead` of the true time by so many."""
+        self.world, self.number, self.now, self.lost_at, self.ahead = world, number, starts, lost_at, ahead
         self.ended = None  # the job's result, once it has ended by itself
         self.root = world.folder / f"job-{number}-{attempt}"
         self.home = self.root / "home"
@@ -145,7 +146,7 @@ class Actor:
             return True
         step = re.fullmatch(r"python3 -I -B Scripts/agents/runner_list\.py (choose|do|end)", command)[1]
         environment = {**self.environment, **extra}
-        job = runner_list.Job(self.root, self.home, environment, lambda: self.now, self.command)
+        job = runner_list.Job(self.root, self.home, environment, lambda: self.now + self.ahead, self.command)
         began, parts = self.now, len(job.state["parts"])
         self.now += STEP_SECONDS
         try:

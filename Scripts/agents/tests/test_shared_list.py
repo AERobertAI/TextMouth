@@ -246,6 +246,33 @@ class SharedWorkTests(unittest.TestCase):
         self.assertEqual(len(begins), 1)
         self.assertGreaterEqual(begins[0], (11 + shared_list.MARGIN_MINUTES) * MINUTE, "not before the lost Mac had had its time")
 
+    def test_a_mac_lost_between_its_results_and_the_mark_that_they_are_there_costs_time_and_no_result(self):
+        world = self.world(practice("a", 10), *(practice(name, 10) for name in names(4)))
+        lost = world.add(1)
+        world.add(2, starts=1 * MINUTE)
+        whole = world.artifacts.upload
+
+        def upload(name, *args):
+            """The real one, after which the first job's Mac is gone once its first results are there."""
+            if name == "part-a-1":
+                lost.lost_at = 0
+            return whole(name, *args)
+
+        world.artifacts.upload = upload
+        world.go()
+        self.assertEqual(set(world.results()), {"a", *names(4)})
+        self.assertEqual([job for name, job, _, _ in world.done if name == "a"], [1, 2], "the other job can't know that it was done")
+
+    def test_a_clock_that_is_wrong_can_have_a_part_done_twice_and_never_by_nobody(self):
+        for ahead in (-90 * MINUTE, -20 * MINUTE, 20 * MINUTE, 90 * MINUTE, 24 * 60 * MINUTE):
+            with self.subTest(ahead=ahead), tempfile.TemporaryDirectory() as folder:
+                world = list_world.World(folder, {"list": [practice(name, 10) for name in names(8)]})
+                jobs = [world.add(1), world.add(2, ahead=ahead)]
+                world.go()
+                self.assertEqual(sorted(world.results()), names(8))
+                self.assertTrue(all(job.ended for job in jobs))
+                self.assertLessEqual(max(self.order(world).count(name) for name in names(8)), 2)
+
     def test_nobody_waits_for_a_part_whose_mac_was_lost_and_the_sender_sees_that_it_is_missing(self):
         world = self.world(practice("important", 60), practice("small"))
         world.add(1, lost_at=5 * MINUTE)
