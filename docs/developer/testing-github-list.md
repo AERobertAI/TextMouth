@@ -34,7 +34,7 @@ A list's Macs build from nothing once and keep what they built.
 
        python3 -I -B Scripts/agents/mac-list.py add build/lists/MORE.json build/lists/NAME --before PART
 
-6. **Read each result as it comes**, in `build/lists/NAME/run-1/PART/`.
+6. **Read each result as it comes**, in the folder `part-PART…` in `build/lists/NAME/run-1/PART/`; a second run's are in `run-2`.
    `part.json` has the verdict, what ran before it on that Mac (`after`), and what couldn't be put back (`ready`), and `part.log` what its commands said.
    Beside them are the files of its kind, such as `run-summary.txt` or `ios-ui-summary.txt`.
 
@@ -68,9 +68,9 @@ A part of the kind `speed` measures the Mac it gets.
 - `list_jobs` is how many Macs are asked for at once, 1 to 5; without it, one for each part, up to 5.
 - `kind` says what runs:
   - `speed` measures how fast the Mac is, in about two minutes;
-  - `voiceover` is one place of the VoiceOver bench, and needs a commit that has the bench;
-  - `mac-tests` is what `run-on-runner.py` does with a request;
-  - `iphone-tests` builds the iPhone app and runs its tests;
+  - `voiceover` is one place of the VoiceOver bench, asked for by `voiceover_focus`, and needs a commit that has the bench;
+  - `mac-tests` is what `run-on-runner.py` does with a request, and its first comment names the keys;
+  - `iphone-tests` builds the iPhone app and runs its tests, all with `{"ios_ui": true}`, or those that `ios_ui_classes` names;
   - `practice` only waits, and a list of nothing else runs on Linux, to try the list itself.
     With `lost` in its request, the first job that takes it pretends that its machine was lost.
 - `request` is the request that the kind's script reads, and `slice` (`[2, 4]`) the share of it that this part does.
@@ -122,7 +122,8 @@ On Linux a part was done 97 seconds after it was mailed; a Mac takes one when it
   A part that needs a Mac waits for the next run if this one has only practice parts, and so is on Linux.
 - A part can have a `version`, a commit of its own.
   The job puts that commit's files in place, all but `.github`, so only what differs is compiled, and takes the run's `Scripts` back afterwards.
-- `add` asks the VoiceOver bench of its own checkout about a `voiceover` part, so add one with the copy of `mac-list.py` in a checkout of the version it is done with.
+- `send` and `add` ask the VoiceOver bench of their own checkout about a `voiceover` part, and refuse one whose version has another bench.
+  Add that one with the copy of `mac-list.py` in a checkout of its version.
 - Parts that come too late for the run are in the next ordinary one.
   If no sender is at work, `add` says so: send the same list again with the same folder.
 - A list has 20 parts at most, the added ones included.
