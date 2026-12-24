@@ -232,6 +232,7 @@ final class VoiceOverLandingTests: XCTestCase {
             if clicks { VoiceOverLanding.shared.listenerActed(in: place.window) }
             letTheMainQueueRun(for: 0.4)
             XCTAssertEqual(keyboardMoves, clicks ? [] : [place.marked], "The listener clicked: \(clicks)")
+            XCTAssertFalse(VoiceOverLanding.shared.isLeavingText(in: place.window), "Control-Tab would go back into the text")
             VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
             letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.3)
             XCTAssertEqual(moves, [], "VoiceOver was asked though it had come")
