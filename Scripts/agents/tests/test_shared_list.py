@@ -195,6 +195,19 @@ class StandInTests(unittest.TestCase):
         self.assertEqual(list(artifacts.seen("mark*", float("inf"))), ["mark"])
 
 
+class ResultsTests(unittest.TestCase):
+    """What the sender reads from the results."""
+
+    def test_of_a_part_that_two_jobs_did_a_failure_is_never_hidden_and_else_the_first_counts(self):
+        for verdicts, job in ((("PASSED", "PASSED"), 1), (("PASSED", "FAILED"), 2), (("STOPPED", "PASSED"), 1), (("FAILED", "STOPPED"), 1)):
+            with self.subTest(verdicts=verdicts), tempfile.TemporaryDirectory() as folder:
+                for number, verdict in enumerate(verdicts, 1):
+                    results = Path(folder) / f"part-a.1.{number}.1.1"
+                    results.mkdir()
+                    (results / shared_list.PART_FILE).write_text(json.dumps({"name": "a", "verdict": verdict, "job": number}))
+                self.assertEqual(shared_list.results(folder)["a"]["job"], job)
+
+
 class SharedWorkTests(unittest.TestCase):
     """Several jobs at one list, by the workflow's own steps."""
 

@@ -23,8 +23,8 @@ A job whose own claim didn't come up doesn't see it either, and tries again. Whe
 another mark says so. All that needs no permission beyond reading the repository, since an action reads and writes the artifacts
 of its own run without one.
 
-**What remains.** A claim can take longer to come up than the others wait, and so appear when another job has looked and begun. If
-its time is the earlier one all the same, its job begins too. That costs the part's minutes on a second Mac, and never a result.
+**What remains.** A job can miss an earlier claim when it looks: the claim took longer to come up than the job waited, or the
+download brought only some of the marks. Then both jobs do the part. That costs its minutes on a second Mac, and never a result.
 
 **A part whose Mac was lost.** A claim says until when its job can have the part. Once that time is over without a mark that the
 part is done, another job claims it with the next number (its `turn`). So do the jobs of a run that was started again, at
@@ -280,7 +280,7 @@ def choose(listed, marks, now, minutes_left, job, attempt):
 
 def results(folder):
     """What the downloaded results under `folder` say, as {part's name: the content of its PART_FILE}. Of a part that was done
-    twice the first stays, by the folders' order."""
+    twice the first stays, by the folders' order, or the first that didn't pass: a pass must not hide a failure (TL39)."""
     found = {}
     for path in sorted(Path(folder).rglob(PART_FILE)):
         try:
@@ -288,7 +288,9 @@ def results(folder):
         except (OSError, ValueError):
             continue
         if isinstance(content, dict) and isinstance(content.get("name"), str):
-            found.setdefault(content["name"], content)
+            earlier = found.get(content["name"])
+            if earlier is None or (earlier.get("verdict") == "PASSED" and content.get("verdict") != "PASSED"):
+                found[content["name"]] = content
     return found
 
 

@@ -53,9 +53,9 @@ A mistake in the list, such as a test class that the version does not have, stop
   A later part that still fits is taken instead.
 - A job that finds nothing to do ends at once, and never waits for another.
 
-One case is left in which a part is done twice: a claim with the earlier time comes up more than 20 seconds later than the other.
+A part is still done twice when a job misses an earlier claim: it came up too late, or the download brought only some of the marks.
 That costs the part's minutes on a second Mac.
-Both jobs' results are kept, and the sender reads the first.
+Both jobs' results are kept, and the sender reads the first, or the one that didn't pass.
 
 ## Between two parts
 <!-- id: shared-list-between-parts; keys: VoiceOver, preferences, cfprefsd, simulator, make_ready, after, products; src: Scripts/agents/runner_list.py -->
