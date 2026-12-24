@@ -193,15 +193,15 @@ def results_name(name, turn):
 
 def read_marks(folder):
     """The marks downloaded into `folder`, as {mark's name: what it holds}. Each is a file named after its mark, found at any
-    depth: actions/download-artifact gives each artifact a folder of its own, but not when it finds only one. A file that can't
-    be read is a mark all the same: it says that the part is taken or done, and no more."""
+    depth: actions/download-artifact gives each artifact a folder of its own, but not when it finds only one. One that can't be
+    read is empty: it still says that a part is done, but holds none (is_held), since a part done twice does no harm."""
     marks = {}
     for path in Path(folder).rglob("mark-*.json"):
         try:
             content = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             content = {}
-        marks[path.stem] = content if isinstance(content, dict) else {}
+        marks[path.stem] = (content if isinstance(content, dict) else {}) or marks.get(path.stem, {})
     return marks
 
 
@@ -213,7 +213,7 @@ def is_done(name, marks):
 
 def is_held(mark, now, attempt):
     """Whether the job that uploaded `mark` can still have its part at the time `now`, seen from a job of the run's `attempt`."""
-    return mark.get("attempt", attempt) == attempt and now < mark.get("until", now + 1)
+    return mark.get("attempt") == attempt and now < mark.get("until", now)
 
 
 def marks_of_turn(name, turn, marks):
@@ -234,10 +234,10 @@ def next_turn(name, marks, now, attempt):
 
 def has_part(name, turn, marks, job, attempt):
     """Whether the job number `job` of the run's `attempt`, which couldn't upload the mark for this turn of the part `name`, does
-    the part all the same. The turn's own mark decides if there is one: it may be this job's after all, when only GitHub's answer
+    the part all the same. The turn's own mark decides if it can be read: it may be this job's after all, when only GitHub's answer
     was lost. Without it nobody has the part, and the lowest number does it among the jobs that ask for it."""
     own = marks.get(taken_mark(name, turn))
-    if own is not None:
+    if own:
         return (own.get("job"), own.get("attempt")) == (job, attempt)
     return all(mark.get("job", job) >= job for mark in marks_of_turn(name, turn, marks))
 

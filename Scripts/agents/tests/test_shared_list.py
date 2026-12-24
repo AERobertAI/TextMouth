@@ -137,6 +137,31 @@ class PlanTests(unittest.TestCase):
         self.assertIn("plan_shards: speed: the kind is 'sped'", said)
 
 
+class MarkTests(unittest.TestCase):
+    """What a job makes of the marks it has downloaded."""
+
+    def test_a_mark_that_cannot_be_read_holds_no_part_and_a_done_one_still_says_done(self):
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            for mark, text in (("mark-taken-a-1", '{"job": 2, "unt'), ("mark-taken-b-1", ""), ("mark-taken-c-1", "[]"), ("mark-done-d-1", "")):
+                (folder / f"{mark}.json").write_text(text)
+            marks = shared_list.read_marks(folder)
+        listed = shared_list.parts({"list": [practice(part) for part in "dabc"]})
+        self.assertEqual(shared_list.choose(listed, marks, now=0, minutes_left=300, attempt=1), (listed[1], 2))
+        for part in "abc":
+            self.assertEqual(shared_list.next_turn(part, marks, 0, 1), 2)
+            self.assertIs(shared_list.has_part(part, 1, marks, job=1, attempt=1), True, "better twice than by nobody")
+
+    def test_of_two_copies_of_a_mark_the_one_that_can_be_read_counts(self):
+        # The download that finds one mark puts it elsewhere than the next, which finds more.
+        for broken in ("mark-taken-a-1.json", "mark-taken-a-1/mark-taken-a-1.json"):
+            with self.subTest(broken=broken), tempfile.TemporaryDirectory() as name:
+                (Path(name) / "mark-taken-a-1").mkdir()
+                for path in ("mark-taken-a-1.json", "mark-taken-a-1/mark-taken-a-1.json"):
+                    (Path(name) / path).write_text("" if path == broken else '{"job": 2, "attempt": 1, "until": 60}')
+                self.assertIsNone(shared_list.next_turn("a", shared_list.read_marks(name), 0, 1))
+
+
 class SharedWorkTests(unittest.TestCase):
     """Several jobs at one list, by the workflow's own steps."""
 
