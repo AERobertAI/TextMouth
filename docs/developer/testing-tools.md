@@ -161,7 +161,7 @@ The checks on added lines compare against `main` unless you set `LINT_BASE=REF` 
   `section-sheet` finds sheets and alerts on a `Section` or `ForEach` where each row would present one.
   `sheet-escape` finds new Mac sheets without Escape.
 - `make lint-l10n` runs `scan.py lint`, which fails when a file has more interface text outside an `InterfaceText.line` call than `Scripts/l10n/scan-baseline.json` records, or any lookup into Apple's tables (see [Localizing TextMouth's code](localization.md#the-scanners-lint)).
-  `make check` also runs `make l10n-check` on the catalog, as its first step.
+  `make check` also runs `make l10n-check`, beside its builds.
 - `make lint-ogg` runs `ogg-lint.py`, which flags new calls that open audio with an Apple reader (`AVURLAsset`, `AVAssetReader`, `AVAudioFile`, an `AVPlayer`, or `AudioFileOpenURL`).
   Each must first refuse what no such reader may open (`ImportAudioConverter.isNeverDecodedInApp`; see [Imports: audio](../architecture/state/imports-audio.md#which-files-apples-frameworks-may-open)).
   A new call of `isOgg(` is flagged too, since a guard of that name refuses Ogg alone.

@@ -68,13 +68,20 @@ that began later did. Left out are the tests a run's time limit cut off, and tra
 no screen in any of its five tests, from 11.9 to 34.8 minutes after the boot: a hung launch that no wait would have mended
 (that train ran before fbba55d94 bounded the first launch's wait for the voice service). On the iOS 26 runtime the same
 minutes were harmless. So the unit tests, which need nothing of XCTest's accessibility, run first in a run of their own,
-and the interface tests wait until SETTLE_MINUTES after the boot before theirs, as long as the step leaves their run the
-time its classes take (interface_need_seconds). The unit tests that write with the system's voices (the classes of
-ios_ui_tests.SPEECH_WRITE_FILES) wait with them: their voice lookups wait on the same stuck service, and in the merge suite
-of December 1, 2026 one began 9.6 minutes after the boot and waited 6.6 minutes for it (TL38). The second run's start-up,
-2 to 2.7 minutes, comes out of that wait. The
-log says when the boot began and ended (SIMULATOR_BOOT), how long the wait was (SETTLE), and the runner's one-minute load
-each minute after the boot (RUNNER_LOAD), against which each test's "Start Test at" time is read.
+and the interface tests wait until the simulator is calm before theirs: until the runner's load has stayed under CALM_LOAD
+for a minute (wait_until_calm), and at the latest until SETTLE_MINUTES after the boot, as long as the step leaves their run
+the time its classes take (interface_need_seconds). Before December 23, 2026 the wait always ran to SETTLE_MINUTES (TL93).
+The unit tests that write with the system's voices (the classes of ios_ui_tests.SPEECH_WRITE_FILES) wait with them: their
+voice lookups wait on the same stuck service, and in the merge suite of December 1, 2026 one began 9.6 minutes after the
+boot and waited 6.6 minutes for it (TL38). The second run's start-up, 2 to 2.7 minutes, comes out of that wait.
+
+The simulator boots with the services that no test uses switched off, so that it has less work of its own to do
+(quiet_simulator.py says which, and why). A request with "ios_services": "all" leaves them on.
+
+The log says when the boot began and ended (SIMULATOR_BOOT), what came of switching the services off (QUIET_SERVICES), how
+long the wait was and why it ended (SETTLE), which programs kept the runner busy before the wait, and after one that ended
+without a calm simulator (BUSIEST), and the runner's one-minute load each minute after the boot (RUNNER_LOAD), against which
+each test's "Start Test at" time is read.
 
 **The handoff (TL51).** xcodebuild leaves the unit tests' host app running when its run ends, and the first launch of the app by
 an interface test has to end it. In train 1206-2321 it could not ("Failed to get background assertion for target app with
@@ -102,7 +109,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, Optional
 
 # Importing these must leave no __pycache__ folder in the repository.
 sys.dont_write_bytecode = True
@@ -110,6 +117,7 @@ AGENTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTS))
 import app_log_lines  # noqa: E402
 import ios_ui_tests  # noqa: E402
+import quiet_simulator  # noqa: E402
 import runner_voiceover_probe  # noqa: E402
 import test_tries  # noqa: E402
 
@@ -136,23 +144,37 @@ KEYBOARD_PROBE_KEY = "keyboard_probe"
 KEYBOARD_PROBE_SECONDS = range(10, 231)
 RUNNER_KEYBOARD_PROBE_VARIABLE = "TEST_RUNNER_TEXTMOUTH_KEYBOARD_PROBE"
 # The longest one xcodebuild run of the iPhone tests may take, in minutes; each run (the unit tests', then the interface
-# tests') has its own, within what the step leaves it (STEP_BUDGET_MINUTES). The slowest full run so far took 21.0 minutes
-# of interface tests (run 42968173876), so 35 leaves room for a slower runner without a false "stopped at its time limit".
+# tests') has its own, within what the step leaves it (STEP_BUDGET_MINUTES). Five jobs of the whole suite hold up to
+# 28.6 minutes of interface tests each, by their mean times on the runner; 40 is that times INTERFACE_TIME_MARGIN, and the
+# run's start-up, so that a slower runner gives no false "stopped at its time limit".
 # One limit for both runs let a unit run slowed by the simulator's first minutes take the interface run's time: in train
 # 1201-0948's first job a unit run of 14.5 minutes left the interface run 20.5 of the step's 28.6, and cut off its last test.
-DEFAULT_LIMIT_MINUTES = 35
+DEFAULT_LIMIT_MINUTES = 40
 # The whole step, in minutes, as the workflow's step limit (`timeout-minutes: 55` of "Run the iPhone interface tests")
 # less a minute of margin: the tests' limit is cut by what the simulator's set-up and the wait for its first minutes used,
 # so that this script always has time to write its results before the runner stops the step.
 STEP_BUDGET_MINUTES = 54
-# How long after the simulator's boot the interface tests wait to begin, in minutes (see "The simulator's first minutes" in
+# The longest the interface tests wait to begin, in minutes after the simulator's boot (see "The simulator's first minutes" in
 # the module's comment): past the 10.7 to 20.9 minutes after the boot in which every environment stall began, with a margin.
+# The wait ends sooner when the simulator is calm (the three constants below).
 SETTLE_MINUTES = 23
-# What an interface run takes besides its classes' recorded times, in minutes: xcodebuild's start-up and the app's install
-# (2 to 2.7 minutes), with a margin.
-INTERFACE_RUN_OVERHEAD_MINUTES = 4
+# The simulator is calm once the runner's one-minute load has stayed under CALM_LOAD for CALM_SECONDS. The load is 250 to 650
+# in the first minutes after a boot and falls once, for good: in 68 jobs of December 21 to 23, 2026, 58 were calm by this rule
+# before SETTLE_MINUTES, the earliest at 11.0 minutes and the middle one at 19.5, and in none of them did the load pass 30
+# again before the tests began. The tests themselves then keep it at 30 to 150. Without the idle services (quiet_simulator.py)
+# four jobs of December 24 were calm after 7.7 to 10.8 minutes, and their tests kept the load at 3 to 65.
+CALM_LOAD = 30
+CALM_SECONDS = 60
+# How soon after the boot the simulator may count as calm, in minutes. Another project saw its wallpapers start drawing 1.5
+# minutes after the boot was done, so a low load before that says nothing yet. 5 is a margin of ours, not a measurement.
+CALM_FLOOR_MINUTES = 5
+# How often the wait reads the load, in seconds.
+CALM_POLL_SECONDS = 15
+# What an interface run takes besides its classes' recorded times, in minutes.
+INTERFACE_RUN_OVERHEAD_MINUTES = ios_ui_tests.LATE_RUN_START_MINUTES
 # The interface classes' recorded times (ios-class-times.json) are multiplied by this for their run's share of the step: a
-# run is slower than its classes' sum when the runner is loaded.
+# run is slower than its classes' sum when the runner is loaded. The slowest of 34 jobs of December 21 to 24, 2026 took 1.15
+# times its classes' sum.
 INTERFACE_TIME_MARGIN = 1.25
 # The least time worth running the tests in, in minutes: with less left after a slow set-up, the run fails at once, saying so.
 LEAST_TEST_MINUTES = 5
@@ -314,10 +336,11 @@ def wait_for_boot(udid, seconds, log):
         raise SimulatorFailure(f"the simulator {udid} did not boot: {(booted.stderr or booted.stdout).strip()[-300:]}")
 
 
-def ready_simulator(log):
-    """Finds or makes an iPhone 17 on the best iOS runtime, and boots it. Returns
-    (its UDID, a sentence naming it). Every `simctl` call is written to `log`. A step that cannot finish raises
-    SimulatorFailure, naming it. The seconds each phase took are printed, so that a run's log says where a slow set-up went."""
+def ready_simulator(log, quiet=False):
+    """Finds or makes an iPhone 17 on the best iOS runtime, and boots it, with the services no test uses switched off when
+    `quiet` (quiet_simulator.switch_off). Returns (its UDID, a sentence naming it). Every `simctl` call is written to `log`.
+    A step that cannot finish raises SimulatorFailure, naming it. The seconds each phase took are printed, so that a run's log
+    says where a slow set-up went."""
     began = time.monotonic()
 
     def lap(label):
@@ -336,6 +359,13 @@ def ready_simulator(log):
         if made.returncode != 0 or not udid:
             raise SimulatorFailure(f"could not make an {DEVICE_NAME} on {runtime['identifier']}: {made.stderr.strip()[:300]}")
     lap("the device is chosen")
+
+    def switch_off_services(udid):
+        """Switches the idle services off in the simulator `udid`, which is about to boot, when they are to be."""
+        if quiet:
+            log.write(f"QUIET_SERVICES {quiet_simulator.switch_off(udid)}\n")
+
+    switch_off_services(udid)
     try:
         wait_for_boot(udid, FIRST_BOOT_SECONDS, log)
         lap("the first boot finished")
@@ -349,6 +379,7 @@ def ready_simulator(log):
         log.write(f"$ xcrun simctl create (a new device) -> {made.returncode}: {made.stdout}{made.stderr}\n")
         if made.returncode != 0 or not udid:
             raise SimulatorFailure(f"the first boot did not finish ({stuck}) and a new device could not be made: {made.stderr.strip()[:300]}")
+        switch_off_services(udid)
         wait_for_boot(udid, BOOT_SECONDS, log)
     sentence = f"{DEVICE_NAME}, iOS {runtime.get('version', '?')} ({udid})"
     if not str(runtime.get("version", "")).startswith(RUNTIME_VERSION):
@@ -844,8 +875,8 @@ class Run(NamedTuple):
     classes: list
     # Where the run writes its result bundle.
     result_bundle: Path
-    # Whether the run is one of the late runs, which begin after the simulator's first minutes have passed (the first of
-    # them waits for those minutes; see settle_seconds).
+    # Whether the run is one of the late runs, which begin once the simulator is calm (the first of them waits for that; see
+    # wait_until_calm).
     late: bool
     # Whether the run begins by handing off the host app of the run before it (hand_off): the interface run that follows the
     # voice tests' run. The unit tests' host app must be gone before an interface test launches the app (TL51).
@@ -906,23 +937,73 @@ def run_need_seconds(run, root=ROOT):
     return interface_need_seconds(run.classes or ios_ui_tests.ui_classes(root), root)
 
 
-def settle_seconds(boot_done, now, left_seconds, need_seconds, settle_minutes=SETTLE_MINUTES):
-    """How long the interface tests wait to begin: until `settle_minutes` after the simulator's boot was done (`boot_done`
-    and `now` in seconds since 1970), but never so long that less than `need_seconds` of the step's `left_seconds` remain
-    for them. 0 when the boot is far enough behind, or no wait fits."""
-    return max(0.0, min(boot_done + settle_minutes * 60 - now, left_seconds - need_seconds))
+class SettleLimit(NamedTuple):
+    """The longest the late runs may wait for the simulator to be calm (see settle_limit)."""
+
+    # How long, in seconds from now; 0 when no wait fits, or none is needed any more.
+    seconds: float
+    # What sets that limit, in the words the log's SETTLE line gives when the wait reaches it.
+    why: str
 
 
-def settle_line(wait, after_boot, need):
-    """The log's line of the wait before the late run: how long it was, how long after the boot the run begins, and the
-    time the run is left (all in seconds)."""
-    return (f"SETTLE waited {wait / 60:.1f} minutes; the late run (interface and voice tests) begins {after_boot / 60:.1f} "
-            f"minutes after the simulator's boot, with {need / 60:.1f} left for it")
+def settle_limit(boot_done, now, left_seconds, need_seconds, settle_minutes=SETTLE_MINUTES):
+    """The longest the interface tests wait to begin (SettleLimit): until `settle_minutes` after the simulator's boot was done
+    (`boot_done` and `now` in seconds since 1970), but never so long that less than `need_seconds` of the step's
+    `left_seconds` remain for them. 0 when the boot is far enough behind, or no wait fits."""
+    settled, spare = boot_done + settle_minutes * 60 - now, left_seconds - need_seconds
+    if spare < settled:
+        return SettleLimit(max(0.0, spare), "the step leaves no longer wait")
+    return SettleLimit(max(0.0, settled), f"{settle_minutes} minutes after the boot is the longest wait")
 
 
-def wait_for_settle(seconds):
-    """Waits `seconds` for the simulator's first minutes to pass (a function of its own, so a test can stand in for it)."""
-    time.sleep(seconds)
+class Settled(NamedTuple):
+    """How a wait for the simulator ended (see wait_until_calm)."""
+
+    # How long the wait was, in seconds.
+    waited: float
+    # Whether it ended because the simulator was calm, and not at its limit.
+    calm: bool
+    # The runner's one-minute load at the end, or None when it could not be read.
+    load: Optional[float]
+
+
+def busiest_line(after_boot):
+    """The log's line of the runner's busiest programs, `after_boot` seconds after the simulator's boot."""
+    return f"BUSIEST {after_boot / 60:.1f} minutes after the boot: {quiet_simulator.busiest()}"
+
+
+def wait_until_calm(limit_seconds, floor_seconds=0.0, read=os.getloadavg, clock=time.monotonic, pause=time.sleep):
+    """Waits until the simulator is calm: until the runner's one-minute load has stayed under CALM_LOAD for CALM_SECONDS, read
+    every CALM_POLL_SECONDS, with no reading before `floor_seconds` counted. It ends at `limit_seconds` whatever the load is.
+    A load that cannot be read counts as a busy one. Returns how it ended (Settled). `read`, `clock` and `pause` stand in for
+    the load and the time, so that a test need not wait."""
+    began = clock()
+    calm_since = None  # when the load was first read under CALM_LOAD, with no higher reading since
+    while True:
+        waited = clock() - began
+        try:
+            load = read()[0]
+        except OSError:
+            load = None
+        if load is None or load >= CALM_LOAD or waited < floor_seconds:
+            calm_since = None
+        elif calm_since is None:
+            calm_since = waited
+        calm = calm_since is not None and waited - calm_since >= CALM_SECONDS
+        if calm or waited >= limit_seconds:
+            return Settled(waited, calm, load)
+        # Never past the limit: the last pause is cut to end there.
+        pause(min(CALM_POLL_SECONDS, limit_seconds - waited))
+
+
+def settle_line(settled, limit, after_boot, left_seconds):
+    """The log's line of the wait before the late run: how long it was and why it ended (`settled`, and `limit`'s words when it
+    reached its limit), how long after the boot the run begins, and the time the step leaves it (both in seconds)."""
+    load = "unknown" if settled.load is None else f"{settled.load:.1f}"
+    why = (f"the simulator was calm (the load stayed under {CALM_LOAD} for {CALM_SECONDS} seconds, and was {load})" if settled.calm
+           else f"{limit.why} (the load was {load})")
+    return (f"SETTLE waited {settled.waited / 60:.1f} minutes: {why}; the late run (interface and voice tests) begins "
+            f"{after_boot / 60:.1f} minutes after the simulator's boot, with {left_seconds / 60:.1f} minutes of the step left")
 
 
 # MARK: - The Handoff Between the Voice Tests and the Interface Tests (TL51)
@@ -934,12 +1015,7 @@ def app_pids(listing, bundle_id=APP_BUNDLE_ID):
     """The process ids of the app `bundle_id` in `listing`, the text of `launchctl list` run inside the simulator: the lines
     whose first column is a number (a loaded job that is not running has "-") and whose label names the app."""
     label = re.compile(r"(?:UIKitApplication:|application\.)" + re.escape(bundle_id) + r"(?:\[|\.\d|$)")
-    pids = []
-    for line in listing.splitlines():
-        columns = line.split(None, 2)
-        if len(columns) == 3 and columns[0].isdigit() and label.match(columns[2].strip()):
-            pids.append(int(columns[0]))
-    return pids
+    return [pid for name, pid in quiet_simulator.launchd_list(listing).items() if pid is not None and label.match(name)]
 
 
 def running_pids(udid, bundle_id=APP_BUNDLE_ID):
@@ -1199,6 +1275,7 @@ def main(argv):
         request = json.loads((ROOT / args.request).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         request = {}
+    quiet = quiet_simulator.wanted_off(request)
     classes = ios_ui_tests.wanted(request if isinstance(request, dict) else {}, ROOT)
     if not classes:
         return finish(not_run_lines("NOT ASKED", "the request does not ask for the iPhone tests (a full suite, "
@@ -1223,7 +1300,7 @@ def main(argv):
     # to write, not to append, so that a folder used before cannot lend this run an old run's results.
     with open(out / "ios-ui.log", "w", encoding="utf-8") as log:
         try:
-            udid, simulator = ready_simulator(log)
+            udid, simulator = ready_simulator(log, quiet)
         except SimulatorFailure as failure:
             log.write(f"simulator set-up failed: {failure}\n")
             # What the devices were doing when it failed.
@@ -1261,13 +1338,20 @@ def main(argv):
                 hand_off(udid, log)
             remaining = STEP_BUDGET_MINUTES * 60 - (time.monotonic() - started) - KILL_GRACE_SECONDS
             if run.late and not settled:
-                # The first late run waits for the simulator's first minutes to pass, if the step leaves room.
-                wait = settle_seconds(boot_done, time.time(), remaining, need, settle_minutes=SETTLE_MINUTES)
-                log.write(settle_line(wait, time.time() + wait - boot_done, need) + "\n")
+                # The first late run waits until the simulator is calm, as long as the step leaves room.
+                log.write(busiest_line(time.time() - boot_done) + "\n")
+                limit = settle_limit(boot_done, time.time(), remaining, need, settle_minutes=SETTLE_MINUTES)
+                wait = wait_until_calm(limit.seconds, boot_done + CALM_FLOOR_MINUTES * 60 - time.time())
+                remaining -= wait.waited
+                log.write(settle_line(wait, limit, time.time() - boot_done, remaining) + "\n")
+                if not wait.calm:
+                    log.write(busiest_line(time.time() - boot_done) + "\n")
+                # Asked only now, because launchd gives no answer in the first minutes. What the answer takes is the step's
+                # time, so it comes out of the late runs'.
+                asked_at = time.monotonic()
+                log.write(f"QUIET_SERVICES {quiet_simulator.check(udid, simctl, quiet)}\n")
+                remaining -= time.monotonic() - asked_at
                 log.flush()
-                if wait > 0:
-                    wait_for_settle(wait)
-                    remaining -= wait
                 settled = True
             # A run leaves the late runs after it the time they need.
             room = remaining - sum(run_need_seconds(later, ROOT) for later in runs[index + 1:] if later.late)
@@ -1282,6 +1366,8 @@ def main(argv):
             # The verdict is of every run: one that failed, or was stopped, fails them all.
             status = status or run_status
             timed_out = timed_out or run_timed_out
+        if not settled:
+            log.write("QUIET_SERVICES NOT CHECKED: no test of this job waits for a calm simulator\n")
         # Two runs of the unit tests (the early run and the voice tests') have two bundles, of which the workflow uploads one.
         if len(runs) > 2:
             merge_result_bundles([run.result_bundle for run in runs[:-1]], out / UNIT_RESULT, log)

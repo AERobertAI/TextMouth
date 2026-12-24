@@ -14,7 +14,8 @@ as check.yml) and writes its lines to $GITHUB_OUTPUT:
                                     request's "ios_shards" when it has one, else one for each ios_ui_tests.TARGET_SHARD_SECONDS
                                     of the iPhone tests it asks for, at most ios_ui_tests.MAX_SHARDS (3); with one Mac shard and
                                     no size job (has_room), or interface tests to run (asks_interface_tests), one for each
-                                    TARGET_SHARD_SECONDS_WITH_ROOM, at most MAX_SHARDS_WITH_ROOM (4), but for interface tests up to MAX_SHARDS_INTERFACE (11);
+                                    TARGET_SHARD_SECONDS_WITH_ROOM, at most MAX_SHARDS_WITH_ROOM (4), but for interface tests up to MAX_SHARDS_INTERFACE (5),
+                                    and up to MAX_SHARDS_ASKED (11) when the request says how many;
   ios_size=true|false               whether the size job measures the iPhone app (the request says "ios_size": true, and
                                     builds the iPhone app at all);
   mac_size=true|false               whether the size job measures the Mac app ("mac_size": true);
@@ -25,9 +26,14 @@ size job leave of the 5 macOS jobs a free account runs at once, and treats a mis
 and their jobs past it wait for a free slot (see main): interface tests in 4 iPhone jobs beside a size job, and interface tests
 that need 5 iPhone jobs or more, which leave the Mac every shard it asked for.
 
+It also says, in one sentence, how many of the iPhone's test classes the request runs ("4 of the iPhone's 419 test classes"; see
+iphone_sentence): on the job's log, by way of stderr, and in the job's summary, the file $GITHUB_STEP_SUMMARY names. A request that
+names one class runs that class alone, even beside "ios_ui": true, which is easily taken for the whole suite (TL93).
+
 Usage: python3 -I -B Scripts/agents/plan_shards.py REQUEST_FILE >> "$GITHUB_OUTPUT"
 """
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -78,26 +84,27 @@ def asks_interface_tests(request, asked=None, *, counts=None):
     return any(shard.class_of(name) in interface for name in asked)
 
 
-def ios_shard_total(request, room=False):
+def ios_shard_total(request, room=False, asked=None, *, counts=None):
     """How many jobs the iPhone work is split into: the request's "ios_shards" when it holds a whole number; else what
     ios_ui_tests.shard_count says the iPhone tests it asks for need (1 when it asks for none, since the build alone is one
     job's work), one for each TARGET_SHARD_SECONDS, or the finer TARGET_SHARD_SECONDS_WITH_ROOM with room. There is room
     when `room` says the Mac leaves slots idle (has_room) or the request runs interface tests (asks_interface_tests).
-    Either count is at most ios_ui_tests.MAX_SHARDS, MAX_SHARDS_WITH_ROOM with room, or MAX_SHARDS_INTERFACE for
-    interface tests: 10 jobs asked for by hand are two rounds of the 5 slots, where the 11 planned ones are three."""
+    Either count is at most ios_ui_tests.MAX_SHARDS, or MAX_SHARDS_WITH_ROOM with room; for interface tests the planned one is
+    at most MAX_SHARDS_INTERFACE, and the request's own MAX_SHARDS_ASKED. `asked` and `counts` are as asks_interface_tests
+    takes them."""
     # One reading of the two bundles serves the choice of classes, the check for interface tests, and the estimate (Q67).
-    counts = ios_ui_tests.bundle_counts()
-    asked = ios_ui_tests.wanted(request, counts=counts)
+    counts = ios_ui_tests.bundle_counts() if counts is None else counts
+    asked = ios_ui_tests.wanted(request, counts=counts) if asked is None else asked
     interface = asks_interface_tests(request, asked, counts=counts)
     room = room or interface
     most = ios_ui_tests.MAX_SHARDS_WITH_ROOM if room else ios_ui_tests.MAX_SHARDS
-    # B70: the count for interface tests may pass the macOS slots (see MAX_SHARDS_INTERFACE): the jobs past the 5 a free
-    # account runs at once queue for a free slot and start late, which is accepted, since the step's limit cannot rise
-    # without a push of main and a job short of room is cut off at its limit.
-    if interface:
-        most = ios_ui_tests.MAX_SHARDS_INTERFACE
     wanted = request.get("ios_shards")
-    if isinstance(wanted, int) and not isinstance(wanted, bool):
+    asked_for = isinstance(wanted, int) and not isinstance(wanted, bool)
+    # B70: with interface tests the jobs may leave the Mac none of the macOS slots, and those past the 5 a free account runs at
+    # once wait for a free one, which is accepted: a job short of room is cut off at its step's limit.
+    if interface:
+        most = ios_ui_tests.MAX_SHARDS_ASKED if asked_for else ios_ui_tests.MAX_SHARDS_INTERFACE
+    if asked_for:
         return max(1, min(most, wanted))
     target = ios_ui_tests.TARGET_SHARD_SECONDS_WITH_ROOM if room else ios_ui_tests.TARGET_SHARD_SECONDS
     return ios_ui_tests.shard_count(asked, most=most, target=target, counts=counts)
@@ -108,6 +115,34 @@ def flag(request, key, default):
     key is missing. Only a real true or false counts: any other value (a string, a number) means `default`."""
     value = request.get(key, default)
     return "true" if (value if isinstance(value, bool) else default) else "false"
+
+
+def iphone_sentence(asked, counts, jobs):
+    """Says how many of the iPhone's test classes run: "This request runs 4 of the iPhone's 419 test classes, 1 of them only in
+    part (2 interface, 2 unit), in 1 job." `asked` holds the classes and methods the request runs (ios_ui_tests.wanted), `counts`
+    every class of the two bundles (ios_ui_tests.bundle_counts), and `jobs` how many jobs share them, 0 when the iPhone app is
+    not built."""
+    every = sum(len(classes) for classes in counts.values())
+    if not jobs:
+        return f"This request builds no iPhone app and runs none of the iPhone's {every} test classes."
+    run = {shard.class_of(name) for name in asked}
+    if not run:
+        return f"This request builds the iPhone app and runs none of the iPhone's {every} test classes."
+    # A class of which the request names methods only.
+    partly = len(run - set(asked))
+    interface = len(run & set(counts[ios_ui_tests.UI_BUNDLE]))
+    amount = f"all {every} of the iPhone's test classes" if len(run) == every else f"{len(run)} of the iPhone's {every} test classes"
+    return (f"This request runs {amount}{f', {partly} of them only in part' if partly else ''} ({interface} interface, "
+            f"{len(run) - interface} unit), in {jobs} job{'' if jobs == 1 else 's'}.")
+
+
+def say(sentence):
+    """Writes `sentence` to stderr, since stdout is the step's outputs, and adds it to the job's summary on GitHub."""
+    print(sentence, file=sys.stderr)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as file:
+            file.write(sentence + "\n")
 
 
 def main(argv):
@@ -125,7 +160,9 @@ def main(argv):
     ios_size, mac_size = sizes_asked(request, ios_on)
     size = ios_size or mac_size
     mac_wanted = shard_total(request)
-    ios_count = ios_shard_total(request, has_room(mac_wanted, size))
+    counts = ios_ui_tests.bundle_counts()
+    asked = ios_ui_tests.wanted(request, counts=counts)
+    ios_count = ios_shard_total(request, has_room(mac_wanted, size), asked, counts=counts)
     # The iPhone jobs (when the request builds the iPhone app at all) and the size job take their share of the macOS jobs;
     # the Mac tests' shards take what is left, and at least one. Beside a size job the iPhone jobs get no fourth for room
     # alone (has_room), but interface tests keep theirs: in three jobs a full suite's interface runs did not fit their step
@@ -148,6 +185,7 @@ def main(argv):
     print(f"ios_size={'true' if ios_size else 'false'}")
     print(f"mac_size={'true' if mac_size else 'false'}")
     print(f"size={'true' if size else 'false'}")
+    say(iphone_sentence(asked, counts, ios_jobs))
     return 0
 
 

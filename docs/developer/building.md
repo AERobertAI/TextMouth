@@ -253,9 +253,9 @@ The script, Scripts/set-version.sh:
 TextMouth locks its Swift package deliberately: `project.yml` requires an exact version of ZIPFoundation, the one package, and the committed `TextMouth.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` pins its exact revision.
 SwiftSoup and cmark-gfm are vendored and have no pin (see Make targets, above).
 Run `make check` before merging.
-- It regenerates the project and checks the interface text catalog (`make l10n-check`, which builds no app);
+- It regenerates the project, then checks the interface text catalog (`make l10n-check`, which builds no app) beside the next two steps;
 - resolves packages strictly from `Package.resolved` (failing if anything would change);
-- builds Release and runs the hosted test suite, with the performance baselines tests measuring even on a busy Mac;
+- builds Release and runs the hosted test suite, with the host-free tests beside it and the performance baselines tests measuring even on a busy Mac;
 - and fails on any Swift warning in either build, about concurrency or anything else, naming the first five.
 
 A warning XCTest reports while a test runs names the test (`-[Module.Class testMethod] :`), such as the Thread Performance Checker's warning that a thread waits on one of lower priority.
@@ -272,7 +272,9 @@ Its Release build runs `make build SIGN_APP=:`, so the app keeps Xcode's ad hoc 
 It repeats, once each, the PERFORMANCE WARNING: and PERFORMANCE SKIPPED: lines those tests print; neither kind fails the gate, since a number more than twice its baseline has already failed its test.
 Both builds start from scratch: the gate first removes `build/DerivedData/Build` and `TextMouthTests/.build`, keeping the package checkouts, because xcodebuild prints a file's warnings only when it compiles that file.
 It prints one line per step and ends with PASSED or FAILED, with full logs in `build/check/` and the Release build's in `build/xcodebuild-Release.log`.
-On the development Mac the hosted suite's tests alone take about 30 minutes.
+On the development Mac a full check of 0.6.11, with nothing side by side, took 57 minutes: 11 up to the test step, and 46 for it.
+The first one with both side by side (TL93) took 55: 14 and 40.
+Its app builds took 5 minutes longer, since that tree also builds both apps smaller.
 To upgrade a package, change its version in `project.yml`, run `make update-packages`, review the `Package.resolved` diff, run `make check`, and commit both files.
 GitHub Actions runs the gate's checks in two sets of jobs side by side (`.github/workflows/check.yml`, on the `xcode-27` runner image with Xcode 27.2, for every push to main and every pull request).
 The `gate` job runs `make check CHECK_ARGS=--without-tests` (`Scripts/check.sh --without-tests`: steps 1 to 3, the project, the pins, and the Release build with its warnings and size).
