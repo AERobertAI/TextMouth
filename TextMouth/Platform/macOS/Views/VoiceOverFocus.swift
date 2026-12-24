@@ -455,10 +455,13 @@ final class VoiceOverLanding: NSObject {
         }
         let wait = VoiceOverWait(
             retryDelay: VoiceOverArrival.macRetryDelay,
-            current: { [weak window] in
-                guard let window, let target = target(window),
+            current: { [weak self, weak window] in
+                guard let self, let window, let target = target(window),
                       window.responds(to: AccessibilityGetter.focused),
                       let focused = window.perform(AccessibilityGetter.focused)?.takeUnretainedValue() else { return nil }
+                // Once the app itself has moved the keyboard there, the window's focus says nothing of VoiceOver, whose
+                // landing would have ended the arrival.
+                if self.asked.contains(window), self.reachedFromBeneath.contains(window) { return nil }
                 // Window focus can confirm the target. Elsewhere it may just be keyboard focus,
                 // so only an actual cursor notification is allowed to count as the listener moving.
                 return Self.isSame(Self.control(of: focused), target) ? .target : nil

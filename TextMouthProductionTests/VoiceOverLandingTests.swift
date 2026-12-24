@@ -417,21 +417,13 @@ final class VoiceOverLandingTests: XCTestCase {
     /// them, behind the keyboard, and it then follows no request (B240: 49 of 49 in the focus bench). There the keyboard goes
     /// to the sheet's control, and VoiceOver with it. Only a VoiceOver that doesn't follow the keyboard is then asked, once.
     func testASheetReachedFromBeneathBringsVoiceOverByTheKeyboard() {
-        let sheet = Place()
-        let beneath = WindowBeneath(
-            contentRect: NSRect(x: 0, y: 0, width: 240, height: 120), styleMask: [.titled], backing: .buffered, defer: true
-        )
-        beneath.isReleasedWhenClosed = false
-        let skip = NSButton(title: "Skip forward", target: nil, action: nil)
-        beneath.contentView = NSView()
-        beneath.contentView?.addSubview(skip)
-        beneath.sheetAbove = sheet.window
+        let sheet = Place(), beneath = WindowBeneath(sheet: sheet.window)
         defer {
             sheet.window.close()
             beneath.close()
         }
         VoiceOverLanding.shared.markedElementAppeared(in: sheet.window)
-        VoiceOverLanding.shared.voiceOverLanded(on: skip)
+        VoiceOverLanding.shared.voiceOverLanded(on: beneath.skip)
         XCTAssertEqual(keyboardMoves, [], "The keyboard moved before VoiceOver had come into the sheet")
         VoiceOverLanding.shared.voiceOverLanded(on: sheet.other)
         XCTAssertEqual(keyboardMoves, [sheet.marked], "The keyboard did not bring VoiceOver")
@@ -448,6 +440,25 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertEqual(moves, [sheet.marked, sheet.marked], "The later request never came")
         XCTAssertEqual(keyboardMoves, [sheet.marked], "A later request moved the keyboard")
         XCTAssertEqual(told, [sheet.window], "A later request told VoiceOver its window again")
+    }
+
+    /// The app has given the sheet's control the keyboard, and VoiceOver doesn't follow, as with its cursor tracking off. The
+    /// window names the control as its focused element now, which must not pass for VoiceOver's landing: the second request
+    /// comes, and the debug log is told.
+    func testTheKeyboardTheAppMovedDoesNotPassForVoiceOver() {
+        let sheet = Place(), beneath = WindowBeneath(sheet: sheet.window)
+        defer {
+            sheet.window.close()
+            beneath.close()
+        }
+        VoiceOverLanding.keyboardMover = { target, window in (window as? FocusNamingWindow)?.focused = target }
+        VoiceOverLanding.shared.markedElementAppeared(in: sheet.window)
+        VoiceOverLanding.shared.voiceOverLanded(on: beneath.skip)
+        VoiceOverLanding.shared.voiceOverLanded(on: sheet.other)
+        XCTAssertTrue(sheet.window.focused as? NSView === sheet.marked, "The keyboard did not move")
+        letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.3)
+        XCTAssertEqual(moves, [sheet.marked], "The keyboard passed for VoiceOver, which was never asked")
+        XCTAssertEqual(misses.count, 1, "\(misses)")
     }
 
     /// Elsewhere the first request goes alone, as it was measured; a second one, after the first went unfollowed, tells
@@ -480,10 +491,26 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertFalse(VoiceOverLanding.shared.keyComes(in: nil))
     }
 
-    /// A window beneath a sheet. AppKit's own attached sheet would show both, so this one only says it has one.
+    /// A window beneath a sheet, with a button. AppKit's own attached sheet would show both, so this one only says it has one.
     private final class WindowBeneath: NSWindow {
-        weak var sheetAbove: NSWindow?
+        /// The control that VoiceOver is seen on beneath the sheet.
+        let skip = NSButton(title: "Skip forward", target: nil, action: nil)
+        private weak var sheetAbove: NSWindow?
         override var attachedSheet: NSWindow? { sheetAbove }
+
+        convenience init(sheet: NSWindow) {
+            self.init(contentRect: NSRect(x: 0, y: 0, width: 240, height: 120), styleMask: [.titled], backing: .buffered, defer: true)
+            isReleasedWhenClosed = false
+            sheetAbove = sheet
+            contentView = NSView()
+            contentView?.addSubview(skip)
+        }
+    }
+
+    /// A window that names as its focused element what a test says has the keyboard, or else what AppKit does.
+    private final class FocusNamingWindow: NSWindow {
+        var focused: Any?
+        override var accessibilityFocusedUIElement: Any? { focused ?? super.accessibilityFocusedUIElement }
     }
 
     /// The debug log is told of each request that VoiceOver didn't follow, with roles and never with words: B240's two sheets left no line at all.
@@ -544,7 +571,7 @@ final class VoiceOverLandingTests: XCTestCase {
     /// A window that is never shown, with a control to mark and another beside it.
     @MainActor
     private final class Place {
-        let window: NSWindow
+        let window: FocusNamingWindow
         /// The control that carries the mark, or will.
         let marked = MarkedButton(title: "Marked", target: nil, action: nil)
         /// A control VoiceOver can land on that is not the marked one.
@@ -554,7 +581,7 @@ final class VoiceOverLandingTests: XCTestCase {
 
         /// A window with both controls, the first marked unless `marksControl` is false.
         init(marksControl: Bool = true) {
-            window = NSWindow(
+            window = FocusNamingWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 240, height: 120), styleMask: [.titled], backing: .buffered, defer: true
             )
             // The test owns the window; AppKit must not release it again on close.
