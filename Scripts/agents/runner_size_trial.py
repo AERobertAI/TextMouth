@@ -94,6 +94,9 @@ CLOSING_MINUTES = 2
 # How long a launched app must stay up, in seconds, and how long a helper gets to end by itself.
 STAY_UP_SECONDS = 30
 HELPER_SECONDS = 10
+# How long the simulator may take over one command, in seconds. A new simulator is busy in its first minutes: in run
+# 51491403858, right after the app was installed, it hadn't said where the app's folder is after 60.
+SIMULATOR_SECONDS = 300
 # How many of a build's largest compilers the report names, and how much of a failed build's log it shows.
 LARGEST_NAMED = 4
 ERRORS_SHOWN = 15
@@ -450,26 +453,36 @@ def helper_lines(app):
 def launch_in_simulator(app, name, folder):
     """Installs and launches the app at `app` in an iPhone simulator, and returns launch_verdict's pair. The simulator is
     the interface tests' (run-ios-ui-tests.py readies it), and its apps are processes of this Mac, which `ps` sees. The app
-    makes its own library, at its first launch, in the container the simulator gave it."""
+    makes its own library, at its first launch, in the container the simulator gave it. A simulator that doesn't answer is a
+    launch that isn't good, with the reason, so that the job goes on to its next build."""
     interface = load("run_ios_ui_tests", AGENTS / "run-ios-ui-tests.py")
+    try:
+        return watch_in_simulator(interface, app, name, folder)
+    except interface.SimulatorFailure as failure:
+        return False, f"launch of {name}: NOT GOOD, the simulator failed: {failure}"
+
+
+def watch_in_simulator(interface, app, name, folder):
+    """launch_in_simulator's work, with `interface`, the interface tests' module; raises its SimulatorFailure."""
     bundle = plistlib.loads((app / "Info.plist").read_bytes())["CFBundleIdentifier"]
     with open(folder / f"{name}-simulator.log", "w", encoding="utf-8") as log:
         udid, _ = interface.ready_simulator(log)
-    installed = interface.simctl("install", udid, str(app), timeout=300)
-    held = interface.simctl("get_app_container", udid, bundle, "data")
+    installed = interface.simctl("install", udid, str(app), timeout=SIMULATOR_SECONDS)
+    held = interface.simctl("get_app_container", udid, bundle, "data", timeout=SIMULATOR_SECONDS)
     container = held.stdout.strip()
     # What the simulator put there itself is not the app's.
     before = paths_in(container) if container else set()
     began = time.time()
-    launched = interface.simctl("launch", udid, bundle, timeout=120)
+    launched = interface.simctl("launch", udid, bundle, timeout=SIMULATOR_SECONDS)
     pid = launched.stdout.strip().rpartition(" ")[2]
     if installed.returncode or not container or launched.returncode or not pid.isdigit():
         said = (installed.stderr + held.stderr + launched.stderr + launched.stdout).strip()
         return False, f"launch of {name}: NOT GOOD, it did not start in the simulator: {said[-400:]}"
     seconds = stayed_up(lambda: common.run(["ps", "-p", pid])[0] == 0)
     added = sorted(paths_in(container) - before)
-    interface.simctl("io", udid, "screenshot", str(folder / f"{name}.png"))
-    interface.simctl("terminate", udid, bundle)
+    # By now the launch has its answer: a picture or an end that takes too long changes nothing in it.
+    interface.simctl("io", udid, "screenshot", str(folder / f"{name}.png"), tolerate_timeout=True)
+    interface.simctl("terminate", udid, bundle, tolerate_timeout=True)
     return launch_verdict(name, seconds, added, crash_reports(began))
 
 
