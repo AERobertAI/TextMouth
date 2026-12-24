@@ -105,6 +105,14 @@ class VoiceOverPartTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "this commit has no VoiceOver bench"):
             self.check(part, None)
 
+    def test_what_asks_for_the_bench_must_say_so_by_its_kind(self):
+        # run-on-runner.py goes by the request, and what is put back after the part by the kind.
+        part = {"name": "sheets", "kind": "mac-tests", "request": {shared_list.BENCH_KEY: {}}}
+        for bench in (self.bench(1), None):
+            with self.subTest(bench=bench), self.assertRaisesRegex(ValueError, "sheets: .* the kind voiceover"):
+                self.check(part, bench)
+        self.check({**part, "request": {"classes": ["OneTests"]}}, None)
+
 
 class PlanTests(unittest.TestCase):
     """What the plan prints for a request with a list."""

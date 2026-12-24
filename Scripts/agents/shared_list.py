@@ -65,6 +65,8 @@ MAIL_KEY, MAILBOX = "mail_to", "refs/heads/TestBuild"
 #                 the list itself. With "lost" in its request, its first so many turns end as if their machine were lost
 #                 (is_lost_on_purpose).
 KINDS = {"speed": 15, "voiceover": 100, "mac-tests": 85, "iphone-tests": 80, "practice": 2}
+# The key by which a request asks for the VoiceOver bench (its REQUEST_KEY; not every commit has the bench).
+BENCH_KEY = "voiceover_focus"
 # The kinds whose script reads a request of the part's own.
 WITH_REQUEST = frozenset({"voiceover", "mac-tests", "iphone-tests", "practice"})
 # How long a job goes on taking parts, in minutes: one is begun only if its own minutes still fit. GitHub ends a job after 6
@@ -194,8 +196,11 @@ def runner_for(listed):
 
 def check_voiceover(listed):
     """Raises ValueError when a VoiceOver part of `listed` can't run with this checkout's bench: it has none, or one that doesn't take the
-    part's request. So only a caller asks that has the bench which the parts will run with."""
+    part's request. So only a caller asks that has the bench which the parts will run with. ValueError too for one that calls itself
+    mac-tests: the bench would run, but what it changes on the Mac is put back only after a part of the kind voiceover."""
     for part in listed:
+        if part.kind == "mac-tests" and BENCH_KEY in part.request:
+            raise ValueError(f"{part.name}: a request with {BENCH_KEY} needs the kind voiceover, or the Mac stays changed for the next part")
         if part.kind != "voiceover":
             continue
         try:
