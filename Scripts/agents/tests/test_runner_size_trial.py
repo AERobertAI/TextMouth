@@ -260,6 +260,54 @@ class LaunchTests(FolderTestCase):
         self.assertIn("1 files and folders added", line, "the library it was given is not counted")
         self.assertEqual(json.loads((self.out / "x-data" / trial.INDEX).read_text()), trial.EMPTY_LIBRARY)
 
+    def simulator(self, slow=""):
+        """A stand-in for the interface tests' module: its simulator gives the app a folder, in which the app makes its
+        library as it is launched. The command `slow` doesn't answer. Every command's time limit is kept in `limits`."""
+        container = self.folder / "container"
+        container.mkdir()
+        limits = {}
+
+        class SimulatorFailure(Exception):
+            """The real module's name for a simulator that doesn't answer."""
+
+        def simctl(command, *_, timeout=60, tolerate_timeout=False):
+            limits[command] = timeout
+            if command == slow:
+                if tolerate_timeout:
+                    return mock.Mock(returncode=124, stdout="", stderr="slow")
+                raise SimulatorFailure(f"simctl {command} did not finish")
+            if command == "launch":
+                (container / trial.IDENTITY).write_text("{}")
+            said = {"get_app_container": f"{container}\n", "launch": "com.example: 4242\n"}.get(command, "")
+            return mock.Mock(returncode=0, stdout=said, stderr="")
+        return mock.Mock(simctl=simctl, SimulatorFailure=SimulatorFailure, ready_simulator=lambda _: ("UDID", "")), limits
+
+    def launch_in(self, interface):
+        """launch_in_simulator's pair for an app with only an Info.plist, in the simulator of `interface`."""
+        app = self.folder / "TextMouth.app"
+        app.mkdir()
+        (app / "Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": "com.example"}))
+        with mock.patch.object(trial, "load", return_value=interface), mock.patch.object(trial, "crash_reports", return_value=[]), \
+                mock.patch.object(trial, "stayed_up", return_value=trial.STAY_UP_SECONDS):
+            return trial.launch_in_simulator(app, "x", self.out)
+
+    def test_an_app_in_the_simulator_is_judged_as_on_the_mac_and_a_new_simulator_gets_its_time(self):
+        interface, limits = self.simulator()
+        good, line = self.launch_in(interface)
+        self.assertTrue(good, line)
+        for command in ("install", "get_app_container", "launch"):
+            self.assertEqual(limits[command], trial.SIMULATOR_SECONDS, command)
+
+    def test_a_simulator_that_does_not_answer_is_a_launch_that_is_not_good(self):
+        interface, _ = self.simulator(slow="get_app_container")
+        good, line = self.launch_in(interface)
+        self.assertFalse(good)
+        self.assertIn("NOT GOOD, the simulator failed: simctl get_app_container", line)
+
+    def test_a_slow_picture_takes_nothing_from_a_good_launch(self):
+        interface, _ = self.simulator(slow="io")
+        self.assertTrue(self.launch_in(interface)[0])
+
     def test_a_mac_app_that_stays_up_without_its_library_is_no_good_launch(self):
         good, line = self.launch(":")
         self.assertFalse(good)
