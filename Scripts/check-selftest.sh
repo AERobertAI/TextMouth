@@ -1552,8 +1552,7 @@ makefile_cases() {
   expect_report "-Xfrontend -internalize-at-link"
   refute_report "SWIFT_COMPILATION_MODE"
   # On a Mac a development build is light: no link-time optimization, which
-  # takes several GB of memory, and not every flag of a full build, but the
-  # light build's own two.
+  # takes several GB of memory, but every flag of a full build and one more.
   output=$(cd "$sandbox" && env -u GITHUB_ACTIONS "$REAL_MAKE" -n build 2>&1)
   status=$?
   expect_status 0
@@ -1563,7 +1562,7 @@ makefile_cases() {
   refute_report "LLVM_LTO"
   expect_report "-Xfrontend -enable-single-module-llvm-emission"
   expect_report "-Xfrontend -conditional-runtime-records"
-  refute_report "-internalize-at-link"
+  expect_report "-Xfrontend -internalize-at-link"
   # The app that ships is full on a Mac too: make install and make release.
   output=$(cd "$sandbox" && env -u GITHUB_ACTIONS "$REAL_MAKE" -n release 2>&1)
   status=$?
@@ -1621,11 +1620,14 @@ makefile_cases() {
   expect_report "LD_EXPORT_SYMBOLS=YES"
   expect_report "DEAD_CODE_STRIPPING=NO"
   expect_report "DEPLOYMENT_POSTPROCESSING=NO"
-  # The size settings are the profile's ("auto"): on a Mac, light.
+  # The size settings are the profile's ("auto"): on a Mac, light, less the
+  # one flag a test bundle cannot link against.
   expect_report "GCC_OPTIMIZATION_LEVEL=z"
+  expect_report "-Xfrontend -enable-single-module-llvm-emission"
+  refute_report "-internalize-at-link"
   refute_report "SWIFT_LTO"
   refute_report "SWIFT_REFLECTION_METADATA_LEVEL"
-  # On GitHub Actions, every one, less the one flag a test bundle cannot link against.
+  # On GitHub Actions, every one, less that flag.
   output=$(env GITHUB_ACTIONS=true "$ROOT/Scripts/test/release-goldens.sh" --dry-run --no-slot 2>&1)
   status=$?
   expect_status 0

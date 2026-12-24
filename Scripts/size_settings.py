@@ -63,7 +63,8 @@ FRONTEND_FLAGS = (
     "-internalize-at-link",
 )
 
-# The flags no test bundle can link against: the goldens' build leaves these out (see release-goldens.sh).
+# The flags no test bundle can link against, in either profile: the goldens' build leaves these out (see
+# release-goldens.sh). No other build that takes the settings builds a test bundle.
 LEFT_OUT_FOR_TESTS = ("-internalize-at-link",)
 
 # The profiles a build may take (the user's decisions of November 24, 2026). Full link-time optimization's link
@@ -78,8 +79,7 @@ PROFILES = (FULL, LIGHT, AUTO)
 # What a light build keeps of SETTINGS: what makes no work at link time.
 LIGHT_SETTINGS = ("GCC_OPTIMIZATION_LEVEL",)
 
-# The frontend flags of a light build, each passed as FRONTEND_FLAGS' are. -internalize-at-link, above, is left out until
-# it is measured on a light build of the apps.
+# The frontend flags of a light build, each passed as FRONTEND_FLAGS' are: one of its own, then the full build's.
 LIGHT_FLAGS = (
     # Generate each module's machine code as one unit. A whole-module build optimizes a module's Swift as one, then
     # hands LLVM one unit for each source file, on several threads; the code every unit needs for itself (the copies
@@ -91,11 +91,9 @@ LIGHT_FLAGS = (
     # only -num-threads 1, which still makes one object for each file: tried with Xcode 27.2 on a library of three
     # files, it left the code the same size, and this flag took it from 31,276 bytes to 14,736.
     "-enable-single-module-llvm-emission",
-    # As in a full build: a record of a type or a conformance that nothing refers to is not kept, and so keeps no code
-    # alive. It takes no memory. Until December 23, 2026 a light build left it out, because it had been tried only with
-    # full link-time optimization. Without it, only the compiler's own passes over one module can act on the records, not
-    # the link: it took a program holding the whole SwiftSoup module from 1,133,392 bytes to 1,115,408.
-    "-conditional-runtime-records",
+    # Without full link-time optimization these two act on less: the compiler's own passes over one module see the records,
+    # and the linker, not the optimizer, drops the public symbols nothing uses.
+    *FRONTEND_FLAGS,
 )
 
 

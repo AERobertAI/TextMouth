@@ -10,7 +10,9 @@ import contextlib
 import importlib.util
 import io
 import os
+import re
 import shlex
+import subprocess
 import unittest
 from unittest import mock
 
@@ -81,6 +83,42 @@ class SizeSettingsTests(unittest.TestCase):
         self.assertNotIn("internalize", found[3])
         self.assertIn("SWIFT_LTO=YES", found)
 
+    def test_the_goldens_command_has_every_setting_of_its_profile_but_that_flag(self):
+        # The script's own dry run, which prints the command and builds nothing. A test bundle cannot link against an
+        # app built with the flag, in the light profile (a Mac) as in the full one (GitHub).
+        script = SCRIPTS / "test" / "release-goldens.sh"
+        for github in (False, True):
+            with on_github(github):
+                printed = subprocess.run([str(script), "--dry-run", "--no-slot"], capture_output=True, text=True,
+                                         check=True).stdout
+                expected = size_settings.settings(without=size_settings.LEFT_OUT_FOR_TESTS)
+                whole = size_settings.settings()
+            command = shlex.split(printed)
+            self.assertIn("test", command, github)
+            for setting in expected:
+                self.assertIn(setting, command, github)
+            self.assertNotIn("internalize", printed, github)
+            self.assertIn("internalize", " ".join(whole), "or this test says nothing")
+
+    def test_every_other_build_with_the_settings_builds_an_app_and_no_test(self):
+        # The iPhone's two builds and the Makefile's rule pass every setting of the profile, -internalize-at-link too.
+        app_size = load("app_size", SCRIPTS / "ios" / "app-size.py")
+        install = load("install_on_device", SCRIPTS / "ios" / "install-on-device.py")
+        makefile = (SCRIPTS.parent / "Makefile").read_text()
+        # The build rule's command, the only one of the Makefile's that passes the settings.
+        rule = makefile.partition("\nbuild: generate\n")[2].partition("xcodebuild ")[2].partition(" > ")[0].split()
+        self.assertIn("$(SIZE_SETTINGS)", rule)
+        self.assertEqual(makefile.count("$(SIZE_SETTINGS)"), 1)
+        for words in (app_size.build_command("/tmp/derived")[1:],
+                      install.xcodebuild_command("/repo", "/tmp/derived", "TEAM", "UDID", LIGHT)[1:], rule):
+            self.assertIn("build", words)
+            self.assertTrue({"test", "build-for-testing", "test-without-building"}.isdisjoint(words), words)
+        # A scheme's build makes only the targets its BuildAction names: the app, and no test bundle.
+        for scheme in ("TextMouth", "TextMouthiOS"):
+            path = SCRIPTS.parent / "TextMouth.xcodeproj" / "xcshareddata" / "xcschemes" / f"{scheme}.xcscheme"
+            action = path.read_text().partition("<BuildAction")[2].partition("</BuildAction>")[0]
+            self.assertEqual(re.findall(r'BlueprintName = "(\w+)"', action), [scheme])
+
     def test_leaving_out_every_flag_leaves_no_other_swift_flags(self):
         found = size_settings.settings(without=size_settings.FRONTEND_FLAGS, profile=FULL)
         self.assertFalse(any(item.startswith("OTHER_SWIFT_FLAGS") for item in found))
@@ -112,16 +150,13 @@ class SizeSettingsTests(unittest.TestCase):
         self.assertNotIn(flag, " ".join(size_settings.settings(without=(flag,), profile=LIGHT)))
         self.assertIn(flag, size_settings.known_names())
 
-    def test_a_light_build_keeps_no_runtime_record_that_nothing_refers_to(self):
-        flag = "-conditional-runtime-records"
-        found = size_settings.settings(profile=LIGHT)
-        self.assertIn(f"-Xfrontend {flag}", found[1])
-        # Not measured on a light build of the apps yet, so it stays the full build's alone.
-        self.assertNotIn("-internalize-at-link", found[1])
-        # Leaving it out leaves the light build's other flag in.
-        left = size_settings.settings(without=(flag,), profile=LIGHT)
-        self.assertNotIn(flag, " ".join(left))
-        self.assertIn("-enable-single-module-llvm-emission", left[1])
+    def test_a_light_build_takes_the_full_builds_flags_too_and_each_can_be_left_out_alone(self):
+        light = size_settings.LIGHT_FLAGS
+        self.assertEqual(light, ("-enable-single-module-llvm-emission", *size_settings.FRONTEND_FLAGS))
+        for flag in light:
+            self.assertIn(f"-Xfrontend {flag}", size_settings.settings(profile=LIGHT)[1])
+            left = size_settings.settings(without=(flag,), profile=LIGHT)[1]
+            self.assertEqual([each for each in light if each not in left], [flag])
 
     def test_swift_builds_own_setting_is_not_mistaken_for_it(self):
         # SWIFT_USE_PARALLEL_WHOLE_MODULE_OPTIMIZATION=NO only passes -num-threads 1, which still makes one object for
