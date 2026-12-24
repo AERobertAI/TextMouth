@@ -206,7 +206,7 @@ extension PhoneLibraryChoicesTests {
     func testCustomFeedViewAndFolderUseTheLibraryArticleSetting() throws {
         let store = TextMouthRuntime.current.preferences
         preservePreferences([LeadingArticles.preference.key], in: store)
-        LeadingArticles.preference.write(.ignoredWhenTypingAndSorting, to: store)
+        writeSetting(.ignoredWhenTypingAndSorting, as: LeadingArticles.preference, to: store)
         let folder = BookFolder(name: "Podcasts")
         let model = PhoneLibraryFixture.model(books: [PhoneLibraryFixture.book("Atlas")], folders: [folder])
         var environment = FeedEnvironment.app

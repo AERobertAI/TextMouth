@@ -269,6 +269,81 @@ extension XCTestCase {
     }
 }
 
+// MARK: - Settings Written and Read Back
+
+/// What a preferences store holds for one key, for the message of a test
+/// that wrote the key and did not get its value back.
+enum StoredSettingReport {
+    /// What the message of a lost write begins with, so that a log can be
+    /// searched for every one.
+    static let mark = "SETTINGS_STORE_LOST_WRITE"
+
+    /// What `store`, kept in the property list `file`, holds for `key`, asked
+    /// in three ways, since they tell different faults apart: the store's
+    /// answer, which the app acts on; the whole store read at once; and the
+    /// file. The file may still hold the old value for a moment after a good
+    /// write, since the preferences daemon writes it later.
+    ///
+    /// - Parameter file: The store's property list, or nil for a store not
+    ///   kept in the sandbox, whose file is left alone.
+    static func words(for key: String, in store: UserDefaults, file: URL?) -> String {
+        let answer = "the store returns \(quoted(store.object(forKey: key)))"
+        guard let file else { return answer }
+        let whole = store.persistentDomain(forName: file.deletingPathExtension().path)
+        return [answer, "read whole it holds \(quoted(whole?[key]))", fileWords(for: key, in: file)].joined(separator: ", ")
+    }
+
+    /// What the property list `file` holds for `key`, or which part of its
+    /// path is missing.
+    private static func fileWords(for key: String, in file: URL) -> String {
+        guard FileManager.default.fileExists(atPath: file.deletingLastPathComponent().path) else {
+            return "its folder is missing"
+        }
+        guard FileManager.default.fileExists(atPath: file.path) else { return "its file is missing" }
+        guard let bytes = try? Data(contentsOf: file),
+              let values = try? PropertyListSerialization.propertyList(from: bytes, format: nil) as? [String: Any] else {
+            return "its file cannot be read"
+        }
+        return "its file holds \(quoted(values[key]))"
+    }
+
+    /// `value` in quotation marks, or "nothing" when there is none.
+    private static func quoted(_ value: Any?) -> String {
+        value.map { "\"\($0)\"" } ?? "nothing"
+    }
+}
+
+extension XCTestCase {
+    /// Writes `value` to `store` (this process's preferences unless stated)
+    /// as the app writes `preference`, and checks that the store returns it.
+    ///
+    /// For a test of what a setting changes. In run 51591231088 three such
+    /// tests failed on their lists' orders, and nothing said that the store
+    /// had gone on returning what it held before the writes. The check fails
+    /// the test at once and says what the store holds; it never writes twice
+    /// or waits, which would hide the fault.
+    func writeSetting<Value>(
+        _ value: Value,
+        as preference: StoredPreference<Value>,
+        to store: UserDefaults = TextMouthRuntime.current.preferences,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        preference.write(value, to: store)
+        let runtime = TextMouthRuntime.current
+        XCTAssertEqual(
+            preference.read(from: store),
+            value,
+            "\(StoredSettingReport.mark): \(preference.key): "
+                + StoredSettingReport.words(
+                    for: preference.key, in: store, file: store === runtime.preferences ? runtime.preferencesFile : nil
+                ),
+            file: file,
+            line: line
+        )
+    }
+}
+
 // MARK: - Sentinels at the Real Locations
 
 /// Proof that the hosted tests leave the user's real data alone (TODO Q01).
