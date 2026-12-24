@@ -181,20 +181,83 @@ final class SheetKeysTests: XCTestCase {
 
     // MARK: - Headings' Own Key
 
-    /// C is Current Heading's in Headings alone (FR119): no other window of a reader or a Library takes it.
-    func testCWorksInHeadingsAlone() throws {
+    /// Control-C, Current Heading's key (FR120).
+    private static let controlC = KeyBinding(key: "c", control: true)
+
+    /// Control-C is Current Heading's in Headings alone (FR119, FR120): no other window takes it, the audio editor included,
+    /// where C, Shift-C and Command-C are the editor's.
+    func testControlCWorksInHeadingsAlone() throws {
         let (manager, posted) = makeManager("current-heading")
-        let press = try ShortcutKeyPresses.keyPress(of: XCTUnwrap(manager.bindingsFor(.goToCurrentHeading).first))
-        for kind in ShortcutWindowKind.allCases where kind != .audioEditor {
+        XCTAssertEqual(manager.bindingsFor(.goToCurrentHeading), [Self.controlC])
+        let press = try ShortcutKeyPresses.keyPress(of: Self.controlC)
+        XCTAssertEqual(press.characters, "\u{3}", "the keyboard gives Control-C as a control character")
+        for kind in ShortcutWindowKind.allCases {
             let isTaken = manager.handleKeyEvent(press, keyWindow: makeShortcutWindow(kind), firstResponder: nil)
             XCTAssertEqual(isTaken, kind == .headings, "\(kind)")
         }
         XCTAssertEqual(posted.names, [ShortcutAction.goToCurrentHeading.rawValue])
     }
 
+    /// In Headings, VoiceOver's Quick Nav has the letters (FR120): C alone is free there, and no action of that list alone has a
+    /// letter alone by default. The keypad's Enter, whose character is Control-C's, stays the sheet's own.
+    func testHeadingsLeavesTheLettersToQuickNav() throws {
+        let (manager, posted) = makeManager("quick-nav")
+        let headings = makeShortcutWindow(.headings)
+        let presses = [
+            try ShortcutKeyPresses.keyPress(of: KeyBinding(key: "c")),
+            try ShortcutKeyPresses.keyDown(keyCode: 76, characters: "\u{3}", modifiers: [.numericPad]),
+        ]
+        for press in presses {
+            XCTAssertFalse(manager.handleKeyEvent(press, keyWindow: headings, firstResponder: nil), "key code \(press.keyCode)")
+        }
+        XCTAssertEqual(posted.names, [])
+        for action in ShortcutAction.allCases where action.defaultScope == .headings {
+            XCTAssertFalse(manager.bindingsFor(action).contains(where: \.isLetterAlone), action.rawValue)
+        }
+    }
+
+    /// Control-C reaches a listener who never chose a key for Current Heading, whose config.json still names 0.6.11's C. One who
+    /// did, C itself included, keeps it, and C goes on working (FR120).
+    func testTheMoveToControlCLeavesAChosenKeyAlone() throws {
+        let from0611 = ShortcutEdits().adopting([.goToCurrentHeading: "default in the headings list: c"]).edits
+        XCTAssertEqual(from0611, ShortcutEdits())
+        XCTAssertEqual(
+            from0611.listings(defaults: ShortcutAction.defaultBindings)[.goToCurrentHeading], "default in the headings list: control+c"
+        )
+
+        let ownC = KeyBinding(key: "c")
+        let (manager, posted) = makeManager("own-c", edits: ShortcutEdits([.goToCurrentHeading: [ownC]]))
+        let headings = makeShortcutWindow(.headings)
+        XCTAssertEqual(manager.bindingsFor(.goToCurrentHeading), [ownC])
+        XCTAssertFalse(manager.handleKeyEvent(try ShortcutKeyPresses.keyPress(of: Self.controlC), keyWindow: headings, firstResponder: nil))
+        XCTAssertTrue(manager.handleKeyEvent(try ShortcutKeyPresses.keyPress(of: ownC), keyWindow: headings, firstResponder: nil))
+        XCTAssertEqual(posted.names, [ShortcutAction.goToCurrentHeading.rawValue])
+    }
+
+    /// A listener who gave Control-C to another action keeps it there (FR120). Where that action works in Headings too, Current
+    /// Heading goes without a key, and its row in Settings says which action has it. Where it doesn't, each has its own.
+    func testAControlCChosenForAnotherActionStaysThere() throws {
+        let press = try ShortcutKeyPresses.keyPress(of: Self.controlC)
+        let (manager, posted) = makeManager("own-control-c", edits: ShortcutEdits([.whereAmI: [Self.controlC]]))
+        let headings = makeShortcutWindow(.headings)
+        XCTAssertEqual(manager.bindingsFor(.whereAmI), [Self.controlC])
+        XCTAssertEqual(manager.bindingsFor(.goToCurrentHeading), [])
+        XCTAssertEqual(
+            manager.defaultKeysHeldElsewhere(for: .goToCurrentHeading), [DefaultKeyHeldElsewhere(key: Self.controlC, holder: .whereAmI)]
+        )
+        XCTAssertTrue(manager.handleKeyEvent(press, keyWindow: headings, firstResponder: nil))
+        XCTAssertEqual(posted.names, [ShortcutAction.whereAmI.rawValue])
+
+        // Play / Pause waits while a sheet covers the book, so its Control-C and Headings' never meet.
+        let (playing, heard) = makeManager("playing-control-c", edits: ShortcutEdits([.togglePlayback: [Self.controlC]]))
+        XCTAssertTrue(playing.handleKeyEvent(press, keyWindow: makeShortcutWindow(.reader), firstResponder: nil))
+        XCTAssertTrue(playing.handleKeyEvent(press, keyWindow: headings, firstResponder: nil))
+        XCTAssertEqual(heard.names, [ShortcutAction.togglePlayback, .goToCurrentHeading].map(\.rawValue))
+    }
+
     /// The Headings sheet is told from a reader's other sheets, its button names the key, and the key brings VoiceOver to the
     /// heading being read, where the book has got to since the sheet opened.
-    func testCFindsTheHeadingBeingRead() throws {
+    func testControlCFindsTheHeadingBeingRead() throws {
         // The sheet listens where the app posts.
         let manager = KeyboardShortcutManager(userDefaults: makeSandboxedPreferences("sheet-keys-posting"), installsEventMonitor: false)
         let window = makeShortcutWindow(.reader)
@@ -207,13 +270,13 @@ final class SheetKeysTests: XCTestCase {
         XCTAssertTrue(waitUntil(timeout: 10) { KeyboardShortcutManager.windowKind(ofKeyWindow: sheet) == .headings })
         XCTAssertTrue(waitUntil(timeout: 10) { clientControls(in: hosting).contains { $0.label == HeadingNavigatorView.currentHeadingTitle } })
         let button = clientControls(in: hosting).first { $0.label == HeadingNavigatorView.currentHeadingTitle }
-        XCTAssertEqual(button?.accessibilityHelp(), "Finds the heading being read in this list. Shortcut: C.")
+        XCTAssertEqual(button?.accessibilityHelp(), "Finds the heading being read in this list. Shortcut: Control + C.")
 
         reader.navigateToHeading(reader.headings[150])
         XCTAssertTrue(waitUntil(timeout: 10) { reader.currentChapterIndex == 1 })
         // The sheet hears of the book's place a turn later.
         settle(hosting, seconds: 0.3)
-        let press = try ShortcutKeyPresses.keyPress(of: XCTUnwrap(manager.bindingsFor(.goToCurrentHeading).first))
+        let press = try ShortcutKeyPresses.keyPress(of: Self.controlC)
         XCTAssertTrue(manager.handleKeyEvent(press, keyWindow: sheet, firstResponder: nil))
         let isBroughtThere = waitUntil(timeout: 10) {
             // A window that is never shown lays nothing out by itself.
@@ -225,10 +288,13 @@ final class SheetKeysTests: XCTestCase {
 
     // MARK: - Helpers
 
-    /// A shortcut manager with the default keys, and what it posts.
-    private func makeManager(_ label: String) -> (manager: KeyboardShortcutManager, posted: PostedShortcutActions) {
+    /// A shortcut manager with the default keys, or with those a listener changed in `edits`, and what it posts.
+    private func makeManager(
+        _ label: String, edits: ShortcutEdits = ShortcutEdits()
+    ) -> (manager: KeyboardShortcutManager, posted: PostedShortcutActions) {
         let center = NotificationCenter()
         let store = makeSandboxedPreferences("sheet-keys-\(label)")
+        if edits != ShortcutEdits() { KeyboardShortcutManager.editsPreference.write(edits, to: store) }
         return (KeyboardShortcutManager(userDefaults: store, installsEventMonitor: false, notificationCenter: center), PostedShortcutActions(on: center))
     }
 

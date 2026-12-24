@@ -65,8 +65,9 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
     case previousBookmark = "Previous Bookmark" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
     case showBookmarkList = "Show Bookmarks" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
     case showHeadingList = "Show Headings" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
-    /// Headings' own Current Heading button (FR119), C by default: it brings
-    /// the list, VoiceOver and the keyboard back to the heading being read.
+    /// Headings' own Current Heading button (FR119), Control-C by default: it
+    /// brings the list, VoiceOver and the keyboard back to the heading being
+    /// read.
     case goToCurrentHeading = "Current Heading" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
     case showSleepTimer = "Show Sleep Timer" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
     case restartSleepTimer = "Restart Sleep Timer" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
@@ -2384,10 +2385,14 @@ extension ShortcutAction {
             .showHeadingList: [
                 KeyBinding(key: "h", command: true, shift: true)
             ],
-            // The letter alone, as the user asked (FR119): Headings has no
-            // field to type in.
+            // Control-C, not the letter alone (FR120): Headings is a list to
+            // move through, where VoiceOver's Quick Nav takes the letters.
+            // No text field edits with it (`TextEditingKeys`), and it is no
+            // other default and no key of macOS's own. The keypad's Enter
+            // gives the same character, U+0003, but `from(event:)` reads a
+            // key without its modifiers, which tells the two apart.
             .goToCurrentHeading: [
-                KeyBinding(key: "c")
+                KeyBinding(key: "c", control: true)
             ],
             .showBookmarkList: [
                 KeyBinding(key: "b", command: true, shift: true)

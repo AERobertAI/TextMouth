@@ -74,7 +74,8 @@ final class PhoneShortcutKeysTests: XCTestCase {
         XCTAssertEqual(words(for: .whereAmIFull, on: reader), "W twice")
         XCTAssertNil(words(for: .whereAmIFull, on: library))
         XCTAssertNil(words(for: .moveBookUp, on: reader))
-        XCTAssertEqual(words(for: .goToCurrentHeading, on: headings), "C")
+        // Not a letter alone, which VoiceOver's Quick Nav takes in a list (FR120).
+        XCTAssertEqual(words(for: .goToCurrentHeading, on: headings), "Control + C")
         XCTAssertNil(words(for: .goToCurrentHeading, on: reader))
         XCTAssertEqual(words(for: .editorPlayPause, on: editor), "Space or K")
         XCTAssertNil(words(for: .showBookInfo, on: editor))
