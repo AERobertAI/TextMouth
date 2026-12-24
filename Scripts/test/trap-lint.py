@@ -571,6 +571,12 @@ RULES = [
     Rule("real-microphone", ERROR,
          r"(?<!\w)AVAudioRecorder\s*\(|AVCaptureDevice\.requestAccess|AVCaptureDevice\.default\(for:\s*\.audio",
          "a test must never record from a real microphone; use a fake recorder"),
+    # Four tests named their stores themselves, and left hundreds of files in the user's Preferences folder; and a store
+    # named by a path can go on returning an old value (Q76). A store opened again by its own `domain` is meant.
+    Rule("hand-named-store", ERROR, r"\bsuiteName\s*:",
+         "a store named by hand is kept in the user's own Preferences folder, or loses writes when a path names it (Q76); "
+         "use makeSandboxedPreferences(_:) or SandboxedPreferences(_:)",
+         unless=lambda lines, i: re.search(r"\bsuiteName\s*:\s*[\w.]*\bdomain\b", lines[i]) is not None),
     # B53: `speech.speak(text)` on a real SpeechService read a sentence aloud
     # through the user's speakers; a stop sent before the synthesizer starts
     # is lost, so only silence keeps such a test quiet.
@@ -666,6 +672,9 @@ SELFTEST_CASES = [
     ("real-library", 'let u = home.appendingPathComponent(".TextMouth")', 'let u = URL(fileURLWithPath: "/Users/reader/.TextMouth")'),
     ("real-microphone", "let r = try AVAudioRecorder(url: u, settings: s)", "let r = FakeAVAudioRecorder(url: u)"),
     ("real-microphone", "AVCaptureDevice.requestAccess(for: .audio) { _ in }", "let device = FakeCaptureDevice()"),
+    ("hand-named-store", 'let store = UserDefaults(suiteName: "ATest.\\(name)") ?? .standard',
+     'let store = makeSandboxedPreferences("ATest")\nlet again = UserDefaults(suiteName: place.domain)'),
+    ("hand-named-store", "let store = UserDefaults(suiteName: file.path)", "let store = SandboxedPreferences(label)"),
     # B53's own shape, and silenced, as SilentSpeechTestSupport silences it.
     ("real-speech",
      "func testLogs() {\n    let speech = SpeechService(userDefaults: d)\n    speech.speak(text)\n    speech.stop()\n}",
