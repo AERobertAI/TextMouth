@@ -72,6 +72,7 @@ Both jobs' results are kept, and the sender reads the first, or the one that did
   A part that needs a Mac waits for the next run if this one has only practice parts, and so is on Linux.
 - A part can have a `version`, a commit of its own.
   The job puts that commit's files in place, all but `.github`, so only what differs is compiled, and takes the run's `Scripts` back afterwards.
+- `add_parts` asks the VoiceOver bench of its own checkout about a `voiceover` part, so add one from a checkout of the version it is done with.
 - Parts that come too late for the run are in the next ordinary one.
   If no sender is at work, or its run hasn't begun, `add_parts` returns False: start the sender again with the same folder.
   It refuses if another is at work after all, which then sees to the new parts.
