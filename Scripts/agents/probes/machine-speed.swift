@@ -6,8 +6,7 @@
 //
 //   swiftc -O machine-speed.swift -o machine-speed && ./machine-speed [ROUNDS]
 //
-// Prints one line of JSON at the end, after "SPEED ", for a script to read. On GitHub it is the "speed" part of a shared list
-// (Scripts/agents/shared_list.py).
+// Prints one line of JSON at the end, after "SPEED ", for a script to read.
 
 import CryptoKit
 import Dispatch
