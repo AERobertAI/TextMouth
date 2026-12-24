@@ -4,7 +4,10 @@
 #
 # From a clean checkout the gate
 #   1. regenerates TextMouth.xcodeproj from project.yml (make generate), then
-#      checks the String Catalog (make l10n-check: fast, builds nothing);
+#      starts the String Catalog's check (make l10n-check: it builds nothing
+#      the later steps use), which runs beside step 2 and step 3's Release
+#      build (TL93). The gate asks for its result when step 2 has ended, if it
+#      has one by then, and otherwise waits for it after the Release build;
 #   2. resolves Swift packages exactly as the committed Package.resolved pins
 #      them (make resolve-packages) and verifies that every pin's package,
 #      version, revision, and URL still matches the committed file;
@@ -39,7 +42,9 @@
 #      number more than twice its baseline fails the gate. The gate repeats
 #      each of their warnings (a number at 1.5 times its baseline or more)
 #      and why they skipped, if they did, as on a Mac other than the one the
-#      baselines were recorded on; neither fails it;
+#      baselines were recorded on; neither fails it. The host-free tests run
+#      beside the hosted ones (BUNDLES_BESIDE=1), and their lines follow the
+#      hosted ones' in the log (Scripts/agents/bundles_beside.py);
 # and finally confirms that no step changed the pins. It fails on any
 # generation, resolution, compile, or test error, on any Swift warning, on a
 # Release app larger than its limit, on an iPhone app larger than its limit,
@@ -211,6 +216,9 @@ simulate_resolved="" # file a dry run treats as the resolution's Package.resolve
 step_number=0        # number of the step in progress, for failure reports
 step_title=""        # title of the step in progress
 step_started=0       # value of $SECONDS when the step in progress began
+catalog_pid=""       # process of the String Catalog's check while it runs beside the steps, else empty
+catalog_title=""     # title of the step that check belongs to, for its failure report
+catalog_started=0    # value of $SECONDS when that check began
 size_profile=""      # size settings' profile (light or full), from Scripts/size_settings.py --which
 
 # say <text>: prints one line of the gate's report.
@@ -385,6 +393,13 @@ begin_step() {
   say "step $step_number of $STEP_COUNT: $step_title"
 }
 
+# simulated_failure <log name>: whether this dry run is to fail the step <log
+# name> (TEXTMOUTH_CHECK_SIMULATE_FAILURE), and if so writes that step's log.
+simulated_failure() {
+  [[ $simulate_failure == "$1" ]] || return 1
+  echo "error: simulated failure of the $1 step (TEXTMOUTH_CHECK_SIMULATE_FAILURE=$1)" > "$LOG_DIR/$1.log"
+}
+
 # run_step <log name> <command...>: runs the current step's command directly,
 # in no build slot (see the header), with all of its output in
 # build/check/<log name>.log, and returns the command's exit status. A dry run
@@ -397,11 +412,8 @@ run_step() {
 
   if (( dry_run )); then
     detail "would run: $*"
-    if [[ $simulate_failure == "$name" ]]; then
-      echo "error: simulated failure of the $name step (TEXTMOUTH_CHECK_SIMULATE_FAILURE=$name)" > "$log"
-      return 1
-    fi
-    return 0
+    ! simulated_failure "$name"
+    return
   fi
 
   detail "running: $*"
@@ -411,6 +423,57 @@ run_step() {
     detail "passed in $(format_duration $(( SECONDS - step_started )))"
   fi
   return "$status"
+}
+
+# start_catalog_check: starts the String Catalog's check (FR34) as a process
+# beside the steps after it, with its output in build/check/l10n.log: every
+# string of a shipped language translated, placeholders and plural forms
+# agreeing, a comment on every string, nothing stale. It reads the catalog and
+# the code and writes only build/l10n-packs, which no other step reads.
+# finish_catalog_check gives its verdict; stop_catalog_check ends it early.
+start_catalog_check() {
+  catalog_title="$step_title, then check the String Catalog"
+  catalog_started=$SECONDS
+  if (( dry_run )); then
+    detail "would run beside the next steps: make l10n-check"
+    return 0
+  fi
+  detail "running beside the next steps: make l10n-check"
+  make l10n-check > "$LOG_DIR/l10n.log" 2>&1 &
+  catalog_pid=$!
+}
+
+# catalog_check_running: whether the String Catalog's check is still at work.
+catalog_check_running() {
+  [[ -n $catalog_pid ]] && kill -0 "$catalog_pid" 2>/dev/null
+}
+
+# finish_catalog_check: waits for the String Catalog's check and reports it, or
+# fails the gate under the check's own step, whichever step is in progress.
+finish_catalog_check() {
+  local status=0 step_number=1 step_title=$catalog_title step_started=$catalog_started
+  if (( dry_run )); then
+    detail "would wait for the String Catalog's check"
+    ! simulated_failure l10n || status=1
+  else
+    wait "$catalog_pid" || status=$?
+    catalog_pid=""
+  fi
+  if (( status != 0 )); then
+    step_failed l10n "$status" "Run make l10n-check for the whole list; make l10n-status says what each language lacks."
+  fi
+  (( dry_run )) || detail "the String Catalog's check passed"
+}
+
+# stop_catalog_check: ends the String Catalog's check when the gate ends before
+# it, so that a failed or interrupted gate leaves nothing running. make passes
+# the signal on to its own command.
+stop_catalog_check() {
+  if catalog_check_running; then
+    kill "$catalog_pid" 2>/dev/null
+    wait "$catalog_pid" 2>/dev/null
+  fi
+  catalog_pid=""
 }
 
 # remove_earlier_builds: removes the compiled code earlier builds left, so
@@ -882,11 +945,8 @@ main() {
 
   begin_step 1 "regenerate the Xcode project from project.yml"
   run_step generate make generate || step_failed generate $?
-  # The String Catalog's rules (FR34): every string of a shipped language translated, placeholders and plural forms
-  # agreeing, a comment on every string, nothing stale. It reads the catalog and builds nothing, so it runs here, where
-  # a failure costs seconds and not a Release build.
-  step_title="$step_title, then check the String Catalog"
-  run_step l10n make l10n-check || step_failed l10n $? "Run make l10n-check for the whole list; make l10n-status says what each language lacks."
+  trap stop_catalog_check EXIT
+  start_catalog_check
 
   begin_step 2 "resolve Swift packages exactly as Package.resolved pins them"
   run_step resolve make resolve-packages || step_failed resolve $? "$UPDATE_HINT"
@@ -899,6 +959,10 @@ main() {
   if ! cmp -s "$COMMITTED_COPY" "$resolution"; then
     detail "note: xcodebuild rewrote Package.resolved without changing a pin; see git diff"
   fi
+  # A catalog check that has already failed must not cost a Release build.
+  if (( ! dry_run )) && ! catalog_check_running; then
+    finish_catalog_check
+  fi
 
   begin_step 3 "build the Release app"
   remove_earlier_builds
@@ -907,6 +971,10 @@ main() {
   # gate must never ask for the keychain: it once kept a password dialog on the
   # user's screen for hours, and then failed.
   run_step build make build SIGN_APP=: || step_failed build $?
+  # Asked for here, unless it had ended before the build.
+  if (( dry_run )) || [[ -n $catalog_pid ]]; then
+    finish_catalog_check
+  fi
   # The sizes below are the profile's: a Mac's development build is light (no
   # link-time optimization), so it is larger than the app make install ships.
   size_profile=$(python3 -I -B Scripts/size_settings.py --which) ||
@@ -931,7 +999,7 @@ main() {
     say "the hosted XCTest suite is not run by this gate (--without-tests)"
   else
     begin_step 4 "run the hosted XCTest suite"
-    run_step test make test "TEST_DERIVED_DATA=$DERIVED_DATA" PERFORMANCE_STRICT=1 || step_failed test $?
+    run_step test make test "TEST_DERIVED_DATA=$DERIVED_DATA" PERFORMANCE_STRICT=1 BUNDLES_BESIDE=1 || step_failed test $?
     report_tests
     report_performance
     report_xctest_runtime_warnings "$LOG_DIR/test.log"

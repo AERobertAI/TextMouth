@@ -836,6 +836,10 @@ final class ConfigWatcherTests: XCTestCase {
     /// import pop-up follow. The app's shared configuration is changed in
     /// memory only, and put back.
     func testOpenStorageSettingsShowChoicesChangedOutsideThem() throws {
+        // Asked first: from macOS 27 on SwiftUI draws these choices itself
+        // (TL33), and the wait below for AppKit's would run its whole five
+        // seconds before the test skipped.
+        try skipUnlessSwiftUIDrawsAppKitControls()
         let service = ConfigService.shared
         let original = service.config
         defer {
