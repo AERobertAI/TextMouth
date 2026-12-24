@@ -548,9 +548,13 @@ final class VoiceOverLanding: NSObject {
     private func bringKeyboard(to target: Any, in window: NSWindow) {
         let listHasKeyboard = (target as? LongListElement)?.isInListWithKeyboard == true
         guard Self.hasKeyboard(target) || listHasKeyboard else { return Self.keyboardMover(target, window) }
+        let key = ObjectIdentifier(window), wait = courses[key]?.wait
         window.makeFirstResponder(nil)
-        DispatchQueue.main.async { [weak window] in
-            if let window, Self.isFront(window) { Self.keyboardMover(target, window) }
+        DispatchQueue.main.async { [weak self, weak window] in
+            guard let self, let window, Self.isFront(window) else { return }
+            // A key in that turn ends the arrival and gives the keyboard to the control at once, and may have moved it on since.
+            guard self.courses[key]?.wait === wait || window.firstResponder === window else { return }
+            Self.keyboardMover(target, window)
         }
     }
 

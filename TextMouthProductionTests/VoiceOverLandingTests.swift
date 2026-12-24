@@ -772,6 +772,31 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertEqual(keyboardMoves, [], "The field was given the keyboard that it has")
     }
 
+    /// A key pressed in the turn in which the window has the keyboard, as Down Arrow right behind C in Headings: the control gets the
+    /// keyboard before the key does, and is not given it again after the key has moved it on.
+    func testAKeyInTheTurnWithoutTheKeyboardIsNotUndone() {
+        for isPressed in [false, true] {
+            let place = Place()
+            defer { place.window.close() }
+            VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+            place.marked.hasKeyboard = true
+            XCTAssertTrue(place.window.makeFirstResponder(place.marked))
+            keyboardMoves = []
+            VoiceOverLanding.shared.markedElementAppeared(in: place.window, takesKeyboard: { [window = place.window, marked = place.marked] in
+                window.makeFirstResponder(marked)
+            })
+            XCTAssertTrue(place.window.firstResponder === place.window, "The window did not take the keyboard")
+            if isPressed {
+                XCTAssertTrue(VoiceOverLanding.shared.keyComes(in: place.window), "The key went to a shortcut")
+                XCTAssertTrue(place.window.firstResponder === place.marked, "The key came before the keyboard")
+                // What the key does.
+                XCTAssertTrue(place.window.makeFirstResponder(place.another))
+            }
+            letTheMainQueueRun(for: Self.aTurn)
+            XCTAssertEqual(keyboardMoves, isPressed ? [] : [place.marked], "A key was pressed: \(isPressed)")
+        }
+    }
+
     /// The app has given the sheet's control the keyboard, and VoiceOver doesn't follow, as with its cursor tracking off. The
     /// window names the control as its focused element now, which must not pass for VoiceOver's landing: the second request
     /// comes, and the debug log is told.
