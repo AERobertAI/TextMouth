@@ -7,6 +7,7 @@ Every catalog and every "code" here is made in memory; nothing reads the reposit
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -45,6 +46,18 @@ class EnglishRuleTests(unittest.TestCase):
 
     def test_a_clean_catalog_has_no_problem(self):
         self.assertEqual(problems_of({"a.b": entry(en=unit("Hello %@."), es=unit("Hola %@."))}), [])
+
+    def test_the_english_rules_ask_for_the_catalogs_languages_once(self):
+        """Finding the languages reads the whole catalog, so english_problems asks once and not for each string; a problem
+        in the last string's last language is still found."""
+        strings = {f"a.{number}": entry(en=unit("Hello"), es=unit("Hola"), sv=unit("Hej")) for number in range(5)}
+        strings["a.4"]["localizations"]["sv"] = unit("Hej %d")
+        cat = catalog.Catalog({"sourceLanguage": "en", "version": "1.0", "strings": strings})
+        with mock.patch.object(cat, "languages", wraps=cat.languages) as asked:
+            found = l10n.english_problems(cat)
+        self.assertEqual(asked.call_count, 1)
+        self.assertEqual(len(found), 1, found)
+        self.assertTrue(found[0].startswith('sv "a.4"'), found)
 
     def test_an_entry_with_no_english_is_a_problem(self):
         found = problems_of({"a.b": entry(es=unit("Hola"))})

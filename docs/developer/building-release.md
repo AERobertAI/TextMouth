@@ -16,7 +16,7 @@ How a Release build is made smaller, which builds take which settings, how a tra
 - **The profiles.**
   Full link-time optimization's link takes several GB of memory for some minutes, which can freeze a Mac with 8 GB, so a build takes the settings by its profile, `SIZE_PROFILE`:
   - `full`, every setting: `make install` and `make release`, the app that ships;
-  - `light`, only `GCC_OPTIMIZATION_LEVEL=z`, the one setting that costs no memory at link time (the frontend flags were tested only with full link-time optimization);
+  - `light`, every setting but link-time optimization, and a compiler flag of its own in its place ([The light build](#the-light-build));
   - `auto`, the default: full on GitHub Actions, which sets `GITHUB_ACTIONS=true`, and light on a Mac, for `make build`, `make check`, `make ios-size`, and the golden tests.
   Give another on the command line, as in `make install SIZE_PROFILE=light`.
   The script refuses a profile it does not know, and the build then stops rather than go without the settings.
@@ -29,21 +29,40 @@ How a Release build is made smaller, which builds take which settings, how a tra
   - `GCC_OPTIMIZATION_LEVEL=z`: `-Oz` for the C code, the smallest, a little slower;
   - `-conditional-runtime-records`: leaves out a runtime record (a protocol conformance, a type) that nothing refers to;
   - `-internalize-at-link`: makes public symbols internal at link time so the optimizer may drop them, which is safe because nothing links against the app's public symbols.
-  The two flags are one `OTHER_SWIFT_FLAGS` setting, each passed as `-Xfrontend FLAG`; the study measured them as a pair.
+  The flags are one `OTHER_SWIFT_FLAGS` setting, each passed as `-Xfrontend FLAG`; the study measured these two as a pair.
 - **Reflection names stay.**
   The script sets no `SWIFT_REFLECTION_METADATA_LEVEL`, since `without-names` would make `"\(error)"` and `String(describing:)` show only a type's name, and debug-log lines and problem reports print errors and cases that way.
   The three places that store or log a case's name write it out anyway (`PhoneImportQuestion.Choice.id`, `AudioEditError.caseName`, `RecordingCaptureError`'s description), and `ReflectionNamesTests` pins them.
   The level `none` is rejected in the study for the apps: SwiftUI finds a view's dynamic properties through reflection.
-  The six libraries hold no view and are built with `none` in project.yml, so each type they print writes its own text ([No reflection metadata](../architecture/libraries.md#no-reflection-metadata)).
+  The six libraries and SwiftSoup hold no view and are built with `none` in project.yml, so each type they print writes its own text ([No reflection metadata](../architecture/libraries.md#no-reflection-metadata)).
 - **Turn one off.**
   - For one build, give the Makefile an empty list: `make build SIZE_SETTINGS=`.
-  - For good, delete its entry from `SETTINGS` or `FRONTEND_FLAGS` in `Scripts/size_settings.py`, and both apps follow; `Scripts/agents/tests/test_size_settings.py` checks the list.
+  - For good, delete its entry from `SETTINGS`, `FRONTEND_FLAGS`, or `LIGHT_FLAGS` in `Scripts/size_settings.py`, and both apps follow; `Scripts/agents/tests/test_size_settings.py` checks the list.
   - `python3 -I -B Scripts/size_settings.py --list --without NAME[,NAME]` prints the list less settings (by name) or flags (by flag), as the golden tests' build asks it (see below).
     A name it does not know, or any other argument, is refused with exit status 2, so a typo cannot leave a setting in; `--help` prints the usage.
 - **Measure.**
   `make check` prints the Mac app's size and, in its iPhone step, the iPhone app's; `make ios-size` measures the iPhone app alone.
   On a Mac both are the light profile's; the trains' size builds and `make check` on GitHub Actions are full.
   A train with `--mac-size` measures the Mac app on GitHub with its executable split by library (below).
+
+## The light build
+<!-- id: light-build; keys: enable-single-module-llvm-emission, LIGHT_FLAGS, compiler memory, 9.3 GB, build time, 25.7 MB, size_trial; src: Scripts/size_settings.py, Scripts/agents/runner_size_trial.py, Scripts/agents/resource_guard.py -->
+
+A light build has no link-time optimization, so its link takes about 0.2 GB of memory; its compiler takes far more.
+
+- **Its own flag,** `-enable-single-module-llvm-emission`, generates each module's machine code as one unit rather than one for each file, so the code every file would repeat is there once.
+  A full build's link joins the files anyway, so a full build does without it.
+- **What the flags save.**
+  With the full build's two flags beside it, the light iPhone app is 25,693,769 bytes, where it was 32,033,417 without the three.
+  Some of that difference is the stripped symbol table and SwiftSoup's reflection metadata.
+- **What the flag costs in memory.**
+  The compiler of the app's module reaches 9.3 GB at its peak, where it reached 7.1 GB without the flag; the Parsers module's reaches 4.1 GB, from 3.0.
+  Those are footprints, which count the memory macOS compressed.
+- **What it costs in time.**
+  The iPhone app was built in 16.0 minutes, and in 9.9 by the same job without the flag, since one thread generates a module's code.
+- **Where that was measured:** on GitHub's runner, with 3 cores, by `Scripts/agents/runner_size_trial.py`.
+  A request sent by hand with the key `size_trial` starts it; it builds, measures, and launches apps in place of the tests, so its run always ends FAILED.
+  The light Mac app's size, and a light build's memory and time on a Mac with 8 GB, are not measured yet.
 
 ## The Mac app's size on GitHub
 <!-- id: mac-app-size-github; keys: mac_size, --mac-size, size job, link map, LD_GENERATE_MAP_FILE, EXTRA_SETTINGS, not measured, size-files; src: Scripts/agents/mac_size.py, Makefile, .github/workflows/tests.yml, Scripts/agents/build-train.py, Scripts/agents/merge_shards.py, Scripts/agents/run_suite.py, Scripts/ios/app-size.py; status: incomplete; issues: TL44 -->
@@ -71,7 +90,7 @@ How a Release build is made smaller, which builds take which settings, how a tra
 The ordinary suite tests a Debug build, and the Release app is compiled with `-Osize`, so an optimizer miscompile could change what a reader makes of a book without any test noticing.
 `make release-goldens` (`Scripts/test/release-goldens.sh`) closes that gap.
 Run it once before a release, and after any change to the build settings in project.yml, the Makefile's build rule, or `Scripts/size_settings.py`.
-It builds the profile `auto`: on a Mac the light build; on GitHub Actions every setting but `-internalize-at-link`, though no workflow runs it there yet (TL22).
+It builds the profile `auto` less `-internalize-at-link`: the light build on a Mac, and the full one on GitHub Actions, though no workflow runs it there yet (TL22).
 
 - **What it runs.**
   Six classes, through `Scripts/test/run-area.py`: `TextPipelineGoldenTests`, `DocumentGoldenTests` (the 57 files of `TestData/golden`), `MarkupGuardTests`, `PortableXMLDifferentialTests`, `ParserContentFidelityTests`, and `ReflectionNamesTests`.

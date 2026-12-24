@@ -24,6 +24,7 @@ Both lines come from measurements on this 8 GB Mac (TL47).
   That freeze came from the Mac's state just after it woke, with 3 GB of swap already used.
 - A Debug build of the app and its tests from an empty DerivedData took 2.9 GB of memory and 2.5 GB of disk, and lowered the memory level by 19 points.
 - `make check`'s Release build (`-Osize`, the whole app in one compiler) took 2.7 GB of memory and 1.8 GB of disk, and lowered the memory level by 23 points, from 53 to 30.
+  That was before the light build generated each module's code as one unit, which takes the compiler more memory ([The light build](building-release.md#the-light-build)); it is not measured again here yet.
 - Each line is its stop line (below), plus the most a job was measured to need, plus a margin.
 
 When the wait ends first, the lock goes back and the job is refused with a sentence naming the line it crossed.
