@@ -42,7 +42,7 @@ A new arrival replaces the preceding one in that place.
 ## What each app adds as VoiceOver lands
 <!-- id: voiceover-arrival-by-app; keys: B240, B241, VoiceOverLanding, text field, keyboard, window beneath, FR109, systemFocusOnArrival; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Platform/iOS/Views/VoiceOverFocus+iOS.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Platform/iOS/Views/PhoneChoiceSheet.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift -->
 
-On the Mac, a marked control that takes the keyboard gets it 0.5 seconds after VoiceOver has landed on it.
+On the Mac, a marked control that takes the keyboard, other than Play, gets it 0.5 seconds after VoiceOver has landed on it.
 VoiceOver drops what it was about to say when the keyboard moves while it is still arriving.
 In the focus bench, Bookmarks and Search in Book were silent in all 80 openings in which the keyboard moved 0.1 to 0.15 seconds after the sheet came.
 A move 0.1 seconds after the landing cut off a deleted bookmark's next row in 5 of 10, which VoiceOver then said again from its start.
@@ -57,19 +57,20 @@ SwiftUI puts a text field's accessibility identifier on the field's cell, and Ap
 
 When VoiceOver is seen in the window beneath a sheet, that sheet's first request moves the keyboard to the control instead (`keyboardMover`), and VoiceOver follows it.
 VoiceOver comes into a sheet that way once the listener has moved it from Play to another control, where it sets the keyboard too.
-In B240's focus bench (run 51522990301) it then ignored the app's requests in 49 of 49 sheets, though told its window, but followed the keyboard to the control in 40 of 40 and said it once.
-Why VoiceOver ignores them isn't known: the app posts the same notices for Play and for the button beside it.
-A control that can't have the keyboard, such as a text, a progress bar or a dimmed button, is asked for at once instead, after VoiceOver is told its window.
-A second request, for a VoiceOver that doesn't follow the keyboard, does the same.
+In B240's focus bench (run 51522990301) it then ignored the app's requests in 49 of 49 sheets, though told its window.
+It followed the keyboard to the control in 163 of 163 (run 51542881366), but without a word: 4 of 4 were silent for the 10 seconds waited (run 51576289082).
+So once VoiceOver has landed there behind the keyboard, the app asks for the control it is on, and VoiceOver says it: once in 44 of 44, 0.40 seconds after the landing.
+Why VoiceOver ignores the requests isn't known: the app posts the same notices for Play and for the button beside it.
+A control that can't have the keyboard, such as a text, a progress bar or a dimmed button, is asked for at once instead, after VoiceOver is told its window, as at every second request; whether VoiceOver then comes isn't measured.
 The window names the control as its focused element once the app has moved the keyboard there, so in such a sheet only a landing counts as VoiceOver's arrival.
 
 On the Mac, only a reader in front asks for Play, and only once VoiceOver has landed in its window.
 In the focus bench on GitHub's Macs, VoiceOver followed all 305 requests made after its own landing and none of the 17 made before it.
-Play gets the keyboard 0.5 seconds after the app has brought VoiceOver to it, as VoiceOver gives it to a control the listener moves to, and the window so remembers Play when a sheet closes (`windowRemembers`).
-On the listener's own way to Play the app leaves the keyboard alone, and a key or click in that half second that takes it to the text or a field keeps it there.
-Without the keyboard, VoiceOver went to Where Am I? there.
+Play gets the keyboard as VoiceOver lands on it, and the window so remembers Play when a sheet closes (`windowRemembers`); without it VoiceOver went to Where Am I? there.
+On the listener's own way to Play the app leaves the keyboard alone, as it does when a key or click has taken it to the text or a field since the request.
 Until B241 the request went through SwiftUI's focus state, which gives Play the keyboard too, but had VoiceOver say "Play button 1 updated item" in 77 of 79 openings.
-Asked for by the app's own notice and given the keyboard after it, it was "Play button" in 83 of 84, and VoiceOver was back on Play in 82 of 83 closed sheets.
+The keyboard must not come later: 0.5 seconds after the landing it broke off "Play button" after 0.56 seconds, and VoiceOver spoke again, in all 58 openings whose speech the log held (run 51576289082).
+With 0.6.11's way it came 0.01 seconds after the landing, and VoiceOver said "Play button" to its end in 22 of 23; with the app's own request that moment isn't measured yet.
 Nothing gives Play the keyboard without VoiceOver, or as a key is pressed while the book opens: that key is the reader's shortcut.
 Space plays or pauses once wherever the keyboard is, since `KeyboardShortcutManager` takes the key before any button.
 When Headings or the Sleep Timer closes, the reader tries to return VoiceOver to the control it left, or to Play if that control has gone.
