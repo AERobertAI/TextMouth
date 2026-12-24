@@ -36,6 +36,7 @@ A list's Macs build from nothing once and keep what they built.
 
 6. **Read each result as it comes**, in the folder `part-PART…` in `build/lists/NAME/run-1/PART/`; a second run's are in `run-2`.
    `part.json` has the verdict, what ran before it on that Mac (`after`), and what couldn't be put back (`ready`), and `part.log` what its commands said.
+   `FAILED: ran no test` means that everything ended well, but no test ran or all were skipped.
    Beside them are the files of its kind, such as `run-summary.txt` or `ios-ui-summary.txt`.
 
 **When Macs are scarce,** GitHub gives up a job after 15 to 20 minutes without one, and the Macs that came do the whole list.
@@ -56,7 +57,7 @@ The GitHub Mac (M1, 3 cores, 7 GB) took:
 A part of the kind `speed` measures the Mac it gets.
 
 ## The request with a list
-<!-- id: shared-list-request; keys: list_jobs, kind, minutes, slice, speed, voiceover, mac-tests, practice; src: Scripts/agents/shared_list.py, Scripts/agents/plan_shards.py, Scripts/agents/probes/machine-speed.swift -->
+<!-- id: shared-list-request; keys: list_jobs, kind, minutes, slice, speed, voiceover, mac-tests, practice; src: Scripts/agents/shared_list.py, Scripts/agents/plan_shards.py, Scripts/agents/dealt_classes.py, Scripts/agents/probes/machine-speed.swift -->
 
 ```json
 {"list_jobs": 3,
@@ -80,7 +81,19 @@ A part of the kind `speed` measures the Mac it gets.
   Each kind has a default (`KINDS`).
 
 A mistake in the list, such as a test class that the version does not have, stops the send, or the plan at the latest, and never a Mac.
+So does a part that would run no test, such as one with more pieces than classes: `send` and `add` ask the scripts of its version.
 A `voiceover` part's request names the versions of the app to measure, and they are pushed along with the list.
+
+**The whole suite in pieces** is one part for each piece, with the same request and `slice` counting up:
+
+```json
+{"name": "suite-1", "kind": "mac-tests", "request": {"areas": ["all"], "no_warnings": true}, "slice": [1, 2]},
+{"name": "suite-2", "kind": "mac-tests", "request": {"areas": ["all"], "no_warnings": true}, "slice": [2, 2]}
+```
+
+- The pieces are dealt as a merge gate's shards are: every class once, and about equally long.
+- `"full": true` says the same, but not in every older version: there its pieces ran nothing, and were called `PASSED`.
+- The iPhone's suite in pieces is `iphone-tests` with `{"ios_ui": true}`.
 
 ## How the jobs share a list
 <!-- id: shared-list-marks; keys: mark, artifact name, same name, claim, race, turn, done twice, 330 minutes; src: .github/actions/next-part/action.yml, Scripts/agents/shared_list.py, Scripts/agents/runner_list.py -->
@@ -191,6 +204,7 @@ Not seen on a Mac yet, only in the tests or on Linux:
 
 1. Add its name and default minutes to `KINDS`, and to `WITH_REQUEST` if it reads a request.
 2. Add its commands to `commands_of`; the last one's exit status is the verdict.
+   If it runs tests, add the file that counts them to `SUMMARIES`.
 3. Add to `make_ready` whatever it leaves behind that isn't put back yet.
 
 None of that touches `.github`, so it runs on `TestBuild` without a push of `main` first.
