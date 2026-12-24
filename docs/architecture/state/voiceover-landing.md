@@ -34,7 +34,8 @@ A new arrival replaces the preceding one in that place.
   Those objects compare equal, so the apps compare their `hash` values instead of object identities when deciding whether the listener moved.
   Different elements can share a hash.
 - A key press or click in the Mac window ends the wait, as does the window losing key status.
-  The app's monitor of shortcuts keeps the keys it uses from other monitors, so it tells `VoiceOverLanding` of them itself (`keyComes`).
+  AppKit calls the monitors of one event in an order that changes from launch to launch, and the monitor of shortcuts keeps the keys it uses from the others.
+  So that monitor alone hears keys, and tells `VoiceOverLanding` of them: of each before it is read (`keyComes`), and of those that no shortcut took (`listenerActed`).
   The iPhone stops on a touch or key press it receives, a scroll event, a text change in a field or text view, or a move through one of the app's rotors.
   It also stops when the scene becomes inactive or VoiceOver turns off.
   It checks that the same window and presentation are still in front before moving.

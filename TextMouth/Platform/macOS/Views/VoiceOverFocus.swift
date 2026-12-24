@@ -297,7 +297,11 @@ final class VoiceOverLanding: NSObject {
     private let asked = NSHashTable<NSWindow>.weakObjects()
     /// The windows in whose present arrival the keyboard leads, and VoiceOver has yet to follow it to the control.
     private let keyboardLeads = NSHashTable<NSWindow>.weakObjects()
-    /// The monitor of the listener's keys and clicks, while an arrival is under way.
+    /// What this class's own monitor watches: clicks, and no keys. AppKit calls the monitors of one event in an order that changes from
+    /// launch to launch, and one that takes the event keeps it from the others. So with keys in both, Space as a book opened ended
+    /// VoiceOver's way to Play in 7 of 12, wherever this monitor heard it before the shortcuts' took it.
+    static let watchedPresses: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+    /// The monitor of the listener's clicks, while an arrival is under way. Keys come from `KeyboardShortcutManager`.
     private var listenerMonitor: Any?
     /// Whether the notifications below are watched.
     private var isWatching = false
@@ -366,15 +370,14 @@ final class VoiceOverLanding: NSObject {
         if lastLanding?.window.element === window { lastLanding = nil }
     }
 
-    /// Watches the listener's keys and clicks while any arrival is under way, and stops when none is.
+    /// Watches the listener's clicks while any arrival is under way, and stops when none is.
     private func watchListener() {
         let needed = !courses.isEmpty || !delayed.isEmpty || !keyboards.isEmpty
         if !needed, let monitor = listenerMonitor {
             NSEvent.removeMonitor(monitor)
             listenerMonitor = nil
         } else if needed, listenerMonitor == nil {
-            let presses: NSEvent.EventTypeMask = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]
-            listenerMonitor = NSEvent.addLocalMonitorForEvents(matching: presses) { [weak self] event in
+            listenerMonitor = NSEvent.addLocalMonitorForEvents(matching: Self.watchedPresses) { [weak self] event in
                 if let window = event.window { self?.listenerActed(in: window) }
                 return event
             }
@@ -681,8 +684,8 @@ final class VoiceOverLanding: NSObject {
         if returningSheets.contains(sheet) { windowsToReturnTo.add(window) }
     }
 
-    /// The listener pressed a key or the mouse in `window`: its arrival is over, and a field has the keyboard before the
-    /// key goes on, so that no letter is lost.
+    /// The listener pressed the mouse in `window`, or a key that no shortcut took: its arrival is over, and a field has the
+    /// keyboard before the key goes on, so that no letter is lost.
     func listenerActed(in window: NSWindow) {
         end(window)
         guard keyboards[ObjectIdentifier(window)] != nil else { return }
@@ -692,12 +695,11 @@ final class VoiceOverLanding: NSObject {
 
     /// A key is pressed in `window` while its marked control still waits for VoiceOver before it takes the keyboard: the
     /// control takes it now and the arrival is over, so that the key goes to the control, a letter into a field. Returns
-    /// whether the control took the keyboard. The shortcut monitor asks before it reads a key, since it can see the key
-    /// before this class's own monitor does: on December 20 an "f" typed as Search in Book opened changed the reader's
-    /// forward navigation unit instead (B104's focus bench, run 50674465438).
+    /// whether the control took the keyboard. The shortcut monitor asks before it reads a key: on December 20 an "f" typed as
+    /// Search in Book opened changed the reader's forward navigation unit instead (B104's focus bench, run 50674465438).
     ///
-    /// A key that a shortcut takes never comes to this class's monitor. In a sheet where the keyboard is yet to lead
-    /// VoiceOver, such a key ends the arrival here, as Space on the button VoiceOver is on: the listener would be taken from it.
+    /// In a sheet where the keyboard is yet to lead VoiceOver, a shortcut's key too ends the arrival here, as Space on the
+    /// button VoiceOver is on: the listener would be taken from it. As a book opens, it leaves VoiceOver on its way to Play.
     @discardableResult
     func keyComes(in window: NSWindow?) -> Bool {
         guard let window else { return false }

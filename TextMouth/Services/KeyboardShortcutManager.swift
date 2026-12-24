@@ -636,17 +636,21 @@ final class KeyboardShortcutManager: ObservableObject {
     /// hands it over: in the key window, whose first responder has the
     /// keyboard. Returns whether the press was a shortcut and is consumed.
     ///
+    /// A press that no shortcut takes ends VoiceOver's way to the window's
+    /// marked control, since the listener has begun there. `VoiceOverLanding`
+    /// hears of it from here, not from a monitor of its own.
+    ///
     /// Any other press goes on to the menu bar, `mainMenu`, whose items are
     /// brought up to date first when one could have its key
     /// (`MenuVisibilityManager.bringItemsUpToDate(in:)`): a key the user has
     /// changed or removed, or one of a window no longer in front, must run
     /// nothing from an item that still holds it (FR22). Typing asks nothing
     /// of the menus.
-    func handleKeyEvent(_ event: NSEvent, before mainMenu: NSMenu?) -> Bool {
-        let keyWindow = NSApp.keyWindow
+    func handleKeyEvent(_ event: NSEvent, before mainMenu: NSMenu?, in keyWindow: NSWindow? = NSApp.keyWindow) -> Bool {
         if handleKeyEvent(event, keyWindow: keyWindow, firstResponder: keyWindow?.firstResponder) {
             return true
         }
+        if let keyWindow { VoiceOverLanding.shared.listenerActed(in: keyWindow) }
         if KeyBinding.from(event: event)?.canBeKeyEquivalent == true {
             MenuVisibilityManager.bringItemsUpToDate(in: mainMenu)
         }

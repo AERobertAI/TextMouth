@@ -130,6 +130,36 @@ final class SheetKeysTests: XCTestCase {
         XCTAssertEqual(beneath.presses, 0)
     }
 
+    /// As a book opens, a key that a shortcut takes, such as Space to play, leaves VoiceOver on its way to Play. Any other ends the
+    /// way, since the listener has begun. `VoiceOverLanding` hears of both from the shortcuts' monitor alone.
+    func testOnlyAKeyThatNoShortcutTakesEndsVoiceOversWayToPlay() throws {
+        let savedFront = VoiceOverLanding.isFront, savedMover = VoiceOverLanding.keyboardMover
+        defer {
+            VoiceOverLanding.isFront = savedFront
+            VoiceOverLanding.keyboardMover = savedMover
+        }
+        VoiceOverLanding.isFront = { _ in true }
+        let (manager, posted) = makeManager("way-to-play")
+        for (key, isShortcut) in [(KeyBinding.space, true), (KeyBinding(key: "z"), false)] {
+            let window = makeShortcutWindow(.reader)
+            let play = NSButton(), toolbar = NSButton()
+            play.setAccessibilityIdentifier(voiceOverFocusID)
+            let content = NSView()
+            content.addSubview(play)
+            content.addSubview(toolbar)
+            window.contentView = content
+            defer { window.contentView = nil }
+            var led = 0
+            VoiceOverLanding.keyboardMover = { _, _ in led += 1 }
+            VoiceOverLanding.shared.markedElementAppeared(in: window, windowRemembers: true)
+            XCTAssertEqual(manager.handleKeyEvent(try ShortcutKeyPresses.keyPress(of: key), before: nil, in: window), isShortcut, key.key)
+            VoiceOverLanding.shared.voiceOverLanded(on: toolbar)
+            XCTAssertEqual(led, isShortcut ? 1 : 0, "How often the keyboard went to Play after \(key.key)")
+            VoiceOverLanding.shared.voiceOverLanded(on: play)
+        }
+        XCTAssertEqual(posted.names, [ShortcutAction.togglePlayback.rawValue])
+    }
+
     /// The user's own case: Space on "10 minutes" sets that timer, and the reader hears nothing of the key.
     func testSpaceSetsTheTimerVoiceOverIsOn() throws {
         let (manager, posted) = makeManager("timer")

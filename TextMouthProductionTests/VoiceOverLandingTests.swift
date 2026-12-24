@@ -256,6 +256,13 @@ final class VoiceOverLandingTests: XCTestCase {
         }
     }
 
+    /// The landing's own monitor hears clicks and no key. With keys too, it depended on the launch which of the app's two monitors
+    /// AppKit called first, and where it was this one, Space as a book opened left VoiceOver at "Where Am I?", 7 of 12. What the
+    /// shortcuts' monitor tells of keys is in `SheetKeysTests`.
+    func testTheLandingsOwnMonitorHearsNoKeys() {
+        XCTAssertEqual(VoiceOverLanding.watchedPresses, [.leftMouseDown, .rightMouseDown, .otherMouseDown])
+    }
+
     /// A key pressed as a book opens is the reader's: Space, J, K and L must not go to Play in place of the shortcut.
     func testAKeyAsABookOpensIsNotGivenToPlay() {
         let place = Place()
