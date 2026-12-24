@@ -4,7 +4,7 @@
 Part of [Tests on GitHub Actions](testing-github.md).
 
 ## Safety
-<!-- id: safety; keys: security, permissions, token, secrets, pull request, fork, pinned actions, refspec; src: Scripts/agents/github_run.py, .github/workflows/test-build.yml, .github/workflows/tests.yml, .github/workflows/check.yml, .github/actions/setup-xcode/action.yml, Scripts/agents/tests/test_workflow.py, Scripts/agents/tests/test_github_run.py -->
+<!-- id: safety; keys: security, permissions, token, secrets, pull request, fork, pinned actions, refspec; src: Scripts/agents/github_run.py, .github/workflows/test-build.yml, .github/workflows/tests.yml, .github/workflows/check.yml, .github/actions/setup-xcode/action.yml, .github/actions/next-part/action.yml, Scripts/agents/tests/test_workflow.py, Scripts/agents/tests/test_github_run.py -->
 
 The workflow reads the repository and nothing else: a read-only token, no secrets, GitHub's own actions pinned to commit hashes, and a trigger of a push to `TestBuild` alone, so a pull request or a fork starts no job.
 `Scripts/agents/github_run.py` pushes only `<commit>:refs/heads/TestBuild` (with `--no-follow-tags`, so no tag goes with it), builds that refspec from a constant, makes the commit from tracked files with git's plumbing, and checks before it pushes:
@@ -13,7 +13,7 @@ The workflow reads the repository and nothing else: a read-only token, no secret
 - that origin's push URL is this repository's.
 
 `.github/workflows/check.yml` (`make check`) runs for pushes to `main` and for pull requests, and not for `TestBuild`; a test keeps it so.
-The workflow tests (`Scripts/agents/tests/test_workflow.py`) pin these rules for the three files (`test-build.yml`, the shared `tests.yml`, and the local action `setup-xcode`) and for the jobs `check.yml` calls them with:
+The workflow tests (`Scripts/agents/tests/test_workflow.py`) pin these rules for the four files (`test-build.yml`, the shared `tests.yml`, and the local actions `setup-xcode` and `next-part`) and for the jobs `check.yml` calls them with:
 - that `tests.yml` has no concurrency group of its own (one could cancel the caller's runs),
 - that `check.yml` is in a group that is not `test-build`,
 - that the request given as an input reaches a job only through the environment, and

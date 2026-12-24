@@ -16,7 +16,7 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
   All worktrees share the exclusive `flock` on `textmouth-testbuild-push.lock` in the git common folder.
   Senders take numbered tickets in `textmouth-testbuild-push.lock-line/` beside it and clear abandoned tickets.
   Only the first live sender tries the lock.
-  `github_run.py` holds the lock while it waits for earlier runs to end (140-minute limit), pushes and waits for GitHub to list that commit's run (90-second limit, checked after each poll).
+  `github_run.py` holds the lock while it waits for earlier runs to end (390-minute limit), pushes and waits for GitHub to list that commit's run (90-second limit, checked after each poll).
   Registration usually takes seconds, but if the lookup fails or times out, the lock is released and a push can cancel the unseen run.
   Restart the train loop to load script changes, since a copy without tickets or locking can go first.
   With `--soon 5`, a train is due 5 minutes after the first waiting request.
@@ -34,7 +34,8 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
    A train or a suite pushes a commit of the tree to test plus `.github/test-request.json`: `areas`, `classes`, `full`, and `shards`.
    The Mac chooses `shards` from the classes' times on the runner (`Scripts/agents/class-times.json`, one shard per 10 minutes of tests, 1 to 4); the full suite asks for 4.
 2. **Plan** (Linux, seconds).
-   `Scripts/agents/plan_shards.py` reads the request and says how many test jobs to start, and whether the iPhone build is wanted (`"ios": false` leaves it out) and whether the build starts from nothing (`"cold": true`).
+   A request sent by hand with a [list of parts](testing-github-list.md) starts the job `list` in place of all that follow.
+   Otherwise `Scripts/agents/plan_shards.py` reads the request and says how many test jobs to start, and whether the iPhone build is wanted (`"ios": false` leaves it out) and whether the build starts from nothing (`"cold": true`).
    The job's summary and its log say in one sentence how many of the iPhone's classes the request runs ("4 of the iPhone's 419 test classes").
    The jobs are in `.github/workflows/tests.yml`, which `test-build.yml` (a push to `TestBuild`) and `check.yml` (the gate on main) both call.
 3. **Test** (macOS, one job per shard).
