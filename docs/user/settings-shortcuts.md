@@ -68,7 +68,7 @@ So such a command's key is its own in an editor's window too: giving it a key an
 A sheet uses the shortcuts of the window it is over, and a sheet over a sheet those of the window under them both, though no shortcut works in a sheet over an audio editor's window.
 Over a reader some of them wait (see [Keys while a sheet is open](#keys-while-a-sheet-is-open)).
 No shortcut works in an alert, or in an Open or Save panel.
-A row's VoiceOver label says where its action works when that is Library or reader windows, or other than its default, as in "Show Sleep Timer: Shift + Command + T. Works in reader windows."
+A row's VoiceOver label says where its action works when that is Library or reader windows or the Headings list, or other than its default, as in "Show Sleep Timer: Shift + Command + T. Works in reader windows."
 Choosing makes the action yours and takes its keys from any other action that works in any of the same windows, as in "New from Text… works in every window.
 Taken from Show Sleep Timer."
 Reset to Default gives back where it works too, as in "New from Text… reset to default: Shift + Command + T. Works in Library windows."
