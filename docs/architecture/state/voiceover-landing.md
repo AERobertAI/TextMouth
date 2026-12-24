@@ -101,6 +101,7 @@ Where Play got the keyboard in the turn in which Formatted Text lost it, VoiceOv
 With the wait it landed nowhere in between, and followed the keyboard to Play, 10 of 10 (both in `final-lead-order`).
 Out of Plain Text the same code runs, not measured.
 In that half second a click or Control-Tab again ends the way to Play, and another key doesn't, unless it takes the keyboard elsewhere (`keyGoesOn`).
+The listener counts as out of the text then (`isLeavingText`), so Control-Tab again goes back in, from Plain Text too, and a sheet that closes gives VoiceOver back to Play.
 
 VoiceOver hears only of a keyboard that moves, so where the control has it already, the window takes it for one turn of the main queue.
 A key in that turn gives the control the keyboard first, and what it does there stands.
