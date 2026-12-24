@@ -130,6 +130,75 @@ final class SheetKeysTests: XCTestCase {
         XCTAssertEqual(beneath.presses, 0)
     }
 
+    /// As a book opens, a key that a shortcut takes, such as Space to play, leaves VoiceOver on its way to Play. Any other ends the
+    /// way, since the listener has begun: a letter, a key that moves in the window, one for a menu, and any while the Shortcuts tab
+    /// records. `VoiceOverLanding` hears of them all from the shortcuts' monitor alone.
+    func testOnlyAKeyThatNoShortcutTakesEndsVoiceOversWayToPlay() throws {
+        let savedFront = VoiceOverLanding.isFront, savedMover = VoiceOverLanding.keyboardMover
+        defer {
+            VoiceOverLanding.isFront = savedFront
+            VoiceOverLanding.keyboardMover = savedMover
+        }
+        VoiceOverLanding.isFront = { _ in true }
+        let (manager, posted) = makeManager("way-to-play")
+        let recorder = NSObject()
+        let keys: [(key: KeyBinding, isRecording: Bool, isShortcut: Bool)] = [
+            (.space, false, true), (KeyBinding(key: "z"), false, false), (KeyBinding(key: "tab"), false, false),
+            (KeyBinding(key: "escape"), false, false), (KeyBinding(key: "w", command: true), false, false), (.space, true, false),
+        ]
+        for (key, isRecording, isShortcut) in keys {
+            if isRecording { manager.recordingStarted(by: recorder) }
+            let window = makeShortcutWindow(.reader)
+            let play = NSButton(), toolbar = NSButton()
+            play.setAccessibilityIdentifier(voiceOverFocusID)
+            let content = NSView()
+            content.addSubview(play)
+            content.addSubview(toolbar)
+            window.contentView = content
+            defer { window.contentView = nil }
+            var led = 0
+            VoiceOverLanding.keyboardMover = { _, _ in led += 1 }
+            VoiceOverLanding.shared.markedElementAppeared(in: window, windowRemembers: true)
+            XCTAssertEqual(manager.handleKeyEvent(try ShortcutKeyPresses.keyPress(of: key), before: nil, in: window), isShortcut, key.key)
+            VoiceOverLanding.shared.voiceOverLanded(on: toolbar)
+            XCTAssertEqual(led, isShortcut ? 1 : 0, "How often the keyboard went to Play after \(key.key), recording: \(isRecording)")
+            VoiceOverLanding.shared.voiceOverLanded(on: play)
+        }
+        XCTAssertEqual(posted.names, [ShortcutAction.togglePlayback.rawValue])
+    }
+
+    /// Space on the button VoiceOver came to first in a sheet ends its way to the marked one: it isn't asked there a second time,
+    /// away from the button in hand. The marked one is no view, as SwiftUI's are, so that it doesn't wait for the keyboard.
+    func testSpaceOnASheetsButtonEndsVoiceOversWayToAnother() throws {
+        let savedFront = VoiceOverLanding.isFront, savedMover = VoiceOverLanding.mover
+        defer {
+            VoiceOverLanding.isFront = savedFront
+            VoiceOverLanding.mover = savedMover
+        }
+        VoiceOverLanding.isFront = { _ in true }
+        var asked = 0
+        VoiceOverLanding.mover = { _, _ in asked += 1 }
+        let (manager, posted) = makeManager("way-in-a-sheet")
+        for isPressed in [false, true] {
+            let sheet = makeShortcutSheet(on: makeShortcutWindow(.reader))
+            let button = CountingButton(in: sheet), marked = NSAccessibilityElement()
+            marked.setAccessibilityIdentifier(voiceOverFocusID)
+            marked.setAccessibilityParent(sheet.contentView)
+            sheet.contentView?.setAccessibilityChildren([marked])
+            asked = 0
+            VoiceOverLanding.shared.markedElementAppeared(in: sheet)
+            VoiceOverLanding.shared.voiceOverLanded(on: button)
+            XCTAssertEqual(asked, 1, "VoiceOver wasn't asked to the marked button")
+            if isPressed {
+                XCTAssertTrue(manager.handleKeyEvent(try ShortcutKeyPresses.keyPress(of: .space), before: nil, in: sheet))
+            }
+            let isAskedAgain = waitUntil(timeout: VoiceOverArrival.macRetryDelay + 0.5) { asked == 2 }
+            XCTAssertEqual(isAskedAgain, !isPressed, "Space was pressed: \(isPressed)")
+            XCTAssertEqual(button.presses, isPressed ? 1 : 0)
+        }
+        XCTAssertEqual(posted.names, [])
+    }
+
     /// The user's own case: Space on "10 minutes" sets that timer, and the reader hears nothing of the key.
     func testSpaceSetsTheTimerVoiceOverIsOn() throws {
         let (manager, posted) = makeManager("timer")
