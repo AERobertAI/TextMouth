@@ -131,7 +131,8 @@ final class SheetKeysTests: XCTestCase {
     }
 
     /// As a book opens, a key that a shortcut takes, such as Space to play, leaves VoiceOver on its way to Play. Any other ends the
-    /// way, since the listener has begun. `VoiceOverLanding` hears of both from the shortcuts' monitor alone.
+    /// way, since the listener has begun: a letter, a key that moves in the window, one for a menu, and any while the Shortcuts tab
+    /// records. `VoiceOverLanding` hears of them all from the shortcuts' monitor alone.
     func testOnlyAKeyThatNoShortcutTakesEndsVoiceOversWayToPlay() throws {
         let savedFront = VoiceOverLanding.isFront, savedMover = VoiceOverLanding.keyboardMover
         defer {
@@ -140,7 +141,13 @@ final class SheetKeysTests: XCTestCase {
         }
         VoiceOverLanding.isFront = { _ in true }
         let (manager, posted) = makeManager("way-to-play")
-        for (key, isShortcut) in [(KeyBinding.space, true), (KeyBinding(key: "z"), false)] {
+        let recorder = NSObject()
+        let keys: [(key: KeyBinding, isRecording: Bool, isShortcut: Bool)] = [
+            (.space, false, true), (KeyBinding(key: "z"), false, false), (KeyBinding(key: "tab"), false, false),
+            (KeyBinding(key: "escape"), false, false), (KeyBinding(key: "w", command: true), false, false), (.space, true, false),
+        ]
+        for (key, isRecording, isShortcut) in keys {
+            if isRecording { manager.recordingStarted(by: recorder) }
             let window = makeShortcutWindow(.reader)
             let play = NSButton(), toolbar = NSButton()
             play.setAccessibilityIdentifier(voiceOverFocusID)
@@ -154,7 +161,7 @@ final class SheetKeysTests: XCTestCase {
             VoiceOverLanding.shared.markedElementAppeared(in: window, windowRemembers: true)
             XCTAssertEqual(manager.handleKeyEvent(try ShortcutKeyPresses.keyPress(of: key), before: nil, in: window), isShortcut, key.key)
             VoiceOverLanding.shared.voiceOverLanded(on: toolbar)
-            XCTAssertEqual(led, isShortcut ? 1 : 0, "How often the keyboard went to Play after \(key.key)")
+            XCTAssertEqual(led, isShortcut ? 1 : 0, "How often the keyboard went to Play after \(key.key), recording: \(isRecording)")
             VoiceOverLanding.shared.voiceOverLanded(on: play)
         }
         XCTAssertEqual(posted.names, [ShortcutAction.togglePlayback.rawValue])
