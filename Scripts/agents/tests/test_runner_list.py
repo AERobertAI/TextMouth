@@ -34,10 +34,13 @@ class MacCase(unittest.TestCase):
         self.folder = Path(folder.name)
 
     def work(self, *listed, outcome=None, machine=None):
-        """Has one job do the parts `listed`; returns its run. `outcome` says for a command how long it takes, and its status."""
+        """Has one job, whose home has all SETTINGS, do the parts `listed`; returns its run. `outcome` says for a command how long it
+        takes, and its status."""
         world = list_world.World(self.folder, {"list": list(listed)}, MAC if machine is None else machine)
         world.outcome = outcome or (lambda command: (1, 1 if command[0] == "pgrep" else 0))
-        world.add(1)
+        job = world.add(1)
+        for place in runner_list.SETTINGS:
+            (job.home / place).mkdir(parents=True)
         with contextlib.redirect_stdout(io.StringIO()):
             world.go()
         return world
@@ -120,6 +123,27 @@ class ReadyTests(MacCase):
         self.assertEqual(len(ends), 2)
         self.assertTrue(ends[0] < between.index(back[0]) and between.index(back[1]) < ends[1])
         self.assertLess(ends[1], between.index("killall -KILL VoiceOver"))
+
+    def test_settings_that_a_fresh_mac_does_not_have_go_once_a_part_has_made_them(self):
+        # GitHub's Macs have no folder for VoiceOver's settings before VoiceOver was on (run 51655231354).
+        world = list_world.World(self.folder, {"list": [self.SPEED, self.OTHER, {**self.SPEED, "name": "third"}]}, MAC)
+        job = world.add(1)
+        common, voiceovers = (job.home / place for place in runner_list.SETTINGS)
+        common.mkdir(parents=True)
+
+        def outcome(command):
+            """The second part turns VoiceOver on."""
+            if command[-1] == "4" and any("--delete" in earlier for _, earlier in world.commands):
+                voiceovers.mkdir(parents=True, exist_ok=True)
+            return 1, 1 if command[0] == "pgrep" else 0
+
+        world.outcome = outcome
+        with contextlib.redirect_stdout(io.StringIO()):
+            world.go()
+        copied = [command[-1] for _, command in world.commands if command[0] == "rsync"]
+        self.assertEqual(copied[1:], [f"{common}/", f"{common}/", f"{voiceovers}/"], "one copy, then what is there before each later part")
+        self.assertIn("--delete", self.commands(world, "rsync")[-1])
+        self.assertEqual({name: result["ready"] for name, result in world.results().items()}, {"speed": [], "other": [], "third": []})
 
     def test_a_copy_that_was_not_whole_deletes_nothing_and_the_result_says_so(self):
         world = self.work(self.SPEED, self.OTHER, outcome=lambda command: (1, 1 if command[0] in ("pgrep", "rsync") else 0))

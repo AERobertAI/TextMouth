@@ -106,6 +106,17 @@ def is_hosted_mac(environment):
             and environment.get("RUNNER_OS") == "macOS")
 
 
+def is_missing(folder):
+    """Whether there surely is no `folder`: one that can't be looked at may be there."""
+    try:
+        folder.stat()
+    except FileNotFoundError:
+        return True
+    except OSError:
+        pass
+    return False
+
+
 def commands_of(part, root, folder, request_file):
     """The commands that do `part`, one after another, writing their results into `folder`. Each needs the one before it."""
     agents = root / "Scripts" / "agents"
@@ -335,7 +346,9 @@ class Job:
             self.state["kept"] = {}
             for place in SETTINGS:
                 (self.work / "kept" / place).mkdir(parents=True, exist_ok=True)
-                self.state["kept"][place] = order("rsync", "-a", f"{self.home / place}/", f"{self.work / 'kept' / place}/") == 0
+                # An empty copy is the whole of a folder that isn't there yet, as VoiceOver's on a fresh Mac.
+                self.state["kept"][place] = (is_missing(self.home / place)
+                                             or order("rsync", "-a", f"{self.home / place}/", f"{self.work / 'kept' / place}/") == 0)
             # The permissions too, whatever the list has: a VoiceOver part may still come by mail. By SQLite, since the system has the
             # databases open. Only a copy that was made is put back: SQLite would empty a database for want of one.
             copies = {f"/{PERMISSIONS}": self.work / "kept" / "system.db", str(self.home / PERMISSIONS): self.work / "kept" / "user.db"}
@@ -347,6 +360,8 @@ class Job:
             # after it, so that it reads them.
             order("killall", "-KILL", "cfprefsd")
             for place, whole in self.state["kept"].items():
+                if is_missing(self.home / place) and not any((self.work / "kept" / place).iterdir()):
+                    continue
                 # Files that are new go too, but only if the copy surely had all that there were.
                 status = order("rsync", "-a", "-i", *(["--delete"] if whole else []), f"{self.work / 'kept' / place}/", f"{self.home / place}/")
                 if status != 0 or not whole:
