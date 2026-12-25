@@ -426,6 +426,29 @@ final class BrailleExportSignsTests: XCTestCase {
         ]
         XCTAssertEqual(try written(samples.map(\.0), contracted), samples.map(\.1))
         XCTAssertEqual(try written(["2½ cups"], uncontracted), ["#B-A/B CUPS"])
+        try assertWrites([("3 1/2 miles", "#C-A/B MILES")], contracted)
+    }
+
+    /// "The number sign must be repeated after the hyphen" beside a decimal, and where "minutes are followed by hours" (Rule
+    /// VII.28.f(2) and i; the manual, 14.4a and 14.7b). liblouis repeated none.
+    func testAmericanDecimalsAndTimesHaveANumberSignEach() throws {
+        let samples = [
+            // The documents' own.
+            ("3-4.5", "#C-#D.E"), (".125-.625", "#.ABE-#.FBE"), ("6:15-7:45", "#F3AE-#G3DE"),
+            ("7.25-8", "#G.BE-#H"), ("4:15-5:00", "#D3AE-#E3JJ"), ("6-7 a.m.", "#F-G A4M4"), ("6-7:12", "#F-G3AB"),
+            // The verses of a chapter are no times.
+            ("John 3:16-17", ",JOHN #C3AF-AG"), ("1960-62", "#AIFJ-FB"),
+        ]
+        try assertWrites(samples, contracted)
+        try assertWrites([("3-4.5", "#C-#D.E")], uncontracted)
+    }
+
+    /// "When the decimal point precedes the digits, the numeral sign is placed before ... the decimal point" (British
+    /// 6.3.1, whose own example is the first). liblouis wrote ⠲⠼⠛, which reads "$7".
+    func testABritishDecimalMayBeginWithItsPoint() throws {
+        try skipWithoutBritishTables()
+        try assertWrites([(".7", "#1G"), ("0.7", "#J1G"), ("a .22 rifle", "A #1BB RIFLE"), (".75-1.5", "#1GE-#A1E"), ("he.", "HE4")], british)
+        XCTAssertEqual(try written(["a .22 rifle"], "en-gb-g1.utb"), ["A #1BB RIFLE"])
     }
 
     /// The numerator and the denominator "as upper and lower signs" (British 6.4.1), with ⠠ before a mark, and in a whole number whose

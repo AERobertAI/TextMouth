@@ -5844,19 +5844,29 @@ settle_print(int rules, const widechar *print, int count, settled_print *out) {
 	}
 }
 
+/* The mark inside the number that the digit `print[i]` ends, or with `step` 1 begins: the one before the next digit, as
+   the : of "6:15"; 0 for none. */
+static widechar
+mark_in_number(const widechar *print, int i, int step, int count) {
+	while (i >= 0 && i < count && is_print_digit(print[i])) i += step;
+	return i > 0 && i + 1 < count && is_print_digit(print[i - 1]) && is_print_digit(print[i + 1]) ? print[i] : 0;
+}
+
 /*
  * Whether the digit at `print[i]` begins the second of two numbers that a hyphen joins and
- * one of which has a fraction, "½-¾" or "4-4⅜": "the number sign must be repeated after
- * the hyphen" (Rule VII.28.c(2) and d(2)), which liblouis does not. A whole number's own
- * fraction is none, "2-1/2".
+ * one of which has a fraction or a decimal point, "½-¾", "4-4⅜", or "3-4.5", or that are
+ * both times, "6:15-7:45": "the number sign must be repeated after the hyphen" (Rule
+ * VII.28.c(2), d(2), f(2), and i), which liblouis does not. A whole number's own fraction
+ * is none, "2-1/2".
  */
 static int
 begins_second_number(const widechar *print, int i, int count) {
-	int start = i - 1;
+	widechar before, after;
 	int end;
 	if (!is_print_digit(print[i]) || !is_compound_hyphen(print, i - 1, count) || i < 2 || !is_print_digit(print[i - 2])) return 0;
-	while (start > 0 && is_print_digit(print[start - 1])) start--;
-	if (start > 1 && print[start - 1] == '/' && is_print_digit(print[start - 2])) return 1;
+	before = mark_in_number(print, i - 2, -1, count);
+	after = mark_in_number(print, i, 1, count);
+	if (before == '/' || before == '.' || after == '.' || (before == ':' && after == ':')) return 1;
 	(void)number_at(print, i, count, &end);
 	return is_compound_hyphen(print, end, count) && is_typed_fraction(print, end + 1, count);
 }
@@ -5896,6 +5906,13 @@ needs_separation(const widechar *print, int i, int count, widechar mark) {
 	for (char digit = (char)('a' + print[i - 1] - '0'); mark != lowered(letter_cell(digit)); digit++)
 		if (digit > 'i') return 0;
 	return i == 1 || !(is_word_character(print[i - 2]) || print[i - 2] == '.' || print[i - 2] == ',' || is_print_hyphen(print[i - 2]));
+}
+
+/* Whether the point `print[i]` begins a number: "When the decimal point precedes the digits, the numeral sign is placed
+   before ... the decimal point", ".7" ⠼⠂⠛ (British 6.3.1), where liblouis wrote ⠲⠼⠛, "$7". */
+static int
+is_leading_point(const widechar *print, int i, int count) {
+	return print[i] == '.' && i + 1 < count && is_print_digit(print[i + 1]) && (i == 0 || !(is_word_character(print[i - 1]) || print[i - 1] == '.'));
 }
 
 /* MARK: - Web addresses and file names in American braille */
@@ -6067,7 +6084,10 @@ mend_cells(const table_emphasis *emphasis, const widechar *print, int count, tra
 			put_word(emphasis->rules, print, count, t, piece, &capitals, &out);
 		else if (print[piece.i] == '\'' || print[piece.i] == OPENING_QUOTE || print[piece.i] == CLOSING_QUOTE)
 			piece.end += put_quote(print, t, piece, &out);
-		else if (!is_american)
+		else if (!is_american && is_leading_point(print, piece.i, count) && piece.end < t->length && t->chars[piece.end] == CELL_3456) {
+			put_cell(&out, t->chars[piece.end++]);
+			put_cell(&out, CELL_2);
+		} else if (!is_american)
 			put_cells(&out, t->chars, piece.start, piece.end);
 		else if (print[piece.i] == POUND_SIGN)
 			put_pound(print, t, piece, &out);
