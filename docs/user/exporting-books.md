@@ -304,7 +304,7 @@ An empty book is one empty chapter, which is valid, though TextMouth's own reade
 <!-- id: epub-package-document; keys: content.opf, identifier, accessibility metadata, right-to-left, dc:language; src: TextMouth/Export/EPUBPackageBuilder.swift, TextMouth/Export/XHTMLMarkup.swift -->
 
 The package document names
-- the book's identifier (its library identity, so exporting a book twice gives one identifier), title, and author,
+- the book's identifier (its library identity, so exporting a book twice gives one identifier), title, author, and series (with its number when written as digits with points between them),
 - its language where the book has one ("und", undetermined, where it does not, and then the chapters carry no language and each block takes its direction from its words),
 - and the date of the export.
 
