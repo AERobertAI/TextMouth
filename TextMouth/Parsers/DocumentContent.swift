@@ -227,6 +227,18 @@ package struct Chapter {
     /// Character ranges for each heading within this chapter's text
     package var headingRanges: [(heading: Heading, range: Range<String.Index>)]
 
+    /// Whether the book gives this chapter anything to read. A note that a
+    /// picture has no description (FR62) is TextMouth's own, and doesn't count.
+    package var holdsText: Bool {
+        var start = text.startIndex
+        for note in pictures where note.source == .undescribed {
+            let end = max(start, text.index(atUTF16Offset: note.range.lowerBound))
+            if text[start..<end].contains(where: { !$0.isWhitespace }) { return true }
+            start = max(end, text.index(atUTF16Offset: note.range.upperBound))
+        }
+        return text[start...].contains { !$0.isWhitespace }
+    }
+
     /// The number of words in `text`, as `wordCount(of:)` counts them.
     package var wordCount: Int {
         Self.wordCount(of: text)

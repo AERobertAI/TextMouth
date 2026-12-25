@@ -176,16 +176,33 @@ final class LegacyPowerPointDeckTests: XCTestCase {
         ])
     }
 
-    func testAShapeWithoutWordsIsReadByItsDescriptionAndWithoutOneIsSilent() throws {
+    /// A picture without a description is there as such, by its number in the
+    /// file (FR62); a drawn shape without one is silent.
+    func testAShapeWithoutWordsIsReadByItsDescription() throws {
         let deck = try LegacyPowerPointDeck.read(builder([PPTDeckBuilder.Slide(shapes: [
             .described("A harbour wall  at low tide,\nwith weed on the steps."),
             .described(nil),
             .described("   "),
             .described("A drawn arrow from the quay to the mole", isPicture: false),
+            .described(nil, isPicture: false),
+        ])]).file())
+        let undescribed = LegacyPowerPointDeck.Element.picture(description: PictureMarkdown.words(description: nil, picture: "blip1"))
+        XCTAssertEqual(slide(deck, 0)?.elements, [
+            .picture(description: "A harbour wall at low tide, with weed on the steps."), undescribed, undescribed,
+            .picture(description: "A drawn arrow from the quay to the mole"),
+        ])
+    }
+
+    /// What a group's own shape says holds for the pictures in it.
+    func testADescribedGroupsPicturesAreSilent() throws {
+        let deck = try LegacyPowerPointDeck.read(builder([PPTDeckBuilder.Slide(shapes: [
+            .group([.described(nil), .described("The crane"), .textbox(Text(PPTRawText.otherType, "North"))], description: "Two quays"),
+            .group([.described(nil)]),
         ])]).file())
         XCTAssertEqual(slide(deck, 0)?.elements, [
-            .picture(description: "A harbour wall at low tide, with weed on the steps."),
-            .picture(description: "A drawn arrow from the quay to the mole"),
+            .picture(description: "Two quays"), .picture(description: "The crane"),
+            .text(kind: .other, paragraphs: [Paragraph(text: "North")]),
+            .picture(description: PictureMarkdown.words(description: nil, picture: "blip1")),
         ])
     }
 

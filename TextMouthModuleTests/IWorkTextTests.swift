@@ -195,7 +195,8 @@ final class IWorkTextTests: XCTestCase {
 
     /// A text box, a group, and a picture anchored in a text are read right
     /// after the paragraph that holds them, a drawable met twice is read
-    /// once, and a group that holds itself ends.
+    /// once, and a group that holds itself ends. A picture without a
+    /// description is there as such (FR62); a movie without one is silent.
     func testDrawablesAnchoredInAText() throws {
         let text = "Before\u{FFFC}\u{FFFC}\u{FFFC}\nAfter"
         let body = IWorkFixture.storage(100, text, attachments: [(6, 301), (7, 302), (8, 301)])
@@ -213,8 +214,23 @@ final class IWorkTextTests: XCTestCase {
                 IWorkFixtureObject(324, 3007, [.message(1, [])]),
                 IWorkFixtureObject(330, 3005, [.message(1, [.string(8, "   ")])]),
             ]),
-            ["P: Before", "P: Box one.", "picture: A lighthouse seen from the pier.", "P: After"]
+            ["P: Before", "P: Box one.", "picture: A lighthouse seen from the pier.", "picture without words", "P: After"]
         )
+    }
+
+    /// A picture without a description is known by the number of its file in
+    /// the document, so one that every page shows is an ornament.
+    func testAPictureWithoutADescriptionIsKnownByItsFile() throws {
+        var reader = IWorkContentReader(
+            store: try IWorkFixture.store([
+                IWorkFixture.pagesDocument(body: 100),
+                IWorkFixture.storage(100, "Before\u{FFFC}", attachments: [(6, 301)]),
+                IWorkFixtureObject(301, 2003, [.reference(1, 320)]),
+                IWorkFixtureObject(320, 3005, [.message(1, []), .reference(11, 57)]),
+            ]),
+            labels: IWorkFixture.labels
+        )
+        XCTAssertEqual(try reader.read(expecting: .pages).blocks.last, .picture(PictureMarkdown.words(description: nil, picture: "data57")))
     }
 
     /// Text boxes nested deeper than the limit stop being read, without a

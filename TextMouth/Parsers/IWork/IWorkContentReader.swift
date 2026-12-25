@@ -428,8 +428,13 @@ package struct IWorkContentReader {
                 try appendTable(table, nameLevel: tableNameLevel)
             }
         case let type where IWorkType.media.contains(type):
-            // `TSD.DrawableArchive` (1), `accessibility_description` (8).
-            let description = PictureMarkdown.words(description: object.message.message(1)?.string(8))
+            // `TSD.DrawableArchive` (1), `accessibility_description` (8). An
+            // image without one says so (FR62), known by its `data` (11), a
+            // `TSP.DataReference`; a movie without one is silent.
+            let file = object.message.reference(11).map { "data\($0)" } ?? "" // l10n: no (the name of a picture in the stored text)
+            let description = PictureMarkdown.words(
+                description: object.message.message(1)?.string(8), picture: object.type == IWorkType.image ? file : nil
+            )
             if !description.isEmpty { try append(.picture(description)) }
         default:
             break

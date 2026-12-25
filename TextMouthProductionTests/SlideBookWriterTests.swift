@@ -166,6 +166,26 @@ final class SlideBookWriterTests: XCTestCase {
         try assertPicturesSettingApplies(to: SlideBookWriter.html(of: deck, includesPages: false), words: "A crane")
     }
 
+    /// A picture without a description is written with its file and no
+    /// alternative text, so the book says once that it is there; one that three
+    /// slides show is an ornament (FR62).
+    func testAPictureWithoutADescriptionSaysSoButNotALogo() throws {
+        let logo = SlideBlock.undescribedPicture(in: "ppt/media/logo.png")
+        let deck = SlideDeck(slides: [
+            Slide(number: 1, title: "Quay", blocks: [logo, .undescribedPicture(in: "ppt/media/quay.png")]),
+            Slide(number: 2, title: "Mole", blocks: [logo, .undescribedPicture(in: ""), .undescribedPicture(in: "")]),
+            Slide(number: 3, title: "Pier", blocks: [slideParagraph("The end."), logo]),
+        ])
+        let html = SlideBookWriter.html(of: deck, includesPages: true)
+        XCTAssertTrue(html.contains("<p><img src=\"ppt/media/quay.png\"></p>"), html)
+        let noted = PictureMarkdown.notingUndescribed(try HTMLToMarkdownConverter.convert(html)) { "\($0) undescribed." }.markdown
+        let chapter = try MarkdownDocParser.parseChapter(markdown: noted, title: "", includeNavigationHeadings: true)
+        XCTAssertEqual(
+            chapter.text.components(separatedBy: "\n").filter { !$0.isEmpty },
+            ["Slide 1: Quay", "1 undescribed.", "Slide 2: Mole", "2 undescribed.", "Slide 3: Pier", "The end."]
+        )
+    }
+
     /// The note Office adds to alternative text it wrote by itself is not
     /// read after every picture; the description before it is. The name of the
     /// picture's file, which Office wrote before, is no description.

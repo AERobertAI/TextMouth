@@ -174,6 +174,18 @@ final class UndescribedPictureTests: XCTestCase {
         }
     }
 
+    /// A chapter of notes alone holds nothing to read, so that a scan without
+    /// a word is refused as before; one word beside them is something.
+    func testNotesAreNoTextOfTheBooksOwn() throws {
+        for (markdown, holdsText) in [
+            ("![](<a.png>)", false), ("![](<a.png>)\n\n# ![](<b.png>)\n\n![](<c.png>)", false), (" ", false),
+            ("![](<a.png>)\n\nAfter.", true), ("Before.\n\n![](<a.png>)", true), ("![Pier](<a.png>)", true),
+        ] {
+            let chapter = try MarkdownDocParser.parseChapter(markdown: noted(markdown), title: "", includeNavigationHeadings: true)
+            XCTAssertEqual(chapter.holdsText, holdsText, markdown)
+        }
+    }
+
     /// The count of a book's pictures: every one with words or a note, a note
     /// by its number, and none of the silent ones. Words the user wrote over a
     /// note describe the picture; the computer's that it found nothing don't.

@@ -201,12 +201,20 @@ final class ODPDeckReaderTests: XCTestCase {
     /// A wordless shape is read by its description, or else its title (also
     /// where the description is only the name of the picture's file); a
     /// shape with words by its words; a group by its description and then
-    /// its shapes, in place.
+    /// its shapes, in place. A picture or an object with neither is there
+    /// without a description, known by its file (FR62), unless it is decoration,
+    /// the still picture of a film or a table, or in a group with a description.
     func testDescriptionsAndGroups() throws {
         let page = odpPage(
             ["<draw:frame><draw:image/><svg:title>Short title</svg:title></draw:frame>",
                 "<draw:frame><draw:image/><svg:title>Unused</svg:title><svg:desc>A tug beside the quay</svg:desc></draw:frame>",
-                "<draw:frame><draw:image/></draw:frame>",
+                "<draw:frame><draw:image xlink:href=\"Pictures/mole.png\"/></draw:frame>",
+                "<draw:frame><draw:object xlink:href=\"./Object 1\"/><draw:image xlink:href=\"./ObjectReplacements/Object 1\"/></draw:frame>",
+                "<draw:frame draw:decorative=\"true\"><draw:image/></draw:frame>",
+                "<draw:frame><draw:plugin/><draw:image/></draw:frame>",
+                "<draw:frame><table:table><table:table-row><table:table-cell><text:p>Berth</text:p></table:table-cell></table:table-row></table:table>",
+                "<draw:image/></draw:frame>",
+                "<draw:g><svg:desc>A quay</svg:desc><draw:frame><draw:image/></draw:frame></draw:g>",
                 "<draw:frame draw:name=\"Picture 1\"><draw:image/><svg:title>The mole</svg:title><svg:desc>mole.png</svg:desc></draw:frame>",
                 "<draw:custom-shape><svg:desc>Not read</svg:desc><text:p>Words win</text:p></draw:custom-shape>",
                 "<draw:g><svg:desc>Two quays</svg:desc><draw:rect><text:p>North</text:p></draw:rect>",
@@ -216,6 +224,8 @@ final class ODPDeckReaderTests: XCTestCase {
         )
         XCTAssertEqual(try slides(page)?.first?.blocks, [
             .picture(description: "Short title"), .picture(description: "A tug beside the quay"),
+            .undescribedPicture(in: "Pictures/mole.png"), .undescribedPicture(in: "./Object 1"), .table(rows: [["Berth"]]),
+            .picture(description: "A quay"),
             .picture(description: "The mole"), slideParagraph("Words win"),
             .picture(description: "Two quays"), slideParagraph("North"), slideParagraph("Nested"),
             .picture(description: "An arrow to berth nine"),

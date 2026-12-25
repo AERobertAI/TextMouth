@@ -52,6 +52,7 @@ final class BookPictureCountTests: XCTestCase {
         let lines: [(Book, String?)] = [
             (try book(.epub, text: text), "3, 2 without a description"),
             (try book(.docx, text: "![Pier](<>)"), "1, none without a description"),
+            (try book(.slides, text: text), "3, 2 without a description"),
             (try book(.epub, text: "Words."), nil),
             (try book(.markdown, text: text), nil),
             (try book(.rtfd, text: text), nil),

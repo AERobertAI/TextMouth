@@ -12,6 +12,7 @@ enum BookPictureCount {
     /// its text in a way that isn't read.
     static let formats: Set<BookFormat> = [
         .epub, .html, .webarchive, .daisy, .mobi, .fictionBook, .docx, .rtf, .doc, .odt, .wordml,
+        .slides, .iworkKeynote, .iworkPages, .iworkNumbers,
     ]
 
     /// The line's value for `book`, "12, 3 without a description"; nil when the

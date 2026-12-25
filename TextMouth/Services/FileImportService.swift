@@ -2516,7 +2516,8 @@ enum FileImportService {
     /// With `refusingBlankText` set, a plain text, Markdown, HTML, or
     /// textutil book (`formatsRefusedWhenBlank`), or a DTBook on its own
     /// (`refusesBlankText(_:)`), none of whose chapters holds a character
-    /// other than white space fails with `FileImportError.noTextToRead`, so a blank
+    /// other than white space (`Chapter.holdsText`) fails with
+    /// `FileImportError.noTextToRead`, so a blank
     /// file is not imported as a silent, empty book. The check is here, not
     /// in `MarkdownCacheService`, because every rebuild of an existing book's
     /// text goes through that, and a book already in the library must never
@@ -2610,8 +2611,7 @@ enum FileImportService {
             book.applyContentIndexSummary(index)
             return ReadableContent(index: index)
         }
-        if refusingBlankText, refusesBlankText(book),
-           !generated.content.chapters.contains(where: { chapter in chapter.text.contains { !$0.isWhitespace } }) {
+        if refusingBlankText, refusesBlankText(book), !generated.content.chapters.contains(where: \.holdsText) {
             throw FileImportError.noTextToRead
         }
         return ReadableContent(index: generated.content.contentIndex, report: generated.report)

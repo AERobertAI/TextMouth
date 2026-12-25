@@ -197,7 +197,8 @@ extension XCTestCase {
         xmlns:presentation="urn:oasis:names:tc:opendocument:xmlns:presentation:1.0" \
         xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" \
         xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" \
-        xmlns:dc="http://purl.org/dc/elements/1.1/"
+        xmlns:dc="http://purl.org/dc/elements/1.1/" \
+        xmlns:xlink="http://www.w3.org/1999/xlink"
         """
 
     /// The media type of an OpenDocument presentation.

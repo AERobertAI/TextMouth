@@ -325,20 +325,23 @@ enum PageReaderVersions {
             // (FR63, `SlideWording.heading(number:title:)`), and a deck that
             // begins at another number is numbered from it, so every such
             // book is read again once. A picture's description is marked as
-            // one there too, so that the Pictures setting applies (B257). A PowerPoint
+            // one there too, so that the Pictures setting applies (B257), and a
+            // picture without one says so (FR62). A PowerPoint
             // paragraph's bullet or number is its file's too (FU17).
             return "1.1.0"
         case .iworkKeynote:
             // A Keynote presentation's pages are its slides, from its first
             // reading. At "1.1.0" it is written as every slide deck is, its
             // notes after "Speaker notes:" (FU16), its headings saying their
-            // slides' numbers, and its pictures marked as pictures (B258).
+            // slides' numbers, and its pictures marked as pictures (B258), or
+            // as ones without a description (FR62).
             return "1.1.0"
         case .iworkPages, .iworkNumbers:
             // Neither app's file keeps pages, so these write no page
             // markers; a version is how their books are read again when what
             // the reader makes of them changes. At "1.1.0" a picture is
-            // marked as one, so that the Pictures setting applies (B258), and
+            // marked as one, so that the Pictures setting applies (B258), or as
+            // one without a description (FR62), and
             // a Numbers number, currency, percentage, or duration is written
             // as the other spreadsheet readers write it (FU16).
             return "1.1.0"

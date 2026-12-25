@@ -44,8 +44,9 @@ package enum IWorkType {
     package static let shape = 2011
     /// `TSWP.ParagraphStyleArchive`.
     package static let paragraphStyle = 2022
-    /// `TSD.ImageArchive` and `TSD.MovieArchive`.
-    package static let media: Set<Int> = [3005, 3007]
+    /// `TSD.ImageArchive`, and it and `TSD.MovieArchive`.
+    package static let image = 3005
+    package static let media: Set<Int> = [image, 3007]
     /// `TSD.GroupArchive`.
     package static let group = 3008
     /// `TST.TableInfoArchive`, and `TST.WPTableInfoArchive`, which wraps one.
