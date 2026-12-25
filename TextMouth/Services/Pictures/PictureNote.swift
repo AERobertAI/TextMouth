@@ -101,7 +101,7 @@ struct PictureNoteSound: Hashable, Sendable {
     /// volume; empty when its file can't be read, and then none is heard.
     func samples(atRate sampleRate: Double) -> [Float] {
         guard let url = SoundEffectService.soundFile(named: name),
-              let file = try? AVAudioFile(forReading: url),
+              let file = try? AVAudioFile(forReading: url), // lint-ok: only the app's own .wav sounds and the system's .aiff sounds have a file here
               let sound = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)),
               (try? file.read(into: sound)) != nil,
               let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1),
