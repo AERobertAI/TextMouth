@@ -70,7 +70,9 @@ The classes of the area `formatted` that phase 2 added or grew:
   The Mac has no such test.
   After each command the log has, with the seconds since its last press, VoiceOver's words and the app's own lines on where it sent VoiceOver and where that landed.
   The test holds them to each other: VoiceOver stands where the app sent it, landed there once, and said that paragraph and no other.
-  Where VoiceOver was there already it lands nowhere, and a paused skip says the sentence.
+  It was there already only if its words before the command were that paragraph's: then it lands nowhere and doesn't say the paragraph again, and a paused skip says the sentence.
+  On a page that has just come in, a landing the app isn't told of is counted and is no failure, since VoiceOver says the paragraph.
+  A try whose key reached the app twice (Q75) is left out and counted.
   With Play from VoiceOver's place on, each swipe must tell the app its paragraph; the two-finger double tap itself is a hand check.
   After a wrong try the next ones are still judged by where the speech is, so each failure in the list is one of its own.
 - What a whole book in one page would cost is measured by two tests:

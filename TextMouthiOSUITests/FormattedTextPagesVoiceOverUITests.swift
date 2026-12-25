@@ -121,7 +121,7 @@ final class FormattedTextSkipsVoiceOverUITests: TextMouthUITestCase {
                     : record.speech("moveBackward") { try service.moveBackward() }
                 RunLoop.current.run(until: Date().addingTimeInterval(0.7))
                 // By name, since both can come in one millisecond, the finest the log tells.
-                let lines = try focusLines(of: launch).map(\.text).sorted()
+                let lines = try focusLines(of: launch).map(\.text).filter { $0.contains("=") }.sorted()
                 let block = Leaves.leaf(in: words).flatMap { leaf in leafShown(in: app).map { leaf - $0 } } ?? -1
                 let wanted = ["FORMATTED_FOCUS block=\(block)", "FORMATTED_FOCUS moved=to the page's focus"]
                 swipes += 1
@@ -217,6 +217,8 @@ private struct Outcome {
     let aimed: Int?
     /// Whether VoiceOver was there already, by the app's own log: known before it asked, or found out by asking.
     let stayed: Bool
+    /// Whether the app sent VoiceOver to a page that had just come in, and was told of no landing there.
+    let untold: Bool
     /// How many times the app asked VoiceOver to go somewhere, and how many times VoiceOver landed in the text after it, or
     /// at all where the app asked for nothing.
     let asks: Int, landings: Int
@@ -231,9 +233,11 @@ private struct Outcome {
             line.hasPrefix("FORMATTED_FOCUS \(name)=") ? line.split(separator: "=").last.flatMap { Int($0) } : nil
         }
         let asked = lines.filter { block("asked", in: $0.text) != nil }
-        let last = lines.last { block("asked", in: $0.text) ?? block("stays", in: $0.text) != nil }?.text ?? ""
-        (asks, stayed) = (asked.count, block("stays", in: last) != nil)
-        aimed = (block("asked", in: last) ?? block("stays", in: last)).flatMap { block in shown.map { $0 + block } }
+        /// The block of a line that says where the app meant VoiceOver to be.
+        func aim(in line: String) -> Int? { ["asked", "stays", "untold"].lazy.compactMap { block($0, in: line) }.first }
+        let last = lines.last { aim(in: $0.text) != nil }?.text ?? ""
+        (asks, stayed, untold) = (asked.count, block("stays", in: last) != nil, block("untold", in: last) != nil)
+        aimed = aim(in: last).flatMap { block in shown.map { $0 + block } }
         let since = asked.last?.at ?? 0
         landings = lines.filter { $0.at >= since && $0.text.hasPrefix("FORMATTED_FOCUS moved=") }.count
         // The service gives VoiceOver's last words again until it has new ones.
@@ -242,11 +246,12 @@ private struct Outcome {
     }
 }
 
-/// How a move was made: when its last press began, the longest time between two presses of a key, in seconds, and
-/// VoiceOver's last words before the last press.
+/// How a move was made: when its last press began, the longest time between two presses of a key, in seconds, VoiceOver's
+/// last words before the last press, and how many more keys reached the app than were pressed.
 private struct Press {
     var at = Date(), apart: TimeInterval = 0
     var standing: String?
+    var extraKeys = 0
 }
 
 private extension TextMouthUITestCase {
@@ -272,17 +277,18 @@ private extension TextMouthUITestCase {
         let sentences = outcome.words.filter { $0.hasPrefix(Leaves.secondSentence) }.count
         let isInside = move == .inside || move == .insideAfterReturn
         if outcome.stayed {
-            // Where it was already, VoiceOver lands nowhere, and the app asks it only if it couldn't know. Paused, the app says
-            // the sentence, which may be all of the paragraph and so the words VoiceOver said last.
-            guard outcome.landings == 0, outcome.asks == (move == .insideAfterReturn ? 1 : 0) || !isInside else { return false }
-            if isInside { return outcome.said.isEmpty && sentences == (playing ? 0 : 1) }
-            return outcome.said == (playing ? [] : [aimed]) || Leaves.leaf(in: standing) == aimed && outcome.said.isEmpty
+            // It was there already only if its words before the command were that paragraph's. Then it lands nowhere and doesn't
+            // say the paragraph again, and the app asks it only if it couldn't know. Paused, the app says the new sentence.
+            return Leaves.leaf(in: standing) == aimed && outcome.said.isEmpty && outcome.landings == 0
+                && (outcome.asks == (move == .insideAfterReturn ? 1 : 0) || !isInside)
+                && sentences == (isInside && !playing ? 1 : 0)
         }
-        // Paused, a skip inside VoiceOver's own paragraph moves it nowhere. While the book plays, the speech may have gone on
-        // to the next one, and VoiceOver, once taken there, says that paragraph and lands once. A sheet that closes may put it
-        // back where it was first.
+        // From anywhere else it comes to the paragraph and says that one, once. Paused, a skip inside VoiceOver's own paragraph
+        // moves it nowhere; while the book plays, the speech may have gone on to the next one. It lands once, which the app
+        // isn't always told on a new page. A sheet that closes, and a button pressed that goes with its page, may put it
+        // somewhere else first.
         return outcome.asks == 1 && sentences == 0 && (playing || !isInside) && outcome.said == [aimed]
-            && (outcome.landings == 1 || move == .goToPage)
+            && (outcome.landings == (outcome.untold ? 0 : 1) || [.goToPage, .nextPage, .previousPage].contains(move))
     }
 
     /// Opens a book of `text` one page at a time, playing or not, with VoiceOver on and the app's keys and log noted.
@@ -323,11 +329,16 @@ private extension TextMouthUITestCase {
         /// VoiceOver's words where it is, the paragraph they name, and the paragraph the latest skip or Go to Page came to.
         var words = comeToTheFirstParagraph(in: launch), on = Leaves.leaf(in: words), spoken = 1
         _ = try focusLines(of: launch)
-        var tries: [Move: Int] = [:], stays = 0, failures: [String] = []
+        var tries: [Move: Int] = [:], stays = 0, untold = 0, leftOut = 0, failures: [String] = []
+        /// Whether the speech is in the first sentence of its paragraph, as it is in the book's when the test begins.
+        var isInFirstSentence = true
         /// Writes the counts, by which three launches are added up.
         func noteTheCounts() {
             let counts = Move.allCases.filter(moves.contains).map { "\($0.rawValue) \(tries[$0] ?? 0)" }.joined(separator: ", ")
-            record.note("\(state): tries: \(counts); VoiceOver there already: \(stays); wrong: \(failures.count)")
+            record.note(
+                "\(state): tries: \(counts); VoiceOver there already: \(stays); landings untold: \(untold); "
+                    + "left out, a key came twice: \(leftOut); wrong: \(failures.count)"
+            )
         }
         trying: while record.secondsLeft > Leaves.lastReadingSeconds {
             for move in moves where record.secondsLeft > Leaves.lastReadingSeconds {
@@ -343,13 +354,15 @@ private extension TextMouthUITestCase {
                 let asked = page > Leaves.pageCount / 2 ? 3 + (tries[.goToPage] ?? 0) : page + 5
                 let press: Press
                 do {
-                    press = try make(move, askingFor: asked, isFirst: tries.isEmpty, playing: playing, in: launch)
+                    press = try make(move, askingFor: asked, fromFirstSentence: isInFirstSentence, playing: playing, in: launch)
                 } catch where !failures.isEmpty {
                     // What was wrong before is why this move can't be made: a page left behind has no Previous page, say.
                     record.note("stopped, \(move.rawValue) can't be made: \(error)")
                     break trying
                 }
                 let phrases = self.phrases(service, record: record, for: 2.5, every: 0.1)
+                // A key's second coming can take a second. Go to Page's keys are typed into its field, and aren't counted.
+                let extraKeys = try move == .goToPage ? 0 : press.extraKeys + newNotes(in: launch.keys, since: &launch.readKeys).count
                 // Read before VoiceOver is moved to find its place, which lands it again.
                 let lines = try focusLines(of: launch).filter { $0.at >= press.at.timeIntervalSince1970 }
                 if move == .goToPage, app.textFields["Page"].exists {
@@ -359,6 +372,16 @@ private extension TextMouthUITestCase {
                 var outcome = Outcome(of: phrases, after: press.standing, lines, shown: shown)
                 words = place(of: service, record: record)
                 outcome.now = Leaves.leaf(in: words)
+                isInFirstSentence = false
+                if extraKeys > 0 {
+                    // One more skip than the test made, or none if it came too soon to skip: the next try begins from where the
+                    // speech is now. Paused inside a paragraph that is a sentence more, the first one of the paragraph after.
+                    leftOut += 1
+                    record.note("left out, \(move.rawValue): a key came twice; on \(outcome.now ?? 0), sent to \(outcome.aimed ?? 0)")
+                    isInFirstSentence = !playing && outcome.aimed == spoken + 2
+                    (on, spoken) = (outcome.now, outcome.aimed ?? spoken)
+                    continue
+                }
                 /// The paragraphs the command may have led to: one, unless the speech has gone on by itself since the last one.
                 let right: ClosedRange<Int>
                 switch move {
@@ -373,8 +396,10 @@ private extension TextMouthUITestCase {
                 let isRight = isRight(outcome, after: move, playing: playing, within: right, standing: press.standing)
                 tries[move, default: 0] += 1
                 if outcome.stayed { stays += 1 }
+                if outcome.untold { untold += 1 }
+                let way = outcome.stayed ? ", there already" : outcome.untold ? ", landing untold" : ""
                 let summary = "on \(outcome.now.map(String.init) ?? "nothing"), "
-                    + "sent to \(outcome.aimed.map(String.init) ?? "nothing")\(outcome.stayed ? ", there already" : ""), right is \(right), "
+                    + "sent to \(outcome.aimed.map(String.init) ?? "nothing")\(way), right is \(right), "
                     + "said \(outcome.said), landed \(outcome.landings) times"
                 record.note(
                     "try \(state) \(move.rawValue): \(isRight ? "right" : "WRONG"), from \(on ?? 0), \(summary), "
@@ -409,8 +434,9 @@ private extension TextMouthUITestCase {
     }
 
     /// What the app has logged of VoiceOver's focus since the last asking, oldest first, each line with its seconds since 1970:
-    /// `FORMATTED_FOCUS asked=2` as the app sends VoiceOver to a paragraph, `stays=2` where it was there already, `block=2`
-    /// for the page's own focus, `moved` for a landing of VoiceOver's in the text, `outside` for one beside it, and
+    /// `FORMATTED_FOCUS asked=2` as the app sends VoiceOver to a paragraph, `stays=2` where it was there already, `untold=2`
+    /// where no landing was told on a new page, `block=2` for the page's own focus, `moved` for a landing of VoiceOver's in the
+    /// text, `early` for one while a page loads, `outside` for one beside the text, `unplaced` for one the app can't place, and
     /// `VOICEOVER_NOT_FOLLOWED` for a request VoiceOver didn't follow.
     @available(iOS 27.0, *)
     func focusLines(of launch: Launch) throws -> [(at: TimeInterval, text: String)] {
@@ -425,16 +451,19 @@ private extension TextMouthUITestCase {
     }
 
     /// Makes `move` as a VoiceOver user does: a skip and Go to Page by their keys, a page by its button in the text.
-    /// `isFirst` says that the speech is still in the first sentence of the book.
+    /// `fromFirstSentence` says that the speech is in the first sentence of its paragraph.
     @available(iOS 27.0, *)
-    func make(_ move: Move, askingFor page: Int, isFirst: Bool, playing: Bool, in launch: Launch) throws -> Press {
+    func make(_ move: Move, askingFor page: Int, fromFirstSentence: Bool, playing: Bool, in launch: Launch) throws -> Press {
         let (app, service) = (launch.app, launch.service)
+        /// How many more keys reached the app than were pressed, in all of the move.
+        var extraKeys = 0
+        _ = try newNotes(in: launch.keys, since: &launch.readKeys)
         /// VoiceOver's last words.
         func standing() -> String? { try? service.currentSpeech().utterance }
         /// Presses `key` `count` times, each by `press` and `pause` seconds apart at least, writes what reached the app, and stops
-        /// the test when that was another key: nothing after it would mean anything.
+        /// the test when that was another key: nothing after it would mean anything. With VoiceOver on, GitHub's Mac hands
+        /// about one press in a hundred to the app twice (Q75), and the try is left out.
         func skip(_ key: String, _ count: Int, pause: TimeInterval = 0, press: () throws -> Void) throws -> Press {
-            _ = try newNotes(in: launch.keys, since: &launch.readKeys)
             var made = Press()
             for number in 1...count {
                 if number > 1 { RunLoop.current.run(until: Date().addingTimeInterval(pause)) }
@@ -443,16 +472,19 @@ private extension TextMouthUITestCase {
                 (made.at, made.standing) = (now, words)
                 try press()
             }
-            // The app notes a key once it has taken it.
+            // The app notes a key once it has taken it. One more of the move's skip before is among them if it came late.
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
             let met = try newNotes(in: launch.keys, since: &launch.readKeys)
             launch.record.note("\(key), pressed \(count) times, reached the app \(met.count) times, as \(met)")
-            guard met.count == count, met.allSatisfy({ $0.hasPrefix("\(key): ") }) else {
+            extraKeys += met.count - count
+            // Two more in one move could leave the speech in either sentence.
+            guard met.count >= count, extraKeys <= 1 || move == .quick, met.allSatisfy({ $0.hasPrefix("\(key): ") }) else {
                 throw VoiceOverTestStopped(
                     what: "\(key), pressed \(count) times, reached the app as \(met), and it is now at \(screen(of: app))",
                     lines: launch.record.lines
                 )
             }
+            made.extraKeys = extraKeys
             return made
         }
         /// Presses a skip's key, which `typeKey` follows by half a second's wait for the app, as long as the app waits for a next one.
@@ -470,7 +502,7 @@ private extension TextMouthUITestCase {
             return try skip("J")
         case .inside, .insideFromElsewhere, .insideAfterReturn:
             // To the next paragraph's first sentence, from this one's second.
-            _ = try skip("L", isFirst ? 2 : 1)
+            _ = try skip("L", fromFirstSentence ? 2 : 1)
             RunLoop.current.run(until: Date().addingTimeInterval(landing))
             if move != .inside { launch.record.speech("moveForward off the paragraph") { try service.moveForward() } }
             if move == .insideAfterReturn { launch.record.speech("moveBackward onto it again") { try service.moveBackward() } }
