@@ -116,7 +116,7 @@ final class VoiceOverLandingTests: XCTestCase {
         VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
         place.marked.removeFromSuperview()
         place.other.setAccessibilityIdentifier(voiceOverFocusID)
-        VoiceOverLanding.shared.markedElementAppeared(in: place.window, takesKeyboard: {}, keyboardFollows: true)
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window)
         XCTAssertEqual(moves, [place.other], "VoiceOver was taken to be on the new control")
     }
 
