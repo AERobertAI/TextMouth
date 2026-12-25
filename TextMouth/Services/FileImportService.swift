@@ -73,14 +73,14 @@ struct ImportedBook {
     /// so the original is the only copy of the rest: a DAISY audio ZIP,
     /// whose audio becomes the book while its text (the DTBook a braille
     /// reader uses), its images, and anything else the archive holds stay
-    /// in the archive; or a narrated EPUB (FMT46), whose narration becomes
+    /// in the archive; a DAISY ZIP with other books beside the one imported
+    /// (B261); or a narrated EPUB (FMT46), whose narration becomes
     /// the book with its words, while its pictures and layout stay in the
     /// EPUB. Such an original is never deleted or offered for deletion.
     var tookOnlyPartOfOriginal = false
-    /// What a DAISY audio ZIP's import left in the archive, and the archive's
-    /// name, when it took only part of its original: names the book and the
-    /// archive in `originalKeptNotice`, and counts the other books the
-    /// archive holds that were not imported. Nil for every other import.
+    /// What a DAISY ZIP's import left in the archive, and the archive's name:
+    /// `originalKeptNotice` names the book, the archive, and the files that
+    /// were not imported. Nil for every other import.
     var archiveLeftovers: DAISYArchiveLeftovers?
     /// What the import tells the listener once the book is in the library,
     /// besides what is missing from it (`warning`): the entries a playlist
@@ -136,7 +136,7 @@ struct ImportedBook {
     /// lacks is the only copy of it (`lacksSound`). An RTFD's original is a
     /// folder, which an import never deletes; an original the import took
     /// only part of is the only copy of the rest, and the only imports that
-    /// do that are a DAISY audio ZIP's, which names its leftovers, and a
+    /// do that are a DAISY ZIP's, which names its leftovers, and a
     /// narrated EPUB's, so the words name what is left. Nil for any
     /// other import, whose original is deleted, offered, or kept without a
     /// word (a folder other than an RTFD is kept silently, as it always
@@ -183,38 +183,44 @@ struct ImportedBook {
     }
 }
 
-/// What the audio import of a DAISY archive left in the archive
-/// (`FileImportService.daisyArchiveLeftovers(of:archiveName:)`).
+/// What the import of a DAISY archive left in the archive
+/// (`FileImportService.daisyArchiveLeftovers(of:archiveName:takingOnlyAudio:)`).
 struct DAISYArchiveLeftovers: Equatable {
     /// The archive's file name.
     var archiveName: String
-    /// Whether the DAISY folder holds text the audio book lacks.
+    /// Whether the DAISY book has text the audio book lacks.
     var holdsText: Bool
-    /// How many other books the archive holds outside the DAISY folder.
-    var otherBookCount: Int
+    /// The names of the files and DAISY folders beside the book that TextMouth
+    /// could import, and didn't.
+    var otherBooks: [String]
 
     /// Whether the archive holds nothing the import left behind.
-    var isEmpty: Bool { !holdsText && otherBookCount == 0 }
+    var isEmpty: Bool { !holdsText && otherBooks.isEmpty }
 }
 
 /// The files a SMIL document's text elements name, which tell whether a
-/// DAISY book has text of its own beyond its navigation.
+/// DAISY book has text of its own beyond its navigation, or those its audio
+/// elements name, which tell the book's tracks from other audio.
 final class SMILTextSources: NSObject, XMLParserDelegate {
-    /// The `src` of each text element read, fragments included.
+    /// The name of the elements looked for.
+    private let element: String
+    /// The `src` of each such element read, fragments included.
     private var sources: [String] = []
 
-    /// The `src` of each text element in `data`, in order, up to the point
-    /// a damaged document stops the read; the sources found stand.
+    private init(element: String) { self.element = element }
+
+    /// The `src` of each element of `data` named `element`, in order, up to
+    /// the point a damaged document stops the read; the sources found stand.
     ///
     /// A file the XML guard refuses (a tag with too many attributes, entities
     /// of its own, an encoding it cannot see through; `XMLInputGuard`) is
     /// never given to the XML parser, but it still names its text: the
-    /// sources are found by `sourcesWithoutParsing(_:)`. Reading none would
+    /// sources are found by `sourcesWithoutParsing(_:of:)`. Reading none would
     /// say a book has no text of its own, and the archive that holds the
     /// only copy of that text would be offered for deletion.
-    static func scan(_ data: Data) -> [String] {
-        guard XMLInputGuard.problem(with: data) == nil else { return sourcesWithoutParsing(data) }
-        let scanner = SMILTextSources()
+    static func scan(_ data: Data, for element: String = "text") -> [String] {
+        guard XMLInputGuard.problem(with: data) == nil else { return sourcesWithoutParsing(data, of: element) }
+        let scanner = SMILTextSources(element: element)
         let parser = XMLParser(data: data)
         parser.shouldResolveExternalEntities = false
         parser.delegate = scanner
@@ -227,28 +233,29 @@ final class SMILTextSources: NSObject, XMLParserDelegate {
         qualifiedName qName: String?, attributes attributeDict: [String: String]
     ) {
         // Prefixed names ("smil:text") count; only the local name matters.
-        guard elementName.split(separator: ":").last == "text", let source = attributeDict["src"] else { return }
+        guard elementName.split(separator: ":").last == element[...], let source = attributeDict["src"] else { return }
         sources.append(source)
     }
 
-    /// A text element's start tag, its prefix allowed (`smil:text`), up to
+    /// The start tag of an `element`, its prefix allowed (`smil:text`), up to
     /// its `src` attribute in either kind of quotation mark. The white space
     /// after the name is looked at but not consumed (`(?=\s)`), so a `src`
     /// that comes first is found by the white space before it. The tag's other
     /// attributes are passed over by `[^<>]*?`, which never crosses the start
     /// or the end of another tag, so a file made of unclosed tags is read in
     /// one pass, not once for each. Group 1 and 2 are the source.
-    private static let sourcePattern =
-        #"<(?:[^\s<>:/]+:)?text(?=\s)[^<>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)')"#
+    private static func sourcePattern(of element: String) -> String {
+        #"<(?:[^\s<>:/]+:)?\#(element)(?=\s)[^<>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)')"#
+    }
 
-    /// The `src` of each text element in `data`, found as text and not as
+    /// The `src` of each `element` in `data`, found as text and not as
     /// XML, for a file the guard keeps from the XML parser: no entity is
     /// expanded and no document type read, so the file costs no more than a
     /// pass over its bytes. ISO Latin 1 gives every byte a character, so
     /// markup in any ASCII-compatible encoding reads as it is written.
-    private static func sourcesWithoutParsing(_ data: Data) -> [String] {
+    private static func sourcesWithoutParsing(_ data: Data, of element: String) -> [String] {
         guard let markup = String(data: data, encoding: .isoLatin1),
-              let expression = try? NSRegularExpression(pattern: sourcePattern) else { return [] }
+              let expression = try? NSRegularExpression(pattern: sourcePattern(of: element)) else { return [] }
         return expression.matches(in: markup, range: NSRange(markup.startIndex..., in: markup)).compactMap { match in
             [1, 2].lazy.compactMap { Range(match.range(at: $0), in: markup) }.first.map { String(markup[$0]) }
         }
@@ -938,7 +945,8 @@ enum ZipImportCancellation: Equatable, Sendable {
 struct ImportCandidates: Equatable {
     /// The books to import.
     var books: [URL] = []
-    /// The archives inside that could not be searched.
+    /// The archives inside that could not be searched, and the folders of
+    /// DAISY books with files the batch passes over.
     var failures: [ZipImportFailure] = []
     /// The files passed over as no book TextMouth imports.
     var nonBookFiles = NonBookFiles()
@@ -1578,6 +1586,14 @@ enum FileImportService {
             // A DAISY package is copied file by file from its folder; an RTFD
             // is a folder, whole, which no import deletes.
             imported.isFromFolder = package != nil || isRTFDFolder(sourceURL)
+            // A DAISY ZIP is copied whole, and another book in it would be out of reach in this book's package (B261).
+            if format == .daisy, package == nil, let archive = Archive.openedForReading(at: sourceURL) {
+                let left = daisyArchiveLeftovers(
+                    of: ArchiveFileProvider(archive: archive), archiveName: (original ?? sourceURL).lastPathComponent, takingOnlyAudio: false
+                )
+                imported.tookOnlyPartOfOriginal = !left.isEmpty
+                imported.archiveLeftovers = left
+            }
             imported.isFromWeb = web != nil
             imported.notice = joinedNotices(narrationNotice, imported.notice)
             return imported
@@ -2869,7 +2885,9 @@ enum FileImportService {
     /// - A DAISY book kept as loose files in a folder of its own is one
     ///   book, listed as that folder, and none of the files inside counts
     ///   on its own. A folder with several books' package files lists each
-    ///   package file instead, since it names no one book.
+    ///   package file instead, since it names no one book. Another book in
+    ///   the folder is named among the failures, which keeps the archive
+    ///   (`leftBeside(_:in:named:)`, B261).
     /// - An archive whose own top level holds a DAISY book is that book.
     /// - A folder that is a Rich Text with Attachments document (an .rtfd,
     ///   a package the Finder shows as one file) is one book, listed as
@@ -2895,7 +2913,9 @@ enum FileImportService {
     ///   one is unpacked.
     static func importCandidates(in directory: URL, unpacking nested: NestedArchiveUnpacking) throws -> ImportCandidates {
         let topLevelBooks = DAISYParser.packageEntryPoints(in: directory)
-        guard topLevelBooks.isEmpty else { return ImportCandidates(books: topLevelBooks) }
+        guard topLevelBooks.isEmpty else {
+            return ImportCandidates(books: topLevelBooks, failures: try leftBeside(topLevelBooks, in: directory, named: topLevelBooks[0].lastPathComponent))
+        }
         guard let entries = FileManager.default.enumerator(
             at: directory,
             includingPropertiesForKeys: [.isDirectoryKey],
@@ -2924,6 +2944,7 @@ enum FileImportService {
                 guard !packageFiles.isEmpty else { continue }
                 entries.skipDescendants()
                 found.books += packageFiles.count == 1 ? [url] : packageFiles
+                found.failures += try leftBeside(packageFiles, in: url, named: url.lastPathComponent)
             } else if ArchiveInspection.isArchiveOrCompressedFile(named: url.lastPathComponent) {
                 if DAISYParser.isDAISYZip(url: url) {
                     found.books.append(url)
@@ -3143,6 +3164,11 @@ enum FileImportService {
                 seenBookIDs.insert(imported.book.id)
                 books.append(imported.book)
                 if imported.tookOnlyPartOfOriginal { tookOnlyPartOfABook = true }
+                if let left = imported.archiveLeftovers, !left.otherBooks.isEmpty {
+                    failures.append(ZipImportFailure(
+                        fileName: fileURL.lastPathComponent, message: DAISYArchiveWording.notImported(left.otherBooks)
+                    ))
+                }
                 if !imported.report.isComplete {
                     incompleteBooks.append(
                         ZipImportFailure(
@@ -3506,9 +3532,7 @@ enum FileImportService {
             // archive, which is then their only copy, so it is never
             // deleted. An audio-only talking book in an archive of its own
             // leaves nothing behind, so the preference stands.
-            let leftovers = daisyArchiveLeftovers(
-                of: source, archiveName: shown.lastPathComponent
-            )
+            let leftovers = daisyArchiveLeftovers(of: source, archiveName: shown.lastPathComponent)
             imported.tookOnlyPartOfOriginal = !leftovers.isEmpty
             imported.archiveLeftovers = leftovers
             imported.chapterNaming = chapterNaming
@@ -3521,72 +3545,188 @@ enum FileImportService {
     /// the question.
     private static let leftoverScanLimit = 2_000
 
-    /// What the audio import of a DAISY archive leaves in the archive that
-    /// `provider` reads: whether the DAISY folder holds text the audio book
-    /// lacks (a DTBook, or a text document a SMIL file points to, other than
-    /// the navigation file, which a talking book's SMIL files point to for
-    /// its headings), and how many other books lie outside that folder: DAISY
-    /// books in folders of their own, and files of the formats TextMouth
-    /// imports (audio not counted, since loose tracks are no book).
+    /// What the import of one DAISY book leaves in the archive that
+    /// `provider` reads: whether the book has text the audio book lacks (a
+    /// DTBook, or a text document a SMIL file points to, other than the
+    /// navigation file, which a talking book's SMIL files point to for its
+    /// headings), and what else TextMouth could import
+    /// (`booksBesideDAISYBook(_:in:under:isItsOwn:)`), wherever it lies
+    /// (B261).
     ///
-    /// The DAISY folder is the one holding the package or navigation file
-    /// (`DAISYParser.packageFolders(inArchivePaths:)`), the archive's top
-    /// level when the book lies there. Hidden entries and `__MACOSX` hold
-    /// nothing. Nothing is extracted: files are read as the parser reads
-    /// them, within its bounds, and one that cannot be read may hold text.
-    static func daisyArchiveLeftovers(of provider: DAISYFileProvider, archiveName: String) -> DAISYArchiveLeftovers {
-        let paths = provider.listFiles().filter { path in
-            !path.split(separator: "/").contains { $0.hasPrefix(".") || $0 == "__MACOSX" }
+    /// With `takingOnlyAudio`, the book became the audio its SMIL files
+    /// name, so any other readable file is left behind, a page of the book
+    /// that no SMIL file names included. Without it the whole archive was
+    /// copied into the book's package, and only files that are no part of a
+    /// DAISY book count: no reader would ever open them there.
+    ///
+    /// Nothing is extracted: files are read as the parser reads them, within
+    /// its bounds, and one that cannot be read may hold text.
+    static func daisyArchiveLeftovers(
+        of provider: DAISYFileProvider, archiveName: String, takingOnlyAudio: Bool = true
+    ) -> DAISYArchiveLeftovers {
+        let paths = provider.listFiles().filter { !DAISYParser.isHiddenPackagePath($0) }
+        // The importer takes the first navigation file the archive lists, or its first package file without one.
+        let entry = paths.first { DAISYParser.isNCCFileName(($0 as NSString).lastPathComponent) }
+            ?? paths.first { DAISYParser.isPackageEntryName(($0 as NSString).lastPathComponent) } ?? ""
+        let archive = URL(fileURLWithPath: archiveName, isDirectory: true)
+        guard takingOnlyAudio else {
+            let others = booksBesideDAISYBook(entry, in: paths, under: archive, isItsOwn: isDAISYBooksKind)
+            return DAISYArchiveLeftovers(archiveName: archiveName, holdsText: false, otherBooks: others)
         }
-        let folders = DAISYParser.packageFolders(inArchivePaths: paths)
-        let bookFolder = folders.contains("") ? "" : (folders.sortedStably().first ?? "")
-        /// Whether `path` lies in `folder`, "" being the whole archive.
-        func lies(_ path: String, in folder: String) -> Bool {
-            folder.isEmpty || path.hasPrefix(folder + "/")
+        let homes = DAISYBookFolders(entry: entry, paths: paths)
+        let named = namedFiles(among: paths.filter { homes.otherBook(holding: $0) == nil }, provider: provider)
+        let others = booksBesideDAISYBook(entry, in: paths, under: archive) { path in
+            named.text.contains(path.lowercased()) || (formatByName(of: path) == .audio && named.isTrack(path))
         }
-        let inBook = paths.filter { lies($0, in: bookFolder) }
-
-        // Other DAISY books in folders of their own count once each, and
-        // every other file of a book format counts as one book, unless it
-        // lies in a folder that is a DAISY book itself.
-        let otherFolders = folders.subtracting([bookFolder])
-        var otherBooks = bookFolder.isEmpty ? 0 : otherFolders.count
-        if !bookFolder.isEmpty {
-            for path in paths where !lies(path, in: bookFolder) && !otherFolders.contains(where: { lies(path, in: $0) }) {
-                // A picture beside the book is no other book (FMT34).
-                if let format = BookFormat.detectBookAmongOtherFiles(from: URL(fileURLWithPath: path)), !format.isAudio {
-                    otherBooks += 1
-                }
-            }
-        }
-        return DAISYArchiveLeftovers(
-            archiveName: archiveName,
-            holdsText: holdsText(among: inBook, provider: provider),
-            otherBookCount: otherBooks
-        )
+        return DAISYArchiveLeftovers(archiveName: archiveName, holdsText: named.holdsText, otherBooks: others)
     }
 
-    /// Whether the DAISY book whose files are `paths` has text outside its
-    /// navigation: a file with a DTBook root, or a document that a SMIL
-    /// file's text element names and the book holds. A file that can't be
-    /// read may be either, and the archive its only copy.
-    private static func holdsText(among paths: [String], provider: DAISYFileProvider) -> Bool {
-        for path in paths.filter({ $0.lowercased().hasSuffix(".xml") }).prefix(leftoverScanLimit) {
-            guard let data = try? provider.readFile(at: path) else { return true }
-            if XMLDocumentSniffer.rootKind(of: data) == .dtbook { return true }
-        }
-        let held = Set(paths.map { $0.lowercased() })
-        for smil in paths.filter({ $0.lowercased().hasSuffix(".smil") }).prefix(leftoverScanLimit) {
-            guard let data = try? provider.readFile(at: smil) else { return true }
-            for source in SMILTextSources.scan(data) {
-                let target = ParserUtilities.resolvedPackagePath(source, relativeTo: smil, preserveFragment: false)
-                let name = (target as NSString).lastPathComponent
-                if !target.isEmpty, !DAISYParser.isNCCFileName(name), held.contains(target.lowercased()) {
-                    return true
-                }
+    /// The names of what lies among `paths`, relative to `root`, beside the
+    /// DAISY book of the file `entry`, and that TextMouth could import: other
+    /// DAISY books, each by its folder and once, and files of a book format or
+    /// archives that aren't the book's own by `isItsOwn`. Hidden files and
+    /// pictures are no books (FMT34).
+    static func booksBesideDAISYBook(
+        _ entry: String, in paths: [String], under root: URL, isItsOwn: (String) -> Bool
+    ) -> [String] {
+        let homes = DAISYBookFolders(entry: entry, paths: paths)
+        var names: [String] = []
+        var countedFolders = Set<String>()
+        for path in paths where path != entry && !DAISYParser.isHiddenPackagePath(path) {
+            let name = (path as NSString).lastPathComponent
+            if let other = homes.otherBook(holding: path) {
+                // Counted at the file that stands for it, whose name serves for a book without a folder of its own.
+                let folder = (path as NSString).deletingLastPathComponent
+                guard DAISYParser.isPackageEntryName(name), folder == other, countedFolders.insert(other).inserted else { continue }
+                names.append(other.isEmpty ? name : (other as NSString).lastPathComponent)
+            } else if DAISYParser.isPackageEntryName(name) {
+                // A DAISY 2.02 book may have a DAISY 3 package too. Two package files are two books.
+                let isSameBook = DAISYParser.isNCCFileName((entry as NSString).lastPathComponent)
+                if !isSameBook && !isItsOwn(path) { names.append(name) }
+            } else if ArchiveInspection.isArchiveOrCompressedFile(named: name)
+                        || BookFormat.detectBookAmongOtherFiles(from: root.appendingPathComponent(path)) != nil,
+                      !isItsOwn(path) {
+                names.append(name)
             }
         }
-        return false
+        return names.sortedStably { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
+    /// Which DAISY book each file of a folder or an archive belongs to, when
+    /// it holds several: the one in the nearest folder around the file.
+    private struct DAISYBookFolders {
+        /// The folder of the book that was imported, "" for the top level.
+        private let imported: String
+        /// Every folder with a DAISY book, the deepest first.
+        private let all: [String]
+
+        /// The folders among `paths`, where `entry` stands for the imported book.
+        init(entry: String, paths: [String]) {
+            imported = (entry as NSString).deletingLastPathComponent
+            all = DAISYParser.packageFolders(inArchivePaths: paths).sortedStably { $0.count > $1.count }
+        }
+
+        /// The folder of the other DAISY book that `path` lies in; nil in the imported book's own and outside of all.
+        func otherBook(holding path: String) -> String? {
+            all.first { $0.isEmpty || path.hasPrefix($0 + "/") }.flatMap { $0 == imported ? nil : $0 }
+        }
+    }
+
+    /// The format a file at `path` has by its name alone.
+    private static func formatByName(of path: String) -> BookFormat? {
+        BookFormat.format(forExtension: (path as NSString).pathExtension.lowercased())
+    }
+
+    /// Whether the file at `path` is of a kind that a DAISY book consists of,
+    /// a web page or audio: for a book whose folder or archive was copied
+    /// whole, where nothing says which files are its own.
+    private static func isDAISYBooksKind(of path: String) -> Bool {
+        [.html, .audio].contains(formatByName(of: path))
+    }
+
+    /// The line of a batch that names what lies in `folder` beside its DAISY
+    /// books, which `books` stand for, and that the batch passes over; none
+    /// when there is nothing (B261). It keeps the archive, as any failure does.
+    /// The batch's alert calls the place `name`.
+    /// - Throws: `ImportCancelled` when the reader cancels.
+    private static func leftBeside(_ books: [URL], in folder: URL, named name: String) throws -> [ZipImportFailure] {
+        // A book whose files can't be found fails to import, which keeps the archive and is said then.
+        guard let inventories = try ImportCancellation.attempt({ try books.map(DAISYPackageInventory.make(for:)) }),
+              let entry = inventories.first?.entryPath else { return [] }
+        let message: String
+        do {
+            // A book whose references can't be followed is copied with its whole folder.
+            let isCopiedWhole = inventories.contains { $0.wholeFolderReason != nil }
+            let own = Set(inventories.flatMap { $0.wholeFolderReason == nil ? $0.paths : [$0.entryPath] }.map { $0.lowercased() })
+            let names = booksBesideDAISYBook(entry, in: try FolderContents.allRegularFilePaths(in: folder), under: folder) { path in
+                own.contains(path.lowercased()) || (isCopiedWhole && isDAISYBooksKind(of: path))
+            }
+            guard !names.isEmpty else { return [] }
+            message = DAISYArchiveWording.notImported(names)
+        } catch {
+            message = ImportFailure.reason(for: error)
+        }
+        return [ZipImportFailure(fileName: name, message: message)]
+    }
+
+    /// What a DAISY book's files say of its text and its tracks.
+    private struct DAISYNamedFiles {
+        /// Whether the book has text outside its navigation.
+        var holdsText = false
+        /// The documents the text elements name and the book holds, in lowercase.
+        var text = Set<String>()
+        /// The tracks the audio elements name, in lowercase.
+        var tracks = Set<String>()
+        /// The file names of the tracks that aren't where they are named, which the converter looks for in every folder.
+        var misplaced = Set<String>()
+        /// Whether some files weren't read, so that any audio may be the book's.
+        var isCutShort = false
+
+        /// Whether the audio file at `path` is one of the book's tracks.
+        func isTrack(_ path: String) -> Bool {
+            let path = path.lowercased()
+            return isCutShort || tracks.contains(path) || misplaced.contains((path as NSString).lastPathComponent)
+        }
+    }
+
+    /// The text and tracks of the DAISY book whose files are `paths`: an XML
+    /// file that TextMouth reads, a DTBook above all, is text, and so is a
+    /// document that a SMIL file's text element names and the book holds. A
+    /// file that can't be read, or one too many, may be either, and the
+    /// archive its only copy. Tracks are named by the SMIL files, and by the
+    /// audio labels of the navigation and resource files.
+    private static func namedFiles(among paths: [String], provider: DAISYFileProvider) -> DAISYNamedFiles {
+        var named = DAISYNamedFiles()
+        /// The files with one of `extensions`, as many as are read.
+        func files(_ extensions: Set<String>) -> [String] {
+            let all = paths.filter { extensions.contains(($0 as NSString).pathExtension.lowercased()) }
+            if all.count > leftoverScanLimit { named.isCutShort = true }
+            return Array(all.prefix(leftoverScanLimit))
+        }
+        named.holdsText = files(["xml"]).contains { path in
+            guard let data = try? provider.readFile(at: path) else { return true }
+            return XMLDocumentSniffer.rootKind(of: data) != .other
+        }
+        let held = Set(paths.map { $0.lowercased() })
+        for file in files(["smil", "ncx", "res"]) {
+            guard let data = try? provider.readFile(at: file) else {
+                named.isCutShort = true
+                continue
+            }
+            /// The files of the book that the elements named `element` name.
+            func targets(of element: String) -> [String] {
+                SMILTextSources.scan(data, for: element).map {
+                    ParserUtilities.resolvedPackagePath($0, relativeTo: file, preserveFragment: false).lowercased()
+                }
+            }
+            named.text.formUnion(targets(of: "text").filter { target in
+                held.contains(target) && !DAISYParser.isNCCFileName((target as NSString).lastPathComponent)
+            })
+            named.tracks.formUnion(targets(of: "audio"))
+        }
+        named.misplaced = Set(named.tracks.subtracting(held).map { ($0 as NSString).lastPathComponent })
+        named.holdsText = named.holdsText || !named.text.isEmpty || named.isCutShort
+        return named
     }
 
     /// Import a ZIP of audio files as a single multi-chapter audio book.
