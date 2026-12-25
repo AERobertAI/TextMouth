@@ -128,13 +128,14 @@ struct PhoneFormattedTextView: UIViewRepresentable {
 ///   (`UIAccessibility.elementFocusedNotification`), read by the focused
 ///   element's frame against the web view's
 ///   (`FormattedTextFollowPolicy.voiceOverLanding`): inside, the coordinator
-///   is given the point, which the page turns into a paragraph (logged as
-///   `FORMATTED_FOCUS ... by=point`); outside, or under a sheet, the
-///   coordinator is told once that VoiceOver left, and catches up with the
-///   speech; where the app can read no element, the view holds still;
-/// - each focus the page reports, which is how a move inside the web
-///   content reaches the app if WebKit gives the paragraph VoiceOver lands
-///   on the page's focus, as the Mac's probe saw.
+///   is told that it moved, though not to which paragraph, which the iPhone
+///   tells no app; outside, or under a sheet, the coordinator is told once
+///   that VoiceOver left, and catches up with the speech; where the app can
+///   read no element, the view holds still;
+/// - each focus the page reports, which comes with a landing the app asked
+///   for and with one on a button of the page, and with a swipe to other
+///   words only while Play from VoiceOver's place is on
+///   (`FormattedTextCoordinator.tellOfSwipes()`).
 ///
 /// While VoiceOver is in the text, it does what the plain text does with
 /// VoiceOver on it (`PhoneBookTextView`): the screen stays awake, since a
@@ -174,6 +175,7 @@ final class PhoneFormattedFocusWatcher {
             // This is a direct navigation command. For Book Actions the menu wait has already ended.
             VoiceOverLanding.shared.arrive(at: .view { [weak webView] in webView }, immediately: true)
         }
+        text.landingsAreTold = true
         text.voiceOverRuns = { UIAccessibility.isVoiceOverRunning }
         // The AirPods skip with the iPhone locked, too.
         text.voiceOverIsElsewhere = { UIApplication.shared.applicationState != .active }
@@ -225,19 +227,17 @@ final class PhoneFormattedFocusWatcher {
             viewIsCovered: Self.isCovered(webView)
         )
         let change = presence.land(landing)
-        // A listener who went to another control isn't brought back by a
-        // focus still waiting for a loading page (B57).
-        if landing == .outside {
-            // Beside the landings in the text, which the coordinator logs.
+        switch landing {
+        case .outside:
+            // A listener who went to another control isn't brought back by a
+            // focus still waiting for a loading page (B57). The coordinator
+            // logs the landings in the text.
             voiceOverFocusLog("FORMATTED_FOCUS outside")
             text.voiceOverLandedOutside()
-        }
-        if case .inText(let point) = landing {
-            // From the screen to the web view, then to the page, which is
-            // scaled by the scroll view's zoom (1, since the page fixes its
-            // text's size).
-            let zoom = max(webView.scrollView.zoomScale, 0.01)
-            text.noteVoiceOverFocus(atViewPoint: CGPoint(x: (point.x - view.minX) / zoom, y: (point.y - view.minY) / zoom))
+        case .inText:
+            text.voiceOverMovedInText()
+        case .unknown:
+            voiceOverFocusLog("FORMATTED_FOCUS unplaced")
         }
         apply(change)
     }
@@ -258,7 +258,7 @@ final class PhoneFormattedFocusWatcher {
             noteReading()
         case .left?:
             allowScreenSleep()
-            text?.noteVoiceOverFocus(atViewPoint: nil)
+            text?.voiceOverLeftText()
         case nil:
             break
         }

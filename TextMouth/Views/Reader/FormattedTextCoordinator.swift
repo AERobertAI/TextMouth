@@ -187,6 +187,17 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// How long after the latest command VoiceOver lands, which a test sets.
     var landingDelay = FormattedTextFollowPolicy.landingDelay
 
+    /// Whether each landing of VoiceOver's in the text is told
+    /// (`voiceOverMovedInText()`), and only that it landed: the iPhone's way.
+    /// The Mac's VoiceOver moves the keyboard focus, which tells the paragraph.
+    var landingsAreTold = false
+
+    /// How long VoiceOver may take from the page's focus to its landing there.
+    var landingAfterFocus = FormattedTextFollowPolicy.landingAfterFocus
+
+    /// The same on a page that has just come in (`pageIsNew`).
+    var landingOnNewPage = FormattedTextFollowPolicy.landingOnNewPage
+
     /// Whether VoiceOver runs, where its press of a paragraph comes as a
     /// plain click (the iPhone); false where the page tells a press from a
     /// click itself (the Mac, by the click's `detail`).
@@ -277,8 +288,27 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// Whether the page shown has loaded and its map held.
     private(set) var isReady = false
 
-    /// The block VoiceOver, or the keyboard, was last on in the page shown.
+    /// The block VoiceOver, or the keyboard, is on in the page shown, as far
+    /// as the page's own focus tells it; nil for none, or for one the app
+    /// can't tell (`voiceOverMovedInText()`).
     private(set) var focusedBlock: Int?
+
+    /// Waits for VoiceOver's landing on the element the page has just given
+    /// focus to (`awaitVoiceOver()`); nil once it has landed or stayed.
+    private var voiceOverOnItsWay: Task<Void, Never>?
+
+    /// Whether the page has come in since VoiceOver's last landing in the
+    /// text. VoiceOver can't be on a paragraph of it already, so it reads the
+    /// one a command takes it to, however late it lands.
+    private var pageIsNew = false
+
+    /// What a skip has left for VoiceOver to read in the text: said after all
+    /// if VoiceOver was on that paragraph already, since it then reads nothing.
+    var sayIfVoiceOverStays: (() -> Void)?
+
+    /// Whether the page's plain paragraphs tell of VoiceOver's swipes
+    /// (`tellOfSwipes()`).
+    private var tellsOfSwipes = false
 
     /// Where that block stands in the chapter's reading text; nil for none.
     private var focusedBlockRange: Range<Int>? {
@@ -586,6 +616,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// a page that has gone meanwhile, and quick presses make one landing.
     /// Speech that moves by itself never comes here.
     func commandMoved(to place: ReaderSpokenPlace) {
+        sayIfVoiceOverStays = nil
         guard holdsListener else { return }
         self.place = place
         landWhenQuiet()
@@ -597,8 +628,9 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         if landing != nil { landWhenQuiet() }
     }
 
-    /// Whether a landing waits that takes VoiceOver to another paragraph,
-    /// whose words it then reads.
+    /// Whether a landing waits that asks VoiceOver to another paragraph than
+    /// the one it is known to be on, and whose words it then reads. If it was
+    /// there without the app's knowing, `sayIfVoiceOverStays` says them.
     var landsOnAnotherParagraph: Bool {
         guard landing != nil, let place else { return false }
         let isShown = isReady && shown?.chapterIndex == place.chapterIndex && shown?.window.contains(place.offset) == true
@@ -627,8 +659,13 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         landing = nil
         guard holdsListener else { return }
         showSpokenPlace()
-        if isReady, let spokenBlock, focusedBlock == spokenBlock { return }
-        focusSpokenBlock()
+        // VoiceOver reads the paragraph as it comes to the page that loads now.
+        if !isReady { sayIfVoiceOverStays = nil }
+        if isReady, let spokenBlock, focusedBlock == spokenBlock {
+            voiceOverStayed()
+        } else {
+            focusSpokenBlock()
+        }
     }
 
     /// Focus went somewhere else than the text, by a command of the app's
@@ -637,6 +674,8 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// the end of the presses, is dropped, so that nothing pulls focus back (B57).
     func focusWentElsewhere() {
         focusWhenReady = nil
+        sayIfVoiceOverStays = nil
+        endWaitForVoiceOver()
         endLanding()
     }
 
@@ -713,30 +752,88 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     }
 
     /// Gives `block` of the page the page's focus, which VoiceOver's cursor
-    /// follows.
+    /// follows. A block that has it already, and that the app doesn't know
+    /// VoiceOver to be on, loses it first: a focus that doesn't change would
+    /// leave VoiceOver where the listener has taken it since.
     private func focusBlock(_ block: Int) {
-        call("return textmouth.focusBlock(block)", ["block": block]) // l10n: no (script)
+        voiceOverFocusLog("FORMATTED_FOCUS asked=\(block)")
+        call("return textmouth.focusBlock(block, anew)", ["block": block, "anew": focusedBlock != block]) // l10n: no (script)
     }
 
-    /// VoiceOver's cursor, where the page cannot report it (the iPhone, whose
-    /// VoiceOver moves no keyboard focus): it is on the element at `point`
-    /// of the web view, or, with nil, it has left the view.
+    /// VoiceOver landed on an element of the text, on the iPhone, which tells
+    /// the app that it did and not on which.
     ///
-    /// In the view, the block there is asked of the page, remembered, and
-    /// logged as the Mac's is; outside, the view catches up with speech, as
-    /// when the Mac's page loses focus. The platform's view calls it at each
-    /// move of VoiceOver's.
-    func noteVoiceOverFocus(atViewPoint point: CGPoint?) {
-        guard let point else {
-            focusLeft()
+    /// The page's own focus tells the block, and comes just before a landing
+    /// the app asked for, one on a button, and one on a paragraph that tells
+    /// of swipes (`tellOfSwipes()`). A landing without it is the listener's
+    /// move to other words, whose block is unknown from then on: a skip then
+    /// takes VoiceOver to its paragraph wherever it is, and Play from
+    /// VoiceOver's place plays from where speech stopped.
+    func voiceOverMovedInText() {
+        guard isReady else {
+            voiceOverFocusLog("FORMATTED_FOCUS early")
             return
         }
-        guard isReady else { return }
-        let generation = generation
-        call("return textmouth.blockAtPoint(x, y)", ["x": Double(point.x), "y": Double(point.y)]) { [weak self] result in // l10n: no (script)
-            guard let self, generation == self.generation else { return }
-            self.noteFocus(onBlock: (try? result.get()) as? Int ?? -1, byPoint: true)
+        pageIsNew = false
+        let isOnThePagesFocus = voiceOverOnItsWay != nil
+        endWaitForVoiceOver()
+        if isOnThePagesFocus { sayIfVoiceOverStays = nil } else { focusedBlock = nil }
+        DiagnosticLog.event(.focus, "FORMATTED_FOCUS moved=\(isOnThePagesFocus ? "to the page's focus" : "by the listener")")
+    }
+
+    /// The page has given an element focus, and VoiceOver, where its landings
+    /// are told, lands there within `landingAfterFocus`. When it doesn't, it
+    /// was there already: it says nothing then, and tells of no landing.
+    ///
+    /// On a new page it wasn't, and may take `landingOnNewPage`. If no landing
+    /// is told by then, VoiceOver has read the paragraph all the same, as it
+    /// once did on GitHub's simulator.
+    private func awaitVoiceOver() {
+        endWaitForVoiceOver()
+        guard landingsAreTold else { return }
+        let wait = pageIsNew ? landingOnNewPage : landingAfterFocus
+        voiceOverOnItsWay = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled, let self else { return }
+            self.voiceOverOnItsWay = nil
+            guard self.pageIsNew else {
+                self.voiceOverStayed()
+                return
+            }
+            self.pageIsNew = false
+            self.sayIfVoiceOverStays = nil
+            voiceOverFocusLog("FORMATTED_FOCUS untold=\(self.focusedBlock ?? -1)")
         }
+    }
+
+    /// Forgets the landing waited for.
+    private func endWaitForVoiceOver() {
+        voiceOverOnItsWay?.cancel()
+        voiceOverOnItsWay = nil
+    }
+
+    /// VoiceOver was on the paragraph a command took it to already.
+    private func voiceOverStayed() {
+        voiceOverFocusLog("FORMATTED_FOCUS stays=\(focusedBlock ?? -1)")
+        sayIfVoiceOverStays?()
+        sayIfVoiceOverStays = nil
+    }
+
+    /// With Play from VoiceOver's place on, has each plain paragraph tell of
+    /// VoiceOver's swipe onto it by the page's focus, where VoiceOver's
+    /// landings are told without their paragraph
+    /// (`FormattedTextScript`'s `tellOfSwipes`).
+    private func tellOfSwipes() {
+        guard isReady, landingsAreTold, let tells = reader?.following().playsFromVoiceOverPlace,
+              tells != tellsOfSwipes else { return }
+        tellsOfSwipes = tells
+        call("return textmouth.tellOfSwipes(tells)", ["tells": tells]) // l10n: no (script)
+    }
+
+    /// VoiceOver left the text, on the iPhone: the view catches up with
+    /// speech, as when the Mac's page loses focus.
+    func voiceOverLeftText() {
+        focusLeft()
     }
 
     // MARK: - A Text of Its Own
@@ -892,6 +989,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             load(chapter, index: shown.chapterIndex, window: shown.window)
             return
         }
+        tellOfSwipes()
         guard reader.following() != paintedFollowing else { return }
         follow()
     }
@@ -1030,6 +1128,8 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         lastSpokenBlock = nil
         scrollsOnNextPaint = true
         focusedBlock = nil
+        endWaitForVoiceOver()
+        tellsOfSwipes = false
         partButtonHasFocus = false
         linkHasFocus = false
         lastClick = nil
@@ -1238,7 +1338,10 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// The page shown is ready: its map held, so it is followed from now.
     private func becomeReady() {
         isReady = true
+        pageIsNew = true
         reloadAwaitsReady = false
+        // Before VoiceOver comes to a paragraph, which this makes another element.
+        tellOfSwipes()
         follow()
     }
 
@@ -1571,20 +1674,19 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         reader.play(ReaderSpokenPlace(chapterIndex: shown.chapterIndex, offset: chapter.blocks[block].range.lowerBound))
     }
 
-    /// Keyboard focus, or VoiceOver's cursor, came to `block` of the page
-    /// (-1 for anything else in it): by the page's own focus, or `byPoint`,
-    /// the place the iPhone read from the frame of VoiceOver's element.
-    private func noteFocus(onBlock block: Int, byPoint: Bool = false) {
-        // A block is taken only from a page that is ready, as the point's
-        // way asks one: until then the page in the view may still be the
-        // one a load replaces (for seconds, while a long chapter's structure
-        // is read), whose blocks number another text, and Play from
-        // VoiceOver's place would play a paragraph the person never visited.
+    /// The page's focus, and VoiceOver's cursor with it, came to `block` of
+    /// the page (-1 for anything else in it).
+    private func noteFocus(onBlock block: Int) {
+        // A block is taken only from a page that is ready: until then the
+        // page in the view may still be the one a load replaces (for seconds,
+        // while a long chapter's structure is read), whose blocks number
+        // another text, and Play from VoiceOver's place would play a
+        // paragraph the person never visited.
         focusedBlock = isReady && block >= 0 ? block : nil
-        // The block's number alone, never its text: the hand tests read
-        // these lines to see whether VoiceOver's moves reach the app, and
-        // by which way, which decides how phase 2 follows VoiceOver.
-        DiagnosticLog.event(.focus, "FORMATTED_FOCUS block=\(block)\(byPoint ? " by=point" : "")")
+        awaitVoiceOver()
+        // The block's number alone, never its text: the interface tests read
+        // these lines to see where VoiceOver was taken.
+        DiagnosticLog.event(.focus, "FORMATTED_FOCUS block=\(block)")
     }
 
     /// Focus left the view: catch up with speech.

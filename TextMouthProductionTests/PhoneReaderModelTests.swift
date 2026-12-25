@@ -132,6 +132,24 @@ final class PhoneReaderModelTests: XCTestCase {
         }
     }
 
+    /// A paused skip in formatted text leaves its sentence to VoiceOver, which
+    /// is on its way to the paragraph, and announces it only once VoiceOver
+    /// turns out to have been there (FR95).
+    func testASentenceLeftToVoiceOverIsAnnouncedWhereItStays() throws {
+        let (model, reader) = makeModel()
+        let text = FormattedTextHost(chapters: reader.content?.chapters ?? [])
+        defer { text.takeDown() }
+        text.focusIsInView = true
+        text.coordinator.landingDelay = 3_600
+        reader.formattedText = text.coordinator
+        XCTAssertTrue(model.moveOnScreen(forward: true, source: .command))
+        XCTAssertEqual(posted, [])
+        try XCTUnwrap(text.coordinator.sayIfVoiceOverStays)()
+        XCTAssertEqual(posted.map(\.message), ["The wind rose at noon."])
+        text.coordinator.focusWentElsewhere()
+        XCTAssertNil(text.coordinator.sayIfVoiceOverStays, "it would be said though the listener went elsewhere")
+    }
+
     /// The reader, including the value read immediately after an edit, uses
     /// the chosen direction. Neither boundary borrows the opposite step.
     func testDifferentStepsOnPlayAndButtons() {
