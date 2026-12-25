@@ -198,6 +198,12 @@ struct AudioEditList: Hashable, Sendable {
         Set(entries[min(baseCursor, entries.count)...].compactMap { $0.edit.take?.file })
     }
 
+    /// Every take an edit of the list names, whether or not one can still
+    /// use it.
+    var takesNamed: Set<String> {
+        Set(entries.compactMap { $0.edit.take?.file })
+    }
+
     // MARK: Changes
 
     /// Records `edit`, made at `date`, as the newest applied edit, after
@@ -424,5 +430,10 @@ struct AudioEditHistory: Codable, Equatable, Sendable {
     /// Every take any list can still use (`AudioEditList.takesInUse`).
     var takesInUse: Set<String> {
         files.reduce(into: Set<String>()) { $0.formUnion($1.takesInUse) }
+    }
+
+    /// Every take any list names (`AudioEditList.takesNamed`).
+    var takesNamed: Set<String> {
+        files.reduce(into: Set<String>()) { $0.formUnion($1.takesNamed) }
     }
 }

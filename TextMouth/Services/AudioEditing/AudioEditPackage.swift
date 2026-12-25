@@ -92,7 +92,7 @@ enum AudioEditPackage {
     /// Keeps what starting `list` over would lose (B208), before the list is
     /// taken out of the history of the package at `package`: a copy of
     /// edits.json beside it, and of each take its edits recorded, which no
-    /// list uses afterwards and `removeUnusedTakes` would delete. Returns
+    /// list uses afterwards and the store would delete. Returns
     /// the history copy's name.
     /// - Throws: when either copy can't be made, so nothing is set aside.
     static func keepSetAside(_ list: AudioEditList, inPackage package: URL) throws -> String {
@@ -102,7 +102,7 @@ enum AudioEditPackage {
             throw CocoaError(.fileWriteUnknown)
         }
         try SavedFile.flushAllToDisk(at: copy)
-        try keepTakes(Set(list.entries.compactMap { $0.edit.take?.file }), inPackage: package)
+        try keepTakes(list.takesNamed, inPackage: package)
         return copy.lastPathComponent
     }
 
@@ -128,7 +128,7 @@ enum AudioEditPackage {
     }
 
     /// Copies `takes`, paths inside the package at `package`, to the folder
-    /// of takes set aside, where `removeUnusedTakes` doesn't reach.
+    /// of takes set aside, where `removeTakes` doesn't reach.
     /// - Parameter copy: Makes each copy; a test can stop it part way.
     /// - Throws: when a copy can't be made.
     static func keepTakes(
@@ -308,20 +308,15 @@ enum AudioEditPackage {
         withExtendedLifetime(format) { format.streamDescription.pointee }
     }
 
-    /// Deletes every take in the package at `package` that no edit the
-    /// history `history` can still apply uses (`AudioEditHistory.takesInUse`):
-    /// those of edits discarded after an undo, and those the audio the edits
-    /// start from already holds. Returns how many it deleted.
+    /// Deletes those of `takes`, paths inside the package at `package`, that
+    /// are in its folder of takes, here and with the next sync on the user's
+    /// other devices. A path that names any other file is passed over, since
+    /// edits.json can be edited by hand. Returns how many it deleted.
     @discardableResult
-    static func removeUnusedTakes(of history: AudioEditHistory, inPackage package: URL) -> Int {
-        let folder = package.appendingPathComponent(takesFolder, isDirectory: true)
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return 0 }
-        let inUse = history.takesInUse
-        var removed: [String] = []
-        for name in names where !name.hasPrefix(".") && !inUse.contains("\(takesFolder)/\(name)") {
-            if (try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))) != nil {
-                removed.append("\(takesFolder)/\(name)")
-            }
+    static func removeTakes(_ takes: Set<String>, inPackage package: URL) -> Int {
+        guard !takes.isEmpty, let present = try? allTakes(inPackage: package) else { return 0 }
+        let removed = present.filter { take in
+            takes.contains(take) && (try? FileManager.default.removeItem(at: package.appendingPathComponent(take))) != nil
         }
         StoreFetch.noteDeleted(removed, in: package)
         return removed.count

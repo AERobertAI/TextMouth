@@ -238,9 +238,12 @@ enum AudioEditHistoryStore {
     /// can use any more. Returns what `change` returns.
     ///
     /// The takes are the user's recordings, and only edits.json says which of
-    /// them are used. Without it (it was deleted, or has not arrived from the
-    /// cloud), none is deleted until a new history is written, and copies of
-    /// those that one doesn't use are set aside first.
+    /// them are used. One goes only when an edit in it named the take. A take
+    /// that it doesn't name stays: another device's edit recorded it, and the
+    /// edits.json that names it has not arrived, or lost to this device's.
+    /// Without edits.json (it was deleted, or has not arrived from the cloud),
+    /// none is deleted until a new history is written, and copies of those
+    /// that one doesn't use are set aside first.
     ///
     /// With `startingOver`, a history that cannot be used is replaced by an
     /// empty one, a copy of it beside it and its takes set aside in the same
@@ -272,15 +275,26 @@ enum AudioEditHistoryStore {
         // file, already preserved, is replaced and not read again.
         var startedOver = false
         if case .unusable = lookup { startedOver = true }
-        let knowsTakesInUse = source == .editsFile && !startedOver
+        let knowsTakes = source == .editsFile && !startedOver
+        var unused = before.takesNamed.union(history.takesNamed).subtracting(history.takesInUse)
         if history != before || startedOver {
-            if startedOver { try AudioEditPackage.keepUnusableHistory(inPackage: package) }
-            if !knowsTakesInUse {
-                let unused = try AudioEditPackage.allTakes(inPackage: package).filter { !history.takesInUse.contains($0) }
-                try AudioEditPackage.keepTakes(unused, inPackage: package)
+            do {
+                if startedOver { try AudioEditPackage.keepUnusableHistory(inPackage: package) }
+                if !knowsTakes {
+                    unused = try Set(AudioEditPackage.allTakes(inPackage: package)).subtracting(history.takesInUse)
+                    try AudioEditPackage.keepTakes(unused, inPackage: package)
+                }
+                try write(history, source: source, toPackage: package, bookFile: bookFile, loadOrigin: loadOrigin)
+            } catch {
+                // The take of a punch-in that couldn't be recorded goes now:
+                // no history will name it, so nothing would delete it later.
+                if case .found(let stored, _) = read(fromPackage: package, bookFile: bookFile, using: reader, loadOrigin: loadOrigin) {
+                    let added = history.takesNamed.subtracting(before.takesNamed)
+                    AudioEditPackage.removeTakes(added.subtracting(stored.takesNamed), inPackage: package)
+                }
+                throw error
             }
-            try write(history, source: source, toPackage: package, bookFile: bookFile, loadOrigin: loadOrigin)
-        } else if !knowsTakesInUse {
+        } else if !knowsTakes {
             return result
         }
         if startedOver {
@@ -289,7 +303,7 @@ enum AudioEditHistoryStore {
             // edit of the new history must never bring them back.
             AudioEditPackage.discardSetAsidePodcastChapters(inPackage: package)
         }
-        AudioEditPackage.removeUnusedTakes(of: history, inPackage: package)
+        AudioEditPackage.removeTakes(unused, inPackage: package)
         return result
     }
 

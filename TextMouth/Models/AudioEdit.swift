@@ -89,7 +89,7 @@ enum AudioEdit: Hashable, Sendable {
 
     /// The take a punch-in or an insertion uses, or nil for every other
     /// edit: what keeps a take in the package
-    /// (`AudioEditHistoryStore.removeUnusedTakes`).
+    /// (`AudioEditHistoryStore.update`).
     var take: AudioEditTake? {
         switch self {
         case .replace(_, let take), .insert(_, let take):
