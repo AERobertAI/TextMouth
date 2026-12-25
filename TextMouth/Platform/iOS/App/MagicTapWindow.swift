@@ -261,9 +261,11 @@ final class MagicTapWindow: UIWindow {
         guard view == nil || VoiceOverLanding.Place.onTop().holds(element) else { return true }
         // VoiceOver isn't asked to another element after it.
         VoiceOverLanding.shared.listenerActed()
-        // A UIKit control answers false, and leaves the press to VoiceOver's own tap.
+        // A UIKit control answers false, and leaves the press to VoiceOver's own tap. A field's primary action is its
+        // Return, which could run what the sheet is for.
         if !element.accessibilityActivate(),
-           let control = view.flatMap({ sequence(first: $0, next: \.superview).first { $0 is UIControl } }) as? UIControl, control.isEnabled {
+           let control = view.flatMap({ sequence(first: $0, next: \.superview).first { $0 is UIControl } }) as? UIControl,
+           control.isEnabled, !(control is UITextField) {
             control.performPrimaryAction()
         }
         return true

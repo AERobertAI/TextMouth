@@ -768,7 +768,8 @@ final class PhoneShortcutTests: XCTestCase {
     /// Space presses what VoiceOver is on in any sheet: in its bar too, which
     /// may lie outside the sheet's own view, and over an editor that fills
     /// the screen, where the reader's keys have no place. It never reaches
-    /// what the sheet covers, and an alert keeps the key.
+    /// what the sheet covers, nor sends what a field holds, and an alert keeps
+    /// the key.
     func testSpacePressesOnlyWhatIsInTheSheetInFront() throws {
         let screen = UIViewController(), editor = UIViewController(), sheet = UIViewController()
         let window = try keyWindow(showing: screen)
@@ -798,6 +799,10 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertEqual(presses, 1)
         XCTAssertTrue(window.pressVoiceOversElement(button(in: sheet.presentationController?.containerView)))
         XCTAssertEqual(presses, 2, "Space did nothing on a button in the sheet's bar")
+        let field = UITextField(frame: .zero, primaryAction: UIAction { _ in presses += 1 })
+        sheet.view.addSubview(field)
+        XCTAssertTrue(window.pressVoiceOversElement(field))
+        XCTAssertEqual(presses, 2, "Space was Return in a field that isn't being typed in")
 
         let alert = UIAlertController(title: "Discard?", message: nil, preferredStyle: .alert)
         sheet.present(alert, animated: false)
