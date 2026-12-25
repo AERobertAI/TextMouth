@@ -232,3 +232,9 @@ class RemoteTestCase(unittest.TestCase):
     def pushed_request(self, commit):
         """The request file in the tree of `commit`, as the fake remote holds it."""
         return json.loads(self.git("show", f"{commit}:{github_run.REQUEST_PATH}", cwd=self.remote))
+
+    def assert_push_blocked(self, limit=0, message="a sender entered while the line was held", progress=None):
+        """Assert that a sender trying to take `push_lock` now is blocked until `limit` seconds pass."""
+        with self.assertRaises(github_run.RemoteFailure):
+            with github_run.push_lock(self.repo, limit, progress):
+                self.fail(message)
