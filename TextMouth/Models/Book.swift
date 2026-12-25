@@ -804,7 +804,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         try container.encodeIfPresent(storage.localEndOfBookBehavior, forKey: .localEndOfBookBehavior)
         try container.encodeIfPresent(storage.localSkipForwardUnit, forKey: .localSkipForwardUnit)
         try container.encodeIfPresent(storage.localSkipBackwardUnit, forKey: .localSkipBackwardUnit)
-        try container.encodeIfPresent(storage.formattedTextScope, forKey: .formattedTextScope)
+        try storage.unknownKeys.writeKeepingUnreadable(storage.formattedTextScope, .formattedTextScope, to: &container)
         try container.encodeIfPresent(storage.manualSortOrder, forKey: .manualSortOrder)
         try container.encodeIfPresent(storage.audioDuration, forKey: .audioDuration)
         try container.encodeIfPresent(storage.audioAlbum, forKey: .audioAlbum)
