@@ -323,6 +323,24 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertFalse(isInTheArea(), "The window has closed")
     }
 
+    /// Out of the plain text, VoiceOver counts as gone from it once the keyboard has moved to Play, before it lands there: Control-Tab pressed in
+    /// between goes back in, as from Formatted Text (B249).
+    func testVoiceOverIsOutOfTheTextOnceTheKeyboardHasLeft() {
+        let place = placeLedToPlay()
+        defer { place.window.close() }
+        let area = NSScrollView(frame: NSRect(x: 0, y: 0, width: 100, height: 50))
+        area.setAccessibilityIdentifier("area")
+        place.window.contentView?.addSubview(area)
+        VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+        VoiceOverLanding.shared.voiceOverLanded(on: area)
+        keyboardMoves = []
+        VoiceOverLanding.shared.moveToMarkedElement(in: place.window, leavesText: true)
+        XCTAssertTrue(VoiceOverLanding.shared.isInside("area", in: place.window), "The keyboard has yet to move")
+        letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.2)
+        XCTAssertEqual(keyboardMoves, [place.marked], "The keyboard did not go to Play")
+        XCTAssertFalse(VoiceOverLanding.shared.isInside("area", in: place.window), "Control-Tab would go to Play once more")
+    }
+
     /// With VoiceOver off nothing waits as Control-Tab leaves the text.
     func testWithoutVoiceOverPlayIsNotWaitedFor() {
         VoiceOverLanding.voiceOverRuns = { false }

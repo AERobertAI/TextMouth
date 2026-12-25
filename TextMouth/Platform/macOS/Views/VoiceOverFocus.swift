@@ -523,6 +523,8 @@ final class VoiceOverLanding: NSObject {
                     // Formatted Text or to Go to Percent's field. Play leaves it there. Nothing else moved it in 348 openings.
                     if self.remembering.contains(window), holder.element !== window.firstResponder { return self.end(window) }
                     self.keyboardLeads.add(window)
+                    // VoiceOver follows out of the text it was in: Control-Tab before it has landed goes back in.
+                    self.landedInside[ObjectIdentifier(window)] = nil
                     return self.bringKeyboard(to: found, in: window)
                 }
                 if isSecond { self.noteMisses(of: target, in: window) }
