@@ -339,7 +339,11 @@ final class AppleConvertedInAppTests: XCTestCase {
 
         let result = await library.convertOggBookAudio(ofBook: book.id, holding: ImportAudioConverter.isNeverDecodedInApp)
 
-        XCTAssertEqual(result, .converted(tracks: 1, notice: "Part of “Track.m4a” could not be decoded and is kept as silence."))
+        XCTAssertEqual(result, .converted(
+            tracks: 1,
+            notice: "Part of “Track.m4a” could not be decoded and is kept as silence. "
+                + "The original audio is kept with the book, and Export offers it."
+        ))
         XCTAssertEqual(try M4ASampleEntry.read(file)?.codec, "aac")
         let kept = ImportAudioConverter.keptOriginals(inPackage: book.tmbDirectory)
         XCTAssertEqual(try kept.map { try Data(contentsOf: $0) }, [before])

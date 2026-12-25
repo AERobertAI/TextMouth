@@ -167,6 +167,37 @@ final class FFmpegImportConversionTests: XCTestCase {
         )
     }
 
+    /// A conversion that comes out shorter than its file says it lasts lacks
+    /// sound, though no decoder refused any (B266): the listener is told, not
+    /// that silence stands in its place, and the file may not be deleted.
+    func testAShortConversionIsToldAndItsFileKept() throws {
+        for (missing, packets) in [(0.5, UInt32(0)), (0.5, 3), (0, 0)] {
+            let wma = try source()
+            let tool = ffmpegTool(helper: try standInOfTwoSeconds(refusedPackets: packets, missing: missing))
+            let imported = try FFmpegAudioConverter.$tool.withValue(tool) { try FileImportService.importFileWithReport(from: wma) }
+            addTeardownBlock { try? FileManager.default.removeItem(at: imported.book.tmbDirectory) }
+
+            let name = "\(missing) seconds missing, \(packets) packets refused"
+            XCTAssertEqual(imported.notice, missing > 0 ? "Part of “tones.wma” could not be decoded." : nil, name)
+            XCTAssertEqual(imported.lacksSound, missing > 0, name)
+            XCTAssertEqual(imported.mayDeleteOriginal, missing == 0, name)
+        }
+    }
+
+    /// The sound of a film often ends before its picture, whose length may be
+    /// all the file states: such a film is not told of as lacking sound
+    /// (B266). An AVI file states the sound's own, so there it is.
+    func testAFilmWhoseSoundEndsBeforeThePictureIsWhole() async throws {
+        let tool = ffmpegTool(helper: try standInOfTwoSeconds(refusedPackets: 0, missing: 0.5, inFilm: true))
+        let windowsMedia = try source()
+        let avi = windowsMedia.deletingLastPathComponent().appendingPathComponent("tones.avi")
+        try (Data("RIFF\0\0\0\0AVI LIST".utf8) + Data(count: 100_000)).write(to: avi)
+        for (film, lacksSound) in [(windowsMedia, false), (avi, true)] {
+            let conversion = try await FFmpegAudioConverter.convert(film, using: tool)
+            XCTAssertEqual(conversion.partlyDecoded, lacksSound, film.lastPathComponent)
+        }
+    }
+
     /// Importing a file whose sound the decoder refused in part makes its book
     /// all the same and tells the listener, in the import's notice, which is
     /// shown and spoken with the rest of the import's result; a whole file's

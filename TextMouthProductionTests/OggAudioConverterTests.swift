@@ -219,6 +219,7 @@ final class OggAudioConverterTests: XCTestCase {
         XCTAssertEqual(conversion.bytesAfter, ImportAudioConverter.fileSize(of: conversion.converted))
         XCTAssertGreaterThan(conversion.bytesAfter, 0)
         XCTAssertEqual(conversion.bitRate, 32_000, "22 kbit/s mono Vorbis rounds up to 32 kbit/s")
+        XCTAssertFalse(conversion.partlyDecoded, "a whole file is not told of as lacking sound")
         let formatID = await OggTestFixtures.formatID(of: conversion.converted)
         XCTAssertEqual(formatID, kAudioFormatMPEG4AAC)
         guard case let .success(seconds) = await AudioMediaProbe.duration(of: conversion.converted) else {
@@ -238,6 +239,7 @@ final class OggAudioConverterTests: XCTestCase {
         let formatID = await OggTestFixtures.formatID(of: conversion.converted)
         XCTAssertEqual(formatID, kAudioFormatMPEG4AAC)
         XCTAssertEqual(conversion.duration, 2, accuracy: 0.05)
+        XCTAssertFalse(conversion.partlyDecoded, "a whole file is not told of as lacking sound")
     }
 
     /// A name already taken is never replaced: the converted file takes

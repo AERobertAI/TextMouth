@@ -339,7 +339,8 @@ final class PPTXDeckReaderTests: XCTestCase {
 
     /// A deck whose every slide has a layout and a master of its own, each of
     /// many placeholders, is read in good time, and its layouts count against
-    /// the deck's budget as its slides do.
+    /// the deck's budget as its slides do: the bytes they unpack to, and, of
+    /// one with little in each, the placeholders kept.
     func testThousandsOfLayoutsAreReadInGoodTime() throws {
         let placeholders = (1...40).map { pptxShape("", placeholder: "idx=\"\($0)\"", listStyle: pptxListStyle([0: count, 1: dot])) }.joined()
         let one = pptxInheritance(layout: placeholders, master: placeholders)
@@ -351,15 +352,21 @@ final class PPTXDeckReaderTests: XCTestCase {
             }
             return pptxSlideXML(pptxShape(pptxParagraph("Berth \(number)"), placeholder: "idx=\"40\""))
         }
-        let package = try makePPTXPackage(slides: slides, overrides: overrides)
-        for (limit, fits) in [(Int64(100_000_000), true), (Int64(1_000_000), false)] {
-            let outcome = finishing(within: 60, "1,000 layouts in a budget of \(limit)") {
+        let many = try makePPTXPackage(slides: slides, overrides: overrides)
+        let bare = (41...20_000).map { "<p:sp><p:nvSpPr><p:nvPr><p:ph idx=\"\($0)\"/></p:nvPr></p:nvSpPr></p:sp>" }.joined()
+        let wide = try makePPTXPackage(slides: [slides[0]], overrides: pptxInheritance(layout: placeholders + bare))
+        let budgets: [(package: URL, limit: Int64, fits: Bool)] = [
+            (many, 100_000_000, true), (many, 1_000_000, false), (wide, 2_000_000, true), (wide, 1_000_000, false),
+        ]
+        for (package, limit, fits) in budgets {
+            let outcome = finishing(within: 60, "\(package.lastPathComponent) in a budget of \(limit)") {
                 try DocumentByteLimit.$current.withValue(limit) { try SlideDeckReader.deck(at: package) }
             }
             switch try XCTUnwrap(outcome) {
             case .success(let deck):
                 XCTAssertTrue(fits, "read within \(limit) bytes")
-                XCTAssertEqual(deck.slides.last?.blocks, [slideParagraph("Berth 1000", list: .numbered, number: 1)])
+                let last = deck.slides.count
+                XCTAssertEqual(deck.slides.last?.blocks, [slideParagraph("Berth \(last)", list: .numbered, number: 1)])
             case .failure(let error):
                 XCTAssertFalse(fits, "refused within \(limit) bytes: \(error)")
                 XCTAssertEqual(error as? DocumentTooLargeError, DocumentTooLargeError(limit: limit))

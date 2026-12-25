@@ -135,6 +135,20 @@ package enum FFmpegContainer: String, CaseIterable, Equatable, Sendable {
         }
     }
 
+    /// Whether the length of a film's sound is the sound's own: AVI and MPEG-4
+    /// keep one for each track. ASF and Flash state one length for the whole
+    /// file, and so does Matroska, or else the moment the sound ends, silence
+    /// before it included. The sound of a whole film often ends a little
+    /// before the picture (measured on December 25, 2026: 0.5 seconds before
+    /// it, and 0.6 to 0.7 short of the length FFmpeg gave), so its converted
+    /// file isn't told of as lacking sound for that (B266).
+    package var statesEachTracksLength: Bool {
+        switch self {
+        case .avi, .mpeg4, .threeGPP: return true
+        default: return false
+        }
+    }
+
     // MARK: - Telling Them Apart
 
     /// How many bytes are read to tell the container: enough for an Ogg

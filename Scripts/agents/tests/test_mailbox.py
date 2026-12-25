@@ -495,6 +495,40 @@ class RehearsalTests(remote_case.RemoteTestCase):
             thread.join()
         self.assertEqual({entry["name"] for entry in github_run.read_list(folder)["request"]["list"]}, {"a", *NAMES[:8]})
 
+    def test_parts_that_ended_in_an_earlier_run_do_not_count_against_the_twenty_part_limit(self):
+        # 19 parts of 35 minutes: one job finishes 9 in the first run, so the second run is asked for 10.
+        self.github(jobs=1)
+        added = [practice(f"b{number:02}", 1) for number in range(1, 4)]
+        too_many = [practice(f"c{number:02}", 1) for number in range(1, 9)]
+        checked = []
+
+        def during_second_run():
+            """Adds 3 parts once the second run has begun, and checks that 8 more are refused with the free count."""
+            self.assertEqual(len(self.hub.runs), 2)
+            self.assertEqual(len(self.hub.runs[0].world.done), 9)
+            self.assertTrue(self.add(*added, before="a11"))
+            with self.assertRaisesRegex(ValueError, r"7 places are free \(13 held by a10, b01, b02, b03, a11, .*a19\)"):
+                self.add(*too_many)
+            checked.append("added")
+
+        def after_mailed_part_ends():
+            """A part that ended in this run, even a mailed one, still holds its place in a letter to it."""
+            done = shared_list.results(self.folder / "results")
+            self.assertLessEqual({"a10", "b01", "b02", "b03"}, set(done))
+            with self.assertRaisesRegex(ValueError, r"7 places are free \(13 held by a10, b01, b02, b03, a11, .*a19\)"):
+                self.add(*too_many)
+            checked.append("still_held")
+
+        self.events = [(340 * MINUTE, during_second_run), (370 * MINUTE, after_mailed_part_ends)]
+        outcome = self.send(*(practice(name, 35) for name in NAMES[:19]))
+        self.assertEqual(checked, ["added", "still_held"])
+        self.assertEqual((outcome["missing"], len(outcome["done"])), ([], 22))
+        self.assertEqual(set(outcome["done"]), {*NAMES[:19], "b01", "b02", "b03"})
+        # The second run was asked for its 10 missing parts, and its letter held those 10 plus the 3 added, not the 9 done in run 1.
+        self.assertEqual([entry["name"] for entry in self.hub.runs[1].world.request["list"]], NAMES[9:19])
+        second_names = [entry["name"] for entry in json.loads(self.hub.runs[1].world.tip)["list"]]
+        self.assertEqual(second_names, ["a10", "b01", "b02", "b03", *NAMES[10:19]])
+
 
 class VersionTests(remote_case.RemoteTestCase):
     """The commands of the mail and of a part with its own version, run by a real git in a clone like a runner's."""
