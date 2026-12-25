@@ -110,13 +110,12 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     struct LinkReturn: Equatable, Sendable {
         /// The chapter the link is in.
         var chapterIndex: Int
-        /// Where in the chapter the part shown began: the page to show again
-        /// where the book is shown one page at a time.
-        var offset = 0
+        /// Where in the chapter the paragraph focus was on begins, or the
+        /// text shown where it was on none: the page to show again where the
+        /// book is shown one page at a time.
+        var offset: Int
         /// The link's number in its page, when the page told it.
         var link: Int?
-        /// The block focus was on when the link was pressed.
-        var block: Int?
     }
 
     // MARK: State the views read
@@ -265,6 +264,12 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// The block VoiceOver, or the keyboard, was last on in the page shown.
     private(set) var focusedBlock: Int?
 
+    /// Where that block stands in the chapter's reading text; nil for none.
+    private var focusedBlockRange: Range<Int>? {
+        guard let focusedBlock, let blocks = chapter?.blocks, blocks.indices.contains(focusedBlock) else { return nil }
+        return blocks[focusedBlock].range
+    }
+
     /// Whether the page's focus is on Previous part or Next part, as the
     /// page last reported: Return is then the page's, which presses the
     /// button with it, and no shortcut's (`FormattedTextView.takesReturn`).
@@ -364,8 +369,8 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         /// or the page's start when it names none.
         case anchor(String?)
         /// The link Go Back returns to, by its number in the page, or
-        /// else the block focus was on when it was pressed.
-        case link(Int?, block: Int?)
+        /// else the block at the place it was pressed at.
+        case link(Int?, offset: Int)
     }
 
     /// The block the view takes focus on once its page is ready
@@ -571,12 +576,17 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
                 return
             }
             block = chapter.blocks.indices.first
-        case .link(let link, let fallback):
+        case .link(let link, let offset):
+            block = chapter.blockIndex(at: offset)
             if ownPage != nil, let link {
-                call("return textmouth.focusLink(link)", ["link": link]) // l10n: no (script)
+                let generation = generation
+                call("return textmouth.focusLink(link)", ["link": link]) { [weak self] result in // l10n: no (script)
+                    // A link on the paragraph's other page can't take focus.
+                    guard let self, generation == self.generation, let block, (try? result.get()) as? Bool == false else { return }
+                    self.focusBlock(block)
+                }
                 return
             }
-            block = fallback.flatMap { chapter.blocks.indices.contains($0) ? $0 : nil } ?? chapter.blocks.indices.first
         }
         guard let block else { return }
         focusBlock(block)
@@ -783,11 +793,10 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             follow()
             return
         }
-        let block = focusedBlock.flatMap { self.chapter?.blocks.indices.contains($0) == true ? self.chapter?.blocks[$0] : nil }
         let spoken = place.flatMap {
             $0.chapterIndex == shown.chapterIndex && shown.window.contains($0.offset) ? $0.offset : nil
         }
-        let offset = block?.range.lowerBound ?? spoken ?? shown.window.lowerBound
+        let offset = focusedBlockRange?.lowerBound ?? spoken ?? shown.window.lowerBound
         load(chapter, index: shown.chapterIndex, window: window(of: chapter, index: shown.chapterIndex, around: offset))
     }
 
@@ -803,12 +812,11 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     ///   does: the setting is off, VoiceOver is not in the text, or it is on
     ///   the paragraph speech stopped in, where the book resumes.
     func playFromVoiceOverPlace() -> Bool {
-        guard isReady, let reader, reader.isPaused(), let shown, let chapter else { return false }
-        let focused = focusedBlock.flatMap { chapter.blocks.indices.contains($0) ? chapter.blocks[$0].range : nil }
+        guard isReady, let reader, reader.isPaused(), let shown else { return false }
         guard let offset = FormattedTextFollowPolicy.playStart(
             settingIsOn: reader.following().playsFromVoiceOverPlace,
             focusIsInView: focusIsInView(),
-            focusedBlock: focused,
+            focusedBlock: focusedBlockRange,
             shownChapter: shown.chapterIndex,
             spoken: place
         ) else { return false }
@@ -1145,7 +1153,9 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         let pressed = pressedLink.flatMap { now().timeIntervalSince($0.at) < 2 ? $0.index : nil }
         pressedLink = nil
         let origin = LinkReturn(
-            chapterIndex: shown.chapterIndex, offset: shown.window.lowerBound, link: pressed, block: focusedBlock
+            chapterIndex: shown.chapterIndex,
+            offset: focusedBlockRange?.lowerBound ?? shown.window.lowerBound,
+            link: pressed
         )
         guard path != ownPage.path else {
             goToAnchor(anchor, from: origin)
@@ -1177,8 +1187,10 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             // The document's start is on the chapter's first page.
             let isOffTheStart = name == nil && shown.window.lowerBound > 0
             if isOffTheStart || answer["found"] as? Bool != true { // l10n: no (the script's answer)
+                // A chapter shown whole has no other page to look on.
                 let at = answer["at"] as? Int ?? -1 // l10n: no (the script's answer)
-                guard let offset = isOffTheStart ? 0 : self.readingOffset(ofPage: at) else { return }
+                guard shown.window.count < shown.textLength,
+                      let offset = isOffTheStart ? 0 : self.readingOffset(ofPage: at) else { return }
                 self.turnPage(to: offset, focusing: .anchor(name))
             }
             guard let origin else { return }
@@ -1227,7 +1239,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         if shown?.chapterIndex != back.chapterIndex || shown?.window != window {
             load(chapter, index: back.chapterIndex, window: window)
         }
-        focus(.link(back.link, block: back.block))
+        focus(.link(back.link, offset: back.offset))
         return true
     }
 

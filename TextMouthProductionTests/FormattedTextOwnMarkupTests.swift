@@ -612,6 +612,39 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         XCTAssertTrue(host.played.isEmpty)
     }
 
+    /// A link pressed while the chapter showed whole, with pages chosen since:
+    /// Go Back shows the page the link is on, not the chapter's first.
+    func testGoBackFindsTheLinksPageWhenPagesWereChosenSince() async throws {
+        let text = "The ferry left at noon.\n\nNobody met the boat.\n\nThe road went up."
+        let host = try makeFolderBook(
+            content: """
+            <html><body><p id="ferry">The ferry left at noon.</p>
+            <p>Nobody <a id="link" href="#ferry">met the boat</a>.</p><p>The road went up.</p></body></html>
+            """,
+            chapters: [Chapter(title: "Ferry", text: text)]
+        )
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+        host.focusIsInView = true
+        await host.script("document.getElementById('link').focus(); document.getElementById('link').click(); return true")
+        let kept = await host.wait { host.coordinator.linkReturn != nil }
+        XCTAssertTrue(kept, "the link was not followed")
+
+        let nobody = offset(of: "Nobody", in: text)
+        let road = offset(of: "The road", in: text)
+        host.pages = BookPages(breaks: [nobody, road].map { PageBreak(label: "\($0)", characterOffset: $0) })
+        host.coordinator.scopeChanged()
+        let chosen = await host.wait { host.settled.count == 2 }
+        XCTAssertTrue(chosen, "the choice loaded nothing")
+
+        XCTAssertTrue(host.coordinator.returnToLink())
+        let back = await host.wait { host.settled.count == 3 }
+        XCTAssertTrue(back, "Go Back did not show the link's page")
+        XCTAssertEqual(host.coordinator.shown?.window, nobody..<road)
+        let onLink = await pageComesTo(host, "return document.activeElement && document.activeElement.id === 'link'")
+        XCTAssertTrue(onLink, "Go Back did not put focus on the link")
+    }
+
     // MARK: - A Book Kept as a Folder
 
     /// A host showing a DAISY 2.02 book kept as a folder, whose one content
