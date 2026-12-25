@@ -577,6 +577,35 @@ final class LongListTests: XCTestCase {
         }
     }
 
+    /// Tab leaves the list for a control. It went to the scroll bar first, where a listener hears nothing of use (FU105).
+    func testTabDoesntStopAtTheScrollBar() throws {
+        let reader = makeLongBookReader(openAt: 3)
+        defer { reader.close() }
+        try withOpenWindow(HeadingNavigatorView(viewModel: reader)) { view in
+            let window = try XCTUnwrap(view.window)
+            for goes in [window.selectKeyView(following:), window.selectKeyView(preceding:)] {
+                XCTAssertTrue(window.makeFirstResponder(view))
+                goes(view)
+                XCTAssertFalse(window.firstResponder is NSScroller, "Tab went to the scroll bar")
+            }
+            XCTAssertEqual(view.enclosingScrollView?.verticalScroller?.acceptsFirstResponder, false)
+        }
+    }
+
+    /// An assistive tool other than VoiceOver asks for a row to be brought into view, as Voice Control may. AppKit said yes and did nothing (FU101).
+    func testAnAssistiveToolScrollsToARow() throws {
+        let reader = makeLongBookReader(openAt: 1_550)
+        defer { reader.close() }
+        try withLongList(HeadingNavigatorView(viewModel: reader)) { hostingView, view in
+            let rows = try readList(in: hostingView).rows
+            for index in [2_999, 0, 1_560] {
+                XCTAssertFalse(isInView(index, of: view), "Row \(index) is in view before")
+                XCTAssertEqual(rows[index]?.perform("AXScrollToVisible"), true, "Row \(index)")
+                XCTAssertTrue(waitUntil(timeout: 10) { self.isInView(index, of: view) }, "Row \(index) is out of view")
+            }
+        }
+    }
+
     /// The keys go through every row, bring it into view, and press it.
     func testTheKeysGoThroughEveryRow() throws {
         let reader = makeLongBookReader(openAt: 1_550)

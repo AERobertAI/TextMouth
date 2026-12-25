@@ -268,6 +268,7 @@ final class LongListScrollView: NSScrollView {
     /// A list that shows nothing yet.
     init() {
         super.init(frame: .zero)
+        verticalScroller = LongListScroller()
         hasVerticalScroller = true
         autohidesScrollers = true
         drawsBackground = false
@@ -290,6 +291,12 @@ final class LongListScrollView: NSScrollView {
         guard let window, contentView.bounds.contains(contentView.convert(window.convertPoint(fromScreen: point), from: nil)) else { return nil }
         return list.element(atScreenPoint: point) ?? self
     }
+}
+
+/// The scroll bar of a `LongList`. With Keyboard Navigation on, AppKit's own is a stop of Tab's, between the list and the control after it.
+private final class LongListScroller: NSScroller {
+    override class var isCompatibleWithOverlayScrollers: Bool { true }
+    override var acceptsFirstResponder: Bool { false }
 }
 
 /// A row of a `LongList` as it is drawn. The list has the keyboard for it, and its menu.
@@ -964,6 +971,7 @@ final class LongListElement: NSAccessibilityElement, NSAccessibilityElementProto
     nonisolated override func accessibilityWindow() -> Any? { answer { $0.list?.window } }
     nonisolated override func accessibilityTopLevelUIElement() -> Any? { answer { $0.list?.window } }
     nonisolated override func accessibilityChildren() -> [Any]? { answer { $0.buttons } }
+    nonisolated override func accessibilityChildrenInNavigationOrder() -> [any NSAccessibilityElementProtocol]? { answer { $0.buttons } }
     nonisolated override func accessibilityRole() -> NSAccessibility.Role? { answer { $0.isGroup ? .group : .button } }
     nonisolated override func accessibilityLabel() -> String? { answer { $0.sideButton?.label ?? $0.row?.label } }
     nonisolated override func accessibilityHelp() -> String? { answer { $0.isMainButton ? $0.row?.hint : $0.sideButton?.command.name } }
@@ -1007,6 +1015,14 @@ final class LongListElement: NSAccessibilityElement, NSAccessibilityElementProto
             DispatchQueue.main.async { [weak element] in element?.press?() }
             return true
         }
+    }
+
+    /// Brings the row into view for an assistive tool that asks for that (`AXScrollToVisible`), as Voice Control may; VoiceOver never did (FU101).
+    /// AppKit has no method of its own for this action and hands it to this old one. All others go their usual way.
+    @available(macOS, deprecated: 10.14, message: "AppKit calls it")
+    nonisolated override func accessibilityPerformAction(_ action: NSAccessibility.Action) {
+        guard action.rawValue == "AXScrollToVisible" else { return super.accessibilityPerformAction(action) }
+        answer { $0.list?.scrollToRow($0.index) }
     }
 
     /// Opens the row's context menu once VoiceOver has its answer, since the menu waits for a choice. The run loop opens it: in a
