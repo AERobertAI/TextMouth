@@ -347,9 +347,12 @@ final class PhoneSentFilesTests: XCTestCase {
             try Data(bytes).write(to: copy)
             let collection = try CollectionArchive(of: copy, questions: nil, isCancelled: { false })
             defer { collection.remove() }
-            let result = try FileImportService.importZip(
-                from: XCTUnwrap(collection.zipURL), standingInFor: copy, existingHashes: [known]
-            )
+            guard case .batch(let result) = try FileImportService.importCollection(
+                collection, chosen: copy, toFolder: "", observers: CollectionImportObservers(),
+                existingBooks: { ([known], []) }, isCancelled: { false }
+            ) else {
+                return XCTFail("Expected a batch for \(copy.lastPathComponent)")
+            }
             XCTAssertEqual(result.skippedDuplicates, 2)
             XCTAssertEqual(result.failures.count, 3)
             model.completeZIPImport(
