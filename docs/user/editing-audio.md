@@ -106,6 +106,7 @@ Saving and exporting:
   - A WAVE, AIFF, or CAF file's markers are read back as the book's chapters.
   - If the markers can't be written into the file, the file keeps its audio without them, and the save says "Its 3 chapter markers couldn't be written into the file, so it has none."; the debug log records AUDIO_MARKERS_NOT_WRITTEN.
 - Option-Command-Z, after asking, reverts to the original audio, when the original is kept; Redo brings the edits back.
+- A save or an export into an MPEG-4 file or an MP3 keeps the narrator, series, and number in the series that the book's audio file names.
 - Command-I shows Audio Info: the length, the file, the format a save writes, the edits, whether the original is kept, and Original audio for this book, which gives the book a policy of its own (below).
 - Closing the window with edits not saved asks Save, Discard, or Cancel.
   Discard returns to the audio as saved, and the next time you edit the book, Redo brings the edits back.

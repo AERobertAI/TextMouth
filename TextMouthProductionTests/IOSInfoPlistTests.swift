@@ -1,6 +1,7 @@
 import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
 @testable import TextMouthParsers
 
 /// The iOS app's Info.plist (TextMouth/Platform/iOS/Info.plist), read from the
@@ -109,10 +110,17 @@ final class IOSInfoPlistTests: XCTestCase {
 
     /// Types the iPhone needs for its picker and Open In, keyed by name.
     private static let additions = [
-        "WavPack Correction": ("com.textmouth.wavpack-correction", "wvc"),
-        "PLS Playlist": ("com.textmouth.pls-playlist", "pls"),
-        "XSPF Playlist": ("com.textmouth.xspf-playlist", "xspf"),
+        "WavPack Correction": ("com.textmouth.wavpack-correction", ["wvc"]),
+        "PLS Playlist": ("com.textmouth.pls-playlist", ["pls"]),
+        "XSPF Playlist": ("com.textmouth.xspf-playlist", ["xspf"]),
+        // Each as the reader names a volume, since without its type no other app can send it (B281).
+        "RAR Archive Volume": ("com.textmouth.rar-volume", olderVolumeExtensions),
     ]
+
+    /// The extensions of the volumes after "book.rar" in RAR's older naming, from ".r00" on, as far as ".s99".
+    private static let olderVolumeExtensions = sequence(first: "book.r00") {
+        $0 == "book.s99" ? nil : RARVolumeNames.nextOld(after: $0)
+    }.map { ($0 as NSString).pathExtension }
 
     /// The document types of the audio the Mac converts with afconvert, which
     /// iOS declares as the Mac does since FMT55: Ogg, the formats of
@@ -189,11 +197,12 @@ final class IOSInfoPlistTests: XCTestCase {
         let ios = try documentTypes(of: iosPlist())
         let declarations = try imported(in: iosPlist())
         XCTAssertEqual(Set(ios.keys), Set(mac.keys).union(Self.additions.keys))
-        for (name, (identifier, ext)) in Self.additions {
+        for (name, (identifier, extensions)) in Self.additions {
             let type = try XCTUnwrap(ios[name])
             XCTAssertEqual(type["LSItemContentTypes"] as? [String], [identifier])
             let tags = try XCTUnwrap(declarations[identifier]?["UTTypeTagSpecification"] as? [String: Any])
-            XCTAssertEqual(tags["public.filename-extension"] as? [String], [ext])
+            XCTAssertEqual(tags["public.filename-extension"] as? [String], extensions)
+            XCTAssertEqual(type["CFBundleTypeExtensions"] as? [String], extensions)
         }
         for (name, type) in ios where Self.additions[name] == nil {
             XCTAssertEqual(NSDictionary(dictionary: type), NSDictionary(dictionary: try XCTUnwrap(mac[name])), name)

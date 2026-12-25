@@ -63,6 +63,53 @@ final class RARImportTests: XCTestCase {
         return Array(read.data)
     }
 
+    // MARK: - A Missing Volume (B281)
+
+    /// A set with a volume missing says which: the first, when a later one is opened; else the next after the last found.
+    func testAMissingVolumeIsNamed() throws {
+        let folder = try makeSandboxDirectory("RARMissing")
+        func copy(_ name: String) throws -> URL {
+            let url = folder.appendingPathComponent(name)
+            if !FileManager.default.fileExists(atPath: url.path) { try FileManager.default.copyItem(at: RARSamples.url(name), to: url) }
+            return url
+        }
+        func refusal(of url: URL) -> RARError? {
+            do {
+                _ = try OwnArchives.open(at: url)
+                return nil
+            } catch {
+                return error as? RARError
+            }
+        }
+        let first = try copy("solid_multivol.part01.rar")
+        XCTAssertEqual(refusal(of: first), .missingVolumeNamed("solid_multivol.part02.rar"))
+        _ = try copy("solid_multivol.part02.rar")
+        _ = try copy("solid_multivol.part04.rar")
+        XCTAssertEqual(refusal(of: first), .missingVolumeNamed("solid_multivol.part03.rar"))
+        XCTAssertEqual(refusal(of: try copy("solid_multivol.part04.rar")), .missingVolumeNamed("solid_multivol.part01.rar"))
+        let old = try copy("stored_multivol_rar300.rar")
+        XCTAssertEqual(refusal(of: old), .missingVolumeNamed("stored_multivol_rar300.r00"))
+        let later = try copy("stored_multivol_rar300.r00")
+        XCTAssertEqual(refusal(of: later), .missingVolumeNamed("stored_multivol_rar300.rar"))
+        XCTAssertTrue(LibraryViewModel.importsAsArchive(later), "an older volume alone is refused as an archive is")
+        XCTAssertTrue(RARWording.missingVolume(named: "x.r00").contains("x.r00"))
+    }
+
+    /// A comic in several volumes is refused, each file of it, and never comes in as the part that one file holds: the
+    /// import reads each .cbr alone, though the others lie beside it. Its words don't ask for the files the listener has.
+    func testAComicInSeveralVolumesIsRefusedAsOne() throws {
+        let folder = try makeSandboxDirectory("RARComicVolumes")
+        let volumes = (1...3).map { folder.appendingPathComponent("Strip.part\($0).cbr") }
+        for (number, volume) in volumes.enumerated() {
+            try FileManager.default.copyItem(at: RARSamples.url("multivol.part\(number + 1).rar"), to: volume)
+        }
+        for volume in volumes {
+            XCTAssertThrowsError(try FileImportService.importFile(from: volume), volume.lastPathComponent) { error in
+                XCTAssertTrue(error.localizedDescription.contains(PageImageWording.splitArchive), error.localizedDescription)
+            }
+        }
+    }
+
     // MARK: - The Stand-In
 
     func testAStandInHoldsTheArchivesFilesStoredAndChecked() throws {
@@ -154,7 +201,8 @@ final class RARImportTests: XCTestCase {
     func testEveryRefusalHasASentenceAndALogLineWithoutNames() {
         let refusals: [RARError] = [
             .notRAR, .damaged(.header), .truncated, .checksumMismatch, .passwordRequired, .wrongPassword,
-            .wrongPasswordOrDamaged, .unsupported(.compression(version: 29)), .tooLarge(.dictionary), .missingVolume
+            .wrongPasswordOrDamaged, .unsupported(.compression(version: 29)), .tooLarge(.dictionary), .missingVolume,
+            .missingVolumeNamed("a.part2.rar")
         ]
         for refusal in refusals {
             XCTAssertFalse((refusal.errorDescription ?? "").isEmpty, "\(refusal)")

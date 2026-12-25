@@ -84,6 +84,9 @@ final class CollectionArchive {
     /// The file the person chose, when `form` reads another in its place:
     /// the messages and the books name it.
     let original: URL?
+    /// The files after `original` that a RAR archive in several volumes was
+    /// read from (`OwnArchive.laterFiles`): they share its fate (B281).
+    let laterFiles: [URL]
     /// The scratch folder of a stand-in or a plain copy.
     private let scratch: ArchiveExtractionDirectory?
 
@@ -146,6 +149,10 @@ final class CollectionArchive {
             form = .zip(made?.file ?? source)
         }
         if case .readAsItIs = plan.work { original = nil } else { original = source }
+        switch plan.work {
+        case .standIn(let archive, _), .largeArchive(let archive, _): laterFiles = archive.laterFiles
+        case .readAsItIs, .plainCopy: laterFiles = []
+        }
     }
 
     /// A ZIP archive standing in for `source`, named as it is, written by
@@ -370,5 +377,36 @@ final class CollectionArchive {
         default:
             return nil
         }
+    }
+}
+
+// MARK: - Why It Was Refused
+
+/// Why an archive that TextMouth unpacks itself was not imported, with its
+/// file's name, which the archive's own words leave out (`RARError`): of
+/// several chosen together, the listener hears which one failed.
+struct ArchiveRefusal: LocalizedError {
+    /// The archive's file.
+    let fileName: String
+    /// Why, in a sentence.
+    let reason: String
+
+    /// The refusal `error` of the file named `fileName`; nil for an error
+    /// that is none of such an archive's. A later volume that another
+    /// archive, named `wholeArchive`, came in without belongs to no archive
+    /// here: that it lacks its first volume would mislead, since a file of
+    /// that name was imported (B281).
+    init?(_ error: any Error, ofFileNamed fileName: String, leftOutOf wholeArchive: String?) {
+        guard let refused = error as? any OwnArchiveError else { return nil }
+        self.fileName = fileName
+        if let wholeArchive, refused.refusal == .missingVolume {
+            reason = RARWording.isWhole(wholeArchive)
+        } else {
+            reason = refused.localizedDescription
+        }
+    }
+
+    var errorDescription: String? {
+        SentenceWording.joined([ImportProgressWording.failed(fileName), reason])
     }
 }

@@ -73,12 +73,16 @@ sys.dont_write_bytecode = True
 MAC_PLIST = Path("TextMouth/Resources/Info.plist")
 IOS_PLIST = Path("TextMouth/Platform/iOS/Info.plist")
 
-# Both entry points need declared types for lists with no system type
-# and the correction that travels alongside a hybrid WavPack file.
+# Both entry points need declared types for lists with no system type,
+# the correction that travels alongside a hybrid WavPack file, and the later
+# volumes of an older-named RAR set, which another app could send only if a
+# declared type names them (B281).
 IOS_COMPANIONS = [
-    ("PLS Playlist", "com.textmouth.pls-playlist", "pls", "public.plain-text"),
-    ("XSPF Playlist", "com.textmouth.xspf-playlist", "xspf", "public.xml"),
-    ("WavPack Correction", "com.textmouth.wavpack-correction", "wvc", "public.data"),
+    ("PLS Playlist", "com.textmouth.pls-playlist", ["pls"], "public.plain-text"),
+    ("XSPF Playlist", "com.textmouth.xspf-playlist", ["xspf"], "public.xml"),
+    ("WavPack Correction", "com.textmouth.wavpack-correction", ["wvc"], "public.data"),
+    ("RAR Archive Volume", "com.textmouth.rar-volume",
+     [f"{letter}{number:02}" for letter in "rs" for number in range(100)], "public.data"),
 ]
 
 # The keys of the Mac's plist that mean nothing on iOS.
@@ -121,14 +125,14 @@ def ios_plist(mac):
 
     document_types = list(mac["CFBundleDocumentTypes"])
     imported = list(mac["UTImportedTypeDeclarations"])
-    for name, identifier, extension, parent in IOS_COMPANIONS:
+    for name, identifier, extensions, parent in IOS_COMPANIONS:
         document_types.append({
             "CFBundleTypeName": name, "CFBundleTypeRole": "Viewer", "LSHandlerRank": "Alternate",
-            "CFBundleTypeExtensions": [extension], "LSItemContentTypes": [identifier],
+            "CFBundleTypeExtensions": extensions, "LSItemContentTypes": [identifier],
         })
         imported.append({
             "UTTypeIdentifier": identifier, "UTTypeDescription": name, "UTTypeConformsTo": [parent],
-            "UTTypeTagSpecification": {"public.filename-extension": [extension]},
+            "UTTypeTagSpecification": {"public.filename-extension": extensions},
         })
     result["CFBundleDocumentTypes"] = document_types
 

@@ -36,7 +36,7 @@ struct PhoneAddToLibrarySheet: View {
         /// declare drops out of it, which `IOSInfoPlistTests` guards.
         var types: [UTType] {
             switch self {
-            case .books: return FileImportService.supportedTypes
+            case .books: return FileImportService.supportedTypes + PhoneImportCopyPlan.olderVolumeTypes
             case .folder: return [.folder]
             }
         }

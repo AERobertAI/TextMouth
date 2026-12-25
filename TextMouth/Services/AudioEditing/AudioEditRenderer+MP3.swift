@@ -76,8 +76,8 @@ extension AudioEditRenderer {
     /// render decodes them, to 32-bit floats at the MP3's rate and channels,
     /// and handed to the encoder buffer by buffer, so nothing is written but
     /// the MP3 itself, however long it is. The file is tagged with
-    /// `metadata`'s title and author, the chapter markers as ID3 chapter
-    /// frames, and the gapless numbers (`MP3Tag`).
+    /// `metadata`'s title, author, and details, the chapter markers as ID3
+    /// chapter frames, and the gapless numbers (`MP3Tag`).
     private static func encodeMP3(
         _ timeline: AudioEditTimeline,
         sources: AudioEditComposition.Sources,
@@ -89,6 +89,7 @@ extension AudioEditRenderer {
         let tag = MP3Tag(
             title: metadata.title,
             artist: metadata.author,
+            details: metadata.details,
             chapters: chapterList(of: timeline, leadingTitle: metadata.title)
         )
         // Every source is opened before the file the render replaces is

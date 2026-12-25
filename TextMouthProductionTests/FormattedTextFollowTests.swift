@@ -593,19 +593,18 @@ final class FormattedTextFollowTests: XCTestCase {
     }
 
     /// VoiceOver is in the text when the element it focused lies within the
-    /// view's width and shares some of its height; the point is the middle
-    /// of the part of the element the view shows.
+    /// view's width and shares some of its height.
     func testVoiceOverIsInTheTextWhileItsElementIsInTheView() {
         // A paragraph wholly inside.
-        XCTAssertEqual(landing(CGRect(x: 36, y: 150, width: 268, height: 60)), .inText(CGPoint(x: 170, y: 180)))
+        XCTAssertEqual(landing(CGRect(x: 36, y: 150, width: 268, height: 60)), .inText)
         // A paragraph taller than the view, scrolled so it runs past both ends.
-        XCTAssertEqual(landing(CGRect(x: 36, y: 40, width: 268, height: 900)), .inText(CGPoint(x: 170, y: 300)))
+        XCTAssertEqual(landing(CGRect(x: 36, y: 40, width: 268, height: 900)), .inText)
         // A paragraph half scrolled out at the top: the part still shown.
-        XCTAssertEqual(landing(CGRect(x: 36, y: 60, width: 268, height: 80)), .inText(CGPoint(x: 170, y: 120)))
+        XCTAssertEqual(landing(CGRect(x: 36, y: 60, width: 268, height: 80)), .inText)
         // The web area itself.
-        XCTAssertEqual(landing(view), .inText(CGPoint(x: 170, y: 300)))
+        XCTAssertEqual(landing(view), .inText)
         // A side a rounding's worth outside still counts.
-        XCTAssertEqual(landing(CGRect(x: 19.5, y: 150, width: 301, height: 60)), .inText(CGPoint(x: 170, y: 180)))
+        XCTAssertEqual(landing(CGRect(x: 19.5, y: 150, width: 301, height: 60)), .inText)
     }
 
     /// VoiceOver is outside the text on Play, right under the view; on a
@@ -645,7 +644,7 @@ final class FormattedTextFollowTests: XCTestCase {
     /// lies over the text, or the app can read none.
     func testAScreenOverTheReaderHoldsVoiceOver() {
         let row = CGRect(x: 36, y: 150, width: 268, height: 44)
-        XCTAssertEqual(landing(row), .inText(CGPoint(x: 170, y: 172)), "the sheet's row lies over the text")
+        XCTAssertEqual(landing(row), .inText, "the sheet's row lies over the text")
         XCTAssertEqual(Policy.voiceOverLanding(focused: row, view: view, viewIsCovered: true), .outside)
         XCTAssertEqual(Policy.voiceOverLanding(focused: nil, view: view, viewIsCovered: true), .outside)
     }
@@ -655,7 +654,7 @@ final class FormattedTextFollowTests: XCTestCase {
     /// a landing outside or by turning off. Each change is told once, and
     /// the page's focus without VoiceOver (a finger's tap) changes nothing.
     func testVoiceOverPresenceFollowsEachPieceOfNews() {
-        let inside = Policy.VoiceOverLanding.inText(CGPoint(x: 170, y: 180))
+        let inside = Policy.VoiceOverLanding.inText
         var presence = Policy.VoiceOverPresence()
         XCTAssertFalse(presence.isInText)
 

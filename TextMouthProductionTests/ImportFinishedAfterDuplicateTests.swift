@@ -586,10 +586,17 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         }
         transcript.editedAt = TranscriptFixtures.date
         try TranscriptStore.write(transcript, into: existing.tmbDirectory)
+        // Cancel, first, leaves the new file's transcript in no book, as the iPhone is told (B281).
+        var leftOut: [String] = []
+        model.companionsLeftOut = { source, withItsBook in leftOut.append("\(source.lastPathComponent) \(withItsBook)") }
+        try importAudiobook("Tide", in: sources)
+        XCTAssertTrue(model.answerCurrentImportDecision(.cancel).succeeded)
+        XCTAssertEqual(leftOut, ["Tide.wav true"])
         try importAudiobook("Tide", in: sources)
         heard = []
 
         XCTAssertTrue(model.answerCurrentImportDecision(.replaceExisting).succeeded)
+        XCTAssertEqual(leftOut, ["Tide.wav true", "Tide.wav false"])
         waitForWordsAfterAnswers()
 
         let package = try XCTUnwrap(model.library.books.first).tmbDirectory

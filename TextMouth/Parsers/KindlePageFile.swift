@@ -154,6 +154,14 @@ package struct KindlePageFile: Equatable, Sendable {
             at: file.resolvingSymlinksInPath(), to: book.deletingPathExtension().appendingPathExtension(fileExtension))
     }
 
+    /// What tells the listener that the page file beside the Kindle book `source` isn't beside
+    /// `copy`, the book's copy in its package, since it did not read
+    /// (`keepCompanion(of:besideCopy:)`); nil when it is there, and when `source` has none.
+    package static func noticeOfOneLeftOut(beside source: URL, copy: URL) -> String? {
+        guard let file = companion(of: source), companion(of: copy) == nil else { return nil }
+        return KindlePageFileWording.leftOut(fileName: file.lastPathComponent)
+    }
+
     /// `urls`, the items chosen to import, without the page files among them that a Kindle book
     /// chosen with them finds beside itself (`companion(of:)`): the book's import keeps that file
     /// (`keepCompanion(of:besideCopy:)`), so it is no book of its own, and importing it as one
@@ -286,5 +294,14 @@ package struct KindlePageFile: Equatable, Sendable {
     private static func number(in bytes: [UInt8], at start: Int, width: Int) -> Int? {
         guard let field = slice(of: bytes, at: start, count: width) else { return nil }
         return field.reduce(0) { $0 << 8 | Int($1) }
+    }
+}
+
+/// What an import tells about a Kindle book's page file.
+package enum KindlePageFileWording {
+    /// The page file called `fileName`, chosen or sent with its book, was left out, since it did not read.
+    package static func leftOut(fileName: String) -> String {
+        // Translators: Told after a Kindle book was imported, when the file of its printed page numbers beside it could not be read. %@ is that file's name.
+        InterfaceText.line("kindlePageFile.leftOut", "The page numbers in “\(fileName)” could not be read. The book was imported without them.")
     }
 }

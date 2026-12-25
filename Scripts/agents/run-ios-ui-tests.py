@@ -190,14 +190,18 @@ LEAST_TEST_MINUTES = 5
 FIRST_BOOT_SECONDS = 180
 # The longest the simulator may take to boot, in seconds, and one `simctl` call to answer.
 BOOT_SECONDS = 300
+# How long ready_simulator waits after shutting down a simulator whose boot failed before booting it once more, in seconds (TL103).
+BOOT_RETRY_WAIT_SECONDS = 10
 SIMCTL_SECONDS = 60
 # Time limit for each `simctl` call that lists or removes preinstalled device pairs before xcodebuild (TL68).
 PAIR_SIMCTL_SECONDS = 30
 # How many `simctl` calls the set-up makes besides the boots' waits, at the most: the listing, the runtimes, the devices, the
-# device made when there is none, the shutdown of a device that did not boot, and the new device made for the second try (the
-# workflow test adds their limits up, with FIRST_BOOT_SECONDS and BOOT_SECONDS). The keyboard's settings are not written: the
-# `defaults write` calls of November 23 to 25 worked in 112 of 348 and took 12 to 64 seconds for the four when they did, and the
-# typing tests passed in all 168 jobs (`dismissKeyboardIntroduction` taps Continue on the keyboard's first-use page).
+# device made when there is none, the shutdown of a device that did not boot, and the new device made for the second try when
+# the first boot timed out (a boot that fails outright shuts the same device down and waits BOOT_RETRY_WAIT_SECONDS without
+# creating another, so 6 remains the worst case; the workflow test adds their limits up, with FIRST_BOOT_SECONDS and
+# BOOT_SECONDS). The keyboard's settings are not written: the `defaults write` calls of November 23 to 25 worked in 112 of 348
+# and took 12 to 64 seconds for the four when they did, and the typing tests passed in all 168 jobs
+# (`dismissKeyboardIntroduction` taps Continue on the keyboard's first-use page).
 SETUP_SIMCTL_CALLS = 6
 # How often the runner's load is read while the tests run, in seconds (sample_load).
 LOAD_SAMPLE_SECONDS = 60
@@ -249,6 +253,11 @@ HANDOFF_SECONDS = 30
 HANDOFF_POLL_SECONDS = 1
 # How long `xcresulttool` may take to merge two result bundles, or to read the merged one's summary, in seconds.
 MERGE_SECONDS = 120
+
+
+# The words ios-ui-summary.txt's Reason line begins with when ready_simulator fails; runner_list.py reads the same words
+# to recognize NO SIMULATOR (TL103).
+SIMULATOR_NOT_READY = "the simulator could not be made ready"
 
 
 class SimulatorFailure(Exception):
@@ -328,6 +337,11 @@ def choose_device(devices, runtime_id, name=DEVICE_NAME):
         if device.get("name") == name and device.get("isAvailable", True):
             return device["udid"]
     return None
+
+
+def wait_for_boot_retry(seconds):
+    """Waits `seconds` before trying a failed simulator boot once more (a function of its own, so a test can stand in for it)."""
+    time.sleep(seconds)
 
 
 def wait_for_boot(udid, seconds, log):
@@ -424,6 +438,15 @@ def ready_simulator(log, quiet=False):
             raise SimulatorFailure(f"the first boot did not finish ({stuck}) and a new device could not be made: {made.stderr.strip()[:300]}")
         switch_off_services(udid)
         wait_for_boot(udid, BOOT_SECONDS, log)
+    except SimulatorFailure as failed:
+        # A boot that failed outright (such as SimAudioProcessorServices right after coreaudiod restarted, TL103):
+        # shut that device down, wait briefly, and boot it once more.
+        log.write(f"The boot of {udid} failed: {failed}\n")
+        shut = simctl("shutdown", udid)
+        log.write(f"$ xcrun simctl shutdown {udid} -> {shut.returncode} {shut.stderr.strip()}\n")
+        wait_for_boot_retry(BOOT_RETRY_WAIT_SECONDS)
+        wait_for_boot(udid, BOOT_SECONDS, log)
+        lap("the second boot finished")
     sentence = f"{DEVICE_NAME}, iOS {runtime.get('version', '?')} ({udid})"
     if not str(runtime.get("version", "")).startswith(RUNTIME_VERSION):
         sentence += f" (the wanted iOS {RUNTIME_VERSION} runtime was not there)"
@@ -1487,7 +1510,7 @@ def main(argv):
                 log.write(f"$ xcrun simctl list devices booted\n{simctl('list', 'devices', 'booted').stdout}\n")
             except SimulatorFailure as again:
                 log.write(f"(and the devices could not be listed: {again})\n")
-            return finish(not_run_lines("FAILED", f"the simulator could not be made ready: {failure}"), 1)
+            return finish(not_run_lines("FAILED", f"{SIMULATOR_NOT_READY}: {failure}: no test was run"), 1)
         boot_done = time.time()
         log.write(boot_line(boot_began, boot_done) + "\n")
         log.flush()

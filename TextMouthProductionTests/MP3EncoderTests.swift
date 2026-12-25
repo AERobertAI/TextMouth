@@ -278,7 +278,9 @@ final class MP3EncoderTests: XCTestCase {
             AudioRenderChapter(start: 1, duration: 1, title: "Weirs — Café"),
             AudioRenderChapter(start: 2, duration: 1, title: "Tide ☕️"),
         ]
-        let tag = MP3Tag(title: "Canal Survey", artist: "Ferry Office", chapters: chapters)
+        // A number that is not whole, which an .m4a can't hold (FU121).
+        let details = NamedDetails(series: "Canal Tales", number: "2.5", narrators: ["Ilse Varga"])
+        let tag = MP3Tag(title: "Canal Survey", artist: "Ferry Office", details: details, chapters: chapters)
         try Self.writeMP3(Self.tone(frames: 48_000, sampleRate: 16_000, channels: 1), to: url, settings: .speech(sampleRate: 16_000, channels: 1), tag: tag)
 
         let content = try await AudioBookParser.parse(url: url)
@@ -289,6 +291,8 @@ final class MP3EncoderTests: XCTestCase {
             return XCTFail("the app's probe refused the MP3")
         }
         XCTAssertEqual(measured, 3, accuracy: 0.001)
+        let read = await AudioPlaybackService.extractFullMetadata(from: url).details
+        XCTAssertEqual(read, details)
         let markers = await AudioPlaybackService.extractChapters(from: url)
         XCTAssertEqual(markers.count, 3)
         for (marker, chapter) in zip(markers, chapters) {

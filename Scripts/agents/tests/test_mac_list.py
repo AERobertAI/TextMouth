@@ -85,6 +85,24 @@ class SendTests(MacListCase):
                 self.assertEqual("Not passed: a." in said, status == 1)
                 self.assertEqual(f"The logs of a: {self.results / 'run-1/a/part-a.1.1.1.1'}\n" in said, status == 1)
 
+    def test_no_simulator_never_reads_as_passed_in_send_or_status(self):
+        # TL103: a part that ends NO SIMULATOR twice fails mac-list send and is listed under Not passed.
+        artifacts = {f"part-{name}.1.1.1.1": {"part.json": json.dumps({"name": name, "verdict": verdict, "minutes": 2, "job": 1, "after": []})}
+                     for name, verdict in (("a", "NO SIMULATOR"), ("b", "PASSED"))}
+        again = {"part-a.1.1.1.1": {"part.json": json.dumps({"name": "a", "verdict": "NO SIMULATOR", "minutes": 2, "job": 1, "after": []})}}
+        self.gh_state({
+            "list": [[remote_case.STARTED], [remote_case.STARTED], [{**remote_case.STARTED, "databaseId": 7002}], [{**remote_case.STARTED, "databaseId": 7002}]],
+            "artifacts": {"7001": artifacts, "7002": again},
+            "view": [
+                {"status": "completed", "conclusion": "failure", "url": RUN["url"], "attempt": 1},
+                {"status": "completed", "conclusion": "failure", "url": "https://github.example/runs/7002", "attempt": 1},
+            ],
+        })
+        ended, said = self.do("send", self.results, entries=[practice("a"), practice("b")])
+        self.assertEqual(ended, 1, said)
+        self.assertIn("Not passed: a.", said)
+        self.assertIn("a: NO SIMULATOR in 2 minutes, on Mac 1, after nothing.", said)
+
     def test_a_dry_run_sends_nothing_and_refuses_what_a_send_would(self):
         entries = [{"name": "mac", "kind": "mac-tests", "request": {"classes": ["OneTests"]}}]
         self.assertEqual(self.do("send", self.results, "--dry-run", entries=entries), (1, "mac-list: no such test class: OneTests\n"))

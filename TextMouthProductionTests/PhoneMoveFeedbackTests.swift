@@ -67,8 +67,9 @@ final class PhoneMoveFeedbackTests: XCTestCase {
     }
 
     /// Where VoiceOver goes along in formatted text and reads the new
-    /// place's paragraph, a command announces no sentence besides (FR95). A
-    /// page is still named, which the paragraph isn't.
+    /// place's paragraph, a command announces no sentence besides (FR95), but
+    /// hands it over for the case that VoiceOver was there already. A page is
+    /// still named, which the paragraph isn't.
     func testASentenceVoiceOverReadsInTheTextIsNotAnnounced() {
         for landsThere in [true, false] {
             var sentence = move(.sentence, source: .command, playing: false, said: [word("Next sentence")], sentence: "Call me Ishmael.")
@@ -76,6 +77,7 @@ final class PhoneMoveFeedbackTests: XCTestCase {
             let feedback = PhoneMoveFeedback.deciding(sentence)
             XCTAssertEqual(feedback.playValue, "Call me Ishmael.")
             XCTAssertEqual(feedback.announcements, landsThere ? [] : [word("Call me Ishmael.")])
+            XCTAssertEqual(feedback.ifVoiceOverStays, landsThere ? word("Call me Ishmael.") : nil)
             var page = move(.page, source: .command, playing: false, said: [word("Page 13")], sentence: "Call me Ishmael.")
             page.voiceOverLandsThere = landsThere
             XCTAssertEqual(PhoneMoveFeedback.deciding(page).announcements, [word("Page 13")])

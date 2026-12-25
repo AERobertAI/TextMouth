@@ -35,6 +35,8 @@ package enum RARError: Error, Equatable, SelfDescribingCase {
     case tooLarge(Limit)
     /// A multi-volume archive whose next volume is not beside the others.
     case missingVolume
+    /// The same, when the volume's name is known (`RARFileVolumes.missingName`).
+    case missingVolumeNamed(String)
     /// The bit reader reached the end of its bytes, or of the bit limit a
     /// decoder set. Decoders throw it out of `RARDecoder.fill` to say the
     /// member's packed data is used up, as rardecode's return `io.EOF`; it
@@ -123,7 +125,7 @@ extension RARError {
         case .wrongPasswordOrDamaged: return "wrongPasswordOrDamaged"  // l10n: no (log text)
         case .unsupported(let what): return "unsupported(\(String(reflecting: what)))"  // l10n: no (log text)
         case .tooLarge(let limit): return "tooLarge(\(String(reflecting: limit)))"  // l10n: no (log text)
-        case .missingVolume: return "missingVolume"  // l10n: no (log text)
+        case .missingVolume, .missingVolumeNamed: return "missingVolume"  // l10n: no (log text), no file's name in the log
         case .endOfInput: return "endOfInput"  // l10n: no (log text)
         }
     }
