@@ -489,6 +489,19 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertWrites([("3-4.5", "#C-#D.E")], uncontracted)
     }
 
+    /// "The diphthongs "æ" and "œ" should be written as separate letters", with no contraction of a part of them (Rule V.25, whose own
+    /// examples the first two are); British braille has contractions there (8.9.7, whose own is "phoenix"). liblouis wrote an accented
+    /// a, "Càsar", and an escape, "Ph'\\x0153'nix".
+    func testLigaturesAreTwoLetters() throws {
+        let samples = [
+            ("Ph\u{153}nix", ",PHOENIX"), ("m\u{E6}nad", "MAENAD"), ("C\u{E6}sar’s", ",CAES>'S"), ("\u{152}dipus", ",OEDIPUS"),
+            ("MAN\u{152}UVRE", ",,MANOEUVRE"), ("\u{C6}NEAS", ",,AEN1S"),
+        ]
+        XCTAssertEqual(try written(samples.map(\.0), contracted), samples.map(\.1))
+        try skipWithoutBritishTables()
+        XCTAssertEqual(try written(["Ph\u{153}nix", "C\u{E6}sar"], british), [",PHO5IX", ",CAES>"])
+    }
+
     /// "When the decimal point precedes the digits, the numeral sign is placed before ... the decimal point" (British
     /// 6.3.1, whose own example is the first). liblouis wrote ⠲⠼⠛, which reads "$7".
     func testABritishDecimalMayBeginWithItsPoint() throws {

@@ -5986,9 +5986,22 @@ settled_short_dash(int rules, const widechar *print, int i, int count) {
 	return rules == RULES_BRITISH ? 0x2014 : print[i];
 }
 
+/* Puts the two letters of "æ" or "œ" at `print[i]` in `out`, and returns 1; 0 for any other character. They "should be written as
+   separate letters" (Rule V.25), where liblouis wrote "à", an accent, and "'\x0153'". */
+static int
+put_ligature(const widechar *print, int i, int count, settled_print *out) {
+	widechar small = print[i] == 0xC6 ? 0xE6 : print[i] == 0x152 ? 0x153 : print[i];
+	int is_capital = small != print[i];
+	int is_in_capitals = is_capital && ((i + 1 < count && is_print_capital(print[i + 1])) || (i > 0 && is_print_capital(print[i - 1])));
+	if (small != 0xE6 && small != 0x153) return 0;
+	put_print(out, (widechar)((small == 0xE6 ? 'a' : 'o') - (is_capital ? 0x20 : 0)), i);
+	put_print(out, is_in_capitals ? 'E' : 'e', i);
+	return 1;
+}
+
 /*
- * Settles the ellipses, the fractions, and the dashes of `print[0..count)` in `out`, whose
- * arrays have room for them, as the comments above say.
+ * Settles the ellipses, the fractions, the ligatures, and the dashes of `print[0..count)` in `out`,
+ * whose arrays have room for them, as the comments above say.
  */
 static void
 settle_print(int rules, const widechar *print, int count, settled_print *out) {
@@ -6011,6 +6024,8 @@ settle_print(int rules, const widechar *print, int count, settled_print *out) {
 			put_ellipsis(print, i, end, count, dots, out);
 			i = end - 1;
 		} else if (is_blank_beside_dash(print, i, count)) {
+			continue;
+		} else if (put_ligature(print, i, count, out)) {
 			continue;
 		} else if (print[i] == 0x2013) {
 			put_print(out, settled_short_dash(rules, print, i, count), i);
