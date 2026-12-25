@@ -33,7 +33,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - Print in other scripts, such as Arabic, Chinese, Cyrillic, Japanese, Korean and Thai, is read where your version of macOS or iOS can read it.
   You choose no language: a page, or a line, that isn't in the Latin alphabet is looked at once more for every script.
   Greek and Hebrew can't be read, and neither can Chinese or Japanese set down the page, as in most manga (T10).
-- The first scanned page can take a minute or two on a Mac, and again after an update of macOS, while the system prepares its text recognition.
+- The first scanned page can take a minute or two on a Mac, while macOS prepares its text recognition, and again after an update of macOS or when the disk has been nearly full.
 - Every picture, TIFF page, and archive picture is a page of the book.
 - The book's title is the file's name, unless ComicInfo.xml gives one.
 - Transparent pictures are laid on white, and on black when nothing is found on white; a photo's orientation is applied.
