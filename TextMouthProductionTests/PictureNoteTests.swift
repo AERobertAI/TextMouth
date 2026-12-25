@@ -200,9 +200,11 @@ final class PictureNoteTests: XCTestCase {
         }
     }
 
-    /// The sound is asked for as each description's utterance starts, and at
-    /// no other's start; a start in the middle of a description asks for none.
-    func testDirectSpeechPlaysTheSoundAsADescriptionStarts() throws {
+    /// The sound is asked for as each description is handed to the voice, once
+    /// what stands before it has been said, and the voice waits until it has
+    /// been heard, so that it covers no word however fast the speech is. No
+    /// other utterance has it, nor does a start in the middle of a description.
+    func testDirectSpeechPlaysTheSoundBeforeADescriptionsFirstWord() throws {
         let text = speech(of: try harbour()).text
         let service = SpeechService(userDefaults: makeSandboxedPreferences("picture-note-speech"))
         defer { service.stop() }
@@ -212,28 +214,63 @@ final class PictureNoteTests: XCTestCase {
         service.soundEffects = sounds
         // Longer than a render may be, so that no voice is asked for one.
         let long = text + String(repeating: "\nThe tide turned.", count: SpeechRenderCoordinator.maximumTextLength / 16)
+        /// The utterance `index` of those handed over.
+        func utterance(_ index: Int) throws -> AVSpeechUtterance {
+            try XCTUnwrap(utterances.indices.contains(index) ? utterances[index] : nil, "no utterance \(index)")
+        }
         /// Tells speech that the utterance `index` started.
         func start(_ index: Int) throws {
-            let utterance = try XCTUnwrap(utterances.indices.contains(index) ? utterances[index] : nil, "no utterance \(index)")
-            service.speechSynthesizer(AVSpeechSynthesizer(), didStart: utterance)
+            service.speechSynthesizer(AVSpeechSynthesizer(), didStart: try utterance(index))
+            waitForMainQueueTurn()
+        }
+        /// Tells speech that the utterance `index` ended.
+        func finish(_ index: Int) throws {
+            service.speechSynthesizer(AVSpeechSynthesizer(), didFinish: try utterance(index))
             waitForMainQueueTurn()
         }
 
         service.speak(long)
         try start(0)
+        XCTAssertEqual(utterances.count, 1, "a description waits for the end of what stands before it")
         XCTAssertEqual(sounds.played, [])
-        try start(1)
-        XCTAssertEqual(sounds.played, [.pictureDescription])
-        try start(2)
-        XCTAssertEqual(sounds.played, [.pictureDescription, .pictureDescription])
+        for description in 1...2 {
+            try finish(description - 1)
+            XCTAssertEqual(sounds.played, Array(repeating: .pictureDescription, count: description))
+            XCTAssertEqual(try utterance(description).preUtteranceDelay, PictureNoteSound.longestLead)
+            try start(description)
+            XCTAssertEqual(sounds.played.count, description, "the sound is not heard again as the words start")
+        }
+        XCTAssertEqual(utterances.count, 4, "the text after the last description is queued behind it, as any other")
+        try finish(2)
         try start(3)
         XCTAssertEqual(sounds.played.count, 2, "the text after the last description")
+        XCTAssertEqual(try [0, 3].map { try utterance($0).preUtteranceDelay }, [0, 0])
         XCTAssertFalse(utterances.contains { PictureNoteMark.isIn($0.speechString) })
 
         utterances.removeAll()
         service.speak(long, fromCharOffset: DirectSpeechChunk.all(of: long, maximumLength: .max)[1].start + 3)
         try start(0)
         XCTAssertEqual(sounds.played.count, 2, "a start inside a description")
+        XCTAssertEqual(try utterance(0).preUtteranceDelay, 0)
+
+        // Paused as the words before a description end: neither it nor its sound is heard until Play.
+        utterances.removeAll()
+        service.speak(long)
+        try start(0)
+        service.pause()
+        try finish(0)
+        XCTAssertEqual([utterances.count, sounds.played.count], [1, 2])
+        XCTAssertTrue(service.resume())
+        XCTAssertEqual([utterances.count, sounds.played.count], [2, 3])
+        XCTAssertTrue(try utterance(1).speechString.contains("a small boat"))
+
+        // With the sound off, a text prepared before that is spoken without a wait.
+        utterances.removeAll()
+        sounds.soundsEnabled = false
+        service.speak(long)
+        try start(0)
+        XCTAssertEqual(utterances.map(\.preUtteranceDelay), [0, 0])
+        XCTAssertEqual(sounds.played.count, 3)
     }
 
     // MARK: - Audio

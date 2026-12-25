@@ -8,10 +8,10 @@ import TextMouthParsers
 /// Speech preparation puts one mark before each description's words
 /// (`PictureNoteMark`), and an utterance always ends at a mark
 /// (`DirectSpeechChunk`), so a description begins an utterance of its own.
-/// Direct speech plays the sound as that utterance starts; rendered speech
-/// and a spoken export mix it in where the utterance's audio begins
-/// (`PictureNoteMixer`). So the reader and the export say it at the same
-/// places, and no word is ever cut.
+/// Direct speech plays the sound as it hands that utterance over, whose words
+/// wait until it has been heard; rendered speech and a spoken export mix it in
+/// where the utterance's audio begins (`PictureNoteMixer`). So the reader and
+/// the export say it at the same places, and no word is ever cut or covered.
 
 // MARK: - The Mark
 
@@ -63,7 +63,7 @@ enum PictureNoteMark {
     }
 
     /// `speech` with a mark put in at each of `offsets`, UTF-16 offsets of
-    /// its text in order, as one more stage of its map. A place where a mark
+    /// its text, as one more stage of its map. A place where a mark
     /// went in maps to the mark, so that speech started at a description
     /// starts with its sound.
     ///
@@ -101,6 +101,10 @@ struct PictureNoteSound: Hashable, Sendable {
     let name: String
     /// How loud it is, from 0 to 1: the sound effects' volume.
     let volume: Float
+    /// The longest time a sound is heard alone before a description's words,
+    /// in seconds: all of the default sound. A voice begins its words at
+    /// once, and a listener would lose the first one under the sound.
+    static let longestLead = 0.15
 
     /// The sound in one channel at `sampleRate` frames a second, at its
     /// volume; empty when its file can't be read, and then none is heard.
@@ -146,10 +150,6 @@ final class PictureNoteMixer {
     /// How many frames the sound was heard alone for, before the words of the
     /// description written last (`lead(before:)`).
     private(set) var leadFrameCount = 0
-    /// The longest time the sound is heard alone, in seconds: all of the
-    /// default sound. A voice begins its words in an utterance's first frame,
-    /// and a listener would lose the first one under the sound.
-    private static let longestLead = 0.15
 
     /// A mixer of `sound`.
     init(_ sound: PictureNoteSound) {
@@ -167,7 +167,7 @@ final class PictureNoteMixer {
     func lead(before piece: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
         guard nextSample == 0 else { return nil }
         let sampleRate = piece.format.sampleRate
-        let count = min(values(atRate: sampleRate).count, Int(Self.longestLead * sampleRate))
+        let count = min(values(atRate: sampleRate).count, Int(PictureNoteSound.longestLead * sampleRate))
         guard count > 0, let lead = AVAudioPCMBuffer(pcmFormat: piece.format, frameCapacity: AVAudioFrameCount(count)) else { return nil }
         lead.frameLength = AVAudioFrameCount(count)
         // A new buffer's memory is not silent by itself.

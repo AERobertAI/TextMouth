@@ -953,9 +953,6 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     private var directModeChunked: Bool = false
     /// The character offset where the current direct-mode chunk ends (for continuing to next chunk)
     private var directModeChunkEnd: Int = 0
-    /// Whether the current direct-mode chunk begins with a picture's
-    /// description, whose sound plays as the chunk starts (FR64).
-    private var directModeStartsDescription = false
     /// If the user seeks while paused before the audio engine is ready,
     /// keep the requested offset here and restart from it on resume
     /// instead of immediately speaking a new utterance.
@@ -1396,7 +1393,6 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         directModeBaseOffset = chunk.start
         directModeChunkEnd = chunk.end
         directModeChunked = chunk.isPartial
-        directModeStartsDescription = chunk.startsDescription
         if chunk.isPartial {
             transitionLog(.trace, "CHUNK_START: offset=\(chunk.start) len=\(chunk.end - chunk.start) end=\(chunk.end) totalText=\(text.utf16Length)")
         }
@@ -1406,6 +1402,11 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         // The didFinish delegate compares against `liveDirectUtterance`
         // to filter callbacks for previously-stopped utterances.
         liveDirectUtterance = utterance
+        // The sound begins now, and the words once it has been heard: fast speech says a word or two in that time (FR64).
+        if comesAfterSound(chunk) {
+            utterance.preUtteranceDelay = PictureNoteSound.longestLead
+            soundEffects?.play(for: .pictureDescription)
+        }
         handToSynthesizer(utterance, at: chunk.start)
         // Watched until it starts, when the playback watchdog takes over.
         startDirectStartWatchdog(for: utterance)
@@ -1418,7 +1419,9 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// mid-sentence, for as long as the main thread was busy; queued, the
     /// next chunk follows after the synthesizer's own pause between
     /// utterances. Nothing is queued after the last chunk, or a second time,
-    /// or during a sleep fade, which queues its own segments.
+    /// or during a sleep fade, which queues its own segments. A description
+    /// that a sound comes before isn't queued either: the end of the chunk
+    /// before it is when that sound begins (`speakDirect(_:fromCharOffset:)`).
     private func queueNextDirectChunk() {
         guard usingDirectMode, directModeChunked, queuedDirectChunk == nil, !isDirectSleepFadeActive,
               directModeChunkEnd < currentText.utf16Length else { return }
@@ -1427,6 +1430,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
             in: currentText,
             maximumLength: Self.directModeChunkSize
         )
+        guard !comesAfterSound(chunk) else { return }
         let utterance = makeDirectUtterance(speaking: chunk.words(of: currentText), at: chunk.start)
         queuedDirectChunk = QueuedDirectChunk(utterance: utterance, chunk: chunk)
         transitionLog(.trace, "CHUNK_QUEUED: offset=\(chunk.start) len=\(chunk.end - chunk.start) end=\(chunk.end)")
@@ -1442,7 +1446,12 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         directModeBaseOffset = queued.chunk.start
         directModeChunkEnd = queued.chunk.end
         directModeChunked = queued.chunk.isPartial
-        directModeStartsDescription = queued.chunk.startsDescription
+    }
+
+    /// Whether `chunk` is a picture's description that a sound comes before
+    /// (FR64), as the settings are now.
+    private func comesAfterSound(_ chunk: DirectSpeechChunk) -> Bool {
+        chunk.startsDescription && soundEffects?.pictureNote != nil
     }
 
     /// An utterance direct speech handed a synthesizer
@@ -3669,9 +3678,6 @@ extension SpeechService: AVSpeechSynthesizerDelegate {
                 self.stopStartWhileShownPaused()
                 return
             }
-            if self.directModeStartsDescription {
-                self.soundEffects?.play(for: .pictureDescription)
-            }
             // The next chunk waits in the synthesizer while this one speaks.
             self.queueNextDirectChunk()
         }
@@ -3769,11 +3775,18 @@ extension SpeechService: AVSpeechSynthesizerDelegate {
             }
 
             // A chunked utterance whose successor was never queued, because
-            // its start never reached the main queue, continues with a new
+            // its start never reached the main queue or a sound comes before
+            // that successor (`queueNextDirectChunk()`), continues with a new
             // utterance from where it ended.
             if self.directModeChunked {
                 let nextOffset = self.directModeChunkEnd
                 if nextOffset < self.currentText.utf16Length {
+                    // Paused as the chunk ended: Play speaks the next one, and until then neither it nor its sound is heard.
+                    if self.isPaused {
+                        self.pendingDirectSeekOffset = nextOffset
+                        self.transitionLog(.trace, "CHUNK_CONTINUE: paused, so the chunk at offset \(nextOffset) waits for Play")
+                        return
+                    }
                     // speakDirect assigns a fresh `liveDirectUtterance`
                     // for the new chunk.
                     self.transitionLog(.trace, "CHUNK_CONTINUE: next chunk at offset \(nextOffset)")
