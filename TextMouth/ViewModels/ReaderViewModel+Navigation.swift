@@ -626,12 +626,31 @@ extension ReaderViewModel {
     ///
     /// One is over at a mark that ends it, by the rule that transcripts are
     /// divided with (`endsSentence(before:)`), but for an ellipsis, which in a
-    /// book is as often a pause inside one. A blank line ends one whatever
+    /// book is as often a pause inside one. Spaced marks and the closing marks
+    /// of other languages stay with it (`sentenceMarksFollow(_:)`,
+    /// `sentenceWords(before:)`, B185). A blank line ends one whatever
     /// stands before it (B158): a heading, a line of verse, and a list's item
     /// often have no such mark, and Thai has none at all.
     private nonisolated static func sentenceStart(in text: String, afterOneEndingAt position: String.Index) -> String.Index? {
         let before = text[..<position], next = text[position]
-        let isOver = before.endsSentence(before: next) && before.last(where: { !$0.isClosingMark }) != "…"
+        // Most places follow a letter, a digit, or a space, where no sentence
+        // is over: only a blank line can end one there.
+        var isOver = false
+        if before.last.map({ $0.isLetter || $0.isNumber || $0.isWhitespace }) != false {
+            if !next.isWhitespace { return nil }
+        } else {
+            // Nothing is over before a mark that closes the sentence.
+            if next.isWhitespace ? text.sentenceMarksFollow(position)
+                : next.isClosingMark || next.isSentenceTerminal || text.closesQuotation(at: position) { return nil }
+            let words = text.sentenceWords(before: position)
+            let body = text[..<words.end]
+            // After marks that `endsSentence(before:)` doesn't know, the
+            // words must end a sentence and the text must not run on.
+            let ends = words.hasUnusualMarks
+                ? body.endsSentence && !next.isLetter && !",;:".contains(next)
+                : before.endsSentence(before: next)
+            isOver = ends && body.last(where: { !$0.isClosingMark }) != "…"
+        }
         // Most places are inside a word. White space is looked at from its
         // beginning alone, so that a long stretch of it is walked once.
         guard isOver || (next.isWhitespace && before.last?.isWhitespace == false) else { return nil }

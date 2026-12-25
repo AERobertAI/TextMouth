@@ -151,6 +151,51 @@ final class LegacySentenceParagraphSkipTests: XCTestCase {
         XCTAssertEqual(ReaderViewModel.sentenceStart(in: "一つ。二つ。", before: 6), 3)
     }
 
+    // MARK: - Spaced Marks and Other Languages' Quotation Marks (B185)
+
+    /// Each language's way of closing a sentence, and where Next Sentence is
+    /// to stop. A row is the language, then the parts the text divides into.
+    private static let dividedByLanguage: [(language: String, parts: [String])] = [
+        ("French", ["« Allez ! » ", "Elle part. ", "« Où ? » ", "Ici."]),
+        ("French, narrow no-break spaces", ["«\u{202F}Allez\u{202F}!\u{202F}» ", "Vraiment\u{202F}?\u{202F}! ", "Oui."]),
+        ("French, no-break spaces", ["«\u{A0}Oui\u{A0}!\u{A0}» ", "Non."]),
+        ("French, a comma after the mark", ["« Qui ? », dit-on. ", "Rien."]),
+        ("French, nested", ["« Il a crié “Stop !” » ", "Puis rien."]),
+        ("German, low and high", ["„Ja.“ ", "„Nein!“ ", "Er ging. ", "„Gut?“\n\n", "Ende."]),
+        ("German, guillemets", ["»Nein.« ", "»Doch!« ", "Er ging."]),
+        ("German, single", ["Er rief: ‚Halt.‘ ", "Dann nichts."]),
+        ("German, nested", ["„Er rief ‚Halt!‘“ ", "Dann nichts."]),
+        ("German, the outer sentence's own mark", ["„Er rief ‚Halt!‘.“ ", "»Er rief ›Halt!‹.« ", "Dann nichts."]),
+        ("German, a comma after the mark", ["„Ja.“, sagte er. ", "Gut."]),
+        ("Danish", ["»Ja.« ", "Han gik."]),
+        ("Swedish", ["”Ja.” ", "Han gick."]),
+        ("Polish", ["„Tak.” ", "Poszedł."]),
+        ("Spanish", ["¿Vienes? ", "¡Claro que sí! ", "«¿Ya?» ", "Sí."]),
+        ("Russian", ["«Да». ", "Он ушёл. ", "«Нет?» ", "Да."]),
+        ("Chinese", ["他说：“好。”", "“走吧。”", "他走了。", "“2020年。”"]),
+        ("Japanese", ["「はい。」", "『いいえ！』", "彼は去った。"]),
+        ("English, British", ["‘Yes.’ ", "‘No!’ ", "He left."]),
+        ("English, American", ["“Yes.” ", "“No!” ", "He left."]),
+        ("English, an opening mark with no space", ["It ended.", "“Next,” he said."]),
+        ("English, three periods in an opening mark with no space", ["It ended.", "“...No.” ", "He left. ", "“Why?”", "‘...Well!’ ", "Done."]),
+        ("Opens in one language, closes in another", ["“Ja.“ ", "»Nein.» ", "„Tak.\" ", "Done."]),
+        ("A spaced ellipsis", ["He waited . . . ", "Nothing came . . . . ", "Then rain."]),
+        ("Three periods set off by a space begin what follows", ["What? ", "... ", "No."]),
+        ("A spaced mark before a blank line", ["He waited.\n\n", ". . .\n\n", "Then rain."]),
+    ]
+
+    func testEachLanguagesClosingMarksStayWithTheirSentence() {
+        for row in Self.dividedByLanguage {
+            XCTAssertEqual(parts(of: row.parts.joined()), row.parts, row.language)
+        }
+    }
+
+    /// A note's number after a German closing mark stays where one after an
+    /// English mark does: it begins the next part.
+    func testANoteAfterAGermanClosingMark() {
+        XCTAssertEqual(parts(of: "„Ja.“[2] Nein."), ["„Ja.“", "[2] Nein."])
+    }
+
     // MARK: - Paragraphs
 
     func testNextParagraphFromStart() {

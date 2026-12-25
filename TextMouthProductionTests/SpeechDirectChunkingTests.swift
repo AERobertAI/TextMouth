@@ -2,6 +2,7 @@ import AVFoundation
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
 
 /// Direct speech hands the synthesizer a short first chunk, so the first
 /// word comes quickly, and queues each next chunk as the one before it
@@ -13,8 +14,8 @@ import XCTest
 /// themselves, so nothing is heard. Their texts are longer than the render
 /// limit, so nothing is rendered either. Their watchdogs never tick, unless
 /// a test gives them timers it ticks by hand (`ManualWatchdogTimers`), so
-/// no test waits for one. Only the opt-in benchmark uses the synthesizer,
-/// muted.
+/// no test waits for one. Only the benchmarks use the synthesizer, muted
+/// or into memory.
 @MainActor
 final class SpeechDirectChunkingTests: XCTestCase {
 
@@ -36,6 +37,43 @@ final class SpeechDirectChunkingTests: XCTestCase {
             DirectSpeechChunk.starting(at: 0, in: short, maximumLength: SpeechService.directModeFirstChunkSize),
             DirectSpeechChunk(start: 0, end: short.utf16.count, isPartial: false)
         )
+    }
+
+    /// Chinese, Japanese, and Thai write no spaces between words. Their first
+    /// chunk is as short as any other's, ends between two words with the
+    /// marks that close one, and the next goes on from there (B164).
+    func testTheFirstChunkIsShortWhereNoSpacesDivideWords() {
+        for sample in ["老周推船下水。他没有回答。", "彼は駅へ行きました。それから帰りました。", "ฉันรักประเทศไทยและภาษาไทย"] {
+            let text = String(repeating: sample, count: 400)
+            let chunk = DirectSpeechChunk.starting(at: 0, in: text, maximumLength: SpeechService.directModeFirstChunkSize)
+
+            XCTAssertTrue(chunk.isPartial, sample)
+            XCTAssertGreaterThanOrEqual(chunk.end, SpeechService.directModeFirstChunkSize, sample)
+            XCTAssertLessThan(chunk.end, SpeechService.directModeFirstChunkSize + 40, sample)
+            let rest = text[text.index(atUTF16Offset: chunk.end)...]
+            XCTAssertFalse(rest.first.map { "。，、」".contains($0) } == true, "a mark begins the next chunk: \(sample)")
+        }
+    }
+
+    /// Wherever the limit falls in Chinese, Japanese, or Thai, the chunk ends
+    /// where a voice pauses: never inside a character of several code points,
+    /// a number, or a word's reading in brackets, nor between a noun and its
+    /// particle (B164).
+    func testAChunkEndsWithItsPhraseWhereNoSpacesDivideWords() {
+        let phrases = [
+            ["漢字（かんじ）", "を読む人は、", "東京（とうきょう）", "へ行く。", "「はい！」", "と彼は言った。"],
+            ["𠮷野家で葛\u{E0100}飾の人が、", "👨‍👩‍👧と食べた。", "か\u{309A}き\u{309A}くは、", "ジョン・スミスさんは来ない。"],
+            ["老周推船下水。", "“你去哪儿？”", "价格是３．１４元，", "或者3.14元。", "他写了example.org，", "天黑了。"],
+            ["ฉันรักประเทศไทยและภาษาไทย", " ฝนตกหนักมากในคืนนั้น", " แม่น้ำสูงขึ้น"],
+        ]
+        for parts in phrases {
+            let text = parts.joined()
+            let ends = parts.indices.map { parts[...$0].joined().utf16.count }
+            for start in 0..<text.utf16.count {
+                let chunk = DirectSpeechChunk.starting(at: start, in: text, maximumLength: 3)
+                XCTAssertTrue(ends.contains(chunk.end), "from \(start), “\(chunk.words(of: text))” ends inside a phrase of \(text)")
+            }
+        }
     }
 
     /// Chunk after chunk, from any offset, a text is spoken whole and in
@@ -2215,6 +2253,59 @@ final class SpeechDirectChunkingTests: XCTestCase {
             "silenceBetweenChunksQueuedMilliseconds": queued.gap ?? -1,
             "silenceBetweenChunksHandedOverAfterTheEndMilliseconds": afterTheEnd.gap ?? -1,
         ])
+    }
+
+    /// How soon a voice makes its first sound, by the length of the text it
+    /// is handed: in English, which `directModeFirstChunkSize` was measured
+    /// in, and in Chinese, Japanese, and Thai, where as many units hold more
+    /// words (B164). For each, one voice of Apple's own kind and one Eloquence
+    /// voice, which reads slowest. Written to memory and never heard, on
+    /// GitHub only, where nobody's speech waits for it. It judges no time.
+    func testBenchmarkTheFirstSoundInScriptsWithoutSpaces() async throws {
+        try TestMachine.skipUnlessGitHubRunner("This test has voices write speech some seventy times")
+        let samples = [
+            ("en-US", "The ferry waited at the slip. "), ("zh-CN", "老周推船下水。他没有回答。"),
+            ("ja-JP", "彼は駅へ行きました。それから帰りました。"), ("th-TH", "ฉันรักประเทศไทย ฝนตกหนักมาก "),
+        ]
+        var times: [String: [Double]] = [:]
+        for (language, sample) in samples {
+            let long = String(repeating: sample, count: 5_000 / sample.utf16.count + 1)
+            let voices = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == language }.map(\.identifier)
+            let isEloquence = { (voice: String) in voice.contains("eloquence") }
+            for voice in [voices.first { !isEloquence($0) }, voices.first(where: isEloquence)].compactMap({ $0 }) {
+                // Warmed first, so that no length pays for loading the voice.
+                _ = await Self.millisecondsToTheFirstSound(of: sample, voice: voice)
+                for length in [300, SpeechService.directModeFirstChunkSize, SpeechService.directModeChunkSize] {
+                    let text = String(long[..<long.index(atUTF16Offset: length)])
+                    for _ in 0..<3 {
+                        guard let time = await Self.millisecondsToTheFirstSound(of: text, voice: voice) else { continue }
+                        times["\(voice) \(language) \(length)", default: []].append(time)
+                    }
+                }
+            }
+        }
+        reportBenchmark("B164 first sound", ["millisecondsByVoiceAndLength": times])
+        XCTAssertFalse(times.isEmpty, "no voice wrote anything")
+    }
+
+    /// How long the voice takes to its first buffer with sound for `text`,
+    /// written to memory and stopped there; nil when none came in 20 seconds.
+    private nonisolated static func millisecondsToTheFirstSound(of text: String, voice: String) async -> Double? {
+        // Off the main thread, which the synthesizer's buffers come on.
+        await Task.detached {
+            let synthesizer = SystemSpeechBufferSynthesizer(
+                stallLimits: .init(firstBufferFloor: 20, firstBufferPerUnit: 0, betweenBuffers: 20)
+            )
+            let utterance = SpeechExportUtterance(text: text, voiceIdentifier: voice, rate: 0.5, pitchMultiplier: 1)
+            var milliseconds: Double?
+            let start = ContinuousClock.now
+            _ = try? synthesizer.write(utterance, cancellation: BookExportCancellation()) { buffer in
+                guard buffer.frameLength > 0 else { return }
+                milliseconds = start.duration(to: .now) / .milliseconds(1)
+                throw CancellationError()
+            }
+            return milliseconds
+        }.value
     }
 
     // MARK: - The old chunking
