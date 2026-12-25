@@ -98,12 +98,12 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   EPUB is at "1.0.5" and HTML at "1.0.7".
   HTML was split from EPUB at 1.0.4: the text decoder then began to read unmarked UTF-16 and UTF-32 in every script, and an HTML file that declares ISO-2022-JP, unless the book recorded its encoding (TextFileDecoder.unmarkedUnicode(in:latinOnly:) and Evidence).
   That changes the text of HTML books and of no EPUB.
-  DOCX is at "1.5.0", DOC and WordML at "1.4.0", braille, RTF and RTFD at "1.3.0", ODT at "1.2.0", pictures, comics, and plain text at "1.1.0", DAISY at "1.0.3", and PDF and KFX at "1.0.0".
+  DOCX is at "1.5.0", braille, DOC and WordML at "1.4.0", RTF and RTFD at "1.3.0", ODT at "1.2.0", pictures, comics, slide decks, Keynote, and plain text at "1.1.0", DAISY at "1.0.3", and PDF and KFX at "1.0.0".
   DOCX's newest version reads pictures by their descriptions (DR35) and table styles' symbol fonts (DR20), so every DOCX book is read again once.
   MOBI is at "1.1.4": a book from before "1.1.2" is read again (B73, B81), and a later one only with a page file in its package (B82) or tables read with commas, by the rules below; the others are stamped (`changeToldByText(of:)`).
-  The two newest versions of EPUB and HTML, and the newest of DAISY, change only pictures in the cells of tables, so a book that records no table read with commas counts as current with those before (`cellPictureReaders`).
-  One keeps a picture alone in its cell (B171), and the newest leaves a row whole at a picture above its caption (B195).
-  For the newest, a book with such tables is read again only where a stored row ends at a picture (`toldByText`, `TableRowMarkdown.hasRowEndingAtPicture(in:)`); the others are stamped.
+  EPUB's "1.0.4", HTML's "1.0.6" and MOBI's "1.1.3" only keep a picture alone in its table cell (B171), so a book that records no table read with commas counts as current with the version before (`cellPictureReaders`).
+  The version after each, and DAISY's "1.0.3", leave a row whole at a picture above its caption (B195), say that a picture has no description (FR62, FU116), and give a numbered list its own numbers (FU113).
+  A book one version behind those is read again only where its stored text has such a row, such a picture, or a numbered list (`toldByText`, `changeToldByText(of:)`); the others are stamped.
   A PDF's changed labels leave its reading text alone, so a PDF already in the library keeps its old labels until Redo Text Extraction.
   A scanned one gains the lines `LostRows` finds in the same way, since raising PDF's version would read every PDF again.
   Markdown has no page reader and no version, so its books read the new way whenever their text is built again.

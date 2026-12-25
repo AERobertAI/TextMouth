@@ -144,12 +144,13 @@ The refresh (refreshedValues(of:from:)) replaces, as for every format, any unedi
 ### The reader version
 <!-- id: reader-version; keys: page reader version, launch re-read, version bump, re-read once, stamp; src: TextMouth/Models/PageReaderVersions.swift, TextMouthProductionTests/PagesUpgradeTests.swift, TextMouthProductionTests/OnDiskContractTests.swift, TextMouth/Parsers/BritishBraille.swift -->
 
-The reader version: PageReaderVersions.current(for:) names "1.3.0" for braille ("1.2.0", which shipped in 0.6.3, "1.1.2" in 0.5.11, "1.1.1" in 0.4.9, "1.1.0" in 0.4.8, and "1.0.0" before).
+The reader version: PageReaderVersions.current(for:) names "1.4.0" for braille ("1.3.0", which shipped in 0.6.11, "1.2.0" in 0.6.3, "1.1.2" in 0.5.11, "1.1.1" in 0.4.9, "1.1.0" in 0.4.8, and "1.0.0" before).
 The running heads, the Roman change lines, and the chapter rows change what a braille book's pages and text are, so every braille book is read again once at the launch re-read, and once more for 1.1.1 (the heads keyed without their numbers).
 1.1.2 reads every braille book once more, for the stray long lines a width leaves out (FMT56).
 1.2.0 reads every braille book once more, for the braille page numbers of a book with no print pages, its Roman numerals, and its left-off numbers (B25, [Braille page numbers and print page numbers](braille-layout.md#braille-page-numbers-and-print-page-numbers)).
 1.3.0 reads every braille book once more, for lists (DR08), divided words (DR07), EBAE's numbers (B147), and contracted British books (B155), eBraille's nested lists included.
 Of 33,383 places in three British novels, where one word in five changes, four in five land on their own word and none more than 20 words from it.
+1.4.0 reads every braille book once more, for divided words in doubt (FU85), continued lines, contents pages and paragraphs set in (FU88), and more of UEB's and EBAE's signs (B219, B226, FU99).
 A book with none of those reads byte for byte as before (PagesUpgradeTests, OnDiskContractTests.testThePageReaderVersions).
 The braille helper's EBAE fixes ([The EBAE fix pass](braille-reading-passes.md#the-ebae-fix-pass)) ride on these bumps and raise no version of their own.
 
