@@ -285,8 +285,12 @@ def run_remote(name, log, commit, cwd=None, ios_size=True):
     downloaded = Path(folder) / "run.log"
     if (result["conclusion"] in _train.UNFINISHED_RUNS or not result["downloaded"]
             or not downloaded.exists()):
-        print(f"run_suite: the run ended {result['conclusion']} without a log, so the tests have no verdict",
-              file=sys.stderr)
+        cancelled = github_run.cancelled_message(result)
+        if cancelled:
+            print(f"run_suite: {cancelled}, so the tests have no verdict", file=sys.stderr)
+        else:
+            print(f"run_suite: the run ended {result['conclusion']} without a log, so the tests have no verdict",
+                  file=sys.stderr)
         return 4
     # The run's log is the suite's log, where a local run's would be.
     Path(log).parent.mkdir(parents=True, exist_ok=True)

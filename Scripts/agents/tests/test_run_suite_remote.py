@@ -181,7 +181,23 @@ class RunSuiteRemoteTests(RemoteTestCase):
         status, _, err = self.run_remote()
         self.assertEqual(status, 4)
         self.assertIn("cancelled", err)
+        self.assertNotIn("newer push", err)
         self.assertFalse(self.log.exists(), "a log from an older run must not be mistaken for this one's")
+
+    def test_a_cancelled_run_names_an_overlapping_push_that_may_have_cancelled_it(self):
+        """TL86: run_suite.py --remote names the overlapping push just as build-train.py does, saying 'possibly'."""
+        cancelled = {**STARTED, **DONE, "conclusion": "cancelled",
+                     "startedAt": "2026-12-18T15:59:56Z", "updatedAt": "2026-12-18T15:59:58Z"}
+        newer = {**STARTED, "databaseId": 7003, "url": "https://github.example/runs/7003",
+                 "event": "push", "createdAt": "2026-12-18T15:59:57Z"}
+        self.gh_state({"list": [[STARTED]], "view": [{**DONE, "conclusion": "cancelled"}],
+                       "active": [[], [newer, cancelled]], "download": [{"fail": True}]})
+        status, _, err = self.run_remote()
+        self.assertEqual(status, 4)
+        self.assertIn("possibly cancelled by a newer push to TestBuild", err)
+        self.assertIn(cancelled["url"], err)
+        self.assertIn(newer["url"], err)
+        self.assertFalse(self.log.exists())
 
     def test_a_rerun_with_the_same_log_is_never_judged_by_an_earlier_runs_log(self):
         # An earlier run left a passing log where this one's results would go (the review's blocker).

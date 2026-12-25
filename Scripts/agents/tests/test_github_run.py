@@ -694,9 +694,7 @@ class PushTicketTests(RemoteTestCase):
         messages = []
         lock = github_run.push_lock_path(self.repo)
         with github_run._push_ticket(lock, "a" * 40, self.now + 60) as first:
-            with self.assertRaises(github_run.RemoteFailure):
-                with github_run.push_lock(self.repo, 5, messages.append):
-                    self.fail("the older ticket was skipped")
+            self.assert_push_blocked(5, "the older ticket was skipped", messages.append)
             self.assertEqual(self.now, 5)
             self.assertEqual(len(messages), 1)
             self.assertIn("aaaaaaaa", messages[0])
@@ -712,9 +710,7 @@ class PushTicketTests(RemoteTestCase):
 
         def observe(minutes, progress=None):
             """A second sender gets the first run's description on its first blocked poll."""
-            with self.assertRaises(github_run.RemoteFailure):
-                with github_run.push_lock(self.repo, 0, messages.append):
-                    self.fail("second sender entered during the first idle check")
+            self.assert_push_blocked(0, "second sender entered during the first idle check", messages.append)
             raise github_run.RemoteFailure("stop before transfer")
 
         self.patch_github(wait_until_idle=observe)
@@ -779,9 +775,7 @@ class PushTicketTests(RemoteTestCase):
 
         self.patch_github(SLEEP=resume_late)
         with github_run._push_ticket(lock, None, self.now + 1):
-            with self.assertRaises(github_run.RemoteFailure):
-                with github_run.push_lock(self.repo, 5):
-                    self.fail("an expired waiter reclaimed its discarded ticket")
+            self.assert_push_blocked(5, "an expired waiter reclaimed its discarded ticket")
 
     def test_a_sender_frozen_between_its_look_and_the_lock_lets_the_lock_go(self):
         """Its look found no one ahead; frozen right there past its deadline, it wakes after a later sender dropped its
@@ -797,9 +791,7 @@ class PushTicketTests(RemoteTestCase):
             return ahead
 
         self.patch_github(_push_ahead=look_then_freeze)
-        with self.assertRaises(github_run.RemoteFailure):
-            with github_run.push_lock(self.repo, 5):
-                self.fail("a sender whose ticket was dropped pushed out of turn")
+        self.assert_push_blocked(5, "a sender whose ticket was dropped pushed out of turn")
         with open(github_run.push_lock_path(self.repo), "a") as handle:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)  # It was let go: the next sender takes it at once.
 
@@ -896,9 +888,7 @@ github_run.run_remotely(repo, "HEAD", {"train": "gate"}, repo, "gate", pending=r
 
         with github_run._push_ticket(lock, None, 60, "watcher"):
             self.patch_github(_push_ahead=missed_first_look)
-            with self.assertRaises(github_run.RemoteFailure):
-                with github_run.push_lock(self.repo, 0):
-                    self.fail("the initial stale listing let the sender through")
+            self.assert_push_blocked(0, "the initial stale listing let the sender through")
 
     def test_a_real_process_that_ends_holding_the_lock_leaves_no_turn_to_wait_for(self):
         """A sender's process that ends while it holds the lock (os._exit, so no `finally` runs) leaves its ticket
@@ -1001,9 +991,11 @@ class PushLockTests(RemoteTestCase):
                 self.assertEqual(steps.get(timeout=10), (name, "done"))
                 jobs[name].result(timeout=10)
         self.assertEqual(self.events, [(step, name) for name in names for step in ("idle", "push", "seen")])
-        self.assertEqual(len(messages), 3)
-        for message in messages:
-            self.assertIn("aaaaaaaa", message)
+        # TL81: each waiter reports again as the blocker ahead of it changes (3 behind a, 2 behind b, 1 behind c).
+        self.assertEqual(len(messages), 6)
+        self.assertEqual(sum("aaaaaaaa" in message for message in messages), 3)
+        self.assertEqual(sum("bbbbbbbb" in message for message in messages), 2)
+        self.assertEqual(sum("cccccccc" in message for message in messages), 1)
 
     def test_the_lock_is_let_go_when_the_run_is_seen_and_a_later_push_takes_it_at_once(self):
         self.shown.update({"a" * 40, "b" * 40})
@@ -1346,10 +1338,7 @@ class ReRunningLostJobsTests(RemoteTestCase):
                     polls.append(args[0:2])
                     self.assertEqual(github_run._push_ahead(self.waiter), "Test build: t")
                     messages = []
-                    with self.assertRaises(github_run.RemoteFailure):
-                        with github_run.push_lock(self.repo, 0, messages.append):
-                            github_run.wait_until_idle(0)
-                            self.fail("a later sender found the branch idle")
+                    self.assert_push_blocked(0, "a later sender found the branch idle", messages.append)
                     self.assertEqual(messages, ["waiting behind Test build: t before pushing to TestBuild"])
                 elif args[:2] == ["run", "download"]:
                     self.assertIsNone(github_run._push_ahead(self.waiter), "download must not hold the line")

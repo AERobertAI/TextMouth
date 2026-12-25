@@ -304,13 +304,17 @@ def check_push(cwd, commit):
     check_remote(cwd)
 
 
+def _branch_runs(fields):
+    """The latest runs of this workflow on TestBuild, asking GitHub for `fields`."""
+    runs = gh_json("run", "list", "-R", REPO, "--branch", BRANCH, "--json", fields, "--limit", "10")
+    return [run for run in runs if run.get("workflowName") == WORKFLOW_NAME]
+
+
 def active_runs():
     """The runs of the workflow on TestBuild that have not completed (queued, waiting, or in progress), as
     {"databaseId", "status", "url"} dictionaries; empty when TestBuild is idle. A push cancels the run before it
     (the workflow's concurrency group), so these are the runs a push now would cut off."""
-    runs = gh_json("run", "list", "-R", REPO, "--branch", BRANCH, "--json", "databaseId,status,url,workflowName",
-                   "--limit", "10")
-    return [run for run in runs if run.get("workflowName") == WORKFLOW_NAME and run.get("status") != "completed"]
+    return [run for run in _branch_runs("databaseId,status,url,workflowName") if run.get("status") != "completed"]
 
 
 def wait_until_idle(limit_minutes=IDLE_WAIT_MINUTES, progress=None):
@@ -504,12 +508,13 @@ def _send(cwd, commit, idle_minutes, progress, description, limit_minutes=None, 
     wait = idle_minutes * 60 + REGISTER_SECONDS + 60 + _watch_seconds(LIST_RUN_LIMIT_MINUTES)
     with contextlib.ExitStack() as watching:
         with push_lock(cwd, wait, progress, commit, description) as ticket:
-            if not recorded:
+            if recorded:
+                # A collection's minutes count from its turn; no push is made.
+                began = CLOCK()
+            else:
                 wait_until_idle(idle_minutes, progress)
-            # A push's minutes count from the push itself, not from the wait for the run in front of it (a collection's,
-            # from its turn).
-            began = CLOCK()
-            if not recorded:
+                # A push's minutes count from the push itself, not from the wait for the run in front of it.
+                began = CLOCK()
                 # Only this branch, without any tags even if push.followTags is set.
                 result = call(["git", "push", "--force", "--no-follow-tags", PUSH_REMOTE,
                                f"{commit}:refs/heads/{BRANCH}"], cwd=cwd)
@@ -583,8 +588,7 @@ def cancelling_push(run_id):
     timestamps from the same listing are UTC. A failed lookup must not hide the cancellation.
     """
     try:
-        runs = gh_json("run", "list", "-R", REPO, "--branch", BRANCH, "--json",
-                       "databaseId,url,workflowName,event,startedAt,createdAt,updatedAt", "--limit", "10")
+        runs = _branch_runs("databaseId,url,workflowName,event,startedAt,createdAt,updatedAt")
     except RemoteFailure:
         return None
     ours = next((run for run in runs if run.get("databaseId") == run_id), None)
@@ -593,9 +597,20 @@ def cancelling_push(run_id):
     start = ours.get("startedAt") or ours.get("createdAt")
     if not start:
         return None
-    pushes = (run for run in runs if run.get("workflowName") == WORKFLOW_NAME and run.get("event") == "push"
+    pushes = (run for run in runs if run.get("event") == "push"
               and run.get("databaseId", 0) > run_id and start <= run.get("createdAt", "") <= ours["updatedAt"])
     return min(pushes, key=lambda run: (run["createdAt"], run["databaseId"]), default={}).get("url")
+
+
+def cancelled_message(result):
+    """The reason line when `result` was cancelled and an overlapping push may have cancelled it, or None (TL86).
+
+    Says "possibly" because GitHub's 1-second timestamps cannot distinguish a push that triggered the cancellation
+    from one that arrived in the same second as a re-run's start or during a manual cancellation still tearing down."""
+    if result.get("cancelled_by"):
+        return (f"run {result['url']} was possibly cancelled by a newer push to {BRANCH} "
+                f"after {result['minutes']} minutes (new run {result['cancelled_by']})")
+    return None
 
 
 def wait_for_run(run, limit_minutes=RUN_LIMIT_MINUTES, progress=None, attempt=1, meanwhile=None):

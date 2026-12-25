@@ -1089,9 +1089,7 @@ class RemoteTrainFailureTests(RemoteTrainCase):
             """Try a local sender before each poll of the second attempt, even while GitHub shows the first."""
             self.pause(seconds)
             if any(call[:2] == ["run", "rerun"] for call in self.gh_calls()):
-                with self.assertRaises(github_run.RemoteFailure):
-                    with github_run.push_lock(self.repo, 0, waits.append):
-                        self.fail("the local sender took the train's turn during the re-run")
+                self.assert_push_blocked(0, "the local sender took the train's turn during the re-run", waits.append)
 
         self.patch_github(rerun_supported=lambda *_: True, SLEEP=poll)
         self.assertEqual(self.run_train(), "failed")
@@ -1100,7 +1098,7 @@ class RemoteTrainFailureTests(RemoteTrainCase):
         self.assert_put_back(requests)
         folder = next(train.TRAINS.iterdir())
         for report in ((folder / "remote-failure.txt").read_text(), self.result_of("alpha")):
-            self.assertIn("cancelled by a newer push to TestBuild", report)
+            self.assertIn("possibly cancelled by a newer push to TestBuild", report)
             self.assertIn(CANCELLED_ATTEMPT["url"], report)
             self.assertIn(NEW_PUSH["url"], report)
         self.assertEqual(json.loads((folder / "remote.json").read_text())["cancelled_by"], NEW_PUSH["url"])
