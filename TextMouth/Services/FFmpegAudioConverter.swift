@@ -859,6 +859,8 @@ enum FFmpegAudioConverter {
             try? FileManager.default.removeItem(at: staged)
             throw onlyAMacDecodes(error, of: container, fileName: name)
         }
+        // The length of a film may be the picture's, which goes on after the sound.
+        let lacksSound = isShort && (!report.holdsMoreThanSound || container.statesEachTracksLength)
         var conversion = ImportAudioConverter.Conversion(
             source: source,
             converted: staged,
@@ -867,8 +869,8 @@ enum FFmpegAudioConverter {
             bytesBefore: bytesBefore,
             bytesAfter: ImportAudioConverter.fileSize(of: staged),
             bitRate: written.bitRate,
-            partlyDecoded: refused.packets > 0 || refused.frames > 0 || isShort,
-            keepsSilence: refused.packets > 0 && !isShort
+            partlyDecoded: refused.packets > 0 || refused.frames > 0 || lacksSound,
+            keepsSilence: refused.packets > 0 && !lacksSound
         )
         if naming {
             do {

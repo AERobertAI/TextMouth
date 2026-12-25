@@ -184,6 +184,20 @@ final class FFmpegImportConversionTests: XCTestCase {
         }
     }
 
+    /// The sound of a film often ends before its picture, whose length may be
+    /// all the file states: such a film is not told of as lacking sound
+    /// (B266). An AVI file states the sound's own, so there it is.
+    func testAFilmWhoseSoundEndsBeforeThePictureIsWhole() async throws {
+        let tool = ffmpegTool(helper: try standInOfTwoSeconds(refusedPackets: 0, missing: 0.5, inFilm: true))
+        let windowsMedia = try source()
+        let avi = windowsMedia.deletingLastPathComponent().appendingPathComponent("tones.avi")
+        try (Data("RIFF\0\0\0\0AVI LIST".utf8) + Data(count: 100_000)).write(to: avi)
+        for (film, lacksSound) in [(windowsMedia, false), (avi, true)] {
+            let conversion = try await FFmpegAudioConverter.convert(film, using: tool)
+            XCTAssertEqual(conversion.partlyDecoded, lacksSound, film.lastPathComponent)
+        }
+    }
+
     /// Importing a file whose sound the decoder refused in part makes its book
     /// all the same and tells the listener, in the import's notice, which is
     /// shown and spoken with the rest of the import's result; a whole file's

@@ -243,16 +243,18 @@ extension XCTestCase {
     /// as silence; and `refusedFrames`, frames that failed inside packets the
     /// decoder took, which leave no silence. Without `statingLength` nothing
     /// says how long the sample lasts before it is decoded. `missing` seconds
-    /// of the sound never come, and no count says so.
+    /// of the sound never come, and no count says so. With `inFilm` the file
+    /// holds a picture too.
     func standInOfTwoSeconds(
-        refusedPackets: UInt32, refusedFrames: UInt32 = 0, statingLength: Bool = true, missing: TimeInterval = 0
+        refusedPackets: UInt32, refusedFrames: UInt32 = 0, statingLength: Bool = true, missing: TimeInterval = 0, inFilm: Bool = false
     ) throws -> FFmpegTestHelper {
         let frames = 44_100 - Int(missing * 22_050)
         let length = statingLength ? "2.000000" : nil
         let info = FFmpegTestStream.replacing("sample_format", with: "s16", in:
             FFmpegTestStream.replacing("bits", with: "16", in:
                 FFmpegTestStream.replacing("duration", with: length, in:
-                    FFmpegTestStream.replacing("format_duration", with: length, in: FFmpegTestStream.wmaInfo))))
+                    FFmpegTestStream.replacing("format_duration", with: length, in:
+                        FFmpegTestStream.replacing("more_than_sound", with: inFilm ? "1" : "0", in: FFmpegTestStream.wmaInfo)))))
         let decode = FFmpegTestStream.head() + FFmpegTestStream.info(info)
             + FFmpegTestStream.pcm16([Int16](repeating: 0, count: frames))
             + FFmpegTestStream.end(frames: UInt64(frames), refusedPackets: refusedPackets, refusedFrames: refusedFrames)
