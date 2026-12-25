@@ -4365,7 +4365,6 @@ ueb_terminator_at(const table_emphasis *emphasis, const widechar *cells, int i, 
 #define PRINT_LOWERED 8  /* a digit of a subscript */
 #define PRINT_JOINED 16  /* a letter joined to the one before it */
 #define PRINT_CAPITAL 32 /* a letter of a passage in capitals */
-#define PRINT_LEVEL 64   /* the sign of a superscript or a subscript, whose own print is "in" or "en" */
 
 /* What holds at a cell of UEB until a sign, a space, or a hyphen ends it. */
 typedef struct {
@@ -4408,7 +4407,7 @@ take_ueb_sign(const widechar *cells, int i, int n, ueb_modes *modes, unsigned ch
 			modes->capitals = 0;
 			return 2;
 		}
-		if (i > 0 && is_upper_sign(cells[i - 1]) && next == CELL_45 && third == CELL_235 && i + 3 < n) {
+		if (i > 0 && is_upper_sign(cells[i - 1]) && next == CELL_45 && third == CELL_235 && i + 3 < n && cells[i + 3] != CELL_BLANK) {
 			/* "Æ" ⠠⠁⠠⠘⠖⠑: the capital sign is the second letter's (4.3.3). */
 			put_cell(bare, CELL_6);
 			prints[i + 3] |= PRINT_JOINED;
@@ -4475,18 +4474,28 @@ take_ueb_sign(const widechar *cells, int i, int n, ueb_modes *modes, unsigned ch
 		return 2;
 	case CELL_35:
 	case CELL_26:
-		/* The signs of a superscript and a subscript, which grade 1 tells from "in" and "en" (3.24.1). */
+		/* The signs of a superscript and a subscript, which grade 1 tells from "in" and "en" (3.24.1), and no second cell
+		   of "*" ⠐⠔, "~" ⠈⠔, "^" ⠈⠢, "∃" ⠘⠢, or "ə" ⠸⠢ (3.3, 3.25, 3.6, and the list of symbols). */
 		if (!(modes->number || modes->grade != GRADE_2 || (i > 0 && cells[i - 1] == CELL_56))) return 0;
+		if (i > 0 && is_one_of(cells[i - 1], "@\"^._")) return 0;
 		if (next != CELL_3456 && next != CELL_6 && !is_letter_cell(next)) return 0;
-		/* liblouis gives what the two signs print to the first, and all of "³" too. */
-		prints[i] |= PRINT_LEVEL;
+		stop = next == CELL_3456 ? skip_ueb_number(cells, i + 1, n) : i;
+		/* Print has no raised or lowered fraction in one character: "81¾" would be another number. */
+		for (int k = i + 1; k < stop; k++)
+			if (cells[k] == CELL_34) return 0;
+		/* liblouis reads the sign as "in" or "en", or in grade 1 as "9" or "5", and gives that to ⠰ before it. */
+		prints[i] |= PRINT_NOTHING;
 		if (i > 0 && cells[i - 1] == CELL_56)
-			prints[i - 1] |= PRINT_LEVEL;
+			prints[i - 1] |= PRINT_NOTHING;
 		else
 			put_cell(bare, CELL_56);
 		put_cells(bare, cells, i, i + 1);
-		stop = next == CELL_3456 ? skip_ueb_number(cells, i + 1, n) : i;
 		for (int k = i + 1; k < stop; k++) prints[k] |= cells[i] == CELL_35 ? PRINT_RAISED : PRINT_LOWERED;
+		if (next == CELL_3456) {
+			/* A second ⠰, which prints nothing, for liblouis's own "²" ⠰⠔⠼⠆ and "³" take the first digit alone: "²⁵" read "²e". */
+			bare->at = i + 1;
+			put_cell(bare, CELL_56);
+		}
 		return 1;
 	default:
 		return 0;
@@ -4573,14 +4582,6 @@ print_at(const translation *t, int k, const cell_list *written, const unsigned c
 	return says;
 }
 
-/* Whether `t->chars[k]` and the next one are "in" or "en" of the same cells: what liblouis reads the sign of a superscript
-   or a subscript as (`PRINT_LEVEL`). A raised "n" itself has a cell of its own. */
-static int
-is_level_sign(const translation *t, int k) {
-	widechar first = t->chars[k] | 0x20;
-	return k + 1 < t->length && t->input_pos[k + 1] == t->input_pos[k] && (first == 'i' || first == 'e') && (t->chars[k + 1] | 0x20) == 'n';
-}
-
 /*
  * Gives each character of `t`, the print of the cells `written`, the print that `prints` says its cells have
  * (`print_at`). What a sign of several characters, liblouis's "\45/", is becomes one. The characters move, so
@@ -4596,10 +4597,6 @@ settle_ueb_print(translation *t, const cell_list *written, const unsigned char *
 		widechar print = t->chars[k];
 		last = t->input_pos[k];
 		if ((says & PRINT_NOTHING) || ((says & PRINT_QUOTE) && is_same_cell)) continue;
-		if ((says & PRINT_LEVEL) && !is_same_cell && is_level_sign(t, k)) {
-			k++;
-			continue;
-		}
 		if (says & PRINT_QUOTE) print = '"';
 		if (says & (PRINT_RAISED | PRINT_LOWERED)) print = digit_at_level(print, says & PRINT_RAISED);
 		if (says & PRINT_CAPITAL) print = capital_of(print);

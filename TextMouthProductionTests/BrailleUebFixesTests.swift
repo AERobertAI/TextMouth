@@ -230,10 +230,27 @@ final class BrailleUebFixesTests: BrailleReadingTestCase {
             (",H;5#B,O", "H₂O"), ("VITAM9 ,B;5#AB", "vitamin B₁₂"), ("BORN 9 #AFHB49#C", "born in 1682.³"), ("BORN 9 #AIHB49C", "born in 1982.c"),
             ("! CL>ION;9#A HORN", "the clarion¹ horn"), (";9#A CL>ION3 L\\D", "¹ clarion: loud"), (",W>;9#B #AICI,-#AIDE49#C", "War² 1939—1945.³"),
             ("AN E>?QUAKE ( #F4E,M5,W", "an earthquake of 6.5MW"), (",SMI?;9#EF WE F9D", "Smith⁵⁶ we find"),
+            // liblouis has a sign "²" of its own, which took the first digit of these alone: "war²e".
+            ("WAR;9#BE4 X", "war²⁵. it"), ("X;9#CJ", "x³⁰"), (";5#IB;9#BCH,U", "₉₂²³⁸U"),
             // A raised letter has no character of its own, and stays a letter.
             ("X;9N P", "xn people"), (",W;9M X", "Wm it"),
         ])
         try assertUnchanged([(",AM]ICA;9#C", "America³"), ("#C YD;9#C", "3 yd³"), ("#C-9*", "3-inch"), ("@#1BR9G @#'", "bring ")])
+        // Nor has a raised fraction, which would read as a part of the number: "81¾".
+        try assertUnchanged([("#HA9#C/D", "81in¾")])
+        // In uncontracted braille the sign's own print is "9" and "5".
+        for (braille, expected) in [("WAR;9#ABB X", "war¹²² x"), ("WAR;9#BE X", "war²⁵ x"), (",H;5#B,O", "H₂O"), ("X;9N", "xn")] {
+            XCTAssertEqual(try read(braille, "en-ueb-g1.ctb").text, expected, braille)
+        }
+    }
+
+    /// The cells of the raised and lowered signs, ⠔ and ⠢, are the second ones of "*", "~", "^", and "∃" (3.3, 3.25, 3.6,
+    /// and the rule book's list of symbols), which no number or grade 1 before them makes a level.
+    func testASignOfTwoCellsIsNoLevel() throws {
+        try assertUnchanged([
+            ("#C\"9#D", "3*4"), ("PAGE #C@9#E", "page 3~5"), ("#B@5#C", "2^3"), (";;A@9B", "a~b"),
+            ("IF A ^5;X", "if a ∃x"), (";;^5X", "∃x"),
+        ])
     }
 
     /// A decimal point before a number's first digit has the number sign before it (6.4.1): ".375" read "dis375".
@@ -255,6 +272,8 @@ final class BrailleUebFixesTests: BrailleReadingTestCase {
             (",CO^6EUR DE ,LION", "Cœur de Lion"), (",,O^6EDIPUS", "ŒDIPUS"), ("FI^6END T^6HE RO^6ED", "fiend the rœd"),
             ("@-A^6E OR A^6@-E8", "āe or aē?"),
         ])
+        // A list of signs shows it with no letter after it.
+        try assertUnchanged([(".=^6 LIGATURE", "\\46/for\\45/! ligature"), (".=,^6 LIGATURE", "\\46/for\\45/! ligature")])
         // With two capital signs liblouis reads it (4.3.3), and so does the helper.
         try assertUnchanged([(",A,^6ETNA", "Ætna")])
     }
