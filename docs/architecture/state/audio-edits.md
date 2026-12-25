@@ -21,6 +21,7 @@ The edit history (FR04): an edited audiobook's audioEdits/edits.json, and a reco
   - originals, the originals of imported books' files, each at its file's own path, and
   - takes, the takes of punch-ins and of audio inserted (AudioEdit.insert(at:with:), stored as "insert": a paste, or a recording made with nothing selected), as Apple Lossless when that loses nothing (AudioEditPackage).
 - Who may write it: only AudioEditHistoryStore, whose update reads, changes, and writes a history under one lock for the whole process, so an editing session, a render, and the original policy's sweep never write over one another, and then deletes the takes no edit can use any more.
+  When it could not read the history that knew the takes in use, it first copies those takes to takes-set-aside, which nothing deletes.
   A recording's take stays recorded in its origin record, origin.json, as the Record window saved it, until the history holds more than it.
   The write that adds an edit, a marker, or a policy of the book's own, writes edits.json and strikes the take from origin.json, so exactly one record describes it.
   A history that can't be used is preserved beside itself (SavedFile.preserveUnusable, AUDIO_EDITS_FILE), and one of a later layout is left alone; neither is written over, and an editing session starts over only when asked to (startingOver).
