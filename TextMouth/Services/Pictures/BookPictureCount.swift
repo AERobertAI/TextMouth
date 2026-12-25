@@ -8,9 +8,10 @@ import TextMouthParsers
 enum BookPictureCount {
     /// The formats whose readers pass on every picture that has no description
     /// (`PictureMarkdown.notingUndescribed`). In any other, the text can't tell
-    /// how many there are.
+    /// how many there are: a rich text folder (.rtfd) names the pictures beside
+    /// its text in a way that isn't read.
     static let formats: Set<BookFormat> = [
-        .epub, .html, .webarchive, .daisy, .mobi, .fictionBook, .docx, .rtf, .rtfd, .doc, .odt, .wordml,
+        .epub, .html, .webarchive, .daisy, .mobi, .fictionBook, .docx, .rtf, .doc, .odt, .wordml,
     ]
 
     /// The line's value for `book`, "12, 3 without a description"; nil when the

@@ -117,6 +117,26 @@ final class DTBookPictureTests: XCTestCase {
         XCTAssertEqual(try TableExtraction.$current.withValue(TableExtraction()) { try reading(cell) }, "A pier at dawn The pier, Berth 2")
     }
 
+    // MARK: - No Description
+
+    /// A picture without an `alt`, or with its file's name in it, says that it
+    /// has no description (FR62, FU116). One with an empty `alt` is decoration;
+    /// one in a group may have a producer's note, and a heading's label is
+    /// words alone: those are silent.
+    func testAPictureWithoutADescriptionSaysSoOutsideGroupsAndHeadings() throws {
+        let note = "Image, no description."
+        for (body, expected) in [
+            ("<p>Ahead</p><img src=\"pier.png\"/><p>Astern</p>", "Ahead\n\n\(note)\n\nAstern"),
+            ("<p>Ahead</p><img src=\"pier.png\" alt=\"pier.png\"/><p>Astern</p>", "Ahead\n\n\(note)\n\nAstern"),
+            ("<p>Ahead</p><img src=\"pier.png\" alt=\"\"/><p>Astern</p>", "Ahead\n\nAstern"),
+            ("<p>Ahead</p><imggroup><img src=\"pier.png\"/><caption>The pier</caption></imggroup>", "Ahead\n\nThe pier"),
+            ("<h1>Ahead <img src=\"pier.png\"/></h1><p>Astern</p>", "Ahead\n\nAstern"),
+        ] {
+            let noted = PictureMarkdown.notingUndescribed(try markdown(body)) { _ in note }.markdown
+            XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: noted, title: "").text, expected, body)
+        }
+    }
+
     // MARK: - Helpers
 
     /// The Markdown of a DAISY 3 book whose one section holds `body`.

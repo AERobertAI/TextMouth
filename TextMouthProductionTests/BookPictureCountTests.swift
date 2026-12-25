@@ -54,6 +54,7 @@ final class BookPictureCountTests: XCTestCase {
             (try book(.docx, text: "![Pier](<>)"), "1, none without a description"),
             (try book(.epub, text: "Words."), nil),
             (try book(.markdown, text: text), nil),
+            (try book(.rtfd, text: text), nil),
             (try book(.epub, text: text, readBy: "1.0.0"), nil),
             (try book(.fictionBook, text: text), "3, 2 without a description"),
             (try book(.fictionBook, text: "![Pier](<p.png>) ![](<a.png>)"), nil),
