@@ -150,9 +150,10 @@ final class AudioEditSaveTests: XCTestCase {
     }
 
     /// A raw AAC book, which TextMouth can't write again as it is, is saved
-    /// as AAC in an .m4a file: the book's record names the new file, the old
-    /// one is deleted after that, as on the user's other devices at the next
-    /// sync (B203), and the edit list follows the file.
+    /// as AAC in an .m4a file: the book's record and the library on the disk
+    /// name the new file, the old one is deleted after that, as on the user's
+    /// other devices at the next sync (B203), and the edit list follows the
+    /// file.
     func testAFileOfAFormatTextMouthCantWriteIsSavedUnderANewName() async throws {
         let (model, book, package) = try makeLibraryBook(named: "Lock Keeper's Log.aac", frames: 24_000, writer: .adts)
         try book.writeSyncPointer(away: [], here: ["Lock Keeper's Log.aac"])
@@ -171,6 +172,8 @@ final class AudioEditSaveTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: book.bookFileURL.path), "the old file stayed")
         XCTAssertEqual(StoreFetch.pointer(in: package)?.deleted, ["Lock Keeper's Log.aac": "Lock Keeper's Log.m4a"])
         XCTAssertEqual(try StoredBookRecord.read(from: package).info.metadata.originalFileName, "Lock Keeper's Log.m4a")
+        let onDisk = LibraryPersistenceService.load().library?.books.first { $0.id == book.id }
+        XCTAssertEqual(onDisk?.bookFileURL.lastPathComponent, "Lock Keeper's Log.m4a", "a stop now would leave a row naming the deleted file")
         XCTAssertEqual(session.list.audioFile, "Lock Keeper's Log.m4a")
     }
 

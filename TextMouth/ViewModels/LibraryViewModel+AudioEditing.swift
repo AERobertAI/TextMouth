@@ -119,9 +119,9 @@ extension LibraryViewModel {
     /// the original at once).
     ///
     /// A file written under a new name, as an MP3 book's becomes an .m4a,
-    /// replaces the old one only once the book's record names it: the old
-    /// file is deleted after the record is written, so a crash between them
-    /// leaves the book playable.
+    /// replaces the old one only once the library and the book's record name
+    /// it: the old file is deleted after both are written, so a crash before
+    /// that leaves the book playable.
     ///
     /// The book's bookmarks and saved reading position follow the sound
     /// along `timeRoute`, the way from the file as it is to the edited audio
@@ -216,7 +216,11 @@ extension LibraryViewModel {
             "AUDIO_EDITS_SAVED: \(updated.title): \(String(format: "%.3f", saved.render.duration)) seconds"
                 + (saved.render.replacedFile == nil ? "" : ", written under a new name")
         )
-        if let replaced = saved.render.replacedFile {
+        // The library on the disk names the new file before the old one goes, as
+        // the record does (`retireReplacedAudio`): should TextMouth end in
+        // between, its next launch finds the file the book names. A library that
+        // can't be written now still names the old file, which stays.
+        if let replaced = saved.render.replacedFile, LibraryPersistenceService.saveAndWait(library) {
             await retireReplacedAudio(replaced, of: updated, place: place, savedAs: saved.render.audioFile)
         }
         sweepAudioOriginalsInBackground()
