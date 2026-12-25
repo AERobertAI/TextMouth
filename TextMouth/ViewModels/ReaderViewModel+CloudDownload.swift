@@ -831,8 +831,11 @@ extension ReaderViewModel {
     /// Tells VoiceOver `message` at `priority`, keeping it as the reader's
     /// latest announcement, as `announceToVoiceOver(_:)` does.
     private func announceCloud(_ message: String, priority: NSAccessibilityPriorityLevel = .high) {
-        // Only explicit answers and failures may interrupt playback.
-        if priority == .medium && VoiceOverAnnouncer.audioIsBusy { return }
+        // How far a download has come is never said over a book that plays. A
+        // reader that waits for its chapter counts as one, but is silent, and
+        // its listener waits to hear just that (B99).
+        let waitsInSilence = cloudSession.downloadPurpose?.chapterNumber != nil && !isWhereAmISpeaking
+        if priority == .medium && !waitsInSilence && VoiceOverAnnouncer.audioIsBusy { return }
         lastAnnouncement = message
         VoiceOverAnnouncer.announce(message, priority: priority)
     }
