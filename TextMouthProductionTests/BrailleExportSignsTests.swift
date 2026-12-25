@@ -183,6 +183,37 @@ final class BrailleExportSignsTests: XCTestCase {
         ], british)
     }
 
+    // MARK: - British Shortforms
+
+    /// A shortform keeps its cells with an addition before or after it, "goodies", "greatest", and "lettered" (8.7.2), on
+    /// both platforms. The iPhone's table, liblouis 3.39's, has 33 of them for whole words alone, and wrote "letters"
+    /// `LETT]S` and "received" `RECEIV$` (B282).
+    func testBritishShortformsTakeAdditions() throws {
+        try skipWithoutBritishTables()
+        try assertWrites(
+            [
+                ("goodies", "GDIES"), ("greatest", "GRTE/"), ("lettered", "LR$"), ("letters", "LRS"), ("received", "RCVD"),
+                ("immediately", "IMMLY"), ("quickly", "QKLY"), ("friendly", "FRLY"), ("firstly", "F/LY"), ("unnecessary", "UNNEC"),
+                ("blindfold", "BLFOLD"), ("afterwards", "AFWS"), ("aftermath", "AFMA?"), ("an \u{201C}afterthought\u{201D}", "AN 8AF?\"\\0"),
+                ("roundabouts", "R.DABS"), ("hereinafter", "\"H9AF"), ("hereafter", "\"HAF"), ("midafternoon", "MIDAFN"),
+            ], british
+        )
+    }
+
+    /// It isn't used where the word is another, "drafter" and "lacrosse" (8.7.2), nor are "after", "blind", and "friend"
+    /// before a vowel, "aftereffects", "befriended", and "blinding" (8.7.3). The Mac's table, of an older liblouis, wrote
+    /// "lacrosse" `LACRE`.
+    func testBritishShortformsAreNotUsedForOtherWords() throws {
+        try skipWithoutBritishTables()
+        try assertWrites(
+            [
+                ("aftereffects", "AFT]E6ECTS"), ("befriended", "2FRI5D$"), ("blinding", "BL9D+"), ("blindingly", "BL9D+LY"),
+                ("unfriended", "UNFRI5D$"), ("drafter", "DRAFT]"), ("rafters", "RAFT]S"), ("lacrosse", "LACROSSE"),
+                ("muchacho", "MU*A*O"), ("furbelow", "FURBEL["), ("mustard", "MU/>D"), ("shoulder", "%\\LD]"),
+            ], british
+        )
+    }
+
     // MARK: - The Pound Sign
 
     /// £ is ⠇ right before a number, and ⠈⠇ alone or beside a word (the manual, 13.1b, 13.1e, and 13.1g). liblouis

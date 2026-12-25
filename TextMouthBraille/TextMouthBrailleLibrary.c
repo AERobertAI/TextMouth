@@ -3109,10 +3109,63 @@ spell_shortform_inside(const widechar *cells, int lead, int i, int end, cell_lis
 	return after;
 }
 
+/* Whether the cells of `letters` (`letter_cell`) begin at `cells[from]`, before `end`. */
+static int
+begins_with(const widechar *cells, int from, int end, const char *letters) {
+	int stop = from + (int)strlen(letters);
+	return stop <= end && spells(cells, from, stop, letters);
+}
+
+/*
+ * Writes the word that begins at `cells[i]` with its shortform in letters, when it is a longer word that liblouis's table
+ * lacks: "afterthought" ⠁⠋⠹⠐⠳ would be read as "afthought", and "roundabout" ⠗⠨⠙⠁⠃ as "roundab". Books in both codes have
+ * them (the manual, 11.3 to 11.5; British Braille, 8.7.2), and so has our own export in British braille (B282). They are
+ * listed because the same cells begin or end other words, "Afghan", "aft", and "scab".
+ * Returns the cell to go on with, `i` when it wrote nothing.
+ */
+static int
+spell_compound(const widechar *cells, int i, int end, cell_list *out) {
+	/* The cells before the shortform, its own, and those after it; none after it are the word's end, or its plural's. */
+	static const struct {
+		const char *before;
+		const char *shortform;
+		const char *after;
+		const char *word;
+	} compounds[] = {
+			{"", "af", "bir?", "after"}, {"", "af", "burn", "after"}, {"", "af", "c>e", "after"},
+			{"", "af", "clap", "after"}, {"", "af", "damp", "after"}, {"", "af", "deck", "after"},
+			{"", "af", "gl[", "after"}, {"", "af", "gr", "after"}, {"", "af", "gu>d", "after"},
+			{"", "af", "h\\rs", "after"}, {"", "af", "life", "after"}, {"", "af", "m>ket", "after"},
+			{"", "af", "ma?", "after"}, {"", "af", "mo/", "after"}, {"", "af", "pa9", "after"},
+			{"", "af", "p>ty", "after"}, {"", "af", "piece", "after"}, {"", "af", "%ave", "after"},
+			{"", "af", "%ock", "after"}, {"", "af", "ta/e", "after"}, {"", "af", "?\"\\", "after"},
+			{"", "af", "\"", "after"}, {"", "af", "_w", "after"}, {"\"h9", "af", "", "after"}, {"\"!9", "af", "", "after"}, {"\":", "af", "", "after"},
+			{"mid", "afn", "", "afternoon"}, {"\"h", "ab", "", "about"}, {"\":", "ab", "", "about"},
+			{"r.d", "ab", "", "about"}, {"gad", "ab", "", "about"}, {"knock", "ab", "", "about"},
+			{"lay", "ab", "", "about"}, {"/ir", "ab", "", "about"}, {"walk", "ab", "", "about"},
+			{"\"h9", "abv", "", "above"}, {"\"h9", "2f", "", "before"}, {"", "2h", "h&", "behind"},
+			{"", "2l", "/airs", "below"}, {"purb", "l", "", "lind"}, {"dry", "gd", "s", "good"},
+			{"", "fr", ".s;s", "friend"}, {"", "imm", ";s", "immediate"},
+	};
+	for (size_t k = 0; k < sizeof compounds / sizeof compounds[0]; k++) {
+		int at = i + (int)strlen(compounds[k].before);
+		int after = at + (int)strlen(compounds[k].shortform);
+		int stop = after < end && cells[after] == letter_cell('s') ? after + 1 : after;
+		if (!begins_with(cells, i, end, compounds[k].before) || !begins_with(cells, at, end, compounds[k].shortform)) continue;
+		if (compounds[k].after[0] == '\0' ? !only_trailing_marks(cells, stop, end) : !begins_with(cells, after, end, compounds[k].after))
+			continue;
+		put_cells(out, cells, i, at);
+		put_letters(out, compounds[k].word);
+		return after;
+	}
+	return i;
+}
+
 /*
  * Writes `cells[lead..end)`, a word that no other fix took, with the rest of
  * the fixes: "be" and a letter where the word or its part after a hyphen begins,
- * with a capital sign or without (`spell_be`); a contraction before an apostrophe
+ * with a capital sign or without (`spell_be`), and a longer word with a shortform
+ * there (`spell_compound`); a contraction before an apostrophe
  * (`spell_before_apostrophe`); each "be" after a parenthesis
  * (`spell_be_after_bracket`); "first" and "friend" inside a word
  * (`spell_shortform_inside`); and each "ing" ⠬ after the word's first cell and
@@ -3146,7 +3199,8 @@ spell_inside_word(const widechar *cells, int start, int lead, int end, int has_l
 			first = i += joined;
 			continue;
 		}
-		if (begins) next = spell_be(cells, i, end, out);
+		if (begins) next = spell_compound(cells, i, end, out);
+		if (begins && next == i) next = spell_be(cells, i, end, out);
 		if (next == i && begins && has_letter_sign && !after_456)
 			next = spelled = spell_before_apostrophe(cells, i, end, out);
 		if (next == i && has_letter_sign) next = put_capital_ending(cells, lead, i, end, i == spelled, out);
@@ -6807,13 +6861,20 @@ mend(const char *table, const table_emphasis *emphasis, const widechar *print, i
 	}
 }
 
+/* The file name of `table`, which the Mac's helper has by its bare name (main.c), and the iPhone by its path
+   (`table_path`). */
+static const char *
+table_name(const char *table) {
+	const char *slash = strrchr(table, '/');
+	return slash != NULL ? slash + 1 : table;
+}
+
 /* Whether `table` is one of the language `code`, of two letters: "en" for "en-ueb-g1.ctb" and "en_US.tbl". liblouis's
    file names begin with the language, and the table's own comments, which name it too, are out of reach once it is
-   loaded. The Mac's helper has a table by its bare name (main.c), and the iPhone by its path (`table_path`). */
+   loaded. */
 static int
 is_of_language(const char *table, const char *code) {
-	const char *slash = strrchr(table, '/');
-	const char *name = slash != NULL ? slash + 1 : table;
+	const char *name = table_name(table);
 	return strncmp(name, code, 2) == 0 && (name[2] == '-' || name[2] == '_');
 }
 
@@ -7108,6 +7169,84 @@ translate_record(const char *table, int forward, const table_emphasis *emphasis,
 	return status;
 }
 
+/* MARK: - British shortforms with additions */
+
+/*
+ * What contracted British braille's table is given besides its own rules, in its own language, for writing. A shortform
+ * may be "preceded and followed by additions provided there is no interference with spelling, the basic word retains its
+ * original meaning, and the resultant word could not be mistaken for another word" (British Braille, 2004, 8.7.2:
+ * "goodies", "greatest", "lettered"). liblouis 3.39.0 has 33 of them for whole words alone, and wrote "received" ⠗⠑⠉⠑⠊⠧⠫
+ * and "greater" ⠛⠗⠂⠞⠻ on the iPhone; the older table in macOS has them anywhere, "lacrosse" ⠇⠁⠉⠗⠑ too (B282). With
+ * these rules both write the same.
+ */
+static const char *const BRITISH_SHORTFORMS[] = {
+	/* "After", "blind", and "friend" are written out before a vowel, "aftereffects", "befriended", and "blinding" (8.7.3);
+	   a rule with a condition comes before one of the same letters without. */
+	"match - after [aeiouAEIOU] 1-124-2345-12456",
+	"match - blind [aeiouAEIOU] 12-123-35-145",
+	"match - friend [aeiouAEIOU] 124-1235-24-26-145",
+	/* The same letters where they are not the word: "drafter", "furbelow", "lacrosse", "marabout", "muchacho", and
+	   "paideia". */
+	"match [dhlrwDHLRW] after - 1-124-2345-12456",
+	"noback always furbelow 124-136-1235-12-15-123-246",
+	"noback always lacross 123-1-14-1235-135-234-234",
+	"noback always marabout 134-345-1-12-1256-2345",
+	"match - much [aeiouAEIOU] 134-136-16",
+	"match - paid [a-zA-Z] 1234-1-24-145",
+	"noback always about 1-12",
+	"noback always above 1-12-1236",
+	"noback always according 1-14",
+	"noback always across 1-14-1235",
+	"noback always after 1-124",
+	"noback always afternoon 1-124-1345",
+	"noback always afterward 1-124-2456",
+	"noback always blind 12-123",
+	"noback always braille 12-1235-123",
+	"noback always could 14-145",
+	"noback always deceive 145-14-1236",
+	"noback always deceiving 145-14-1236-1245",
+	"noback always declare 145-14-123",
+	"noback always declaring 145-14-123-1245",
+	"noback always first 124-34",
+	"noback always friend 124-1235",
+	"noback always good 1245-145",
+	"noback always great 1245-1235-2345",
+	"noback always immediate 24-134-134",
+	"noback always letter 123-1235",
+	"noback always much 134-16",
+	"noback always necessary 1345-15-14",
+	"noback always paid 1234-145",
+	"noback always perceive 1234-12456-14-1236",
+	"noback always perceiving 1234-12456-14-1236-1245",
+	"noback always perhaps 1234-12456-125",
+	"noback always quick 12345-13",
+	"noback always receive 1235-14-1236",
+	"noback always receiving 1235-14-1236-1245",
+	"noback always rejoice 1235-245-14",
+	"noback always rejoicing 1235-245-14-1245",
+	"noback always together 2345-1245-1235",
+	"noback always would 2456-145",
+};
+
+/* Gives `table` our own rules for it, if there are any, before its first use, after which liblouis takes none. Returns 1,
+   or 0 when it can't be loaded or doesn't take one. */
+static int
+add_rules(const char *table) {
+	static const struct {
+		const char *table;
+		const char *const *rules;
+		size_t count;
+	} added[] = {
+			{"en_GB.tbl", BRITISH_SHORTFORMS, sizeof BRITISH_SHORTFORMS / sizeof BRITISH_SHORTFORMS[0]},
+	};
+	for (size_t k = 0; k < sizeof added / sizeof added[0]; k++) {
+		if (strcmp(table_name(table), added[k].table) != 0) continue;
+		for (size_t i = 0; i < added[k].count; i++)
+			if (!lou_compileString(table, added[k].rules[i])) return 0;
+	}
+	return 1;
+}
+
 /* MARK: - The interface (include/TextMouthBrailleLibrary.h) */
 
 /*
@@ -7117,7 +7256,7 @@ int
 tmb_load_table(const char *table) {
 	/* liblouis's warnings would only slow a long book down; errors stay. */
 	lou_setLogLevel(LOU_LOG_ERROR);
-	return lou_checkTable(table) != 0;
+	return add_rules(table) && lou_checkTable(table) != 0;
 }
 
 /* Frees every table liblouis loaded, as the header says. */
