@@ -266,9 +266,10 @@ enum OwnAudioConverter {
 
     // MARK: - Tags
 
-    /// `tags` as the common metadata an .m4a carries and the import reads
-    /// back (`AudioPlaybackService.extractFullMetadata`): the title,
-    /// artist, album, genre, and date that are not empty.
+    /// `tags` as the metadata an .m4a carries and the import reads back
+    /// (`AudioPlaybackService.extractFullMetadata`): the title, artist, album,
+    /// genre, and date that are not empty, and the narrator, series, and
+    /// number (`detailItems(for:)`).
     static func metadataItems(for tags: OwnAudioTags) -> [AVMetadataItem] {
         let fields: [(AVMetadataIdentifier, String)] = [
             (.commonIdentifierTitle, tags.title),
@@ -277,7 +278,26 @@ enum OwnAudioConverter {
             (.commonIdentifierType, tags.genre),
             (.commonIdentifierCreationDate, tags.date),
         ]
-        return fields.filter { !$0.1.isEmpty }.map { AudioEditRenderer.tag($0.0, $0.1 as NSString) }
+        return fields.filter { !$0.1.isEmpty }.map { AudioEditRenderer.tag($0.0, $0.1 as NSString) } + detailItems(for: tags.details)
+    }
+
+    /// The narrator, series, and number of `details` (FR110) under iTunes' names, which other apps read (FU121), and
+    /// TextMouth's own reader too (`MPEG4Tags`): "©nrt", "©mvn", and "©mvi". Several narrators are one text, since a
+    /// second "©nrt" item is not kept by the writer. "©mvi" holds a whole number only, so a number such as "2.5" is
+    /// left out, and the file names no number rather than a wrong one. TextMouth itself takes a series from "©mvn"
+    /// only of a file that says it is an audiobook, as one with a narrator does (`AudiobookTags`).
+    static func detailItems(for details: NamedDetails) -> [AVMetadataItem] {
+        var fields: [(String, NSCopying & NSObjectProtocol)] = []
+        if !details.narrator.isEmpty { fields.append(("©nrt", details.narrator as NSString)) }  // l10n: no (an MPEG-4 tag's name)
+        if !details.series.isEmpty {
+            fields.append(("©mvn", details.series as NSString))  // l10n: no (an MPEG-4 tag's name)
+            if let number = Int16(details.seriesNumber), number > 0 {
+                fields.append(("©mvi", NSNumber(value: number)))  // l10n: no (an MPEG-4 tag's name)
+            }
+        }
+        return fields.compactMap { key, value in
+            AVMetadataItem.identifier(forKey: key, keySpace: .iTunes).map { AudioEditRenderer.tag($0, value) }
+        }
     }
 
     // MARK: - Sample Buffers

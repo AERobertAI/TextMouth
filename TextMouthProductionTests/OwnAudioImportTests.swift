@@ -1,6 +1,7 @@
 import XCTest
 @testable import TextMouth
 @testable import TextMouthArchives
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// The formats TextMouth's own audio readers read, at import
@@ -494,6 +495,46 @@ final class OwnAudioImportTests: XCTestCase {
         XCTAssertEqual(kept.first?.startTime ?? -1, 0, accuracy: 0.001)
         XCTAssertEqual(kept.last?.startTime ?? -1, 0.2, accuracy: 0.01)
         XCTAssertEqual(try OwnAudioConverter.sourceInfo(of: try copySample("wv/stereo16.wv"))?.chapters, [])
+    }
+
+    /// The narrator, series, and number a source names are written into the converted file (FU121), where the reader of
+    /// MPEG-4 tags finds them, and they stay when the chapter list is written into it.
+    func testAConvertedFileNamesItsSeriesNumberAndNarrator() async throws {
+        let source = try writeFile(
+            Self.id3v2([
+                ("TALB", ["Harbour Nights"]), ("TCOM", ["Ilse Varga, Ben Okoro"]),
+                ("TXXX", ["SERIES", "Harbour Tales"]), ("TXXX", ["SERIES-PART", "2"]),
+            ]) + (try ownAudioSampleBytes("tta/mono16.tta")),
+            named: "Tagged.tta")
+        let conversion = try await ImportAudioConverter.convert(source)
+        let expected = NamedDetails(series: "Harbour Tales", number: "2", narrators: ["Ilse Varga, Ben Okoro"])
+        XCTAssertEqual(MPEG4Tags(at: conversion.converted)?.tags.details, expected)
+
+        try await ImportAudioConverter.keepChapters(
+            [NeroChapterReader.Chapter(title: "One", start: 0), NeroChapterReader.Chapter(title: "Two", start: 0.1)],
+            in: conversion.converted, lasting: conversion.duration, from: "Tagged.tta")
+        XCTAssertEqual(MPEG4Tags(at: conversion.converted)?.tags.details, expected, "the chapter list keeps them")
+    }
+
+    /// The number is written only where "©mvi" can hold it, and nothing is written for details that name nothing.
+    func testOnlyAWholeNumberBecomesAMovementNumber() {
+        XCTAssertTrue(OwnAudioConverter.detailItems(for: NamedDetails()).isEmpty)
+        for (number, count) in [("2", 2), ("2.5", 1), ("1-3", 1), ("0", 1), ("40000", 1), ("", 1)] {
+            let details = NamedDetails(series: "Harbour Tales", number: number)
+            XCTAssertEqual(OwnAudioConverter.detailItems(for: details).count, count, number)
+        }
+    }
+
+    /// An ID3v2.3 tag of text frames, each given its texts, in Latin-1.
+    private static func id3v2(_ frames: [(String, [String])]) -> [UInt8] {
+        let body = frames.flatMap { identifier, texts -> [UInt8] in
+            let content = [UInt8(0)] + Array(texts.joined(separator: "\0").utf8)
+            let size = (0..<4).map { UInt8(truncatingIfNeeded: content.count >> (8 * (3 - $0))) }
+            return Array(identifier.utf8) + size + [0, 0] + content
+        }
+        // The tag's own size is four 7-bit bytes.
+        let size = (0..<4).map { UInt8((body.count >> (7 * (3 - $0))) & 0x7F) }
+        return Array("ID3".utf8) + [3, 0, 0] + size + body
     }
 
     /// Only the fields a file has become metadata items.
