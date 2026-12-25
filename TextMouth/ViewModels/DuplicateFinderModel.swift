@@ -507,6 +507,12 @@ final class DuplicateFinderModel: ObservableObject {
         if let message = outcome.message {
             sayOutcome(message)
         }
+        // Files changed since they were compared match nothing until the next scan reads them. Listed as they were, their
+        // books would be refused again and again.
+        comparedFiles = comparedFiles.filter { id, files in
+            guard let reading = files.reading, let row = library.bookByID(id) else { return true }
+            return reading.isCurrent(for: row)
+        }
         runScan(afterRemoval: true)
     }
 }

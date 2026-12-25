@@ -613,6 +613,7 @@ final class RemovalOutcomeTests: XCTestCase {
             XCTAssertEqual(library.library.books.map(\.id), copies.map(\.id))
             XCTAssertTrue(FileManager.default.fileExists(atPath: selected.bookFileURL.path), "its file stays")
             XCTAssertEqual(said, ["The library changed. Check your selection and try again."])
+            XCTAssertTrue(finder.scanResults.isEmpty, "the list still shows them as copies")
         }
     }
 
