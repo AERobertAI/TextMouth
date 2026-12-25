@@ -406,6 +406,36 @@ final class SyncSharedValueTests: XCTestCase {
         XCTAssertEqual(world.library.bookByID(arrived.id)?.textEncodingRecord, TextEncodingRecord(identifier: "koi8-r", source: nil))
     }
 
+    /// A re-read that fails for a reason that may pass, as a file that can't be opened just now, waits for the next sync,
+    /// which takes the choice (B93). An encoding that the file's bytes are not valid in is refused for good.
+    @MainActor
+    func testAChoiceWaitsOutAFailureThatMayPass() async throws {
+        let world = try makeIntegrationWorld("Shared Value Refused")
+        world.library.textRereads = TextRereads()
+        // "Café" in Latin-1: its last letter is no UTF-8.
+        let file = try makeSandboxDirectory("Latin Ledger").appendingPathComponent("Latin Ledger.md")
+        try (Data("# Ledger\n\nCaf".utf8) + Data([0xE9]) + Data(" accounts.".utf8)).write(to: file)
+        let book = try world.importBook(from: file)
+        /// What the choice of `encoding` on another device comes to here.
+        func outcome(choosing encoding: String) async -> SyncSharedValueOutcome {
+            await world.library.syncApplySharedValue(
+                SyncSharedValueUpdate(bookID: book.id, name: "textEncoding", value: chosenValue(encoding))
+            )
+        }
+
+        XCTAssertEqual(chmod(book.bookFileURL.path, 0o000), 0)
+        let whileUnreadable = await outcome(choosing: "koi8-r")
+        XCTAssertEqual(chmod(book.bookFileURL.path, 0o600), 0)
+        XCTAssertEqual(whileUnreadable, .waits)
+        XCTAssertNil(world.library.bookByID(book.id)?.textEncodingSource, "the row took a choice its text was not read in")
+
+        let invalid = await outcome(choosing: "utf-8")
+        XCTAssertEqual(invalid, .left)
+        let readable = await outcome(choosing: "koi8-r")
+        XCTAssertEqual(readable, .landed)
+        XCTAssertEqual(world.library.bookByID(book.id)?.textEncodingRecord, TextEncodingRecord(identifier: "koi8-r", source: .chosen))
+    }
+
     /// A book whose tables another device read with commas (B26) takes that reading before it is
     /// first read here, so its first reading here reads them alike, though no content.md came with it
     /// to say so; its record keeps the reading for every reading after.
