@@ -464,7 +464,8 @@ _TEST_ERROR = re.compile(r"^(.+?\.swift):(\d+): error: -\[(?:[\w.]+\.)?(\w+) (\w
 # Found with .search, anywhere in the line: another process's log text can land in front of a result (train 1122-0353 had
 # CoreAudio's message cut in two by a result line), and a failed result with text before it would otherwise name no test.
 _TEST_FAILED = re.compile(r"Test Case '-\[(?:[\w.]+\.)?(\w+) (\w+)\]' failed")
-_COMPILE_ERROR = re.compile(r"^(/.+?\.swift):(\d+):\d+: error: (.*)$")
+# Located compiler errors in Swift, C, Objective-C, C++, headers, and module maps, plain or fatal (TL74).
+_COMPILE_ERROR = re.compile(r"^(/.+?\.(?:swift|c|h|m|mm|cpp|cc|hpp|modulemap)):(\d+):\d+: (?:fatal )?error: (.*)$")
 # A printed NSError ("error: Error Domain=...") is not one: interleaved output from two processes can leave such a
 # line starting at "error:".
 _BARE_ERROR = re.compile(r"^(?:[\w+.-]+: )?(?:fatal )?error: (?!Error Domain=)(.*)$")

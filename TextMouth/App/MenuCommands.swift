@@ -873,6 +873,7 @@ struct BookCommands: Commands {
     @FocusedValue(\.canMoveBookToLibrary) var canMoveBookToLibrary
     @FocusedValue(\.canDescribeBookPictures) var canDescribeBookPictures
     @FocusedValue(\.canReloadBookFromWeb) var canReloadBookFromWeb
+    @FocusedValue(\.canRemoveBookPassword) var canRemoveBookPassword
     /// The shortcuts, observed so an item's key follows a change at once
     /// (FR22).
     @ObservedObject var shortcuts: KeyboardShortcutManager
@@ -978,8 +979,38 @@ struct BookCommands: Commands {
             // key reader's book, or the key Library window's selected book.
             ShortcutMenuItem(.reloadFromWeb, keys: keys)
                 .disabled(canReloadBookFromWeb != true)
+
+            Divider()
+
+            // The password off the key reader's book, once it is unlocked
+            // (FU09): a remembered password opens a book without the panel
+            // that offers it.
+            Button(ProtectionWording.removeCommandTitle) {
+                NotificationCenter.default.post(name: .removeBookPassword, object: nil)
+            }
+            .disabled(canRemoveBookPassword != true)
+            .help(ProtectionWording.removePasswordHint)
         }
     }
+}
+
+/// Whether the book of the reader whose window is key has a password and is
+/// unlocked, so the Book menu's Remove Password can take it off (FU09). The
+/// reader publishes it as a scene value (`ReaderBookCommandsSupport`).
+struct CanRemoveBookPasswordKey: FocusedValueKey {
+    typealias Value = Bool
+}
+
+extension FocusedValues {
+    var canRemoveBookPassword: Bool? {
+        get { self[CanRemoveBookPasswordKey.self] }
+        set { self[CanRemoveBookPasswordKey.self] = newValue }
+    }
+}
+
+extension Notification.Name {
+    /// The Book menu's Remove Password (FU09).
+    static let removeBookPassword = Notification.Name("removeBookPassword") // l10n: no (a notification's name)
 }
 
 /// Whether Reload from Web is offered for the book of the reader whose

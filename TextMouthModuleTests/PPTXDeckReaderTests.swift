@@ -139,6 +139,22 @@ final class PPTXDeckReaderTests: XCTestCase {
         XCTAssertEqual(read.slides.map(\.number), [1, 2, 3])
     }
 
+    /// A deck that begins at another number (`firstSlideNum`) numbers its
+    /// slides as PowerPoint shows them; a number PowerPoint would not write
+    /// counts as none.
+    func testADeckMayBeginAtAnotherNumber() throws {
+        let slides = [pptxSlideXML(pptxTitle("One")), pptxSlideXML(pptxTitle("Two"))]
+        for (stored, numbers) in [("5", [5, 6]), ("0", [0, 1]), ("-3", [1, 2]), ("99999999", [1, 2]), ("x", [1, 2])] {
+            let presentation = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <p:presentation \(Self.pptxNamespaces) firstSlideNum="\(stored)"><p:sldIdLst><p:sldId id="256" r:id="rId1"/>\
+                <p:sldId id="257" r:id="rId2"/></p:sldIdLst></p:presentation>
+                """
+            let read = try XCTUnwrap(deck(slides: slides, overrides: ["ppt/presentation.xml": presentation]))
+            XCTAssertEqual(read.slides.map(\.number), numbers, stored)
+        }
+    }
+
     /// A slide the list names but the package does not hold is passed over,
     /// and the slides after it keep their numbers.
     func testAMissingSlideKeepsItsNumber() throws {

@@ -46,3 +46,6 @@ metadataEditor.artistLabel
 oggConversionProgress.count
 pdfExtractionDiagnostics.problem.readLater
 textRecognitionStop.diskNearlyFull
+iWork.slide
+iWork.falseValue
+iWork.trueValue

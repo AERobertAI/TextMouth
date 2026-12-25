@@ -550,6 +550,26 @@ class InterfaceTestsTests(RemoteTrainCase):
         self.assertIn("- iPhone tests passed on a later try: 0", self.result_of("alpha"))
         self.assertNotIn("iPhone tests passed on a later try", (next(train.TRAINS.iterdir()) / "summary.md").read_text())
 
+    def test_a_retried_skip_gets_its_own_heading_in_train_summary_and_agent_result(self):
+        # TL78: a RETRIED line whose later try skipped must not sit under "Passed on a later try".
+        mac_skip = "RETRIED FooTests.testA skipped on try 2 of 3"
+        ui_skip = "RETRIED ReaderUITests.testA skipped on try 2 of 3"
+        mac_summary = PASSING_SUMMARY.replace("PASSED", f"{mac_skip}\nPASSED")
+        ui_summary = UI_PASSED_RETRIED.replace(UI_RETRIED_LINE, ui_skip)
+        self.branch("alpha", self.FILES, areas=["stats"], classes=["ReaderUITests"])
+        self.gh_runs(with_interface_tests(results(mac_summary, PASSING_LOG), ui_summary))
+        self.assertEqual(self.run_train(), "ran")
+        summary = (next(train.TRAINS.iterdir()) / "summary.md").read_text()
+        self.assertNotIn("## Passed on a later try", summary)
+        self.assertIn(f"## Skipped on a later try\n- {mac_skip}\n", summary)
+        self.assertNotIn("## iPhone tests passed on a later try", summary)
+        self.assertIn(f"## iPhone tests skipped on a later try\n- {ui_skip}\n", summary)
+        result = self.result_of("alpha")
+        self.assertIn("- Passed on a later try: 0\n", result)
+        self.assertIn(f"- Skipped on a later try: 1\n  - {mac_skip}\n", result)
+        self.assertIn("- iPhone tests passed on a later try: 0\n", result)
+        self.assertIn(f"- iPhone tests skipped on a later try: 1\n  - {ui_skip}\n", result)
+
     def test_a_failed_unit_test_is_told_to_the_agent_that_asked_for_its_class_with_both_counts_and_fails_the_whole_train(self):
         unit = ("iOS UI tests: FAILED\nExecuted 52 tests, with 0 tests skipped and 1 failures (0 unexpected) in 9.0 (9.0) seconds\n"
                 "Unit tests (TextMouthiOSTests): 19 ran, 0 skipped, 1 failed\n"

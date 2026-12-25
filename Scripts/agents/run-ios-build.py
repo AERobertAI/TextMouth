@@ -195,7 +195,7 @@ def parse_errors(log_text, root=ROOT):
 
 def files_of(errors):
     """The distinct files the errors name (an error without a file names none)."""
-    return sorted({error.split(":", 1)[0] for error in errors if re.match(r"^[^ ]+:\d+:\d+: error: ", error)})
+    return sorted(path for path in merge_ios_shards.errors_by_file(errors) if path is not None)
 
 
 def platform_missing(log_text):

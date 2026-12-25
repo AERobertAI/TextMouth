@@ -80,8 +80,8 @@ extension IWorkContentReader {
     // MARK: Keynote
 
     /// Reads a Keynote presentation: each slide that is not skipped is a
-    /// page and a heading, its title, or "Slide N" for one without a
-    /// title, then what is on the slide in the order the author placed it,
+    /// page and a heading that says its number and title
+    /// (`IWorkLabels.slideHeading`), then what is on the slide in the order the author placed it,
     /// then its presenter notes. A skipped slide keeps its number, so the
     /// numbers a listener hears are those the presenter sees.
     private mutating func readKeynote(_ document: IWorkMessage) throws {
@@ -133,7 +133,7 @@ extension IWorkContentReader {
             markRead(placeholder)
         }
         try append(.page(number))
-        try append(.heading(title.isEmpty ? labels.slide(number) : title, level: 1))
+        try append(.heading(labels.slideHeading(number, title), level: 1))
         for drawable in drawables {
             try appendDrawable(drawable, depth: 1, tableNameLevel: nil)
         }

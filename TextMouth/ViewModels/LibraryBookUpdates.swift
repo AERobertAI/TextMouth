@@ -40,12 +40,18 @@ enum LibraryBookEvent {
     /// Reading List (FR23), and saved: readers follow that place's from now
     /// on.
     case ownPlaybackRemoved(bookID: UUID)
+    /// The book's file was rewritten without its password (FU09) and has the
+    /// checksum `newHash`, already in the library's row: readers let go of
+    /// the plain form they held, and one that asks for the password opens
+    /// the book.
+    case passwordRemoved(bookID: UUID, newHash: String)
 
     /// The book the event is about.
     var bookID: UUID {
         switch self {
         case .packageWillMove(let bookID), .packageMoveEnded(let bookID), .packageCameBack(let bookID), .textReplaced(let bookID, _, _),
-             .transcriptReplaced(let bookID, _), .tracksRearranged(let bookID, _), .ownPlaybackRemoved(let bookID):
+             .transcriptReplaced(let bookID, _), .tracksRearranged(let bookID, _), .ownPlaybackRemoved(let bookID),
+             .passwordRemoved(let bookID, _):
             return bookID
         case .updated(let update):
             return update.book.id
@@ -234,6 +240,16 @@ final class LibraryBookUpdates {
     func ownPlaybackRemoved(bookID: UUID) {
         guard watches[bookID] != nil else { return }
         events.send(.ownPlaybackRemoved(bookID: bookID))
+    }
+
+    // MARK: - Passwords
+
+    /// Tells the readers of the book `bookID`, when it is watched, that its
+    /// file has no password any more and the checksum `newHash` (FU09). Call
+    /// it once the library's row has that checksum.
+    func passwordRemoved(bookID: UUID, newHash: String) {
+        guard watches[bookID] != nil else { return }
+        events.send(.passwordRemoved(bookID: bookID, newHash: newHash))
     }
 
     // MARK: - Package Moves

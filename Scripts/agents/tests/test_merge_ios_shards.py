@@ -371,5 +371,23 @@ class FoldingLogsInTests(unittest.TestCase):
                 self.assertEqual(self.folded(kind, {1: passed, 2: None}, {2: failed}), self.HEAD[kind] + "FAILED")
 
 
+class ErrorsByFileTests(unittest.TestCase):
+    """errors_by_file counts ios-errors.txt lines per file and groups unlocated errors under None (TL74)."""
+
+    def test_counts_located_errors_per_file_and_unlocated_under_none(self):
+        errors = [
+            "TextMouth/A.swift:10:2: error: cannot find 'x'",
+            "TextMouth/A.swift:20:4: error: cannot find 'y'",
+            "TextMouthBraille/TextMouthBrailleLibrary.c:12:10: error: 'missing.h' file not found",
+            "error: linker command failed",
+            "error: A.swift:1:2: error: nested prefix is still unlocated",
+        ]
+        self.assertEqual(merge_ios_shards.errors_by_file(errors), {
+            "TextMouth/A.swift": 2,
+            "TextMouthBraille/TextMouthBrailleLibrary.c": 1,
+            None: 2,
+        })
+
+
 if __name__ == "__main__":
     unittest.main()
