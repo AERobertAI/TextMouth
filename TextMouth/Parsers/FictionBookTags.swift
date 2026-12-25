@@ -11,12 +11,24 @@ struct FictionBookTags {
     private static let parts: Set<String> = ["description", "body", "binary"]
     /// The elements that hold words and styles, and no other block.
     private static let paragraphs: Set<String> = ["p", "v", "subtitle", "text-author"]
-    /// The other elements of the text that are blocks.
+    /// The parts of a person's name and address in the description, which hold words alone.
+    private static let nameParts: Set<String> = ["first-name", "middle-name", "last-name", "nickname", "home-page", "email", "id"]
+    /// The other elements of the description that hold words alone.
+    private static let facts: Set<String> = ["genre", "book-title", "book-name", "keywords", "lang", "src-lang", "city", "year", "isbn"]
+    /// The elements of the description that hold a person's name.
+    private static let people: Set<String> = ["author", "translator"]
+    /// The other elements that are blocks.
     private static let blocks: Set<String> = [
         "section", "title", "epigraph", "annotation", "cite", "poem", "stanza", "table", "tr", "empty-line",
     ]
-    /// The most tags read ahead of wrong ones, all together, so that a file made of wrong tags takes seconds at most.
-    private static let mostTagsAhead = 1_000_000
+    /// The elements that hold no other block.
+    private static let lines = paragraphs.union(nameParts).union(facts)
+    /// The elements that make a section the text of a chapter, which holds no further section.
+    private static let text = paragraphs.union(["cite", "poem", "table"])
+    /// The most read ahead of wrong tags, all together, so that a file made of wrong tags takes a second or two at most: in
+    /// bytes, of which a tag costs as many as `costOfTag` beside its own.
+    private static let mostReadAhead = 50_000_000
+    private static let costOfTag = 50
 
     /// An element that is open where the read is.
     private struct Element {
@@ -25,6 +37,8 @@ struct FictionBookTags {
         var localName: String
         /// Where its opening tag ends.
         var contentStart: Int
+        /// Whether it is a section that holds text itself, and so no further section where that rule is kept.
+        var endsAtNextSection = false
     }
 
     private var scanner: XMLTagScanner
@@ -32,19 +46,30 @@ struct FictionBookTags {
     private var open: [Element] = []
     /// Each closing tag put in, taken out, or exchanged: the bytes it replaces, and what stands there instead.
     private var corrections: [(bytes: Range<Int>, tag: String)] = []
-    private var tagsAhead = 0
+    private var readAhead = 0
+    /// Whether a section that holds text ends where another begins, as the format has it. Many files don't keep to that, so
+    /// it only decides where a section's closing tag is missing.
+    private let keepsSectionsApart: Bool
 
-    private init(_ data: Data) {
-        scanner = XMLTagScanner(bytes: Array(data))
+    private init(_ bytes: [UInt8], keepsSectionsApart: Bool = false) {
+        scanner = XMLTagScanner(bytes: bytes)
+        self.keepsSectionsApart = keepsSectionsApart
     }
 
     /// `data` with its closing tags put right, and how many were. Nil when none of them is wrong, and where it isn't
     /// clear what the file means: it ends inside an element, holds a tag that is none, a title without an end, or
     /// something between its bodies.
+    ///
+    /// A chapter without its end would take every later one into itself. Read again with sections kept apart, the file is
+    /// taken so when that explains it with no more corrections.
     /// - Throws: `ImportCancelled`.
     static func mended(_ data: Data) throws -> (data: Data, corrections: Int)? {
-        var tags = FictionBookTags(data)
+        var tags = FictionBookTags(Array(data))
         guard try tags.read(), !tags.corrections.isEmpty else { return nil }
+        if tags.corrections.contains(where: { $0.tag.hasSuffix("section>") }) {
+            var apart = FictionBookTags(tags.scanner.bytes, keepsSectionsApart: true)
+            if try apart.read(), apart.corrections.count <= tags.corrections.count { tags = apart }
+        }
         var mended = Data()
         var copied = data.startIndex
         for correction in tags.corrections.sortedStably(by: { $0.bytes.lowerBound < $1.bytes.lowerBound }) {
@@ -64,7 +89,7 @@ struct FictionBookTags {
             if count.isMultiple(of: 4_096) { try ImportCancellation.throwIfCancelled() }
             // The reader passes over words that lie in no part of the book.
             if open.count == 1, scanner.passedWords { return false }
-            guard tag.kind == .closing ? close(tag) : begin(tag), open.count <= PortableXMLDocument.maximumDepth else { return false }
+            guard tag.kind == .closing ? try close(tag) : begin(tag), open.count <= PortableXMLDocument.maximumDepth else { return false }
             if open.isEmpty { break }
         }
         // Something after the root's end is no part of the book.
@@ -86,6 +111,9 @@ struct FictionBookTags {
                     guard endInnermost(at: tag.bytes.lowerBound, titleEndsHere: true) else { return false }
                 }
             }
+            if keepsSectionsApart, Self.text.contains(localName), let last = open.indices.last, open[last].localName == "section" {
+                open[last].endsAtNextSection = true
+            }
         }
         if tag.kind == .opening {
             open.append(Element(name: tag.name, localName: localName, contentStart: tag.bytes.upperBound))
@@ -95,14 +123,14 @@ struct FictionBookTags {
 
     /// Ends the element that `tag` closes, with those inside it that are still open. A closing tag of no open element is
     /// the innermost one's, mistyped, unless that one's own follows: then it closes nothing.
-    private mutating func close(_ tag: XMLTagScanner.Tag) -> Bool {
+    private mutating func close(_ tag: XMLTagScanner.Tag) throws -> Bool {
         guard let innermost = open.last else { return false }
         if open.contains(where: { $0.name == tag.name }) {
             while let last = open.last, last.name != tag.name {
                 guard endInnermost(at: tag.bytes.lowerBound) else { return false }
             }
             open.removeLast()
-        } else if let isClosed = isClosedAhead(innermost) {
+        } else if let isClosed = try isClosedAhead(innermost) {
             corrections.append((tag.bytes, isClosed ? "" : "</\(innermost.name)>"))
             if !isClosed { open.removeLast() }
         } else {
@@ -125,12 +153,15 @@ struct FictionBookTags {
     /// Whether `element`, the innermost, is closed further on by a tag of its own, before the element around it is;
     /// nil when finding out takes too long. A closing tag of no open element is as wrong as the one before it, and is
     /// passed over.
-    private mutating func isClosedAhead(_ element: Element) -> Bool? {
+    private mutating func isClosedAhead(_ element: Element) throws -> Bool? {
+        try ImportCancellation.throwIfCancelled()
         var ahead = scanner
         var depth = 0
+        var position = scanner.position
         while let tag = ahead.next() {
-            tagsAhead += 1
-            guard tagsAhead <= Self.mostTagsAhead else { return nil }
+            readAhead += tag.bytes.upperBound - position + Self.costOfTag
+            position = tag.bytes.upperBound
+            guard readAhead <= Self.mostReadAhead else { return nil }
             switch tag.kind {
             case .closing where depth == 0:
                 if open.contains(where: { $0.name == tag.name }) { return tag.name == element.name }
@@ -138,7 +169,9 @@ struct FictionBookTags {
                 depth -= 1
             case .opening, .empty:
                 let localName = ParserUtilities.stripNamespacePrefix(tag.name)
-                if depth == 0, Self.isBlock(localName), !Self.canHold(localName, in: element.localName) { return false }
+                if depth == 0, Self.parts.contains(localName) || Self.isBlock(localName) && !Self.canHold(localName, in: element) {
+                    return false
+                }
                 if tag.kind == .opening { depth += 1 }
             }
         }
@@ -148,16 +181,18 @@ struct FictionBookTags {
     /// Where, among the open elements, the innermost block is, if it can't hold the block `name`.
     private func lastIndexOfElement(thatCannotHold name: String) -> Int? {
         guard let index = open.lastIndex(where: { Self.isBlock($0.localName) }),
-              !Self.canHold(name, in: open[index].localName) else { return nil }
+              !Self.canHold(name, in: open[index]) else { return nil }
         return index
     }
 
-    private static func isBlock(_ name: String) -> Bool { paragraphs.contains(name) || blocks.contains(name) }
+    private static func isBlock(_ name: String) -> Bool { lines.contains(name) || people.contains(name) || blocks.contains(name) }
 
-    /// Whether the element `container` may hold the block `name`: a paragraph holds none, and a title only paragraphs.
-    private static func canHold(_ name: String, in container: String) -> Bool {
-        if container == "title" { return ["p", "v", "empty-line"].contains(name) }
-        return !paragraphs.contains(container)
+    /// Whether `container` may hold the block `name`: a line of words holds none, a title only paragraphs, and a person only
+    /// the parts of a name.
+    private static func canHold(_ name: String, in container: Element) -> Bool {
+        if container.localName == "title" { return ["p", "v", "empty-line"].contains(name) }
+        if people.contains(container.localName) { return nameParts.contains(name) }
+        return !lines.contains(container.localName) && !(name == "section" && container.endsAtNextSection)
     }
 }
 
@@ -173,7 +208,7 @@ struct XMLTagScanner {
     }
 
     let bytes: [UInt8]
-    private var position = 0
+    private(set) var position = 0
     /// Whether words stood between the tag read last and the one before it.
     private(set) var passedWords = false
     /// Whether the read ended at a "<" that begins no whole tag.

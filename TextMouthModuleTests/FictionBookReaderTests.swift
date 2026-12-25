@@ -494,12 +494,52 @@ final class FictionBookReaderTests: XCTestCase {
             ("Water</p></title><p>The", "Water</title></p><p>The"), ("Water</p></title><p>The", "Water</title><p>The"),
             ("Water</p></title><p>The", "Water</p></titel><p>The"), ("rings.</p></section>", "rings.</p></Section>"),
             ("rings.</p></section>", "rings.</section>"), ("rings.</p></section>", "rings.</p></section></section>"),
+            ("rings.</p></section>", "rings.</p>"), ("rings.</p></section>", "rings."),
             ("Gulls.</p></section></body>", "Gulls.</p></body>"), ("Gulls.</p></section></body>", "Gulls.</p>"),
             ("</section></body>", "</section></body></body>"), ("waits.</p>", "waits.</b></i></p>"),
         ] {
             let text = right.replacingOccurrences(of: tags, with: wrong)
             XCTAssertNotEqual(text, right, wrong)
             XCTAssertEqual(lines(of: try read(fictionBook(text))), expected, wrong)
+        }
+    }
+
+    /// A chapter or a note whose end is missing ends where the next begins,
+    /// rather than take every later one into itself. Where chapters of the
+    /// file do hold text and chapters both, they stay as they are.
+    func testAChapterWithoutItsEndTakesInNoOther() throws {
+        let first = section("One", "<p>a</p>"), second = section("Two", "<p>b</p>"), third = section("Three", "<p>c</p>")
+        let parts = "<body><section><title><p>Part</p></title>\(first)\(second)</section>\(third)</body>"
+        let expected = headings(of: try read(fictionBook(parts)))
+        for wrong in ["", "</secton>", "</p>"] {
+            let damaged = parts.replacingOccurrences(of: first, with: first.dropLast("</section>".count) + wrong)
+            XCTAssertEqual(headings(of: try read(fictionBook(damaged))), expected, wrong)
+        }
+
+        let text = "<body>\(section(nil, "<p>Wait<a l:href=\"#n1\" type=\"note\">[1]</a>.</p>"))</body>"
+        let notes = "<body name=\"notes\"><section id=\"n1\"><p>First</p></section><section id=\"n2\"><p>Second</p></section></body>"
+        XCTAssertEqual(
+            lines(of: try read(fictionBook(text, notes.replacingOccurrences(of: "First</p></section>", with: "First</p>")))),
+            lines(of: try read(fictionBook(text, notes))))
+
+        let mixed = "<body><section><title><p>One</p></title><p>a</p>\(second)\(third)</section></body>"
+        XCTAssertEqual(
+            headings(of: try read(fictionBook(mixed.replacingOccurrences(of: "c</p>", with: "c</b></p>")))),
+            headings(of: try read(fictionBook(mixed))))
+    }
+
+    /// A wrong closing tag among what the book says of itself costs neither
+    /// its title nor its author.
+    func testWrongTagsInTheDescriptionKeepTitleAndAuthor() throws {
+        let info = "<author><first-name>Odile</first-name><last-name>Banerjee</last-name></author><book-title>Ropes</book-title>"
+            + "<annotation><p>On knots.</p></annotation><lang>en</lang>"
+        for (tags, wrong) in [
+            ("</first-name>", ""), ("</first-name>", "</firstname>"), ("</last-name>", ""), ("</author>", ""), ("</author>", "</autor>"),
+            ("</last-name></author>", ""), ("</book-title>", ""), ("</book-title>", "</title>"), ("</lang>", ""),
+        ] {
+            let damaged = info.replacingOccurrences(of: tags, with: wrong)
+            let book = try read(fictionBook(titleInfo: damaged, "<body>\(section("One", "<p>a</p>"))</body>"))
+            XCTAssertEqual([book.title, book.author], ["Ropes", "Odile Banerjee"], "\(tags) as \(wrong)")
         }
     }
 
@@ -551,10 +591,15 @@ final class FictionBookReaderTests: XCTestCase {
         }
     }
 
-    /// A file made of wrong closing tags is read or refused in seconds.
+    /// A file made of wrong closing tags is read or refused in seconds, also
+    /// where each is looked for through a long text without any tag.
     func testManyWrongClosingTagsTakeSeconds() throws {
-        for (label, unit) in [("strays", "</x>"), ("missing", "<p>x"), ("crossed", "<strong><emphasis>x</strong></emphasis>")] {
-            let body = "<body><section>\(String(repeating: unit, count: 20_000))<p>end</p></section></body>"
+        let long = "<p>" + String(repeating: "</x>", count: 1_000) + String(repeating: "word ", count: 400_000) + "</p>"
+        for (label, unit, count) in [
+            ("strays", "</x>", 20_000), ("missing", "<p>x", 20_000), ("crossed", "<strong><emphasis>x</strong></emphasis>", 20_000),
+            ("chapters", "<section><p>x</p>", 20_000), ("a long text", long, 1),
+        ] {
+            let body = "<body><section>\(String(repeating: unit, count: count))<p>end</p></section></body>"
             let url = try file(Data(fictionBook(body).utf8))
             _ = finishing(within: TestMachine.allowed(20), label) { try FictionBookParser.prepareBook(url: url) }
         }
