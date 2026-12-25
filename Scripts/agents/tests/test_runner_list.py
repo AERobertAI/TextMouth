@@ -266,7 +266,7 @@ class ResultTests(MacCase):
                         return 60, 1
                     return 1, 0
 
-                world = self.work({"name": "it", "kind": "voiceover", "request": {"voiceover_focus": {}}}, outcome=outcome)
+                world = self.work({"name": "it", "kind": "voiceover", "request": {"classes": ["FooTests"]}}, outcome=outcome)
                 self.assertEqual(world.results()["it"]["verdict"], verdict)
 
     def test_a_part_without_tests_of_the_app_passes_without_one(self):
