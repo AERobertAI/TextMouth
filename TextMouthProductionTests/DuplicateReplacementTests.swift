@@ -791,11 +791,13 @@ final class DuplicateReplacementTests: XCTestCase {
         XCTAssertNil(StoreFetch.pointer(in: copy.tmbDirectory))
     }
 
-    /// An ordinary local book can be replaced while sync is on. With sync off
-    /// nothing brings a missing file, so one is replaced without its pointer,
-    /// where sync on would have the file fetched first: the other devices
-    /// keep the transcript that this one never had.
-    func testReplacementNeedsNoPointerAndLeavesOneItCannotCarryWhileSyncIsOff() throws {
+    /// An ordinary local book can be replaced while sync is on, and has no
+    /// pointer to hand on. A transcript that was never downloaded, and a
+    /// pointer that can't be read, stop the replacement then. With sync off
+    /// nothing can bring the transcript: the new copy's pointer says that it
+    /// is away, so that it is deleted on no other device (B255). Only the
+    /// damaged pointer is left behind.
+    func testReplacementNeedsNoPointerAndLeavesOnlyADamagedOneWhileSyncIsOff() throws {
         let scene = try makeScene()
         let existing = try scene.importText(Self.oldWords, named: "Earlier Atlas", into: scene.shelf)
         let copy = try scene.importText(Self.newWords, named: "Revised Atlas", into: scene.imports)
@@ -808,19 +810,30 @@ final class DuplicateReplacementTests: XCTestCase {
         XCTAssertFalse(try entries(of: local.movedTo).contains(StorePointer.fileName))
         local.undo()
 
-        /// Refused with sync on, and replaced without a pointer with sync off.
-        func assertReplacedWithoutPointer(_ reason: String) throws {
+        /// Has the replacement refused with sync on, and made with sync off,
+        /// when `check` looks at the new package.
+        func replaceOffline(_ reason: String, _ check: (_ package: URL) throws -> Void) throws {
             SyncActivity.set(true)
             XCTAssertThrowsError(try DuplicateReplacement.prepare(replacing: existing, with: copy), reason)
             SyncActivity.set(false)
             let offline = try DuplicateReplacement.prepare(replacing: existing, with: copy)
-            XCTAssertFalse(try entries(of: offline.movedTo).contains(StorePointer.fileName), reason)
-            offline.undo()
+            defer { offline.undo() }
+            try check(offline.movedTo)
         }
-        try existing.writeSyncPointer(away: [TextMouthPaths.transcriptFileName], here: [existing.bookFileURL.lastPathComponent])
-        try assertReplacedWithoutPointer("a transcript that was never downloaded")
+        let transcript = TextMouthPaths.transcriptFileName
+        try existing.writeSyncPointer(away: [transcript], here: [existing.bookFileURL.lastPathComponent])
+        let manifest = try XCTUnwrap(StoreFetch.pointer(in: existing.tmbDirectory)).manifest
+        try replaceOffline("a transcript that was never downloaded") { package in
+            let carried = try XCTUnwrap(StoreFetch.pointer(in: package), "the new copy would never go up")
+            XCTAssertEqual(carried.manifest, manifest)
+            XCTAssertEqual(carried.formatVersion, StorePointer.replacementVersion)
+            XCTAssertEqual(carried.unheld?.map(\.path), [transcript])
+            XCTAssertNil(carried.deleted?[transcript], "the transcript would go from the other devices")
+        }
         try Data("{".utf8).write(to: existing.tmbDirectory.appendingPathComponent(StorePointer.fileName))
-        try assertReplacedWithoutPointer("a damaged pointer")
+        try replaceOffline("a damaged pointer") { package in
+            XCTAssertFalse(try entries(of: package).contains(StorePointer.fileName))
+        }
     }
 
     /// A copy of the old originals that stops partway, as on a full disk,
