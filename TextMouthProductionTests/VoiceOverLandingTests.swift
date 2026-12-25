@@ -230,21 +230,24 @@ final class VoiceOverLandingTests: XCTestCase {
     }
 
     /// Out of the book's text, the keyboard goes to Play half a second after the text lost it, wherever VoiceOver may land by itself
-    /// meanwhile. A click in that time leaves VoiceOver where it is.
+    /// meanwhile. A click in that time leaves VoiceOver where it is. So it is out of Plain Text too, which never had the keyboard: Play says
+    /// that it has it still, and VoiceOver isn't asked for it in the turn in which the window takes it, which it didn't follow (B249).
     func testOutOfTheTextTheKeyboardWaitsBeforeItGoesToPlay() {
-        for clicks in [false, true] {
+        for (clicks, playHasKeyboard) in [(false, false), (true, false), (false, true), (true, true)] {
             let place = placeLedToPlay()
             defer { place.window.close() }
             VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+            place.marked.hasKeyboard = playHasKeyboard
             moves = []
             keyboardMoves = []
             XCTAssertTrue(VoiceOverLanding.shared.moveToMarkedElement(in: place.window, leavesText: true))
+            XCTAssertEqual(moves, [], "VoiceOver was asked at once, Play had the keyboard: \(playHasKeyboard)")
             VoiceOverLanding.shared.voiceOverLanded(on: place.other)
             letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay - 0.2)
             XCTAssertEqual(keyboardMoves, [], "The keyboard did not wait")
             if clicks { VoiceOverLanding.shared.listenerActed(in: place.window) }
             letTheMainQueueRun(for: 0.4)
-            XCTAssertEqual(keyboardMoves, clicks ? [] : [place.marked], "The listener clicked: \(clicks)")
+            XCTAssertEqual(keyboardMoves, clicks ? [] : [place.marked], "The listener clicked: \(clicks), Play had the keyboard: \(playHasKeyboard)")
             XCTAssertFalse(VoiceOverLanding.shared.isLeavingText(in: place.window), "Control-Tab would go back into the text")
             VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
             letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.3)

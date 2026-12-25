@@ -518,7 +518,7 @@ final class VoiceOverLanding: NSObject {
                       let found = target(window) else { return }
                 let isSecond = self.asked.contains(window)
                 self.asked.add(window)
-                if !isSecond, self.keyboardMayLead(to: found, in: window) {
+                if !isSecond, self.keyboardMayLead(to: found, in: window, leavesText: leavesText) {
                     // As a book opens, the listener can take the keyboard elsewhere before VoiceOver has come, as into
                     // Formatted Text or to Go to Percent's field. Play leaves it there. Nothing else moved it in 348 openings.
                     if self.remembering.contains(window), holder.element !== window.firstResponder { return self.end(window) }
@@ -546,7 +546,7 @@ final class VoiceOverLanding: NSObject {
             // program had taken VoiceOver before.
             reveal: { [weak self, weak window] ask in
                 guard let self, let window, leavesText || self.comingIn.contains(window), let found = target(window),
-                      self.keyboardMayLead(to: found, in: window) else { return ask() }
+                      self.keyboardMayLead(to: found, in: window, leavesText: leavesText) else { return ask() }
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.keyboardDelay) { ask() }
             }
         )
@@ -569,12 +569,15 @@ final class VoiceOverLanding: NSObject {
     ///   "Play button" off and began again, in 142 of 142 openings (run 51602777650); behind the keyboard it said it once in 34
     ///   of 34 (run 51637923677). Where Play has the keyboard already, as after a sheet, a keyboard that stays tells VoiceOver
     ///   nothing, and a request has nothing to break off.
+    /// - **To Play as the listener `leavesText`**, whether or not Play has the keyboard. Plain Text can't have it, so there Play has it still,
+    ///   and says so even once the window has taken it, until SwiftUI's next turn. A request made then, in the turn in which Play lost
+    ///   the keyboard, left VoiceOver on the text, 12 of 12 (B249, `final-text`).
     ///
     /// A field that is typed in has the keyboard, and would have its text selected if it got it anew: it is asked for.
-    private func keyboardMayLead(to target: Any, in window: NSWindow) -> Bool {
+    private func keyboardMayLead(to target: Any, in window: NSWindow, leavesText: Bool = false) -> Bool {
         guard !keyboardFollows.contains(window), Self.canHaveKeyboard(target), (target as? NSControl)?.currentEditor() == nil else { return false }
         return enteredFromBeneath.contains(window) || keyboards[ObjectIdentifier(window)] != nil
-            || (remembering.contains(window) && Self.isMarked(target) && !Self.hasKeyboard(target))
+            || (remembering.contains(window) && Self.isMarked(target) && (leavesText || !Self.hasKeyboard(target)))
     }
 
     /// Brings the keyboard to `target` in `window` for VoiceOver to follow. VoiceOver is told only of a keyboard that moves. So
@@ -834,7 +837,7 @@ final class VoiceOverLanding: NSObject {
     func moveToMarkedElement(in window: NSWindow, leavesText: Bool = false) -> Bool {
         end(window)
         guard let target = Self.markedElement(in: window) else { return false }
-        if Self.voiceOverRuns(), keyboardMayLead(to: target, in: window) {
+        if Self.voiceOverRuns(), keyboardMayLead(to: target, in: window, leavesText: leavesText) {
             begin(in: window, immediately: true, leavesText: leavesText) { Self.markedElement(in: $0) }
             return true
         }
