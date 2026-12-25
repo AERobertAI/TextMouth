@@ -387,7 +387,7 @@ final class IWorkHostileFileTests: XCTestCase {
             IWorkFixture.storage(301, "Said once."),
         ]
         let pages = lines(show, expecting: .keynote, "one slide a thousand times")
-        XCTAssertEqual(pages?.filter { $0.hasPrefix("page ") }.count, 1_000)
+        XCTAssertEqual(pages?.filter { $0.hasPrefix("slide ") }.count, 1_000)
         XCTAssertEqual(pages?.filter { $0 == "P: Said once." }.count, 1, "a drawable is read once")
         // A slide tree whose every node lists every node.
         show = [
