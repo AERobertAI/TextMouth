@@ -122,6 +122,17 @@ struct PhoneLibraryMaintenance: View {
         } message: {
             Text(Words.redoMessage(editedBooks: editedBooks))
         }
+        // Scans of the redo that came back with less text on some pages (B225).
+        .phoneAlert(ScanReadingWording.lessTextTitle, isPresented: asksAboutPoorerPages, presenting: extraction.poorerPages) { question in
+            PoorerPagesAlert.buttons { answer(question, with: $0) }
+        } message: { question in
+            Text(ScanReadingWording.lessTextMessage(question))
+        }
+        .onAppear {
+            extraction.rowsAreShown = { true }
+            Task { await extraction.askAboutPoorerPages(in: library) }
+        }
+        .onDisappear { extraction.rowsAreShown = { false } }
         // The progress goes as the work ends, and focus left on it would go nowhere.
         .onChange(of: extraction.isExtracting) { _, isExtracting in
             if !isExtracting, focus == .progress {
@@ -151,6 +162,26 @@ struct PhoneLibraryMaintenance: View {
         Task {
             await extraction.redo(in: library) { PhoneTextRulesModel.sayOnceFocusIsBack([$0]) }
         }
+    }
+
+    /// Does what the listener chose for the scans of `question`, and says what
+    /// came of it as `redo()` does.
+    private func answer(_ question: PoorerPagesQuestion, with text: HeldTextReading.Text?) {
+        Task {
+            await extraction.answer(question, with: text, in: library) { PhoneTextRulesModel.sayOnceFocusIsBack([$0]) }
+        }
+    }
+
+    /// Whether the question about those scans is up. Focus returns as it
+    /// closes, as after the question before the redo.
+    private var asksAboutPoorerPages: Binding<Bool> {
+        Binding(
+            get: { extraction.asksAboutPoorerPages },
+            set: { isShowing in
+                extraction.asksAboutPoorerPages = isShowing
+                if !isShowing { returnFocus(to: .redoExtraction) }
+            }
+        )
     }
 
     /// Whether the question is up. Focus returns as it closes, whatever the

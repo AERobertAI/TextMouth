@@ -36,6 +36,24 @@ final class TextExtractionProgress: ObservableObject {
     /// which iOS can discard with its scene.
     @Published private(set) var lastRedo: StorageStatus?
 
+    /// What Redo Text Extraction's rows are asking about: scans that came back
+    /// with less text on some pages (B225); nil while they ask nothing.
+    @Published private(set) var poorerPages: PoorerPagesQuestion?
+
+    /// Whether they ask, for their alert, which clears it as it closes.
+    var asksAboutPoorerPages: Bool {
+        get { poorerPages != nil }
+        set { if !newValue { poorerPages = nil } }
+    }
+
+    /// Whether those rows are on screen, as they say themselves. A question
+    /// for rows nobody sees would bring Settings back over a book being read.
+    var rowsAreShown: @MainActor () -> Bool = { false }
+
+    /// Whether what the last redo did is still to be said, once the question
+    /// that came with it is answered.
+    private var redoIsUnsaid = false
+
     /// Begins work the system must let finish should the app leave the
     /// screen, and returns what ends it (`PhoneLifeCycle.beginHold`): iOS
     /// then lets a redo go on for a moment once the iPhone is locked. With
@@ -46,6 +64,10 @@ final class TextExtractionProgress: ObservableObject {
     /// Redo Text Extraction does, and gives what it did to `announce` once
     /// the library's pending saves are done too. Nothing is done while
     /// another extraction runs.
+    ///
+    /// Scans that came back with less text are asked about at once where the
+    /// rows are on screen, and the alert is then read in place of `announce`;
+    /// otherwise the listener hears that each is asked about as it opens.
     /// - Parameter access: How the books' files are reached (FR02).
     func redo(
         in library: LibraryViewModel,
@@ -56,8 +78,49 @@ final class TextExtractionProgress: ObservableObject {
         let endHold = beginHold("Redo Text Extraction") // l10n: no (a background task's name, in the system's diagnostics only)
         defer { endHold() }
         lastRedo = nil
+        redoIsUnsaid = false
         guard let outcome = await library.redoAllTextExtractionReturningOutcome(access: access) else { return }
-        let status = StorageStatus.finished(library.outcomeConfirmingSaves(outcome))
+        let done = StorageStatus.finished(library.outcomeConfirmingSaves(outcome))
+        let question = await library.poorerPagesQuestion(access: access)
+        guard let question else {
+            lastRedo = done
+            announce(done.message)
+            return
+        }
+        if rowsAreShown() {
+            lastRedo = done
+            redoIsUnsaid = true
+            poorerPages = question
+        } else {
+            let later = ScanReadingWording.asksLater(question.scans.count)
+            let status = StorageStatus(message: SentenceWording.joined([done.message, later]), isFailure: done.isFailure)
+            lastRedo = status
+            announce(status.message)
+        }
+    }
+
+    /// Asks about the scans of `library` that still wait for an answer, as the
+    /// rows come on screen: TextMouth was quit, or Settings left, before it.
+    func askAboutPoorerPages(in library: LibraryViewModel) async {
+        guard !isExtracting, poorerPages == nil else { return }
+        let question = await library.poorerPagesQuestion()
+        if !isExtracting, poorerPages == nil, rowsAreShown() { poorerPages = question }
+    }
+
+    /// Does what the listener chose for the scans of `question`, a text of
+    /// their new reading or nil for none, and gives what came of it to
+    /// `announce`, after what the redo did when that wasn't said yet.
+    func answer(
+        _ question: PoorerPagesQuestion, with text: HeldTextReading.Text?, in library: LibraryViewModel, announce: (String) -> Void
+    ) async {
+        let redo = redoIsUnsaid ? lastRedo : nil
+        redoIsUnsaid = false
+        let outcome = library.outcomeConfirmingSaves(await library.settle(question, with: text))
+        let sentences = [redo?.message, outcome.message].compactMap { $0 }
+        guard !sentences.isEmpty else { return }
+        let status = StorageStatus(
+            message: SentenceWording.joined(sentences), isFailure: redo?.isFailure == true || !outcome.succeeded
+        )
         lastRedo = status
         announce(status.message)
     }

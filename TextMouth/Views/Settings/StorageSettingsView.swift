@@ -1238,6 +1238,25 @@ private struct StorageExtractionRows: View {
         } message: {
             Text(StorageSettingsWording.redoMessage(editedBooks: editedBooks))
         }
+        // Scans of the redo that came back with less text on some pages (B225).
+        .alert(
+            ScanReadingWording.lessTextTitle, isPresented: $extraction.asksAboutPoorerPages, presenting: extraction.poorerPages
+        ) { question in
+            PoorerPagesAlert.buttons { text in
+                Task { await extraction.answer(question, with: text, in: library) { VoiceOverAnnouncer.announce($0) } }
+            }
+        } message: { question in
+            Text(ScanReadingWording.lessTextMessage(question))
+        }
+        #if os(macOS)
+        // SwiftUI keeps a closed Settings window, so only the window says whether the rows are on screen.
+        .background(WindowAccessor(
+            onWindowFound: { window in extraction.rowsAreShown = { [weak window] in window?.isVisible == true } },
+            onWindowBecameVisible: askAboutPoorerPages
+        ))
+        #endif
+        .onAppear(perform: askAboutPoorerPages)
+        .onDisappear { extraction.rowsAreShown = { false } }
 
         if extraction.isExtracting {
             HStack(spacing: 8) {
@@ -1263,6 +1282,11 @@ private struct StorageExtractionRows: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    /// Asks about scans an earlier redo left waiting for an answer.
+    private func askAboutPoorerPages() {
+        Task { await extraction.askAboutPoorerPages(in: library) }
     }
 
     /// Reads every book's text again, which goes on when Settings closes,
