@@ -6,8 +6,9 @@ import XCTest
 ///
 /// TextMouth asks VoiceOver for nothing when a page turns, so what a test hears is what VoiceOver does by itself. Every turn
 /// is one try, written as a `VOPROBE formatted-page-turn` or `VOPROBE formatted-next-page` line, with VoiceOver's place
-/// before it and after it. A launch gives about 20 tries, and three launches 60, which rule out what happens once in
-/// twenty times (`docs/developer/testing-voiceover.md`, "A run that settles its question").
+/// before it and after it. Sixty tries without a failure rule out what happens once in twenty times
+/// (`docs/developer/testing-voiceover.md`, "A run that settles its question"): by estimate two launches of the first test
+/// and three of the second, over which the summary lines' counts are added up.
 final class FormattedTextPagesVoiceOverUITests: TextMouthUITestCase {
     /// How many pages the book has: more than a test turns.
     static let pageCount = 90
@@ -60,6 +61,10 @@ final class FormattedTextPagesVoiceOverUITests: TextMouthUITestCase {
         record.action("tap \(control)") { app.buttons[control].tap() }
         let before = try XCTUnwrap(place(of: service, record: record), "VoiceOver's place could not be read")
         XCTAssertTrue(before.hasPrefix(control), "VoiceOver is not on \(control) but on \(before)")
+        // The button's own words, its hint among them, which VoiceOver may say a moment later. Words of the text are never
+        // the button's, though a page turns meanwhile.
+        let own = Set(listen(service, record: record, after: "coming to \(control)", for: 4, every: 0.5) + [before])
+            .filter { !$0.contains("Leaf") && !$0.contains("page break") }
 
         var turns = 0
         var shown = leafShown(in: app)
@@ -68,7 +73,7 @@ final class FormattedTextPagesVoiceOverUITests: TextMouthUITestCase {
         while Date() < end {
             RunLoop.current.run(until: Date().addingTimeInterval(0.5))
             let words = record.speech("currentSpeech with page \(shown ?? 0) shown") { try service.currentSpeech() }
-            if let words, words != before { saidAtATurn.append("page \(shown ?? 0): \(words)") }
+            if let words, !own.contains(words) { saidAtATurn.append("page \(shown ?? 0): \(words)") }
             guard let now = leafShown(in: app), now != shown else { continue }
             turns += 1
             record.note("try \(turns): speech turned page \(shown ?? 0) to page \(now)")
