@@ -277,7 +277,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     private var paragraphsOfNote = 0
 
     /// What cuts a run in two.
-    private enum RunCut {
+    fileprivate enum RunCut {
         /// A page start; `joinsWords` when it is a `w:br`, which stood
         /// between two words.
         case pageStart(joinsWords: Bool)

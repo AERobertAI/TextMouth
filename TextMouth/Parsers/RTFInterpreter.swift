@@ -327,7 +327,7 @@ package struct RTFInterpreter {
     /// The destination `name` starts at the beginning of a group, or nil
     /// when the word is not a destination there. After `\*`, a word that is
     /// not known starts a skipped destination.
-    private func destination(named name: String, starred: Bool) -> RTFDestination? {
+    private mutating func destination(named name: String, starred: Bool) -> RTFDestination? {
         // The words in a shape's text box (`\shptxt`, and `\dptxbxtext` of an
         // old drawing object) are text of the document, set in a frame: they
         // are read, right after the paragraph that holds the shape's anchor (in
