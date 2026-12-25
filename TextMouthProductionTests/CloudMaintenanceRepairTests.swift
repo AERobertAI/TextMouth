@@ -328,11 +328,23 @@ final class CloudMaintenanceRepairTests: CloudMaintenanceTestCase {
         elsewhere.tmbDirectoryName = "Linked-\(UUID().uuidString).tmb"
         try FileManager.default.createSymbolicLink(atPath: elsewhere.tmbDirectory.path, withDestinationPath: outside.path)
         elsewhere.filePath = elsewhere.tmbDirectory.appendingPathComponent("source.md").path
+        // The library's folder that holds the package is a link to one of the listener's.
+        var shelved = try makePackagedBook(title: "Linked Folder")
+        let shelf = "Shelf-\(UUID().uuidString)", package = outside.appendingPathComponent(shelved.tmbDirectoryName, isDirectory: true)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        let inner = package.appendingPathComponent("source.md")
+        try Data("# Mine too".utf8).write(to: inner)
+        try lock(inner)
+        try FileManager.default.createSymbolicLink(at: TextMouthPaths.libraryDir.appendingPathComponent(shelf), withDestinationURL: outside)
+        shelved.folderPath = shelf
+        shelved.filePath = shelved.tmbDirectory.appendingPathComponent("source.md").path
+        XCTAssertTrue(SavedFile.isLocked(shelved.bookFileURL))
 
-        for book in [astray, linked, elsewhere] {
+        for book in [astray, linked, elsewhere, shelved] {
             LibraryViewModel.unlockFile(of: book)
             LibraryViewModel.unlockPackages(of: [book])
             XCTAssertTrue(SavedFile.isLocked(original), book.title)
+            XCTAssertTrue(SavedFile.isLocked(inner), book.title)
         }
     }
 
