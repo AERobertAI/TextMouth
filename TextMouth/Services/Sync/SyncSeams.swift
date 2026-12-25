@@ -1,5 +1,6 @@
 import Foundation
 import os
+import TextMouthBase
 import TextMouthFeeds
 
 // SyncSeams.swift: the engine's seams, the library's side, and the app's one
@@ -101,6 +102,12 @@ struct SyncStatus: Equatable, Sendable {
     var booksShortOfRoom = 0
     /// What of the library doesn't sync, since this version can't read it (B134).
     var unreadable = SyncUnreadableParts()
+    /// The titles of the books the backup could not copy: refused for this launch, or replaced here by a file that can't go
+    /// up while the sync folder's own copy can't be read (B255).
+    var booksNotCopied: [String] = []
+    /// The titles of the books whose new file, of the other kind, text or audio, has yet to go up. Their reading positions,
+    /// bookmarks, and skipped headings wait for it (B250).
+    var booksAwaitingUpload: [String] = []
 }
 
 /// Makes the folder access for a bookmark; the iPhone sets its own.
@@ -225,6 +232,10 @@ enum SyncActivity {
     /// Called after a book this device holds was brought to another device's version (B37), with the
     /// content that won and what the update did, for the host to set what the row says of the file.
     func syncDidUpdateContent(bookID: UUID, content: SyncContent, outcome: StoreUpdateOutcome)
+    /// Finds `places` in the recording that the book `id` is here (B250). A listener saved them in the book's text, before
+    /// that file came, and they are a reading position, bookmarks, and skipped headings, as the sync has them.
+    /// - Returns: Those it found, as places in the recording; none while the recording's own files are away.
+    func syncPlacesInRecording(_ places: [SyncKey: JSONValue], of id: UUID) async -> [SyncKey: JSONValue]
     /// Fetches the book `id`, which this device has yet to fetch from its web address (FR69), as the
     /// listener's own work: Download Now, or the reader's download view. Throws why it could not.
     func loadWebBookForSync(_ id: UUID) async throws
@@ -270,6 +281,9 @@ extension SyncLibraryHost {
 
     /// A host that keeps nothing of a book's file in its rows has nothing to do.
     func syncDidUpdateContent(bookID: UUID, content: SyncContent, outcome: StoreUpdateOutcome) {}
+
+    /// A host that reads no recording finds no place in one.
+    func syncPlacesInRecording(_ places: [SyncKey: JSONValue], of id: UUID) async -> [SyncKey: JSONValue] { [:] }
 
     /// A host without books from web addresses has none to fetch.
     func loadWebBookForSync(_ id: UUID) async throws {}

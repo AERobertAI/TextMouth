@@ -10,6 +10,11 @@ How books are added is in [Adding books](adding-books.md).
 
 - When a book's content is already in the library, TextMouth asks whether to keep both, replace the existing book, or cancel.
   The iPhone asks too, in a sheet of its own, and Replace Existing works there as below.
+- TextMouth looks at the book in your library to be sure that it still has that file.
+  If it has another one, the new book is added without a question.
+- A ZIP is kept, whatever After Importing a Book says, when a book in it was skipped and TextMouth couldn't make sure that your library has all of it.
+  That holds when the copy in your library is in the cloud or can't be read, or when the ZIP holds a TextMouth package (.tmb), whose place, bookmarks and edits may differ.
+  The alert at the end says so.
 - After Keep Both or Replace Existing, VoiceOver waits for the last question to close before saying that the import finished.
   The same announcement includes any details about earlier text kept, a transcript left out or chapters named.
   You may hear a count for several books, as in "Imported 2 books."

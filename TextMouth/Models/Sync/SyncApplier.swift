@@ -66,6 +66,8 @@ private struct SyncApplier {
     var contentUpdates: [SyncContentUpdate] = []
     var webBooksToAdd: [Book] = []
     var sharedValueUpdates: [SyncSharedValueUpdate] = []
+    var booksAwaitingFiles: Set<UUID> = []
+    var placesInWords: [UUID: [SyncKey: JSONValue]] = [:]
     /// This device's subscriptions as the merge leaves them, or nil when the host gave none.
     private var mergedFeeds: [Feed]?
 
@@ -110,7 +112,8 @@ private struct SyncApplier {
             library: library, booksToAdd: booksToAdd, booksToRemove: booksToRemove,
             movesPackages: movesPackages, entriesToRecord: entriesToRecord, appliedKeys: appliedKeys,
             feeds: feeds, rules: rules, contentUpdates: contentUpdates, webBooksToAdd: webBooksToAdd,
-            sharedValueUpdates: sharedValueUpdates, sortPaths: plan.sortPaths, ownValues: ownValues()
+            sharedValueUpdates: sharedValueUpdates, sortPaths: plan.sortPaths, ownValues: ownValues(),
+            booksAwaitingFiles: booksAwaitingFiles, placesInWords: placesInWords
         )
     }
 
@@ -266,7 +269,8 @@ private struct SyncApplier {
         let id = book.id
         // The details and settings, each only when its value differs.
         for field in SyncBookValues.rowFields {
-            guard let entry = entries[.book(id, field)], SyncBookValues.canSync(field, in: book) else { continue }
+            guard let entry = entries[.book(id, field)], SyncBookValues.canSync(field, in: book),
+                  !isOfOtherFiles(entry, than: book) else { continue }
             if field == .voice, let voice = entry.value.stringValue, let voices, !voices.contains(voice) { continue }
             if let local = SyncBookValues.value(of: field, in: book), !SyncValueCoding.isSame(local, entry.value, for: entry.key) {
                 guard SyncBookValues.set(field, to: entry.value, in: &book) else { continue }
@@ -286,6 +290,24 @@ private struct SyncApplier {
             appliedKeys.insert(.book(id, .presence))
         }
         return book
+    }
+
+    /// Whether `entry` says something of other files than those of `book`, a row here, which are of the other kind, text or
+    /// audio (B250). Its key is then left unapplied, and noted where something can be done for it.
+    private mutating func isOfOtherFiles(_ entry: SyncEntry, than book: Book) -> Bool {
+        guard entry.key.isSavedPlace || entry.key.isVoiceSetting else { return false }
+        if let content = entries[.book(book.id, .content)], let isAudio = SyncValueCoding.isAudio(content: content.value),
+           isAudio != book.format.isAudio {
+            booksAwaitingFiles.insert(book.id)
+            return true
+        }
+        if case .book(_, .rate) = entry.key, let speed = SyncValueCoding.double(from: entry.value) {
+            // Words a minute are never as few as the times a recording plays its own speed.
+            return (speed <= AudioSpeed.range.upperBound) != book.format.isAudio
+        }
+        guard book.format.isAudio, SyncValueCoding.isPlaceInText(entry.value, for: entry.key) else { return false }
+        placesInWords[book.id, default: [:]][entry.key] = entry.value
+        return true
     }
 
     /// Gives `book` the values the winners hold that its row alone holds: the series, its number there, and
@@ -339,6 +361,7 @@ private struct SyncApplier {
             guard case .bookmark(_, let bookmarkID) = key else { continue }
             let position = positions[bookmarkID]
             if let position, book.bookmarks[position].hasUnreadableLocation { continue }
+            if isOfOtherFiles(entry, than: book) { continue }
             appliedKeys.insert(key)
             if entry.value == .null {
                 if position != nil { removedIDs.insert(bookmarkID); changed = true }

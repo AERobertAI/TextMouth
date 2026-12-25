@@ -603,6 +603,36 @@ final class DuplicateReplacementTests: XCTestCase {
         try assertRefused("a damaged pointer")
     }
 
+    /// With sync off nothing can bring those files, and the book is replaced all the same. The new copy names the version it
+    /// replaced, and what that has besides the book's own file, so that it goes up once sync is on and deletes none of it
+    /// (B255). A book that was never downloaded knows only the version.
+    func testWithSyncOffTheNewCopyKeepsWhatIsAwayInTheBook() throws {
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(false)
+        defer { SyncActivity.set(wasOn) }
+        for isDownloaded in [true, false] {
+            let scene = try makeScene()
+            let existing = try scene.importText(Self.oldWords, named: "Earlier Atlas", into: scene.shelf)
+            let copy = try scene.importText(Self.newWords, named: "Revised Atlas", into: scene.imports)
+            var pointer = try pointerAfterRemovingSource(of: existing)
+            let content = try XCTUnwrap(pointer.files.first)
+            var transcript = content
+            transcript.path = TextMouthPaths.transcriptFileName
+            pointer.files = isDownloaded ? [content, transcript] : []
+            try StoreFetch.write(pointer, in: existing.tmbDirectory)
+
+            let prepared = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+            let carried = try XCTUnwrap(StoreFetch.pointer(in: prepared.movedTo))
+            XCTAssertEqual(carried.manifest, pointer.manifest)
+            XCTAssertEqual(carried.formatVersion, StorePointer.replacementVersion)
+            XCTAssertEqual(carried.unheld?.map(\.path), isDownloaded ? [transcript.path] : nil)
+            XCTAssertEqual(Set(carried.files.map(\.path)), Set([TextMouthPaths.bookInfoFileName] + (isDownloaded ? [content.path] : [])))
+            XCTAssertFalse(StoreFetch.isMissingFiles(prepared.movedTo))
+            prepared.undo()
+            XCTAssertEqual(StoreFetch.pointer(in: existing.tmbDirectory), pointer)
+        }
+    }
+
     /// A legacy book can really be named like a kept copy. The manifest's
     /// content marker survives Remove Download and allows the replacement
     /// even when the pointer lists nothing else (B135, FU76).

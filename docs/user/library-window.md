@@ -331,6 +331,15 @@ If a file cannot be saved (a full disk or a missing volume, for example), a bann
 A Retry pressed while TextMouth moves its data directory, edits a folder, or rebuilds the directory stays enabled, says when the save will come, and saves once that ends.
 Quitting while something is unsaved asks first.
 
+## Deleting a book or a folder
+<!-- id: deleting-book-or-folder; keys: Delete Folder, Delete Everything, shared files, Remove from Library Only, Removal Behavior, Trash; src: TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Phone/PhoneLibraryEdit.swift, TextMouth/Models/RemovalWording.swift -->
+
+- Delete Everything under Delete Folder… on the Mac deletes the folder's books as Removal Behavior says.
+  Anything else in the folder goes to the Trash, even while books are deleted permanently: a book you took out with Remove from Library Only, or a file you put there in Finder.
+- Two books in your library can use the same files, after a library was put together from copies.
+  Deleting either is refused on both apps: "Another book in your library uses the same files, so they were not deleted."
+  On the Mac, Remove from Library Only still takes one of them off the list.
+
 ## When a folder is deleted or renamed in another window
 <!-- id: when-folder-deleted-renamed-another; keys: nearest folder, folder renamed, folder moved, index recovery, deleted folder; src: TextMouth/Views/Library/LibraryView.swift, TextMouth/ViewModels/LibraryViewModel+IndexRecovery.swift, TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift -->
 

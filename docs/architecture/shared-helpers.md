@@ -392,4 +392,13 @@ The matcher is NSString's range(of:options:range:) with .caseInsensitive, or non
 Matcher.regexMatch(at:in:) is one attempt anchored at a place ([.anchored, .withTransparentBounds, .withoutAnchoringBounds]), which the reader uses to check where a library search's match is.
 BuildIdentity.cacheProducer (Base/BuildIdentity.swift) is the description of the build, version, build number, commit, and date, that ReadingTextCache and LibrarySearchTextStore both key on.
 
+## Safe file and folder deletion
+<!-- id: safe-file-folder-deletion; keys: FolderContents.removeIfEmpty, rmdir, isGone, packageRemovalRefusal, shared package, ejected disk, B253; src: TextMouth/Base/FolderContents.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Phone/PhoneLibraryEdit.swift -->
+
+- `FolderContents.removeIfEmpty(_:)` is the one way to remove a folder that should be empty: rmdir(2), which refuses any other.
+  Never list a folder and then remove it with `FileManager.removeItem`: a listing that fails looks like an empty one, and a file may arrive in between (B253).
+- What can't be read is not missing: before deleting what goes with a missing file, ask `MaintenanceFileAccess.live.isGone(_:)`.
+  Nothing inside the data directory is gone while that folder itself isn't there, as on a disk that was ejected.
+- Two rows can name one package: `LibraryViewModel.packageRemovalRefusal(_:shared:)` refuses to delete either, on both apps.
+
 XMLEscaping, MarkdownNesting, and AsyncBridge are in [Shared helpers: values and wording](shared-helpers-values.md#xmlescaping).

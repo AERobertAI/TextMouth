@@ -27,7 +27,7 @@ The installed voices.
 - How others observe it: SettingsViewModel offers the list for the chosen language each time the catalog lists (observeVoiceCatalog, through didList), and the reader's voice sheet observes the catalog; neither lists voices itself.
 
 ## A place's own voice, speed, and pitch
-<!-- id: place-own-playback; keys: FR23, PlaybackScope, PlaybackPlaces, per-feed speed, per-folder voice, Reading List speed, playbackOwner, PlaybackKind; status: incomplete; issues: FU82; src: TextMouth/Models/PlaybackScope.swift, TextMouth/Models/PlaybackPlaces.swift, TextMouth/ViewModels/LibraryViewModel+PlaybackScopes.swift, TextMouth/ViewModels/ReaderViewModel+PlaybackScope.swift, TextMouth/ViewModels/PlaybackScopeModel.swift, TextMouth/Views/PlaybackScopeControls.swift, TextMouth/Models/Sync/SyncPlaybackValues.swift -->
+<!-- id: place-own-playback; keys: FR23, PlaybackScope, PlaybackPlaces, per-feed speed, per-folder voice, Reading List speed, playbackOwner, PlaybackKind; src: TextMouth/Models/PlaybackScope.swift, TextMouth/Models/PlaybackPlaces.swift, TextMouth/ViewModels/LibraryViewModel+PlaybackScopes.swift, TextMouth/ViewModels/ReaderViewModel+PlaybackScope.swift, TextMouth/ViewModels/PlaybackScopeModel.swift, TextMouth/Views/PlaybackScopeControls.swift, TextMouth/Models/Sync/SyncPlaybackValues.swift, TextMouth/Services/Feeds/FeedStore.swift -->
 
 The voice, speed, and pitch that a feed, a folder, or the Reading List has of its own (FR23), as [the user's page](../../user/own-voice-and-speed.md) describes them.
 
@@ -45,6 +45,6 @@ The voice, speed, and pitch that a feed, a folder, or the Reading List has of it
   Each open reader keeps its `playbackLayers` from it (`followPlaybackPlaces(_:)`), and again when its book moves.
   While a folder is renamed, a reader keeps what it had until its copy of the book has the new path, since a moment at another pitch can stop a recording.
 - What a listener changes while reading goes to `playbackOwner`, the nearest place switched on, or to the book when it `keepsOwnPlayback` already.
-  A feed whose record isn't read yet can keep nothing, so the book keeps the change, and VoiceOver says that it is for this book only.
+  A feed whose record isn't read yet has it read when the listener makes the change (`FeedStore.readNow`), so the feed keeps it at once; only a record that is in the cloud alone, or gone, leaves the change to the book, and VoiceOver then says that it is for this book only.
 - Until the feeds' records are read, `PlaybackFeedPlaces`, a copy in this device's preferences, stands in for them.
   So a Play that wakes the iPhone app has its feed's speed from the first word.
