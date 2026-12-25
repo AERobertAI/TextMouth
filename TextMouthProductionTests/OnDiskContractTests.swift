@@ -791,6 +791,8 @@ final class OnDiskContractTests: XCTestCase {
                     // Pictures of pages and comics are read again once at 1.1.0, for the lines whose
                     // letters touch (B56) and for a comic's words in the story's order (DR14).
                     "picture": "1.1.0", "comic": "1.1.0",
+                    // A Keynote presentation's headings say their slides' numbers, as a deck's do (FR63).
+                    "iworkKeynote": "1.1.0",
                 ]
                 return (name, raised[name] ?? "1.0.0")
             }),
