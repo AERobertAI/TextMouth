@@ -5286,6 +5286,113 @@ needs_separation(const widechar *print, int i, int count, widechar mark) {
 	return i == 1 || !(is_word_character(print[i - 2]) || print[i - 2] == '.' || print[i - 2] == ',' || is_print_hyphen(print[i - 2]));
 }
 
+/* MARK: - Web addresses and file names in American braille */
+
+/*
+ * "For punctuation which is adjacent to, but is not part of, the electronic address or file
+ * name, use literary braille punctuation marks. Place such marks outside the Computer Braille
+ * Code indicators": "www.a.org." is ⠸⠬ and the address and ⠸⠱⠲ (Appendix C, section 3.j).
+ * liblouis's tables write all between two blanks in computer braille, the full stop as ⠨, and
+ * typeset quotation marks as ⠦ and ⠴, its 8 and 0 (B219).
+ */
+
+/* The cells, in braille ASCII, of `mark` beside an address: before it (`opens`), or after it; NULL for what is no such mark. */
+static const char *
+literary_mark(widechar mark, int opens) {
+	switch (mark) {
+	case '"': return opens ? "8" : "0";
+	case 0x201C: return opens ? "8" : NULL;
+	case CLOSING_DOUBLE_QUOTE: return opens ? NULL : "0";
+	case OPENING_QUOTE: return opens ? ",8" : NULL;
+	case CLOSING_QUOTE: return opens ? NULL : "0'";
+	case '(': return opens ? "7" : NULL;
+	case '[': return opens ? ",7" : NULL;
+	case ')': return opens ? NULL : "7";
+	case ']': return opens ? NULL : "7'";
+	case '.': return opens ? NULL : "4";
+	case ',': return opens ? NULL : "1";
+	case ';': return opens ? NULL : "2";
+	case ':': return opens ? NULL : "3";
+	case '!': return opens ? NULL : "6";
+	case '?': return opens ? NULL : "8";
+	default: return NULL;
+	}
+}
+
+/* Whether the last character `print[end - 1]` of the address `print[start..end)` is a mark after it, and no part of it as
+   the bracket of "Tea_(meal)" is, nor one of several dots. */
+static int
+is_mark_after_address(const widechar *print, int start, int end) {
+	widechar mark = print[end - 1];
+	int brackets = 0;
+	if (literary_mark(mark, 0) == NULL || (mark == '.' && print[end - 2] == '.')) return 0;
+	if (mark != ')' && mark != ']') return 1;
+	for (int k = start; k < end; k++) brackets += (print[k] == (mark == ')' ? '(' : '[')) - (print[k] == mark);
+	return brackets < 0;
+}
+
+/*
+ * Moves the marks beside each address in `t`, which liblouis wrote from the American print
+ * `print[0..count)`, out of its computer braille, as the comment above says; `t->input_pos`
+ * goes along. Returns 1, or 0 when memory runs out, leaving `t` empty.
+ */
+static int
+mend_addresses(const widechar *print, int count, translation *t) {
+	static const widechar begin[] = {CELL_456, CELL_346};
+	static const widechar finish[] = {CELL_456, CELL_156};
+	/* Two cells at most for a mark, and the indicators' own. */
+	size_t room = (size_t)t->length + 2 * (size_t)count + 1;
+	cell_list out = {malloc(room * sizeof(widechar)), 0, malloc(room * sizeof(int)), 0};
+	int k = 0;
+	if (out.cells == NULL || out.places == NULL) {
+		free(out.cells);
+		free(out.places);
+		free_translation(t);
+		return 0;
+	}
+	while (k < t->length) {
+		int end = k + 2;
+		int first = t->input_pos[k];
+		int start = first;
+		int last = first;
+		out.at = t->input_pos[k];
+		if (!has_cells(t->chars, k, t->length, begin, 2)) {
+			put_cell(&out, t->chars[k++]);
+			continue;
+		}
+		while (end < t->length && !has_cells(t->chars, end, t->length, finish, 2)) end++;
+		while (last < count && !is_print_blank(print[last])) last++;
+		while (start + 1 < last && literary_mark(print[start], 1) != NULL) start++;
+		int stop = last;
+		while (stop - 1 > start && is_mark_after_address(print, start, stop)) stop--;
+		if (end == t->length || t->input_pos[end] >= last) {
+			/* No indicator at the end of this word. */
+			start = first;
+			stop = last;
+		}
+		for (out.at = first; out.at < start; out.at++) put_letters(&out, literary_mark(print[out.at], 1));
+		out.at = start;
+		put_cell(&out, CELL_456);
+		put_cell(&out, CELL_346);
+		for (k += 2; k < end; k++) {
+			out.at = t->input_pos[k];
+			if (out.at >= start && out.at < stop) put_cell(&out, t->chars[k]);
+		}
+		if (end == t->length) continue;
+		out.at = stop - 1;
+		put_cell(&out, CELL_456);
+		put_cell(&out, CELL_156);
+		for (out.at = stop; out.at < last; out.at++) put_letters(&out, literary_mark(print[out.at], 0));
+		k = end + 2;
+	}
+	free(t->chars);
+	free(t->input_pos);
+	t->chars = out.cells;
+	t->input_pos = out.places;
+	t->length = out.count;
+	return 1;
+}
+
 /* MARK: - Mending American and British braille */
 
 /*
@@ -5722,6 +5829,9 @@ mend(const char *table, const table_emphasis *emphasis, const widechar *print, i
 	switch (emphasis->rules) {
 	case RULES_OTHER: return 1;
 	case RULES_UEB: return mend_ueb_cells(print, count, t);
+	case RULES_AMERICAN:
+		if (!mend_addresses(print, count, t)) return 0;
+		/* fall through */
 	default: return mend_stammers(table, emphasis->is_written_contracted, print, count, t) && mend_cells(emphasis, print, count, t);
 	}
 }

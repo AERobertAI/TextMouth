@@ -179,6 +179,23 @@ final class BrailleExportSignsTests: XCTestCase {
         XCTAssertEqual(try written(["x;y"], uncontracted), [";X2Y"])
     }
 
+    /// "For punctuation which is adjacent to, but is not part of, the electronic address or file name, use literary braille punctuation
+    /// marks. Place such marks outside the Computer Braille Code indicators" (Appendix C, section 3.j). liblouis wrote them inside, with
+    /// ⠨ for the full stop, and curly quotation marks as 8 and 0 (B219).
+    func testMarksBesideAWebAddressAreLiterary() throws {
+        let samples = [
+            // The document's own.
+            ("website http://www.the_web.com?", "WEBSITE _+HTTP://WWW.THE__WEB.COM_:8"), ("to 1074.2986@compserve.com, or", "TO _+1074.2986@COMPSERVE.COM_:1 OR"),
+            ("as \"first.txt.\"", "Z 8_+FIRST.TXT_:40"),
+            ("See www.a.org.", ",SEE _+WWW.A.ORG_:4"), ("(www.a.org).", "7_+WWW.A.ORG_:74"), ("“www.a.org”;", "8_+WWW.A.ORG_:02"),
+            ("‘www.a.org’ and", ",8_+WWW.A.ORG_:0' &"), ("[www.a.org]: he", ",7_+WWW.A.ORG_:7'3 HE"),
+            // What belongs to the address.
+            ("www.a.org/Tea_(meal).", "_+WWW.A.ORG/_TEA__(MEAL)_:4"), ("www.a.org/x?y=z", "_+WWW.A.ORG/X?Y=Z_:"), ("www.a.org/...", "_+WWW.A.ORG/..._:"),
+        ]
+        try assertWrites(samples, contracted)
+        try assertWrites([("See www.a.org, (www.b.org).", ",SEE _+WWW.A.ORG_:1 7_+WWW.B.ORG_:74")], uncontracted)
+    }
+
     /// A web address stays in computer braille, from ⠸⠬ to ⠸⠱ and with its own cells for the marks. A mark that begins a
     /// word stays as liblouis writes it, after a dash, a hyphen, or a slash too, where ⠲ would be "dis", but not before capitals,
     /// ".NET". liblouis writes no
