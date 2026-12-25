@@ -495,7 +495,7 @@ final class FictionBookReaderTests: XCTestCase {
             ("Water</p></title><p>The", "Water</p></titel><p>The"), ("rings.</p></section>", "rings.</p></Section>"),
             ("rings.</p></section>", "rings.</section>"), ("rings.</p></section>", "rings.</p></section></section>"),
             ("Gulls.</p></section></body>", "Gulls.</p></body>"), ("Gulls.</p></section></body>", "Gulls.</p>"),
-            ("</section></body>", "</section></body></body>"),
+            ("</section></body>", "</section></body></body>"), ("waits.</p>", "waits.</b></i></p>"),
         ] {
             let text = right.replacingOccurrences(of: tags, with: wrong)
             XCTAssertNotEqual(text, right, wrong)
@@ -517,8 +517,10 @@ final class FictionBookReaderTests: XCTestCase {
             // From the last back, so that the places before stay right.
             let chosen = (0..<(1 + round % 3)).compactMap { _ in closing.randomElement(using: &generator)?.range }
             for range in Set(chosen).sorted(by: { $0.location > $1.location }) {
-                let other = ["", "</p>", "</section>", "</emphasis>", "</nothing>"].randomElement(using: &generator) ?? ""
-                damaged.replaceSubrange(try XCTUnwrap(Range(range, in: damaged)), with: other)
+                let place = try XCTUnwrap(Range(range, in: damaged))
+                // The last leaves the right tag, after two that end nothing.
+                let others = ["", "</p>", "</section>", "</emphasis>", "</nothing>", "</nothing></strong>" + damaged[place]]
+                damaged.replaceSubrange(place, with: others.randomElement(using: &generator) ?? "")
             }
             guard let mended = try FictionBookTags.mended(Data(damaged.utf8)) else { continue }
             XCTAssertEqual(words(String(decoding: mended.data, as: UTF8.self)), words(damaged), "round \(round)")

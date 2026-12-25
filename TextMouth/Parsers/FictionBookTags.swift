@@ -123,7 +123,8 @@ struct FictionBookTags {
     }
 
     /// Whether `element`, the innermost, is closed further on by a tag of its own, before the element around it is;
-    /// nil when finding out takes too long.
+    /// nil when finding out takes too long. A closing tag of no open element is as wrong as the one before it, and is
+    /// passed over.
     private mutating func isClosedAhead(_ element: Element) -> Bool? {
         var ahead = scanner
         var depth = 0
@@ -132,7 +133,7 @@ struct FictionBookTags {
             guard tagsAhead <= Self.mostTagsAhead else { return nil }
             switch tag.kind {
             case .closing where depth == 0:
-                return tag.name == element.name
+                if open.contains(where: { $0.name == tag.name }) { return tag.name == element.name }
             case .closing:
                 depth -= 1
             case .opening, .empty:
