@@ -3271,18 +3271,6 @@ enum FileImportService {
         return package
     }
 
-    /// Delete just the book file from a .tmb (legacy compat - prefer deleteBookPackage)
-    @MainActor
-    static func deleteBookFile(at path: String) throws {
-        let url = URL(fileURLWithPath: path)
-        let parent = url.deletingLastPathComponent()
-        if parent.pathExtension == "tmb" {
-            try removeItemRespectingTrashSetting(at: parent)
-        } else {
-            try removeItemRespectingTrashSetting(at: url)
-        }
-    }
-
     /// Moves the item at `url` to the Trash, whatever the Trash setting says:
     /// the removal for what no one chose to delete (a duplicate's new copy
     /// whose question was never answered), and the default of
@@ -4106,8 +4094,9 @@ enum FileImportService {
     /// either. A record whose read is refused is the same: guessing its
     /// owner would separate the wrong row and invalidate the record. Every
     /// row sharing such a package keeps its row as it is, counted in
-    /// `skips`, until all of the package is on this Mac. `access` is how the
-    /// repair reaches the packages' files.
+    /// `skips`, until all of the package is on this Mac. A record that is
+    /// there and can't be read now leaves its package for the next launch as
+    /// well (B253). `access` is how the repair reaches the packages' files.
     @discardableResult
     static func separateSharedTMBPackages(
         library: inout Library,
@@ -4135,17 +4124,22 @@ enum FileImportService {
             // The package's owner, as its record names it; nil when the record
             // cannot be read for a reason other than the cloud.
             let storedBookID: UUID?
+            let record = TextMouthPaths.bookInfoPath(in: sharedPackage)
             do {
                 guard access.itemInCloud(sharedPackage) == nil else {
                     throw MaintenanceFileAccess.refusal(of: sharedPackage)
                 }
-                storedBookID = try access.read(TextMouthPaths.bookInfoPath(in: sharedPackage)) {
+                storedBookID = try access.read(record) {
                     try BookInfo.load(from: sharedPackage)
                 }.metadata.bookID
             } catch where DatalessFiles.isDownloadRefusal(error) {
                 for index in indices {
                     skips?.record(library.books[index])
                 }
+                continue
+            } catch where !access.isGone(record) && (try? Data(contentsOf: record)) == nil {
+                // Taken for nobody's, its record would be replaced below, and
+                // the text beside it deleted.
                 continue
             } catch {
                 storedBookID = nil

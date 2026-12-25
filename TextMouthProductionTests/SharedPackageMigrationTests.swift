@@ -89,6 +89,34 @@ final class SharedPackageMigrationTests: XCTestCase {
         XCTAssertEqual(retainedInfo.contentIndex, ownerIndex)
     }
 
+    /// The record that names the shared package's owner can't be read now. Taken for nobody's, it was replaced, and the
+    /// text beside it deleted, with whatever the listener had edited there (B253). Both wait for the next launch.
+    func testASharedPackageWhoseRecordCannotBeReadIsLeftAsItIs() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        let package = root.appendingPathComponent("Shared.tmb", isDirectory: true)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        let books = try ["one", "two"].map { name in
+            let file = package.appendingPathComponent(name + ".txt")
+            try Data(name.utf8).write(to: file)
+            return Book(title: name, format: .txt, filePath: file.path, md5Hash: name, tmbDirectoryName: "Shared.tmb")
+        }
+        try XCTUnwrap(books.last).makeBookInfo().save(to: package)
+        let text = TextMouthPaths.contentMarkdownPath(in: package)
+        try Data("Edited by the listener".utf8).write(to: text)
+        let record = TextMouthPaths.bookInfoPath(in: package)
+        let before = try Data(contentsOf: record)
+        XCTAssertEqual(chmod(record.path, 0), 0)
+        var library = Library(books: books)
+
+        XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &library, libraryDirectory: root), 0)
+
+        XCTAssertEqual(chmod(record.path, 0o644), 0)
+        XCTAssertEqual(try Data(contentsOf: record), before)
+        XCTAssertEqual(try String(contentsOf: text, encoding: .utf8), "Edited by the listener")
+        XCTAssertEqual(library.books.map(\.tmbDirectoryName), ["Shared.tmb", "Shared.tmb"])
+    }
+
     func testUniquePackagesAreLeftUntouched() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
