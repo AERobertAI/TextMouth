@@ -285,6 +285,45 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
         XCTAssertEqual(hiddenFiles(beside: file), [])
     }
 
+    /// Nor does a track that would take a new name go when it changed: what
+    /// was converted is no longer what it holds.
+    func testATrackThatChangesMeanwhileIsNotDeleted() async throws {
+        let (world, _) = try makeWorld("MPEG-4 Changed Track")
+        let (book, tracks) = try makeBookOfTracks(endingWith: "03.ogg", holding: Self.ogg, in: world)
+        try changeSources(in: world, onlyOnce: false)
+
+        let result = await convert(book, in: world)
+
+        XCTAssertEqual(result, .waiting(.bookChanged))
+        XCTAssertEqual(OggTestFixtures.names(in: tracks), ["01.wav", "02.m4a", "03.ogg", "manifest.json"])
+        XCTAssertEqual(try Data(contentsOf: tracks.appendingPathComponent("03.ogg")), Self.ogg + Data("x".utf8))
+        XCTAssertEqual(AudioManifest.read(inAudioFolder: tracks)?.manifest.order, ["03.ogg", "02.m4a", "01.wav"])
+    }
+
+    /// A book of one Ogg file takes an .m4a. The library on the disk names it
+    /// by the time the Ogg file is gone, so a TextMouth that ends at that
+    /// moment finds the book's file at its next launch.
+    func testTheSavedLibraryNamesTheNewFileOnceTheOldOneIsGone() async throws {
+        let (world, aac) = try makeWorld("MPEG-4 Saved")
+        let packageName = "\(UUID().uuidString).tmb"
+        let file = TextMouthPaths.tmbPath(folderPath: world.folder.path, tmbName: packageName).appendingPathComponent("Elegy.ogg")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Self.ogg.write(to: file)
+        let book = try world.indexAndList(Book(
+            title: "Elegy", format: .audio, filePath: file.path, md5Hash: UUID().uuidString,
+            folderPath: world.folder.path, tmbDirectoryName: packageName
+        ), lasting: 1)
+
+        let result = await convert(book, in: world)
+        let saved = LibraryPersistenceService.load().library?.books.first { $0.id == book.id }
+
+        XCTAssertEqual(result, .converted(tracks: 1))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertEqual(saved?.bookFileURL.lastPathComponent, "Elegy.m4a")
+        XCTAssertEqual(try saved.map { try Data(contentsOf: $0.bookFileURL) }, aac)
+        XCTAssertEqual(try StoredBookRecord.read(from: book.tmbDirectory).info.metadata.originalFileName, "Elegy.m4a")
+    }
+
     /// Every converted file is put on the disk before a file it was made from
     /// goes, which may be the only copy: a power loss just after must leave
     /// one of the two. When one can't be put there, as these files that nobody

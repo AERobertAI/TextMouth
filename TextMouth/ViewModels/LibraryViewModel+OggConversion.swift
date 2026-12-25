@@ -455,9 +455,9 @@ extension LibraryViewModel {
             oggConversion.end(bookID: bookID, isConverted: isConverted)
         }
         let progress = oggConversion
-        let stamps = await OffMainWork.run { () -> [FileStamp?] in
+        let stamps = await OffMainWork.run { () -> [URL: FileStamp] in
             ImportAudioConverter.removeLeftovers(in: container)
-            return keepingNames.map { FileStamp(of: $0) }
+            return found.reduce(into: [:]) { $0[$1] = FileStamp(of: $1) }
         }
         var renamed: [ImportAudioConverter.Conversion] = []
         var replaced: [ImportAudioConverter.Conversion] = []
@@ -484,6 +484,11 @@ extension LibraryViewModel {
             return await wait(.failed(Self.loggable(error)), for: book)
         }
 
+        // What replaced a file meanwhile was not converted, and must not go.
+        guard await OffMainWork.run({ Self.areUnchanged(found, since: stamps) }) else {
+            ImportAudioConverter.discard(renamed + replaced)
+            return await wait(.bookChanged, for: book)
+        }
         var committed = OggBookConversionResult.noOggAudio
         if !renamed.isEmpty {
             committed = isFolder
@@ -507,6 +512,11 @@ extension LibraryViewModel {
                 + " minute(s), \(before) bytes before, \(after) bytes after"
         )
         return .converted(tracks: conversions.count, notice: FileImportService.partlyDecodedNotice(of: conversions))
+    }
+
+    /// Whether each of `files` has the size and time that `stamps` gives it.
+    nonisolated private static func areUnchanged(_ files: [URL], since stamps: [URL: FileStamp]) -> Bool {
+        files.allSatisfy { FileStamp(of: $0) == stamps[$0] }
     }
 
     /// Follows the conversion under way of `sources`, the files of a book,
@@ -625,7 +635,7 @@ extension LibraryViewModel {
         _ conversions: [ImportAudioConverter.Conversion],
         of book: Book,
         in base: URL,
-        unchangedSince stamps: [FileStamp?]
+        unchangedSince stamps: [URL: FileStamp]
     ) async -> OggBookConversionResult {
         // The book may have moved or left the library while it converted.
         guard bookByID(book.id)?.filePath == book.filePath else {
@@ -662,10 +672,11 @@ extension LibraryViewModel {
         of conversions: [ImportAudioConverter.Conversion],
         in base: URL,
         book: Book,
-        unchangedSince stamps: [FileStamp?],
+        unchangedSince stamps: [URL: FileStamp],
         keepsOriginal: (ImportAudioConverter.Conversion) -> Bool
     ) throws -> TranscriptText? {
-        guard conversions.map({ FileStamp(of: $0.source) }) == stamps else { throw SourceChanged() }
+        // Again: whatever held the storage until now may have changed one.
+        guard areUnchanged(conversions.map(\.source), since: stamps) else { throw SourceChanged() }
         // What the transcript is to say of the new files is read while they
         // still wait, so that a kill can hardly come between a file that took
         // its place, which keeps its size and date, and its transcript.
@@ -778,9 +789,14 @@ extension LibraryViewModel {
         library.books[row].filePath = analyzed.named.converted.path
         library.books[row].applyContentAnalysis(analyzed.index, cacheFormatVersion: nil)
         let updated = library.books[row]
-        save()
         LibraryPersistenceService.saveBookInfo(for: updated, contentIndex: analyzed.index)
-        await retireSources(of: [analyzed.named], from: conversion.source.deletingLastPathComponent(), book: updated)
+        // Both are on the disk before the old file goes: should TextMouth end
+        // in between, its next launch finds the file the book names. An index
+        // that can't be written now still names the old file, which stays.
+        LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
+        if LibraryPersistenceService.saveAndWait(library) {
+            await retireSources(of: [analyzed.named], from: conversion.source.deletingLastPathComponent(), book: updated)
+        }
         return .converted(tracks: 1)
     }
 
