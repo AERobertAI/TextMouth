@@ -280,6 +280,45 @@ class StatusTests(MacListCase):
         name = re.sub(r"\$\{\{.*?\}\}", "2", list_world.steps_of_the_files()[0]["name"])
         self.assertEqual(mac_list.JOB_NAME.search(f"tests / {name}")[1], "2")
 
+    def test_status_reads_a_list_with_more_than_twenty_parts_across_runs(self):
+        self.results.mkdir()
+        listed = [practice(f"p{number:02}") for number in range(1, 23)]
+        github_run.write_list(self.results, github_run.request_key(self.repo, self.head, {"list": listed}))
+        for number in range(1, 10):
+            self.result(f"p{number:02}", "PASSED")
+        said = mac_list.lines(self.results)
+        self.assertEqual(said[0], "9 of 22 parts are done, 0 at work, 13 left.")
+
+    def test_status_reports_a_refused_mail_with_its_parts_until_they_are_taken(self):
+        # Recorded refusal in pending.json: names the parts still left and omits ones at work or done.
+        said = self.stands(60, [job(1)], [("claim-rest.1.1.1.1", 50)])
+        self.assertFalse(any("Mail refused" in line for line in said))
+        github_run.write_record(self.results / github_run.PENDING_FILE, {
+            **RUN, "mailed": ["sheets", "books"],
+            "mail_refused": {"parts": ["sheets", "books"], "reason": "list must hold at most 20 unfinished parts", "job": 1},
+        })
+        said = mac_list.lines(self.results, mac_list.seconds_of(stamp(60)))
+        self.assertIn("Mail refused for sheets, books: list must hold at most 20 unfinished parts.", said)
+        # Once Mac 1 takes sheets, only books stays refused.
+        self.patch_github(artifacts_of=lambda run: [{"name": "mark-claim-sheets.1.1.1.2", "created_at": stamp(55)}])
+        said = mac_list.lines(self.results, mac_list.seconds_of(stamp(60)))
+        self.assertIn("Mail refused for books: list must hold at most 20 unfinished parts.", said)
+        # Once both are done, no refusal line is shown.
+        self.result("sheets", "PASSED")
+        self.result("books", "PASSED")
+        said = mac_list.lines(self.results, mac_list.seconds_of(stamp(60)))
+        self.assertFalse(any("Mail refused" in line for line in said))
+        # Also detected from part.json's "mail" field when pending.json only lists "mailed".
+        folder = self.result("rest", "PASSED")
+        (folder / "part.json").write_text(json.dumps({
+            "name": "rest", "verdict": "PASSED", "minutes": 5, "job": 1, "after": [],
+            "mail": "mail not taken: it has a part that needs a Mac, which only the next run gets",
+        }))
+        github_run.write_record(self.results / github_run.PENDING_FILE, {**RUN, "mailed": ["last"]})
+        self.patch_github(artifacts_of=lambda run: [])
+        said = mac_list.lines(self.results, mac_list.seconds_of(stamp(60)))
+        self.assertIn("Mail refused for last: it has a part that needs a Mac, which only the next run gets.", said)
+
 
 if __name__ == "__main__":
     unittest.main()

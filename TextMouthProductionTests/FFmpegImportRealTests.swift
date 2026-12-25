@@ -144,6 +144,7 @@ final class FFmpegImportRealTests: XCTestCase {
                        "mkv/three-tones-flac.mkv", "mka/tones-5.1-ac3.mka", "mka/tones-aac.mka", "rm/tones.ra"] {
             let copy = try copyOfFormatSample(sample)
             let conversion = try await FFmpegAudioConverter.convert(copy, using: tool)
+            XCTAssertFalse(conversion.partlyDecoded, "\(sample): a whole file is not told of as lacking sound")
             switch await AudioMediaProbe.duration(of: conversion.converted) {
             case let .success(seconds) where abs(seconds - 4) <= ImportAudioConverter.allowedLengthError(for: 4):
                 break

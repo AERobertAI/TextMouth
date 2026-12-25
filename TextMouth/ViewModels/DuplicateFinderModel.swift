@@ -93,6 +93,14 @@ final class DuplicateFinderModel: ObservableObject {
         }
     }
 
+    /// What a comparison found.
+    private struct Comparison: Sendable {
+        /// What the books' files hold, by book.
+        var files: [UUID: ComparedFiles] = [:]
+        /// The books whose row has certainly another file's checksum, each with its own file's.
+        var wrongChecksums: [(book: Book, own: String)] = []
+    }
+
     /// A finder over `library`.
     /// - Parameters:
     ///   - sayOutcome: Says what a removal did, once the question has closed,
@@ -204,14 +212,17 @@ final class DuplicateFinderModel: ObservableObject {
             let found = await Self.compare(books, known: known, reading: readFiles, until: cancellation)
             // The finder goes with its sheet, and the listener can stop the comparison.
             guard let self, self.comparison === cancellation, let found else { return }
-            self.comparedFiles = found
-            if correctChecksums(found) {
-                compareFiles(until: cancellation)
-            } else {
-                booksInCloud.formUnion(found.values.filter { $0.outcome == .inCloud }.map(\.book.id))
-                stopComparing()
-                readISBNs()
+            self.comparedFiles = found.files
+            for wrong in found.wrongChecksums {
+                library.correctChecksum(of: wrong.book, to: wrong.own)
             }
+            guard found.wrongChecksums.isEmpty else {
+                compareFiles(until: cancellation)
+                return
+            }
+            booksInCloud.formUnion(found.files.values.filter { $0.outcome == .inCloud }.map(\.book.id))
+            stopComparing()
+            readISBNs()
         }
     }
 
@@ -234,44 +245,40 @@ final class DuplicateFinderModel: ObservableObject {
         }
     }
 
-    /// What the files of `books` hold, by book; nil once `cancellation` ends
+    /// What the files of `books` hold; nil once `cancellation` ends
     /// it. A book's files are read again only if they changed since `known`.
     /// One book is read after the other: two on one disk are no faster.
+    ///
+    /// Whether a row's checksum is another file's is found out here too,
+    /// since that can take a whole book unpacked, and would hold up VoiceOver
+    /// on the main thread.
     private static func compare(
         _ books: [Book], known: [UUID: ComparedFiles], reading readFiles: @escaping FileReader,
         until cancellation: ImportCancellation
-    ) async -> [UUID: ComparedFiles]? {
+    ) async -> Comparison? {
         await OffMainWork.run {
-            var compared: [UUID: ComparedFiles] = [:]
+            var compared = Comparison()
             for book in books {
                 if let known = known[book.id], known.describes(book), known.reading?.isCurrent(for: book) == true {
-                    compared[book.id] = known
+                    compared.files[book.id] = known
                     continue
                 }
                 let outcome = try? autoreleasepool {
                     try readFiles(book) { if cancellation.isCancelled { throw ImportCancelled() } }
                 }
                 guard let outcome else { return nil }
-                compared[book.id] = ComparedFiles(book: book, outcome: outcome)
+                compared.files[book.id] = ComparedFiles(book: book, outcome: outcome)
+            }
+            let held = Set(compared.files.values.compactMap(\.reading?.checksum))
+            for files in compared.files.values {
+                guard !cancellation.isCancelled else { return nil }
+                guard let reading = files.reading, autoreleasepool(invoking: {
+                    reading.verdict(on: files.book, isHeldElsewhere: { held.contains(files.book.md5Hash) })
+                }) == .isAnothers else { continue }
+                compared.wrongChecksums.append((files.book, reading.checksum))
             }
             return compared
         }
-    }
-
-    /// Gives each row whose checksum is certainly another file's its own
-    /// file's.
-    /// - Returns: Whether there was one.
-    private func correctChecksums(_ compared: [UUID: ComparedFiles]) -> Bool {
-        var correctedAny = false
-        let held = Set(compared.values.compactMap(\.reading?.checksum))
-        for files in compared.values {
-            guard let reading = files.reading,
-                  reading.verdict(on: files.book, isHeldElsewhere: { held.contains(files.book.md5Hash) }) == .isAnothers
-            else { continue }
-            library.correctChecksum(of: files.book, to: reading.checksum)
-            correctedAny = true
-        }
-        return correctedAny
     }
 
     /// The digests of `books` whose files were compared and are still named

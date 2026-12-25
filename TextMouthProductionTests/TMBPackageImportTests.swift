@@ -189,13 +189,15 @@ final class TMBPackageImportTests: XCTestCase {
             md5Hash: "hash",
             tmbDirectoryName: "Book.tmb",
             localSkipForwardUnit: SkipUnit.heading.rawValue,
-            localSkipBackwardUnit: SkipUnit.paragraph.rawValue
+            localSkipBackwardUnit: SkipUnit.paragraph.rawValue,
+            formattedTextScope: FormattedTextScope.page.rawValue
         )
 
         let repaired = FileImportService.reconciledLibraryBook(existing, with: managed)
 
         XCTAssertEqual(repaired.localSkipForwardUnit, SkipUnit.heading.rawValue)
         XCTAssertEqual(repaired.localSkipBackwardUnit, SkipUnit.seconds10.rawValue)
+        XCTAssertEqual(repaired.formattedTextScope, "page")
         XCTAssertNotEqual(repaired, existing)
     }
 

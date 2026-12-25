@@ -161,6 +161,9 @@ struct SyncCenterEnvironment {
     /// Whether the host left keys alone at the last apply (a row it didn't touch, an open book's removal), so the
     /// next sync applies again even when nothing new arrives.
     private var applyAgain = false
+    /// Whether the host asked for the merge again (`applyAtNextSync()`) since the last one was made. It can ask while that one
+    /// is still being applied, whose end says anew whether to apply again.
+    private var hostWantsMerge = false
     /// Whether a record was asked for while a merge was applied, and so must run after it.
     private var recordWantedAfterApply = false
     private var observingNetwork = false
@@ -287,6 +290,7 @@ struct SyncCenterEnvironment {
         // with its own launch apply, even when the host object is reused.
         pendingReason = nil
         applyAgain = false
+        hostWantsMerge = false
         wasReadAgain = false
         recordWantedAfterApply = false
         writers = [:]
@@ -502,6 +506,7 @@ struct SyncCenterEnvironment {
     /// that deferred a key and now can apply it.
     func applyAtNextSync() {
         applyAgain = true
+        hostWantsMerge = true
     }
 
     /// How many of the library's books have files only in the sync folder now (FR46), which Stop Syncing's question
@@ -894,6 +899,7 @@ struct SyncCenterEnvironment {
             recorder?.isApplying = true
             // Reset however this ends: a record that throws must not leave recording off for good.
             defer { recorder?.isApplying = false }
+            hostWantsMerge = false
             var source: Library, sourceFeeds: [Feed]?, sourceRules: SyncRuleFiles, application: SyncApplication
             repeat {
                 source = host.library
@@ -931,7 +937,7 @@ struct SyncCenterEnvironment {
             // that waited for the host's feeds to load (FR56), and a book's files that could not come yet.
             applyAgain = !application.appliedKeys.isSubset(of: applied) || application.feeds.waitsForFeeds
                 || updated.count < application.contentUpdates.count || values.waiting
-                || !application.booksAwaitingFiles.isEmpty || !application.placesInWords.isEmpty
+                || !application.booksAwaitingFiles.isEmpty || !application.placesInWords.isEmpty || hostWantsMerge
             try await engine.didApply(application, keys: applied)
             // The launch hold ends at the first apply, the feeds' at the first apply that had them.
             let feedsAwaitSettle = await engine.launchHoldAwaitsFeeds

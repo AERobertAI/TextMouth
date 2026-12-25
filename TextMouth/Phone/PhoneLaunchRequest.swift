@@ -49,6 +49,9 @@ import TextMouthBase
 /// With `damagedIndexVariable`, the library starts with an index that can't be read, as a damaged one is (B98), so that
 /// a UI test meets the recovery sheet at launch and makes its choices.
 ///
+/// With `formattedWindowVariable`, the reader's formatted text shows more of a long chapter at once than it does for a
+/// listener, so that VoiceOver is timed there (FR95).
+///
 /// With `keyboardVariable`, the launch takes a hardware keyboard to be connected, so that its menus and VoiceOver actions
 /// name their keys (FR22). Without it, a sandboxed launch has none, whatever the simulator tells.
 ///
@@ -127,6 +130,15 @@ enum PhoneLaunchRequest {
     /// Whether `environment` asks for a connected keyboard, in a sandbox alone.
     static func hasAKeyboard(_ environment: [String: String]) -> Bool {
         runsInSandbox(environment) && environment[keyboardVariable] == "1"
+    }
+
+    /// A whole number: the most of a chapter the formatted text shows at once, in place of a listener's 200,000 characters,
+    /// so that an interface test can time VoiceOver in a longer page (FR95).
+    static let formattedWindowVariable = "TEXTMOUTH_UI_FORMATTED_WINDOW"
+
+    /// The length `environment` gives the formatted text's page, in a sandbox alone; nil without one.
+    static func formattedWindow(_ environment: [String: String]) -> Int? {
+        sandboxText(formattedWindowVariable, environment).flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil }
     }
 
     /// Whether `environment` asks for a sandbox, as the runtime decides it at

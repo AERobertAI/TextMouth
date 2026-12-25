@@ -188,14 +188,30 @@ class TextMouthUITestCase: XCTestCase {
         return button
     }
 
-    /// Taps `button`, the reader's Show text as, and waits for its value to
-    /// become `value`.
+    /// Shows the reader's text as formatted text, one page at a time with
+    /// `byPage` (Show text by, FR95), and waits for its words.
+    func showFormattedText(byPage: Bool = false, in app: XCUIApplication) throws {
+        try press(try showTextAsButton(in: app), expecting: "Formatted text", in: app)
+        if byPage {
+            let amount = app.buttons["Show text by"]
+            XCTAssertTrue(amount.appears(within: Self.patience), "No Show text by for a book of pages:\n\(app.debugDescription)")
+            XCTAssertEqual(amount.value as? String, "Chapter")
+            try press(amount, expecting: "Page", in: app)
+        }
+        XCTAssertTrue(
+            app.webViews.firstMatch.staticTexts.firstMatch.waitForExistence(timeout: Self.patience),
+            "The formatted text holds no words:\n\(app.debugDescription)"
+        )
+    }
+
+    /// Taps `button`, the reader's Show text as or Show text by, and waits for
+    /// its value to become `value`.
     func press(_ button: XCUIElement, expecting value: String, in app: XCUIApplication) throws {
         button.tap()
         let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: button)
         XCTAssertEqual(
             XCTWaiter().wait(for: [changed], timeout: Self.patience), .completed,
-            "Show text as never said \(value); it says \(String(describing: button.value)):\n\(app.debugDescription)"
+            "\(button) never said \(value); it says \(String(describing: button.value)):\n\(app.debugDescription)"
         )
     }
 

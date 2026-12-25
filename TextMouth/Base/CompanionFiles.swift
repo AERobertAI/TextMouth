@@ -6,21 +6,30 @@ import Foundation
 /// (`OwnAudioConverter.companion(of:)`).
 package enum CompanionFiles {
 
-    /// The file beside `url` with its name and the extension `ending`, spelled as given or in
-    /// capitals (as a disk that tells case apart may hold it); nil when there is none there, or
-    /// it is a folder, or it is only in the cloud (never downloaded). Found by the names alone:
-    /// nothing is listed or read, and a symbolic link is followed to what it points to.
-    package static func file(beside url: URL, withExtension ending: String) -> URL? {
+    /// The file beside `url` with its name and the extension `ending`, a short one, in any mix
+    /// of small and capital letters (as a disk that tells case apart may hold it, B91); nil when
+    /// there is none there. Found by the names alone: nothing is listed or read.
+    ///
+    /// - Parameter isThere: whether a candidate is such a file (`isFileHere`); a test answers as
+    ///   a disk that tells case apart would.
+    package static func file(
+        beside url: URL, withExtension ending: String, isThere: (URL) -> Bool = isFileHere
+    ) -> URL? {
         let stem = url.deletingPathExtension()
-        for candidate in [ending, ending.uppercased()] {
-            let beside = stem.appendingPathExtension(candidate)
-            var isFolder: ObjCBool = false
-            if FileManager.default.fileExists(atPath: beside.path, isDirectory: &isFolder), !isFolder.boolValue,
-               !DatalessFiles.isDataless(beside) {
-                return beside
-            }
+        // "apnx", "apnX", and so on to "APNX".
+        let everySpelling = ending.reduce([""]) { starts, letter in
+            starts.flatMap { [$0 + letter.lowercased(), $0 + letter.uppercased()] }
         }
-        return nil
+        // The two usual ones first: where they are found, no other spelling takes their place.
+        return ([ending, ending.uppercased()] + everySpelling).lazy.map { stem.appendingPathExtension($0) }.first(where: isThere)
+    }
+
+    /// Whether `url` is a file, or a link to one, that is on this device: not a folder, and not
+    /// only in the cloud (never downloaded).
+    package static func isFileHere(_ url: URL) -> Bool {
+        var isFolder: ObjCBool = false
+        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder) && !isFolder.boolValue
+            && !DatalessFiles.isDataless(url)
     }
 
     /// `name` as names are compared without regard to case: case-folded, as a disk that ignores

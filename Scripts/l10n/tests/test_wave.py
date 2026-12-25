@@ -1,9 +1,14 @@
 """Exercise wave.py through its command line in disposable repositories only."""
+import contextlib
+import importlib.util
+import io
 import json
+import os
 import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from git_case import GitCase, HAS_GIT
 
@@ -181,6 +186,62 @@ class BranchTests(WaveCase):
         both = self.write("both.json", ["book.open", "book.close"])
         self.assertIn("missing translation", self.wave("check-branch", "--branch", "pending", "de", both, status=1))
 
+    def test_empty_and_unknown_id_files_give_distinct_refusals(self):
+        """An empty ID file says so instead of printing a blank unknown-ID list."""
+        self.translator("good", {"book.open": {"de": plain("Aufmachen")}})
+        empty = self.write("empty.json", [])
+        unknown = self.write("unknown.json", ["no.such.id"])
+        empty_message = self.wave("check-branch", "--branch", "good", "de", empty, status=1)
+        self.assertIn("at least one active ID", empty_message)
+        self.assertNotIn("unknown or inactive", empty_message)
+        unknown_message = self.wave("check-branch", "--branch", "good", "de", unknown, status=1)
+        self.assertIn('unknown or inactive IDs: "no.such.id"', unknown_message)
+
+    def test_check_branch_on_main_requires_explicit_base(self):
+        """Running check-branch on main without --base refuses instead of diffing an integration branch against main."""
+        self.put("integration-only.txt", "on integration")
+        self.save("Integration work", "integration-only.txt")
+        self.git("switch", "-q", "-c", "from-integration")
+        cat = catalog.Catalog.load(self.path)
+        cat.strings["book.open"]["localizations"]["de"] = plain("Aufmachen")
+        cat.save()
+        self.save("Translate", ids.CATALOG_PATH)
+        self.git("switch", "-q", "main")
+        spec = ["--branch", "from-integration", "de", self.keys]
+        self.assertIn("pass --base REF", self.wave("check-branch", *spec, status=1))
+        self.assertIn("1 checked", self.wave("check-branch", "--base", "integration", *spec))
+
+    def test_merge_wave_merges_the_checked_tip_even_if_the_branch_moves(self):
+        """Advancing a branch between check_branch and merge_tip never pulls the unchecked commit into the merge."""
+        self.translator("moving", {"book.open": {"de": plain("Aufmachen")}})
+        checked_sha = self.git("rev-parse", "moving").stdout.strip()
+        spec = importlib.util.spec_from_file_location("l10n_wave", WAVE)
+        wave_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(wave_mod)
+        real_merge_tip = wave_mod.merge_tip
+
+        def move_then_merge(args, tip, branch, code):
+            """Point the branch at an unchecked commit with an extra file right before merging."""
+            blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=self.repo, env=self.env,
+                                  input="unchecked\n", capture_output=True, text=True, check=True).stdout.strip()
+            tree = self.git("rev-parse", f"{tip}^{{tree}}").stdout.strip()
+            entries = self.git("ls-tree", tree).stdout + f"100644 blob {blob}\tsneaky\n"
+            new_tree = subprocess.run(["git", "mktree"], cwd=self.repo, env=self.env,
+                                      input=entries, capture_output=True, text=True, check=True).stdout.strip()
+            moved = self.git("commit-tree", new_tree, "-p", tip, "-m", "Unchecked move").stdout.strip()
+            self.git("update-ref", f"refs/heads/{branch}", moved)
+            return real_merge_tip(args, tip, branch, code)
+
+        argv = ["merge-wave", "--worktree", str(self.repo), "--into", "integration", "--trailer", TRAILER,
+                "--branch", "moving", "de", str(self.keys)]
+        with mock.patch.dict(os.environ, self.env), \
+                mock.patch.object(wave_mod, "merge_tip", side_effect=move_then_merge), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(wave_mod.main(argv), 0)
+        self.assertEqual(self.git("rev-parse", "HEAD^2").stdout.strip(), checked_sha)
+        self.assertNotEqual(self.git("rev-parse", "moving").stdout.strip(), checked_sha)
+        self.assertFalse((self.repo / "sneaky").exists())
+
 
 @unittest.skipUnless(HAS_GIT, "requires git")
 class ReviewTests(WaveCase):
@@ -289,6 +350,23 @@ class ReviewTests(WaveCase):
                 self.assertEqual(self.git("rev-parse", "HEAD").stdout, head)
                 self.assertEqual(read(self.repo / path)["reviews"][0]["fixes"], [{"id": "book.open"}])
 
+    def test_merge_review_can_be_rerun_once_its_merge_stands(self):
+        """Re-running merge-review after the branch merged skips re-merging and refreshes the part record."""
+        self.translator("review", {"book.open": {"de": plain("Aufmachen")}})
+        record = self.write("record.json", {"language": "de", "attempts": [
+            {"id": "book.open", "english": "Open", "before": "Öffnen", "after": "Aufmachen", "why": "natural: clearer"}]})
+        args = ["--branch", "review", "de", self.keys, "--part", "1", "--reviewer", "Team", "--record", record]
+        self.wave("merge-review", *args)
+        head = self.git("rev-parse", "HEAD").stdout
+        # Identical rerun leaves HEAD unchanged.
+        self.wave("merge-review", *args)
+        self.assertEqual(self.git("rev-parse", "HEAD").stdout, head)
+        # Rerun with updated metadata updates the record without a second merge commit.
+        self.wave("merge-review", *args, "--area", "library")
+        self.assertEqual(self.git("rev-parse", "HEAD^").stdout, head)
+        review = json.loads(self.git("show", "HEAD:Scripts/l10n/reviews/de.json").stdout)["reviews"][0]
+        self.assertEqual((review["areas"], [fix["id"] for fix in review["fixes"]]), (["library"], ["book.open"]))
+
 
 @unittest.skipUnless(HAS_GIT, "requires git")
 class ConsistencyTests(WaveCase):
@@ -366,6 +444,28 @@ class Terms(unittest.TestCase):
         self.assertEqual(self.git("rev-parse", "HEAD^^2").stdout, self.git("rev-parse", "complete").stdout)
         self.assertEqual(self.git("log", "-2", "--format=%B").stdout.count(TRAILER), 2)
 
+    def test_failed_later_consistency_merge_keeps_earlier_glossary_commit(self):
+        """Each pass commits its glossary right after its merge, so a later conflict leaves earlier passes whole."""
+        de_forms = translate.plural_localization({"one": "%lld Band", "other": "%lld Bände"}, "translated")
+        fr_forms = translate.plural_localization({"one": "%lld livre", "many": "%lld de livres", "other": "%lld livres"}, "translated")
+        self.translator("de-pass", {"book.close": {"de": plain("Schließen")}, "book.count": {"de": de_forms}})
+        self.translator("fr-pass", {"book.open": {"fr": plain("Ouvrir")}, "book.close": {"fr": plain("Fermer")},
+                                    "book.count": {"fr": fr_forms}})
+        # Advance integration with a conflicting French translation on book.open.
+        cat = catalog.Catalog.load(self.path)
+        cat.strings["book.open"]["localizations"]["fr"] = plain("Lancer")
+        cat.save()
+        self.save("Conflicting French", ids.CATALOG_PATH)
+        de_changes = self.write("de.json", [{"term": "Book", "text": "Band"}])
+        fr_changes = self.write("fr.json", [{"term": "Book", "text": "Livre"}])
+        message = self.wave("merge-consistency", "--branch", "de-pass", "de", de_changes,
+                            "--branch", "fr-pass", "fr", fr_changes, status=1)
+        self.assertIn("fr-pass is not merged", message)
+        self.assertEqual(self.git("status", "--porcelain", "--untracked-files=no").stdout, "")
+        terms = read(self.glossary)["terms"][0]["translations"]
+        self.assertEqual(terms["de"]["text"], "Band")
+        self.assertNotIn("fr", terms)
+
 
 @unittest.skipUnless(HAS_GIT, "requires git")
 class PartitionTests(WaveCase):
@@ -418,3 +518,11 @@ class PartitionTests(WaveCase):
         self.assertEqual(read(self.repo / "small/area01-library.keys.json"), ["book.count", "book.close"])
         self.assertEqual(self.path.read_bytes(), original)
         self.assertIn("positive", self.wave("partition", "--lang", "de", "--out", "bad", "--size", "0", status=2))
+
+    def test_malformed_location_is_refused_without_traceback(self):
+        """A location entry missing its file path names the bad key instead of raising KeyError."""
+        for bad in ([{"line": 1}], "not-a-list", [{"file": 42}]):
+            with self.subTest(bad=bad):
+                locations = self.write("bad-places.json", {"Localizable": {"book.close": bad}})
+                message = self.wave("partition", "--lang", "de", "--out", "out", "--locations", locations, status=2)
+                self.assertIn("malformed location for book.close", message)

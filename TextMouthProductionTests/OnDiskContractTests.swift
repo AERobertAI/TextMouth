@@ -325,6 +325,9 @@ final class OnDiskContractTests: XCTestCase {
             "sourceFilePath", "lastPlaybackStarted", "lastPlaybackStopped", "localVoiceID", "localWPM",
             "localPitch", "skippedHeadingIDs", "skippedHeadings", "waitingSkippedHeadings",
             "localEndOfBookBehavior", "localSkipForwardUnit", "localSkipBackwardUnit", "manualSortOrder",
+            // FR95: how much of the formatted text shows at once, once the listener chose. An optional key,
+            // read leniently; an older TextMouth shows a chapter and keeps the key (V04).
+            "formattedTextScope",
             "audioDuration", "audioAlbum", "audioGenre", "audioYear", "epubPublisher", "epubPublicationDate",
             "epubISBN", "epubLanguage", "epubIdentifier", "epubVersion", "cacheFormatVersion",
             "contentIndexVersion", "textCacheFingerprint", "editedText", "pageReaderVersion",
@@ -417,6 +420,8 @@ final class OnDiskContractTests: XCTestCase {
             "lastPlaybackStarted", "lastPlaybackStopped", "localVoiceID", "localWPM", "localPitch",
             "skippedHeadingIDs", "skippedHeadings", "waitingSkippedHeadings", "localEndOfBookBehavior",
             "localSkipForwardUnit", "localSkipBackwardUnit", "manualSortOrder", "audioDuration",
+            // FR95, as in a library row.
+            "formattedTextScope",
             "cacheFormatVersion", "contentIndexVersion", "textCacheFingerprint", "editedText", "pageReaderVersion",
             "transcript", "revision",
         ]
@@ -828,6 +833,9 @@ final class OnDiskContractTests: XCTestCase {
         XCTAssertEqual(FeedRecord.currentFormatVersion, 1, Self.because("the feed record's layout version", forces))
         XCTAssertEqual(TextAnchor.currentVersion, 1, Self.because("the text anchor's version", forces))
         XCTAssertEqual(AudioEditHistory.currentVersion, 1, Self.because("the audio edit list's layout version", forces))
+        // Only while a save isn't finished, so that an older TextMouth makes
+        // no edit twice in the audio that has it (B260).
+        XCTAssertEqual(AudioEditHistory.unfinishedSaveVersion, 2, Self.because("the layout version of an unfinished save", forces))
         XCTAssertEqual(
             TranscriptCleanupRuleSet.currentFormat,
             1,
@@ -945,6 +953,7 @@ final class OnDiskContractTests: XCTestCase {
             localEndOfBookBehavior: "behavior",
             localSkipForwardUnit: "forward",
             localSkipBackwardUnit: "backward",
+            formattedTextScope: "page",
             manualSortOrder: 4,
             audioDuration: 60,
             audioAlbum: "Album",

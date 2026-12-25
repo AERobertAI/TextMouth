@@ -320,7 +320,9 @@ package struct MOBIBook {
         // Where each printed page begins: a page in the head, which is never read, begins with the body.
         let pageOffsets = printPages?.pages.map { max($0.position, scan.bodyStart) } ?? []
         // The page file is ordered, so only its tail can lie past the text.
-        let pagePlaces = MOBIMarkup.anchors(for: pageOffsets, in: text, atWordStarts: true).map(\.position)
+        let pagePlaces = MOBIMarkup.anchors(
+            for: pageOffsets, in: text, atWordStarts: true, encoding: headers.encoding
+        ).map(\.position)
 
         // The contents, when the book has one. An entry past the end of the
         // text names nothing, so it is passed over.

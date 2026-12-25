@@ -27,7 +27,7 @@ The part shown always holds the reading position, keeps whole paragraphs where i
 The area doesn't scroll to the reading position, so in a long chapter the text begins up to about 10,000 characters before it.
 
 ## Formatted text, and Show Text As
-<!-- id: reader-formatted-text; keys: Show Text As, Option-Command-R, Control-Tab, Go to Spoken Passage, View menu, Hidden, web view, can't be shown; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/App/MenuCommands.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Models/BookContentWording.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift; status: planned; issues: FR95 -->
+<!-- id: reader-formatted-text; keys: Show Text As, Option-Command-R, Control-Tab, Go to Spoken Passage, View menu, Hidden, web view, can't be shown; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/App/MenuCommands.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Models/BookContentWording.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift -->
 
 Book content can show the chapter as a page that keeps its paragraphs, headings, and page breaks, and the lists, tables, emphasis, code, quotations, and checklists of its Markdown, in place of the plain text.
 VoiceOver reads it as a web area named Book content, one element to a paragraph, with the headings on its rotor; a page break reads as "Page 12, page break".
@@ -42,6 +42,7 @@ It is disabled except in the reader window of a text book.
 Plain Text, until you choose, is the scroll area described above.
 Hidden shows no text, and the rest of the window stays: the book's title, the status row, and the playback controls.
 The choice is kept on this Mac, and config.json doesn't carry it.
+How much of the formatted text shows at once is another choice, of each book's own (see [One page at a time](reader-pages.md#one-page-at-a-time-in-formatted-text)).
 
 - Option-Command-R, the action Switch Formatted and Plain Text, changes between Formatted Text and Plain Text, and from Hidden shows Formatted Text.
   VoiceOver says the new name, "Formatted text" or "Plain text".
@@ -62,7 +63,6 @@ The choice is kept on this Mac, and config.json doesn't carry it.
 
 Limits today:
 - Control-Tab into the plain text moves VoiceOver only: with VoiceOver off, it does nothing there, since the Tab key never stops on the plain text.
-- A setting for how much of the book the page shows comes later.
 - A switch of Show Text As, Control-Tab, or Go to Spoken Passage made while the page is still loading puts the keyboard in the text when the page is ready, unless you have moved on in between: with Control-Tab to the playback controls, to another window, or to a view outside the text.
   A move from one of the reader's own controls to another, with Tab or a click, is not noticed, and the keyboard still goes into the text.
   Control-Tab pressed twice during a load goes in, and then out again.
