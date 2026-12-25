@@ -270,6 +270,9 @@ extension LibraryViewModel: SyncLibraryHost {
             && dataDirectoryMove == nil
     }
 
+    /// Whether the data directory is being moved: a join waits for its end (B279).
+    var isLibraryMoving: Bool { dataDirectoryMove != nil }
+
     /// The subscriptions the sync records and merges (FR56): the feed engine's,
     /// once its records have loaded, and nil before.
     var syncFeeds: [Feed]? {
