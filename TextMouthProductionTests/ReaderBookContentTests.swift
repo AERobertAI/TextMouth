@@ -192,6 +192,7 @@ final class ReaderBookContentTests: XCTestCase {
         }
         let hosted = hostOffscreen(view.frame(width: 700, height: 500), size: NSSize(width: 700, height: 500))
         reader.hostWindow = hosted.window
+        try XCTUnwrap(hosted.window as? OffscreenTestWindow).saysItIsKey = true
         XCTAssertTrue(wait(in: hosted.hostingView) {
             // SwiftUI makes its elements at a client's question.
             !clientElements(in: hosted.hostingView).isEmpty && VoiceOverLanding.markedElement(in: hosted.window) != nil
@@ -276,7 +277,9 @@ final class ReaderBookContentTests: XCTestCase {
                 XCTAssertEqual(led, isInTheText && mode != .formatted ? 1 : 0, what)
                 if mode == .formatted {
                     let text = try XCTUnwrap(hosted.reader.formattedText, what)
-                    XCTAssertEqual(text.owesFocus || text.focusIsInView(), isInTheText, what)
+                    // The focus waits for the page, and is given in the turn in which that is ready.
+                    XCTAssertTrue(wait(in: hosted.view) { text.isReady || text.problem != nil }, "The page never came: \(what)")
+                    XCTAssertEqual(text.focusIsInView(), isInTheText, what)
                 }
             }
         }
@@ -291,7 +294,6 @@ final class ReaderBookContentTests: XCTestCase {
         defer { takeDown(hosted.window) }
         XCTAssertTrue(wait(in: hosted.view) { hosted.reader.formattedText?.webView.window != nil }, "The text is not in the window")
         let text = try XCTUnwrap(hosted.reader.formattedText)
-        text.windowIsActive = { true }
         let play = try XCTUnwrap(VoiceOverLanding.markedElement(in: hosted.window) as? NSObject)
         // The Library's window, which the app makes before a book's.
         let library = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled, .closable], backing: .buffered, defer: true)

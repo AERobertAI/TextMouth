@@ -39,6 +39,10 @@ import XCTest
 ///   `generated.records` holds the named cases' records in full, so a
 ///   difference there is shown in words.
 ///
+/// Six damaged cuttings and mixes were recorded again on December 25, 2026: the
+/// parts of a numbered list that counts backwards or jumps are exported as one
+/// list, each item with the number it had (FU113, `NumberedListParts`).
+///
 /// If a change to what a walk reads is meant, record again with
 /// `TEXTMOUTH_RECORD_MARKDOWN_CORPUS=1` on a run of this class and review the
 /// diff of `generated.records`. `TEXTMOUTH_RECORD_MARKDOWN_INPUTS=1` as well
