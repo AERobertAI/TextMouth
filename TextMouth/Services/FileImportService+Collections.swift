@@ -26,6 +26,51 @@ struct CollectionImportObservers {
 
 extension FileImportService {
 
+    /// A duplicate's checksum covers its own file alone. Its import would
+    /// have taken these other files with it, so skipping it can leave the
+    /// archive as their only copy (B284). Use the same lookups as staging
+    /// and transcript pairing, before the extraction directory goes away.
+    static func companionsLeftOut(in files: [URL], skipping skipped: Set<URL>) -> [ZipImportFailure] {
+        guard !skipped.isEmpty else { return [] }
+
+        /// The companions of one file, spelled as they are on disk.
+        func companions(of file: URL) -> [URL] {
+            let format = BookFormat.format(forExtension: file.pathExtension.lowercased())
+            guard format == .audio || format == .mobi else { return [] }
+            var files: [URL] = []
+            if format == .audio,
+               let transcript = TranscriptPairing.besideFile(file).foundFile(forTrack: file.lastPathComponent) {
+                files.append(file.deletingLastPathComponent().appendingPathComponent(transcript.name))
+            }
+            let other = format == .audio ? OwnAudioConverter.companion(of: file) : KindlePageFile.companion(of: file)
+            if let other {
+                let name = (try? other.resourceValues(forKeys: [.nameKey]))?.name ?? other.lastPathComponent
+                files.append(other.deletingLastPathComponent().appendingPathComponent(name))
+            }
+            return files
+        }
+
+        // Talk.wav and Talk.mp3 in the same folder can share Talk.vtt.
+        // The track that came in already attached it or reported why it couldn't.
+        let candidates = files.filter(skipped.contains).flatMap { book in
+            companions(of: book).map { (book: book, file: $0) }
+        }
+        guard !candidates.isEmpty else { return [] }
+        var left = Set(candidates.map(\.file))
+        for book in files where !skipped.contains(book) && !left.isEmpty {
+            left.subtract(companions(of: book))
+        }
+        // Name each file once, in the order of its book in the batch.
+        return candidates.compactMap { book, file in
+            guard left.remove(file) != nil else { return nil }
+            let name = file.lastPathComponent
+            if TimedTextFormat.cueFileFormat(forExtension: file.pathExtension) != nil {
+                return ZipImportFailure(fileName: name, message: TranscriptionWording.howToAttach())
+            }
+            return ZipImportFailure(fileName: book.lastPathComponent, message: ArchiveLeftoversWording.notImported([name]))
+        }
+    }
+
     /// Imports the archive `url` the person chose, a ZIP or RAR archive of
     /// one book or of many, made ready as `collection` (`CollectionArchive`:
     /// read as it is, its stand-in, or its plain copy), so that a protected

@@ -300,6 +300,65 @@ final class PhoneSentFilesTests: XCTestCase {
         try importDuplicateTrack(withTranscript: false)
     }
 
+    /// Tracks differing only by extension share one transcript. Name
+    /// it once if both were skipped, and leave its reporting to whichever
+    /// import took it otherwise, in either order.
+    func testAnotherTrackCanTakeTheSkippedTracksTranscript() throws {
+        let folder = try makeSandboxDirectory("Shared transcript")
+        let wave = folder.appendingPathComponent("Talk.wav")
+        let mp3 = folder.appendingPathComponent("Talk.mp3")
+        let tracks = [wave, mp3]
+        try Data().write(to: folder.appendingPathComponent("Talk.vtt"))
+        for track in tracks {
+            XCTAssertEqual(FileImportService.companionsLeftOut(in: tracks, skipping: [track]), [])
+        }
+        let left = FileImportService.companionsLeftOut(in: tracks, skipping: Set(tracks))
+        XCTAssertEqual(left.map(\.fileName), ["Talk.vtt"])
+    }
+
+    /// A 7z or RAR sent to the phone can hold nothing but duplicates
+    /// and their companions. The book bytes match before any decoder runs.
+    func testSentArchivesKeepFilesBesideSkippedBooks() throws {
+        let files = try receive("Notes.7z", "Notes.rar")
+        let folder = try makeSandboxDirectory("Copies")
+        let copies = files.map { folder.appendingPathComponent($0.lastPathComponent) }
+        let data = Array("known".utf8)
+        let sample = folder.appendingPathComponent("Known")
+        try Data(data).write(to: sample)
+        let known = try FileImportService.md5Hash(of: sample)
+        let new = Array("new".utf8)
+        let entries = [("Talk.wv", data), ("Talk.vtt", new), ("Talk.wvc", new), ("Notes.mobi", data), ("Notes.apnx", new)]
+        let seven = SevenZipBuilder.archive([.stored(entries)])
+        let rar = RAR5Builder.archive(entries.map { RAR5Builder.file($0.0, data: $0.1) })
+        var sent = PhoneSentFiles(inbox: inbox)
+        sent.handOver(files, copiedTo: copies, books: copies, cancellation: ImportCancellation())
+        let model = try makeLibrary()
+        model.importEnded = { sources, books in
+            let originals = sources.compactMap { sent.ended($0, cameIn: books != nil) }
+            return books == nil ? originals : []
+        }
+        for (copy, bytes) in zip(copies, [seven, rar]) {
+            try Data(bytes).write(to: copy)
+            let collection = try CollectionArchive(of: copy, questions: nil, isCancelled: { false })
+            defer { collection.remove() }
+            let result = try FileImportService.importZip(
+                from: XCTUnwrap(collection.zipURL), standingInFor: copy, existingHashes: [known]
+            )
+            XCTAssertEqual(result.skippedDuplicates, 2)
+            XCTAssertEqual(result.failures.count, 3)
+            model.completeZIPImport(
+                result, originalURL: copy, folderPath: "", request: ImportRequest(appliesAfterImportingBehavior: false)
+            )
+            XCTAssertTrue(eventually { model.showError })
+            XCTAssertEqual(names(model.errorFiles), [copy.lastPathComponent])
+            let message = try XCTUnwrap(model.errorMessage)
+            for name in ["Talk.vtt", "Talk.wvc", "Notes.apnx"] { XCTAssertTrue(message.contains(name), message) }
+            model.showError = false
+            XCTAssertTrue(eventually { !model.isAlertUp })
+        }
+        XCTAssertEqual(gone(&sent), [])
+    }
+
     /// An archive stays when a file in it failed, when it was cancelled, and when it held no book: the alert offers it. One
     /// whose books are all in the library, new or not, doesn't.
     func testAnArchiveStaysUnlessTheLibraryHasItsBooks() throws {
