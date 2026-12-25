@@ -11,13 +11,6 @@ final class PlaybackScopes: ObservableObject {
     /// have them now.
     @Published private(set) var places = PlaybackPlaces.none
 
-    /// The changes that wait for a feed's record, by book ID.
-    private(set) var pending: [UUID: PendingPlaybackChoice]
-    /// The library whose places these are.
-    private weak var library: LibraryViewModel?
-    /// The latest pass over the waiting changes, which the next one follows.
-    private var settling: Task<Void, Never>?
-
     /// Which folder is which feed's, followed as the lists follow it.
     private let feedFolders: LibraryFeedFolders
     /// Where the device keeps `keptFeeds`.
@@ -39,8 +32,6 @@ final class PlaybackScopes: ObservableObject {
         feedFolders = .following(library.feeds)
         preferences = library.feeds.environment.preferences
         keptFeeds = PlaybackFeedPlaces.preference.read(from: preferences)
-        pending = PendingPlaybackChoice.preference.read(from: preferences)
-        self.library = library
         // Each publisher sends its new value before it is stored, so the
         // places are made from the values sent.
         let arrangement = library.$library
@@ -65,94 +56,6 @@ final class PlaybackScopes: ObservableObject {
         $places.dropFirst()
             .sink { [weak library] _ in library?.objectWillChange.send() }
             .store(in: &subscriptions)
-        // A change that waits is placed once more records have been read,
-        // at this launch or a later one.
-        store.$records.map { Set($0.keys) }.removeDuplicates()
-            .combineLatest(store.$hasLoaded)
-            .sink { [weak self] _ in self?.settleSoon() }
-            .store(in: &subscriptions)
-    }
-
-    // MARK: - Changes That Wait for a Feed's Record
-
-    /// Whether where a change of `book` belongs can't be told yet: the record
-    /// of its feed, or of the feed `nearest`, the place nearest to it, isn't
-    /// read. The Reading List's settings are the library's, so nothing waits
-    /// where they count first.
-    func mustWaitForRecords(for book: Book, nearest: PlaybackLayer?) -> Bool {
-        guard let store = library?.feeds.store, nearest?.place != .readingList else { return false }
-        var feedID = book.feedLink?.feedID
-        if feedID == nil, case .feed(let id) = nearest?.place { feedID = id }
-        guard let feedID, store.record(of: feedID) == nil else { return false }
-        return !store.hasLoaded || store.recordsInCloud.contains(feedID)
-    }
-
-    /// Keeps the note that the book `bookID` holds `choices` until it can be
-    /// told where they belong.
-    func awaitRecords(bookID: UUID, choices: PlaybackChoices, fromReadingList: Bool) {
-        keep(PendingPlaybackChoice(choices: choices, fromReadingList: fromReadingList), of: bookID)
-        settleSoon()
-    }
-
-    /// Records `note` for the book `bookID`, or forgets its note.
-    private func keep(_ note: PendingPlaybackChoice?, of bookID: UUID) {
-        pending[bookID] = note
-        PendingPlaybackChoice.preference.write(pending, to: preferences)
-    }
-
-    /// Places the waiting changes on a later turn of the main actor: a
-    /// publisher that asks for it has not stored its new value yet.
-    private func settleSoon() {
-        guard !pending.isEmpty else { return }
-        Task { await settlePending() }
-    }
-
-    /// Gives each waiting change to the place it belongs to, where its feed's
-    /// record has been read by now, and takes it from the book. One pass runs
-    /// at a time, each after the one asked for before it.
-    func settlePending() async {
-        let previous = settling
-        let pass = Task {
-            await previous?.value
-            for (bookID, note) in pending { await settle(note, of: bookID) }
-        }
-        settling = pass
-        await pass.value
-    }
-
-    /// Places one waiting change, `note`, of the book `bookID`. The note
-    /// stays while it can't be told yet where the change belongs, or while
-    /// the place's record isn't written.
-    private func settle(_ note: PendingPlaybackChoice, of bookID: UUID) async {
-        // A library that has not been read yet says nothing of the book.
-        guard let library, !library.library.books.isEmpty else { return }
-        // Gone, or changed since: the book's settings stand as they are.
-        guard let book = library.bookByID(bookID), book.localVoiceSettings == note.choices else {
-            return keep(nil, of: bookID)
-        }
-        let layers = places.layers(
-            around: book, fromReadingList: note.fromReadingList && library.isInReadingList(bookID)
-        )
-        guard !mustWaitForRecords(for: book, nearest: layers.first) else { return }
-        let kind = PlaybackKind(of: book)
-        // No place has settings after all, so the change is the book's own.
-        guard let place = layers.first?.place, var scope = library.playbackScope(of: place), var choices = scope[kind]
-        else { return keep(nil, of: bookID) }
-        choices.voiceID = note.choices.voiceID ?? choices.voiceID
-        choices.speed = note.choices.speed ?? choices.speed
-        choices.pitch = note.choices.pitch ?? choices.pitch
-        scope[kind] = choices
-        library.setPlaybackScope(scope, of: place)
-        // The book lets go of the value only once the feed's record holds it
-        // on disk, so that quitting in between loses nothing.
-        if case .feed(let feedID) = place {
-            await library.feeds.store.flush()
-            guard !library.feeds.store.unsavedFeedIDs.contains(feedID) else { return }
-        }
-        // Another change may have come while the record was written.
-        guard pending[bookID] == note, library.bookByID(bookID)?.localVoiceSettings == note.choices else { return }
-        keep(nil, of: bookID)
-        _ = library.removeOwnPlayback(ofBooks: [bookID])
     }
 
     /// Makes the places of a library arranged so, and keeps what they take of

@@ -81,23 +81,16 @@ extension ReaderViewModel {
 
     /// Keeps `value`, a voice, speed, or pitch just chosen and applied, where
     /// it belongs (`playbackOwner`), and says `words`, naming the place when
-    /// one around the book has settings of its own. While the record of a
-    /// feed around the book isn't read yet, as when TextMouth has just
-    /// opened, the book holds the value until it can go there
-    /// (`PlaybackScopes.awaitRecords`).
+    /// one around the book has settings of its own. A place that can keep
+    /// nothing now leaves it to the book: a feed whose record is only in the
+    /// cloud.
     func keepPlaybackChoice<Value>(
         _ value: Value, as choice: WritableKeyPath<PlaybackChoices, Value?>, saying words: String
     ) {
+        readRecordOfTheFeed()
         let kind = PlaybackKind(of: book)
-        let scopes = libraryViewModel.playbackScopes
-        // A book that already keeps settings of its own waits for nothing,
-        // unless they are exactly an earlier change still waiting.
-        let saved = (libraryViewModel.bookByID(book.id) ?? book).localVoiceSettings
-        let waits = scopes.pending[book.id]?.choices == saved
-            || !book.keepsOwnPlayback && scopes.mustWaitForRecords(for: book, nearest: playbackLayers.first)
         let keeper: PlaybackLayer?
-        if !waits, let owner = playbackOwner, var scope = libraryViewModel.playbackScope(of: owner.place),
-           scope[kind] != nil {
+        if let owner = playbackOwner, var scope = libraryViewModel.playbackScope(of: owner.place), scope[kind] != nil {
             scope[kind]?[keyPath: choice] = value
             // Every reader in that place follows it, this one among them.
             libraryViewModel.setPlaybackScope(scope, of: owner.place)
@@ -105,18 +98,21 @@ extension ReaderViewModel {
         } else {
             book.localVoiceSettings[keyPath: choice] = value
             saveLocalVoiceSettings()
-            if waits {
-                // As the library saved it, which the note is compared with.
-                scopes.awaitRecords(
-                    bookID: book.id,
-                    choices: (libraryViewModel.bookByID(book.id) ?? book).localVoiceSettings,
-                    fromReadingList: isOpenedFromReadingList
-                )
-            }
-            // What the device remembers of the places says where it will go.
-            keeper = waits ? playbackLayers.first : nil
+            keeper = nil
         }
         announceToVoiceOver(playbackLayers.isEmpty ? words : PlaybackScopeWording.said(words, for: keeper))
+    }
+
+    /// Has the record of the feed around this book read now, if TextMouth has
+    /// just opened and it isn't yet, so that the feed can keep a change. The
+    /// places are then the record's, not what the device remembered of them.
+    private func readRecordOfTheFeed() {
+        // Neither a book with its own settings nor the Reading List asks the feed.
+        guard !book.keepsOwnPlayback, playbackLayers.first?.place != .readingList else { return }
+        var feedID = book.feedLink?.feedID
+        // A book of the listener's own can lie in a feed's folder.
+        if feedID == nil, case .feed(let id) = playbackLayers.first?.place { feedID = id }
+        if let feedID { libraryViewModel.feeds.store.readNow(feedID) }
     }
 
     /// Whether the book keeps settings of its own, as the switch in its sheet

@@ -236,107 +236,97 @@ final class PlaybackScopeReaderTests: XCTestCase {
         XCTAssertEqual(world.library.playbackScope(of: place)?.audio?.speed, 1.6)
     }
 
-    /// An episode opened before its feed's record is read, as TextMouth opens,
-    /// has the feed's speed at once, and a change made then is the feed's once
-    /// the record is read (FU82).
-    func testAChangeMadeBeforeTheFeedIsReadGoesToTheFeed() async throws {
+    /// A change made in an episode before the feeds' records are read, as
+    /// TextMouth opens, is the feed's at once (FU82): every episode of it
+    /// follows, the reader says so, and the read of the records keeps it.
+    func testAChangeMadeBeforeTheFeedsAreReadIsTheFeeds() async throws {
         let launch = try UnreadFeed(self, remembered: true)
-        let reader = launch.reader
+        let reader = try openEpisode(of: launch.record, in: launch.world)
+        let other = try openEpisode(of: launch.record, in: launch.world)
         XCTAssertEqual(reader.audioSpeed, 1.5)
+        XCTAssertNil(launch.speed, "read before anything asked for it")
+
         let recorder = recordingAnnouncements { reader.stepSpeed(forward: true) }
         XCTAssertEqual(recorder.announcements.map(\.message), ["1.6 times speed, for this feed"])
-        // Saved with the book until the feed can take it.
-        XCTAssertEqual(launch.ownSpeed, 1.6)
+        XCTAssertEqual(ReaderView.spokenSpeed(of: reader), "1.6 times speed, set for the feed The Tactile Atlas")
+        XCTAssertFalse(reader.keepsOwnPlayback)
+        XCTAssertEqual(other.audioSpeed, 1.6)
+        XCTAssertEqual(launch.speed, 1.6)
 
-        await launch.readRecords()
-        XCTAssertEqual(launch.feedSpeed, 1.6)
-        XCTAssertNil(launch.ownSpeed)
-        XCTAssertEqual(reader.audioSpeed, 1.6)
-        XCTAssertTrue(launch.world.library.playbackScopes.pending.isEmpty)
+        // The record on disk still has the speed from before.
+        await launch.store.load()
+        XCTAssertEqual(launch.speed, 1.6)
+        await launch.store.flush()
+        XCTAssertEqual(launch.speedOnDisk, 1.6)
+        XCTAssertEqual(launch.world.library.library.books.map(\.localWPM), [nil, nil])
     }
 
     /// The same when the device remembers nothing of the feed, as when another
-    /// Mac gave it settings while TextMouth was closed.
-    func testAChangeMadeWithNothingRememberedGoesToTheFeed() async throws {
+    /// Mac gave it settings in a library that both use.
+    func testAChangeMadeWithNothingRememberedIsTheFeeds() throws {
         let launch = try UnreadFeed(self, remembered: false)
-        launch.reader.stepSpeed(forward: true)
-        let changed = launch.reader.audioSpeed
-
-        await launch.readRecords()
-        XCTAssertEqual(launch.feedSpeed, changed)
-        XCTAssertNil(launch.ownSpeed)
+        let reader = try openEpisode(of: launch.record, in: launch.world)
+        XCTAssertTrue(reader.playbackLayers.isEmpty)
+        let recorder = recordingAnnouncements { reader.setAudioSpeed(2) }
+        XCTAssertEqual(recorder.announcements.map(\.message), ["2.0 times speed, for this feed"])
+        XCTAssertEqual(launch.speed, 2)
+        XCTAssertEqual(reader.audioSpeed, 2)
+        XCTAssertNil(reader.book.localWPM)
     }
 
-    /// TextMouth quit before the record was read: the next launch gives the
-    /// feed the change.
-    func testAChangeWaitingAtAQuitIsPlacedAtTheNextLaunch() async throws {
+    /// An episode with settings of its own changes those, and no record is
+    /// read for it.
+    func testAnEpisodeWithItsOwnSpeedAsksNoFeed() throws {
         let launch = try UnreadFeed(self, remembered: true)
-        launch.reader.stepSpeed(forward: true)
-        launch.reader.close()
-
-        let next = LibraryViewModel(initializeServices: false)
-        next.library = launch.world.library.library
-        next.feedEngine = launch.world.engine(self, on: launch.world.environment)
-        await next.feeds.store.load()
-        await next.playbackScopes.settlePending()
-
-        XCTAssertEqual(next.playbackScope(of: launch.place)?.audio?.speed, 1.6)
-        XCTAssertEqual(next.library.books.map(\.localWPM), [nil])
+        let reader = try openEpisode(of: launch.record, in: launch.world, speed: 1.1)
+        let recorder = recordingAnnouncements { reader.setAudioSpeed(1.2) }
+        XCTAssertEqual(recorder.announcements.map(\.message), ["1.2 times speed, for this book only"])
+        XCTAssertNil(launch.store.record(of: launch.record.feed.id))
     }
 
-    /// A book changed again, or reset, before the record is read keeps what
-    /// it has then, and the feed is left alone.
-    func testAResetBeforeTheFeedIsReadForgetsTheWaitingChange() async throws {
+    /// A record that can't be read, such as one only in the cloud, can keep
+    /// nothing, so the episode keeps the change, and VoiceOver says so.
+    func testAnEpisodeWhoseFeedCantBeReadKeepsItsOwnChange() throws {
         let launch = try UnreadFeed(self, remembered: true)
-        launch.reader.stepSpeed(forward: true)
-        launch.reader.resetToGlobalSettings()
-
-        await launch.readRecords()
-        XCTAssertEqual(launch.feedSpeed, 1.5)
-        XCTAssertNil(launch.ownSpeed)
-        XCTAssertTrue(launch.world.library.playbackScopes.pending.isEmpty)
+        try FileManager.default.removeItem(at: launch.file)
+        let reader = try openEpisode(of: launch.record, in: launch.world)
+        XCTAssertEqual(reader.audioSpeed, 1.5)
+        let recorder = recordingAnnouncements { reader.stepSpeed(forward: true) }
+        XCTAssertEqual(recorder.announcements.map(\.message), ["1.6 times speed, for this book only"])
+        XCTAssertTrue(reader.keepsOwnPlayback)
+        XCTAssertEqual(launch.world.library.library.books.map(\.localWPM), [1.6])
     }
 
-    /// A launch that has read the library and no feed record: an episode of a
-    /// feed that plays at 1.5, open in a reader.
+    /// A launch that hasn't read the feeds' records yet: one feed, whose
+    /// record on disk says 1.5 times speed.
+    @MainActor
     private struct UnreadFeed {
         let world: FeedTestWorld
-        let place: PlaybackPlace
-        let reader: ReaderViewModel
+        let record: FeedRecord
+        /// The record's file.
+        let file: URL
+
+        var store: FeedStore { world.center.store }
+        /// The speed the feed has in the store; nil while its record isn't read.
+        var speed: Double? { store.record(of: record.feed.id)?.feed.playbackScope?.audio?.speed }
+        /// The speed the feed's record has on disk.
+        var speedOnDisk: Double? {
+            FeedStore.readRecords(in: world.recordsFolder).records[record.feed.id]?.feed.playbackScope?.audio?.speed
+        }
 
         /// - Parameter remembered: Whether the device kept what counts of the
         ///   feed from the last launch.
-        @MainActor
-        init(_ test: PlaybackScopeReaderTests, remembered: Bool) throws {
+        init(_ test: XCTestCase, remembered: Bool) throws {
             world = try FeedTestWorld(test, label: "PlaybackScopeReaderUnread")
             var record = FeedRecordTests.record(itemCount: 1, folderID: world.bookFolder.id)
             record.feed.playbackScope = PlaybackScope(audio: PlaybackChoices(speed: 1.5))
-            place = .feed(record.feed.id)
-            // Written as an earlier launch left it, and not read by this one.
-            let folder = world.center.store.location.currentFolder()
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try FeedRecordCoding.encoder().encode(record)
-                .write(to: FeedPaths.recordFile(of: record.feed.id, in: folder))
-            if remembered {
-                let kept = PlaybackFeedPlaces(
-                    feeds: [record.feed.id: PlaybackPlaces.FeedPlace(record.feed)], idsByFolderID: [:]
-                )
-                PlaybackFeedPlaces.preference.write(kept, to: world.preferences)
-            }
-            reader = try test.openEpisode(of: record, in: world)
-        }
-
-        /// The speed the episode's row keeps of its own.
-        @MainActor var ownSpeed: Double? { world.library.library.books.first?.localWPM }
-
-        /// The speed the feed's record keeps.
-        @MainActor var feedSpeed: Double? { world.library.playbackScope(of: place)?.audio?.speed }
-
-        /// Reads the feed records and places what waited for them.
-        @MainActor
-        func readRecords() async {
-            await world.center.store.load()
-            await world.library.playbackScopes.settlePending()
+            self.record = record
+            file = FeedPaths.recordFile(of: record.feed.id, in: world.recordsFolder)
+            try FileManager.default.createDirectory(at: world.recordsFolder, withIntermediateDirectories: true)
+            try FeedRecordCoding.encoder().encode(record).write(to: file)
+            guard remembered else { return }
+            let kept = PlaybackFeedPlaces(feeds: [record.feed.id: PlaybackPlaces.FeedPlace(record.feed)], idsByFolderID: [:])
+            PlaybackFeedPlaces.preference.write(kept, to: world.preferences)
         }
     }
 
@@ -413,9 +403,10 @@ final class PlaybackScopeReaderTests: XCTestCase {
     // MARK: - Fixtures
 
     /// A reader of the first item of `record`'s feed, an audio episode added
-    /// to `world`'s library, closed as the test ends.
-    fileprivate func openEpisode(of record: FeedRecord, in world: FeedTestWorld) throws -> ReaderViewModel {
+    /// to `world`'s library with `speed` of its own, closed as the test ends.
+    private func openEpisode(of record: FeedRecord, in world: FeedTestWorld, speed: Double? = nil) throws -> ReaderViewModel {
         var episode = Shelf.book("Episode", .audio, in: "")
+        episode.localWPM = speed
         episode.feedLink = FeedBookLink(feedID: record.feed.id, itemID: record.items[0].id)
         world.library.library.books.append(episode)
         let reader = ReaderViewModel(
