@@ -193,6 +193,34 @@ final class RemovalOutcomeTests: XCTestCase {
         }
     }
 
+    /// Two rows can name one package, where the launch's repair couldn't
+    /// separate them. Deleting either book took the other's only file with
+    /// it. Both stay, a folder's Delete Everything leaves them too, and the
+    /// listener hears why (B253). Two books with no package share nothing.
+    func testABookIsNotDeletedWhoseFilesAreAnothers() throws {
+        try withRemovalPreferences(confirmsFirst: true, movesToTrash: false) {
+            let folder = BookFolder(name: "Shelf-\(UUID().uuidString)")
+            let owner = try makePackagedBook("Atlas", in: folder.fullPath)
+            var sharer = Book(title: "Atlas, Volume 2", format: .txt, filePath: owner.filePath, md5Hash: "another", folderPath: folder.fullPath)
+            sharer.tmbDirectoryName = owner.tmbDirectoryName
+            let model = LibraryViewModel(initializeServices: false)
+            model.library = Library(books: [owner, sharer], folders: [folder])
+            let reason = "Another book in your library uses the same files, so they were not deleted."
+
+            let message = try XCTUnwrap(model.removeBooksAndDeleteReturningOutcome([sharer]).message)
+            XCTAssertTrue(message.hasSuffix("\nAtlas, Volume 2: " + reason), message)
+            model.removeFolderAndEverything(folder)
+
+            XCTAssertTrue(model.errorMessage?.contains("\nAtlas: " + reason) ?? false, model.errorMessage ?? "nothing said")
+            XCTAssertEqual(model.library.books.map(\.id), [owner.id, sharer.id])
+            XCTAssertEqual(model.library.folders.map(\.id), [folder.id])
+            XCTAssertTrue(FileManager.default.fileExists(atPath: owner.filePath), "the only file of both is gone")
+
+            model.library = Library(books: [unpackagedBook("Loose"), unpackagedBook("Leaves")])
+            XCTAssertEqual(model.sharedPackages(), [])
+        }
+    }
+
     // MARK: - Duplicate Finder
 
     /// With "Confirm before removing a book" on, the Duplicate Finder asks
@@ -776,14 +804,16 @@ final class RemovalOutcomeTests: XCTestCase {
         return ""
     }
 
-    /// A managed book with a real package at the top of the test root's
-    /// library, removed when the test ends if it is still there.
-    private func makePackagedBook(_ title: String) throws -> Book {
+    /// A managed book with a real package in the folder `folderPath` of the
+    /// test root's library, by default at its top, removed when the test ends
+    /// if it is still there, with its folder.
+    private func makePackagedBook(_ title: String, in folderPath: String = "") throws -> Book {
         try TextMouthPaths.ensureDirectoryStructure()
         let packageName = "RemovalFixture-\(UUID().uuidString).tmb"
-        let package = TextMouthPaths.tmbPath(folderPath: "", tmbName: packageName)
+        let package = TextMouthPaths.tmbPath(folderPath: folderPath, tmbName: packageName)
         try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: package) }
+        let made = folderPath.isEmpty ? package : package.deletingLastPathComponent()
+        addTeardownBlock { try? FileManager.default.removeItem(at: made) }
         let content = package.appendingPathComponent("book.txt")
         try Data("Removal fixture".utf8).write(to: content)
         let book = Book(
@@ -791,6 +821,7 @@ final class RemovalOutcomeTests: XCTestCase {
             format: .txt,
             filePath: content.path,
             md5Hash: "removal-\(UUID().uuidString)",
+            folderPath: folderPath,
             tmbDirectoryName: packageName
         )
         try book.saveBookInfoThrowing()
