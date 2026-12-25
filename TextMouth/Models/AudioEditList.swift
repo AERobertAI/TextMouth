@@ -84,8 +84,8 @@ enum AudioEditUndoLimit: Equatable, Sendable {
 struct AudioEditList: Hashable, Sendable {
     /// The audio file the list edits, by its path inside the package:
     /// "Interview.m4a" for a book of one file, "audio/Disc 2/03.mp3" for one
-    /// track of a book of several. It changes only when a render writes the
-    /// file under another name (`renameFile(to:)`).
+    /// track of a book of several. It changes only when a render or a
+    /// conversion writes the file under another name (`renameFile(to:)`).
     private(set) var audioFile: String
     /// The audio as imported or recorded, while it is kept; nil when the
     /// policy deleted it or never kept one.
@@ -264,8 +264,8 @@ struct AudioEditList: Hashable, Sendable {
     }
 
     /// Follows the audio file to `path`, its path inside the package once a
-    /// render wrote it in a format of another extension, as an MP3 book's
-    /// file becomes an .m4a one.
+    /// render, or the library's conversion of it, wrote it in a format of
+    /// another extension, as an MP3 book's file becomes an .m4a one.
     mutating func renameFile(to path: String) {
         audioFile = path
     }
@@ -418,6 +418,13 @@ struct AudioEditHistory: Codable, Equatable, Sendable {
     /// begin again from the audio as it is.
     mutating func removeList(for audioFile: String) {
         files.removeAll { $0.audioFile == audioFile }
+    }
+
+    /// Has the list of `old` follow that file to `new`, its path once it was
+    /// converted, unless a list of `new` is there already.
+    mutating func renameFile(_ old: String, to new: String) {
+        guard list(for: new) == nil, let index = files.firstIndex(where: { $0.audioFile == old }) else { return }
+        files[index].renameFile(to: new)
     }
 
     /// The policy this book's originals are kept under: its own, or else
