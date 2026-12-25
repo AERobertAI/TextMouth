@@ -436,9 +436,9 @@ def consistency(args):
         test_glossary(args.root, path, text)
         plans[code] = text, accepted, dropped
         original = text
-    for item in checked:
-        merge_tip(args, *item)
-    for code, (text, accepted, dropped) in plans.items():
+    def commit_plan(code):
+        """Write and commit one language's fitted glossary changes."""
+        text, accepted, dropped = plans[code]
         if not merging and args.out:
             write_json(args.out, accepted)
         summary = f"{code}: {len(accepted)} glossary entries, dropped: {', '.join(dropped) or 'none'}"
@@ -446,6 +446,13 @@ def consistency(args):
             catalog.write_text_atomic(path, text)
             commit_file(args, path, f"Fit {summary}")
         print(summary)
+
+    if merging:
+        for tip, branch, code in checked:
+            merge_tip(args, tip, branch, code)
+            commit_plan(code)
+    else:
+        commit_plan(args.lang)
 
 
 def displayed(value):

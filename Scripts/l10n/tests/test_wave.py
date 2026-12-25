@@ -394,6 +394,28 @@ class Terms(unittest.TestCase):
         self.assertEqual(self.git("rev-parse", "HEAD^^2").stdout, self.git("rev-parse", "complete").stdout)
         self.assertEqual(self.git("log", "-2", "--format=%B").stdout.count(TRAILER), 2)
 
+    def test_failed_later_consistency_merge_keeps_earlier_glossary_commit(self):
+        """Each pass commits its glossary right after its merge, so a later conflict leaves earlier passes whole."""
+        de_forms = translate.plural_localization({"one": "%lld Band", "other": "%lld Bände"}, "translated")
+        fr_forms = translate.plural_localization({"one": "%lld livre", "many": "%lld de livres", "other": "%lld livres"}, "translated")
+        self.translator("de-pass", {"book.close": {"de": plain("Schließen")}, "book.count": {"de": de_forms}})
+        self.translator("fr-pass", {"book.open": {"fr": plain("Ouvrir")}, "book.close": {"fr": plain("Fermer")},
+                                    "book.count": {"fr": fr_forms}})
+        # Advance integration with a conflicting French translation on book.open.
+        cat = catalog.Catalog.load(self.path)
+        cat.strings["book.open"]["localizations"]["fr"] = plain("Lancer")
+        cat.save()
+        self.save("Conflicting French", ids.CATALOG_PATH)
+        de_changes = self.write("de.json", [{"term": "Book", "text": "Band"}])
+        fr_changes = self.write("fr.json", [{"term": "Book", "text": "Livre"}])
+        message = self.wave("merge-consistency", "--branch", "de-pass", "de", de_changes,
+                            "--branch", "fr-pass", "fr", fr_changes, status=1)
+        self.assertIn("fr-pass is not merged", message)
+        self.assertEqual(self.git("status", "--porcelain", "--untracked-files=no").stdout, "")
+        terms = read(self.glossary)["terms"][0]["translations"]
+        self.assertEqual(terms["de"]["text"], "Band")
+        self.assertNotIn("fr", terms)
+
 
 @unittest.skipUnless(HAS_GIT, "requires git")
 class PartitionTests(WaveCase):
