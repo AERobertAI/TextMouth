@@ -635,11 +635,15 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
 
     /// TextMouth ends once the record names the converted track, before its
     /// source went: the next launch moves the source among the kept originals,
-    /// so nothing converts it into the book a second time (FU107).
+    /// so nothing converts it into the book a second time (FU107). A WavPack
+    /// correction file goes along, and sync hears of both.
     func testASourceThatAStopLeftIsKeptAsAnOriginal() async throws {
         let (world, _) = try makeWorld("MPEG-4 Stopped Late")
-        let (book, tracks) = try makeBookOfTracks(endingWith: "03.ogg", holding: Self.ogg, in: world)
-        let hidden = try writeConverted(from: tracks.appendingPathComponent("03.ogg"))
+        let (book, tracks) = try makeBookOfTracks(endingWith: "03.wv", holding: Self.ogg, in: world)
+        try Data("correction".utf8).write(to: tracks.appendingPathComponent("03.wvc"))
+        let inPackage = tracks.lastPathComponent
+        try book.writeSyncPointer(away: [], here: ["\(inPackage)/03.wv", "\(inPackage)/03.wvc"])
+        let hidden = try writeConverted(from: tracks.appendingPathComponent("03.wv"))
         _ = AudioConversionJournal.begin(for: book.id, [hidden], in: tracks)
         XCTAssertNotNil(try LibraryViewModel.commitTracks([hidden], of: book, folder: tracks))
 
@@ -647,7 +651,11 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
 
         XCTAssertEqual(OggTestFixtures.names(in: tracks), ["01.wav", "02.m4a", "03.m4a", "manifest.json"])
         let kept = ImportAudioConverter.keptOriginals(inPackage: book.tmbDirectory)
-        XCTAssertEqual(try kept.map { try Data(contentsOf: $0) }, [Self.ogg])
+        XCTAssertEqual(try kept.map { try Data(contentsOf: $0) }, [Self.ogg, Data("correction".utf8)])
+        XCTAssertEqual(
+            StoreFetch.pointer(in: book.tmbDirectory)?.deleted,
+            ["\(inPackage)/03.wv": "\(inPackage)/03.m4a", "\(inPackage)/03.wvc": "\(inPackage)/03.m4a"]
+        )
         XCTAssertFalse(isNoted(book))
     }
 

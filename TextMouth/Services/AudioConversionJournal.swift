@@ -198,11 +198,7 @@ struct AudioConversionJournal: Sendable {
             StoreFetch.noteDeleted([path].compactMap { $0 }, in: package)
         }
         for conversion in replaced {
-            let path = AudioEditPackage.path(of: conversion.source, in: package)
-            try ImportAudioConverter.keepSources(of: [conversion], from: base, inPackage: package)
-            StoreFetch.noteDeleted(
-                [path].compactMap { $0 }, replacedBy: AudioEditPackage.path(of: conversion.converted, in: package) ?? "", in: package
-            )
+            try FileImportService.retireSource(of: conversion, from: base, inPackage: package, keepingOriginal: true)
         }
         try FileManager.default.removeItem(at: url)
         DiagnosticLog.event(

@@ -621,14 +621,8 @@ extension LibraryViewModel {
         await OffMainWork.run {
             // Each on its own, so one that can't go keeps no other.
             for conversion in conversions {
-                let sources = [conversion.source, OwnAudioConverter.companion(of: conversion.source)].compactMap { file in
-                    file.flatMap { AudioEditPackage.path(of: $0, in: package) }
-                }
-                try? FileImportService.disposeOfSources(
-                    of: [conversion], from: base, inPackage: package, keepingOriginals: keepsOriginal(conversion)
-                )
-                StoreFetch.noteDeleted(
-                    sources, replacedBy: AudioEditPackage.path(of: conversion.converted, in: package) ?? "", in: package
+                try? FileImportService.retireSource(
+                    of: conversion, from: base, inPackage: package, keepingOriginal: keepsOriginal(conversion)
                 )
             }
         }
