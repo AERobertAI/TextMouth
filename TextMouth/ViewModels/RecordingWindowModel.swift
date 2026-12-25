@@ -1161,15 +1161,15 @@ final class RecordingWindowModel: ObservableObject {
             let encoded = RecordingTakeFiles.encodingURL(for: take.url)
             defer { RecordingTakeFiles.remove(encoded) }
             try await encode(take.url, encoded, title)
+            let (lasts, lacksSound) = try await RecordingEncoder.measure(encoded, of: take.url)
             // The take's markers become the audiobook's chapters (Add Marker).
             await RecordingEncoder.addChapters(
                 for: take.markers,
                 to: encoded,
                 through: RecordingTakeFiles.chapteredEncodingURL(for: take.url),
-                lasting: take.duration,
+                lasting: lacksSound ? lasts : take.duration,
                 title: title
             )
-            let lacksSound = try await RecordingEncoder.lacksSound(encoded, of: take.url)
             let book = try await library.saveRecording(
                 take,
                 encodedAudio: encoded,

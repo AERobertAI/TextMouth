@@ -98,7 +98,7 @@ final class RecordingEndToEndTests: XCTestCase {
     /// A take whose audiobook came out shorter than it is stays in the book
     /// for good, though Settings deletes originals at once: it is the only
     /// whole copy of the recording (B270). The encoder here writes one second
-    /// of a three-second take.
+    /// of a three-second take, whose markers must not make up for the rest.
     @MainActor
     func testATakeStaysWithAnAudiobookThatLacksSomeOfIt() async throws {
         let takes = try RecordingAudioFixtures.makeTakesFolder(for: self)
@@ -112,7 +112,7 @@ final class RecordingEndToEndTests: XCTestCase {
         let save = RecordingWindowModel.librarySaver(library, encodingWith: { _, file, title in
             try await RecordingEncoder.encode(take: part, to: file, title: title)
         })
-        let take = RecordedTake(url: url, startedAt: Date(), duration: 3, deviceName: "MacBook Air Microphone")
+        let take = RecordedTake(url: url, startedAt: Date(), duration: 3, deviceName: "MacBook Air Microphone", markers: [0.5, 2])
 
         let saved = try await save(take, "Ridge Survey", folderPath, .delete) { _ in }
 
@@ -120,6 +120,7 @@ final class RecordingEndToEndTests: XCTestCase {
         let package = saved.book.tmbDirectory
         let kept = package.appendingPathComponent(BookOrigin.originalTakeFileName)
         XCTAssertEqual(try Data(contentsOf: kept), recorded, "the only whole copy of the recording is gone")
+        XCTAssertEqual(try XCTUnwrap(library.bookByID(saved.book.id)?.audioDuration), 1, accuracy: 0.1)
 
         // Nor does any later sweep take it.
         let swept = expectation(description: "the sweep finished")
