@@ -101,7 +101,7 @@ A `voiceover` part's request names the versions of the app to measure, and they 
 - `"full": true` says the same, but not in every older version: there its pieces ran nothing, and were called `PASSED`.
 - The iPhone's suite in pieces is `iphone-tests` with `{"ios_ui": true}`, in **four pieces** of 70 minutes.
   Its runner stops the interface tests after 40 minutes, whatever the part's `minutes` say (`DEFAULT_LIMIT_MINUTES` in `run-ios-ui-tests.py`).
-  In two pieces the first was cut off, with 1,829 tests passed and about 1,300 not run; nothing warns of that before.
+  In two pieces the first was cut off, with 1,829 tests passed and about 1,300 not run; `send` and `add` now refuse a part estimated past the runner's limits and say how many pieces fit (older versions without them pass with a warning).
 
 ## How the jobs share a list
 <!-- id: shared-list-marks; keys: mark, artifact name, same name, claim, race, turn, done twice, 330 minutes; src: .github/actions/next-part/action.yml, Scripts/agents/shared_list.py, Scripts/agents/runner_list.py -->
