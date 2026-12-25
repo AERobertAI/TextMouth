@@ -134,12 +134,13 @@ Go to View reaches 6 views."
 ## Sorting
 <!-- id: sorting; keys: Sort menu, sort order, ascending, descending, title sort, manual order, LibrarySortState; src: TextMouth/Models/LibrarySortState.swift, TextMouth/Models/LibraryBookSorter.swift, TextMouth/ViewModels/LibraryViewModel+SortAndOrder.swift -->
 
-Sort by title, author, date added, last opened, file size, or your own manual order.
-Each folder and each view remembers its own sort, except the Reading List, and a view that lists only feeds, which always lists them by title, which always shows the order you give it (below).
-Until you choose a sort in Unopened, it uses the sort you chose for No Folder, unless that was manual order, and otherwise sorts by date added, newest first.
-In the Sort menu a checkmark marks the field shown; choosing that field again keeps the sort as it is, and VoiceOver says the sort shown, as in "Sorted by Title, ascending".
-The item below the fields, Sort Descending or Sort Ascending, reverses the order; it is dimmed in manual order, which has no direction.
-Whether a title's leading article counts when the Title sort orders books, and when a tie is broken by title, is the Leading articles setting's choice, in the Library tab of Settings (see [Settings](settings-library.md)); as shipped it counts, and The Hobbit sorts among the T's.
+Sort by title, author, series, date added, last opened, file size, or your own manual order, on both the Mac and the iPhone.
+Series sorts each series by number; unnumbered books of a series follow its numbered ones, and books without a series come last, by title, even in Sort Descending.
+Each folder and view keeps its own sort, except the Reading List (your order) and feeds-only views (always by title).
+Unopened starts with date added, newest first, or No Folder's sort if it wasn't manual order.
+A checkmark marks the field in the Sort menu; choosing it again keeps the sort and says it, as in "Sorted by Title, ascending".
+Sort Descending or Sort Ascending reverses the order and is dimmed in manual order.
+Whether leading articles count in the Title and Series sorts, and in title ties, is set by Leading articles in Settings (see [Settings](settings-library.md)); by default they count, so The Hobbit sorts under T.
 
 ## Where a book's author comes from
 <!-- id: where-book-author-comes-from; keys: creator, Unknown author, EPUB metadata, contributor, Book Info; src: TextMouth/Parsers/EPUBParser.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/BookInfo.swift -->
@@ -218,7 +219,7 @@ Deleting a book while its files are moving is refused, saying that books are bei
 ## Book Info and Command-I
 <!-- id: book-info-command-i; keys: Info sheet, title and author, metadata editor, showBookInfo; src: TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouth/Views/Library/LibraryBookInfoLoader.swift, TextMouth/Models/KeyboardShortcut.swift -->
 
-Book Info, in a book's context menu, edits a plain text, Markdown, or HTML book's title and author (an EPUB's or an audiobook's metadata opens in an editor of its own, and an episode's or article's in its feed opens read-only; see [Podcasts and article feeds](feed-commands.md)).
+Book Info, in a book's context menu, edits a book's details (see [Book Information](book-information.md)); an EPUB or audiobook opens its own metadata editor, and a feed item opens read-only (see [Podcasts and article feeds](feed-commands.md)).
 Save waits for a title of more than spaces, and drops the spaces typed around the title or the author.
 
 ### The Braille Code row

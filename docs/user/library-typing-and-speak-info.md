@@ -155,6 +155,7 @@ In a library in the cloud, a chapter whose files arrive while Where Am I? speaks
 <!-- id: what-full-summary-adds; keys: date added, last opened, bookmarks, braille code, file size, Text encoding sentence; src: TextMouth/Models/LibraryInfoWording.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift -->
 
 A book's full summary adds:
+- its series (with its number, as "Series: Harbour Tales, number 2") and its narrator ("Narrated by Ines Vale"), right after the author (or title when the author is unknown), each only when the book has one
 - when it was added and last opened
 - its bookmarks
 - a braille book's code, said right after the bookmarks as "Braille code: Unified English Braille, contracted (Grade 2)"
