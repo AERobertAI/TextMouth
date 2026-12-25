@@ -305,6 +305,29 @@ final class PictureMarkerTests: XCTestCase {
         }
     }
 
+    /// A heading is one line of words, so a picture in it that has none keeps
+    /// its place below the heading, where its description is then read
+    /// (B195). It used to be lost, and nothing said so. A picture with the
+    /// author's words is still words of the heading.
+    func testAPictureInAHeadingIsAParagraphBelowIt() throws {
+        let html = "<html><body><h1>Moorings <a href=\"large.xhtml\"><img src=\"plan.png\"/></a>"
+            + "<img src=\"quay.png\" alt=\"and quays\"/></h1><p>The ferry berths here.</p>"
+            + "<h2><img src=\"tides.png\" alt=\" \"/></h2><p>The flood runs north.</p></body></html>"
+
+        let markdown = try HTMLToMarkdownConverter.convert(html)
+
+        XCTAssertEqual(PictureMarkdown.images(in: markdown).map(\.destination), ["plan.png", "tides.png"], markdown)
+        let plain = "Moorings and quays\n\nThe ferry berths here.\n\nThe flood runs north."
+        XCTAssertEqual(try chapter(markdown).text, plain)
+        let description = PictureFixtures.machine("3fa9c1d2e4b60718", "A chart.")
+        let read = try chapter(PictureMarkdown.weaving(markdown) { _ in description })
+        XCTAssertEqual(
+            read.text,
+            "Moorings and quays\n\n\(description.line)\n\nThe ferry berths here.\n\n\(description.line)\n\nThe flood runs north."
+        )
+        XCTAssertEqual(read.headings.map(\.text), try chapter(markdown).headings.map(\.text), "a description names no section")
+    }
+
     /// An export carries a described picture's words with their mark, as
     /// the text they are, and nothing of the marker: so every export, a
     /// braille file included, says the computer wrote them, as a braille
