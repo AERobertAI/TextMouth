@@ -243,7 +243,7 @@ final class PageNavigationTests: XCTestCase {
         XCTAssertEqual(outcome { $0.nextHeading() }, [true, true])
         XCTAssertEqual(outcome { $0.previousHeading() }, [true, true])
         XCTAssertEqual(outcome(of: { $0.nextHeading() }, at: 130), [false, false], "there is no next heading")
-        XCTAssertEqual(outcome { $0.navigateToHeading(headings[0]) }, [false, true], "a choice in Headings")
+        XCTAssertEqual(outcome { if let first = headings.first { $0.navigateToHeading(first) } }, [false, true], "a choice in Headings")
         XCTAssertEqual(outcome { $0.navigateToSearchResult(chapterIndex: 1, characterOffset: 5) }, [false, true], "a search result")
 
         /// Moves by bookmark, the key's and the skip's, one bookmark ahead.
