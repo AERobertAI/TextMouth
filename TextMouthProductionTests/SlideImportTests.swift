@@ -32,7 +32,7 @@ final class SlideImportTests: XCTestCase {
     /// A deck has pages from its first reading (a slide is a page), reads
     /// its own title and author, and is refused when it holds no text.
     func testTheFormatsPlaceInTheImport() {
-        XCTAssertEqual(PageReaderVersions.current(for: .slides), "1.0.0")
+        XCTAssertEqual(PageReaderVersions.current(for: .slides), "1.1.0")
         XCTAssertTrue(ImportedFileMetadata.readsFile(of: .slides))
         XCTAssertFalse(BookFormat.slides.isAudio)
     }
@@ -76,7 +76,7 @@ final class SlideImportTests: XCTestCase {
         XCTAssertEqual(book.format, .slides, sample, file: file, line: line)
         XCTAssertEqual(book.title, "Harbour Pilot Briefing", sample, file: file, line: line)
         XCTAssertEqual(book.author, "A. Sample", sample, file: file, line: line)
-        XCTAssertEqual(book.pageReaderVersion, "1.0.0", sample, file: file, line: line)
+        XCTAssertEqual(book.pageReaderVersion, "1.1.0", sample, file: file, line: line)
 
         let content = try openedContent(of: book)
         XCTAssertEqual(headingLines(of: content), harbourHeadings, sample, file: file, line: line)

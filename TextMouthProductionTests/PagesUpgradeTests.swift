@@ -57,7 +57,7 @@ final class PagesUpgradeTests: XCTestCase {
         case .mobi: return "1.1.3"
         case .braille: return "1.3.0"
         case .daisy: return "1.0.2"
-        case .picture, .comic: return "1.1.0"
+        case .picture, .comic, .slides, .iworkKeynote: return "1.1.0"
         default: return "1.0.0"
         }
     }
@@ -76,9 +76,9 @@ final class PagesUpgradeTests: XCTestCase {
         // Pictures of pages and comic book archives (FMT34) have their pages from their first reading.
         let withPages: Set<BookFormat> = [
             .epub, .html, .pdf, .docx, .daisy, .rtf, .rtfd, .doc, .odt, .wordml, .braille, .txt, .kfx, .mobi, .picture, .comic,
-            // A slide deck's slides are its pages from its first reading (FMT33, FMT36), at 1.0.0.
+            // A slide deck's slides are its pages from its first reading (FMT33, FMT36), at 1.1.0 since FR63.
             .slides,
-            // A Keynote presentation's slides are its pages, at 1.0.0; Pages and Numbers documents have none.
+            // A Keynote presentation's slides are its pages, at 1.1.0 since FR63; Pages and Numbers documents have none.
             .iworkKeynote,
         ]
         for format in BookFormat.allCases {

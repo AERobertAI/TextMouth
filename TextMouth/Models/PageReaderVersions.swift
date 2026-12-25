@@ -293,14 +293,19 @@ enum PageReaderVersions {
             // reading: each slide that is shown is a page, labelled with its
             // number in the deck (`SlideBookWriter`). Raise this when either
             // slide reader or the writer changes what a deck's book holds.
-            return "1.0.0"
+            // At "1.1.0" a slide's heading says its number before its title
+            // (FR63, `SlideWording.heading(number:title:)`), and a deck that
+            // begins at another number is numbered from it, so every such
+            // book is read again once.
+            return "1.1.0"
         case .iworkKeynote:
             // A Keynote presentation's pages are its slides, from its first
             // reading. Pages keeps no pages in its file, and a Numbers
             // sheet is a heading, so neither format writes any; a Pages
             // document of iWork '09, read from the PDF it carries, is the
-            // one exception, and is not read again for a version.
-            return "1.0.0"
+            // one exception, and is not read again for a version. At
+            // "1.1.0" the headings say their slides' numbers, as a deck's do.
+            return "1.1.0"
         default:
             return nil
         }

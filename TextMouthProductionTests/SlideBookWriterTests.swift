@@ -246,12 +246,13 @@ final class SlideBookWriterTests: XCTestCase {
     func testAHeadingSaysTheSlidesNumber() {
         XCTAssertEqual(SlideWording.heading(number: 4, title: "Tide Windows"), "Slide 4: Tide Windows")
         XCTAssertEqual(SlideWording.heading(number: 4, title: ""), "Slide 4")
+        XCTAssertEqual(SlideWording.heading(number: 4, title: "4"), "Slide 4")
         XCTAssertEqual(SlideWording.heading(number: 0, title: "Welcome"), "Slide 0: Welcome")
     }
 
     /// A title that already begins with its slide's number is not given it again.
     func testATitleThatBeginsWithItsNumberIsNotNumberedTwice() {
-        for title in ["Slide 4", "SLIDE 4: Moorings", "Slide 4 - Moorings", "4", "4. Moorings", "4) Moorings", "4: Moorings", "4 – Moorings", "4、係留"] {
+        for title in ["Slide 4", "SLIDE 4: Moorings", "Slide 4 - Moorings", "4.", "4. Moorings", "4) Moorings", "4: Moorings", "4 – Moorings", "4、係留"] {
             XCTAssertEqual(SlideWording.heading(number: 4, title: title), title)
         }
     }
@@ -259,48 +260,103 @@ final class SlideBookWriterTests: XCTestCase {
     /// A title that only starts with the same figure, or names another
     /// slide, is a title like any other.
     func testATitleThatOnlyStartsWithTheFigureIsNumbered() {
-        for title in ["4 Ways to Moor", "4:30 Briefing", "4.5 Metres of Water", "40. Moorings", "Slide 40", "5. Moorings", "Slide 5"] {
+        for title in [
+            "4 Ways to Moor", "4:30 Briefing", "4.5 Metres of Water", "4 - 6 June", "4–6 June", "4 – 6 June",
+            "40. Moorings", "Slide 40", "5. Moorings", "Slide 5", "2026 Results",
+        ] {
             XCTAssertEqual(SlideWording.heading(number: 4, title: title), "Slide 4: " + title)
         }
     }
 
-    /// A book imported before FR63 has the bare titles. When its text is
-    /// read again the places and the skipped heading follow their words.
-    func testPlacesFollowTheirWordsWhenHeadingsGainTheirNumbers() throws {
-        let newMarkdown = try HTMLToMarkdownConverter.convert(SlideBookWriter.html(of: deck, includesPages: true))
-        let oldMarkdown = try HTMLToMarkdownConverter.convert(
-            SlideBookWriter.html(of: deck, includesPages: true).replacingOccurrences(of: "Slide 2: ", with: "")
+    /// `deck` as a book imported before FR63, whose titled slides are headed
+    /// by the bare title, and as the book it is read again as.
+    private func booksBeforeAndAfterNumbers(_ deck: SlideDeck) throws -> (old: DocumentContent, new: DocumentContent) {
+        /// The book the parser makes of `html`.
+        func book(_ html: String) throws -> DocumentContent {
+            try MarkdownDocParser.parse(markdown: HTMLToMarkdownConverter.convert(html), title: "Deck")
+        }
+        let html = SlideBookWriter.html(of: deck, includesPages: true)
+        let bare = html.replacingOccurrences(of: "<h1>Slide [0-9]+: ", with: "<h1>", options: .regularExpression)
+        XCTAssertNotEqual(bare, html, "no heading gained its number")
+        return (try book(bare), try book(html))
+    }
+
+    /// Where a bookmark on `phrase`, saved in chapter `chapter` of `old`,
+    /// goes when `new` takes its place.
+    private func moved(
+        _ phrase: String, inChapter chapter: Int, occurrence: Int = 0, from old: DocumentContent, to new: DocumentContent
+    ) throws -> TextPlace {
+        let texts = old.chapters.map(\.text)
+        let place = try Phrase.place(of: phrase, inChapter: chapter, of: texts, occurrence: occurrence)
+        let bookmark = Bookmark(
+            number: 1, chapterIndex: place.chapter, characterOffset: place.offset, anchor: try SavedPlace.anchor(at: place, in: texts)
         )
-        let old = try MarkdownDocParser.parse(markdown: oldMarkdown, title: "Deck")
-        let new = try MarkdownDocParser.parse(markdown: newMarkdown, title: "Deck")
+        let bookmarks = PlaceRelocator.relocate(PlaceRelocator.Places(bookmarks: [bookmark]), from: { old }, to: new).places.bookmarks
+        let kept = try XCTUnwrap(bookmarks.first, "the bookmark on “\(phrase)” is gone")
+        return TextPlace(chapter: kept.chapterIndex, offset: kept.characterOffset)
+    }
+
+    /// A book imported before FR63 has the bare titles. When its text is read
+    /// again, its reading position, bookmarks, and skipped headings follow
+    /// their words.
+    func testPlacesFollowTheirWordsWhenHeadingsGainTheirNumbers() throws {
+        let (old, new) = try booksBeforeAndAfterNumbers(deck)
         let oldTexts = old.chapters.map(\.text)
         let newTexts = new.chapters.map(\.text)
-        /// Where `phrase` begins in one of `texts`.
-        func place(of phrase: String, in texts: [String]) throws -> TextPlace {
-            let chapter = try XCTUnwrap(texts.firstIndex { $0.contains(phrase) }, phrase)
-            return try Phrase.place(of: phrase, inChapter: chapter, of: texts)
-        }
-        let reading = try place(of: "Slack lasts", in: oldTexts)
-        let marked = try place(of: "Radio channel", in: oldTexts)
+        let reading = try Phrase.place(of: "Slack lasts", inChapter: 0, of: oldTexts)
         let heading = try XCTUnwrap(old.allHeadings.first { $0.text == "Tide Windows" })
         let places = PlaceRelocator.Places(
             position: ReadingPosition(
-                chapterIndex: reading.chapter, characterOffset: reading.offset,
-                anchor: try SavedPlace.anchor(at: reading, in: oldTexts)
+                chapterIndex: reading.chapter, characterOffset: reading.offset, anchor: try SavedPlace.anchor(at: reading, in: oldTexts)
             ),
-            bookmarks: [Bookmark(
-                number: 1, chapterIndex: marked.chapter, characterOffset: marked.offset,
-                anchor: try SavedPlace.anchor(at: marked, in: oldTexts)
-            )],
             skippedHeadings: [try SavedPlace.skip(of: heading, in: oldTexts)]
         )
         let moved = PlaceRelocator.relocate(places, from: { old }, to: new).places
         let position = try XCTUnwrap(moved.position)
-        XCTAssertEqual(TextPlace(chapter: position.chapterIndex, offset: position.characterOffset), try place(of: "Slack lasts", in: newTexts))
-        let bookmark = try XCTUnwrap(moved.bookmarks.first)
-        XCTAssertEqual(TextPlace(chapter: bookmark.chapterIndex, offset: bookmark.characterOffset), try place(of: "Radio channel", in: newTexts))
+        XCTAssertEqual(
+            TextPlace(chapter: position.chapterIndex, offset: position.characterOffset),
+            try Phrase.place(of: "Slack lasts", inChapter: 0, of: newTexts)
+        )
         XCTAssertEqual(moved.skippedHeadings.map(\.label), ["Slide 2: Tide Windows"])
         XCTAssertEqual(moved.waitingSkippedHeadings, [])
+        XCTAssertEqual(try self.moved("Radio channel", inChapter: 1, from: old, to: new), try Phrase.place(of: "Radio channel", inChapter: 1, of: newTexts))
+    }
+
+    /// So do bookmarks in the titles themselves, in a deck that names three
+    /// slides alike and says a title again on its slide, and the skip of the
+    /// second of the slides named alike stays on that slide.
+    func testPlacesInTitlesNamedAlikeStayOnTheirSlides() throws {
+        let deck = SlideDeck(slides: [
+            Slide(number: 1, title: "Moorings", blocks: [slideParagraph("Moorings"), slideParagraph("Lines are doubled before dusk.")]),
+            Slide(number: 2, blocks: [slideParagraph("Radio check at noon.")]),
+            Slide(
+                number: 3, title: "Moorings", blocks: [slideParagraph("Fenders hang on both sides.")],
+                notes: [slideParagraph("Ask who has the boathook.")]
+            ),
+            Slide(number: 4, title: "4. Ropes", blocks: [slideParagraph("Coil them clockwise.")]),
+            Slide(number: 5, title: "Moorings", blocks: [slideParagraph("The harbour master signs here.")]),
+        ])
+        let (old, new) = try booksBeforeAndAfterNumbers(deck)
+        XCTAssertEqual(
+            headingLines(of: new),
+            ["1: Slide 1: Moorings", "1: Slide 2", "1: Slide 3: Moorings", "1: 4. Ropes", "1: Slide 5: Moorings"]
+        )
+        let newTexts = new.chapters.map(\.text)
+        for (phrase, chapter, occurrence) in [
+            ("Moorings", 0, 0), ("Moorings", 0, 1), ("Lines are", 0, 0), ("Slide 2", 1, 0), ("Radio", 1, 0), ("Moorings", 2, 0),
+            ("Fenders", 2, 0), ("Ask who", 2, 0), ("4. Ropes", 3, 0), ("Moorings", 4, 0), ("The harbour master", 4, 0),
+        ] {
+            XCTAssertEqual(
+                try moved(phrase, inChapter: chapter, occurrence: occurrence, from: old, to: new),
+                try Phrase.place(of: phrase, inChapter: chapter, of: newTexts, occurrence: occurrence),
+                "“\(phrase)” of slide \(chapter + 1)"
+            )
+        }
+        let second = try XCTUnwrap(old.allHeadings.first { $0.chapterIndex == 2 })
+        let skip = PlaceRelocator.Places(skippedHeadings: [try SavedPlace.skip(of: second, in: old.chapters.map(\.text))])
+        let skipped = PlaceRelocator.relocate(skip, from: { old }, to: new).places
+        XCTAssertEqual(skipped.skippedHeadings.map(\.label), ["Slide 3: Moorings"])
+        XCTAssertEqual(skipped.waitingSkippedHeadings, [])
     }
 
     // MARK: - Names

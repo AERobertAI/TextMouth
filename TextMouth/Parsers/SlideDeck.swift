@@ -274,10 +274,10 @@ package enum SlideWording {
     /// "Slide 4: Tide Windows", or "Slide 4" for a slide without a title. A
     /// title that already begins with the slide's number ("Slide 4",
     /// "4. Tide Windows") is the heading as it stands, so the number is not
-    /// said twice.
+    /// said twice; one that is only the number ("4") is "Slide 4".
     /// - Parameter title: the slide's title, its white space tidied.
     package static func heading(number: Int, title: String) -> String {
-        guard !title.isEmpty else { return slide(number: number) }
+        guard !title.isEmpty, title != String(number) else { return slide(number: number) }
         guard !begins(title, withNumber: number) else { return title }
         // Translators: Heading, read aloud, of a presentation's slide that has a title. %1$@ is the slide's number in the presentation, %2$@ the title its author gave it.
         return InterfaceText.line("slideWording.slideTitle", "Slide \(String(number)): \(title)")
@@ -287,7 +287,7 @@ package enum SlideWording {
     /// "Slide 4" (in the interface's language or in English, which a deck's
     /// author may well have typed), or with the number set off as a list's
     /// is ("4.", "4)", "4:", "4 -"). A title that merely starts with that
-    /// figure ("4 Ways to Moor", "4:30 Briefing") does not.
+    /// figure ("4 Ways to Moor", "4:30 Briefing", "4 - 6 June") does not.
     private static func begins(_ title: String, withNumber number: Int) -> Bool {
         let lowered = title.lowercased()
         let spoken = [slide(number: number).lowercased(), "slide \(number)"] // l10n: no (the English words a deck's author typed, matched)
@@ -297,11 +297,14 @@ package enum SlideWording {
         let figure = String(number)
         guard lowered.hasPrefix(figure) else { return false }
         let rest = lowered.dropFirst(figure.count).drop { $0 == " " }
-        guard let mark = rest.first else { return true }
+        guard let mark = rest.first else { return false }
         // A full-width mark needs no space after it; an ASCII one does, or
         // it is part of a longer figure ("4.5 knots").
         if "、．：）".contains(mark) { return true }
-        return ".):-–—".contains(mark) && (rest.dropFirst().first?.isWhitespace ?? true)
+        let after = rest.dropFirst()
+        guard after.first?.isWhitespace ?? true else { return false }
+        // A dash before another figure is a span: "4 - 6 June".
+        return ".):".contains(mark) || "-–—".contains(mark) && !(after.first { !$0.isWhitespace }?.isNumber ?? false)
     }
 
     /// The heading of a slide that has no title: "Slide 12".

@@ -267,7 +267,7 @@ final class IWorkSampleTests: XCTestCase {
         let keynote = try importedForTest(copyOfFormatSample("keynote/tide-table-talk.key")).book
         XCTAssertEqual(keynote.format, .iworkKeynote)
         XCTAssertEqual(keynote.title, "tide-table-talk")
-        XCTAssertEqual(keynote.pageReaderVersion, "1.0.0")
+        XCTAssertEqual(keynote.pageReaderVersion, "1.1.0")
         let keynoteContent = try openedContent(of: keynote)
         XCTAssertEqual(headingLines(of: keynoteContent), ["1: Slide 1: Reading a Tide Table", "1: Slide 2", "1: Slide 4: Questions"])
         XCTAssertEqual(keynoteContent.chapters.flatMap { $0.pages.map(\.label) }, ["1", "2", "4"])
