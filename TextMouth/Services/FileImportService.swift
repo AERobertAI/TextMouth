@@ -747,6 +747,11 @@ struct ZipImportResult {
     /// the library or found earlier in the archive: none of them is
     /// imported, and none is a failure.
     var skippedDuplicates = 0
+    /// Whether one of those may not be there after all: the library's row has
+    /// its checksum, and the book's files couldn't show that they are that
+    /// file, or have another one (B254). The ZIP is then neither deleted nor
+    /// offered for deletion.
+    var skippedUnproven = false
     /// The files the batch passed over as no book TextMouth imports, which
     /// the alert of a batch that found no book names by kind.
     var nonBookFiles = NonBookFiles()
@@ -766,11 +771,11 @@ struct ZipImportResult {
 
     /// Whether the original ZIP must be kept whatever the "After Importing
     /// a Book" preference says: a file in it failed, a book from it is
-    /// incomplete or lacks sound, or the batch was cancelled before every
-    /// book was imported, so the ZIP is still the only complete copy of
-    /// something.
+    /// incomplete or lacks sound, a book was skipped that may not be in the
+    /// library, or the batch was cancelled before every book was imported,
+    /// so the ZIP is still the only complete copy of something.
     var keepsOriginal: Bool {
-        !failures.isEmpty || !incompleteBooks.isEmpty || lacksSound || cancellation != nil
+        !failures.isEmpty || !incompleteBooks.isEmpty || lacksSound || skippedUnproven || cancellation != nil
     }
 
     /// Whether the library's alert has something to say about the batch
@@ -1113,7 +1118,7 @@ enum FileImportService {
     /// a loose DAISY book's import holds (TODO I02), or, for a book imported
     /// from its unpacked folder, that folder's checksum, which the packed
     /// file's entries give again (FR79).
-    private static func content(at contentURL: URL, of format: BookFormat, hasChecksum recorded: String) throws -> Bool {
+    static func content(at contentURL: URL, of format: BookFormat, hasChecksum recorded: String) throws -> Bool {
         if try contentChecksum(of: contentURL, format: format) == recorded {
             return true
         }
@@ -1795,7 +1800,7 @@ enum FileImportService {
     /// it needs (`DAISYPackageInventory.ofSource(_:)`). Nil for any other
     /// source, a DAISY ZIP included, and for any source in another format,
     /// such as an unpacked EPUB that also has a package file.
-    private static func daisyPackage(of source: URL, format: BookFormat?) throws -> DAISYPackageInventory? {
+    static func daisyPackage(of source: URL, format: BookFormat?) throws -> DAISYPackageInventory? {
         // An NLS BARD braille book (FMT56) is a braille book kept as loose
         // files the same way: its package file and its volumes. `ofSource`
         // answers nil for any other braille source, a plain BRF included.
@@ -2701,6 +2706,7 @@ enum FileImportService {
         toFolder folderPath: String = "",
         existingHashes: Set<String> = [],
         existingBookIDs: Set<UUID> = [],
+        match: @escaping (String) -> LibraryChecksumMatch = { _ in .held },
         progress: ((ZipImportProgress) -> Void)? = nil,
         isCancelled: @escaping ImportCancellationCheck = { false }
     ) throws -> ZipImportResult {
@@ -2709,6 +2715,7 @@ enum FileImportService {
             toFolder: folderPath,
             existingHashes: existingHashes,
             existingBookIDs: existingBookIDs,
+            match: match,
             progress: progress,
             isCancelled: isCancelled
         ) { directory, budget, extraction in
@@ -2735,6 +2742,7 @@ enum FileImportService {
         toFolder folderPath: String = "",
         existingHashes: Set<String> = [],
         existingBookIDs: Set<UUID> = [],
+        match: @escaping (String) -> LibraryChecksumMatch = { _ in .held },
         progress: ((ZipImportProgress) -> Void)? = nil,
         isCancelled: @escaping ImportCancellationCheck = { false }
     ) throws -> ZipImportResult {
@@ -2743,6 +2751,7 @@ enum FileImportService {
             toFolder: folderPath,
             existingHashes: existingHashes,
             existingBookIDs: existingBookIDs,
+            match: match,
             progress: progress,
             isCancelled: isCancelled
         ) { directory, budget, extraction in
@@ -2759,6 +2768,7 @@ enum FileImportService {
         toFolder folderPath: String,
         existingHashes: Set<String>,
         existingBookIDs: Set<UUID>,
+        match: @escaping (String) -> LibraryChecksumMatch,
         progress: ((ZipImportProgress) -> Void)?,
         isCancelled: @escaping ImportCancellationCheck,
         extract: BatchExtraction
@@ -2812,6 +2822,7 @@ enum FileImportService {
                 toFolder: folderPath,
                 existingHashes: existingHashes,
                 existingBookIDs: existingBookIDs,
+                match: match,
                 progress: progress,
                 isCancelled: isCancelled
             )
@@ -2825,6 +2836,7 @@ enum FileImportService {
                 incompleteBooks: imported.incompleteBooks,
                 cancellation: imported.cancellation,
                 skippedDuplicates: imported.skippedDuplicates,
+                skippedUnproven: imported.skippedUnproven,
                 nonBookFiles: candidates.nonBookFiles,
                 tookOnlyPartOfABook: imported.tookOnlyPartOfABook
             )
@@ -2985,6 +2997,10 @@ enum FileImportService {
     ///   - existingBookIDs: the books the library lists; a package whose
     ///     record names one of them, or a book this batch imported, is
     ///     skipped as a duplicate, so no two rows ever share an ID.
+    ///   - match: what the library's books hold of one of `existingHashes`,
+    ///     asked before a file is skipped for it, since a row can have
+    ///     another file's checksum (`LibraryViewModel.lookForFile(withChecksum:)`,
+    ///     B254). A file that no book has after all is imported.
     ///   - progress: told first the size each file is timed by
     ///     (`ZipImportProgress.foundBooks`), then, for each file, that it
     ///     begins by reading the file, or a package by checking it
@@ -3007,6 +3023,7 @@ enum FileImportService {
         toFolder folderPath: String,
         existingHashes: Set<String> = [],
         existingBookIDs: Set<UUID> = [],
+        match: (String) -> LibraryChecksumMatch = { _ in .held },
         progress: ((ZipImportProgress) -> Void)? = nil,
         isCancelled: ImportCancellationCheck = { false },
         checksum: (URL) throws -> String = { try importHash(of: $0) },
@@ -3023,10 +3040,14 @@ enum FileImportService {
         // The books skipped as duplicates, which the batch's end says when
         // it brings no new book (FR10).
         var skippedDuplicates = 0
+        // Whether one of them may not be in the library after all (B254).
+        var skippedUnproven = false
         var tookOnlyPartOfABook = false
         // Track hashes from this batch to avoid creating duplicate .tmbs
         // when the same file appears multiple times in a single zip
         var seenHashes = existingHashes
+        // Those that only the library's rows vouch for so far (B254).
+        var unprovenHashes = existingHashes
         // The books listed or imported so far, by ID, so that a package
         // naming one of them never becomes a second row of it.
         var seenBookIDs = existingBookIDs
@@ -3049,7 +3070,8 @@ enum FileImportService {
                     lacksSound: lacksSound,
                     incompleteBooks: incompleteBooks,
                     cancellation: .afterBooks(completed: index, total: total),
-                    skippedDuplicates: skippedDuplicates
+                    skippedDuplicates: skippedDuplicates,
+                    skippedUnproven: skippedUnproven
                 )
             }
 
@@ -3078,10 +3100,21 @@ enum FileImportService {
                 package = nil
                 hash = try? checksum(fileURL)
             }
-            let isKnownChecksum = hash.map { seenHashes.contains($0) } ?? false
+            var isKnownChecksum = hash.map { seenHashes.contains($0) } ?? false
             let isListedBook = (try? package?.get().bookID).map { seenBookIDs.contains($0) } ?? false
+            if let hash, unprovenHashes.remove(hash) != nil {
+                switch match(hash) {
+                case .held: break
+                case .unproven: skippedUnproven = true
+                case .none:
+                    seenHashes.remove(hash)
+                    isKnownChecksum = false
+                }
+            }
             if isKnownChecksum || isListedBook {
                 skippedDuplicates += 1
+                // The package of a listed book whose file is another one.
+                if !isKnownChecksum { skippedUnproven = true }
                 progress?(.importing(done: number, total: total, skippedDuplicate: true))
                 continue
             }
@@ -3130,7 +3163,8 @@ enum FileImportService {
                     lacksSound: lacksSound,
                     incompleteBooks: incompleteBooks,
                     cancellation: .afterBooks(completed: index, total: total),
-                    skippedDuplicates: skippedDuplicates
+                    skippedDuplicates: skippedDuplicates,
+                    skippedUnproven: skippedUnproven
                 )
             } catch {
                 // The summary names the file, so the message is the reason
@@ -3152,6 +3186,7 @@ enum FileImportService {
             lacksSound: lacksSound,
             incompleteBooks: incompleteBooks,
             skippedDuplicates: skippedDuplicates,
+            skippedUnproven: skippedUnproven,
             tookOnlyPartOfABook: tookOnlyPartOfABook
         )
     }

@@ -397,6 +397,38 @@ final class ZIPImportTests: XCTestCase {
         XCTAssertNil(result.failureSummary, "an alert would follow the batch")
     }
 
+    /// The library's rows say that they have both files, and its books' files say otherwise (B254): the first is in no
+    /// book after all, so it is imported, and once only. The second can't be told, so it is skipped as before, and the
+    /// archive, which may hold the only copy, stays.
+    func testAFileOnlyARowVouchesForIsLookedForInTheLibrary() throws {
+        let directory = try makeSandboxDirectory("zip-loop-match")
+        let files = try ["missing", "missing", "away"].enumerated().map { index, text in
+            let file = directory.appendingPathComponent("\(index).txt")
+            try Data(text.utf8).write(to: file)
+            return file
+        }
+        let known = Set(try files.map { try FileImportService.md5Hash(of: $0) })
+        let missing = try FileImportService.md5Hash(of: try XCTUnwrap(files.first))
+        /// The batch, when the library says `away` of the third file.
+        func batch(away: LibraryChecksumMatch) -> ZipImportResult {
+            FileImportService.importSupportedFiles(
+                files, toFolder: "", existingHashes: known, match: { $0 == missing ? .none : away },
+                importer: { url, _, hash, _ in
+                    ImportedBook(book: Book(
+                        title: url.lastPathComponent, format: .txt, filePath: url.path, md5Hash: try XCTUnwrap(hash)
+                    ))
+                }
+            )
+        }
+
+        for (away, keepsTheArchive) in [(LibraryChecksumMatch.unproven, true), (.held, false)] {
+            let result = batch(away: away)
+            XCTAssertEqual(result.books.map(\.title), ["0.txt"])
+            XCTAssertEqual(result.skippedDuplicates, 2)
+            XCTAssertEqual(result.keepsOriginal, keepsTheArchive)
+        }
+    }
+
     /// A batch that finds no book counts the files it passed over by
     /// extension, in any case, those in an archive inside it too, but not
     /// hidden files or the copies macOS keeps in `__MACOSX`, and its end is

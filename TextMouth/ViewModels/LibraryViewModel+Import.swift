@@ -363,6 +363,10 @@ extension LibraryViewModel {
             let observer = progress.observeBook(url.lastPathComponent, startingAt: .checkingPackage, then: queue.stepObserver)
             do {
                 let source = try FileImportService.identifyTMBPackage(at: url)
+                // A book listed by its ID opens whatever its checksum is.
+                if DispatchQueue.main.sync(execute: { self.bookByID(source.bookID) }) == nil {
+                    self.lookForFile(withChecksum: source.md5Hash)
+                }
                 var isListed = false
                 // On the main thread: the library is read there, and the
                 // window opens there.
@@ -828,9 +832,11 @@ extension LibraryViewModel {
                             (Set(self.library.libraryBooks.map(\.md5Hash)), Set(self.library.books.map(\.id)))
                         }
                     },
+                    match: { self.lookForFile(withChecksum: $0) },
                     isCancelled: cancellation.check,
                     chapterNames: chapterNames
                 )
+                if case .book(let imported) = imported { self.lookForFile(withChecksum: imported.book.md5Hash) }
                 DispatchQueue.main.sync {
                     switch imported {
                     case .book(let book):
@@ -907,6 +913,7 @@ extension LibraryViewModel {
                         if !captions.isEmpty { result.isFromFolder = true }
                         imported = result
                     }
+                    self.lookForFile(withChecksum: imported.book.md5Hash)
                     DispatchQueue.main.sync {
                         self.completeSingleImportedBook(imported, originalURL: source, request: request)
                     }
@@ -972,6 +979,7 @@ extension LibraryViewModel {
                     observer: progress.observeBook(download.file.lastPathComponent, then: queue.stepObserver),
                     web: WebImportOrigin(source: WebPageText.sourceWithDigest(of: download, reading: reading), reading: reading)
                 )
+                self.lookForFile(withChecksum: imported.book.md5Hash)
                 DispatchQueue.main.sync {
                     self.completeSingleImportedBook(imported, originalURL: download.file, request: request)
                 }
@@ -1240,6 +1248,8 @@ extension LibraryViewModel {
                     toFolder: folderPath,
                     observer: progress.observeBook(bookTitle, startingAt: .preparingPackage, then: queue.stepObserver)
                 )
+                // A text discarded as one the library has is gone.
+                self.lookForFile(withChecksum: imported.book.md5Hash)
                 // Synchronously, as every import adds its book: before the
                 // import's storage work ends (TODO S04).
                 DispatchQueue.main.sync {
