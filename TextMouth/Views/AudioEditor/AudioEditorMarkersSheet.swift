@@ -299,6 +299,9 @@ struct AudioEditorRenameRow: View {
                 #endif
         }
         .listRowButtonStyle()
+        // Early enough also where VoiceOver pressed Rename: the list draws
+        // this row a turn after the press. Outside a list it would be lost
+        // (B251).
         .onAppear { fieldFocused = true }
     }
 }

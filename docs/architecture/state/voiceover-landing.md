@@ -90,11 +90,10 @@ VoiceOver follows the keyboard there and says the control as it comes, and a req
   VoiceOver said "Play button" once in 34 of 34 (run 51637923677).
   Where the keyboard came to Play after a request instead, VoiceOver broke the words off and began again in 142 of 142 (run 51602777650).
 - To a control that takes the keyboard anyway: a text field, a bookmark's row, and Current Heading's row.
-  Bookmarks is an exception while it is open (Where the keyboard follows VoiceOver on the Mac).
   Where the keyboard came 0.5 seconds after a request instead, VoiceOver began Current Heading's row again in 5 of 5, and broke the name of Search in Book's field off in 11 of 30 (runs 51637923677 and 51655231354).
   Headings and the Sleep Timer take no keyboard as they open, and nothing broke off what VoiceOver said there after a request.
 
-In a short list of bookmarks the keyboard leads only as the sheet opens ([after a Delete](#the-next-bookmark-after-a-delete-add-save-or-cancel)).
+In a short list of bookmarks the keyboard leads VoiceOver to a row only as the sheet opens ([after a Delete](#the-next-bookmark-after-a-delete-add-save-or-cancel)).
 
 While VoiceOver is still coming into the window, the keyboard waits 0.5 seconds after its first landing there (`comingIn`); once VoiceOver is in it, as for Current Heading, it moves at once.
 Any key or click in that time, a shortcut's too, leaves VoiceOver where it is; a field that takes the keyboard gets it with that key.
@@ -113,6 +112,27 @@ A long list keeps it, since it tells of its rows itself: after a Delete VoiceOve
 A control that can't have the keyboard, such as a text, a progress bar or a dimmed button, is asked for in such a sheet after VoiceOver is told its window, as at every second request.
 That doesn't help yet: in 22 of 22 sheets that start on a text VoiceOver stayed on Close (run 51602777650).
 The window names the control as its focused element once the app has moved the keyboard there, so only a landing counts as VoiceOver's arrival then.
+
+## A field that a press draws on the Mac
+<!-- id: field-drawn-by-a-press; keys: B251, onAppear, FocusState, FocusState lost, accessibilityPerformPress, performClick, Edit Note, Rename; src: TextMouth/Views/Reader/BookmarkPanelView.swift, TextMouth/Views/AudioEditor/AudioEditorMarkersSheet.swift, TextMouthProductionTests/AccessibilityTestSupport.swift -->
+
+A field that comes into an open window with the press of a button, such as a bookmark's note after Edit Note, is its marked control.
+If it asks for the keyboard itself in `onAppear`, `task` or `onChange`, it doesn't get it where the button was pressed through accessibility, as VoiceOver does (B251).
+After Edit Note the keyboard went to another bookmark's button and VoiceOver landed nowhere, 5 of 5 (run 51685744115).
+A small copy of the panel in a window that is never shown gave (macOS 27.2):
+
+| The field asks | Pressed through accessibility | Clicked |
+|---|---|---|
+| in `onAppear` | 0 of 24 | 26 of 26 |
+| in `task`, or in `onChange` | 0 of 6 | 6 of 6 |
+| in the button's own action, a turn of the main queue later, or 0.15 seconds later | 9 of 9 | 9 of 9 |
+| in `onChange` or the action, and was there before | 6 of 6 | 6 of 6 |
+| as the marked control | 27 of 27 | 29 of 29 |
+| in `onAppear`, in a row of a `List` | 14 of 14 | 14 of 14 |
+
+`defaultFocus` never brought it, 0 of 3 each.
+The cure isn't measured with VoiceOver yet.
+Tests press through accessibility with `pressButton(named:in:)`; a click doesn't show the fault.
 
 ## The next bookmark after a Delete, Add, Save or Cancel
 <!-- id: bookmark-asked-then-keyboard; keys: B240, keyboardFollows, BookmarkPanelFocusRequest, next bookmark said twice; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Views/Reader/BookmarkPanelView.swift, TextMouthProductionTests/VoiceOverLandingTests.swift, TextMouthProductionTests/BookmarkKeyboardAccessTests.swift -->

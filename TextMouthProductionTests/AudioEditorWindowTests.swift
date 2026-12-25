@@ -276,6 +276,22 @@ final class AudioEditorWindowTests: XCTestCase {
         }
     }
 
+    /// Rename, pressed as VoiceOver presses it, gives the name's field the
+    /// keyboard. The field asks for it in `onAppear`, which is too early
+    /// outside a list (B251).
+    func testRenamePressedAsVoiceOverDoesGivesTheFieldTheKeyboard() async throws {
+        let model = try await openRamp(seconds: 4, loadsPreview: false).model
+        model.addMarker()
+        let rename = AudioEditorWording.rowButton(AudioEditorWording.renameButton, AudioEditorWording.markerSubject(1))
+        try withHostedView(AudioEditorMarkersSheet(model: model), until: {
+            !self.accessibilityElements(labelled: rename, in: $0).isEmpty
+        }) { hosting in
+            try pressButton(named: rename, in: hosting)
+            let isInTheField = waitUntil(timeout: 5) { editableTextFields(in: hosting).first?.currentEditor() != nil }
+            XCTAssertTrue(isInTheField, "The name's field did not get the keyboard")
+        }
+    }
+
     // MARK: - Return
 
     /// One press of Return runs a sheet's command once, with the keyboard

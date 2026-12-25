@@ -108,6 +108,18 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertEqual(moves, [place.marked], "VoiceOver stood in the window and was left off its new control")
     }
 
+    /// The marked control goes while VoiceOver is on it, and another gets the mark, as when a bookmark is deleted from VoiceOver's Actions menu.
+    /// The old one, still marked, isn't taken for the new one: VoiceOver is asked at once, and comes there wherever it lands meanwhile.
+    func testAMarkedControlThatWentIsNotTakenForTheNewOne() {
+        let place = Place(takesKeyboard: false)
+        defer { place.window.close() }
+        VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+        place.marked.removeFromSuperview()
+        place.other.setAccessibilityIdentifier(voiceOverFocusID)
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window, takesKeyboard: {}, keyboardFollows: true)
+        XCTAssertEqual(moves, [place.other], "VoiceOver was taken to be on the new control")
+    }
+
     /// The keyboard goes to Play first, and VoiceOver follows it there, so that the window remembers Play. After a request it
     /// broke "Play button" off and VoiceOver began again; without it a sheet that closed left VoiceOver at "Where Am I?" (B241).
     func testTheKeyboardBringsVoiceOverToPlay() {
