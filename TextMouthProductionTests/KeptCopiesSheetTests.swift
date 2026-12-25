@@ -12,6 +12,9 @@ final class KeptCopiesSheetTests: XCTestCase {
     /// The row as Book Information shows it for one kept file of five bytes.
     private static var row: String { "Kept Copies, 1, " + ImportProgressWording.size(5) }
 
+    /// The names of what VoiceOver was asked to go to, in order.
+    private var asked: [String] = []
+
     /// A text book with a kept file of five bytes, once called Harbour Pilots.txt, in a library of the test's own.
     private func makeBook(_ label: String) throws -> (world: IntegrationWorld, book: Book, copy: URL) {
         let world = try makeIntegrationWorld(label)
@@ -97,6 +100,53 @@ final class KeptCopiesSheetTests: XCTestCase {
             XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet == nil }, "Done left the list open")
             XCTAssertTrue(waitUntil(timeout: 10) { !self.hasButton(Self.row, in: hosting) }, "The row stayed without a copy")
             XCTAssertTrue(hasButton("Save", in: hosting), "Book Information closed with the list")
+        }
+    }
+
+    /// As the list closes, VoiceOver is asked back to the button it was opened from, if it comes back elsewhere, and nothing is
+    /// asked as the list opens. Where the last copy went meanwhile, and the button with it, nothing is asked either: Book
+    /// Information marks no control, so macOS places VoiceOver. A recorder stands in for what moves VoiceOver.
+    func testVoiceOverGoesBackToTheButtonAsTheListCloses() throws {
+        try TestMachine.skipUnlessGitHubRunner("The list opens on screen")
+        let saved = (VoiceOverLanding.mover, VoiceOverLanding.keyboardMover, VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront)
+        defer { (VoiceOverLanding.mover, VoiceOverLanding.keyboardMover, VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront) = saved }
+        let record: VoiceOverLanding.Mover = { [weak self] target, _ in
+            self?.asked.append((target as AnyObject).accessibilityLabel?() ?? "no label")
+        }
+        (VoiceOverLanding.mover, VoiceOverLanding.keyboardMover) = (record, record)
+        VoiceOverLanding.voiceOverRuns = { true }
+        VoiceOverLanding.isFront = { _ in true }
+        VoiceOverLanding.shared.start()
+
+        let (world, book, copy) = try makeBook("Kept Copies Return")
+        let label = try XCTUnwrap(PhoneKeptCopy.list(in: book.tmbDirectory).first?.label)
+        /// VoiceOver lands on what `view` calls `name`.
+        func land(on name: String, in view: NSView) throws {
+            XCTAssertFalse(accessibilityElements(labelled: name, in: view).isEmpty, name)
+            let element = appElement(under: view) { $0.accessibilityLabel?() == name }
+            VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(element, name))
+        }
+        let sheet = LibraryBookInfoSheet(book: book, libraryViewModel: world.library).offeringKeptCopies(of: book, in: world.library)
+        try withHostedView(sheet, until: { self.hasButton(Self.row, in: $0) }) { hosting in
+            let window = try XCTUnwrap(hosting.window)
+            window.orderFrontRegardless()
+            for lastCopyGoes in [false, true] {
+                asked = []
+                try land(on: Self.row, in: hosting)
+                try pressButton(named: Self.row, in: hosting)
+                XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet?.contentView != nil }, "Kept Copies never opened")
+                let list = try XCTUnwrap(window.attachedSheet?.contentView)
+                XCTAssertTrue(waitUntil(timeout: 10) { !self.accessibilityElements(labelled: label, in: list).isEmpty }, "The copy isn't listed")
+                try land(on: "Done", in: list)
+                XCTAssertEqual(asked, [], "VoiceOver was sent somewhere as the list opened")
+
+                if lastCopyGoes { try FileManager.default.removeItem(at: copy) }
+                try pressButton(named: "Done", in: list)
+                XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet == nil }, "Done left the list open")
+                XCTAssertTrue(waitUntil(timeout: 10) { self.hasButton(Self.row, in: hosting) != lastCopyGoes }, "The button is wrong")
+                try land(on: "Save", in: hosting)
+                XCTAssertEqual(asked, lastCopyGoes ? [] : [Self.row])
+            }
         }
     }
 

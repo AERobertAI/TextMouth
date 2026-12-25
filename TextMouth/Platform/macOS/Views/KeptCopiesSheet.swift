@@ -61,6 +61,9 @@ struct KeptCopiesSheet: View {
         }
         .padding()
         .frame(width: 560, height: 360)
+        // As the list closes, VoiceOver goes back to the button it was opened from, as on the iPhone (the user's answer to
+        // question 17). No control here is marked, so nothing is asked as the list opens.
+        .background { VoiceOverFocus(returnsVoiceOverOnClose: true) }
         .task {
             await model.reload()
             // The last copy went since the row was drawn. After a deletion here, the list stays open.
