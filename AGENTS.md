@@ -94,7 +94,7 @@ The agent:
 
 ## Where things stand
 
-- 0.6.12 is the last published version; 0.6.13 grows on the local branch `integration/0.6.13`.
+- 0.6.12 is published; 0.6.13 grows on `integration/0.6.13`, a local branch.
 - Interface text (FR39): both apps look up their own words with their own engine, from `Strings.pack`, and ship no table of Apple's.
 - Braille: BrailleTables.pack holds every shipped liblouis table on the iPhone and four English ones on the Mac (FR40); a BARD book imports as one (FMT56).
 - Size settings (`Scripts/size_settings.py`): full for `make install` and GitHub, light for dev builds.
