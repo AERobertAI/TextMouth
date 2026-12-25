@@ -236,6 +236,15 @@ package enum WordDocumentReader {
             return try WordSections(range: range, table: table, document: document, dialect: dialect)
         }, else: .none)
 
+        // The pictures' descriptions, which Word 97 keeps with their drawings.
+        var pictures = WordPictures.none
+        if fib.layout == .modern {
+            pictures = WordPictures(
+                data: data, anchors: try? fib.range(of: .shapeAnchors, in: table),
+                drawings: try? fib.range(of: .drawings, in: table), table: table
+            )
+        }
+
         // Whether the characters at these positions (in order) are hidden or
         // deleted text, for the notes whose reference marks stand there.
         func isNotShown(_ positions: [Int]) -> [Bool] {
@@ -265,7 +274,7 @@ package enum WordDocumentReader {
             var writer = WordHTMLWriter(
                 styles: styles, sections: sections, includesPages: includesPages,
                 outputLimit: Int(DocumentByteLimit.current) * 2, paragraphs: paragraphs, characters: characters,
-                lists: lists, numbersAreWords: speaksListNumbers, fonts: fonts
+                lists: lists, numbersAreWords: speaksListNumbers, fonts: fonts, pictures: pictures
             )
             var charactersWritten = 0
             for segment in segments {

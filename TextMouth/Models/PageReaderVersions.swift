@@ -161,8 +161,9 @@ enum PageReaderVersions {
             // the Mac): their headings from the style sheet, their hidden
             // text, tracked deletions, numbering and notes by the same
             // policy, and Far East and Cyrillic text in the code page their
-            // fonts name, so every .doc book is read again once more.
-            return "1.3.0"
+            // fonts name, so every .doc book is read again once more. At
+            // "1.4.0" a Word 97 picture is read as its description (DR35).
+            return "1.4.0"
         case .odt:
             // OpenDocument text (FMT27) is read by TextMouth's own reader from
             // "1.1.0": the document's own headings, the pages of its style

@@ -43,6 +43,104 @@ final class WordDocumentReaderTests: XCTestCase {
     private let inTable = WordDocumentBuilder.modifier(WordSprm.inTable, 1)
     private var rowEnd: [UInt8] { inTable + WordDocumentBuilder.modifier(WordSprm.rowEnd, 1) }
 
+    // MARK: - Picture descriptions
+
+    /// A drawing record of `type` holding `content`, its instance `instance`.
+    private func record(_ type: Int, _ content: [UInt8], instance: Int = 0, isContainer: Bool = false) -> [UInt8] {
+        WordDocumentBuilder.le16((instance << 4) | (isContainer ? 0xF : 3)) + WordDocumentBuilder.le16(type)
+            + WordDocumentBuilder.le32(content.count) + content
+    }
+
+    /// The record of a shape `identifier` with the description `words`, hidden
+    /// if asked.
+    private func shape(_ identifier: Int, _ words: String, isHidden: Bool = false) -> [UInt8] {
+        let text = words.utf16.flatMap { WordDocumentBuilder.le16(Int($0)) } + [0, 0]
+        var table = WordDocumentBuilder.le16(0x8381) + WordDocumentBuilder.le32(text.count)
+        var count = 1
+        if isHidden {
+            table += WordDocumentBuilder.le16(0x3BF) + WordDocumentBuilder.le32(0x0002_0002)
+            count += 1
+        }
+        let id = record(0xF00A, WordDocumentBuilder.le32(identifier) + WordDocumentBuilder.le32(0))
+        return record(0xF004, id + record(0xF00B, table + text, instance: count), isContainer: true)
+    }
+
+    /// A run that anchors the picture at `offset` of the Data stream, with the
+    /// modifiers `extra` too.
+    private func pictureRun(at offset: Int, extra: [UInt8] = []) -> WordDocumentBuilder.Run {
+        var run = WordDocumentBuilder.Run("\u{1}")
+        run.isSpecial = true
+        run.extraModifiers = WordDocumentBuilder.le16(WordSprm.pictureLocation) + WordDocumentBuilder.le32(offset) + extra
+        return run
+    }
+
+    /// The `PICF` and drawing record of a picture described as `words`.
+    private func inlinePicture(_ words: String, isHidden: Bool = false) -> [UInt8] {
+        let drawing = shape(1, words, isHidden: isHidden)
+        let header = 0x44
+        var bytes = WordDocumentBuilder.le32(header + drawing.count) + WordDocumentBuilder.le16(header)
+            + WordDocumentBuilder.le16(0x64)
+        bytes += [UInt8](repeating: 0, count: header - bytes.count)
+        return bytes + drawing
+    }
+
+    /// A picture in the line is read where it stands, apart from the words
+    /// beside it; a hidden one, other data in its place, and a picture with no
+    /// description leave the text as it was.
+    func testAPictureInTheLineOfAWordDocumentIsRead() throws {
+        var builder = WordDocumentBuilder()
+        let first = inlinePicture("A red boat.")
+        let second = inlinePicture("Unseen", isHidden: true)
+        builder.dataStream = first + second + inlinePicture("")
+        builder.paragraphs = [
+            .init(runs: [.init("Before"), pictureRun(at: 0), .init("after.")]),
+            .init(runs: [
+                .init("One "), pictureRun(at: first.count), pictureRun(at: first.count + second.count),
+                pictureRun(at: 0, extra: WordDocumentBuilder.modifier(WordSprm.pictureIsData, 1)), .init("two.")
+            ]),
+        ]
+        XCTAssertEqual(
+            try body(of: builder.build()),
+            "<p>Before <img alt=\"A red boat.\"> after.</p>\n<p>One two.</p>\n"
+        )
+    }
+
+    /// A floating shape is read after the paragraph that holds its anchor, a
+    /// group by its own words and then its shapes'.
+    func testAFloatingShapesDescriptionIsReadAfterItsParagraph() throws {
+        var builder = WordDocumentBuilder()
+        builder.paragraphs = [.init("The crew \u{8}sailed."), .init("Next.")]
+        let group = record(0xF003, shape(1027, "Two signs") + shape(1028, "Left"), isContainer: true)
+        let drawings = record(0xF000, [], isContainer: true) + [0]
+            + record(0xF002, record(0xF003, shape(1025, "") + group, isContainer: true), isContainer: true)
+        // One anchor, of the character at position 9, naming the group.
+        let anchors = WordDocumentBuilder.le32(9) + WordDocumentBuilder.le32(100) + WordDocumentBuilder.le32(1027)
+            + [UInt8](repeating: 0, count: 22)
+        builder.extraStructures = [.shapeAnchors: anchors, .drawings: drawings]
+        XCTAssertEqual(
+            try body(of: builder.build()),
+            "<p>The crew sailed.</p>\n<p><img alt=\"Two signs\"></p>\n<p><img alt=\"Left\"></p>\n<p>Next.</p>\n"
+        )
+    }
+
+    /// Drawing records that do not fit, or that nest without end, give no
+    /// words and no error.
+    func testDamagedDrawingRecordsGiveNoWords() throws {
+        var nest = shape(1027, "Deep")
+        for _ in 0..<200 { nest = record(0xF003, nest, isContainer: true) }
+        for drawings in [[0xFF, 0xFF, 0xFF], record(0xF000, []) + [0] + record(0xF002, nest), Array(shape(1027, "Cut").dropLast(3))] {
+            var builder = WordDocumentBuilder()
+            builder.paragraphs = [.init("A\u{8}.")]
+            builder.dataStream = drawings.map { UInt8($0) }
+            builder.extraStructures = [
+                .shapeAnchors: WordDocumentBuilder.le32(1) + WordDocumentBuilder.le32(9) + WordDocumentBuilder.le32(1027)
+                    + [UInt8](repeating: 0, count: 22),
+                .drawings: drawings.map { UInt8($0) },
+            ]
+            XCTAssertEqual(try body(of: builder.build()), "<p>A.</p>\n")
+        }
+    }
+
     // MARK: - The Samples
 
     func testTheTextutilSampleKeepsItsWordsBoldAndTable() throws {

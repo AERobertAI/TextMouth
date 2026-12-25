@@ -36,7 +36,7 @@ final class PagesUpgradeTests: XCTestCase {
     /// ISO-2022-JP declarations), plain text at 1.1.0 (no heading at a line without capitals, B198; at 1.0.1 the same
     /// decoder), rich text (.rtf and .rtfd), read by TextMouth's own reader
     /// since FMT47 and with its follow-ups since, and pictures by their descriptions, DR35, at 1.3.0, Word (.doc: 97-2003
-    /// since FMT47, and Word 6 and Word 95 with it since) at 1.3.0, Word (.docx,
+    /// since FMT47, and Word 6 and Word 95 with it since, and pictures by their descriptions, DR35) at 1.4.0, Word (.docx,
     /// with its table styles and document defaults, its symbols by font, and its
     /// line breaks as lines, B159, and pictures by their descriptions, DR35, and table styles' symbol fonts, DR20, since) at 1.5.0, Word 2003 XML (.wordml, read by its own
     /// reader since FMT53, with hidden row marks and symbols by font, and pictures by their descriptions and table styles' symbol fonts, since) at 1.4.0, OpenDocument
@@ -51,8 +51,7 @@ final class PagesUpgradeTests: XCTestCase {
         case .html: return "1.0.7"
         case .txt: return "1.1.0"
         case .rtf, .rtfd: return "1.3.0"
-        case .doc: return "1.3.0"
-        case .wordml: return "1.4.0"
+        case .doc, .wordml: return "1.4.0"
         case .docx: return "1.5.0"
         case .odt: return "1.1.0"
         case .mobi: return "1.1.4"
