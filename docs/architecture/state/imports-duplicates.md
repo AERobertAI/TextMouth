@@ -258,10 +258,14 @@ That one is the replacement, whose record Replace Existing wrote after the old c
 Folder-path fixes wait for the walk's end, so the other package is never written.
 
 ## Verifying files before skipping or deleting
-<!-- id: verifying-files-before-skipping-deleting; keys: BookFileReading, lookForFile, CHECKSUM_CORRECTED, skippedUnproven, compareFiles, booksLeftOut, deviceMark, B261; src: TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/FileImportService.swift, TextMouth/Base/FolderContents.swift, TextMouth/ViewModels/DuplicateFinderModel.swift, TextMouth/Services/ImportStaging.swift, TextMouth/Services/ImportScratchSpace.swift -->
+<!-- id: verifying-files-before-skipping-deleting; keys: BookFileReading, lookForFile, lookAtFiles, CHECKSUM_CORRECTED, originalStamp, compareFiles, booksLeftOut, deviceMark; src: TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/FileImportService.swift, TextMouth/Base/FolderContents.swift, TextMouth/ViewModels/DuplicateFinderModel.swift, TextMouth/Services/ImportStaging.swift, TextMouth/Services/ImportScratchSpace.swift, TextMouth/Models/ImportDecision.swift -->
 
 - A row's checksum says which books may be the same, never that they are: `LibraryViewModel.lookForFile(withChecksum:)` reads the book's own files (`BookFileReading`) and answers `.held`, `.none` or `.unproven`.
   A row whose checksum is certainly another file's gets its own (`correctChecksum(of:to:)`, log tag `CHECKSUM_CORRECTED`).
+- The sync leaves out a new book whose checksum a row here has; `lookAtFiles(withChecksums:)` then reads that row's files, once for each checksum in a launch, and a corrected row lets the book come with the next sync.
+- Saved audio edits make a folder of tracks another file than its archive for that look alone (`countsAudioEdits`).
+  An import must go on asking about the archive of an edited audiobook, since the question says that the edits would go.
+- `ImportRequest.importing(_:)` stamps the original as its import begins, and `deleteOriginalFile(at:unchangedSince:using:)` deletes nothing whose stamp differs or can't be read.
 - `importSupportedFiles` asks it through `match:` before it skips a file; `ZipImportResult.skippedUnproven` keeps the archive.
 - `ZipImportResult.skippedUnproven` is also set for a `.tmb` package skipped by its ID or checksum; `mayLetOriginalGo(_:)` is the one place that asks it.
 - An audiobook's folder is read through `FolderContents.allRegularFilePaths(in:)`, which throws where a folder inside can't be listed.

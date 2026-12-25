@@ -273,6 +273,10 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - A picture inside a ZIP of books, an audiobook's tracks, or a DAISY archive is not a book; a ZIP holding only pictures imports nothing (rename it to .cbz to read it as a comic), and a .cbz inside a ZIP of books imports as a comic.
 - Beside an audiobook's tracks, a picture, a comic, a spreadsheet, a caption file, or a FictionBook leaves the ZIP one audiobook.
   Any other book there makes it a batch of books.
+- An audiobook's ZIP is kept when it also holds a comic, a FictionBook, a spreadsheet, another archive, or a transcript that TextMouth didn't attach.
+  Where After Importing a Book would have deleted the ZIP or asked, the alert "Book Imported" says "The original file was kept: TextMouth imported only the audiobook “Harbour Pilots” from the archive “pilots.zip”."
+  It also names what wasn't imported, such as “Extras.cbz”, and says to unzip the archive for the rest.
+  Pictures, playlists, cue sheets, and attached transcripts don't keep it.
 - A file name with accents in a ZIP is read right whichever program packed it, the Mac's own zip and ditto among them.
   Version 0.6.10 and earlier misread some of these names, so a book they added can lack the files so named:
   - An EPUB gains its missing chapters through Redo Text Extraction, in Storage settings.
@@ -305,6 +309,10 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   The alert says which and, where the setting would have deleted the file or asked, "The original file was kept: TextMouth could not read all of it."
   A ZIP's alert ends with "The original file was kept."
   With [Keep originals of converted audio](settings-storage.md) on, a file decoded only in part may go, since the book's package holds it.
+- The original stays, too, when its size or date changed after the import began, as when you saved a new edition under the same name.
+  A banner in the Library window then says "The original file “Notes.epub” could not be deleted: It changed after TextMouth began to import it."
+  When TextMouth can't look at the file as it is about to delete it, the banner says why, and Retry tries again.
+  A file that it couldn't look at when the import began is kept without a question.
 - TextMouth also keeps files opened inside a .tmb package or its own data directory, since they can be part of a book still in the library.
   They are kept with nothing said, and the debug log notes it.
 
