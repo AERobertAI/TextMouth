@@ -197,7 +197,8 @@ final class VoiceOverWait {
 /// AppKit has no element for what is in a page. As VoiceOver lands there it names any other one of the app's, such as "Heading 15 of 24" beside
 /// the page, or it tells of no landing. Nothing in what it tells says so. But VoiceOver comes to a paragraph with the page's focus: it moves
 /// that along with its cursor, and follows it where the app has moved it. Replayed over three runs on GitHub's Mac, with WebKit's taking of the
-/// keyboard for the page's own word, this told all of 182 landings in a page from 113 on the app's elements, judged by what VoiceOver said.
+/// keyboard for the page's own word, this told all of 182 landings in a page from 113 in a sheet over it, judged by what VoiceOver said. No
+/// landing in these runs was on a control beside a page that kept the keyboard.
 struct VoiceOverPageLandings: Equatable, Sendable {
     /// How long after VoiceOver was brought into the page its landing may come: it took up to 0.2 seconds, and 0.29 once a sheet had closed.
     static let patience: TimeInterval = 0.5

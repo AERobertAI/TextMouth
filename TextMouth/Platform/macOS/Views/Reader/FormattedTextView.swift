@@ -69,7 +69,7 @@ enum ReaderControlsFocus {
     static func place(in window: NSWindow, hidesText: VoiceOverLanding.TextHider? = nil) {
         if let page = FormattedTextView.webView(holding: window.firstResponder) {
             window.makeFirstResponder(nil)
-            // Until Play has the keyboard VoiceOver stays in the page, and lands there once more.
+            // Until Play has the keyboard VoiceOver stays in the page. It landed there once more in 1 of 65 ways out.
             VoiceOverLanding.shared.voiceOverComes(into: page)
         }
         VoiceOverLanding.shared.moveToMarkedElement(in: window, leavesText: true, hidesText: hidesText)

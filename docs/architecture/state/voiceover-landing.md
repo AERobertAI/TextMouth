@@ -145,7 +145,8 @@ It is in the page, and VoiceOver counts as there from the start:
 
 Any other landing is where AppKit says.
 So with VoiceOver on Skip Forward and the keyboard still in the page, a press of that button leaves it there.
-Replayed over three runs, this told all of 182 landings in a page from 113 beside it, with WebKit's taking of the keyboard for the `focusin`, which the logs didn't hold.
+Replayed over three runs, this told all of 182 landings in a page from 113 in a sheet over it, with WebKit's taking of the keyboard for the `focusin`, which the logs didn't hold.
+None of these landings was on a control beside a page that kept the keyboard, so that case is told by the unit tests alone.
 
 Known limit: VoiceOver's own keys took it to a chapter's heading without moving the page's focus, 1 of 1, so that landing is judged by AppKit's element.
 Of these the buttons of the title bar alone stand for the page.
