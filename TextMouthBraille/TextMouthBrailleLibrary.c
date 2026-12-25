@@ -5894,14 +5894,6 @@ put_ellipsis_cells(const translation *t, print_piece piece, cell_list *out) {
 	}
 }
 
-/* Whether the typed " at `print[i]` closes a quotation after another mark, "(...)"", where liblouis wrote ⠦, the
-   opening one. */
-static int
-closes_after_mark(const widechar *print, int i, int count) {
-	if (print[i] != '"' || i == 0 || is_word_at(print, i, count)) return 0;
-	return print[i - 1] == ELLIPSIS || (print[i - 1] <= '}' && print[i - 1] != '\0' && strchr(".,;:!?)]}", (int)print[i - 1]) != NULL);
-}
-
 /* Print as liblouis is given it (`settle_print`), each character with the bits of `source` of the one it stands for. */
 typedef struct {
 	widechar *print;
@@ -5965,7 +5957,22 @@ is_blank_beside_dash(const widechar *print, int i, int count) {
 	}
 	next = dash + length + 1;
 	if (dash < 2 || !is_print_blank(print[dash - 1]) || is_print_blank(print[dash - 2]) || next >= count || !is_print_blank(print[next - 1])) return 0;
+	/* All between two blanks would be the address. */
+	if (is_in_address(print, dash - 2, count) || is_in_address(print, next, count)) return 0;
 	return (is_print_letter(print[next]) && !is_print_capital(print[next])) || (is_word_character(print[dash - 2]) && is_word_at(print, next, count));
+}
+
+/* Whether the typed " at `print[i]` closes a quotation after another mark, "(...)"", or before a dash after a number or a
+   sign, ""5" -- a", where liblouis wrote ⠦, the opening one. */
+static int
+closes_after_mark(const widechar *print, int i, int count) {
+	int next = i + 1;
+	if (print[i] != '"' || i == 0 || is_word_at(print, i, count)) return 0;
+	if (print[i - 1] == ELLIPSIS || (print[i - 1] <= '}' && print[i - 1] != '\0' && strchr(".,;:!?)]}", (int)print[i - 1]) != NULL)) return 1;
+	while (next < count && (print[next] == ')' || print[next] == ']')) next++;
+	if (next < count && is_blank_beside_dash(print, next, count)) next++;
+	return dash_length(print, next, count) > 0 && !is_print_blank(print[i - 1]) && !is_opening_mark(print[i - 1]) && !is_typed_quote(print[i - 1]) &&
+			dash_length(print, i - 1, count) == 0 && print[i - 1] != '-';
 }
 
 /*

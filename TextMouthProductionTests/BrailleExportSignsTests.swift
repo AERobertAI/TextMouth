@@ -273,12 +273,26 @@ final class BrailleExportSignsTests: XCTestCase {
             ("Oh, my\u{2014} Jessica", ",OH1 MY-- ,JESSICA"), ("\u{2014} his", "-- 8"),
         ]
         XCTAssertEqual(try written(samples.map(\.0), contracted), samples.map(\.1))
+        // The dash is no part of an address beside it.
+        XCTAssertEqual(try written(["at www.a.org \u{2013} it is"], contracted), ["AT _+WWW.A.ORG_:--X IS"])
         // "When a dash represents a pause and separates complete sentences", it keeps them (the manual, 2.5a).
         XCTAssertEqual(
             try written(["tall \u{2014} six", "We won. \u{2014} Oh, boy!", "so \u{2013} I"], uncontracted), ["TALL--SIX", ",WE WON4 -- ,OH1 BOY6", "SO--,I"]
         )
         try skipWithoutBritishTables()
         XCTAssertEqual(try written(["the King \u{2013} his Majesty", "the King \u{2014} his"], british), ["! ,K+--HIS ,MAJE/Y", "! ,K+--HIS"])
+    }
+
+    /// The quotation mark after a number or a sign closes before a dash, as it does after a letter. liblouis wrote a typed one's ⠦, which
+    /// opens a quotation: "5" -- a" came back as "5? -- a" once the dash lost its blanks.
+    func testAQuotationMarkBeforeADashCloses() throws {
+        let samples = [
+            ("say \"5\" -- a", "SAY 8#E0--A"), ("(\"5\") -- so", "78#E07--S"), ("\"no\" -- a", "8NO0--A"), ("so -- \"no\"", "S--8NO0"),
+        ]
+        try assertWrites(samples, contracted)
+        XCTAssertEqual(try written(["\"5\"\u{2014}a", "\"5\"--a"], contracted), ["8#E0--A", "8#E0--A"])
+        try skipWithoutBritishTables()
+        try assertWrites(samples, british)
     }
 
     /// "An unspaced hyphen is substituted for a dash" between "inclusive numbers" (the manual, 2.6c, whose own the first two
