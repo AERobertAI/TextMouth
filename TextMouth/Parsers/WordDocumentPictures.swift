@@ -18,6 +18,12 @@ package struct WordPictures: Sendable {
     private let data: OLEBytes?
     /// The words of each floating anchor, by the character position of its 0x08.
     private let floating: [Int: [String]]
+    /// The words of the pictures in the line read so far, by their place.
+    private var inline: [Int: [String]] = [:]
+    /// How much of the `Data` stream may still be read. Its pictures lie side by
+    /// side, so all of them together are no longer than the stream; damage that
+    /// names the same bytes again and again is read no further.
+    private var unreadLength: Int
 
     /// A document with no pictures to read.
     package static let none = WordPictures(data: nil, floating: [:])
@@ -25,13 +31,13 @@ package struct WordPictures: Sendable {
     private init(data: OLEBytes?, floating: [Int: [String]]) {
         self.data = data
         self.floating = floating
+        unreadLength = data?.count ?? 0
     }
 
     /// The pictures of the document whose `Data` stream is `data`, whose
     /// floating shapes are anchored as `anchors` (`PlcfSpaMom`) says, and whose
     /// drawing records are `drawings` (`DggInfo`), both ranges of `table`.
     package init(data: OLEBytes?, anchors: Range<Int>?, drawings: Range<Int>?, table: OLEBytes) {
-        self.data = data
         var floating: [Int: [String]] = [:]
         if let anchors, let drawings {
             var shapes = ShapeCollector(bytes: table)
@@ -46,7 +52,7 @@ package struct WordPictures: Sendable {
                 floating[position] = words
             }
         }
-        self.floating = floating
+        self.init(data: data, floating: floating)
     }
 
     /// What the floating shape anchored at `position` is read as.
@@ -56,11 +62,14 @@ package struct WordPictures: Sendable {
 
     /// What the picture in the line whose `PICF` is at `offset` of the `Data`
     /// stream is read as.
-    package func inlineWords(at offset: Int) -> [String] {
+    package mutating func inlineWords(at offset: Int) -> [String] {
+        if let known = inline[offset] { return known }
         // `PICF`: its whole length, its header's length, and the mapping mode;
         // a linked picture (mode 0x66) has its file's name after the header.
         guard let data, let length = try? data.u32(offset), let header = try? data.u16(offset + 4),
-              let mode = try? data.u16(offset + 6), data.contains(offset: offset, length: length) else { return [] }
+              let mode = try? data.u16(offset + 6), data.contains(offset: offset, length: length),
+              length <= unreadLength else { return [] }
+        unreadLength -= length
         var start = offset + header
         if mode == 0x66 {
             guard let nameLength = try? data.u8(start) else { return [] }
@@ -68,7 +77,9 @@ package struct WordPictures: Sendable {
         }
         var shapes = ShapeCollector(bytes: data)
         shapes.readShapes(start..<max(start, offset + length))
-        return PictureMarkdown.unrepeated(shapes.inOrder)
+        let words = PictureMarkdown.unrepeated(shapes.inOrder)
+        inline[offset] = words
+        return words
     }
 }
 
@@ -79,8 +90,8 @@ package struct WordPictures: Sendable {
 /// and that many bytes; a container (version 0xF) holds records.
 private struct ShapeCollector {
     let bytes: OLEBytes
-    /// What each shape is read as, by its identifier; a group's holds its own
-    /// words and then its shapes'.
+    /// What each shape that an anchor can name is read as, by its identifier;
+    /// a group's holds its own words and then its shapes'.
     var words: [Int: [String]] = [:]
     /// What the shapes read are read as, in order.
     var inOrder: [String] = []
@@ -97,8 +108,14 @@ private struct ShapeCollector {
     /// properties that says whether a shape is hidden.
     private static let descriptionProperty = 0x381
     private static let visibilityProperty = 0x3BF
+    /// The properties before the description that hold an array (`IMsoArray`):
+    /// a freeform's points and what goes with them, a fill's colors, a line's dashes.
+    private static let arrayProperties: Set<Int> = [0x145, 0x146, 0x151, 0x152, 0x155, 0x156, 0x157, 0x197, 0x1CF]
     /// The deepest nesting of groups followed.
     private static let deepestGroup = 64
+    /// How deep the shapes lie that an anchor names: in the group of all shapes,
+    /// in the drawing. The members of their groups have no anchor of their own.
+    private static let anchoredDepth = 2
     /// The most characters of one description read.
     private static let longestDescription = 16_384
 
@@ -147,7 +164,9 @@ private struct ShapeCollector {
                 let identifier = group.flatMap { self.identifier(of: $0) }
                 let first = inOrder.count
                 readShapes(record.content, depth: depth + 1)
-                if let identifier { words[identifier] = PictureMarkdown.unrepeated(Array(inOrder[first...])) }
+                if let identifier, depth <= Self.anchoredDepth {
+                    words[identifier] = PictureMarkdown.unrepeated(Array(inOrder[first...]))
+                }
             case Kind.shape:
                 readShape(record)
             default:
@@ -194,16 +213,27 @@ private struct ShapeCollector {
             guard let identifier = try? bytes.u16(entry), let value = try? bytes.u32(entry + 2) else { return }
             let property = identifier & 0x3FFF
             if identifier & 0x8000 != 0 {
-                guard value <= range.upperBound - complex else { return }
+                let length = value + (Self.arrayProperties.contains(property) ? uncountedHeader(at: complex, length: value) : 0)
+                guard length <= range.upperBound - complex else { return }
                 if property == Self.descriptionProperty {
-                    description = text(complex..<complex + value)
+                    description = text(complex..<complex + length)
                 }
-                complex += value
-            } else if property == Self.visibilityProperty {
-                // The bit "hidden" counts only when its "use" bit is set.
-                isHidden = value & 0x0002_0002 == 0x0002_0002
+                complex += length
+            } else if property == Self.visibilityProperty, value & 0x0002_0000 != 0 {
+                // The bit "hidden" counts only when its "use" bit is set: Word
+                // writes this property in a further table too, for other bits.
+                isHidden = value & 0x0000_0002 != 0
             }
         }
+    }
+
+    /// The length of the header of the array at `offset`, when the `length`
+    /// stated for it is that of its elements alone, as some writers have it:
+    /// how many there are, how many there is room for, and the size of one
+    /// (0xFFF0 stands for 4).
+    private func uncountedHeader(at offset: Int, length: Int) -> Int {
+        guard length > 0, let count = try? bytes.u16(offset), let size = try? bytes.u16(offset + 4) else { return 0 }
+        return count * (size == 0xFFF0 ? 4 : size) == length ? 6 : 0
     }
 
     /// The UTF-16 text of `range`, without its terminating null.

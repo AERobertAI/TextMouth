@@ -52,18 +52,41 @@ final class WordDocumentReaderTests: XCTestCase {
     }
 
     /// The record of a shape `identifier` with the description `words`, hidden
-    /// if asked.
-    private func shape(_ identifier: Int, _ words: String, isHidden: Bool = false) -> [UInt8] {
+    /// if asked. With `points`, an array of that many points of 4 bytes comes
+    /// before the description, its stated length without its own header's 6 bytes.
+    private func shape(_ identifier: Int, _ words: String, isHidden: Bool = false, points: Int = 0) -> [UInt8] {
         let units: [[UInt8]] = words.utf16.map { WordDocumentBuilder.le16(Int($0)) }
         let text: [UInt8] = units.flatMap { $0 } + [0, 0]
-        var table = WordDocumentBuilder.le16(0x8381) + WordDocumentBuilder.le32(text.count)
+        var table: [UInt8] = [], array: [UInt8] = []
         var count = 1
+        if points > 0 {
+            table = WordDocumentBuilder.le16(0x8145) + WordDocumentBuilder.le32(points * 4)
+            array = WordDocumentBuilder.le16(points) + WordDocumentBuilder.le16(points) + WordDocumentBuilder.le16(0xFFF0)
+                + [UInt8](repeating: 0x41, count: points * 4)
+            count += 1
+        }
+        table += WordDocumentBuilder.le16(0x8381) + WordDocumentBuilder.le32(text.count)
         if isHidden {
             table += WordDocumentBuilder.le16(0x3BF) + WordDocumentBuilder.le32(0x0002_0002)
             count += 1
         }
         let id = record(0xF00A, WordDocumentBuilder.le32(identifier) + WordDocumentBuilder.le32(0))
-        return record(0xF004, id + record(0xF00B, table + text, instance: count), isContainer: true)
+        // The further table Word writes, whose value of the same property is
+        // about other things than hidden (as in the sample tdf120761_zOrder.dot).
+        let further = record(0xF122, WordDocumentBuilder.le16(0x3BF) + WordDocumentBuilder.le32(0x8200_0000), instance: 1)
+        return record(0xF004, id + record(0xF00B, table + array + text, instance: count) + further, isContainer: true)
+    }
+
+    /// The table that anchors the shape `identifier` at the character `position`.
+    private func anchor(of identifier: Int, at position: Int) -> [UInt8] {
+        WordDocumentBuilder.le32(position) + WordDocumentBuilder.le32(100) + WordDocumentBuilder.le32(identifier)
+            + [UInt8](repeating: 0, count: 22)
+    }
+
+    /// The drawing records of a document whose shapes are `shapes`.
+    private func drawings(_ shapes: [UInt8]) -> [UInt8] {
+        record(0xF000, [], isContainer: true) + [0]
+            + record(0xF002, record(0xF003, shape(1025, "") + shapes, isContainer: true), isContainer: true)
     }
 
     /// A run that anchors the picture at `offset` of the Data stream, with the
@@ -76,8 +99,8 @@ final class WordDocumentReaderTests: XCTestCase {
     }
 
     /// The `PICF` and drawing record of a picture described as `words`.
-    private func inlinePicture(_ words: String, isHidden: Bool = false) -> [UInt8] {
-        let drawing = shape(1, words, isHidden: isHidden)
+    private func inlinePicture(_ words: String, isHidden: Bool = false, points: Int = 0) -> [UInt8] {
+        let drawing = shape(1, words, isHidden: isHidden, points: points)
         let header = 0x44
         var bytes = WordDocumentBuilder.le32(header + drawing.count) + WordDocumentBuilder.le16(header)
             + WordDocumentBuilder.le16(0x64)
@@ -104,6 +127,11 @@ final class WordDocumentReaderTests: XCTestCase {
             try body(of: builder.build()),
             "<p>Before <img alt=\"A red boat.\"> after.</p>\n<p>One two.</p>\n"
         )
+        // The Pictures read setting knows it for a picture of its author's.
+        let html = try XCTUnwrap(WordDocumentReader.html(from: builder.build(), includesPages: false))
+        let chapter = try MarkdownDocParser.parseChapter(markdown: HTMLToMarkdownConverter.convert(html))
+        XCTAssertEqual(chapter.pictures.map(\.source), [.author])
+        XCTAssertEqual(chapter.pictures.map { (chapter.text as NSString).substring(with: NSRange($0.range)) }, ["A red boat."])
     }
 
     /// A floating shape is read after the paragraph that holds its anchor, a
@@ -112,16 +140,64 @@ final class WordDocumentReaderTests: XCTestCase {
         var builder = WordDocumentBuilder()
         builder.paragraphs = [.init("The crew \u{8}sailed."), .init("Next.")]
         let group = record(0xF003, shape(1027, "Two signs") + shape(1028, "Left"), isContainer: true)
-        let drawings = record(0xF000, [], isContainer: true) + [0]
-            + record(0xF002, record(0xF003, shape(1025, "") + group, isContainer: true), isContainer: true)
-        // One anchor, of the character at position 9, naming the group.
-        let anchors = WordDocumentBuilder.le32(9) + WordDocumentBuilder.le32(100) + WordDocumentBuilder.le32(1027)
-            + [UInt8](repeating: 0, count: 22)
-        builder.extraStructures = [.shapeAnchors: anchors, .drawings: drawings]
+        builder.extraStructures = [.shapeAnchors: anchor(of: 1027, at: 9), .drawings: drawings(group)]
         XCTAssertEqual(
             try body(of: builder.build()),
             "<p>The crew sailed.</p>\n<p><img alt=\"Two signs\"></p>\n<p><img alt=\"Left\"></p>\n<p>Next.</p>\n"
         )
+    }
+
+    /// A drawing in the line (a SHAPE field) is stored as its shape's anchor and,
+    /// right after, as a picture of it: what both say is read once, in the line.
+    func testADrawingInTheLineIsReadOnce() throws {
+        for (words, expected) in [
+            ("Two arrows", "<p>See <img alt=\"Two arrows\"> here.</p>\n"),
+            ("A map", "<p>See <img alt=\"A map\"> here.</p>\n<p><img alt=\"Two arrows\"></p>\n"),
+            ("", "<p>See here.</p>\n<p><img alt=\"Two arrows\"></p>\n"),
+        ] {
+            var builder = WordDocumentBuilder()
+            builder.dataStream = inlinePicture(words)
+            builder.paragraphs = [.init(runs: [.init("See \u{13} SHAPE \u{14}\u{8}"), pictureRun(at: 0), .init("\u{15} here.")])]
+            builder.extraStructures = [.shapeAnchors: anchor(of: 1027, at: 13), .drawings: drawings(shape(1027, "Two arrows"))]
+            XCTAssertEqual(try body(of: builder.build()), expected)
+        }
+    }
+
+    /// The points of a freeform come before its description, and their stated
+    /// length may leave out the 6 bytes that say how many there are.
+    func testADescriptionAfterAnArrayIsReadWhole() throws {
+        var builder = WordDocumentBuilder()
+        builder.dataStream = inlinePicture("A coastline", points: 7)
+        builder.paragraphs = [.init(runs: [pictureRun(at: 0)])]
+        XCTAssertEqual(try body(of: builder.build()), "<p><img alt=\"A coastline\"></p>\n")
+    }
+
+    /// A picture named by many characters is read at each; damage whose pictures
+    /// overlap is read no further than the stream is long; and the words of
+    /// pictures count against the limit of what a document may be read as.
+    func testPicturesAreHeldToTheStreamAndToTheLimit() throws {
+        let picture = inlinePicture("A red boat.")
+        // A second header, whose picture is the drawing record of the first.
+        let overlapping = WordDocumentBuilder.le32(8 + picture.count) + WordDocumentBuilder.le16(8 + 0x44) + WordDocumentBuilder.le16(0x64)
+        var builder = WordDocumentBuilder()
+        builder.dataStream = overlapping + picture
+        builder.paragraphs = [.init(runs: [pictureRun(at: 0), .init(" "), pictureRun(at: 0), .init(" "), pictureRun(at: 8)])]
+        let read = "<img alt=\"A red boat.\">"
+        XCTAssertEqual(try body(of: builder.build()), "<p>\(read) \(read)</p>\n")
+
+        builder.dataStream = inlinePicture(String(repeating: "boat ", count: 1_000))
+        builder.paragraphs = [.init(runs: (0..<30).map { _ in pictureRun(at: 0) })]
+        var floating = WordDocumentBuilder()
+        floating.paragraphs = [.init("A\u{8}.")]
+        floating.extraStructures = [
+            .shapeAnchors: anchor(of: 1027, at: 1),
+            .drawings: drawings(record(0xF003, (0..<30).flatMap { shape(1027 + $0, "\($0) " + String(repeating: "boat ", count: 1_000)) }, isContainer: true)),
+        ]
+        for document in [builder.build(), floating.build()] {
+            DocumentByteLimit.$current.withValue(50_000) {
+                XCTAssertThrowsError(try body(of: document)) { XCTAssertTrue($0 is DocumentTooLargeError, "\($0)") }
+            }
+        }
     }
 
     /// Drawing records that do not fit, or that nest without end, give no
@@ -136,9 +212,7 @@ final class WordDocumentReaderTests: XCTestCase {
             var builder = WordDocumentBuilder()
             builder.paragraphs = [.init("A\u{8}.")]
             builder.dataStream = drawings
-            var anchors: [UInt8] = WordDocumentBuilder.le32(1) + WordDocumentBuilder.le32(9)
-            anchors += WordDocumentBuilder.le32(1027) + [UInt8](repeating: 0, count: 22)
-            builder.extraStructures = [.shapeAnchors: anchors, .drawings: drawings]
+            builder.extraStructures = [.shapeAnchors: anchor(of: 1027, at: 1), .drawings: drawings]
             XCTAssertEqual(try body(of: builder.build()), "<p>A.</p>\n")
         }
     }

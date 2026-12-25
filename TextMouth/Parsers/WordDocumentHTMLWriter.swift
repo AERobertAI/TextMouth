@@ -62,10 +62,12 @@ package struct WordHTMLWriter {
     /// The document's fonts, which say what a symbol's code means.
     private let fonts: WordFontTable
     /// The descriptions of the document's pictures.
-    private let pictures: WordPictures
+    private var pictures: WordPictures
     /// What the floating shapes anchored in the paragraph being written are
     /// read as: written right after it, as a text box's words are.
     private var floatingWords: [String] = []
+    /// About what they take when they are written.
+    private var floatingSize = 0
     /// Whether the last thing written to the paragraph was a picture.
     private var followsPicture = false
 
@@ -271,11 +273,20 @@ package struct WordHTMLWriter {
             // A picture in the line, unless the character's place holds other data.
             let format = characters.format(at: position) ?? WordCharacterFormat()
             if let location = format.pictureLocation, !format.isData, !format.isObject, !isHidden(at: position) {
-                for words in pictures.inlineWords(at: location) { try addPicture(words, at: position) }
+                let words = pictures.inlineWords(at: location)
+                // A drawing in the line is stored twice (a SHAPE field): as the
+                // anchor of its shape and, right after, as a picture of it.
+                while let last = floatingWords.last, words.contains(last) { floatingWords.removeLast() }
+                for words in words { try addPicture(words, at: position) }
             }
         case 0x08:
             // The anchor of a floating shape.
-            if !isHidden(at: position) { floatingWords += pictures.floatingWords(at: position) }
+            if !isHidden(at: position) {
+                let words = pictures.floatingWords(at: position)
+                floatingWords += words
+                floatingSize += words.reduce(0) { $0 + PictureMarkdown.element($1).utf8.count }
+                try checkOutputSize(with: floatingSize)
+            }
         case 0x00..<0x20, 0x7F, 0xFFFE, 0xFFFF:
             // Objects, footnote and comment marks, and the rest
             // of the control characters have no words to read.
@@ -376,6 +387,7 @@ package struct WordHTMLWriter {
         paragraphLength += 1
         previousWasSpace = false
         followsPicture = true
+        try checkOutputSize(with: paragraph.utf8.count)
     }
 
     /// Writes the descriptions of the floating shapes of the paragraph just
@@ -385,6 +397,14 @@ package struct WordHTMLWriter {
             write("<p>" + PictureMarkdown.element(words) + "</p>\n")
         }
         floatingWords = []
+        floatingSize = 0
+    }
+
+    /// Ends the reading when what is written, with `waiting` bytes more, is over
+    /// the limit. A picture's words are asked about one by one: a single
+    /// character of the text can name thousands of them.
+    private func checkOutputSize(with waiting: Int = 0) throws {
+        guard outputSize + waiting <= outputLimit else { throw DocumentTooLargeError(limit: Int64(outputLimit)) }
     }
 
     /// What the character `scalar` of a run `format` in a paragraph `paragraph` stands for. A symbol
@@ -640,7 +660,7 @@ package struct WordHTMLWriter {
             }
             writeFloatingWords()
         }
-        guard outputSize <= outputLimit else { throw DocumentTooLargeError(limit: Int64(outputLimit)) }
+        try checkOutputSize()
     }
 
     /// The level (0 to 8) of the list paragraph last given a marker.
