@@ -148,12 +148,22 @@ A Mac takes an added part when it has ended the one it is at, so put it in front
 - Parts that come too late for the run are in the next ordinary one.
   If no sender is at work, `add` says so: send the same list again with the same folder.
 - A list may hold at most 20 unfinished parts at once: finished parts free their places for added ones, though each job still has 28 rounds in one run.
+  A full list can't take an urgent part, so don't fill it: mail what is needed next, and keep the rest beside it.
 
 The mail takes no turn in the line of the senders, since the running list has it.
 It is pushed without `--force`, so it can't replace another push.
 
 In the first trial, on Linux, a letter started no run and the list's run went on.
 Only the message of a push's last commit counts, though GitHub's announcement says "any": that run itself had started with such a commit behind its own.
+
+**What to put on a list, and in which order:**
+
+- The merged tree comes before the branches: in the work on 0.6.13 it failed 11 tests after every branch had passed its own checks.
+- A branch's own part can fail in tests that another branch has cured since it was sent.
+  Look at the merged tree before an agent hunts such a failure.
+- A whole suite holds each branch's tests too, so a branch's part that still waits when the suite is sent is only worth its time for what the suite leaves out: VoiceOver, repeats, measurements.
+- A comparison goes in pairs, the new version and the known faulty one, next to each other.
+  Without the second, a test that passes may be one that can't fail.
 
 ## Between two parts
 <!-- id: shared-list-between-parts; keys: VoiceOver, preferences, cfprefsd, simulator, make_ready, after, products; src: Scripts/agents/runner_list.py -->
@@ -180,7 +190,7 @@ It downloads each part's results while the run goes on, about half a minute afte
 - Called again with the same folder, it goes on where it stopped, and collects a run that is still going.
 
 ## Known limits
-<!-- id: shared-list-limits; keys: workaround, sent twice, idle, take back, workflow guard, SSH, tmate, terms; src: Scripts/agents/runner_list.py, Scripts/agents/github_run.py; status: incomplete; issues: TL95 -->
+<!-- id: shared-list-limits; keys: workaround, sent twice, idle, take back, workflow guard, SSH, tmate, terms; src: Scripts/agents/runner_list.py, Scripts/agents/github_run.py -->
 
 Each with what it costs, and when it can go.
 
