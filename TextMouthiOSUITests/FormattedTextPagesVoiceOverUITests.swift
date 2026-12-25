@@ -18,7 +18,7 @@ final class FormattedTextPagesVoiceOverUITests: TextMouthUITestCase {
     /// first.
     static let text = (1...pageCount).map { "Leaf \($0) is one short page of this book." }.joined(separator: "\n\n\u{0C}") + "\n"
 
-    /// The most tries one launch makes, if its time allows: with three launches, more than either test needs.
+    /// The most tries one launch makes, if its time allows: with three launches, more than any test needs.
     static let mostTries = 30
 
     /// The seconds of the probe's budget (`VoiceOverProbeRecord.secondsLeft`) that are kept from the tries for the last
@@ -105,27 +105,37 @@ final class FormattedTextPagesVoiceOverUITests: TextMouthUITestCase {
             .joined(separator: "\n\n")
     }.joined(separator: "\n\n\u{0C}") + "\n"
 
-    /// The commands that bring VoiceOver along, in the order they are tried. Skip back is two presses, a skip apart, since
+    /// The commands that bring VoiceOver along. Skip back is two presses, a skip apart, since
     /// the first one goes only to the start of the sentence that plays.
     private enum Move: String, CaseIterable {
         case forward = "skip forward", back = "skip back twice", quick = "three quick skips"
         case goToPage = "Go to Page", nextPage = "Next page", previousPage = "Previous page"
     }
 
-    /// Each command from inside the text, the book paused.
-    func testVoiceOverGoesAlongWithTheListenersCommandsPaused() throws {
-        try tryTheMoves(playing: false)
+    /// The skips and Go to Page, which move the speech.
+    private static let speechMoves = [Move.forward, .back, .quick, .goToPage]
+
+    /// The skips and Go to Page from inside the text, the book paused.
+    func testVoiceOverGoesAlongWithSkipsAndGoToPagePaused() throws {
+        try tryTheMoves(Self.speechMoves, playing: false)
     }
 
-    /// Each command from inside the text, the book playing.
-    func testVoiceOverGoesAlongWithTheListenersCommandsPlaying() throws {
-        try tryTheMoves(playing: true)
+    /// The skips and Go to Page from inside the text, the book playing.
+    func testVoiceOverGoesAlongWithSkipsAndGoToPagePlaying() throws {
+        try tryTheMoves(Self.speechMoves, playing: true)
     }
 
-    /// Goes through the commands, one after another and again, for as long as the launch has time, with VoiceOver at its
+    /// Next page and Previous page, which move only the text shown: on through the book, a page back for every two.
+    func testVoiceOverGoesToTheFirstParagraphOfTheNextAndThePreviousPage() throws {
+        try tryTheMoves([.nextPage, .nextPage, .previousPage], playing: false)
+    }
+
+    /// Goes through `moves`, one after another and again, for as long as the launch has time, with VoiceOver at its
     /// fastest rate. After each, VoiceOver must be on the first paragraph of the page asked for or on the paragraph the
     /// skip came to, must have said that one, and no other paragraph on its way.
-    private func tryTheMoves(playing: Bool) throws {
+    ///
+    /// A try takes 6 to 10 seconds on GitHub's Mac and a launch has about 140 for them, so no test has more than four moves.
+    private func tryTheMoves(_ moves: [Move], playing: Bool) throws {
         guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
         let (service, record) = try voiceOver(place: "formatted-moves")
         let state = playing ? "playing" : "paused"
@@ -134,13 +144,13 @@ final class FormattedTextPagesVoiceOverUITests: TextMouthUITestCase {
         try showFormattedText(byPage: true, in: app)
         if playing { try pressPlay(in: app) }
         try turnOn(service, record: record)
-        speakAtTheFastestRate(service, record: record, in: app)
+        let rate = speakAtTheFastestRate(service, record: record, in: app)
         /// The paragraph VoiceOver is on, and the one the latest skip or Go to Page came to.
         var on = Self.leaf(in: record.moveForward(service, untilWordsBegin: "Leaf ", limit: 12)), spoken = 1
         XCTAssertNotNil(on, "VoiceOver never came into the text")
         var tries: [Move: Int] = [:], failures: [String] = []
         while record.secondsLeft > Self.lastReadingSeconds, on != nil {
-            for move in Move.allCases where record.secondsLeft > Self.lastReadingSeconds {
+            for move in moves where record.secondsLeft > Self.lastReadingSeconds {
                 let page = leafShown(in: app).map { ($0 + 1) / 2 } ?? 1
                 // Far from the last page, and another page each time.
                 let asked = page > Self.pageCount / 2 ? 3 + (tries[.goToPage] ?? 0) : page + 5
@@ -180,10 +190,10 @@ final class FormattedTextPagesVoiceOverUITests: TextMouthUITestCase {
                 if let now, move != .nextPage, move != .previousPage { spoken = now }
             }
         }
-        let counts = Move.allCases.map { "\($0.rawValue) \(tries[$0] ?? 0)" }.joined(separator: ", ")
-        record.note("\(state): tries: \(counts); wrong: \(failures.count)")
+        let counts = Move.allCases.filter(moves.contains).map { "\($0.rawValue) \(tries[$0] ?? 0)" }.joined(separator: ", ")
+        record.note("\(state): tries: \(counts); wrong: \(failures.count); at \(rate)")
         XCTAssertEqual(failures, [], "VoiceOver did not go along")
-        XCTAssertGreaterThanOrEqual(Move.allCases.map { tries[$0] ?? 0 }.min() ?? 0, 3, "Too few tries: three launches need eight of each")
+        XCTAssertGreaterThanOrEqual(moves.map { tries[$0] ?? 0 }.min() ?? 0, 3, "Too few tries: three launches need eight of each")
     }
 
     /// Makes `move` as a VoiceOver user does: a skip and Go to Page by their keys, a page by its button in the text. Returns
@@ -227,28 +237,29 @@ final class FormattedTextPagesVoiceOverUITests: TextMouthUITestCase {
         return 0
     }
 
-    /// Raises VoiceOver's speaking rate as a listener with a keyboard does, until it says nothing new, and lowers it again as
-    /// the test ends. Whether the simulator's VoiceOver takes these keys is not known: the record's lines say what it answered,
-    /// and at the usual rate the tries count as they are.
+    /// Raises VoiceOver's speaking rate as far as it goes, by the keys a listener with a keyboard has for it, as the Mac's focus
+    /// bench does: with VoiceOver's two keys, Command and Shift held, Right Arrow goes to the voice's next setting and Up Arrow
+    /// raises it. The test's end lowers it again. Whether the simulator's VoiceOver takes these keys is not known, so the record
+    /// has every answer, and the rate is returned for the summary: at the usual one the tries count as they are.
     @available(iOS 27.0, *)
-    private func speakAtTheFastestRate(_ service: XCUIVoiceOverService, record: VoiceOverProbeRecord, in app: XCUIApplication) {
-        /// Presses an arrow with VoiceOver's keys for its speech settings, and returns what it says.
+    private func speakAtTheFastestRate(_ service: XCUIVoiceOverService, record: VoiceOverProbeRecord, in app: XCUIApplication) -> String {
+        /// Presses `arrow` with those keys and returns what VoiceOver says to it, once it has had time to.
         @MainActor func answer(to arrow: XCUIKeyboardKey) -> String {
             app.typeKey(arrow, modifierFlags: [.control, .option, .command, .shift])
+            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
             return record.speech("currentSpeech after a speech setting's key") { try service.currentSpeech() } ?? ""
         }
-        guard Self.repeatUntil(answer(to: .rightArrow).contains("Rate"), atMost: 8, step: {}) else {
-            record.note("the rate stayed as it was: VoiceOver named no Rate")
-            return
+        guard Self.repeatUntil(answer(to: .rightArrow).localizedCaseInsensitiveContains("rate"), atMost: 8, step: {}) else {
+            return "the usual rate (VoiceOver named no rate at its keys)"
         }
         var last = "", raised = 0
         while raised < 20, case let words = answer(to: .upArrow), words != last {
             last = words
             raised += 1
         }
-        record.note("the rate was raised \(raised) times, to \(last)")
         addTeardownBlock { @MainActor in
-            for _ in 0..<raised { _ = answer(to: .downArrow) }
+            for _ in 0..<raised { app.typeKey(.downArrow, modifierFlags: [.control, .option, .command, .shift]) }
         }
+        return "the rate raised \(raised) times, to \"\(last)\""
     }
 }
