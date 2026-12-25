@@ -319873,6 +319873,162 @@
         }
       }
     },
+    "fictionBookError.damaged" : {
+      "comment" : "Why a FictionBook (an e-book format, .fb2) could not be imported: it is damaged, and what to do. FictionBook is the format's name. %@ is the reason, a phrase in English that begins with a lowercase letter and has no full stop.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "كتاب FictionBook هذا تالف أو غير مكتمل: %@. احصل على نسخة جديدة، ثم استورده مرة أخرى."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই FictionBook বইটি ক্ষতিগ্রস্ত বা অসম্পূর্ণ: %@। একটি নতুন কপি সংগ্রহ করুন, তারপর আবার আমদানি করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dieses FictionBook ist beschädigt oder unvollständig: %@. Besorge dir eine neue Kopie und importiere sie dann erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This FictionBook is damaged or incomplete: %@. Get a fresh copy, then import it again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este FictionBook está dañado o incompleto: %@. Consigue una copia nueva e impórtalo de nuevo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "این FictionBook آسیب دیده یا ناقص است: %@. نسخه تازه‌ای بگیرید، سپس دوباره وارد کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ce FictionBook est endommagé ou incomplet : %@. Procurez-vous une nouvelle copie, puis importez-le à nouveau."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ספר FictionBook זה פגום או חלקי: %@. השג עותק חדש, ואז ייבא אותו שוב."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "यह FictionBook क्षतिग्रस्त या अधूरी है: %@। नई प्रति प्राप्त करें, फिर उसे दोबारा आयात करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "FictionBook ini rusak atau tidak lengkap: %@. Dapatkan salinan baru, lalu impor lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Questo FictionBook è danneggiato o incompleto: %@. Procurati una copia nuova, poi importalo di nuovo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "この FictionBook は壊れているか不完全です：%@。新しいコピーを入手してから、もう一度読み込んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 FictionBook이 손상되었거나 불완전합니다: %@. 새 사본을 구한 다음 다시 가져오십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dit FictionBook is beschadigd of onvolledig: %@. Zorg voor een nieuwe kopie en importeer het opnieuw."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ten FictionBook jest uszkodzony lub niekompletny: %@. Pobierz nową kopię, a następnie zaimportuj ją ponownie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este FictionBook está danificado ou incompleto: %@. Obtenha uma cópia nova e importe-o novamente."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Этот FictionBook повреждён или неполон: %@. Получите свежую копию и снова импортируйте её."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Den här FictionBook-boken är skadad eller ofullständig: %@. Skaffa en ny kopia och importera den sedan igen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "FictionBook เล่มนี้เสียหายหรือไม่สมบูรณ์: %@ ขอสำเนาใหม่ แล้วนำเข้าอีกครั้ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu FictionBook hasarlı ya da eksik: %@. Yeni bir kopya edinin, sonra yeniden içe aktarın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Цей FictionBook пошкоджено або він неповний: %@. Отримайте свіжу копію, а потім імпортуйте її знову."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "یہ FictionBook خراب یا نامکمل ہے: %@۔ نئی کاپی حاصل کریں، پھر اسے دوبارہ درآمد کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "FictionBook này bị hỏng hoặc không đầy đủ: %@. Hãy lấy một bản sao mới, rồi nhập lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此 FictionBook 已损坏或不完整：%@。请获取新副本，然后再次导入。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此 FictionBook 已損毀或不完整：%@。請取得新的副本，然後再次輸入。"
+          }
+        }
+      }
+    },
     "fileImportError.archiveLinksOutside" : {
       "comment" : "Why an archive was refused at import: it holds a symbolic link to a file outside it.",
       "extractionState" : "manual",
@@ -343477,6 +343633,162 @@
         }
       }
     },
+    "importDecision.replacingWithNarrationSentence" : {
+      "comment" : "Part of the question asked about a duplicate where the library's copy is read aloud from text and the new copy is an audiobook of the same words, recorded by the book's publisher: what Replace Existing keeps of the library's copy. \"The existing copy\" is the library's copy.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تُشغِّل النسخة الجديدة تسجيل الكتاب نفسه بدلًا من قراءته بصوت عالٍ من نص. يحتفظ الاستبدال بموضع قراءة النسخة الموجودة وإشاراتها المرجعية مع ملاحظاتها، منقولةً إلى حيث يقرأ التسجيل تلك الكلمات أو أقرب الكلمات إليها، وبمجلدها ومكانها في قائمة القراءة، دون إعداداتها."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "নতুন কপিটি টেক্সট থেকে পড়ে শোনানোর বদলে বইটির নিজস্ব রেকর্ডিং চালায়। প্রতিস্থাপন করলে বিদ্যমান কপির পড়ার অবস্থান এবং নোটসহ বুকমার্ক থাকে, রেকর্ডিং যেখানে সেই শব্দগুলো বা সবচেয়ে কাছের শব্দগুলো পড়ে সেখানে সরিয়ে, আর এর ফোল্ডার ও পড়ার তালিকায় জায়গাও থাকে, কিন্তু এর সেটিংস থাকে না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die neue Kopie gibt die eigene Aufnahme des Buchs wieder, statt es aus Text vorzulesen. Beim Ersetzen bleiben die Leseposition und die Lesezeichen samt Notizen der vorhandenen Kopie erhalten, verschoben an die Stelle, an der die Aufnahme diese oder die nächstgelegenen Wörter liest, ebenso ihr Ordner und ihr Platz auf der Leseliste, nicht aber ihre Einstellungen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The new copy plays the book's own recording instead of reading it aloud from text. Replacing keeps the existing copy's reading position and bookmarks with their notes, moved to where the recording reads those words or the nearest ones, and its folder and place on the reading list, but not its settings."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La copia nueva reproduce la grabación del propio libro en lugar de leerlo en voz alta desde texto. Al reemplazar, se conservan la posición de lectura y los marcadores con sus notas de la copia existente, trasladados a donde la grabación lee esas palabras o las más cercanas, y su carpeta y su lugar en la lista de lectura, pero no sus ajustes."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نسخه‌ی جدید به جای خواندن کتاب از متن با صدای بلند، ضبط خود کتاب را پخش می‌کند. جایگزینی موقعیت مطالعه و نشانک‌های نسخه‌ی موجود را با یادداشت‌هایشان نگه می‌دارد و به جایی می‌برد که ضبط آن واژه‌ها یا نزدیک‌ترین واژه‌ها را می‌خواند؛ پوشه و جایگاه آن در فهرست مطالعه را هم نگه می‌دارد، اما تنظیماتش را نه."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La nouvelle copie lit l’enregistrement du livre lui-même au lieu de le lire à voix haute à partir d’un texte. Le remplacement conserve la position de lecture et les signets de la copie existante avec leurs notes, déplacés là où l’enregistrement lit ces mots ou les plus proches, ainsi que son dossier et sa place dans la liste de lecture, mais pas ses réglages."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "העותק החדש משמיע את ההקלטה של הספר עצמו במקום להקריא אותו בקול מטקסט. ההחלפה שומרת את מיקום הקריאה ואת הסימניות עם ההערות שלהן של העותק הקיים, שמועברים למקום שבו ההקלטה קוראת את המילים האלה או את הקרובות להן ביותר, וגם את התיקייה ואת המקום ברשימת הקריאה, אך לא את ההגדרות."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "नई प्रति पुस्तक को टेक्स्ट से बोलकर सुनाने के बजाय उसकी अपनी रिकॉर्डिंग चलाती है। बदलने पर मौजूदा प्रति की पठन स्थिति और बुकमार्क उनके नोट सहित रखे जाते हैं, और वहाँ ले जाए जाते हैं जहाँ रिकॉर्डिंग वे शब्द या उनके सबसे नज़दीकी शब्द पढ़ती है। उसका फ़ोल्डर और रीडिंग लिस्ट में उसकी जगह भी रखी जाती है, लेकिन उसकी सेटिंग नहीं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Salinan baru memutar rekaman buku itu sendiri, bukan membacakannya dari teks. Penggantian mempertahankan posisi baca dan markah beserta catatannya dari salinan yang ada, dipindahkan ke tempat rekaman membaca kata-kata itu atau yang terdekat, serta folder dan posisinya di Daftar Bacaan, tetapi bukan pengaturannya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La nuova copia riproduce la registrazione del libro stesso invece di leggerlo ad alta voce dal testo. La sostituzione conserva la posizione di lettura e i segnalibri con le loro note della copia esistente, spostati dove la registrazione legge quelle parole o le più vicine, e la sua cartella e la posizione nell’elenco di lettura, ma non le impostazioni."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "新しいコピーは、テキストから読み上げる代わりに、ブック自体の録音を再生します。置き換えても、既存のコピーの読み上げ位置と、ブックマークとそのメモは保持され、録音でその言葉、または最も近い言葉が読まれる位置に移ります。フォルダとリーディングリストでの位置も保持されますが、設定は保持されません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "새 사본은 텍스트에서 소리 내어 읽는 대신 책 자체의 녹음을 재생합니다. 대체하면 기존 사본의 읽기 위치와 북마크 및 메모가 유지되어 녹음에서 그 단어나 가장 가까운 단어를 읽는 곳으로 옮겨지고, 폴더와 읽기 목록 위치도 유지되지만 설정은 유지되지 않습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De nieuwe kopie speelt de eigen opname van het boek af in plaats van het voor te lezen uit tekst. Bij vervangen blijven de leespositie en de bladwijzers met hun notities van de bestaande kopie behouden, verplaatst naar waar de opname die woorden of de dichtstbijzijnde leest, net als de map en de plaats op de leeslijst, maar niet de instellingen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nowa kopia odtwarza własne nagranie książki, zamiast czytać ją na głos z tekstu. Zastąpienie zachowuje pozycję czytania i zakładki z notatkami istniejącej kopii, przeniesione tam, gdzie nagranie czyta te słowa lub najbliższe im, a także jej folder i miejsce na liście czytelniczej, ale nie jej ustawienia."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "A nova cópia reproduz a gravação do próprio livro em vez de lê-lo em voz alta a partir de texto. Substituir mantém a posição de leitura e os marcadores com suas notas da cópia existente, movidos para onde a gravação lê essas palavras ou as mais próximas, e a pasta e o lugar dela na lista de leitura, mas não os ajustes."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Новая копия воспроизводит собственную запись книги, а не читает её вслух из текста. При замене сохраняются позиция чтения и закладки с заметками существующей копии, перенесённые туда, где запись читает эти слова или ближайшие к ним, а также её папка и место в списке для чтения, но не настройки."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Den nya kopian spelar upp bokens egen inspelning i stället för att läsa upp den från text. Vid ersättning behålls den befintliga kopians läsposition och bokmärken med anteckningar, flyttade dit där inspelningen läser de orden eller de närmaste, samt dess mapp och plats i läslistan, men inte dess inställningar."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "สำเนาใหม่เล่นการบันทึกเสียงของหนังสือเองแทนการอ่านออกเสียงจากข้อความ การแทนที่จะเก็บตำแหน่งการอ่านและที่คั่นหน้าพร้อมบันทึกย่อของสำเนาที่มีอยู่ โดยย้ายไปยังจุดที่การบันทึกเสียงอ่านคำเหล่านั้นหรือคำที่ใกล้ที่สุด รวมถึงโฟลเดอร์และตำแหน่งในรายการอ่าน แต่ไม่เก็บการตั้งค่า"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Yeni kopya, kitabı metinden sesli okumak yerine kitabın kendi kaydını oynatır. Değiştirmek, mevcut kopyanın okuma konumunu ve notlarıyla birlikte yer imlerini, kaydın o sözcükleri ya da en yakınlarını okuduğu yere taşıyarak korur; klasörünü ve Okuma Listesindeki yerini de korur, ama ayarlarını korumaz."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Нова копія відтворює власний запис книги, а не озвучує її з тексту. Заміна зберігає позицію читання та закладки з нотатками наявної копії, перенесені туди, де запис читає ці слова або найближчі до них, а також її папку та місце у списку читання, але не налаштування."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نئی کاپی کتاب کو متن سے بلند آواز میں پڑھنے کے بجائے کتاب کی اپنی ریکارڈنگ چلاتی ہے۔ تبدیل کرنے سے موجودہ کاپی کی مطالعے کی پوزیشن اور بک مارکس اپنے نوٹس سمیت برقرار رہتے ہیں، اور وہاں منتقل ہو جاتے ہیں جہاں ریکارڈنگ وہ الفاظ یا ان کے قریب ترین الفاظ پڑھتی ہے۔ اس کا فولڈر اور مطالعے کی فہرست میں جگہ بھی برقرار رہتی ہے، لیکن اس کی ترتیبات نہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bản sao mới phát bản ghi âm của chính cuốn sách thay vì đọc to từ văn bản. Việc thay thế giữ lại vị trí đọc và dấu trang cùng ghi chú của bản hiện có, được chuyển đến chỗ bản ghi âm đọc những từ đó hoặc những từ gần nhất, cùng thư mục và vị trí của nó trong danh sách đọc, nhưng không giữ cài đặt."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "新副本会播放图书自带的录音，而不是根据文本朗读。替换会保留现有副本的阅读位置和书签及其备注，并将它们移到录音读到这些文字或最接近的文字之处，还会保留其文件夹以及在阅读列表中的位置，但不会保留其设置。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "新副本會播放書籍本身的錄音，而不是從文字朗讀。取代時會保留現有副本的閱讀位置和書籤與備註，並將它們移到錄音讀到這些文字或最接近的文字之處，也會保留其檔案夾和在閱讀列表中的位置，但不會保留其設定。"
+          }
+        }
+      }
+    },
     "importDecision.replacingWithTranscriptKeeps" : {
       "comment" : "Part of the question asked about a duplicate audiobook whose new copy came with a transcript file beside its audio: what Replace Existing keeps of the library's copy. \"The existing copy\" is the library's copy. Sentences about the transcript and what is not kept follow.",
       "extractionState" : "manual",
@@ -346317,6 +346629,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "以新副本取代書庫中已有的副本，只保留現有副本所在的檔案夾與在閱讀列表中的位置。"
+          }
+        }
+      }
+    },
+    "importDecisionChoice.replaceWithRecording" : {
+      "comment" : "VoiceOver hint of the Replace Existing button of the duplicate-book question, when the copy in the library is read aloud from text and the new one is an audiobook of the same words. \"The existing copy\" is the copy in the library.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يضع النسخة الجديدة مكان الموجودة في المكتبة، مع الاحتفاظ بموضع قراءة النسخة الموجودة وإشاراتها المرجعية."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "নতুন কপিটি লাইব্রেরির আগের কপির জায়গায় রাখে, বিদ্যমান কপির পড়ার অবস্থান ও বুকমার্ক রেখে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ersetzt die vorhandene Kopie in der Bibliothek durch die neue und behält die Leseposition und die Lesezeichen der vorhandenen Kopie."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puts the new copy in place of the one already in the library, keeping the existing copy's reading position and bookmarks."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pone la copia nueva en lugar de la que ya está en la biblioteca, conservando la posición de lectura y los marcadores de la copia existente."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نسخه‌ی جدید را به جای نسخه‌ی موجود در کتابخانه می‌گذارد و موقعیت مطالعه و نشانک‌های نسخه‌ی موجود را نگه می‌دارد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Remplace la copie déjà présente dans la bibliothèque par la nouvelle, en conservant la position de lecture et les signets de la copie existante."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מציב את העותק החדש במקום העותק שבספרייה, ושומר את מיקום הקריאה והסימניות של העותק הקיים."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "नई प्रति को लाइब्रेरी की मौजूदा प्रति की जगह रखता है, मौजूदा प्रति की पठन स्थिति और बुकमार्क रखते हुए।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mengganti salinan yang sudah ada di pustaka dengan salinan baru, dan mempertahankan posisi baca serta markah salinan yang ada."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mette la nuova copia al posto di quella già nella libreria, conservando la posizione di lettura e i segnalibri della copia esistente."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "新しいコピーを、ライブラリにすでにあるコピーの代わりに置きます。既存のコピーの読み上げ位置とブックマークは保持されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "새 사본을 보관함의 기존 사본 대신 넣고, 기존 사본의 읽기 위치와 북마크를 유지합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vervangt de bestaande kopie in de bibliotheek door de nieuwe kopie en behoudt de leespositie en bladwijzers van de bestaande kopie."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wstawia nową kopię w miejsce tej, która jest już w bibliotece, zachowując pozycję czytania i zakładki istniejącej kopii."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Coloca a nova cópia no lugar da que já está na biblioteca, mantendo a posição de leitura e os marcadores da cópia existente."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ставит новую копию на место копии, уже находящейся в библиотеке, сохраняя позицию чтения и закладки существующей копии."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ersätter kopian som redan finns i biblioteket med den nya och behåller den befintliga kopians läsposition och bokmärken."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "นำสำเนาใหม่ไปแทนที่สำเนาที่อยู่ในไลบรารีแล้ว โดยเก็บตำแหน่งการอ่านและที่คั่นหน้าของสำเนาที่มีอยู่"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Yeni kopyayı kitaplıktakinin yerine koyar; mevcut kopyanın okuma konumunu ve yer imlerini korur."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Замінює наявну в бібліотеці копію новою, зберігаючи позицію читання й закладки наявної копії."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نئی کاپی کو لائبریری میں موجود کاپی کی جگہ رکھتا ہے، اور موجودہ کاپی کی مطالعے کی پوزیشن اور بک مارکس باقی رکھتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đặt bản sao mới thay cho bản đã có trong thư viện, giữ lại vị trí đọc và dấu trang của bản hiện có."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "用新副本替换资料库中已有的副本，并保留现有副本的阅读位置和书签。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "以新副本取代書庫中已有的副本，並保留現有副本的閱讀位置與書籤。"
           }
         }
       }
@@ -541533,6 +542001,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "此檔案夾中的副本"
+          }
+        }
+      }
+    },
+    "narratedPlaces.notMoved" : {
+      "comment" : "Error shown when Replace Existing could not find where the new copy, an audiobook, reads the words at the reading position and bookmarks of the library's copy, which is read aloud from text. Nothing was replaced.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لم يتمكن TextMouth من تحديد أين يقرأ تسجيل النسخة الجديدة المواضع المحفوظة في نسخة مكتبتك، فترك النسختين كما هما."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আপনার লাইব্রেরির কপিতে সংরক্ষিত জায়গাগুলো নতুন কপির রেকর্ডিং কোথায় পড়ে তা TextMouth বের করতে পারেনি, তাই দুটি কপিই যেমন ছিল তেমনই রেখেছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth konnte nicht ermitteln, wo die Aufnahme der neuen Kopie die in der Kopie in deiner Bibliothek gesicherten Stellen liest, und hat beide Kopien unverändert gelassen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth couldn't work out where the new copy's recording reads the places saved in your library's copy, so it left both copies as they are."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth no pudo averiguar dónde lee la grabación de la copia nueva los lugares guardados en la copia de tu biblioteca, así que dejó ambas copias como están."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth نتوانست پیدا کند که ضبط نسخه‌ی جدید جاهای ذخیره‌شده در نسخه‌ی کتابخانه‌ی شما را کجا می‌خواند، بنابراین هر دو نسخه را همان‌طور که بودند گذاشت."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth n’a pas pu déterminer où l’enregistrement de la nouvelle copie lit les endroits enregistrés dans la copie de votre bibliothèque, donc il a laissé les deux copies telles quelles."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth לא הצליח לאתר היכן ההקלטה של העותק החדש קוראת את המקומות השמורים בעותק שבספרייה שלך, ולכן השאיר את שני העותקים כפי שהם."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth यह पता नहीं लगा सका कि आपकी लाइब्रेरी की कॉपी में सहेजी गई जगहें नई कॉपी की रिकॉर्डिंग में कहाँ पढ़ी जाती हैं, इसलिए उसने दोनों कॉपी जैसी थीं वैसी ही छोड़ दीं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth tidak dapat menemukan di mana rekaman salinan baru membaca tempat-tempat yang tersimpan di salinan pustaka Anda, jadi kedua salinan dibiarkan apa adanya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth non è riuscito a stabilire dove la registrazione della nuova copia legge i punti salvati nella copia della tua libreria, quindi ha lasciato entrambe le copie come sono."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth は、ライブラリ内のコピーに保存された位置が新しいコピーの録音のどこで読まれるかを特定できなかったため、どちらのコピーもそのままにしました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 보관함에 있는 사본에 저장된 위치를 새 사본의 녹음에서 어디서 읽는지 찾지 못해 두 사본을 그대로 두었습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kon niet vaststellen waar de opname van de nieuwe kopie de plaatsen leest die in de kopie in je bibliotheek zijn bewaard, dus blijven beide kopieën zoals ze zijn."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth nie mógł ustalić, gdzie nagranie nowej kopii czyta miejsca zapisane w kopii z biblioteki, więc obie kopie pozostawił bez zmian."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth não conseguiu descobrir onde a gravação da nova cópia lê os lugares salvos na cópia da sua biblioteca, então deixou as duas cópias como estão."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не удалось определить, где запись новой копии читает места, сохранённые в копии из вашей библиотеки, поэтому обе копии оставлены как есть."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kunde inte ta reda på var den nya kopians inspelning läser de platser som sparats i kopian i ditt bibliotek, så båda kopiorna lämnades som de var."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth หาไม่ได้ว่าการบันทึกเสียงของสำเนาใหม่อ่านตำแหน่งที่บันทึกไว้ในสำเนาในไลบรารีของคุณตรงไหน จึงปล่อยทั้งสองสำเนาไว้ตามเดิม"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth, kitaplığınızdaki kopyada kayıtlı yerleri yeni kopyanın kaydının nerede okuduğunu bulamadı, bu yüzden iki kopyayı da olduğu gibi bıraktı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не вдалося визначити, де запис нової копії читає місця, збережені в копії у вашій бібліотеці, тому обидві копії залишено без змін."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth یہ معلوم نہیں کر سکا کہ آپ کی لائبریری کی کاپی میں محفوظ جگہیں نئی کاپی کی ریکارڈنگ میں کہاں پڑھی جاتی ہیں، اس لیے اس نے دونوں کاپیاں جیسی تھیں ویسی ہی رہنے دیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth không thể xác định bản ghi âm của bản sao mới đọc những vị trí đã lưu trong bản sao ở thư viện của bạn tại đâu, nên đã để nguyên cả hai bản."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 无法确定新副本的录音在何处读到你资料库中副本所存储的位置，因此两个副本都保持原样。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 無法確定新副本的錄音在何處讀到書庫中該副本所儲存的位置，因此兩份副本都維持原樣。"
           }
         }
       }
