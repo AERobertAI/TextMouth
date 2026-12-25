@@ -843,8 +843,9 @@ enum FFmpegAudioConverter {
         let lasts: TimeInterval
         let written: ImportAudioConverter.Target
         let refused: Refused
+        let isShort: Bool
         do {
-            (written, lasts, refused) = try await decode(
+            (written, lasts, refused, isShort) = try await decode(
                 source, readingCopy: copy, as: container, kind: kind, at: located, into: staged, limits: limits, tool: tool,
                 // FFmpeg's estimate of a raw stream's length is no length to hold the .m4a to.
                 stated: container.statesItsLength ? stated : nil,
@@ -866,8 +867,8 @@ enum FFmpegAudioConverter {
             bytesBefore: bytesBefore,
             bytesAfter: ImportAudioConverter.fileSize(of: staged),
             bitRate: written.bitRate,
-            partlyDecoded: refused.packets > 0 || refused.frames > 0,
-            keepsSilence: refused.packets > 0
+            partlyDecoded: refused.packets > 0 || refused.frames > 0 || isShort,
+            keepsSilence: refused.packets > 0 && !isShort
         )
         if naming {
             do {
@@ -929,7 +930,8 @@ enum FFmpegAudioConverter {
     /// decoded are what it describes, which may differ from the probe's, as
     /// HE-AAC's rate does), with the file's tags (`FFmpegReport.bookTags(in:)`);
     /// then checks the .m4a (`check(_:against:from:)`). Returns what was
-    /// written, how long the .m4a lasts, and what the decoder refused.
+    /// written, how long the .m4a lasts, what the decoder refused, and
+    /// whether the .m4a is short of the length stated.
     /// `copy`, `recipe`, and `sizeAverage` are `convert`'s: the session
     /// reads `copy`, when there is one, in `source`'s place
     /// (`readableCopy(of:as:)`), and afconvert's recipe plans AAC from the
@@ -948,7 +950,7 @@ enum FFmpegAudioConverter {
         stated: TimeInterval?,
         following recipe: Recipe,
         sizeAverage: Double?
-    ) async throws -> (target: ImportAudioConverter.Target, lasts: TimeInterval, refused: Refused) {
+    ) async throws -> (target: ImportAudioConverter.Target, lasts: TimeInterval, refused: Refused, isShort: Bool) {
         let name = source.lastPathComponent
         let (ending, read) = try await runSession(
             .decode, of: copy ?? source, as: container, kind: kind, at: located, watching: staged, limits: limits, using: tool
@@ -980,7 +982,8 @@ enum FFmpegAudioConverter {
             throw failure
         }
         let (target, refused) = try read.get()
-        return (target, try await check(staged, against: stated, from: name), refused)
+        let (lasts, isShort) = try await check(staged, against: stated, from: name)
+        return (target, lasts, refused, isShort)
     }
 
     /// `error`, a failure of the conversion of the file named `fileName`,
@@ -1010,13 +1013,13 @@ enum FFmpegAudioConverter {
     /// `sourceName`: when the source said it lasts `duration` seconds, as
     /// every conversion is checked (`ImportAudioConverter.check`); when it
     /// did not, it must open and decode as audio (`AudioMediaProbe`) and
-    /// last longer than nothing. Returns how long the converted file lasts:
-    /// the source's length, else the one measured.
+    /// last longer than nothing. Returns how long the converted file lasts,
+    /// the source's length, else the one measured, and whether it is short of
+    /// what the source said.
     /// - Throws: `ImportAudioConverter.Failure.checkFailed`.
-    private static func check(_ url: URL, against duration: TimeInterval?, from sourceName: String) async throws -> TimeInterval {
+    private static func check(_ url: URL, against duration: TimeInterval?, from sourceName: String) async throws -> (lasts: TimeInterval, isShort: Bool) {
         if let duration {
-            try await ImportAudioConverter.check(url, against: duration, from: sourceName)
-            return duration
+            return (duration, try await ImportAudioConverter.check(url, against: duration, from: sourceName))
         }
         switch await AudioMediaProbe.duration(of: url) {
         case let .failure(problem):
@@ -1025,7 +1028,7 @@ enum FFmpegAudioConverter {
             guard seconds > 0 else {
                 throw ImportAudioConverter.Failure.checkFailed(fileName: sourceName, reason: FFmpegImportWording.convertedFileIsSilent)
             }
-            return seconds
+            return (seconds, false)
         }
     }
 }

@@ -254,6 +254,26 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
         XCTAssertEqual(try kept.map { try Data(contentsOf: $0) }, [matroska])
     }
 
+    /// Converted files that come out short of what they were made from lack
+    /// sound (B266): the listener is told of each, and its original stays in
+    /// the package though Settings keeps none, whether the converted file took
+    /// its place or stands beside it.
+    func testAShortConversionIsToldOfAndItsOriginalKept() async throws {
+        let (world, _) = try makeWorld("MPEG-4 Short")
+        let short = try makeSandboxDirectory("MPEG-4 Short Copy").appendingPathComponent("half.m4a")
+        try AudioTestFixtures.writeAACSilence(to: short, duration: 0.5)
+        world.library.oggConversion.tool.command = { _, output, _, _ in (URL(fileURLWithPath: "/bin/cp"), [short.path, output.path]) }
+        let (book, tracks) = try makeBookOfTracks(endingWith: "03.ogg", holding: Self.ogg, in: world)
+
+        let result = await convert(book, in: world)
+
+        XCTAssertEqual(result, .converted(tracks: 2, notice: "Part of “03.ogg” and “02.m4a” could not be decoded."))
+        XCTAssertEqual(OggTestFixtures.names(in: tracks), ["01.wav", "02.m4a", "03.m4a", "manifest.json"])
+        let kept = ImportAudioConverter.keptOriginals(inPackage: book.tmbDirectory)
+        XCTAssertEqual(kept.map(\.lastPathComponent), ["02.m4a", "03.ogg"])
+        XCTAssertEqual(try kept.map { try Data(contentsOf: $0) }, [Self.opus, Self.ogg])
+    }
+
     /// The converted file keeps the chapters the file's own list names, so
     /// the book has them should its files ever be read again.
     func testTheConvertedFileKeepsItsChapters() async throws {

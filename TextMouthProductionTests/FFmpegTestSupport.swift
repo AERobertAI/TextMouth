@@ -242,18 +242,20 @@ extension XCTestCase {
     /// writes when its decoder refused packets and the session kept their place
     /// as silence; and `refusedFrames`, frames that failed inside packets the
     /// decoder took, which leave no silence. Without `statingLength` nothing
-    /// says how long the sample lasts before it is decoded.
+    /// says how long the sample lasts before it is decoded. `missing` seconds
+    /// of the sound never come, and no count says so.
     func standInOfTwoSeconds(
-        refusedPackets: UInt32, refusedFrames: UInt32 = 0, statingLength: Bool = true
+        refusedPackets: UInt32, refusedFrames: UInt32 = 0, statingLength: Bool = true, missing: TimeInterval = 0
     ) throws -> FFmpegTestHelper {
+        let frames = 44_100 - Int(missing * 22_050)
         let length = statingLength ? "2.000000" : nil
         let info = FFmpegTestStream.replacing("sample_format", with: "s16", in:
             FFmpegTestStream.replacing("bits", with: "16", in:
                 FFmpegTestStream.replacing("duration", with: length, in:
                     FFmpegTestStream.replacing("format_duration", with: length, in: FFmpegTestStream.wmaInfo))))
         let decode = FFmpegTestStream.head() + FFmpegTestStream.info(info)
-            + FFmpegTestStream.pcm16([Int16](repeating: 0, count: 44_100))
-            + FFmpegTestStream.end(frames: 44_100, refusedPackets: refusedPackets, refusedFrames: refusedFrames)
+            + FFmpegTestStream.pcm16([Int16](repeating: 0, count: frames))
+            + FFmpegTestStream.end(frames: UInt64(frames), refusedPackets: refusedPackets, refusedFrames: refusedFrames)
         return try ffmpegHelperStandIn(probe: .write(FFmpegTestStream.probe(info: info), status: 0), decode: .write(decode, status: 0)).helper
     }
 

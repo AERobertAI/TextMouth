@@ -276,6 +276,7 @@ final class ImportAudioFormatsTests: XCTestCase {
             let conversion = try await ImportAudioConverter.convert(source)
 
             XCTAssertEqual(conversion.converted.pathExtension, "m4a", sample.path)
+            XCTAssertFalse(conversion.partlyDecoded, "\(sample.path): a whole file is not told of as lacking sound")
             let convertedRead = try await AudioFileInfo.read(conversion.converted)
             let converted = try XCTUnwrap(convertedRead, sample.path)
             XCTAssertEqual(converted.formatID, sample.codec, sample.path)
@@ -290,6 +291,27 @@ final class ImportAudioFormatsTests: XCTestCase {
                 XCTAssertEqual(converted.bitsPerSample, 16, sample.path)
             }
             print("FMT09 conversion time \(sample.path): \(String(format: "%.2f", conversion.secondsTaken)) s")
+        }
+    }
+
+    /// The limit is a time, the same for a file of any length (B266): an hour
+    /// that lacks four seconds passed as whole while the limit was half of a
+    /// percent. A file longer than its source lacks nothing.
+    func testAConversionLacksSoundOnceItIsShortByMoreThanTheLimit() async throws {
+        let file = folder.appendingPathComponent("three.m4a")
+        try AudioTestFixtures.writeAACSilence(to: file, duration: 3)
+        let limit = ImportAudioConverter.soundLengthError
+        for (stated, lacksSound) in [(3, false), (3 + limit * 0.8, false), (3 + limit * 1.2, true), (2.5, false)] {
+            let found = try await ImportAudioConverter.check(file, against: stated, from: "three.wav")
+            XCTAssertEqual(found, lacksSound, "\(stated) seconds stated")
+        }
+        do {
+            _ = try await ImportAudioConverter.check(file, against: 6, from: "three.wav")
+            XCTFail("Half of a file must not be taken for it")
+        } catch let failure as ImportAudioConverter.Failure {
+            XCTAssertEqual(
+                failure, .checkFailed(fileName: "three.wav", reason: FFmpegImportWording.convertedFileLasts(3, not: 6))
+            )
         }
     }
 
