@@ -162,7 +162,7 @@ And they keep an article's text as well, since it may hold an edit you made befo
 The item then shows as not downloaded, and leaves Recently Opened and the Reading List; after Delete Download, TextMouth never downloads it again by itself.
 Downloading it again brings back the same book, opening where you left off, and its transcript shows its text again when the new file holds the same audio; a host that inserts different advertisements in each download makes it stale until you transcribe the episode again.
 A save of the episode's text that no Edit Text session took, as one made in your editor after its download was deleted, is kept in the new download's package as content.md.edited- followed by the date and time.
-Downloading an article again replaces the text kept for it with the new download's, keeping the earlier text in the article's package as content.md.edited- followed by the date and time when the two differ.
+Downloading an article again replaces the text kept for it with the new download's, keeping the earlier text in the article's package as content.md.edited- followed by the date and time when the two differ; [Kept Copies](kept-copies.md) in Book Information lists it.
 If TextMouth can't look inside the folder it kept for an episode or article, as when that folder is only in the cloud, as iCloud Drive leaves a package whose download was removed, or can't be read, downloading the item again fails.
 Downloading it again keeps failing until the folder is on this Mac, which TextMouth doesn't download first.
 Its row says Download Failed, then "Creating its package failed" and why, nothing is announced, and your place, bookmarks, and transcript stay as they were.

@@ -43,7 +43,7 @@ A new arrival replaces the preceding one in that place.
   A gesture that VoiceOver handles itself may leave only a landing for the app to see.
 
 ## What each app adds as VoiceOver lands
-<!-- id: voiceover-arrival-by-app; keys: VoiceOverLanding, text field, keyboard, FR109, systemFocusOnArrival; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Platform/iOS/Views/VoiceOverFocus+iOS.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Platform/iOS/Views/PhoneChoiceSheet.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift -->
+<!-- id: voiceover-arrival-by-app; keys: VoiceOverLanding, text field, keyboard, FR109, systemFocusOnArrival, KeptCopiesSheet; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Platform/iOS/Views/VoiceOverFocus+iOS.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Platform/iOS/Views/PhoneChoiceSheet.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/Platform/macOS/Views/KeptCopiesSheet.swift -->
 
 On the Mac, a marked control that takes the keyboard gets it as VoiceOver is brought there ([below](#where-the-keyboard-leads-voiceover-on-the-mac)), or 0.5 seconds after VoiceOver has landed on it by itself.
 VoiceOver drops what it was about to say when the keyboard moves while it is still arriving.
@@ -69,6 +69,8 @@ Until B241 the request went through SwiftUI's focus state, which gives Play the 
 Nothing gives Play the keyboard without VoiceOver, or as a key is pressed while the book opens: that key is the reader's shortcut.
 Space plays or pauses once wherever the keyboard is, since `KeyboardShortcutManager` takes the key before any button.
 When Headings or the Sleep Timer closes, the reader tries to return VoiceOver to the control it left, or to Play if that control has gone.
+`KeptCopiesSheet` asks to return VoiceOver to the Kept Copies button in Book Information on close (`VoiceOverFocus(returnsVoiceOverOnClose: true)`), and asks nothing as it opens.
+After the last copy is deleted the button is gone, and TextMouth sends VoiceOver nowhere (not measured with VoiceOver yet).
 In Formatted Text AppKit names a title bar button as VoiceOver's element; the web view stands for it, and nothing is asked.
 On the iPhone, `systemFocusOnArrival` leaves a sheet's opening to iOS, and only Edit Mode's Move and Export set it.
 A list of choices (`PhoneChoiceSheet`) starts on the current one, scrolled into view first, and on iOS's own place when there is none.

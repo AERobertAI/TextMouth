@@ -33,6 +33,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
 - [The Library window](docs/user/library-window.md): views, folders, sorting, searching, and commands on books.
   - [The Reading List](docs/user/library-reading-list.md): adding, ordering, importing, and options.
   - [Book Information](docs/user/book-information.md): edited details, Text Encoding, and braille pop-ups.
+    - [Kept Copies](docs/user/kept-copies.md): earlier texts and files saved on this device.
   - [Letter keys and Speak Info](docs/user/library-typing-and-speak-info.md): typing a title, leading articles, summaries.
 - [Search Library](docs/user/search-library.md): finding text in every book at once.
 

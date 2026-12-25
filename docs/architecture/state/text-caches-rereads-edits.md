@@ -231,10 +231,13 @@ The iPhone edits content.md, manifest.json, interface_text.json, and the [transc
   Once the cover has gone, `PhoneFileEditorHub.screenDismissed()` notifies the opener to [return VoiceOver](voiceover-landing.md#where-voiceover-lands) and queues any words from Save.
 - `PhoneFileEditorLimits` holds the largest text and the text system, which `PhoneFileEditorMemoryTests` measures.
 
-## Putting back an earlier text on the iPhone
-<!-- id: phone-restore-text; keys: Kept Copies, Put Back; src: TextMouth/Phone/PhoneBookTextEditing.swift, TextMouth/Phone/PhoneKeptCopy.swift, TextMouth/Platform/iOS/Views/Library/PhoneKeptCopies.swift -->
+## Kept Copies on the Mac and the iPhone
+<!-- id: phone-restore-text; keys: Kept Copies, Put Back, KeptCopiesModel, KeptCopiesSheet, KeptCopiesRow, pauseEditing; src: TextMouth/Phone/KeptCopiesModel.swift, TextMouth/Phone/PhoneBookTextEditing.swift, TextMouth/Phone/PhoneKeptCopy.swift, TextMouth/Platform/iOS/Views/Library/PhoneKeptCopies.swift, TextMouth/Platform/macOS/Views/KeptCopiesSheet.swift, TextMouth/Views/Library/KeptCopiesRow.swift, TextMouth/Platform/macOS/Services/BookTextEditor.swift -->
 
-On return from a share or a completed change, the refreshed list asks for the same copy, a neighbor if that copy has gone, or the title if the list is empty.
+Both apps' lists stand on `KeptCopiesModel`.
+On the Mac, `View.offeringKeptCopies(of:in:)` opens `KeptCopiesSheet` from the three Book Information sheets, whose row is `KeptCopiesRow`; it asks to return VoiceOver on close (`VoiceOverFocus(returnsVoiceOverOnClose: true)`) and asks nothing as it opens.
+On the Mac, Put Back pauses an Edit Text session open in another app and resumes it (`BookTextEditor.pauseEditing`).
+On the iPhone, on return from a share or a completed change, the refreshed list asks for the same copy, a neighbor if that copy has gone, or the title if the list is empty.
 Closing the list returns to Kept Copies in Book Information if that row remains.
 The row presents the list, so the row stays as it is while the list shows, even after the last copy is deleted.
 `KeptCopiesUITests` puts a copy back and deletes the rest through the list.
