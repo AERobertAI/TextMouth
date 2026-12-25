@@ -295,6 +295,21 @@ def disk_is_enough():
     return not resource_guard.disk_short(resource_guard.readings(), resource_guard.start_limits())
 
 
+def default_make_room(enough):
+    """Frees unused type-check work folders (Scripts/ios/typecheck.py:free_work_folders) when a lock holder that
+    passed no `make_room` callback waits for disk (TL73). Returns True when anything was removed."""
+    ios_dir = str(Path(__file__).resolve().parent.parent / "ios")
+    if ios_dir not in sys.path:
+        sys.path.insert(0, ios_dir)
+    import typecheck  # noqa: E402
+    return bool(typecheck.free_work_folders(
+        "", enough, lambda text: print(f"heavy-work lock: {text}", file=sys.stderr, flush=True)))
+
+
+# Default `make_room` used by `_wait_for_resources` when a caller passes none (TL73); tests patch this to None.
+DEFAULT_MAKE_ROOM = default_make_room
+
+
 def _wait_for_resources(name, deadline, make_room=None):
     """With the lock already taken, waits until the Mac has the free disk and memory a heavy job
     needs (resource_guard's start lines); True when it has them.
@@ -302,13 +317,15 @@ def _wait_for_resources(name, deadline, make_room=None):
     It says why it waits (once, on stderr). When `deadline` passes first it returns False, with the
     sentence naming the shortfall left in REFUSAL.
 
-    `make_room`, when given, is called while the disk is short, with `disk_is_enough`; it removes
-    what its caller can spare (and says so itself) and returns True when it removed anything.
-    Nothing else frees the disk while this caller holds the lock and waits (TL67), so the readings
-    are taken again at once after a call that removed something. It is called once a look at most,
-    so the deadline holds even when its removals never make the disk enough."""
+    `make_room`, when given (defaulting to `DEFAULT_MAKE_ROOM`), is called while the disk is short,
+    with `disk_is_enough`; it removes what can be spared (and says so itself) and returns True when
+    it removed anything. Nothing else frees the disk while this caller holds the lock and waits (TL67,
+    TL73), so the readings are taken again at once after a call that removed something. It is called
+    once a look at most, so the deadline holds even when its removals never make the disk enough."""
     global REFUSAL
     REFUSAL = None
+    if make_room is None:
+        make_room = DEFAULT_MAKE_ROOM
     told = False
     while True:
         now, limits = resource_guard.readings(), resource_guard.start_limits()
@@ -454,12 +471,12 @@ def release():
 
 
 @contextlib.contextmanager
-def held(name, wait_seconds, on_wait=None, first=False):
+def held(name, wait_seconds, on_wait=None, first=False, make_room=None):
     """Holds the lock for the `with` block, waiting first in line with `first`
     (see acquire). Yields True when the lock was taken and False when the wait
     ran out, in which case the block runs anyway: the caller decides whether
     to go on without it."""
-    taken = acquire(name, wait_seconds, on_wait, first)
+    taken = acquire(name, wait_seconds, on_wait, first, make_room=make_room)
     try:
         yield taken
     finally:

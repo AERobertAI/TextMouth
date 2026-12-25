@@ -35,7 +35,8 @@ class HeavyLockTestCase(unittest.TestCase):
         self.folder = Path(folder.name)
         for name, value in (("LOCK", self.folder / "heavy-lock"),
                             ("FIRST", self.folder / "heavy-lock-first.json"),
-                            ("POLL_SECONDS", 0.02)):
+                            ("POLL_SECONDS", 0.02),
+                            ("DEFAULT_MAKE_ROOM", None)):
             original = getattr(heavy_lock, name)
             self.addCleanup(setattr, heavy_lock, name, original)
             setattr(heavy_lock, name, value)
