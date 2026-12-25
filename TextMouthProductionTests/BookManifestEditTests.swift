@@ -468,6 +468,119 @@ final class BookManifestEditTests: XCTestCase {
         XCTAssertEqual(written.tracks?.count, 2)
     }
 
+    // MARK: - Series, Number and Narrator (FU100)
+
+    /// An edited manifest's series, number and narrator become the book's; a
+    /// key it leaves out leaves the row's, an empty one empties it, and
+    /// another series given without a number takes the old number with it.
+    func testAnEditedManifestsDetailsBecomeTheBooks() async throws {
+        let world = try makeIntegrationWorld("Edit Manifest Details")
+        let book = try world.makeSilentAudioBook(title: "Harbour Pilots", trackDurations: [0.2, 0.2])
+        let editor = makeEditor()
+        defer { editor.editor.endAll() }
+        let announcements = AnnouncementCapture()
+        defer { announcements.stop() }
+        await editor.editor.edit(book, choosingApp: false, in: world.library, from: nil)
+        let manifest = try XCTUnwrap(AudioManifestLocation.find(in: book.bookFileURL)).url
+        let detailsOfRow: () -> [String?] = {
+            let row = world.library.bookByID(book.id)
+            return [row?.details[.series], row?.details[.seriesNumber], row?.details[.narrator]]
+        }
+
+        try save(
+            #"{"series": " Tide  Watch ", "seriesNumber": "2.0", "narrator": "Ines Okafor", "tracks": ["02.wav", "01.wav"]}"#,
+            to: manifest
+        )
+        _ = await check(with: editor, in: announcements)
+        XCTAssertEqual(detailsOfRow(), ["Tide Watch", "2", "Ines Okafor"])
+
+        try save(#"{"series": "Night Watch", "tracks": ["01.wav", "02.wav"]}"#, to: manifest)
+        _ = await check(with: editor, in: announcements)
+        XCTAssertEqual(detailsOfRow(), ["Night Watch", "", "Ines Okafor"], "The old series' number stayed, or the narrator went")
+
+        try save(#"{"series": "", "narrator": "", "tracks": ["02.wav", "01.wav"]}"#, to: manifest)
+        _ = await check(with: editor, in: announcements)
+        XCTAssertEqual(detailsOfRow(), ["", "", ""])
+    }
+
+    /// Details typed in a metadata editor are written into the manifest, an
+    /// emptied one as an empty string only where the manifest had the key,
+    /// and the look after it takes nothing.
+    func testAMetadataEditOfTheDetailsIsWrittenIntoTheManifest() async throws {
+        let world = try makeIntegrationWorld("Edit Manifest Details Write")
+        let book = try world.makeSilentAudioBook(
+            title: "Harbour Pilots",
+            trackDurations: [0.2, 0.2],
+            manifest: #"{"narrator": "Old Voice", "tracks": ["02.wav", "01.wav"]}"#
+        )
+        world.library.updateBook(id: book.id) { $0.details[.narrator] = "Old Voice" }
+        let manifest = try XCTUnwrap(AudioManifestLocation.find(in: book.bookFileURL)).url
+
+        world.library.updateBookMetadata(
+            Book.MetadataEdit(opened: [.series: "", .narrator: "Old Voice"], saved: [.series: "Tide Watch", .narrator: ""]),
+            of: book.id
+        )
+        await waitForManifestWrites(of: .shared)
+
+        let written = try AudioManifest.decoded(from: Data(contentsOf: manifest))
+        XCTAssertEqual(written.series, "Tide Watch")
+        XCTAssertNil(written.seriesNumber, "A key was added for a number nobody typed")
+        XCTAssertEqual(written.narrator, "")
+        let row = try XCTUnwrap(world.library.bookByID(book.id))
+        guard case .unchanged = BookManifestEditSessions().look(at: row) else { return XCTFail("TextMouth's own write was taken") }
+    }
+
+    /// A manifest written for editing holds the details the book has, and no
+    /// key for one it has not.
+    func testAGeneratedManifestHoldsTheBooksDetails() {
+        var book = Book(title: "Harbour Pilots", format: .audio, filePath: "/nonexistent/audio", md5Hash: "pilots")
+        book.details[.series] = "Tide Watch"
+        book.details[.narrator] = ""
+
+        let manifest = BookManifestFile.generated(for: book, names: ["01.wav"])
+
+        XCTAssertEqual(manifest.series, "Tide Watch")
+        XCTAssertNil(manifest.seriesNumber)
+        XCTAssertNil(manifest.narrator)
+    }
+
+    /// An import takes the manifest's details over the tracks' tags, the
+    /// series and its number together, and keeps what the tags name where
+    /// the manifest has no key; and a look at the manifest of the book it
+    /// makes finds nothing to take.
+    func testAnImportTakesTheManifestsDetailsOverTheTagsAndTheNextLookNothing() {
+        let tags = NamedDetails(series: "Tagged", number: "4", narrators: ["Tag Voice"])
+        let cases: [(AudioManifest, NamedDetails)] = [
+            (AudioManifest(), tags),
+            (AudioManifest(series: "Tide Watch"), NamedDetails(series: "Tide Watch", narrators: ["Tag Voice"])),
+            (AudioManifest(series: " Tagged "), tags),
+            (AudioManifest(narrator: "Ines Okafor"), NamedDetails(series: "Tagged", number: "4", narrators: ["Ines Okafor"])),
+            (AudioManifest(narrator: ""), NamedDetails(series: "Tagged", number: "4")),
+            (AudioManifest(series: ""), NamedDetails(narrators: ["Tag Voice"])),
+            (AudioManifest(seriesNumber: "5"), NamedDetails(series: "Tagged", number: "5", narrators: ["Tag Voice"])),
+            (AudioManifest(seriesNumber: ""), NamedDetails(series: "Tagged", narrators: ["Tag Voice"])),
+            (AudioManifest(series: "", seriesNumber: "5"), NamedDetails(narrators: ["Tag Voice"]))
+        ]
+        for (number, (manifest, expected)) in cases.enumerated() {
+            let taken = manifest.details(over: tags)
+            XCTAssertEqual(taken, expected, "case \(number)")
+            var book = Book(title: "Harbour Pilots", format: .audio, filePath: "/nonexistent/audio", md5Hash: "pilots")
+            book.details = BookDetails(taken)
+            XCTAssertEqual(manifest.detailChanges(to: book), [:], "case \(number)")
+        }
+    }
+
+    /// Details typed with more than a file's reading keeps, such as "2.0" or
+    /// two spaces, are not taken back from the manifest they were written to.
+    func testDetailsTypedInAnotherSpellingAreNoChange() {
+        var book = Book(title: "Harbour Pilots", format: .audio, filePath: "/nonexistent/audio", md5Hash: "pilots")
+        book.details[.series] = "Tide  Watch"
+        book.details[.seriesNumber] = "2.0"
+
+        XCTAssertEqual(AudioManifest(series: "Tide  Watch", seriesNumber: "2.0").detailChanges(to: book), [:])
+        XCTAssertEqual(AudioManifest(seriesNumber: "3").detailChanges(to: book), [.seriesNumber: "3"])
+    }
+
     /// TextMouth's own write of the title, while the manifest is being
     /// edited, is not taken for the user's edit: no "Manifest updated".
     func testTextMouthsOwnWriteIsNotTakenForAnEdit() async throws {
@@ -956,18 +1069,17 @@ final class BookManifestEditTests: XCTestCase {
         }
     }
 
-    /// A manifest that a device with a newer TextMouth arranged anew, and
-    /// gave a series and a narrator (FU100), rearranges the book here too:
-    /// it is not refused for keys this TextMouth doesn't read, and a title
-    /// changed here leaves them in the file.
-    func testAManifestOfANewerTextMouthIsTakenAndKeepsItsKeys() throws {
-        let world = try makeIntegrationWorld("Newer Manifest Taken")
+    /// A manifest that another device arranged anew, and gave a series and
+    /// a narrator (FU100), rearranges the book here too, and a title changed
+    /// here leaves them in the file.
+    func testAManifestOfAnotherDeviceIsTakenAndKeepsItsDetails() throws {
+        let world = try makeIntegrationWorld("Other Device Manifest Taken")
         let book = try world.makeSilentAudioBook(title: "Harbour Pilots", trackDurations: [0.2, 0.2])
         let manifest = AudioManifestLocation.forNewManifest(in: book.bookFileURL).url
         try save(#"{"series": "Tide Watch", "seriesNumber": "2", "narrator": "Ines Okafor", "tracks": ["02.wav", "01.wav"]}"#, to: manifest)
 
         guard case .adopted = BookManifestEditSessions().look(at: book) else {
-            return XCTFail("The newer manifest was not taken")
+            return XCTFail("The other device's manifest was not taken")
         }
         XCTAssertEqual(book.storedBookInfo()?.contentIndex?.chapters.map(\.audioFilePath), ["02.wav", "01.wav"])
 

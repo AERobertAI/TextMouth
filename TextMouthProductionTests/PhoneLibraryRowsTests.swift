@@ -83,6 +83,39 @@ enum PhoneLibraryFixture {
 /// change under a listener while a book plays (the engineering review's F11).
 @MainActor
 final class PhoneLibraryRowsTests: XCTestCase {
+    /// With the setting on (FR121), an audiobook's row says its narrator
+    /// right after the author, and shows it, and a narrator changed while the
+    /// list is open reaches the row. With it off, and for any other book, the
+    /// row is as it was.
+    func testAnAudiobookRowNamesItsNarratorOnlyWhenAskedTo() async throws {
+        preservePreferences([LibraryRowPreferences.showsNarrator.key])
+        let preferences = TextMouthRuntime.current.preferences
+        LibraryRowPreferences.showsNarrator.write(false, to: preferences)
+        var audio = PhoneLibraryFixture.audiobook("Tides")
+        audio.details[.narrator] = "Ines Okafor"
+        var text = PhoneLibraryFixture.book("Pages")
+        text.details[.narrator] = "Ines Okafor"
+        var silent = PhoneLibraryFixture.audiobook("Quiet")
+        silent.details[.narrator] = ""
+        let without = [audio, text, silent].map { BookRow(book: $0).rowAccessibilityLabel }
+        XCTAssertFalse(without.joined().contains("Narrated by"))
+
+        let named = BookRow(book: audio, showsNarrator: true).rowAccessibilityLabel
+        XCTAssertTrue(named.hasPrefix("Tides, by \(Book.displayAuthor(audio.author)), Narrated by Ines Okafor, "), named)
+        XCTAssertEqual([text, silent].map { BookRow(book: $0, showsNarrator: true).rowAccessibilityLabel }, Array(without.dropFirst()))
+
+        LibraryRowPreferences.showsNarrator.write(true, to: preferences)
+        let model = PhoneLibraryFixture.model(books: [audio])
+        let rows = PhoneLibraryFixture.rows(of: model)
+        let row = try XCTUnwrap(rows.row(.book(audio.id)))
+        XCTAssertEqual(row.label, named)
+        XCTAssertEqual(row.detail?.contains("Narrated by Ines Okafor"), true, row.detail ?? "")
+
+        model.library.books[0].details[.narrator] = "Ute Halvorsen"
+        let followed = await eventually(timeout: 2) { rows.row(.book(audio.id))?.label.contains("Narrated by Ute Halvorsen") == true }
+        XCTAssertTrue(followed, "A changed narrator did not reach the row")
+    }
+
     /// A folder renamed while its screen is open, as a sync renames one,
     /// keeps the screen on it: its books stay listed and Folder Settings
     /// stays offered (FU71).

@@ -532,6 +532,15 @@ struct PhoneSettingsSwitch: Sendable {
         )
     }
 
+    /// Under Titles (FR121), in the Mac's own words.
+    static var showNarratorInLibraryRows: PhoneSettingsSwitch {
+        PhoneSettingsSwitch(
+            title: BookDetailsWording.showsNarratorTitle,
+            hint: BookDetailsWording.showsNarratorHint,
+            showsHintAsCaption: true
+        )
+    }
+
     /// Under Spreadsheets (FR58), in the Mac's own words.
     static var nameSpreadsheetColumns: PhoneSettingsSwitch {
         PhoneSettingsSwitch(

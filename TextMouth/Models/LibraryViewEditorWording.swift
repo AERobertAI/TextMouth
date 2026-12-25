@@ -132,6 +132,9 @@ enum LibraryViewEditorWording {
         case .openedWithin: return InterfaceText.line("libraryViewEditor.testName.openedWithin", "Date Opened")
         // Translators: Text of the Library view editor sheet, which makes and changes a view of the Library window, and of the descriptions of a view's filter. A kind of test as a condition's test pop-up names it. This is the case .titleOrAuthorContains.
         case .titleOrAuthorContains: return InterfaceText.line("libraryViewEditor.testName.titleOrAuthorContains", "Title or Author")
+        // The words Book Information labels the two with.
+        case .seriesContains: return BookDetailsWording.seriesField
+        case .narratorContains: return BookDetailsWording.narratorField
         // Translators: Text of the Library view editor sheet, which makes and changes a view of the Library window, and of the descriptions of a view's filter. A kind of test as a condition's test pop-up names it. This is the case .hasNewItems.
         case .hasNewItems: return InterfaceText.line("common.newItems", "New Items")
         // Translators: Text of the Library view editor sheet, which makes and changes a view of the Library window, and of the descriptions of a view's filter. A kind of test as a condition's test pop-up names it. This is the case .subscribed.
@@ -157,7 +160,7 @@ enum LibraryViewEditorWording {
             return isNegated ? InterfaceText.line("libraryViewEditor.relationName.addedWithin.not", "Not Within the Last") :
                 // Translators: Text of the Library view editor sheet, which makes and changes a view of the Library window, and of the descriptions of a view's filter. A condition's relation as its relation pop-up names it, by its test and whether it is negated. This is the form for the other case of the condition.
                 InterfaceText.line("libraryViewEditor.relationName.addedWithin.last", "Within the Last")
-        case .titleOrAuthorContains:
+        case .titleOrAuthorContains, .seriesContains, .narratorContains:
             // Translators: Text of the Library view editor sheet, which makes and changes a view of the Library window, and of the descriptions of a view's filter. A condition's relation as its relation pop-up names it, by its test and whether it is negated. This is the form for the first case of the condition.
             return isNegated ? InterfaceText.line("libraryViewEditor.relationName.doesNotContain", "Does Not Contain") :
                 // Translators: Text of the Library view editor sheet, which makes and changes a view of the Library window, and of the descriptions of a view's filter. A condition's relation as its relation pop-up names it, by its test and whether it is negated. This is the form for the other case of the condition.
@@ -532,6 +535,18 @@ enum LibraryViewEditorWording {
                 ? InterfaceText.line("libraryViewEditor.titleOrAuthorContains.contain", "title or author does not contain “\(text)”")
                 // Translators: Library view editor: a condition inside a filter's description. %@ is the text the listener typed to look for.
                 : InterfaceText.line("libraryViewEditor.titleOrAuthorContains.matches", "title or author contains “\(text)”")
+        case .seriesContains(let text):
+            return not
+                // Translators: Library view editor: a condition inside a filter's description. %@ is the text the listener typed to look for in the name of a book's series.
+                ? InterfaceText.line("libraryViewEditor.seriesContains.contain", "series does not contain “\(text)”")
+                // Translators: Library view editor: a condition inside a filter's description. %@ is the text the listener typed to look for in the name of a book's series.
+                : InterfaceText.line("libraryViewEditor.seriesContains.matches", "series contains “\(text)”")
+        case .narratorContains(let text):
+            return not
+                // Translators: Library view editor: a condition inside a filter's description. %@ is the text the listener typed to look for in the name of an audiobook's narrator.
+                ? InterfaceText.line("libraryViewEditor.narratorContains.contain", "narrator does not contain “\(text)”")
+                // Translators: Library view editor: a condition inside a filter's description. %@ is the text the listener typed to look for in the name of an audiobook's narrator.
+                : InterfaceText.line("libraryViewEditor.narratorContains.matches", "narrator contains “\(text)”")
         case .hasNewItems:
             return not
                 // Translators: Library view editor: a condition inside a filter's description: a feed has no new episodes or articles.

@@ -288,6 +288,7 @@ struct PhoneSettingsView: View {
             )
             .accessibilityHint(LeadingArticleWording.pickerHint)
             readableCaption(LeadingArticleWording.caption(for: settings.leadingArticles))
+            switchRow(.showNarratorInLibraryRows, isOn: noted($settings.showsNarratorInLibraryRows))
         case .reading:
             switchRow(.moveVoiceOverToSpokenParagraph, isOn: noted($settings.movesVoiceOverToSpokenParagraph))
             switchRow(.highlightEachWord, isOn: noted($settings.highlightsEachWord))

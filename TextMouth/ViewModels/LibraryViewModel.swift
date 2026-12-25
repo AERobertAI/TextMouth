@@ -8,6 +8,9 @@ import TextMouthSearch
 enum LibrarySortField: String, CaseIterable, Codable {
     case title = "Title" // l10n: no (stored id: config.json keeps it; `title` is shown)
     case author = "Author" // l10n: no (stored id: config.json keeps it; `title` is shown)
+    /// The books of one series together, in the order of their numbers
+    /// (FU100). A TextMouth without it keeps the saved name and shows Title.
+    case series = "Series" // l10n: no (stored id: config.json keeps it; `title` is shown)
     case dateAdded = "Date Added" // l10n: no (stored id: config.json keeps it; `title` is shown)
     case lastOpened = "Last Opened" // l10n: no (stored id: config.json keeps it; `title` is shown)
     case fileSize = "File Size" // l10n: no (stored id: config.json keeps it; `title` is shown)
@@ -21,6 +24,8 @@ enum LibrarySortField: String, CaseIterable, Codable {
         case .title: return InterfaceText.line("common.title", "Title")
         // Translators: Name of a way to sort the books: by the author. Shown in the Sort menu, the library view editor, the window title, and in sort announcements.
         case .author: return InterfaceText.line("common.author", "Author")
+        // The word Book Information labels the series with.
+        case .series: return BookDetailsWording.seriesField
         // Translators: Name of a way to sort the books: by the date the book was added. Shown in the Sort menu, the library view editor, the window title, and in sort announcements.
         case .dateAdded: return InterfaceText.line("common.dateAdded", "Date Added")
         // Translators: Name of a way to sort the books: by the date the book was last opened. Shown in the Sort menu, the library view editor, the window title, and in sort announcements.

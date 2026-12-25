@@ -1282,6 +1282,8 @@ final class ConfigSyncTests: XCTestCase {
             PicturePreferences.instructions.key: "Say it plainly.",
             // Spreadsheets: each column's name before its cells (FR58).
             "namesSpreadsheetColumns": true,
+            // Audiobooks' rows naming their narrator (FR121).
+            "showsNarratorInLibraryRows": true,
             // Braille: the table braille files are read and written with, and
             // the braille file characters an import reads a BRF or BRL file
             // with (braillecodes).

@@ -139,13 +139,20 @@ final class AudioManifestCheckTests: XCTestCase {
         )
     }
 
-    /// The keys a newer TextMouth writes for the series and the narrator
-    /// (FU100) are no mistake here: the manifest is read without them. One
-    /// misspelled is named alone, as any other key.
-    func testTheKeysOfANewerTextMouthAreNoMistake() throws {
+    /// The keys of the series, its number and the narrator (FU100) are no
+    /// mistake. One misspelled is named alone, as any other key.
+    func testTheKeysOfTheSeriesAndTheNarratorAreNoMistake() throws {
         try writeTracks(["a.ogg", "b.ogg"])
         try writeManifest(#"{"series": "Tide Watch", "seriesNumber": "2", "narrator": "", "tracks": ["b.ogg", "a.ogg"]}"#)
         XCTAssertEqual(try check().tracks?.count, 2)
+
+        // The number may be written as one; nothing else may.
+        for (written, read) in [("2", "2"), ("2.5", "2.5"), (#""1-3""#, "1-3")] {
+            try writeManifest(#"{"series": "Tide Watch", "seriesNumber": \#(written), "tracks": ["b.ogg", "a.ogg"]}"#)
+            XCTAssertEqual(try check().seriesNumber, read)
+        }
+        try writeManifest(#"{"series": "Tide Watch", "seriesNumber": true, "tracks": ["b.ogg", "a.ogg"]}"#)
+        XCTAssertEqual(try problemMessage(), "manifest.json: seriesNumber must be a number, or text in quotation marks, not true.")
 
         try writeManifest(#"{"series": "Tide Watch", "narater": "Ines Okafor", "tracks": ["b.ogg", "a.ogg"]}"#)
         XCTAssertTrue(try problemMessage().hasPrefix("manifest.json has a key TextMouth doesn't know: “narater”. "))

@@ -1193,6 +1193,8 @@ struct LibraryView: View {
         let actions: LibraryBookRowActions
         /// How the rows show titles (the Leading articles setting).
         let articles: LeadingArticles
+        /// Whether audiobooks' rows say who narrates them (FR121).
+        let showsNarrator: Bool
     }
 
     /// The context the rows of `books` share, for a list whose location
@@ -1228,7 +1230,8 @@ struct LibraryView: View {
                 inList: readingListIDs
             ),
             actions: rowActions,
-            articles: libraryViewModel.leadingArticles
+            articles: libraryViewModel.leadingArticles,
+            showsNarrator: settingsViewModel.showsNarratorInLibraryRows
         )
     }
 
@@ -1247,6 +1250,7 @@ struct LibraryView: View {
             book: book,
             // "Hobbit, The" while sorting passes over articles.
             shownTitle: libraryViewModel.rowTitle(of: book, articles: context.articles),
+            showsNarrator: context.showsNarrator,
             isOpenInWindow: libraryViewModel.openBookIDs.contains(book.id),
             wpm: speeds.wpm,
             defaultAudioSpeed: speeds.audio,

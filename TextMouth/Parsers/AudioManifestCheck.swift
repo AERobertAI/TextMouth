@@ -269,6 +269,7 @@ package enum AudioManifestCheck {
     /// What a value must be, as a problem says it.
     private enum Expected: String {
         case text = "text in quotation marks"
+        case textOrNumber = "a number, or text in quotation marks"
         case fileName = "a file's name in quotation marks"
         case milliseconds = "a number of milliseconds"
         case list = "a list, in square brackets"
@@ -279,6 +280,7 @@ package enum AudioManifestCheck {
         func admits(_ value: Any) -> Bool {
             switch self {
             case .text, .fileName: return value is String
+            case .textOrNumber: return value is String || AudioManifestCheck.isNumber(value)
             case .milliseconds: return AudioManifestCheck.isNumber(value)
             case .list: return value is [Any]
             case .object: return value is [String: Any]
@@ -287,12 +289,6 @@ package enum AudioManifestCheck {
         }
     }
 
-    /// The top level's keys that TextMouth 0.6.14 writes and this one does
-    /// not read (FU100): the series, the book's number there, and the
-    /// narrator. A manifest that a newer device put them in is taken without
-    /// them, and they stay in its file for a newer TextMouth to read.
-    private static let newerKeys: Set<String> = ["series", "seriesNumber", "narrator"]
-
     /// The top level's keys, the kind of each value, the pause between
     /// tracks, and the way the book is arranged. A key holding null is
     /// absent, as the manifest's reading takes it.
@@ -300,7 +296,7 @@ package enum AudioManifestCheck {
     /// - Throws: `.unknownKeys`, `.wrongKind`, `.pauseOutOfRange`, or
     ///   `.tracksWithOlderKeys`.
     private static func checkTopLevel(_ object: [String: Any]) throws {
-        let known = Set(AudioManifest.CodingKeys.allCases.map(\.rawValue)).union(newerKeys)
+        let known = Set(AudioManifest.CodingKeys.allCases.map(\.rawValue))
         let unknown = object.keys.filter { !known.contains($0) }.sortedStably()
         guard unknown.isEmpty else {
             throw AudioManifestProblem.unknownKeys(unknown, entry: nil)
@@ -309,8 +305,10 @@ package enum AudioManifestCheck {
             guard let value = present(object[key.rawValue]) else { continue }
             let name = key.rawValue
             switch key {
-            case .title, .author:
+            case .title, .author, .series, .narrator:
                 try require(value, .text, at: name)
+            case .seriesNumber:
+                try require(value, .textOrNumber, at: name)
             case .pauseBetweenTracksMs:
                 try requirePause(value, at: name)
             case .tracks, .segments:

@@ -69,6 +69,10 @@ struct BookInfoFacts: Equatable {
     /// encodingchoice), which only the full summary says; nil for every other
     /// book.
     var textEncoding: String? = nil
+    /// The book's series, its number there, and its narrator (FU100), each
+    /// empty when it has none, which only the full summary says, right after
+    /// the title and the author.
+    var details = NamedDetails()
 }
 
 // MARK: - A Braille Book's Code (FMT21) and File Characters (braillecodes)
@@ -912,7 +916,10 @@ enum LibraryInfoWording {
     ) -> String {
         switch subject {
         case .book(let book):
-            return sentences(briefParts(of: book) + fullParts(of: book, now: now, calendar: calendar, locale: locale))
+            return sentences(
+                briefParts(of: book, details: detailParts(of: book))
+                    + fullParts(of: book, now: now, calendar: calendar, locale: locale)
+            )
         case .folder(let folder):
             return sentences(briefParts(of: folder) + fullParts(of: folder))
         case .feed(let feed):
@@ -932,13 +939,16 @@ enum LibraryInfoWording {
     /// Eliot. EPUB. In Classics. In reading list, 3 of 12. 42 percent. 2
     /// hours, 5 minutes remaining."; for a finished book, "Dune. By Frank
     /// Herbert. EPUB. In Classics. Finished." (TODO P07).
-    static func briefParts(of book: BookInfoFacts) -> [String] {
+    ///
+    /// The full summary passes `details`, said right after the author.
+    static func briefParts(of book: BookInfoFacts, details: [String] = []) -> [String] {
         var parts = [book.title]
         if !Book.isUnknownAuthor(book.author) {
             let author = book.author
             // Translators: Speak Info: the part of a book's summary that names its author. %@ is the author's name.
             parts.append(InterfaceText.line("libraryInfo.briefParts", "By \(author)"))
         }
+        parts += details
         parts.append(book.format)
         parts.append(placeNote(of: book))
         if let place = book.readingListPlace {
@@ -952,6 +962,19 @@ enum LibraryInfoWording {
         }
         if book.isUnopened {
             parts.append(unopenedNote)
+        }
+        return parts
+    }
+
+    /// What a book's full summary says right after its author: its series,
+    /// with its number there, and its narrator, each only when it has one.
+    private static func detailParts(of book: BookInfoFacts) -> [String] {
+        var parts: [String] = []
+        if let series = book.details.series.nonBlank {
+            parts.append(BookDetailsWording.seriesPart(series, number: book.details.seriesNumber.nonBlank))
+        }
+        if let narrator = book.details.narrator.nonBlank {
+            parts.append(BookDetailsWording.narratedBy(narrator))
         }
         return parts
     }

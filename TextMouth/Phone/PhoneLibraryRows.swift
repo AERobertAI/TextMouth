@@ -229,7 +229,7 @@ final class PhoneLibraryRows: ObservableObject {
 
         // Keep the current search and checks while refiling the list.
         articleObserver = PreferenceObserver(
-            keys: [LeadingArticles.preference.key], in: TextMouthRuntime.current.preferences
+            keys: [LeadingArticles.preference.key, LibraryRowPreferences.showsNarrator.key], in: TextMouthRuntime.current.preferences
         ) { [weak self] _ in
             self?.libraryChanged()
         }
@@ -492,6 +492,9 @@ final class PhoneLibraryRows: ObservableObject {
     private struct Contents {
         /// One choice for the whole list, including the section index.
         let articles: LeadingArticles
+        /// Whether audiobooks' rows say who narrates them (FR121), likewise
+        /// one choice for the whole list.
+        let showsNarrator: Bool
         /// The folders listed.
         var folders: [BookFolder] = []
         /// The books listed, in order.
@@ -524,7 +527,8 @@ final class PhoneLibraryRows: ObservableObject {
                     Signature.BookEntry(
                         id: $0.id, title: $0.title, author: $0.author,
                         language: articles.sortsWithoutArticles ? $0.epubLanguage : nil,
-                        inReadingList: inReadingList.contains($0.id)
+                        inReadingList: inReadingList.contains($0.id),
+                        narrator: $0.rowNarrator(shown: showsNarrator)
                     )
                 },
                 articles: articles, sortField: sortField,
@@ -549,6 +553,7 @@ final class PhoneLibraryRows: ObservableObject {
             let author: String
             let language: String?
             let inReadingList: Bool
+            let narrator: String?
         }
         let folders: [FolderEntry]
         /// What the feeds on the screen say (FR53).
@@ -579,7 +584,10 @@ final class PhoneLibraryRows: ObservableObject {
     /// the location's folders and books.
     private func gather() -> (contents: Contents, signature: Signature) {
         followRenamedFolder()
-        var contents = Contents(articles: library.leadingArticles)
+        var contents = Contents(
+            articles: library.leadingArticles,
+            showsNarrator: LibraryRowPreferences.showsNarrator.read(from: TextMouthRuntime.current.preferences)
+        )
         contents.inReadingList = Set(library.readingList.bookIDs)
         contents.places = library.playbackScopes.places
         if isSearching {
@@ -807,6 +815,7 @@ final class PhoneLibraryRows: ObservableObject {
         let speeds = self.speeds(around: book, fromReadingList: location.keepsItsOwnOrder && inReadingList)
         let macRow = BookRow(
             book: book, shownTitle: shownTitle,
+            showsNarrator: contents.showsNarrator,
             isOpenInWindow: library.openBookIDs.contains(book.id),
             wpm: speeds.wpm,
             defaultAudioSpeed: speeds.audio,
@@ -827,7 +836,8 @@ final class PhoneLibraryRows: ObservableObject {
                 : macRow.rowAccessibilityLabel,
             title: shownTitle ?? book.title,
             // What the label says of the cloud and, for a book from a web address, of its loading (FR69), shown too.
-            detail: [book.author, progress, cloudState?.visibleNote, transcriptionNote?.text, WebSourceWording.rowNote(for: book)]
+            detail: [book.author, book.rowNarrator(shown: contents.showsNarrator).map(BookDetailsWording.narratedBy), progress,
+                     cloudState?.visibleNote, transcriptionNote?.text, WebSourceWording.rowNote(for: book)]
                 .compactMap { $0 }.joined(separator: ", "),
             commands: PhoneLibraryOffer.bookCommands(
                 for: book,

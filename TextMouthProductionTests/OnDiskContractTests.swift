@@ -103,7 +103,7 @@ final class OnDiskContractTests: XCTestCase {
     func testEverySortFieldAndCategoryIsSavedUnderItsOwnName() {
         XCTAssertEqual(
             LibrarySortField.allCases.map(\.rawValue),
-            ["Title", "Author", "Date Added", "Last Opened", "File Size", "Manual Order"],
+            ["Title", "Author", "Series", "Date Added", "Last Opened", "File Size", "Manual Order"],
             Self.because("a LibrarySortField's raw value, or the cases", "an older TextMouth refuses library.json")
         )
         XCTAssertEqual(
@@ -293,6 +293,7 @@ final class OnDiskContractTests: XCTestCase {
             "feedRefreshAlert", "feedNotifications", "logLocation", "transcriptionLocale",
             "offerTranscriptionAfterImport", "brailleTable", "brailleFileCode",
             "leadingArticles", "pictureReading", "pictureDescriptionInstructions", "namesSpreadsheetColumns",
+            "showsNarratorInLibraryRows",
         ]
         XCTAssertEqual(
             Set(object.keys),
@@ -930,6 +931,7 @@ final class OnDiskContractTests: XCTestCase {
         config.offerTranscriptionAfterImport = true
         config.pictureDescriptionInstructions = "Keep it short."
         config.namesSpreadsheetColumns = true
+        config.showsNarratorInLibraryRows = true
         config.libraryViews = LibraryViewDefinitionList.shipped.fileEntries
         return config
     }

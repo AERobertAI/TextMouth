@@ -403,7 +403,7 @@ struct LibraryViewEditorSheet: View {
                     .accessibilityHidden(true)
                 #endif
             }
-        case .titleOrAuthorContains:
+        case .titleOrAuthorContains, .seriesContains, .narratorContains:
             TextField(Wording.textLabel(number), text: draft.text)
                 .editorWidth(Self.popUpWidth + 160)
                 .accessibilityLabel(Wording.textLabel(number))

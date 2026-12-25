@@ -761,6 +761,10 @@ package enum EPUBParser {
                 metadataNode.addChild(newDublinCoreElement("date", holding: metadata.publicationDate, for: metadataNode))
             }
 
+            if let series = metadata.seriesToWrite {
+                apply(seriesEdits(for: series, in: XMLElementIndex(doc)), to: doc, metadata: metadataElement(in: doc))
+            }
+
             return doc.xmlString(options: [.nodePrettyPrint])
         }
     }
@@ -880,12 +884,17 @@ package enum EPUBParser {
         var values: [String: [String]] = [:]
         // `//*[local-name()='meta'][@refines][@property='…']`
         for meta in index.elements(named: "meta") where meta.attribute(forName: "property")?.stringValue == property {
-            guard let refines = meta.attribute(forName: "refines")?.stringValue, let value = meta.stringValue else {
-                continue
-            }
-            values[refines.hasPrefix("#") ? String(refines.dropFirst()) : refines, default: []].append(value)
+            guard let refined = refinedID(of: meta), let value = meta.stringValue else { continue }
+            values[refined, default: []].append(value)
         }
         return values
+    }
+
+    /// The ID of the element that `element`, a `meta` or a `link`, refines;
+    /// nil when it speaks of the book itself.
+    static func refinedID(of element: XMLElement) -> String? {
+        guard let refines = element.attribute(forName: "refines")?.stringValue else { return nil }
+        return refines.hasPrefix("#") ? String(refines.dropFirst()) : refines
     }
 
     /// The package's metadata element, which holds every Dublin Core
@@ -937,9 +946,21 @@ package enum EPUBParser {
             }
             throw EPUBParserError.unsafeFile(file: file, problem: problem)
         }
-        let document = try XMLDocument(xmlString: xml, options: [.nodeLoadExternalEntitiesNever])
+        let document = try XMLDocument(xmlString: withoutDeclaredEncoding(xml), options: [.nodeLoadExternalEntitiesNever])
         defer { takeApart(document) }
         return try body(document)
+    }
+
+    /// `xml`, a file's decoded text, without the encoding its XML
+    /// declaration names. Foundation reads the text once more in that
+    /// encoding: a package that named ISO-8859-1 read "Häfen" as "HÃ¤fen",
+    /// and the Mac's writer, which writes UTF-8 and the name it read, put
+    /// every such letter into the book's file garbled.
+    private static func withoutDeclaredEncoding(_ xml: String) -> String {
+        guard let found = xml.prefixMatch(of: /\u{FEFF}?<\?xml[^>]*?(\s+encoding\s*=\s*(?:"[^"]*"|'[^']*'))/) else { return xml }
+        var text = xml
+        text.removeSubrange(found.output.1.startIndex..<found.output.1.endIndex)
+        return text
     }
 
     /// Take `document`'s tree apart, deepest nodes first, so that releasing
