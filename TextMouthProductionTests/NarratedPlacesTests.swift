@@ -131,6 +131,48 @@ final class NarratedPlacesTests: XCTestCase {
         XCTAssertFalse(replaced.restsAtEnd)
     }
 
+    /// A place whose words the recording doesn't read stands at others, here in the next chapter, and nothing there says so:
+    /// VoiceOver names each such place once the recording is in the library, and is silent about the rest.
+    func testTheListenerHearsWhichPlacesTheRecordingDoesNotRead() throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        addTeardownBlock { sandbox.restore() }
+        keepDeletionsOutOfTheTrash()
+        let poster = VoiceOverAnnouncer.poster
+        addTeardownBlock { await MainActor.run { VoiceOverAnnouncer.poster = poster } }
+
+        /// What VoiceOver says of the places of the book, read as far as `position` with a bookmark at each of `marks`, when
+        /// the recording takes its place.
+        func said(readingAt position: String, marks: [String]) throws -> String {
+            var (book, copy) = try copies()
+            book = try reading(book, at: position, marks: marks)
+            copy.sourceFilePath = "/Imports/Low Water.epub"
+            book.sourceFilePath = copy.sourceFilePath
+            let model = LibraryViewModel(initializeServices: false)
+            model.recentlyDeleted = nil
+            model.library.books = [book]
+            XCTAssertFalse(model.addBookCheckingDuplicate(copy), "nothing was asked")
+            var heard: [String] = []
+            VoiceOverAnnouncer.poster = { announcement, _ in heard.append(announcement.message) }
+            XCTAssertTrue(model.answerCurrentImportDecision(.replaceExisting).succeeded)
+            waitForWordsAfterAnswers()
+            XCTAssertEqual(model.bookByID(book.id)?.format, .audio)
+            XCTAssertEqual(model.bookByID(book.id)?.bookmarks.count, marks.count)
+            return heard.joined(separator: " ")
+        }
+
+        let near = try said(readingAt: "Every ferry on", marks: ["A bell rings", "brass bell", "The far shore", "on this coast"])
+        XCTAssertTrue(near.contains(
+            "Your reading position is at the nearest words the recording reads, because it doesn't read the ones where you were. "
+                + "2 bookmarks are at the nearest words the recording reads, because it doesn't read their own: Bookmark 2 and Bookmark 4."
+        ), near)
+        XCTAssertFalse(try said(readingAt: "follow the wake", marks: ["A bell rings"]).contains("nearest"))
+        XCTAssertEqual(
+            NarratedPlaces.PutNear(bookmarkNumbers: [7]).sentence,
+            "1 bookmark is at the nearest words the recording reads, because it doesn't read its own: Bookmark 7."
+        )
+        XCTAssertNil(NarratedPlaces.PutNear().sentence)
+    }
+
     /// The listener's other devices get each place's new value, and none is told that a bookmark was removed, as all were
     /// while the replacement dropped them.
     func testTheSyncSendsTheMovedPlacesAndRemovesNone() throws {
@@ -174,7 +216,7 @@ final class NarratedPlacesTests: XCTestCase {
 
         let narration = try NarratedPlaces.narration(of: copy)
         var moved = copy
-        moved.bookmarks = try NarratedPlaces.moved(placesOf: existing, to: { narration }, oldText: nil, oldIndex: index).bookmarks
+        moved.bookmarks = try NarratedPlaces.moved(placesOf: existing, to: { narration }, oldText: nil, oldIndex: index).places.bookmarks
 
         let found = try times(ofBookmarksIn: moved)
         XCTAssertEqual(found.first, 3)
@@ -201,7 +243,7 @@ final class NarratedPlacesTests: XCTestCase {
         /// `copy` at the position `existing` leads to.
         func replaced(_ existing: Book) throws -> Book {
             var read = copy
-            read.readingPosition = try NarratedPlaces.moved(placesOf: existing, to: { narration }, oldText: text, oldIndex: nil).position
+            read.readingPosition = try NarratedPlaces.moved(placesOf: existing, to: { narration }, oldText: text, oldIndex: nil).places.position
             return read
         }
         XCTAssertTrue(try replaced(finished).restsAtEnd)

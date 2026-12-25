@@ -881,6 +881,10 @@ extension LibraryViewModel {
             // path that keeps such a copy says it.
             tellOfImport(DuplicateReplacement.keptTextAnnouncement(title: existing.title, copy: keptText))
         }
+        if let putNear = preparation.putNear.sentence {
+            // Nothing at such a place says that it isn't the one marked.
+            tellOfImport(putNear)
+        }
         if let unused = preparation.broughtTranscriptNotUsed {
             // The transcript file found beside the new copy's audio, which
             // the old copy's transcript took the place of, as the question

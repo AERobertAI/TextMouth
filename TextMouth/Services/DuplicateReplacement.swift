@@ -513,6 +513,8 @@ enum DuplicateReplacement {
         /// The copy of the old copy's text kept now beside the new text, when
         /// one was made.
         let keptText: URL?
+        /// The places a recording's words were only near to (`NarratedPlaces`), so the listener can be told.
+        let putNear: NarratedPlaces.PutNear
         /// Where the import published the new package.
         let publishedAt: URL
         /// Where the new package is now: in the old copy's folder.
@@ -587,6 +589,8 @@ enum DuplicateReplacement {
         /// The old copy's places as the new copy keeps them; nil when they
         /// mean nothing to it.
         var places: PlaceRelocator.Places?
+        /// Those of them that a recording's words are only near to.
+        var putNear = NarratedPlaces.PutNear()
         /// When the old copy's edit that traveled to the listener's other devices (FU26,
         /// `EditedTextTravel`) was dropped: the time of the replacement, or nil when the old package
         /// held none. The new package notes the drop, so no device takes the old edit back over the
@@ -724,6 +728,7 @@ enum DuplicateReplacement {
                 || FileManager.default.fileExists(atPath: TextMouthPaths.transcriptPath(in: movedTo).path),
             broughtTranscriptNotUsed: carried.broughtTranscriptNotUsed,
             keptText: keptText,
+            putNear: carried.putNear,
             publishedAt: publishedAt,
             movedTo: movedTo,
             namesBefore: namesBefore,
@@ -825,12 +830,14 @@ enum DuplicateReplacement {
             // needed, whoever saved it last: a place is looked for in it by
             // its words before its numbers (`PlaceRelocator`).
             if holdsOldText, existing.holdsPlacesToMove { try old.requireOnThisMac(oldTextURL) }
-            carried.places = try NarratedPlaces.moved(
+            let moved = try NarratedPlaces.moved(
                 placesOf: existing,
                 to: { try NarratedPlaces.narration(of: copy) },
                 oldText: oldTextBytes.flatMap { try? parsedText($0, at: oldTextURL, of: existing) },
                 oldIndex: oldIndex()
             )
+            carried.places = moved.places
+            carried.putNear = moved.putNear
         }
         // An edit that traveled is the old copy's text, which the new copy replaces on every device.
         if EditedTextTravel.holdsTravelingText(in: old.package) {

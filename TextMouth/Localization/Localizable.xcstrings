@@ -542005,6 +542005,510 @@
         }
       }
     },
+    "narratedPlaces.bookmarksPutNear" : {
+      "comment" : "Said after Replace Existing put an audiobook in place of a copy read aloud from text, when the audiobook's recording doesn't read the words at some of the listener's bookmarks. %1$lld is how many bookmarks; %2$@ lists them by number, such as \"Bookmark 2 and Bookmark 5\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld إشارات مرجعية عند أقرب كلمات يقرؤها التسجيل، لأنه لا يقرأ كلماتها: %2$@."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld إشارة مرجعية عند أقرب كلمات يقرؤها التسجيل، لأنه لا يقرأ كلماتها: %2$@."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld إشارة مرجعية عند أقرب كلمات يقرؤها التسجيل، لأنه لا يقرأ كلماتها: %2$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld إشارة مرجعية عند أقرب كلمات يقرؤها التسجيل، لأنه لا يقرأ كلماتها: %2$@."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld إشارتان مرجعيتان عند أقرب كلمات يقرؤها التسجيل، لأنه لا يقرأ كلماتهما: %2$@."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld إشارات مرجعية عند أقرب كلمات يقرؤها التسجيل، لأنه لا يقرأ كلماتها: %2$@."
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lldটি বুকমার্ক রেকর্ডিং যে সবচেয়ে কাছের শব্দগুলো পড়ে সেখানে আছে, কারণ এর নিজের শব্দগুলো রেকর্ডিং পড়ে না: %2$@।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lldটি বুকমার্ক রেকর্ডিং যে সবচেয়ে কাছের শব্দগুলো পড়ে সেখানে আছে, কারণ সেগুলোর নিজের শব্দগুলো রেকর্ডিং পড়ে না: %2$@।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld Lesezeichen liegt bei den nächstgelegenen Wörtern, die die Aufnahme liest, denn seine eigenen liest sie nicht: %2$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld Lesezeichen liegen bei den nächstgelegenen Wörtern, die die Aufnahme liest, denn ihre eigenen liest sie nicht: %2$@."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld bookmark is at the nearest words the recording reads, because it doesn't read its own: %2$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld bookmarks are at the nearest words the recording reads, because it doesn't read their own: %2$@."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld de marcadores están en las palabras más cercanas que lee la grabación, porque esta no lee las suyas: %2$@."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld marcador está en las palabras más cercanas que lee la grabación, porque esta no lee las suyas: %2$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld marcadores están en las palabras más cercanas que lee la grabación, porque esta no lee las suyas: %2$@."
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld نشانک در نزدیک‌ترین واژه‌هایی است که ضبط می‌خواند، چون ضبط واژه‌های خود آن نشانک را نمی‌خواند: %2$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld نشانک در نزدیک‌ترین واژه‌هایی هستند که ضبط می‌خواند، چون ضبط واژه‌های خود آن نشانک‌ها را نمی‌خواند: %2$@."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld de signets se trouvent aux mots les plus proches que lit l’enregistrement, car il ne lit pas les leurs : %2$@."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld signet se trouve aux mots les plus proches que lit l’enregistrement, car il ne lit pas les siens : %2$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld signets se trouvent aux mots les plus proches que lit l’enregistrement, car il ne lit pas les leurs : %2$@."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld סימנייה נמצאת במילים הקרובות ביותר שההקלטה קוראת, כי היא אינה קוראת את המילים שלה עצמה: %2$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld סימניות נמצאות במילים הקרובות ביותר שההקלטה קוראת, כי היא אינה קוראת את המילים שלהן: %2$@."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld סימניות נמצאות במילים הקרובות ביותר שההקלטה קוראת, כי היא אינה קוראת את המילים שלהן: %2$@."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld बुकमार्क उन सबसे नज़दीकी शब्दों पर है जिन्हें रिकॉर्डिंग पढ़ती है, क्योंकि उसके अपने शब्द रिकॉर्डिंग नहीं पढ़ती: %2$@।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld बुकमार्क उन सबसे नज़दीकी शब्दों पर हैं जिन्हें रिकॉर्डिंग पढ़ती है, क्योंकि उनके अपने शब्द रिकॉर्डिंग नहीं पढ़ती: %2$@।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld markah berada di kata-kata terdekat yang dibaca rekaman, karena rekaman tidak membaca kata-kata di markah itu sendiri: %2$@."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld di segnalibri sono alle parole più vicine che la registrazione legge, perché non legge le loro: %2$@."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld segnalibro è alle parole più vicine che la registrazione legge, perché non legge le sue: %2$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld segnalibri sono alle parole più vicine che la registrazione legge, perché non legge le loro: %2$@."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld件のブックマークは、録音で読まれる最も近い言葉の位置にあります。元の位置の言葉は録音で読まれないためです：%2$@。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "북마크 %1$lld개는 녹음에서 읽는 가장 가까운 단어에 있습니다. 원래 위치의 단어는 녹음에서 읽지 않기 때문입니다: %2$@."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld bladwijzer staat bij de dichtstbijzijnde woorden die de opname leest, want de woorden bij de bladwijzer zelf leest die niet: %2$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld bladwijzers staan bij de dichtstbijzijnde woorden die de opname leest, want de woorden bij de bladwijzers zelf leest die niet: %2$@."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld zakładki są przy najbliższych słowach, które czyta nagranie, ponieważ nie czyta ono ich własnych: %2$@."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld zakładek jest przy najbliższych słowach, które czyta nagranie, ponieważ nie czyta ono ich własnych: %2$@."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld zakładka jest przy najbliższych słowach, które czyta nagranie, ponieważ nie czyta ono jej własnych: %2$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld zakładki jest przy najbliższych słowach, które czyta nagranie, ponieważ nie czyta ono ich własnych: %2$@."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld de marcadores estão nas palavras mais próximas que a gravação lê, porque ela não lê as deles: %2$@."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld marcador está nas palavras mais próximas que a gravação lê, porque ela não lê as dele: %2$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld marcadores estão nas palavras mais próximas que a gravação lê, porque ela não lê as deles: %2$@."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld закладки находятся у ближайших слов, которые читает запись, потому что их собственных слов запись не читает: %2$@."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld закладок находятся у ближайших слов, которые читает запись, потому что их собственных слов запись не читает: %2$@."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld закладка находится у ближайших слов, которые читает запись, потому что её собственных слов запись не читает: %2$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld закладки находятся у ближайших слов, которые читает запись, потому что их собственных слов запись не читает: %2$@."
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld bokmärke är vid de närmaste orden som inspelningen läser, eftersom den inte läser bokmärkets egna ord: %2$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld bokmärken är vid de närmaste orden som inspelningen läser, eftersom den inte läser bokmärkenas egna ord: %2$@."
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ที่คั่นหน้า %1$lld รายการอยู่ที่คำที่ใกล้ที่สุดซึ่งการบันทึกเสียงอ่าน เพราะการบันทึกเสียงไม่ได้อ่านคำตรงที่คั่นหน้านั้นเอง: %2$@"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld yer imi, kaydın okuduğu en yakın sözcüklerde; çünkü kayıt, yer iminin kendi sözcüklerini okumuyor: %2$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld yer imi, kaydın okuduğu en yakın sözcüklerde; çünkü kayıt, yer imlerinin kendi sözcüklerini okumuyor: %2$@."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld закладки розташовані біля найближчих слів, які читає запис, бо їхніх власних слів він не читає: %2$@."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld закладок розташовано біля найближчих слів, які читає запис, бо їхніх власних слів він не читає: %2$@."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld закладка розташована біля найближчих слів, які читає запис, бо її власних слів він не читає: %2$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld закладки розташовано біля найближчих слів, які читає запис, бо їхніх власних слів він не читає: %2$@."
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld بک مارک ان قریب ترین الفاظ پر ہے جو ریکارڈنگ پڑھتی ہے، کیونکہ ریکارڈنگ اس کے اپنے الفاظ نہیں پڑھتی: %2$@۔"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld بک مارک ان قریب ترین الفاظ پر ہیں جو ریکارڈنگ پڑھتی ہے، کیونکہ ریکارڈنگ ان کے اپنے الفاظ نہیں پڑھتی: %2$@۔"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld dấu trang nằm ở những từ gần nhất mà bản ghi âm đọc, vì bản ghi âm không đọc những từ ở chính dấu trang: %2$@."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld 个书签位于录音读到的最接近的文字处，因为录音没有读到书签原来所在位置的文字：%2$@。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld 個書籤位於錄音讀到的最接近的文字處，因為錄音沒有讀到書籤原本所在位置的文字：%2$@。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "narratedPlaces.notMoved" : {
       "comment" : "Error shown when Replace Existing could not find where the new copy, an audiobook, reads the words at the reading position and bookmarks of the library's copy, which is read aloud from text. Nothing was replaced.",
       "extractionState" : "manual",
@@ -542060,7 +542564,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth यह पता नहीं लगा सका कि आपकी लाइब्रेरी की कॉपी में सहेजी गई जगहें नई कॉपी की रिकॉर्डिंग में कहाँ पढ़ी जाती हैं, इसलिए उसने दोनों कॉपी जैसी थीं वैसी ही छोड़ दीं।"
+            "value" : "TextMouth यह पता नहीं लगा सका कि आपकी लाइब्रेरी की प्रति में सहेजी गई जगहें नई प्रति की रिकॉर्डिंग में कहाँ पढ़ी जाती हैं, इसलिए उसने दोनों प्रति जैसी थीं वैसी ही छोड़ दीं।"
           }
         },
         "id" : {
@@ -542157,6 +542661,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "TextMouth 無法確定新副本的錄音在何處讀到書庫中該副本所儲存的位置，因此兩份副本都維持原樣。"
+          }
+        }
+      }
+    },
+    "narratedPlaces.positionPutNear" : {
+      "comment" : "Said after Replace Existing put an audiobook in place of a copy read aloud from text, when the audiobook's recording doesn't read the words at the listener's reading position.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "موضع قراءتك عند أقرب كلمات يقرؤها التسجيل، لأنه لا يقرأ الكلمات التي كنت عندها."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আপনার পড়ার অবস্থান রেকর্ডিং যে সবচেয়ে কাছের শব্দগুলো পড়ে সেখানে আছে, কারণ আপনি যেখানে ছিলেন সেখানকার শব্দগুলো রেকর্ডিং পড়ে না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deine Leseposition liegt bei den nächstgelegenen Wörtern, die die Aufnahme liest, denn die Wörter an deiner bisherigen Stelle liest sie nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your reading position is at the nearest words the recording reads, because it doesn't read the ones where you were."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tu posición de lectura está en las palabras más cercanas que lee la grabación, porque esta no lee las del lugar donde estabas."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "موقعیت مطالعه‌ی شما در نزدیک‌ترین واژه‌هایی است که ضبط می‌خواند، چون ضبط واژه‌های جایی را که بودید نمی‌خواند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Votre position de lecture se trouve aux mots les plus proches que lit l’enregistrement, car il ne lit pas ceux où vous étiez."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מיקום הקריאה שלך נמצא במילים הקרובות ביותר שההקלטה קוראת, כי היא אינה קוראת את המילים שבהן היית."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "आपकी पठन स्थिति उन सबसे नज़दीकी शब्दों पर है जिन्हें रिकॉर्डिंग पढ़ती है, क्योंकि आप जहाँ थे वहाँ के शब्द वह नहीं पढ़ती।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Posisi baca Anda berada di kata-kata terdekat yang dibaca rekaman, karena rekaman tidak membaca kata-kata di tempat Anda sebelumnya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La tua posizione di lettura è alle parole più vicine che la registrazione legge, perché non legge quelle dove ti trovavi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "読み上げ位置は、録音で読まれる最も近い言葉の位置にあります。元の位置の言葉は録音で読まれないためです。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "읽기 위치는 녹음에서 읽는 가장 가까운 단어에 있습니다. 원래 위치의 단어는 녹음에서 읽지 않기 때문입니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Je leespositie staat bij de dichtstbijzijnde woorden die de opname leest, want de woorden waar je was leest die niet."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Twoja pozycja czytania jest przy najbliższych słowach, które czyta nagranie, ponieważ nie czyta ono słów z poprzedniego miejsca."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sua posição de leitura está nas palavras mais próximas que a gravação lê, porque ela não lê as do ponto em que você estava."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ваша позиция чтения находится у ближайших слов, которые читает запись, потому что слов в прежнем месте она не читает."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Din läsposition är vid de närmaste orden som inspelningen läser, eftersom den inte läser orden där du var."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ตำแหน่งการอ่านของคุณอยู่ที่คำที่ใกล้ที่สุดซึ่งการบันทึกเสียงอ่าน เพราะการบันทึกเสียงไม่ได้อ่านคำตรงที่คุณอยู่เดิม"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Okuma konumunuz, kaydın okuduğu en yakın sözcüklerde; çünkü kayıt, bulunduğunuz yerdeki sözcükleri okumuyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ваша позиція читання розташована біля найближчих слів, які читає запис, бо слів у попередньому місці він не читає."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آپ کی مطالعے کی پوزیشن ان قریب ترین الفاظ پر ہے جو ریکارڈنگ پڑھتی ہے، کیونکہ جہاں آپ تھے وہاں کے الفاظ وہ نہیں پڑھتی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vị trí đọc của bạn nằm ở những từ gần nhất mà bản ghi âm đọc, vì bản ghi âm không đọc những từ ở vị trí trước đó của bạn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "你的阅读位置位于录音读到的最接近的文字处，因为录音没有读到你原来所在位置的文字。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "你的閱讀位置位於錄音讀到的最接近的文字處，因為錄音沒有讀到你原本所在位置的文字。"
           }
         }
       }

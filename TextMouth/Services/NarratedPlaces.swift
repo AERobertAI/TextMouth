@@ -31,6 +31,39 @@ enum NarratedPlaces {
         }
     }
 
+    /// The old copy's places as the recording keeps them.
+    struct Moved {
+        /// The places, each a time.
+        var places: PlaceRelocator.Places
+        /// Those whose own words the recording doesn't read.
+        var putNear = PutNear()
+    }
+
+    /// The places that went only to the words nearest to theirs, which can be in another chapter: the listener hears of them
+    /// once the recording is in the library, since nothing at such a place says that it isn't the one they marked.
+    struct PutNear: Equatable, Sendable {
+        /// Whether the reading position is one.
+        var hasPosition = false
+        /// The numbers of the bookmarks among them, in the bookmarks' order.
+        var bookmarkNumbers: [Int] = []
+
+        /// What the listener hears, or nil when every place is at its own words. Bookmarks are named by their numbers, as a
+        /// note may be long or empty.
+        var sentence: String? {
+            var sentences: [String] = []
+            if hasPosition {
+                // Translators: Said after Replace Existing put an audiobook in place of a copy read aloud from text, when the audiobook's recording doesn't read the words at the listener's reading position.
+                sentences.append(InterfaceText.line("narratedPlaces.positionPutNear", "Your reading position is at the nearest words the recording reads, because it doesn't read the ones where you were."))
+            }
+            if !bookmarkNumbers.isEmpty {
+                let names = CountWording.firstNames(bookmarkNumbers.map(BookExportWording.untitledBookmark(number:)))
+                // Translators: Said after Replace Existing put an audiobook in place of a copy read aloud from text, when the audiobook's recording doesn't read the words at some of the listener's bookmarks. %1$lld is how many bookmarks; %2$@ lists them by number, such as "Bookmark 2 and Bookmark 5".
+                sentences.append(InterfaceText.line("narratedPlaces.bookmarksPutNear", "\(number: bookmarkNumbers.count) bookmarks are at the nearest words the recording reads, because it doesn't read their own: \(names)."))
+            }
+            return sentences.isEmpty ? nil : SentenceWording.joined(sentences)
+        }
+    }
+
     // MARK: The Recording
 
     /// Whether `copy` is a recording of the words `existing` is read aloud from, so that its places can be found there: the
@@ -61,7 +94,8 @@ enum NarratedPlaces {
 
     // MARK: Moving
 
-    /// The places of `existing` in `narration`. Nothing is said; the debug log gets the counts (PLACES_RELOCATED).
+    /// The places of `existing` in `narration`, with those that the recording reads no words for. Nothing is said here; the
+    /// debug log gets the counts (PLACES_RELOCATED).
     ///
     /// - The position goes to the start of the sentence it was in, one at the book's end to the recording's end. It takes
     ///   the date after its reading's, as every place that moves without words does (`ReadingPosition.dateOnceMoved`).
@@ -78,12 +112,12 @@ enum NarratedPlaces {
         to narration: () throws -> Narration,
         oldText: DocumentContent?,
         oldIndex: BookContentIndex?
-    ) throws -> PlaceRelocator.Places {
+    ) throws -> Moved {
         let saved = existing.relocatablePlaces
         guard existing.holdsPlacesToMove else {
             var atTheStart = saved
             atTheStart.position?.anchor = nil
-            return atTheStart
+            return Moved(places: atTheStart)
         }
         let narration = try narration()
         // A skipped heading is looked for as a bookmark at its start would be.
@@ -98,7 +132,7 @@ enum NarratedPlaces {
 
         var moved = PlaceRelocator.Places(waitingSkippedHeadings: saved.waitingSkippedHeadings)
         if var position = saved.position, let spot = found.position {
-            let place = spot.isEnd ? search.clock.end : spot.place
+            let place = spot.fit == .endOfBook ? search.clock.end : spot.place
             if place.chapterIndex != position.chapterIndex || place.characterOffset != position.characterOffset {
                 position.lastUpdated = ReadingPosition.nextDate(after: position.lastUpdated)
             }
@@ -116,7 +150,10 @@ enum NarratedPlaces {
                 moved.waitingSkippedHeadings.append(skip)
             }
         }
-        return moved
+        return Moved(places: moved, putNear: PutNear(
+            hasPosition: found.position?.fit == .nearest,
+            bookmarkNumbers: zip(saved.bookmarks, found.marks).filter { $1.fit == .nearest }.map { $0.0.number }
+        ))
     }
 
     /// `bookmarks` at `places`, which may hold more, in their order. No two share a moment, and none rests at a chapter's
@@ -156,7 +193,7 @@ enum NarratedPlaces {
     /// The recording's heading that `skip` names: one of the same words in the chapter that begins where the skipped
     /// heading's own words are read. Nil when there is none, since a guess never skips a section.
     private static func headingNamed(by skip: SkippedHeading, at spot: Spot, in recording: BookContentIndex) -> SkippedHeading? {
-        guard spot.isItsWords else { return nil }
+        guard spot.fit == .itsWords else { return nil }
         let headings = recording.chapters[spot.place.chapterIndex].headings.filter { oneLine($0.text) == oneLine(skip.label) }
         guard let heading = headings.first(where: { $0.level == skip.level }) ?? headings.first else { return nil }
         var moved = skip
@@ -177,12 +214,19 @@ enum NarratedPlaces {
 
     /// Where one saved place is in the recording.
     private struct Spot {
+        /// What the recording has of a saved place.
+        enum Fit {
+            /// Its own words are read there.
+            case itsWords
+            /// It was the very start or the end of the book, and is that still.
+            case startOfBook, endOfBook
+            /// Only the words nearest to its own, or the same share of the recording.
+            case nearest
+        }
+
         /// The place, short of its chapter's end.
         let place: PlaceClock.Place
-        /// Whether it is the end of the book.
-        var isEnd = false
-        /// Whether the place's own words are read there, rather than the ones nearest to them.
-        var isItsWords = false
+        let fit: Fit
     }
 
     /// The search for places in one narration.
@@ -258,11 +302,15 @@ enum NarratedPlaces {
             )
             switch finding {
             case .movedByTheDiff(.endOfBook):
-                return Spot(place: heard, isEnd: true)
+                return Spot(place: heard, fit: .endOfBook)
+            case .movedByTheDiff(.startOfBook):
+                return Spot(place: heard, fit: .startOfBook)
+            case .unchanged where isLast:
+                return Spot(place: heard, fit: .endOfBook)
             case .unchanged, .foundBySavedWords, .movedByTheDiff(.linedUp), .movedByTheDiff(.followedMovedText):
-                return Spot(place: heard, isEnd: finding == .unchanged && isLast, isItsWords: true)
+                return Spot(place: heard, fit: .itsWords)
             case .movedByTheDiff, .followedItsCell, .guessed:
-                return Spot(place: heard)
+                return Spot(place: heard, fit: .nearest)
             }
         }
 
@@ -270,7 +318,7 @@ enum NarratedPlaces {
         private func spot(byShareOf saved: TextPlace, anchor: TextAnchor?) throws -> Spot {
             let share: Double
             if saved == TextPlace(chapter: 0, offset: 0) {
-                share = 0
+                return Spot(place: clock.place(atTime: 0), fit: .startOfBook)
             } else if let anchor {
                 share = anchor.fraction
             } else if let oldIndex, oldIndex.totalCharacterCount > 0 {
@@ -278,7 +326,7 @@ enum NarratedPlaces {
             } else {
                 throw NotMoved()
             }
-            return Spot(place: clock.place(atTime: clock.length * share), isEnd: share >= 1)
+            return Spot(place: clock.place(atTime: clock.length * share), fit: share >= 1 ? .endOfBook : .nearest)
         }
     }
 }
