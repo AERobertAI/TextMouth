@@ -284,7 +284,7 @@ extension LibraryViewModel {
         case .keepOriginal:
             return nil
         case .deleteAfterImport:
-            deleteOriginalFile(at: url)
+            deleteOriginalFile(at: url, unchangedSince: request.originalStamp)
             return nil
         case .askEachTime:
             return ImportDecision(kind: .originalFile(.init(url: url, bookID: bookID)), request: request)
@@ -1087,7 +1087,7 @@ extension LibraryViewModel {
         with answer: ImportDecisionAnswer
     ) -> OperationOutcome {
         if answer == .deleteOriginal {
-            deleteOriginalFile(at: original.url)
+            deleteOriginalFile(at: original.url, unchangedSince: decision.request.originalStamp)
         }
         importDecisions.settleCurrent()
         openAfterImport(original.bookID, request: decision.request)
@@ -1323,27 +1323,37 @@ extension LibraryViewModel {
     /// settles an earlier failure for the file. Leaving a file behind loses
     /// nothing, so such a failure never holds up quitting.
     ///
+    /// A file that changed since its import read it isn't the one the library
+    /// has, whether the listener is asked hours later or a retry comes a day
+    /// after. It stays, and is reported with that reason and without a retry
+    /// (B265).
+    ///
     /// - Parameters:
     ///   - url: The original file.
+    ///   - imported: The file's stamp from before its import
+    ///     (`ImportRequest.originalStamp`); nil when it isn't known.
     ///   - delete: Removes the file; tests replace it, so nothing they do
     ///     reaches the real Trash. Its retry removes the same way.
     func deleteOriginalFile(
         at url: URL,
+        unchangedSince imported: FileStamp? = nil,
         using delete: @escaping @MainActor @Sendable (URL) throws -> Void = { url in
             try FileImportService.deleteOriginalFile(at: url)
         }
     ) {
-        let movesToTrash = removalPreferences.movesToTrash
+        let subject = PersistenceFailure.Subject.originalFile(path: url.path, movesToTrash: removalPreferences.movesToTrash)
+        // A file that is gone has no stamp, and counts as removed.
+        if let imported, let now = FileStamp(of: url),
+           now.byteCount != imported.byteCount || !now.hasSameModificationTime(as: imported) {
+            failureCenter.recordFailure(subject, path: url.path, error: OriginalFileChanged())
+            return
+        }
         do {
             try delete(url)
             failureCenter.recordSuccess(.originalFile(url.path))
         } catch {
-            failureCenter.recordFailure(
-                .originalFile(path: url.path, movesToTrash: movesToTrash),
-                path: url.path,
-                error: error
-            ) { [weak self] _ in
-                self?.deleteOriginalFile(at: url, using: delete)
+            failureCenter.recordFailure(subject, path: url.path, error: error) { [weak self] _ in
+                self?.deleteOriginalFile(at: url, unchangedSince: imported, using: delete)
             }
         }
     }

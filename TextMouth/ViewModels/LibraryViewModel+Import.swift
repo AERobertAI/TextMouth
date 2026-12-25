@@ -800,6 +800,7 @@ extension LibraryViewModel {
             guard let self, self.mayStart(url.lastPathComponent) else { return }
             let didAccess = url.startAccessingSecurityScopedResource()
             defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+            let request = request.importing(url)
             DispatchQueue.main.async { progress.showArchive(url.lastPathComponent) }
             do {
                 // A RAR archive is unpacked once, into the ZIP archive that
@@ -902,6 +903,7 @@ extension LibraryViewModel {
             let captions = TranscriptPairing.standaloneBooks(in: url)
             for source in captions.isEmpty ? [url] : captions {
                 guard self.mayStart(source.lastPathComponent) else { return }
+                let request = request.importing(source)
                 do {
                     let observer = progress.observeBook(source.lastPathComponent, then: queue.stepObserver)
                     let imported: ImportedBook

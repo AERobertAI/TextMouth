@@ -43,6 +43,12 @@ struct ImportRequest: Sendable {
     /// (`LibraryViewModel.cancelImports()`). A request made outside the
     /// import queue has a batch of its own, which nothing cancels.
     var batch = ImportCancellation()
+    /// How large the file chosen was, and when it last changed, before the
+    /// import read it. "After Importing a Book" may delete the original hours
+    /// later, once a question is answered. Another file can lie at its path
+    /// by then: a new edition, or a download that had only begun (B265). Nil
+    /// when nobody looked, or for a folder, which is never deleted.
+    var originalStamp: FileStamp?
 
     /// A typed book or recording has no other source. Its owner keeps
     /// the draft or take until this reports the actual, indexed copy.
@@ -50,6 +56,13 @@ struct ImportRequest: Sendable {
 
     /// Whether the batch the import belongs to was cancelled.
     var isCancelled: Bool { batch.isCancelled }
+
+    /// This request for the import of the file at `url`, which begins now.
+    func importing(_ url: URL) -> ImportRequest {
+        var request = self
+        request.originalStamp = FileStamp(of: url)
+        return request
+    }
 }
 
 // MARK: - One Question
