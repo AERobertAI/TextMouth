@@ -405,14 +405,18 @@ final class PhoneImportCopyTests: XCTestCase {
         let temporary = sandbox.appendingPathComponent("tmp", isDirectory: true)
         let run = PhoneImportCopyRun(sources: sources, temporaryDirectory: temporary, availableBytes: { _ in .max })
 
-        guard case .copied(let books) = try XCTUnwrap(waitForOutcome(of: run)) else { return XCTFail("Not copied") }
+        guard case .copied(let copies) = try XCTUnwrap(waitForOutcome(of: run)) else { return XCTFail("Not copied") }
 
+        XCTAssertEqual(Set(copies), Set(run.copies), "a volume is left out before the library can say whether it is read")
+        let (books, later, _) = LibraryViewModel.bookSources(copies)
         XCTAssertEqual(
             Set(books.map(\.lastPathComponent)), ["solid_multivol.part01.rar", "stored_multivol_rar300.rar", "Note.txt"],
             "Only the first volume of each archive is a book"
         )
         for book in books where book.pathExtension == "rar" {
-            XCTAssertNoThrow(try RARArchive(volumes: RARFileVolumes(first: book)), book.lastPathComponent)
+            let read = try OwnArchives.open(at: book).laterFiles
+            XCTAssertEqual(Set(read.map(\.path)), Set(later[book, default: []].map(\.path)), book.lastPathComponent)
+            XCTAssertFalse(read.isEmpty)
         }
         XCTAssertEqual(Set(books.map { $0.deletingLastPathComponent().path }).count, 3, "Each archive has a folder of its own")
     }
@@ -424,7 +428,7 @@ final class PhoneImportCopyTests: XCTestCase {
     func testVolumesAreGroupedWithTheirOwnFirst() {
         XCTAssertEqual(
             copyNames(["Book.part1.rar", "book.PART2.rar", "Old.RAR", "old.r00"]),
-            ["Book.part1.rar", "Book.part2.rar", "Old.RAR", "Old.r00"])
+            ["Book.part1.rar", "Book.part2.rar", "Old.RAR", "Old.R00"], "the reader keeps the case of the first's extension")
         XCTAssertEqual(
             PhoneImportCopyPlan.folderSharing(forItemsNamed: ["a.part2.rar", "a.part1.rar", "a.part4.rar", "b.r00", "a.epub"]),
             [1, 1, 1, 3, 4], "part4 stays with its set, though part3 is missing; b.r00 has no first")

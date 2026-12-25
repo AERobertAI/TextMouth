@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
 @testable import TextMouthBase
 @testable import TextMouthParsers
 
@@ -203,9 +204,9 @@ final class PhoneSentFilesTests: XCTestCase {
         try Data("Coil the line and dry it before stowing.".utf8).write(to: sound)
         let kept = URL(fileURLWithPath: "/tmp/Inbox/Broken Log.epub")
         var ends: [String: [UUID]?] = [:]
-        model.importEnded = { source, books in
-            ends.updateValue(books, forKey: source.lastPathComponent)
-            return books == nil ? kept : nil
+        model.importEnded = { sources, books in
+            for source in sources { ends.updateValue(books, forKey: source.lastPathComponent) }
+            return books == nil ? [kept] : []
         }
 
         model.importFiles(urls: [broken, sound], applyingAfterImportingBehavior: false)
@@ -230,7 +231,7 @@ final class PhoneSentFilesTests: XCTestCase {
         var ended: [UUID]?
         model.importEnded = { _, books in
             ended = books
-            return books == nil ? kept : nil
+            return books == nil ? [kept] : []
         }
         let book = Book(title: "Tide Tables", format: .txt, filePath: "/Users/reader/Tide Tables.txt", md5Hash: "tide")
         let failure = ZipImportFailure(fileName: "Broken Log.epub", message: "It is damaged.")
@@ -261,7 +262,7 @@ final class PhoneSentFilesTests: XCTestCase {
         var ended: [UUID]?
         model.importEnded = { _, books in
             ended = books
-            return books == nil ? kept : nil
+            return books == nil ? [kept] : []
         }
         let beside = ArchiveLeftovers(archiveName: "Harbour Log.zip", isOfDAISYBook: false, otherBooks: ["Tides.epub"])
         /// Imports a book called `title`, changed as `change` says, and returns it.
@@ -307,6 +308,104 @@ final class PhoneSentFilesTests: XCTestCase {
         let branch = try XCTUnwrap(declined.components(separatedBy: "} catch").first)
         XCTAssertTrue(branch.contains("self.endCancelledImport()"))
         XCTAssertFalse(branch.contains("endImport(of:"), "an end is told that no alert tells of")
+    }
+
+    // MARK: - What the Library Tells of Volumes (B281)
+
+    /// How each file's import ended, by its name, and the alerts that told of it, of `names` in `folder` chosen together.
+    /// `offered` are the files that the alerts offer.
+    private func importing(_ names: [String], in folder: URL) throws -> (ends: [String: Bool], alerts: [String], offered: Set<String>) {
+        let model = try makeLibrary()
+        var ends: [String: Bool] = [:]
+        model.importEnded = { sources, books in
+            for source in sources { ends[source.lastPathComponent] = books != nil }
+            return books == nil ? sources : []
+        }
+        var alerts: [String] = []
+        var offered: Set<String> = []
+        model.importFiles(urls: names.map { folder.appendingPathComponent($0) }, applyingAfterImportingBehavior: false)
+        // A file the archive leaves is imported as that import ends, so the queue is waited for again.
+        for _ in 0..<2 { waitForQueuedImports(in: model) }
+        while eventually(within: 1, { model.showError }) {
+            alerts.append(model.errorMessage ?? "")
+            offered.formUnion(model.errorFiles.map(\.lastPathComponent))
+            model.showError = false
+            XCTAssertTrue(eventually { model.showError || !model.isAlertUp })
+        }
+        return (ends, alerts, offered)
+    }
+
+    /// A folder with `files`, each under its name.
+    private func folder(of files: [String: [UInt8]]) throws -> URL {
+        let folder = try makeSandboxDirectory("volumes-" + UUID().uuidString)
+        for (name, bytes) in files { try Data(bytes).write(to: folder.appendingPathComponent(name)) }
+        return folder
+    }
+
+    /// Of a set chosen together, each volume the archive was read from is told of as the archive is. A file that only its
+    /// name makes a volume of the set is imported by itself: an archive of its own comes in, and a volume of another set
+    /// is refused by its own name, with the archive that is whole without it.
+    func testEachVolumeIsToldOfByWhatWasReadOfIt() throws {
+        let set = ["Tide.part1.rar", "Tide.part2.rar", "Tide.part3.rar"]
+        let volumes = RAR5Builder.volumes("Tide Tables.txt", data: Array("High water at noon.\n".utf8), count: 3)
+        let other = RAR5Builder.volumes("Harbour Lights.txt", data: Array("Two red over white.\n".utf8), count: 5)[4]
+        let whole = RAR5Builder.archive([RAR5Builder.file("Pilot Notes.txt", data: Array("Keep to starboard.\n".utf8))])
+        let all = try folder(of: [set[0]: volumes[0], set[1]: volumes[1], set[2]: volumes[2], "Tide.part5.rar": other, "Tide.part6.rar": whole])
+
+        let sound = try importing(set, in: all)
+        XCTAssertEqual(sound.ends, [set[0]: true, set[1]: true, set[2]: true])
+        XCTAssertEqual(sound.alerts, [])
+
+        let more = try importing(set + ["Tide.part5.rar", "Tide.part6.rar"], in: all)
+        XCTAssertEqual(more.ends, [set[0]: true, set[1]: true, set[2]: true, "Tide.part5.rar": false, "Tide.part6.rar": true])
+        XCTAssertEqual(more.offered, ["Tide.part5.rar"])
+        XCTAssertEqual(more.alerts, [SentenceWording.joined([
+            ImportProgressWording.failed("Tide.part5.rar"), RARWording.isWhole("Tide.part1.rar"),
+        ])])
+    }
+
+    /// With a volume missing, one alert names it and offers every volume chosen; an archive of its own among them, which
+    /// only its name makes a volume, comes in all the same.
+    func testAMissingVolumeKeepsTheWholeSet() throws {
+        let set = ["Tide.part1.rar", "Tide.part2.rar", "Tide.part3.rar"]
+        let volumes = RAR5Builder.volumes("Tide Tables.txt", data: Array("High water at noon.\n".utf8), count: 3)
+        let whole = RAR5Builder.archive([RAR5Builder.file("Pilot Notes.txt", data: Array("Keep to starboard.\n".utf8))])
+        let gap = try folder(of: [set[0]: volumes[0], set[2]: volumes[2], "Tide.part6.rar": whole])
+
+        let result = try importing([set[0], set[2], "Tide.part6.rar"], in: gap)
+        XCTAssertEqual(result.ends, [set[0]: false, set[2]: false, "Tide.part6.rar": true])
+        XCTAssertEqual(result.offered, [set[0], set[2]])
+        XCTAssertEqual(result.alerts, [SentenceWording.joined([
+            ImportProgressWording.failed(set[0]), RARWording.missingVolume(named: set[1]),
+        ])])
+    }
+
+    /// Cancel at the password of a set in several volumes: nothing is told of any of them, so all are named as staying.
+    func testAPasswordCancelledLeavesEveryVolume() throws {
+        let set = (1...3).map { "encrypted_multivol.part\($0).rar" }
+        let folder = try makeSandboxDirectory("locked volumes")
+        for name in set { try FileManager.default.copyItem(at: RARSamples.url(name), to: folder.appendingPathComponent(name)) }
+        let model = try makeLibrary()
+        model.importEnded = { sources, _ in
+            XCTFail("an end was told of \(sources.map(\.lastPathComponent))")
+            return []
+        }
+        model.importFiles(
+            urls: set.map { folder.appendingPathComponent($0) }, askingForPasswords: false, applyingAfterImportingBehavior: false
+        )
+        XCTAssertTrue(eventually(within: 30) { model.collectionQuestion != nil }, "the archive never asked")
+        model.cancelCollectionQuestion()
+        waitForQueuedImports(in: model)
+        XCTAssertFalse(model.showError)
+        XCTAssertTrue(model.library.books.isEmpty)
+
+        let files = try receive(set[0], set[1], set[2])
+        let copies = copies(of: files)
+        var sent = PhoneSentFiles(inbox: inbox)
+        sent.handOver(files, copiedTo: copies, books: copies, cancellation: ImportCancellation())
+        let settled = try XCTUnwrap(sent.settle { true })
+        XCTAssertEqual(settled.whole, [])
+        XCTAssertEqual(names(settled.untold), set)
     }
 
     /// A library of no books of the test's own, whose alerts show at once.
@@ -382,24 +481,58 @@ final class PhoneSentFilesTests: XCTestCase {
 
     // MARK: - Volumes (B281)
 
-    /// A volume sent alone brings the others the Inbox holds with it, up to the first gap, and none that is being
-    /// imported; a file that is no volume, a volume without its first, and another app's file bring nothing.
+    /// A volume sent alone brings the others the Inbox holds with it, up to the first gap. A file that is no volume, a
+    /// volume without its first, and another app's file bring nothing.
     func testAVolumeSentAloneBringsTheOthersTheInboxHolds() throws {
         let files = try receive("Dune.part1.rar", "Dune.part2.rar", "Dune.part3.rar", "Emma.rar", "Emma.r00", "Alone.part2.rar", "Note.txt")
-        func taken(_ sent: [URL], busy: [URL] = []) -> [String] {
-            names(PhoneSentFiles.withVolumes(sent, in: inbox, busy: busy))
+        func taken(_ sent: [URL]) -> [String] {
+            names(PhoneSentFiles.withVolumes(sent, in: inbox))
         }
         XCTAssertEqual(taken([files[1]]), ["Dune.part1.rar", "Dune.part2.rar", "Dune.part3.rar"])
         XCTAssertEqual(taken([files[0]]), ["Dune.part1.rar", "Dune.part2.rar", "Dune.part3.rar"])
         XCTAssertEqual(taken([files[4]]), ["Emma.r00", "Emma.rar"])
         XCTAssertEqual(taken([files[5]]), ["Alone.part2.rar"])
         XCTAssertEqual(taken([files[6]]), ["Note.txt"])
-        XCTAssertEqual(taken([files[2]], busy: [files[1]]), ["Dune.part1.rar", "Dune.part3.rar"])
         let elsewhere = scratch.appendingPathComponent("Dune.part2.rar")
-        XCTAssertEqual(PhoneSentFiles.withVolumes([elsewhere], in: inbox, busy: []), [elsewhere])
+        XCTAssertEqual(PhoneSentFiles.withVolumes([elsewhere], in: inbox), [elsewhere])
 
         try FileManager.default.removeItem(at: files[1])
         XCTAssertEqual(taken([files[2]]), ["Dune.part1.rar", "Dune.part3.rar"], "part2 is missing, and the import says so")
+        // Numbered without zeros, as some programs do.
+        let long = try receive("Long.part1.rar", "Long.part10.rar")
+        XCTAssertEqual(taken([long[1]]), ["Long.part1.rar", "Long.part10.rar"])
+    }
+
+    /// Volumes sent one by one, each while the one before still imports: every import but the last can only fail, and the
+    /// last, with all of them, decides what stays.
+    func testVolumesSentOneByOneGoOnceTheLastImportHasThem() throws {
+        let files = try receive("Dune.part1.rar", "Dune.part2.rar")
+        var sent = PhoneSentFiles(inbox: inbox)
+        let alone = scratch.appendingPathComponent("0/Dune.part1.rar")
+        sent.handOver([files[0]], copiedTo: [alone], books: [alone], cancellation: ImportCancellation())
+        let both = PhoneSentFiles.withVolumes([files[1]], in: inbox)
+        XCTAssertEqual(names(both), ["Dune.part1.rar", "Dune.part2.rar"])
+        let copies = copies(of: both)
+        sent.handOver(both, copiedTo: copies, books: copies, cancellation: ImportCancellation())
+        _ = sent.ended(alone, cameIn: false)
+        for copy in copies { _ = sent.ended(copy, cameIn: true) }
+        XCTAssertEqual(gone(&sent), ["Dune.part1.rar", "Dune.part2.rar"])
+    }
+
+    /// TextMouth closed after the import of a set, before its files were swept: at the next launch every volume that was
+    /// read goes with the first, and only if the library lists the book.
+    func testTheNextLaunchRemovesEveryVolumeThatWasRead() throws {
+        let record = try makeSandboxDirectory("record").appendingPathComponent(PhoneImportRecord.fileName)
+        let copy = URL(fileURLWithPath: "/tmp/PhoneImport/A/Dune.part1.rar")
+        let book = UUID()
+        for (listed, whole) in [([book], ["Dune.part1.rar", "Dune.part2.rar"]), ([], [])] {
+            try PhoneImportRecord(entries: [
+                PhoneImportRecord.Entry(name: "Dune.part1", copyPath: copy.path, sentFile: "Dune.part1.rar"),
+            ]).save(to: record)
+            PhoneImportRecord.noteWhole(copy, in: [book], laterFiles: ["Dune.part2.rar"], recordedIn: record)
+            var reopened = try XCTUnwrap(PhoneImportRecord.load(from: record))
+            XCTAssertEqual(reopened.takeSentFilesInLibrary(listed: Set(listed), importedPaths: []), whole)
+        }
     }
 
     /// The volumes stay in the Inbox while the archive fails, and go only once the library has its book and has said of
@@ -409,7 +542,7 @@ final class PhoneSentFilesTests: XCTestCase {
         let copies = copies(of: files)
         for cameIn in [false, true] {
             var sent = PhoneSentFiles(inbox: inbox)
-            sent.handOver(files, copiedTo: copies, books: [copies[0]], cancellation: ImportCancellation())
+            sent.handOver(files, copiedTo: copies, books: copies, cancellation: ImportCancellation())
             for copy in copies { _ = sent.ended(copy, cameIn: cameIn) }
             XCTAssertEqual(gone(&sent), cameIn ? ["Dune.part1.rar", "Dune.part2.rar"] : [])
         }
@@ -422,12 +555,11 @@ final class PhoneSentFilesTests: XCTestCase {
             let files = try receive("Dune.part1.rar", "Dune.part2.rar", stray, "Emma.epub")
             let copies = copies(of: files)
             var sent = PhoneSentFiles(inbox: inbox)
-            sent.handOver(files, copiedTo: copies, books: [copies[0], copies[3]], cancellation: ImportCancellation())
+            sent.handOver(files, copiedTo: copies, books: copies, cancellation: ImportCancellation())
             for read in [0, 1, 3] { _ = sent.ended(copies[read], cameIn: true) }
             let settled = try XCTUnwrap(sent.settle { true })
             XCTAssertEqual(names(settled.whole), ["Dune.part1.rar", "Dune.part2.rar", "Emma.epub"], stray)
             XCTAssertEqual(names(settled.untold), [stray])
         }
     }
-
 }

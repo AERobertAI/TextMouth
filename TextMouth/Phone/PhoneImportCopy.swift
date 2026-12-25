@@ -18,8 +18,9 @@ enum PhoneImportCopyPlan {
     /// imports and no question waits.
     static let scratchFolderName = "PhoneImport"
 
-    /// The types of a RAR archive's later volumes of the older naming, ".r00" to ".s99", which no app declares:
-    /// the picker must offer them, or they can't be chosen with their first volume (B281).
+    /// The types of a RAR archive's later volumes of the older naming, ".r00" to ".s99": the picker must offer them, or
+    /// they can't be chosen with their first volume (B281). Asked for by extension, since another app may declare a type
+    /// of its own for them, which then goes before TextMouth's.
     static let olderVolumeTypes: [UTType] = ["r", "s"].flatMap { letter in
         (0..<100).compactMap { UTType(filenameExtension: letter + ($0 < 10 ? "0" : "") + String($0)) }
     }
@@ -91,37 +92,14 @@ enum PhoneImportCopyPlan {
     /// The later volumes among `names` that are copied beside the first volume of their archive (B281), by index: the
     /// first's index, and the name the reader looks for, which is the volume's own save for letter case (an iPhone's
     /// disk tells "Book.part2" from "book.part2"). The names are followed as the Mac's reader follows them
-    /// (`RARVolumeNames`). A volume of the same folder as its first is preferred; one from another folder joins it
-    /// only when no other first has that first's name, and it is the only volume of its name. A volume that no first
-    /// takes keeps a folder of its own, and its import says which volume is missing.
+    /// (`RARVolumeNames.laterVolumes(among:acrossFolders:folder:)`). A volume that no first takes keeps a folder of its
+    /// own, and its import says which volume is missing.
     static func volumePlaces(
         forItemsNamed names: [String], source: (Int) -> URL? = { _ in nil }
     ) -> [Int: (first: Int, name: String)] {
-        let folded = names.map(CompanionFiles.caseFolded)
-        var later: [String: [Int]] = [:]
-        var firsts: [Int] = []
-        var firstsNamed: [String: Int] = [:]
-        for (index, name) in names.enumerated() {
-            if RARVolumeNames.isLaterVolume(name) {
-                later[folded[index], default: []].append(index)
-            } else if RARVolumeNames.isFirstVolume(name) {
-                firsts.append(index)
-                firstsNamed[folded[index], default: 0] += 1
-            }
+        RARVolumeNames.laterVolumes(among: names, acrossFolders: true) {
+            source($0)?.deletingLastPathComponent().standardizedFileURL.path
         }
-        guard !later.isEmpty else { return [:] }
-        func folder(_ index: Int) -> String? { source(index)?.deletingLastPathComponent().standardizedFileURL.path }
-        var places: [Int: (first: Int, name: String)] = [:]
-        for first in firsts {
-            let parent = folder(first)
-            let found = RARVolumeNames.laterVolumes(after: names[first], stoppingAtGap: false) { expected -> Int? in
-                let candidates = (later[CompanionFiles.caseFolded(expected)] ?? []).filter { places[$0] == nil }
-                if let near = candidates.first(where: { folder($0) == parent }) { return near }
-                return candidates.count == 1 && firstsNamed[folded[first]] == 1 ? candidates[0] : nil
-            }
-            for volume in found { places[volume.item] = (first, volume.name) }
-        }
-        return places
     }
 
     /// Where each of the items named `names` is copied, in one pass: the item whose scratch
@@ -211,10 +189,11 @@ enum PhoneImportCopyPlan {
         }
         // Match before removing tracks, so a listed WavPack track takes
         // its correction too. A lone correction stays for its own refusal.
-        // An archive's later volumes are read from its first (B281).
-        let books = RARVolumeNames.droppingLaterVolumes(CompanionFiles.droppingCompanionsChosenWithTheirFiles(
+        // An archive's later volumes stay too: the library reads them from
+        // its first, and says of each whether it did (B281).
+        let books = CompanionFiles.droppingCompanionsChosenWithTheirFiles(
             copies, isCompanion: { $0.pathExtension.lowercased() == OwnAudioFormat.wavPack.companionExtension },
-            companionOf: OwnAudioConverter.companion(of:)))
+            companionOf: OwnAudioConverter.companion(of:))
         guard !used.isEmpty else { return books }
         // Keep the caption beside its track for publishTracks, without also
         // handing it to the library as a standalone text book.

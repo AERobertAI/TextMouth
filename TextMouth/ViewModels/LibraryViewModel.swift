@@ -337,19 +337,21 @@ final class LibraryViewModel: ObservableObject {
     var archiveReport: ((URL, ZipImportResult?) -> Void)?
 
     /// Told as the import of the file or folder at a URL ends, with the books
-    /// that now hold all of it, or nil if anything of it is in none. The iPhone
-    /// keeps a file another app sent until the library has it (B274), and
-    /// answers with that file when it stays.
-    var importEnded: ((_ source: URL, _ books: [UUID]?) -> URL?)?
+    /// that now hold all of it, or nil if anything of it is in none. After an
+    /// archive's file come its later volumes: those it was read from, or, if
+    /// it was not read, those chosen with it (B281). The iPhone keeps a file
+    /// another app sent until the library has it (B274), and answers with
+    /// those that stay.
+    var importEnded: ((_ sources: [URL], _ books: [UUID]?) -> [URL])?
 
-    /// Tells `importEnded` that the import of `source` ended, all of it in
+    /// Tells `importEnded` that the import of `sources` ended, all of it in
     /// `books`: none for a source whose books the library had before, and nil
     /// if anything of it didn't come in.
     /// - Returns: The files that stay on this device, for the alert that tells
     ///   of the end to offer again (`presentAlert(_:title:keeping:)`).
     @discardableResult
-    func endImport(of source: URL, wholeIn books: [UUID]?) -> [URL] {
-        importEnded?(source, books).map { [$0] } ?? []
+    func endImport(of sources: [URL], wholeIn books: [UUID]?) -> [URL] {
+        importEnded?(sources, books) ?? []
     }
 
     /// The selections with protected books that were added while a question

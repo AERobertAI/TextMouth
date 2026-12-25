@@ -113,6 +113,9 @@ struct PhoneImportRecord: Codable, Equatable {
         /// The books that brought in all that the sent file holds, once they
         /// had; none for one whose books the library had before.
         var wholeIn: [UUID]?
+        /// The names, in the Inbox, of an archive's later volumes that these
+        /// books were read from too; absent for any other file (B281).
+        var laterFiles: [String]?
     }
 
     /// The record's file name, in its folder.
@@ -157,11 +160,13 @@ struct PhoneImportRecord: Codable, Equatable {
     }
 
     /// Notes in the record at `file` that `books` have all that the scratch copy
-    /// `copy` holds, whose sent file goes once the import is over.
-    static func noteWhole(_ copy: URL, in books: [UUID], recordedIn file: URL) {
+    /// `copy` holds, whose sent file goes once the import is over, and with it
+    /// an archive's later volumes, `laterFiles` by their names in the Inbox.
+    static func noteWhole(_ copy: URL, in books: [UUID], laterFiles: [String] = [], recordedIn file: URL) {
         guard var record = load(from: file),
               let index = record.entries.firstIndex(where: { $0.copyPath == copy.path }) else { return }
         record.entries[index].wholeIn = books
+        record.entries[index].laterFiles = laterFiles.isEmpty ? nil : laterFiles
         try? record.save(to: file)
     }
 
@@ -176,7 +181,7 @@ struct PhoneImportRecord: Codable, Equatable {
             guard let books = entry.wholeIn else { return false }
             return listed.isSuperset(of: books) || entry.copyPath.map(importedPaths.contains) == true
         }
-        let names = entries.filter(isIn).compactMap(\.sentFile)
+        let names = entries.filter(isIn).flatMap { [$0.sentFile].compactMap { $0 } + ($0.laterFiles ?? []) }
         entries.removeAll { isIn($0) && $0.finished == nil }
         return names
     }

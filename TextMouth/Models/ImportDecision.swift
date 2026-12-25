@@ -49,6 +49,9 @@ struct ImportRequest: Sendable {
     /// by then: a new edition, or a download that had only begun (B265). Nil
     /// when nobody looked, and for a folder, which is never deleted.
     var originalStamp: FileStamp?
+    /// The later volumes that the archive imported was read from, which share
+    /// the fate of the file it was chosen by (B281).
+    var laterVolumes: [URL] = []
 
     /// A typed book or recording has no other source. Its owner keeps
     /// the draft or take until this reports the actual, indexed copy.
@@ -67,6 +70,13 @@ struct ImportRequest: Sendable {
         if request.originalStamp == nil, !FolderContents.isFolder(url) {
             request.appliesAfterImportingBehavior = false
         }
+        return request
+    }
+
+    /// This request once the archive it imports was read from its first file and `laterVolumes`.
+    func reading(laterVolumes: [URL]) -> ImportRequest {
+        var request = self
+        request.laterVolumes = laterVolumes
         return request
     }
 }

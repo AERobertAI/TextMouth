@@ -174,11 +174,17 @@ final class PhoneImportCopier: ObservableObject {
             PhoneImportRecord.recordArchive(archive, finishedWith: result, in: Self.recordFile)
         }
         // A sent file whose import failed is still here, to be offered again.
-        library.importEnded = { [weak self] source, books in
-            guard let self, let file = sentFiles.ended(source, cameIn: books != nil) else { return nil }
-            guard let books else { return sentFiles.stillHere([file]).first }
-            PhoneImportRecord.noteWhole(source, in: books, recordedIn: Self.recordFile)
-            return nil
+        // Each volume of an archive is told of with its first (B281).
+        library.importEnded = { [weak self] sources, books in
+            guard let self else { return [] }
+            let files = sources.map { sentFiles.ended($0, cameIn: books != nil) }
+            guard let books else { return sentFiles.stillHere(files.compactMap { $0 }) }
+            if let source = sources.first, files.first != .some(nil) {
+                PhoneImportRecord.noteWhole(
+                    source, in: books, laterFiles: files.dropFirst().compactMap { $0?.lastPathComponent }, recordedIn: Self.recordFile
+                )
+            }
+            return []
         }
         // Read, then removed, before this run's first import writes its own.
         lastRun = PhoneImportRecord.load(from: Self.recordFile)
@@ -232,10 +238,9 @@ final class PhoneImportCopier: ObservableObject {
         let stopped = record.takeStoppedSentFiles(importedPaths: imported) { !sentFiles.files(named: [$0]).isEmpty }
         if let report = record.launchReport(importedPaths: imported) { library.tellOfImport(report) }
         if let words = PhoneImportWording.stoppedWhenClosed(stopped.map(\.name), asksToAddAgain: false) {
-            library.presentAlert(
-                words, title: ImportProgressWording.nothingImportedTitle,
-                keeping: sentFiles.files(named: stopped.compactMap(\.sentFile))
-            )
+            // An archive's later volumes stay with the first, which the record names.
+            let kept = PhoneSentFiles.withVolumes(sentFiles.files(named: stopped.compactMap(\.sentFile)), in: sentFiles.inbox)
+            library.presentAlert(words, title: ImportProgressWording.nothingImportedTitle, keeping: kept)
         }
     }
 
@@ -321,7 +326,7 @@ final class PhoneImportCopier: ObservableObject {
             PhoneAnnouncer.say(sentence)
         }
         // The volumes of an archive sent one by one join what the Inbox already holds of it (B281).
-        let all = PhoneSentFiles.withVolumes(urls, in: sentFiles.inbox, busy: busyFiles)
+        let all = PhoneSentFiles.withVolumes(urls, in: sentFiles.inbox)
         enqueue(Request(urls: all, destination: .opened(route)))
     }
 
@@ -433,11 +438,12 @@ final class PhoneImportCopier: ObservableObject {
         let kept = sentFiles.stillHere(request.urls)
         switch outcome {
         case .copied(let books):
+            let sources = LibraryViewModel.bookSources(books)
             sentFiles.handOver(
-                request.urls, copiedTo: copies, books: LibraryViewModel.bookSources(books).books,
+                request.urls, copiedTo: copies, books: sources.books + sources.laterVolumes.values.joined(),
                 cancellation: library.importOperationQueue.currentCancellation
             )
-            record(books: books, among: copies, of: request.urls)
+            record(books: sources.books, among: copies, of: request.urls)
             Self.handOver(books, protected: protected, to: request.destination, into: library) { [weak self] in
                 // A long answer can outlast the sweep grace. Start it
                 // only now, before the import queue publishes activity.

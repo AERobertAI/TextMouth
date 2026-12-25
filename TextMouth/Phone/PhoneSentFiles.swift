@@ -28,8 +28,9 @@ struct PhoneSentFiles {
         let file: URL
         /// The path of its scratch copy.
         let copyPath: String
-        /// Whether it is imported as a book of its own, and not as part of
-        /// another's: a playlist's track, a transcript, a page file.
+        /// Whether the library tells how its import ended, as of a book and
+        /// of each volume of an archive. Of a part of another file's book, a
+        /// playlist's track, a transcript or a page file, it tells nothing.
         let isBook: Bool
         /// Whether the library has all it holds; nil until its import ends.
         var cameIn: Bool?
@@ -98,8 +99,9 @@ struct PhoneSentFiles {
     // MARK: Following an Import
 
     /// Notes that `files`, sent together, were copied to `copies`, in the same
-    /// order, which are now handed to the library, `books` of them as books of
-    /// their own. `cancellation` is what Cancel Import cancels of that import.
+    /// order, which are now handed to the library: `books` of them as books of
+    /// their own or as an archive's later volumes, each of which the library
+    /// tells of. `cancellation` is what Cancel Import cancels of that import.
     mutating func handOver(_ files: [URL], copiedTo copies: [URL], books: [URL], cancellation: ImportCancellation) {
         guard files.contains(where: isSent) else { return }
         let bookSet = Set(books)
@@ -168,10 +170,10 @@ struct PhoneSentFiles {
 
     /// `files`, sent or sent again, with the other volumes of their RAR archives that the Inbox already holds (B281):
     /// volumes sent one by one come together there, since each on its own could only fail. Of each set the first
-    /// volume and those that follow it without a gap are taken. Files that are `busy` are being imported already and
-    /// are left. A file that is no volume, and a volume whose first is not there, adds nothing. It reads the Inbox's
-    /// names only.
-    static func withVolumes(_ files: [URL], in inbox: URL?, busy: [URL]) -> [URL] {
+    /// volume and those that follow it without a gap are taken, also while an import of them that began without
+    /// `files` is still under way: it can only fail, and the last import decides (`settle(saving:)`). A file that is no
+    /// volume, and a volume whose first is not there, adds nothing. It reads the Inbox's names only.
+    static func withVolumes(_ files: [URL], in inbox: URL?) -> [URL] {
         /// Whether `url` lies in the Inbox.
         func isInInbox(_ url: URL) -> Bool { inbox.map { PhoneImportCopyPlan.isInside(url, folder: $0) } ?? false }
         let volumes = files.filter {
@@ -182,7 +184,7 @@ struct PhoneSentFiles {
         let held = Dictionary(
             contents(of: inbox).map { (CompanionFiles.caseFolded($0.lastPathComponent), $0) }, uniquingKeysWith: { first, _ in first }
         )
-        var taken = Set((files + busy).map { CompanionFiles.caseFolded($0.lastPathComponent) })
+        var taken = Set(files.map { CompanionFiles.caseFolded($0.lastPathComponent) })
         var all = files
         /// Adds `file` unless it is among them already.
         func take(_ file: URL) {
@@ -190,8 +192,8 @@ struct PhoneSentFiles {
         }
         for volume in volumes {
             let name = volume.lastPathComponent
-            let firstName = RARVolumeNames.isLaterVolume(name) ? RARVolumeNames.firstName(ofSetWith: name) : name
-            guard let first = held[CompanionFiles.caseFolded(firstName)] else { continue }
+            let firstNames = RARVolumeNames.isLaterVolume(name) ? RARVolumeNames.firstNames(ofSetWith: name) : [name]
+            guard let first = firstNames.lazy.compactMap({ held[CompanionFiles.caseFolded($0)] }).first else { continue }
             let later = RARVolumeNames.laterVolumes(after: first.lastPathComponent, stoppingAtGap: true) {
                 held[CompanionFiles.caseFolded($0)]
             }

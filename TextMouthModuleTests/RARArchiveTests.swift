@@ -263,25 +263,70 @@ final class RARArchiveTests: XCTestCase {
     }
 
     func testWhichNamesAreLaterVolumes() {
-        for later in ["book.r00", "BOOK.R15", "book.s02", "book.part2.rar", "book.part010.RAR"] {
+        // After the number may stand how many there are, or the mark of a copy.
+        for later in ["book.r00", "BOOK.R15", "book.s02", "book.part2.rar", "book.part010.RAR", "book.part2of3.rar",
+                      "book.part2-1.rar", "book.part2 (1).rar", "Книга.PART2.rar", "كتاب.part٢.part2.rar"] {
             XCTAssertTrue(RARVolumeNames.isLaterVolume(later), later)
         }
-        for first in ["book.rar", "book.part1.rar", "book.part001.rar", "book.cbr", "book.r0", "part2.rar", "book.zip", "book.part2.zip"] {
+        for first in ["book.rar", "book.part1.rar", "book.part001.rar", "book.cbr", "book.r0", "part2.rar", "book.zip", "book.part2.zip",
+                      "book.part1of3.rar", "book.part.rar", "book.part2.new.rar", "Volume 2.rar"] {
             XCTAssertFalse(RARVolumeNames.isLaterVolume(first), first)
         }
     }
 
+    /// A later volume names the first of its set, for the refusal of one alone and the search for the rest. Of a set
+    /// with ten volumes or more, some programs number the first "1", and RAR "01".
+    func testALaterVolumeNamesItsFirst() {
+        for (later, firsts) in [
+            ("book.part3.rar", ["book.part1.rar"]), ("Book.PART03.rar", ["Book.PART01.rar"]),
+            ("book.part12.rar", ["book.part01.rar", "book.part1.rar"]), ("book.part2of3.rar", ["book.part1of3.rar"]),
+            ("book.part2-1.rar", ["book.part1-1.rar"]), ("book.r07", ["book.rar"]), ("book.s00", ["book.rar"]),
+        ] {
+            XCTAssertEqual(RARVolumeNames.firstNames(ofSetWith: later), firsts, later)
+        }
+    }
+
     func testLaterVolumesChosenWithTheirFirstAreLeftToIt() {
-        let folder = URL(fileURLWithPath: "/Users/reader/Books", isDirectory: true)
-        let names = ["a.part1.rar", "a.part2.rar", "a.part3.rar", "b.rar", "b.r00", "b.r01", "c.part2.rar", "d.r00", "e.epub"]
-        let kept = RARVolumeNames.droppingLaterVolumes(names.map { folder.appendingPathComponent($0) })
-        // A later volume stays only where its first volume was not chosen.
-        XCTAssertEqual(kept.map(\.lastPathComponent), ["a.part1.rar", "b.rar", "c.part2.rar", "d.r00", "e.epub"])
-        // A first volume in another folder is no first volume of this one.
-        let elsewhere = URL(fileURLWithPath: "/Users/reader/Other/a.part1.rar")
-        let apart = RARVolumeNames.droppingLaterVolumes([elsewhere, folder.appendingPathComponent("a.part2.rar")])
-        XCTAssertEqual(apart.count, 2)
-        XCTAssertEqual(RARVolumeNames.droppingLaterVolumes([]), [])
+        /// The sets among files named `names`, in `folder` unless they are paths.
+        func sets(_ names: [String]) -> [String: [String]] {
+            let urls = names.map { URL(fileURLWithPath: $0.hasPrefix("/") ? $0 : "/Users/reader/Books/" + $0) }
+            return RARVolumeNames.laterVolumes(amongFiles: urls).reduce(into: [:]) { sets, set in
+                sets[set.key.lastPathComponent] = set.value.map(\.lastPathComponent)
+            }
+        }
+        // A later volume is in no set where its first volume was not chosen: it is refused in words.
+        XCTAssertEqual(
+            sets(["a.part3.rar", "a.part1.rar", "a.part2.rar", "b.rar", "b.r00", "b.r01", "c.part2.rar", "d.r00", "e.epub"]),
+            ["a.part1.rar": ["a.part3.rar", "a.part2.rar"], "b.rar": ["b.r00", "b.r01"]])
+        // One past a gap is of the set too, since the archive says whether it is read. Letter case tells no two apart.
+        XCTAssertEqual(sets(["A.part1.rar", "a.PART3.rar", "A.part9.rar"]), ["A.part1.rar": ["a.PART3.rar", "A.part9.rar"]])
+        XCTAssertEqual(sets(["a.part1of3.rar", "a.part2of3.rar", "a.part2.rar"]), ["a.part1of3.rar": ["a.part2of3.rar"]])
+        XCTAssertEqual(sets(["a.rar", "a.part2.rar"]), [:], "a.rar has another naming, and never asks for it")
+        // A first volume in another folder is no first volume of this one, but one folder may be spelled in two ways.
+        XCTAssertEqual(sets(["/Users/reader/Other/a.part1.rar", "a.part2.rar"]), [:])
+        XCTAssertEqual(sets(["/tmp/a.part1.rar", "/private/tmp/a.part2.rar"]), ["a.part1.rar": ["a.part2.rar"]])
+        XCTAssertEqual(sets([]), [:])
+    }
+
+    /// The archive says which files it was read from. A file that follows by its name alone is none of them: one past the
+    /// archive's end, one past a gap, and one of a naming the archive doesn't use.
+    func testTheArchiveNamesTheFilesItWasReadFrom() throws {
+        XCTAssertEqual(
+            try RARSamples.open("solid_multivol.part01.rar").laterFiles.map(\.lastPathComponent),
+            (2...6).map { "solid_multivol.part0\($0).rar" })
+        XCTAssertEqual(try RARSamples.open("stored.rar").laterFiles, [])
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        // Three archives of one volume each, whose names make them look like a set.
+        for number in 1...3 {
+            try Data(noteArchive("tale \(number)")).write(to: folder.appendingPathComponent("Tales.part\(number).rar"))
+        }
+        XCTAssertEqual(try OwnArchives.open(at: folder.appendingPathComponent("Tales.part1.rar")).laterFiles, [])
+        XCTAssertTrue(OwnArchives.standsAlone(at: folder.appendingPathComponent("Tales.part2.rar")))
+        XCTAssertFalse(OwnArchives.standsAlone(at: try RARSamples.url("multivol.part2.rar")))
+        XCTAssertFalse(OwnArchives.standsAlone(at: folder.appendingPathComponent("Tales.part4.rar")))
     }
 
     /// A later volume of RAR 3's newer naming that begins with a whole member is refused without its first, and not read
