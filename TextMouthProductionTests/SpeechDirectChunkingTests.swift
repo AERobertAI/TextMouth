@@ -2,6 +2,7 @@ import AVFoundation
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
 
 /// Direct speech hands the synthesizer a short first chunk, so the first
 /// word comes quickly, and queues each next chunk as the one before it
