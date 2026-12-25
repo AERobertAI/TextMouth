@@ -79,7 +79,9 @@ package enum KF8Book {
         let layout = try KF8Layout(database: database, headers: headers, textLength: text.count)
         let contents = readContents(of: layout, headers: headers, database: database)
         // The byte of the text each printed page begins at, once its document is joined.
-        let pagePlaces = try printPages.map { try layout.textPositions(ofJoined: $0.pages.map(\.position), in: text) } ?? []
+        let pagePlaces = try printPages.map {
+            try layout.textPositions(ofJoined: $0.pages.map(\.position), in: text, encoding: headers.encoding)
+        } ?? []
 
         // A document that a contents entry names as a whole takes the
         // entry's label as its title; the first such entry names it.

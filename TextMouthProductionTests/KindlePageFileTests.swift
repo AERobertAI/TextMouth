@@ -389,13 +389,16 @@ final class KindlePageFileTests: XCTestCase {
         let references = ["&nbsp;", "&#160;", "&#xA0;", "&ensp;", "&#8195;"]
         let texts = references.map { ($0, Array("<p>Mr.\($0)Smith</p>".utf8)) }
             + [("byte A0", Array("<p>Mr.".utf8) + [0xA0] + Array("Smith</p>".utf8))]
+        /// Where a page at `offset` of `text` begins; the text with the byte is Windows-1252.
+        func place(of offset: Int, in text: [UInt8]) -> [Int] {
+            MOBIMarkup.anchors(for: [offset], in: text, atWordStarts: true, encoding: text.contains(0xA0) ? 1252 : 65001).map(\.position)
+        }
         for (space, text) in texts {
             let spaceStart = "<p>Mr.".utf8.count
             let smith = try XCTUnwrap(text.indices.first { text[$0] == UInt8(ascii: "S") }, space)
-            XCTAssertEqual(MOBIMarkup.anchors(for: [smith + 2], in: text, atWordStarts: true).map(\.position), [smith], space)
+            XCTAssertEqual(place(of: smith + 2, in: text), [smith], space)
             for offset in spaceStart..<smith {
-                XCTAssertEqual(MOBIMarkup.anchors(for: [offset], in: text, atWordStarts: true).map(\.position), [spaceStart],
-                               "byte \(offset - spaceStart) of \(space)")
+                XCTAssertEqual(place(of: offset, in: text), [spaceStart], "byte \(offset - spaceStart) of \(space)")
             }
         }
         // A reference that is no space stays inside its word.
@@ -425,6 +428,37 @@ final class KindlePageFileTests: XCTestCase {
             XCTAssertTrue(words(from: 1, of: two).hasPrefix("before"), words(from: 1, of: two))
             XCTAssertEqual(two.text, alone.text, format)
         }
+    }
+
+    /// A second page in a word takes the word's end only where no other page begins (B82): a page in the next
+    /// Chinese word, in the tag after the word, or on the space after it keeps the place it had, and the second
+    /// page is dropped as before. A page never goes to the end of the text, where no anchor does.
+    func testASecondPageInAWordTakesNoOtherPagesPlace() throws {
+        for (html, inside, next) in [
+            ("<p>他终于明白了。</p>", "终于", "明白"), ("<p>友達とコンピューターを使う</p>", "友達", "と"), ("<p>harbour</p>", "harbour", "</p>"),
+            ("<p>harbour tides</p>", "harbour", " tides"), ("<p>harbour&nbsp;tides</p>", "harbour", "&nbsp;"),
+        ] {
+            let text = Array(html.utf8)
+            let start = try offset(of: inside, in: html), end = try offset(of: next, in: html)
+            let pages = [start, start + 3, end]
+            let alone = pages.flatMap { MOBIMarkup.anchors(for: [$0], in: text, atWordStarts: true).map(\.position) }
+            XCTAssertEqual(alone.first, start, html)
+            XCTAssertEqual(MOBIMarkup.anchors(for: pages, in: text, atWordStarts: true).map(\.position), alone, html)
+            // Without that page, the word's end is free.
+            XCTAssertEqual(MOBIMarkup.anchors(for: Array(pages.prefix(2)), in: text, atWordStarts: true).map(\.position), [start, end], html)
+        }
+        let last = Array("<p>harbour".utf8)
+        XCTAssertEqual(MOBIMarkup.anchors(for: [3, 6], in: last, atWordStarts: true).map(\.position), [3, 3])
+    }
+
+    /// One damaged byte in a UTF-8 text does not end a word at an "à", whose second byte is Windows-1252's
+    /// no-break space; a page in that word begins at its start, as it did before B82.
+    func testADamagedByteDoesNotMakeALetterASpace() throws {
+        let text = Array("<p>voil\u{E0}ment b\u{E9}".utf8) + [0xE9] + Array("</p>".utf8)
+        let inside = try XCTUnwrap(text.firstIndex(of: 0xA0)) + 2
+        XCTAssertEqual(MOBIMarkup.anchors(for: [inside], in: text, atWordStarts: true).map(\.position), [3])
+        // In a Windows-1252 text that byte is a no-break space.
+        XCTAssertEqual(MOBIMarkup.anchors(for: [inside], in: text, atWordStarts: true, encoding: 1252).map(\.position), [inside - 1])
     }
 
     /// Two pages in one Chinese paragraph, which has no space between its words, keep two anchors, so neither is
