@@ -543289,6 +543289,162 @@
         }
       }
     },
+    "narratedPlaces.cannotBeSkipped" : {
+      "comment" : "Said after Replace Existing put an audiobook in place of a copy read aloud from text, when the listener had TextMouth skip sections of that copy whose headings the audiobook doesn't have. %@ lists those headings in quotation marks, one or more, such as \"“Notes” and “Index”\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لا يمكن التخطي في التسجيل، لأنه لا يحتوي على عنوان كهذا: %@."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "রেকর্ডিংয়ে এটি বাদ দেওয়া যায় না, কারণ তাতে এমন কোনো হেডিং নেই: %@।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kann in der Aufnahme nicht übersprungen werden, weil sie keine solche Überschrift hat: %@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can't be skipped in the recording, because it has no such heading: %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se puede omitir en la grabación, porque no tiene ese encabezado: %@."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "در ضبط نمی‌توان از آن رد شد، چون چنین سرفصلی در آن نیست: %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Impossible à ignorer dans l’enregistrement, car il ne contient pas cet en-tête : %@."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "אי אפשר לדלג בהקלטה, כי אין בה כותרת כזו: %@."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "रिकॉर्डिंग में इसे छोड़ा नहीं जा सकता, क्योंकि उसमें ऐसी कोई हेडिंग नहीं है: %@।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tidak dapat dilewati dalam rekaman, karena tidak ada judul seperti ini di sana: %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non si può saltare nella registrazione, perché non contiene questa intestazione: %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "録音には次の見出しがないため、スキップできません：%@。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "녹음에 다음 제목이 없어 건너뛸 수 없습니다: %@."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kan in de opname niet worden overgeslagen, omdat die geen kop met deze naam heeft: %@."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nie można pominąć w nagraniu, ponieważ nie ma w nim takiego nagłówka: %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Não é possível ignorar na gravação, porque ela não tem este cabeçalho: %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Невозможно пропустить в записи, потому что в ней нет такого заголовка: %@."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kan inte hoppas över i inspelningen, eftersom den inte har någon sådan rubrik: %@."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ข้ามในการบันทึกเสียงไม่ได้ เพราะไม่มีหัวข้อนี้: %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kayıtta atlanamaz, çünkü kayıtta böyle bir başlık yok: %@."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Неможливо пропустити в записі, бо в ньому немає такого заголовка: %@."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ریکارڈنگ میں اسے چھوڑا نہیں جا سکتا، کیونکہ اس میں ایسی کوئی سرخی نہیں ہے: %@۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Không thể bỏ qua trong bản ghi âm, vì bản ghi âm không có tiêu đề này: %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "无法在录音中跳过，因为录音中没有这样的标题：%@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "無法在錄音中略過，因為錄音中沒有這樣的標題：%@。"
+          }
+        }
+      }
+    },
     "narratedPlaces.notMoved" : {
       "comment" : "Error shown when Replace Existing could not find where the new copy, an audiobook, reads the words at the reading position and bookmarks of the library's copy, which is read aloud from text. Nothing was replaced.",
       "extractionState" : "manual",
