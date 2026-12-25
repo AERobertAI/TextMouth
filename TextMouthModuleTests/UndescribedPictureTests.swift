@@ -113,10 +113,50 @@ final class UndescribedPictureTests: XCTestCase {
             let html = "<html><body><p>One</p><p><img src=\"boat.png\" \(attributes)></p><p>two.</p></body></html>"
             let markdown = try HTMLToMarkdownConverter.convert(html)
             XCTAssertEqual(PictureMarkdown.images(in: markdown).map(\.isDecoration), [isDecoration], attributes)
-            XCTAssertEqual(try heard(markdown), isDecoration ? "One\n\n\n\ntwo." : "One\n\n\(Self.note)\n\ntwo.", attributes)
+            XCTAssertEqual(try heard(markdown), isDecoration ? "One\n\ntwo." : "One\n\n\(Self.note)\n\ntwo.", attributes)
         }
         let described = try HTMLToMarkdownConverter.convert("<p><img src=\"boat.png\" alt=\"The file boat.png on a desk\"></p>")
         XCTAssertEqual(try heard(described), "The file boat.png on a desk")
+    }
+
+    /// Several words that end in a file's name are the author's own, unless
+    /// they name the picture's own file, however the address writes it. One
+    /// word and a path are a file's name wherever they stand. Chinese and
+    /// Japanese write a sentence as one word.
+    func testWordsThatEndInAFileNameAreTheAuthors() {
+        let address = "../images/Harbour%20at-night.jpg?w=300#top"
+        for (words, isFileName) in [
+            ("The button that saves report.png", false), ("Dialog: Save as report.png", false), ("Example of a .gif", false),
+            ("Fig. 3.png explained", false), ("map.of.europe", false), ("港の写真を保存するボタンreport.png", false), (".png", false),
+            ("harbour at night.jpg", true), ("Harbour_at_night.JPG", true), ("report.png", true), ("Fig.3.webp", true), ("лодка.avif", true),
+            ("C:\\My Pictures\\Red boat.png", true), ("images/Red boat.png", true), ("Red boat.png", false),
+        ] {
+            XCTAssertEqual(PictureMarkdown.isPictureFileName(words, at: address), isFileName, words)
+        }
+        // An office document names no file: there the name is Word's own, unless no file can have it.
+        for (words, isFileName) in [("Red boat.png", true), ("Dialog: Save as report.png", false), ("Example of a .gif", false)] {
+            XCTAssertEqual(PictureMarkdown.isPictureFileName(words), isFileName, words)
+        }
+    }
+
+    /// So is a page's icon, inside something it hides from screen readers.
+    func testAPictureInsideSomethingHiddenIsDecoration() throws {
+        let page = "<p>One</p><p><span aria-hidden=\"true\"><b><img src=\"icon.png\"></b></span></p><p>two.</p>"
+        XCTAssertEqual(try heard(try HTMLToMarkdownConverter.convert(page)), "One\n\ntwo.")
+    }
+
+    /// A picture whose alternative text says nothing has the label or the
+    /// title that a screen reader reads instead, unless its author calls it
+    /// decoration, or that too is only its file's name.
+    func testALabelOrATitleDescribesAPicture() throws {
+        for (attributes, words) in [
+            ("title=\"A quay\"", "A quay"), ("aria-label=\" A  pier \" title=\"A quay\"", "A pier"),
+            ("alt=\"boat.png\" title=\"A boat\"", "A boat"), ("alt=\"A buoy\" title=\"A boat\"", "A buoy"),
+            ("title=\"boat.png\"", Self.note), ("alt=\"\" title=\"A boat\"", ""), ("aria-hidden=\"true\" title=\"A boat\"", ""),
+        ] {
+            let html = "<html><body><p><img src=\"boat.png\" \(attributes)></p></body></html>"
+            XCTAssertEqual(try heard(HTMLToMarkdownConverter.convert(html)), words, attributes)
+        }
     }
 
     /// An old Kindle book gives its pictures numbers and no address: the one it
@@ -169,6 +209,7 @@ final class UndescribedPictureTests: XCTestCase {
         for (markdown, mayLack) in [
             ("No pictures.", false), ("![Pier](<a.png>)", false), (noted("![](<a.png>)"), false),
             ("Words ![](<a.png>)", true), ("![a\\.png](<a.png>)", true), ("![The file a\\.png on a desk](<a.png>)", false),
+            ("![Red boat\\.png](<img/red-boat.png>)", true), ("![Save as red boat\\.png](<red-boat.png>)", false),
         ] {
             XCTAssertEqual(PictureMarkdown.mayLackNotes(markdown), mayLack, markdown)
         }

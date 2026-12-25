@@ -331,15 +331,37 @@ package enum PictureMarkdown {
     /// Whether `words` are only a picture file's name or path, which Word 2007
     /// to 2013 wrote as the description of each picture put in from a file, as
     /// some programs do that make web pages and EPUBs (FU116).
-    package static func isPictureFileName(_ words: String) -> Bool {
-        guard let dot = words.lastIndex(of: "."), dot > words.startIndex else { return false }
-        return pictureFileExtensions.contains(words[words.index(after: dot)...].lowercased())
+    ///
+    /// One word is, and so is a path. Several words may be the author's own
+    /// ("The button that saves chart.png"), and are kept unless they name the
+    /// very file that the picture is, at `source`. An office document, which
+    /// has no `source`, names its files anew: there Word wrote the name, unless
+    /// `words` hold what no file's name can.
+    package static func isPictureFileName(_ words: String, at source: String? = nil) -> Bool {
+        guard let dot = words.lastIndex(of: "."), dot > words.startIndex,
+              pictureFileExtensions.contains(words[words.index(after: dot)...].lowercased()) else { return false }
+        // Chinese, Japanese and Thai write a sentence without a space.
+        let isOneWord = !words.unicodeScalars.contains { $0.properties.isWhitespace || WordScript.script(ofLetter: $0) != nil }
+        let folder = words.firstIndex { $0 == "/" || $0 == "\\" }.map { words[..<$0] }
+        if isOneWord || folder.map({ !$0.contains(where: \.isWhitespace) }) == true { return true }
+        guard let source else { return !words.contains { ":*?\"<>|".contains($0) } && !words[..<dot].hasSuffix(" ") }
+        return comparableFileName(words) == comparableFileName(source)
     }
 
-    /// The extensions of the picture files that Office puts into a document.
+    /// The name of the file at `address`, or a file's name as somebody wrote
+    /// it, for a comparison: without its folder and what a web address has
+    /// after it, in small letters, and with one space for whatever a program
+    /// that puts files on the web writes between its words.
+    private static func comparableFileName(_ address: String) -> [Substring] {
+        let path = address.prefix { $0 != "?" && $0 != "#" }
+        let name = path.split(separator: "/").last.map(String.init) ?? ""
+        return (name.removingPercentEncoding ?? name).lowercased().split { " -_+".contains($0) }
+    }
+
+    /// The extensions of picture files, in a document or on the web.
     private static let pictureFileExtensions: Set<String> = [
-        "bmp", "cgm", "dib", "emf", "emz", "eps", "gif", "heic", "ico", "jfif", "jpe", "jpeg", "jpg",
-        "pcx", "pct", "pict", "png", "svg", "tga", "tif", "tiff", "webp", "wmf", "wmz", "wpg",
+        "apng", "avif", "bmp", "cgm", "dib", "emf", "emz", "eps", "gif", "heic", "heif", "ico", "jfif", "jp2", "jpe", "jpeg", "jpg",
+        "jxl", "pcx", "pct", "pict", "png", "svg", "svgz", "tga", "tif", "tiff", "webp", "wmf", "wmz", "wpg",
     ]
 
     /// `words`, what the shapes of a drawing are read as, in order, without
@@ -465,7 +487,7 @@ package enum PictureMarkdown {
     package static func mayLackNotes(_ markdown: String) -> Bool {
         images(in: markdown).contains { image in
             !image.hasAlternativeText || isPictureFileName(
-                unescaped(Array(image.alternativeText.utf8)[...]).trimmingCharacters(in: .whitespacesAndNewlines)
+                unescaped(Array(image.alternativeText.utf8)[...]).trimmingCharacters(in: .whitespacesAndNewlines), at: image.destination
             )
         }
     }

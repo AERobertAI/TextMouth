@@ -703,7 +703,7 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
     /// whose label is words alone.
     private func writePicture(_ given: String?, source: String) {
         let alt = given ?? ""
-        let isFileName = PictureMarkdown.isPictureFileName(alt.trimmingCharacters(in: .whitespacesAndNewlines))
+        let isFileName = PictureMarkdown.isPictureFileName(alt.trimmingCharacters(in: .whitespacesAndNewlines), at: source)
         // A picture's description is words of its cell; a picture with none
         // reads as nothing.
         let isDescribed = Self.holdsWords(alt) && !(includesPages && isFileName)
