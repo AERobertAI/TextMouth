@@ -2489,10 +2489,19 @@ extension Book {
     /// saved and is recorded as edited by hand; every other field keeps the
     /// value this book has, which may be newer than the one the editor
     /// opened with. An edit that changed nothing leaves the book as it was.
+    ///
+    /// The number that stood beside a series the user retyped is kept with
+    /// it, where this book has none: the editor showed the file's, which
+    /// counts beside the file's series only (`BookDetails.filled(from:)`),
+    /// so correcting one letter of the series would lose it.
     mutating func applyMetadataEdit(_ edit: MetadataEdit) {
         let changes = edit.changes
         for (field, value) in changes {
             field.set(value, in: &self)
+        }
+        if changes[.series]?.isEmpty == false, details[.seriesNumber] == nil,
+           let number = edit.saved[.seriesNumber], !number.isEmpty {
+            details[.seriesNumber] = number
         }
         markEditedByHand(Set(changes.keys))
     }

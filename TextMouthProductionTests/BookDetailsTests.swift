@@ -86,6 +86,26 @@ final class BookDetailsTests: XCTestCase {
         XCTAssertEqual(read.details[.series], "")
     }
 
+    /// Correcting the series alone keeps the number shown beside it, which
+    /// the editor had from the file while the row had none; it isn't noted as
+    /// typed. A series cleared takes no number, and one the row has stays.
+    func testTheNumberShownStaysBesideARetypedSeries() {
+        let file = NamedDetails(series: "harbour almanacs", number: "4")
+        let opened: Book.MetadataValues = [.series: "harbour almanacs", .seriesNumber: "4"]
+        var book = Self.book()
+        XCTAssertEqual(book.details.over(file), file, "what the editor shows")
+        book.applyMetadataEdit(Book.MetadataEdit(opened: opened, saved: [.series: "Harbour Almanacs", .seriesNumber: "4"]))
+        XCTAssertEqual(book.details.over(file), NamedDetails(series: "Harbour Almanacs", number: "4"))
+        XCTAssertEqual(book.fieldsEditedByHand, [.series])
+
+        var cleared = Self.book()
+        cleared.applyMetadataEdit(Book.MetadataEdit(opened: opened, saved: [.series: "", .seriesNumber: "4"]))
+        XCTAssertNil(cleared.details[.seriesNumber])
+        var numbered = Self.book(BookDetails(NamedDetails(series: "harbour almanacs", number: "5")))
+        numbered.applyMetadataEdit(Book.MetadataEdit(opened: opened, saved: [.series: "Harbour Almanacs", .seriesNumber: "4"]))
+        XCTAssertEqual(numbered.details[.seriesNumber], "5", "the row's own, changed while the editor was open")
+    }
+
     // MARK: - Beside What Another Source Has
 
     /// The details one source lacks are taken from the other with their
