@@ -364,8 +364,10 @@ enum BrailleTranslator {
         checksMacTable: Bool,
         measure: RunMeasure? = nil
     ) throws -> [EmphasizedText] {
-        let isBritish = try requireOfferedTable(table).isContractedBritish && direction == .brailleToPrint
-        let table = isBritish ? BrailleTableGuess.ebaeTableID : table
+        let offered = try requireOfferedTable(table)
+        let ebaeTable = direction == .brailleToPrint ? offered.ebaeTableID : nil
+        let isBritish = ebaeTable != nil
+        let table = ebaeTable ?? table
         #if os(iOS)
         // The iPhone translates in its own process, with no files (DR34).
         return try translateInProcess(texts, table: table, direction: direction, isBritish: isBritish)

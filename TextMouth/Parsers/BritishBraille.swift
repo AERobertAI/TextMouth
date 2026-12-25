@@ -1,11 +1,11 @@
 import Foundation
 
-/// Contracted British braille rewritten in the signs of English Braille,
-/// American Edition (EBAE), whose table reads it (B155).
+/// British braille rewritten in the signs of English Braille, American
+/// Edition (EBAE), whose tables read it (B155).
 ///
-/// liblouis's British table writes British braille and reads it badly: of
-/// the 225,229 words of three novels, 82 in 100 came back right, and 99.9
-/// this way; of the Braille Authority's own published files, which are full
+/// liblouis's British tables write British braille and read it badly: of
+/// the 225,229 words of three novels, 82 in 100 came back right from the
+/// contracted one, and 99.9 this way; of the Braille Authority's own published files, which are full
 /// of signs shown singly, 69 and 83 (December 21, 2026). The two codes are
 /// "close enough to be regarded as variants of the same code" (International
 /// Council on English Braille, Unified English Braille's Committee 2, January

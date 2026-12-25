@@ -192,12 +192,29 @@ final class BritishBrailleTests: XCTestCase {
 
     // MARK: - The Table
 
+    /// Uncontracted British braille is read in the same way, with EBAE's uncontracted table: liblouis's own read "it1", "£92rary",
+    /// "Miß", and "10:cj".
+    func testUncontractedBritishBrailleComesBack() throws {
+        let table = "en-gb-g1.utb"
+        #if os(macOS)
+        try XCTSkipIf(BrailleTableCatalog.table(withID: table) == nil, "This Mac has no VoiceOver braille tables")
+        #endif
+        let prints = [
+            "It is late, and the library is shut; ask Miss Lee.", "'Go at 10:30,' she said. \"Why?\"", "It costs £2.50, or $.50 for 1,000 (or 3/4 of it).", "THE END",
+            "the bridge at the table's end",
+        ]
+        let braille = try BrailleTranslator.translate(prints, table: table, direction: .printToBraille, workingIn: work)
+        XCTAssertEqual(try BrailleTranslator.translate(braille, table: table, direction: .brailleToPrint, workingIn: work), prints)
+    }
+
     /// A British book is read with EBAE's table, which both apps carry, so it
     /// keeps no liblouis version, and one that kept VoiceOver's is read again
     /// after a macOS update, or on an iPhone.
     func testABritishBookIsReadWhateverLiblouisItsTableIsOf() throws {
-        XCTAssertEqual(BrailleTableCatalog.table(withID: british)?.isContractedBritish, true)
-        for table in [british, "mac:" + british] {
+        XCTAssertEqual(BrailleTableCatalog.table(withID: british)?.ebaeTableID, "en_US.tbl")
+        XCTAssertEqual(BrailleTableCatalog.table(withID: "en-gb-g1.utb")?.ebaeTableID, "en-us-g1.ctb")
+        XCTAssertNil(BrailleTableCatalog.table(withID: "en-ueb-g2.ctb")?.ebaeTableID)
+        for table in [british, "mac:" + british, "en-gb-g1.utb"] {
             XCTAssertFalse(BrailleTableCatalog.liblouisVersionRead(forTable: table).guarded, table)
             XCTAssertNoThrow(try BrailleBookReader.requireUnchangedTable(table, recordedVersion: "3.1.0"), table)
         }
