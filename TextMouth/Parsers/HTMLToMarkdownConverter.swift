@@ -326,8 +326,8 @@ package enum HTMLToMarkdownConverter {
             result += String(repeating: "#", count: level) + " " + MarkdownLiteral.escaped(label) + "\n\n"
             // The label holds words alone, so a picture without any keeps its
             // place, where its description is written later, after the heading.
-            for source in sourcesOfUndescribedPictures(in: element, context: context) {
-                result += PictureMarkdown.image("", source: source) + "\n\n"
+            for picture in undescribedPictures(in: element, context: context) {
+                result += picture + "\n\n"
             }
 
         // Line breaks
@@ -369,10 +369,10 @@ package enum HTMLToMarkdownConverter {
         // Whitespace at the ends of the alt text is read around the image, as
         // the direct reader reads it, rather than inside the brackets.
         case "img":
-            let alt = HTMLReadingText.collapsingWhitespace((try? element.attr("alt")) ?? "")
+            let alt = HTMLReadingText.alternativeText(of: element)
             let src = (try? element.attr("src")) ?? ""
-            appendSpaced(alt, to: &result, context: context) { core, _ in
-                PictureMarkdown.image(core, source: src)
+            appendSpaced(alt ?? "", to: &result, context: context) { core, _ in
+                PictureMarkdown.image(core, source: src, isDecoration: alt != nil && core.allSatisfy(\.isWhitespace))
             }
 
         // Lists
@@ -433,15 +433,15 @@ package enum HTMLToMarkdownConverter {
         separate(at: boundary, in: &result, context: context)
     }
 
-    /// The sources of the pictures inside `container` that the author gave
-    /// no description, in order.
-    private static func sourcesOfUndescribedPictures(in container: Element, context: Context) -> [String] {
+    /// The pictures inside `container` that the author gave no words, as
+    /// Markdown, in order.
+    private static func undescribedPictures(in container: Element, context: Context) -> [String] {
         container.children().array().flatMap { child -> [String] in
             guard !context.readingFlow.excludes(child) else { return [] }
-            guard child.tagName().lowercased() == "img" else { return sourcesOfUndescribedPictures(in: child, context: context) }
-            let words = (try? child.attr("alt")) ?? ""
-            guard words.allSatisfy(\.isWhitespace), let source = try? child.attr("src"), !source.isEmpty else { return [] }
-            return [source]
+            guard child.tagName().lowercased() == "img" else { return undescribedPictures(in: child, context: context) }
+            let words = HTMLReadingText.alternativeText(of: child)
+            guard (words ?? "").allSatisfy(\.isWhitespace), let source = try? child.attr("src"), !source.isEmpty else { return [] }
+            return [PictureMarkdown.image("", source: source, isDecoration: words != nil)]
         }
     }
 

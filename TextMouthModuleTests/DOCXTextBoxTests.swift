@@ -43,16 +43,16 @@ final class DOCXTextBoxTests: XCTestCase {
         XCTAssertEqual(chapter.pictures.map(\.source), [.author])
     }
 
-    /// A picture with no description, a title alone, the note Office adds, a
-    /// decorative one, and a hidden one: what is silent leaves the text as it
-    /// is without the picture, letter for letter.
-    func testWhatIsNotDescribedLeavesTheTextAsItWas() throws {
+    /// A decorative picture, a hidden one, a line across the page, and a shape
+    /// that shows no picture and has no description: what is silent leaves the
+    /// text as it is without it, letter for letter.
+    func testWhatIsSilentLeavesTheTextAsItWas() throws {
         let plain = try docxMarkdown(body: docxParagraph(docxRun("One ") + docxRun("two.")))
         let decorative = "<a:extLst><a:ext><adec:decorative val=\"1\"/></a:ext></a:extLst>"
         let silent = [
-            drawing(""),
-            drawing("descr=\"  \""),
-            drawing("descr=\"Description automatically generated\""),
+            drawing("", extensions: decorative),
+            "<w:r><w:drawing><wp:inline><wp:docPr id=\"1\" name=\"Arrow 1\"/></wp:inline></w:drawing></w:r>",
+            "<w:r><w:pict><v:rect o:hr=\"t\"><v:imagedata r:id=\"rId5\"/></v:rect></w:pict></w:r>",
             drawing("descr=\"A line\"", pictureAttributes: "descr=\"A line\"", extensions: decorative),
             drawing("descr=\"A line\" hidden=\"1\""),
             "<w:r><w:rPr><w:vanish/></w:rPr><w:drawing><wp:inline><wp:docPr id=\"1\" descr=\"Unseen\"/></wp:inline></w:drawing></w:r>",
@@ -60,6 +60,41 @@ final class DOCXTextBoxTests: XCTestCase {
         for picture in silent {
             XCTAssertEqual(try docxMarkdown(body: docxParagraph(docxRun("One ") + picture + docxRun("two."))), plain, picture)
         }
+    }
+
+    /// A picture with no description, or with nothing but the note Office adds
+    /// or its file's name, is a picture without one, known by its file where
+    /// one is named: a photograph, a chart, and an older form's. A decoration's
+    /// mark on the drawing silences the picture in it too.
+    func testAPictureWithNoDescriptionIsOneStill() throws {
+        let blip = "<w:r><w:drawing><wp:inline><wp:docPr id=\"1\" name=\"Picture 1\"/><a:graphic><a:graphicData><pic:pic>"
+            + "<pic:nvPicPr><pic:cNvPr id=\"0\" name=\"a.png\"/></pic:nvPicPr><pic:blipFill><a:blip r:embed=\"rId7\"/></pic:blipFill>"
+            + "</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"
+        let chart = "<w:r><w:drawing><wp:inline><wp:docPr id=\"1\" name=\"Chart 1\"/><a:graphic><a:graphicData>"
+            + "<c:chart r:id=\"rId8\"/></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"
+        let older = "<w:r><w:pict><v:shape id=\"s\"><v:imagedata r:id=\"rId9\" o:title=\"\"/></v:shape></w:pict></w:r>"
+        for (picture, file) in [
+            (drawing(""), ""), (drawing("descr=\"  \""), ""), (drawing("descr=\"Description automatically generated\""), ""),
+            (drawing("descr=\"harbor.png\""), ""), (blip, "rId7"), (chart, ""), (older, "rId9"),
+        ] {
+            let markdown = try docxMarkdown(body: docxParagraph(docxRun("One ") + picture + docxRun("two.")))
+            XCTAssertTrue(markdown.contains("One ![](<\(file)>)two."), markdown)
+        }
+    }
+
+    /// A page that holds nothing but a picture without a description is a page
+    /// with something to read, so it is counted (FU117).
+    func testAPageOfOnePictureWithoutADescriptionIsCounted() throws {
+        let markdown = try docxMarkdown(
+            body: docxParagraph(docxRun("One.")) + docxParagraph("<w:r><w:br w:type=\"page\"/></w:r>" + drawing(""))
+                + docxParagraph("<w:r><w:br w:type=\"page\"/></w:r>" + docxRun("Three.")),
+            includesPages: true
+        )
+        let noted = PictureMarkdown.notingUndescribed(markdown) { _ in "Image, no description." }.markdown
+        let chapter = try MarkdownDocParser.parseChapter(markdown: noted, title: "", includeNavigationHeadings: true)
+        XCTAssertEqual(chapter.text, "One.\n\nImage, no description.\n\nThree.", noted)
+        XCTAssertEqual(chapter.pages.map(\.label), ["1", "2", "3"], noted)
+        XCTAssertEqual(chapter.pages.map(\.characterOffset), [0, 6, 30], noted)
     }
 
     /// A page that begins at a picture in the middle of a paragraph begins with

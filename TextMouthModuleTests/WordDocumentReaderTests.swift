@@ -136,6 +136,47 @@ final class WordDocumentReaderTests: XCTestCase {
         XCTAssertEqual(chapter.pictures.map { (chapter.text as NSString).substring(with: NSRange($0.range)) }, ["A red boat."])
     }
 
+    /// A picture without a description is one still, in the line and floating:
+    /// known by its file, the digest a picture in the line gives and the number
+    /// a floating one has in the document's list. A line across the page is
+    /// silent, though a picture draws it.
+    func testAPictureWithNoDescriptionIsOneStill() throws {
+        let digest = (1...16).map(UInt8.init)
+        let file = record(0xF007, [6, 6] + digest + [UInt8](repeating: 0, count: 18), instance: 6)
+        let frame = record(0xF00A, [UInt8](repeating: 0, count: 8), instance: 75)
+        /// A picture's frame, whose properties are `properties`.
+        func picture(_ properties: [(id: Int, value: Int)]) -> [UInt8] {
+            let table = properties.flatMap { WordDocumentBuilder.le16($0.id) + WordDocumentBuilder.le32($0.value) }
+            return record(0xF004, frame + record(0xF00B, table, instance: properties.count), isContainer: true)
+        }
+        let header = 0x44
+        /// The bytes of the Data stream for `drawing`, a picture in the line.
+        func inline(_ drawing: [UInt8]) -> [UInt8] {
+            let bytes = WordDocumentBuilder.le32(header + drawing.count) + WordDocumentBuilder.le16(header) + WordDocumentBuilder.le16(0x64)
+            return bytes + [UInt8](repeating: 0, count: header - bytes.count) + drawing
+        }
+        let photograph = inline(picture([]) + file)
+        var builder = WordDocumentBuilder()
+        builder.dataStream = photograph + inline(picture([(0x3BF, 0x0800_0800)]) + file)
+        builder.paragraphs = [
+            .init(runs: [.init("One "), pictureRun(at: 0), .init("two.")]),
+            .init(runs: [.init("Three "), pictureRun(at: photograph.count), .init("four.")]),
+        ]
+        let name = digest.map { String($0, radix: 16) }.joined(separator: "-")
+        XCTAssertEqual(try body(of: builder.build()), "<p>One <img src=\"\(name)\">two.</p>\n<p>Three four.</p>\n")
+
+        var floating = WordDocumentBuilder()
+        floating.paragraphs = [.init("The crew \u{8}sailed.")]
+        let shape = record(
+            0xF004,
+            record(0xF00A, WordDocumentBuilder.le32(1027) + WordDocumentBuilder.le32(0), instance: 75)
+                + record(0xF00B, WordDocumentBuilder.le16(0x4104) + WordDocumentBuilder.le32(3), instance: 1),
+            isContainer: true
+        )
+        floating.extraStructures = [.shapeAnchors: anchor(of: 1027, at: 9), .drawings: drawings(shape)]
+        XCTAssertEqual(try body(of: floating.build()), "<p>The crew sailed.</p>\n<p><img src=\"blip3\"></p>\n")
+    }
+
     /// A floating shape is read after the paragraph that holds its anchor, a
     /// group by its own words and then its shapes'.
     func testAFloatingShapesDescriptionIsReadAfterItsParagraph() throws {

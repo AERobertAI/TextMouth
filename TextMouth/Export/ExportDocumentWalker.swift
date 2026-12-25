@@ -912,9 +912,11 @@ private struct Walk {
     }
 
     /// The run of the picture that `image` names, in `style`, with its
-    /// alternative text on one line. A place inside that text, which only a
-    /// hand edit puts there, is a run before it. Nil when a picture cannot
-    /// stand here or the walk has none for it.
+    /// alternative text on one line. A note that the picture has no
+    /// description, as the marker after it says, is no alternative text: the
+    /// picture is exported without any, as its author left it (FR62). A place
+    /// inside that text, which only a hand edit puts there, is a run before
+    /// it. Nil when a picture cannot stand here or the walk has none for it.
     private mutating func pictureRuns(of image: MarkdownNode, style: ExportRun) -> [ExportRun]? {
         guard canHoldPictures, let pictures else { return nil }
         let place = ExportPicturePlace(source: image.destination ?? "", chapter: chapter, chapterCount: chapterCount)
@@ -923,7 +925,9 @@ private struct Walk {
         canHoldPictures = false
         let words = inlineRuns(of: image, style: style)
         canHoldPictures = true
-        let line = words.plainText.replacingOccurrences(of: "\n", with: " ")
+        var line = words.plainText.replacingOccurrences(of: "\n", with: " ")
+        if let marker = image.next, marker.kind == .inlineHTML,
+           MarkdownPictureMarker.decode(marker.literal)?.readSource(ofText: line) == .undescribed { line = "" }
         var run = Self.styled(line.trimmingCharacters(in: .whitespacesAndNewlines), like: style)
         run.picture = picture
         return words.filter(\.isPlace) + [run]

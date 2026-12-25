@@ -707,6 +707,21 @@ final class OnDiskContractTests: XCTestCase {
         )
     }
 
+    /// The note at pictures without a description (FR62), as content.md holds
+    /// it: how many pictures it stands for, and the check that tells the words
+    /// from an edit.
+    func testTheNoteAtPicturesWithoutADescription() {
+        let why = Self.because("the note at a picture without a description", "an older text's notes are read as the author's words")
+        for (count, words, marker) in [
+            (1, "Image, no description.", "<!-- picture: none 0000000000000001 71defd2e -->"),
+            (2, "2 images, no descriptions.", "<!-- picture: none 0000000000000002 c0c7fd44 -->"),
+        ] {
+            XCTAssertEqual(PictureWording.noDescription(ofPictures: count), words, why)
+            XCTAssertEqual(MarkdownPictureMarker.undescribed(count: count, text: words).markdown, marker, why)
+            XCTAssertEqual(MarkdownPictureMarker.decode(marker)?.undescribedCount, count, why)
+        }
+    }
+
     /// Each page reader's version: the formats with pages, and that no
     /// other format has one.
     func testThePageReaderVersions() {
@@ -744,7 +759,8 @@ final class OnDiskContractTests: XCTestCase {
         // DAISY 3 (B194, B201, B207), and for the line breaks and the numbers
         // of sentences of DAISY 2.02 (B201). Since December 24, 2026 a picture
         // above its caption leaves its row whole (B195): each of the four went
-        // one version on, for books whose text has a row that ends at one.
+        // one version on, for books whose text has a row that ends at one, or
+        // a picture that doesn't say that it has no description (FR62).
         XCTAssertEqual(
             versions,
             Dictionary(uniqueKeysWithValues: withPages.map { name -> (String, String) in

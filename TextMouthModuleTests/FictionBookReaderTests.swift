@@ -300,7 +300,9 @@ final class FictionBookReaderTests: XCTestCase {
     }
 
     /// A picture is read as its description, or as its title when it has
-    /// none; one with neither is silent, but keeps its place in the text.
+    /// none; one with neither keeps its place in the text, where the note that
+    /// it has none is written (FR62), unless its description is empty, which
+    /// calls it decoration.
     func testAPictureIsItsDescription() throws {
         XCTAssertEqual(try readingOf("<image l:href=\"#a.png\" alt=\"A crane\"/><image l:href=\"#b.png\" title=\"The quay\"/>"),
                        ["A crane", "The quay"])
@@ -310,6 +312,9 @@ final class FictionBookReaderTests: XCTestCase {
         XCTAssertEqual(lines(of: silent), [["Low Water", "Words"]])
         let markdown = try XCTUnwrap(silent.chapters.first).markdown
         XCTAssertTrue(markdown.contains("![](<#a.png>)"), markdown)
+        let decorated = try read(fictionBook("<body>", section("Low Water", "<image l:href=\"#a.png\" alt=\"\"/><p>Words</p>"), "</body>"))
+        let pictures = PictureMarkdown.images(in: try XCTUnwrap(decorated.chapters.first).markdown)
+        XCTAssertEqual(pictures.map(\.isDecoration), [true])
     }
 
     // MARK: - Encodings

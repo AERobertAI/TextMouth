@@ -114,6 +114,23 @@ package struct HTMLReadingText {
 
     // MARK: - Shared Readings
 
+    /// What the author says of `image`, an `img` element: its alternative
+    /// text, with whitespace collapsed. White space alone for a picture the
+    /// author calls decoration: one whose alternative text is empty, whose
+    /// role says so, or that is at most a pixel wide or high, as a spacer or a
+    /// tracker is. Nil for a picture without a description.
+    package static func alternativeText(of image: Element) -> String? {
+        /// The attribute `name`, without white space around it.
+        func attribute(_ name: String) -> String {
+            ((try? image.attr(name)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let words = collapsingWhitespace((try? image.attr("alt")) ?? "")
+        guard words.allSatisfy(\.isWhitespace) else { return words }
+        let isDecoration = image.hasAttr("alt") || ["presentation", "none"].contains(attribute("role").lowercased())
+            || ["width", "height"].contains { ["0", "1", "0px", "1px"].contains(attribute($0).lowercased()) }
+        return isDecoration ? words : nil
+    }
+
     /// Each run of HTML's ASCII whitespace (tab, line feed, form feed,
     /// carriage return, and space) as a single space. Every other character,
     /// including a no-break space, the Unicode space separators, and U+2028,
@@ -235,7 +252,7 @@ package struct HTMLReadingText {
         case "br":
             breakLine()
         case "img":
-            appendFlowing(Self.collapsingWhitespace((try? element.attr("alt")) ?? ""))
+            appendFlowing(Self.alternativeText(of: element) ?? "")
         default:
             appendElement(element, tag: tag)
         }

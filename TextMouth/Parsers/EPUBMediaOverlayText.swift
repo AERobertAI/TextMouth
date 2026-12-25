@@ -138,7 +138,7 @@ struct EPUBNarratedDocument {
                        label: HTMLToMarkdownConverter.attributeText(of: element) ?? ""
                    ) { continue }
                 if tag == "img" {
-                    let description = (try? element.attr("alt")) ?? ""
+                    let description = HTMLReadingText.alternativeText(of: element) ?? ""
                     if let reader {
                         add(description, to: reader.id)
                     } else {

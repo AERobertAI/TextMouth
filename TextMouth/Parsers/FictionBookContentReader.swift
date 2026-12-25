@@ -354,7 +354,8 @@ package final class FictionBookContentReader: PackageSAXParser {
     }
 
     /// Writes a picture as its description, or as its title when it has
-    /// none. One that stands between paragraphs is a paragraph, and a title
+    /// none; without either it has no `alt`, unless the book's is empty, which
+    /// calls it decoration. One that stands between paragraphs is a paragraph, and a title
     /// that says more than its description is read after it.
     private func writePicture(_ attributes: [String: String]) {
         let title = Self.tidy(attributes["title"] ?? "")
@@ -363,7 +364,8 @@ package final class FictionBookContentReader: PackageSAXParser {
         let isBlock = ["section", "body"].contains(path[path.count - 2])
         if isBlock { endParagraph() }
         let source = Self.address(in: attributes)
-        line.html += "<img alt=\"\(XMLEscaping.markup(words))\" src=\"\(XMLEscaping.markup(source))\">" // l10n: no (markup)
+        let alt = words.isEmpty && attributes["alt"] == nil ? "" : " alt=\"\(XMLEscaping.markup(words))\"" // l10n: no (markup)
+        line.html += "<img\(alt) src=\"\(XMLEscaping.markup(source))\">" // l10n: no (markup)
         line.words += words
         line.holdsPicture = true
         guard isBlock else { return }

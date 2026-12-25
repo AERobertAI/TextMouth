@@ -276,7 +276,10 @@ package struct WordHTMLWriter {
                 let words = pictures.inlineWords(at: location)
                 // A drawing in the line is stored twice (a SHAPE field): as the
                 // anchor of its shape and, right after, as a picture of it.
-                while let last = floatingWords.last, words.contains(last) { floatingWords.removeLast() }
+                while let last = floatingWords.last,
+                      words.contains(last) || (PictureMarkdown.isUnsaid(last) && words.contains(where: PictureMarkdown.isUnsaid(_:))) {
+                    floatingWords.removeLast()
+                }
                 for words in words { try addPicture(words, at: position) }
             }
         case 0x08:
@@ -364,7 +367,9 @@ package struct WordHTMLWriter {
     }
 
     /// Writes a picture read as `words` where it stands in the paragraph,
-    /// with the pages that wait begun before it, as before a word.
+    /// with the pages that wait begun before it, as before a word. The note at
+    /// one without a description brings its own spaces
+    /// (`PictureMarkdown.notingUndescribed`).
     private mutating func addPicture(_ words: String, at position: Int) throws {
         if !askedPageBreakBefore {
             askedPageBreakBefore = true
@@ -373,7 +378,7 @@ package struct WordHTMLWriter {
         closeEmphasis()
         if paragraphHasText {
             // One space between the words before and the description.
-            if pendingWhitespace.isEmpty && !previousWasSpace { pendingWhitespace = " " }
+            if pendingWhitespace.isEmpty && !previousWasSpace && !PictureMarkdown.isUnsaid(words) { pendingWhitespace = " " }
             paragraph += pendingWhitespace
         }
         pendingWhitespace = ""
@@ -386,7 +391,7 @@ package struct WordHTMLWriter {
         paragraphHasText = true
         paragraphLength += 1
         previousWasSpace = false
-        followsPicture = true
+        followsPicture = !PictureMarkdown.isUnsaid(words)
         try checkOutputSize(with: paragraph.utf8.count)
     }
 

@@ -41,7 +41,7 @@ enum PictureNoteMark {
     static func places(of pictures: [PictureLine], in text: String, under reading: PictureReading) -> [Int] {
         let length = text.utf16Length
         return pictures.filter { picture in
-            guard reading.speaks(picture.source), picture.length > 0,
+            guard reading.speaks(picture.source), picture.source != .undescribed, picture.length > 0,
                   picture.characterOffset >= 0, picture.range.upperBound <= length else { return false }
             let start = text.index(atUTF16Offset: picture.range.lowerBound)
             let end = text.index(atUTF16Offset: picture.range.upperBound)

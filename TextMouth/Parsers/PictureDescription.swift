@@ -17,6 +17,9 @@ package enum PictureDescriptionSource: String, Codable, Sendable, CaseIterable {
     /// vouched for it, so it reads as the author's does, and describing the
     /// book again does not replace it.
     case edited
+    /// Nobody: the words are TextMouth's note that the picture has no
+    /// description (FR62). Only content.md's markers name it, never a record.
+    case undescribed = "none"
 }
 
 /// How a machine description was made: which of the design's tiers.

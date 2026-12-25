@@ -108,8 +108,19 @@ package struct RTFInterpreter {
     private struct ShapeDescription {
         var description = ""
         var isHidden = false
+        /// Whether it is a picture, and what names the picture's file, if
+        /// anything does (`\bliptag`).
+        var isPicture = false
+        var file = ""
+        /// Whether it is a line drawn across the page, whatever draws it.
+        var isRule = false
         /// Whether it has a text box, whose words are read instead.
         var holdsWords = false
+
+        /// What it is read as (`PictureMarkdown.words`), empty for nothing.
+        var words: String {
+            isHidden || holdsWords ? "" : PictureMarkdown.words(description: description, picture: isPicture && !isRule ? file : nil)
+        }
     }
     /// The shapes of the picture or drawing being read, in order.
     private var shapes: [ShapeDescription] = []
@@ -380,9 +391,7 @@ package struct RTFInterpreter {
     /// stands; a floating shape is read right after the paragraph that holds
     /// its anchor, as a text box is (in a note or a box, where it stands).
     private mutating func writeDescriptions(floating: Bool) throws {
-        let words = PictureMarkdown.unrepeated(
-            shapes.filter { !$0.isHidden && !$0.holdsWords }.map { PictureMarkdown.words(description: $0.description) }
-        )
+        let words = PictureMarkdown.unrepeated(shapes.map(\.words))
         shapes = []
         guard !words.isEmpty, !state.isUnreadRun else { return }
         if floating && !isReadingSideText {
@@ -391,7 +400,8 @@ package struct RTFInterpreter {
             lastParagraphProperties = state.paragraph
             // A drawing in the line is stored twice (a SHAPE field): as a shape
             // and, right after, as a picture of it.
-            while let last = pendingBoxBlocks.last, words.contains(where: { last == Self.floatingBlock($0) }) {
+            while let last = pendingBoxBlocks.last,
+                  words.contains(where: { last == Self.floatingBlock($0) || (PictureMarkdown.isUnsaid($0) && Self.isUnsaid(last)) }) {
                 pendingBoxBlocks.removeLast()
             }
             for words in words { try builder.appendPicture(words) }
@@ -403,11 +413,19 @@ package struct RTFInterpreter {
         .paragraph(RTFParagraph(inlines: [.picture(words)]))
     }
 
+    /// Whether `block` is the paragraph of a floating picture without a
+    /// description.
+    private static func isUnsaid(_ block: RTFBlock) -> Bool {
+        guard case .paragraph(let paragraph) = block, paragraph.inlines.count == 1,
+              case .picture(let words) = paragraph.inlines[0] else { return false }
+        return PictureMarkdown.isUnsaid(words)
+    }
+
     /// The group just begun is a destination of this kind.
     private mutating func beginDestination(_ destination: RTFDestination) {
         // A drawing or picture that stands in the text begins a new list of shapes.
         if (destination == .shape || destination == .picture), stack.last?.destination.isBody == true {
-            shapes = [ShapeDescription()]
+            shapes = [ShapeDescription(isPicture: destination == .picture)]
             shapeBoxIndex = pendingBoxBlocks.count
         }
         state.destination = destination
@@ -545,12 +563,16 @@ package struct RTFInterpreter {
     }
 
     /// The property just read, of the latest shape: its description, or that
-    /// it is hidden.
+    /// it is hidden, a picture, or a line across the page.
     private mutating func readShapeProperty() {
         guard !shapes.isEmpty else { return }
+        let isOn = propertyValue.trimmingCharacters(in: .whitespaces) == "1"
         switch propertyName.trimmingCharacters(in: .whitespaces) {
         case "wzDescription": shapes[shapes.count - 1].description = propertyValue
-        case "fHidden": shapes[shapes.count - 1].isHidden = propertyValue.trimmingCharacters(in: .whitespaces) == "1"
+        case "fHidden": shapes[shapes.count - 1].isHidden = isOn
+        case "fHorizRule": shapes[shapes.count - 1].isRule = isOn
+        // A shape with a picture of its own is that picture.
+        case "pib": shapes[shapes.count - 1].isPicture = true
         default: break
         }
     }
@@ -781,7 +803,10 @@ package struct RTFInterpreter {
     /// A control word, by where it stands.
     private mutating func handleWord(_ name: String, _ parameter: Int?) throws {
         switch state.destination {
-        case .skipped, .attachment, .shape, .picture, .styleSheet, .info:
+        case .picture:
+            // The number by which the picture's file is known: the same for each picture of it.
+            if name == "bliptag", let parameter, !shapes.isEmpty { shapes[shapes.count - 1].file = String(parameter) }
+        case .skipped, .attachment, .shape, .styleSheet, .info:
             return
         case .fontTable:
             readFontWord(name, parameter)

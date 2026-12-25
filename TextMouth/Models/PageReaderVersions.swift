@@ -53,8 +53,10 @@ enum PageReaderVersions {
     /// table is not read again for it (`cellPictureReaders`). DAISY's "1.0.2"
     /// brings it too. At "1.0.5" a picture above its caption no longer ends
     /// its row after the comma (B195), as at HTML's "1.0.7", MOBI's "1.1.4",
-    /// and DAISY's "1.0.3". Only a book whose stored text has such a row is
-    /// read again for it (`changeToldByText(of:)`).
+    /// and DAISY's "1.0.3". Those versions also say of a picture that it has no
+    /// description (FR62).
+    /// Only a book whose stored text has such a row or such a picture is
+    /// read again for them (`changeToldByText(of:)`).
     ///
     /// A picture without a description that stands in a heading keeps its place
     /// below it since B195, which raised no version: no words change, and no
@@ -131,9 +133,9 @@ enum PageReaderVersions {
             // written as the end of a wrapped line. That reads as a space, so
             // only a Chinese or Japanese document, whose lines would run
             // together (B159), was read again for it. At "1.5.0" a picture is
-            // read as its description (DR35), and a table style's symbol font
-            // is read as its signs (DR20), so every .docx book is read again
-            // once more.
+            // read as its description (DR35), or says that it has none (FR62),
+            // and a table style's symbol font is read as its signs (DR20), so
+            // every .docx book is read again once more.
             return "1.5.0"
         case .rtf, .rtfd:
             // TextMouth's own reader reads rich text (FMT47) instead of
@@ -145,7 +147,8 @@ enum PageReaderVersions {
             // (the reading text leaves every list's number out), footnotes
             // and endnotes are read after the text, and a shape's text box
             // right after the paragraph that holds it. At "1.3.0" a picture or
-            // shape is read as its description (DR35).
+            // shape is read as its description (DR35), and a picture without
+            // one says so (FR62).
             return "1.3.0"
         case .doc:
             // Word 97-2003 is read by TextMouth's own reader (FMT47) from
@@ -162,7 +165,8 @@ enum PageReaderVersions {
             // text, tracked deletions, numbering and notes by the same
             // policy, and Far East and Cyrillic text in the code page their
             // fonts name, so every .doc book is read again once more. At
-            // "1.4.0" a Word 97 picture is read as its description (DR35).
+            // "1.4.0" a Word 97 picture is read as its description (DR35), or
+            // says that it has none (FR62).
             return "1.4.0"
         case .odt:
             // OpenDocument text (FMT27) is read by TextMouth's own reader from
@@ -170,8 +174,9 @@ enum PageReaderVersions {
             // breaks, master pages, and soft page breaks, hidden text left
             // out, and notes after the text, so every such book is read again
             // once. At "1.2.0" a picture's description is marked as one, so
-            // that the Pictures setting applies to it (B257), and every such
-            // book is read again once more.
+            // that the Pictures setting applies to it (B257), and a picture
+            // without one says so (FR62), so every such book is read again once
+            // more.
             return "1.2.0"
         case .wordml:
             // Word 2003 XML (FMT53) is read by TextMouth's own reader from
@@ -183,8 +188,8 @@ enum PageReaderVersions {
             // typed in a symbol font are read through the tables by font
             // that the Word 97 reader uses, so every such book is read again
             // once more. At "1.4.0" a picture is read as its description
-            // (DR35), and a table style's symbol font is read as its signs
-            // (DR20).
+            // (DR35), or says that it has none (FR62), and a table style's
+            // symbol font is read as its signs (DR20).
             return "1.4.0"
         case .braille:
             // Braille gained its pages later, each braille page of a BRF or
@@ -335,47 +340,48 @@ enum PageReaderVersions {
         }
     }
 
-    /// The page readers since whose `before` versions only the pictures in
-    /// table cells changed: one alone in its cell is kept (B171), and one above
-    /// its caption leaves its row whole (B195). Only the text of a table read
-    /// with commas (B26) differs, so a book that records no such table is not
-    /// read again: the older version is as good for it as the newer one
+    /// The page readers that only keep a picture alone in its table cell
+    /// (B171), each with the version before it. Only the text of a table read
+    /// with commas (B26) differs, so for a book that records no such table the
+    /// older version is as good as the newer one
     /// (`reader(named:format:tables:)`).
-    private static let cellPictureReaders: [BookFormat: (before: [String], now: String)] = [
-        .epub: (["1.0.3", "1.0.4"], "1.0.5"), .html: (["1.0.5", "1.0.6"], "1.0.7"),
-        .mobi: (["1.1.2", "1.1.3"], "1.1.4"), .daisy: (["1.0.2"], "1.0.3"),
+    private static let cellPictureReaders: [BookFormat: (before: String, now: String)] = [
+        .epub: ("1.0.3", "1.0.4"), .html: ("1.0.5", "1.0.6"), .mobi: ("1.1.2", "1.1.3"),
     ]
 
-    /// The page readers whose one change a stored text tells of, each with the
-    /// version before it and the change's mark in the text. A text without it
-    /// has the words the newer reader would give it, so its book is not read
+    /// The page readers whose changes a stored text tells of, each with the
+    /// version before it. A text without their marks (`picturesChange(_:)`) has
+    /// the words the newer reader would give it, so its book is not read
     /// again: only its stamp is raised
     /// (`LibraryViewModel.pageUpgradeCheck(of:access:)`).
-    /// - These leave a row whole at a picture above its caption (B195): a row
-    ///   ends at one.
-    private static let toldByText: [BookFormat: (before: String, now: String, mark: @Sendable (String) -> Bool)] = [
-        .epub: ("1.0.4", "1.0.5", TableRowMarkdown.hasRowEndingAtPicture(in:)),
-        .html: ("1.0.6", "1.0.7", TableRowMarkdown.hasRowEndingAtPicture(in:)),
-        .mobi: ("1.1.3", "1.1.4", TableRowMarkdown.hasRowEndingAtPicture(in:)),
-        .daisy: ("1.0.2", "1.0.3", TableRowMarkdown.hasRowEndingAtPicture(in:)),
+    private static let toldByText: [BookFormat: (before: String, now: String)] = [
+        .epub: ("1.0.4", "1.0.5"), .html: ("1.0.6", "1.0.7"), .mobi: ("1.1.3", "1.1.4"), .daisy: ("1.0.2", "1.0.3"),
     ]
+
+    /// Whether the readers of `toldByText` would give `markdown`, a stored
+    /// text, other words at its pictures: a picture without words gets a note
+    /// unless it is decoration (FR62), and a row is whole at a picture above its caption (B195).
+    @Sendable private static func picturesChange(_ markdown: String) -> Bool {
+        PictureMarkdown.mayLackNotes(markdown) || TableRowMarkdown.hasRowEndingAtPicture(in: markdown)
+    }
 
     /// Whether the page reader of now would give a stored text other words,
     /// asked of the text itself, for a `book` that is behind it in such a
     /// change alone (`toldByText`); nil for any other book.
     static func changeToldByText(of book: Book) -> (@Sendable (String) -> Bool)? {
-        guard let reader = toldByText[book.format], book.pageReaderVersion == reader.before,
-              current(for: book.format) == reader.now else { return nil }
-        return reader.mark
+        guard let reader = toldByText[book.format], let stamp = book.pageReaderVersion,
+              self.reader(named: stamp, format: book.format, tables: book.tableReading) == reader.before,
+              !stamp.contains(noteSeparator), current(for: book.format) == reader.now else { return nil }
+        return picturesChange
     }
 
     /// The page reader that `stamp` names, without the note of a failure, for
     /// a book of `format` that records `tables` as its table reading
-    /// (`Book.tableReading`): the newest one of `cellPictureReaders` when the
-    /// stamp names one before it and the book has no tables read with commas.
+    /// (`Book.tableReading`): the one of `cellPictureReaders` when the
+    /// stamp names the one before it and the book has no tables read with commas.
     private static func reader(named stamp: String, format: BookFormat, tables: TableReading?) -> String {
         let version = String(stamp.prefix { $0 != noteSeparator })
-        guard tables != .commas, let reader = cellPictureReaders[format], reader.before.contains(version) else { return version }
+        guard tables != .commas, let reader = cellPictureReaders[format], reader.before == version else { return version }
         return reader.now
     }
 

@@ -352,6 +352,8 @@ struct MetadataEditorView: View {
                 }
                 .accessibilityLabel(MetadataEditorWording.epubVersionSpoken(editedEPUBMetadata.epubVersion))
             }
+
+            BookPictureCountRow()
         } header: {
             Text(MetadataEditorWording.readOnlyHeading)
                 .accessibilityAddTraits(.isHeader)

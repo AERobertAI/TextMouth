@@ -571,15 +571,16 @@ final class PictureDescriberTests: XCTestCase {
 
     /// Described and written into the book's text: each description
     /// stands at its picture's place, in both chapters, marked as the
-    /// computer's; the author's words and the decoration stay as they
-    /// were; and a book with no descriptions is written byte for byte as
+    /// computer's; the author's words and the notes at the pictures nobody
+    /// described stay as they were; and a book with no descriptions is written byte for byte as
     /// before, so nothing changes for a book never described.
     func testADescribedEPUBReadsItsDescriptionsAtEachPicture() async throws {
         let epub = try makeEPUB()
         var book = try makeBook(holding: epub.url)
         XCTAssertNotNil(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
         let before = try cachedMarkdown(of: book)
-        XCTAssertFalse(before.contains("picture:"))
+        XCTAssertFalse(before.contains("picture: machine"))
+        XCTAssertEqual(before.components(separatedBy: "<!-- picture: none ").count - 1, 2, "the rule, and the chart beside the picture outside the book")
         XCTAssertTrue(before.contains("![A small boat]"))
 
         // Described on request, the rule too small to describe.
@@ -602,7 +603,7 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(after.components(separatedBy: "<!-- picture: machine ").count - 1, 2, "one marker in each chapter")
         XCTAssertTrue(after.contains("![A small boat]"), "the author's words are never touched")
         XCTAssertEqual(content.chapters.count, 2)
-        XCTAssertEqual(content.chapters.map { $0.pictures.map(\.source) }, [[.author, .machine], [.machine]])
+        XCTAssertEqual(content.chapters.map { $0.pictures.map(\.source) }, [[.author, .machine, .undescribed], [.machine, .undescribed]])
         for chapter in content.chapters {
             XCTAssertTrue(chapter.text.contains(line), chapter.text)
         }

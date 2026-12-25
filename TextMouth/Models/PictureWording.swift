@@ -27,6 +27,34 @@ enum PictureWording {
         InterfaceText.line("picture.noDescription", "Image, no description.")
     }
 
+    /// The note at a picture its author gave no description, or at `count`
+    /// such pictures with nothing between them (FR62).
+    static func noDescription(ofPictures count: Int) -> String {
+        guard count > 1 else { return noDescription }
+        // Translators: Spoken and shown in a book's text where two or more pictures without a description follow each other. The number is how many.
+        return InterfaceText.line("picture.noDescriptions", "\(number: count) images, no descriptions.")
+    }
+
+    // MARK: - The Count in Book Information
+
+    /// The name of the row that says how many pictures the book has.
+    static var countRow: String {
+        // Translators: Name of a row in Book Information that says how many pictures the book has, and how many of them have no description, as in "Pictures: 12, 3 without a description".
+        InterfaceText.line("bookInfo.picturesRow", "Pictures")
+    }
+
+    /// The row's value: `all` pictures, `undescribed` of them without a
+    /// description; nil without any picture.
+    static func count(all: Int, undescribed: Int) -> String? {
+        guard all > 0 else { return nil }
+        let lacking = undescribed == 0
+            // Translators: Second part of the Pictures row's value in Book Information, after the number of the book's pictures and a comma, when each has a description: "12, none without a description".
+            ? InterfaceText.line("bookInfo.pictures.noneWithoutDescription", "none without a description")
+            // Translators: Second part of the Pictures row's value in Book Information, after the number of the book's pictures and a comma. %@ is how many of them have no description: "12, 3 without a description".
+            : InterfaceText.line("bookInfo.pictures.withoutDescription", "\(undescribed.interfaceFormatted()) without a description")
+        return SentenceWording.commaJoined([all.interfaceFormatted(), lacking])
+    }
+
     // MARK: - The Template's Sentences
 
     /// The sentence that tells a picture's kind, or nil for a kind the

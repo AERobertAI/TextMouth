@@ -1,7 +1,7 @@
 import XCTest
 
 /// The series in Book Information on the iPhone (FR110), typed as a person
-/// types it and kept with the book.
+/// types it and kept with the book, and its count of the book's pictures (FR62).
 final class BookDetailsUITests: TextMouthUITestCase {
     /// A series typed into Book Information is there when the sheet is opened
     /// again, in a field that says "edited by hand". The number beside it,
@@ -31,6 +31,23 @@ final class BookDetailsUITests: TextMouthUITestCase {
         XCTAssertTrue(again.contains { $0.label == "Number in Series" }, Self.describe(again))
         sheet.buttons["Cancel"].tap()
         XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Cancel left the sheet open:\n\(app.debugDescription)")
+    }
+
+    /// Book Information says how many pictures a web page has and how many of
+    /// them have no description, in one row; decoration is not counted.
+    func testBookInformationCountsTheBooksPictures() throws {
+        let page = "<html><head><title>Harbour Plates</title></head><body><h1>Harbour Plates</h1><p>The ferry leaves the north pier.</p>"
+            + "<p><img src=\"pier.png\" alt=\"The north pier\"></p><p>It calls at the mole.</p><p><img src=\"mole.png\"></p>"
+            + "<p>It is back by noon.</p><p><img src=\"rule.png\" alt=\"\"></p></body></html>"
+        let file = try writeFileToSend(named: "Harbour Plates.html", data: Data(page.utf8))
+        let app = try launchIntoTheReader(sendingBookAt: file)
+        _ = try openBookInformation(holding: "Series", in: app)
+
+        let row = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Pictures")).firstMatch
+        try scrollToTheRun(from: row, through: row, in: app)
+        XCTAssertTrue(row.appears(within: Self.patience), "No Pictures row:\n\(app.debugDescription)")
+        XCTAssertTrue("\(row.label) \(row.value as? String ?? "")".contains("2, 1 without a description"), row.debugDescription)
+        app.navigationBars["Book Information"].buttons["Cancel"].tap()
     }
 
     /// Opens Book Information from the reader, and returns its elements in

@@ -210,10 +210,12 @@ package enum RTFHTMLWriter {
                     last = nil
                     followsPicture = false
                 case .picture(let words):
-                    if let last, !last.properties.isWhitespace { html += " " }
+                    // The note at one without a description brings its own spaces.
+                    let isDescribed = !PictureMarkdown.isUnsaid(words)
+                    if isDescribed, let last, !last.properties.isWhitespace { html += " " }
                     html += PictureMarkdown.element(words)
-                    last = nil
-                    followsPicture = true
+                    if isDescribed { last = nil }
+                    followsPicture = isDescribed
                 case .pageBreak(let number):
                     if writesPages { html += RTFHTMLWriter.pageBreakSpan(number) }
                 }

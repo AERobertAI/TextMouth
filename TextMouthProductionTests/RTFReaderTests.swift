@@ -426,13 +426,14 @@ final class RTFReaderTests: XCTestCase {
         XCTAssertEqual(try heard(picture("{\\upr{Plain}{\\*\\ud{Unicode}}}") + "\\par").text, "Plain")
     }
 
-    /// Without a description, hidden, in a header, or given as an older copy
-    /// alone, a picture leaves the text as it is without it.
-    func testWhatIsNotDescribedLeavesTheRichTextAsItWas() throws {
+    /// Hidden, in a header, a line across the page, or given as an older copy
+    /// alone, a picture leaves the text as it is without it, and so does a
+    /// shape that shows no picture and has no description.
+    func testWhatIsSilentLeavesTheRichTextAsItWas() throws {
         let plain = try rtfHTML(#"{\rtf1\ansi One two.\par}"#)
         let silent = [
-            #"{\pict\pngblip 89504e47}"#,
-            #"{\*\shppict{\pict{\*\picprop{\sp{\sn wzName}{\sv Picture 1}}}\pngblip 00}}"#,
+            #"{\pict{\*\picprop{\sp{\sn fHorizRule}{\sv 1}}}\pngblip 00}"#,
+            #"{\shp{\*\shpinst{\sp{\sn shapeType}{\sv 13}}{\sp{\sn wzName}{\sv Arrow 1}}}}"#,
             #"{\nonshppict{\pict{\*\picprop{\sp{\sn wzDescription}{\sv Old copy}}}\pngblip 00}}"#,
             #"{\v "# + picture("Unseen") + "}",
             #"{\shp{\*\shpinst{\sp{\sn wzDescription}{\sv Unshown}}{\sp{\sn fHidden}{\sv 1}}}}"#,
@@ -442,6 +443,26 @@ final class RTFReaderTests: XCTestCase {
         }
         let header = try rtfHTML("{\\rtf1\\ansi{\\header " + picture("Logo") + "}One two.\\par}")
         XCTAssertEqual(header, plain)
+    }
+
+    /// A picture without a description is one still (FR62), in the line and
+    /// floating, known by the number that names its file. A drawing in the line,
+    /// which the file holds twice, is one picture.
+    func testAPictureWithNoDescriptionIsOneStill() throws {
+        for (picture, file) in [
+            (#"{\pict\pngblip 89504e47}"#, ""),
+            (#"{\*\shppict{\pict{\*\picprop{\sp{\sn wzName}{\sv Picture 1}}}\pngblip\bliptag77 00}}"#, "77"),
+            (picture("harbor.png"), ""),
+        ] {
+            let html = try rtfHTML("{\\rtf1\\ansi One " + picture + "two.\\par}")
+            XCTAssertTrue(html.contains("<p>One <img src=\"\(file)\">two.</p>"), html)
+        }
+        let floating = "{\\shp{\\*\\shpinst{\\sp{\\sn pib}{\\sv {\\pict\\pngblip 00}}}}}"
+        let after = try rtfHTML("{\\rtf1\\ansi The crew " + floating + "sailed.\\par}")
+        XCTAssertTrue(after.contains("<p>The crew sailed.</p>"), after)
+        XCTAssertEqual(after.components(separatedBy: "<img src=\"\">").count - 1, 1, after)
+        let twice = try rtfHTML("{\\rtf1\\ansi See " + floating + "{\\pict\\pngblip 00} here.\\par}")
+        XCTAssertEqual(twice.components(separatedBy: "<img ").count - 1, 1, twice)
     }
 
     /// A floating shape is read right after the paragraph that holds its
