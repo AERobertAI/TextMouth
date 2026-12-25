@@ -646,11 +646,15 @@ enum BookContentAnalysisService {
     ///   it still holds: an edit has replaced it, and setting the chapters
     ///   aside (`LibraryViewModel.setAsidePodcastChapters(of:in:)`) may have
     ///   failed.
+    /// - Parameter replaced: In a book of several tracks, the paths from
+    ///   `url` of files that stay for now but are no longer its tracks
+    ///   (`AudioBookParser.parseDirectory`).
     static func analyzeAudio(
         book: Book,
         url: URL,
         prober: AudioMediaProber = .avFoundation,
-        readingPodcastChapters: Bool = true
+        readingPodcastChapters: Bool = true,
+        leavingOut replaced: Set<String> = []
     ) throws -> Result {
         var isDirectory: ObjCBool = false
         let parsed: (
@@ -662,7 +666,7 @@ enum BookContentAnalysisService {
         if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
            isDirectory.boolValue {
             let directoryResult = try AsyncBridge.waitForResult(reading: url, timeLimit: AsyncBridge.audioAnalysisTimeLimit) {
-                try await AudioBookParser.parseDirectory(url: url, prober: prober)
+                try await AudioBookParser.parseDirectory(url: url, prober: prober, leavingOut: replaced)
             }
             parsed = (directoryResult.content, directoryResult.filePaths, directoryResult.segments)
         } else {
