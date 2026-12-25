@@ -1,3 +1,4 @@
+import os
 import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
@@ -300,6 +301,43 @@ final class AudioEditPlacesTests: XCTestCase {
                 XCTAssertFalse(next.model.session.hasUnsavedEdits, context)
             }
         }
+    }
+
+    /// A launch finishes a save that TextMouth's end cut short (FU119): with
+    /// no editor opened, the row has the new length and its bookmark is with
+    /// its sound. A book that a reader has open by then is left as it is.
+    func testALaunchFinishesAStoppedSave() async throws {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 10, for: self), library = fixture.library, id = fixture.book.id
+        try recordLayout(of: fixture)
+        let harness = try await EditorHarness.open(fixture, for: self)
+        place(in: harness, bookmarksAt: [8], positionAt: 9)
+        harness.model.select(AudioTimeRange(start: 4, end: 6))
+        await harness.model.cut()
+        _ = try await stopSave(of: harness, policy: .keep)
+        let found = expectation(description: "the sweep finished")
+        found.assertForOverFulfill = false
+        let saves = OSAllocatedUnfairLock(initialState: [AudioOriginalSweep.StoppedSave]())
+        library.sweepAudioOriginalsInBackground { result in
+            saves.withLock { $0 = result.stoppedSaves }
+            found.fulfill()
+        }
+        await fulfillment(of: [found], timeout: 20)
+        let stopped = saves.withLock { $0 }
+        XCTAssertEqual(stopped.map(\.bookID), [id])
+
+        library.audioEditActivity.setOpenInReaders([id])
+        await library.finishStoppedSaves(stopped)
+        XCTAssertEqual(offsets(of: try XCTUnwrap(library.bookByID(id))), [80], "a book open in a reader was changed")
+
+        library.audioEditActivity.setOpenInReaders([])
+        await library.finishStoppedSaves(stopped)
+        let row = try XCTUnwrap(library.bookByID(id))
+        XCTAssertEqual(offsets(of: row), [60])
+        XCTAssertEqual(row.readingPosition?.characterOffset, 70)
+        XCTAssertEqual(try XCTUnwrap(row.audioDuration), 8, accuracy: 0.01)
+        let note = AudioEditHistoryStore.read(fromPackage: fixture.package, bookFile: fixture.book.fileInPackage)
+        guard case .found(let history, _) = note else { return XCTFail("no history: \(note)") }
+        XCTAssertEqual(history.version, AudioEditHistory.currentVersion, "the save is still noted as unfinished")
     }
 
     /// In a book of tracks nothing but the note tells that a stopped save was

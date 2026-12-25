@@ -230,6 +230,13 @@ struct AudioEditList: Hashable, Sendable {
         return file.path == after.path && file.checksum == after.checksum
     }
 
+    /// Whether finishing an unfinished save needs only the book's record: its
+    /// rendered audio is in place and holds every applied edit, so that
+    /// nothing would be rendered.
+    var needsOnlyItsRecord: Bool {
+        isSavedOnlyInFile && holdsAppliedEdits
+    }
+
     /// The file whose place the rendered audio of an unfinished save took
     /// under another name, by its path; it may still be there. Nil when there
     /// is none.

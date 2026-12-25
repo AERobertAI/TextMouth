@@ -31,7 +31,9 @@ import TextMouthBase
 /// deleted on a guess.
 ///
 /// It also deletes what an edit left half-written when TextMouth was stopped
-/// (B175, `AudioEditBookRender.removeLeftovers`), once the book is not in use.
+/// (B175, `AudioEditBookRender.removeLeftovers`), once the book is not in use,
+/// and names the saves that were stopped before the book's record was written
+/// (`Result.stoppedSaves`), for the library to finish at launch.
 enum AudioOriginalSweep {
     /// How long ago a half-written file was last written before it goes. Another copy of TextMouth, here or on a Mac that
     /// shares the library, may still be writing it, and nothing tells this one so: a folder that a drive mirrors looks like
@@ -51,6 +53,9 @@ enum AudioOriginalSweep {
         var failed = 0
         /// Half-written files of stopped edits deleted.
         var leftovers = 0
+        /// The saves that need only their books' records to be finished, of
+        /// books not in use.
+        var stoppedSaves: [StoppedSave] = []
 
         /// Adds what another sweep did.
         mutating func add(_ other: Result) {
@@ -59,7 +64,20 @@ enum AudioOriginalSweep {
             inUse += other.inUse
             failed += other.failed
             leftovers += other.leftovers
+            stoppedSaves += other.stoppedSaves
         }
+    }
+
+    /// A save of edited audio that TextMouth's end cut short once the audio
+    /// was in place (B260): the book's record still describes the audio
+    /// before it.
+    struct StoppedSave: Equatable, Sendable {
+        /// The book.
+        let bookID: UUID
+        /// The audio file saved, by its path inside the package.
+        let audioFile: String
+        /// The way of the book's places to that audio, when the save knew it.
+        let route: AudioEditorTimeMap.Route?
     }
 
     /// One book's package, as a sweep looks at it.
@@ -109,6 +127,7 @@ enum AudioOriginalSweep {
                             beside: history.files.map(\.audioFile), inPackage: package.url,
                             writtenBefore: now.addingTimeInterval(-leftoverAge)
                         )
+                        swept.stoppedSaves = stoppedSaves(in: history, of: package)
                     }
                     return swept
                 }
@@ -173,6 +192,23 @@ enum AudioOriginalSweep {
             }
         }
         return result
+    }
+
+    /// The saves in `history`, the history of `package`, that need only the
+    /// book's record. A book of one file is asked for by the name its record
+    /// gives: while that is the old name, the edits wait to be saved again. A
+    /// track is asked for by its new name, which its folder's manifest then
+    /// takes over. The file must be the very one the save wrote: with another
+    /// in its place, as when a sync has brought the history alone, finishing
+    /// would render the edits, which nobody has asked for.
+    private static func stoppedSaves(in history: AudioEditHistory, of package: Package) -> [StoppedSave] {
+        history.files.compactMap { stored in
+            guard let save = stored.unfinishedSave else { return nil }
+            let isTrack = save.after.path.hasPrefix(package.bookFile + "/")
+            guard let list = history.list(for: isTrack ? save.after.path : package.bookFile), list.needsOnlyItsRecord,
+                  let found = AudioEditPackage.checksum(of: list.audioFile, in: package.url), list.continues(from: found) else { return nil }
+            return StoppedSave(bookID: package.bookID, audioFile: list.audioFile, route: list.unfinishedSave?.move?.route)
+        }
     }
 
     /// Deletes `original`'s file from the package at `package`, when it is

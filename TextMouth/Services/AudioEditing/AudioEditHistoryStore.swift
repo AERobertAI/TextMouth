@@ -332,8 +332,8 @@ enum AudioEditHistoryStore {
     /// Notes that the save of `audioFile` is finished: the book's record
     /// describes the file it put in place. Nothing else changes, and a
     /// history without such a save stays as it is.
-    /// - Throws: `update`'s errors. The save then stays noted, and the
-    ///   editor finishes it when it next opens the file.
+    /// - Throws: `update`'s errors. The save then stays noted, and the next
+    ///   launch finishes it, or the editor when it next opens the file.
     static func finishSave(of audioFile: String, inPackage package: URL, bookFile: String) throws {
         try update(package: package, bookFile: bookFile) { history in
             guard var list = history.list(for: audioFile) else { return }

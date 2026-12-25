@@ -350,6 +350,53 @@ final class AudioEditListTests: XCTestCase {
         XCTAssertTrue(read.continues(from: "any file"))
     }
 
+    /// A sweep names each save that was stopped with its audio in place, for
+    /// the library to finish at launch (FU119), and none that would have
+    /// anything rendered or that a book in use still needs: a file that isn't
+    /// the save's, an edit undone since, a book whose record names the file
+    /// before.
+    func testASweepNamesTheSavesThatOnlyLackTheirRecord() throws {
+        for (old, new, bookFile) in [
+            ("Ferry.wav", "Ferry.wav", "Ferry.wav"), ("Ferry.ogg", "Ferry.m4a", "Ferry.m4a"), ("audio/2.ogg", "audio/2.m4a", "audio"),
+        ] {
+            let package = try makePackage(), id = UUID()
+            let file = package.appendingPathComponent(new)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("as recorded".utf8).write(to: package.appendingPathComponent(old))
+            let before = try XCTUnwrap(AudioEditPackage.checksum(of: old, in: package))
+            let staged = package.appendingPathComponent("staged")
+            try Data("edited".utf8).write(to: staged)
+            let edited = try FileDigest.sha256(of: staged)
+            try AudioEditHistoryStore.replaceAudio(of: old, inPackage: package, bookFile: bookFile) { list in
+                let cut = list.record(.cut(AudioTimeRange(start: 1, end: 2)), at: self.moment(1), madeOn: before)
+                list.beginSave(putting: AudioEditedFile(path: new, checksum: edited), holding: [cut.id], over: before, at: self.moment(2))
+            } by: {
+                try Data("edited".utf8).write(to: file)
+            }
+            let named = { (bookFile: String, isInUse: Bool) in
+                AudioOriginalSweep.sweep(
+                    packages: [AudioOriginalSweep.Package(bookID: id, url: package, bookFile: bookFile)],
+                    global: .keep, now: self.moment(3), isInUse: { _ in isInUse }
+                ).stoppedSaves
+            }
+
+            XCTAssertEqual(named(bookFile, false), [AudioOriginalSweep.StoppedSave(bookID: id, audioFile: new, route: nil)], new)
+            XCTAssertEqual(named(bookFile, true), [], "\(new): the book is in use")
+            if old != new, bookFile == new {
+                XCTAssertEqual(named(old, false), [], "the book's record names the file before")
+            }
+            try Data("half a downl".utf8).write(to: file)
+            XCTAssertEqual(named(bookFile, false), [], "\(new): another file is in its place")
+            try Data("edited".utf8).write(to: file)
+            try AudioEditHistoryStore.update(package: package, bookFile: bookFile) { history in
+                var list = try XCTUnwrap(history.list(for: new))
+                list.undo(at: self.moment(4))
+                history.setList(list)
+            }
+            XCTAssertEqual(named(bookFile, false), [], "\(new): the edit was undone since")
+        }
+    }
+
     // MARK: - Without the Original
 
     /// Once the original is gone, the edits start from the rendered audio:

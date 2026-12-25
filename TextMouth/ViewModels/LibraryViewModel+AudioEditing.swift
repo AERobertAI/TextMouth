@@ -43,6 +43,35 @@ extension LibraryViewModel {
         }
     }
 
+    /// Applies the original policy at launch, and then finishes the saves of
+    /// edited audio that TextMouth's end cut short (FU119). Only a launch
+    /// does: each save sweeps when it is done, and one that can't be finished
+    /// would be tried again without end.
+    func sweepAudioOriginalsAtLaunch() {
+        sweepAudioOriginalsInBackground { [weak self] result in
+            guard !result.stoppedSaves.isEmpty else { return }
+            Task { await self?.finishStoppedSaves(result.stoppedSaves) }
+        }
+    }
+
+    /// Finishes `saves`, one after the other: their audio is in place, so each
+    /// book's length, chapters, and places are brought into step with it, and
+    /// nothing is rendered. Until then its row describes the audio before the
+    /// save. A book in use by now, as one a reader opened again, is left for
+    /// the editor, or for the next launch.
+    func finishStoppedSaves(_ saves: [AudioOriginalSweep.StoppedSave]) async {
+        for save in saves where !audioEditActivity.isInUse(save.bookID) {
+            do {
+                _ = try await saveAudioEdits(ofBook: save.bookID, audioFile: save.audioFile, timeRoute: save.route)
+            } catch {
+                DiagnosticLog.event(
+                    .storage,
+                    "AUDIO_EDITS_LEFT_UNFINISHED: \(save.audioFile): a stopped save couldn't be finished (\(AudioEditorLauncher.describe(error)))"
+                )
+            }
+        }
+    }
+
     /// Removes what audio editing left in this Mac's caches when TextMouth
     /// last ended with editors open, as a crash leaves it
     /// (`AudioEditCaches.removeStale`): off the main thread, never a folder
@@ -230,7 +259,7 @@ extension LibraryViewModel {
         // next launch finds the file the book names. A library that can't be
         // written now still names the old file, which stays, or has the old
         // places and length of this one: the note stays, so that the next
-        // opening of the editor finishes the save.
+        // launch, or the editor when it opens the book, finishes the save.
         if LibraryPersistenceService.saveAndWait(library) {
             await finishSave(saved.render, of: updated, place: place)
         } else {

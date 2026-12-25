@@ -177,7 +177,7 @@ final class AudioEditSession: ObservableObject {
             // The file holds the edits, but the book's record may not know its
             // length, chapters, and places. Should this fail, the edits show
             // as unsaved, and Save tries again.
-            if list.isSavedOnlyInFile, list.holdsAppliedEdits {
+            if list.needsOnlyItsRecord {
                 do {
                     try await session.save()
                 } catch {
