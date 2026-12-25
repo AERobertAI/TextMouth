@@ -25,9 +25,9 @@ extension StoreManifest.File {
         // download. Mark it for another backup only once it lands.
         var mark = cacheSourceMark
         if !here, role == "content", mark == false { mark = true }
-        // A file recovered under its ordinary name also needs
+        // A file recovered under its ordinary name, or under a kept copy's (B178), also needs
         // another backup. It remains identifiable by that name while away.
-        if cacheNamedSource == false, StoreBackup.travels(path) { mark = false }
+        if cacheNamedSource == false, reservedContent || StoreBackup.travels(path) { mark = false }
         return StorePointer.File(path: path, sha256: digest ?? sha256, size: size, modified: modified,
                                  onThisDevice: here, reservedContent: reservedContent ? true : nil,
                                  cacheNamedSource: mark)
@@ -50,8 +50,9 @@ extension StorePointer.File {
         cacheNamedSource == true && StoreBackup.couldBeCacheNamedSource(path)
     }
 
-    /// A manifest's content exception survives being marked away.
-    var travels: Bool { reservedContent == true || isCacheNamedSource || (cacheNamedSource != false && StoreBackup.travels(path)) }
+    /// A manifest's content exception survives being marked away. One recovered from a version that lacks it hasn't been
+    /// sent since, and so is a change to send (`recoveredSource`).
+    var travels: Bool { isCacheNamedSource || (cacheNamedSource != false && (reservedContent == true || StoreBackup.travels(path))) }
 
     /// Reconstruct the manifest role after a backup with no changes.
     var role: String {
@@ -832,7 +833,11 @@ struct StoreFetch: Sendable {
         // tracks as well. A version that lists none of them is no evidence
         // that any should be deleted.
         if sources.isEmpty {
-            for prior in pointer.files where prior.role == "content" && StoreBackup.travels(prior.path) {
+            for prior in pointer.files where prior.role == "content" {
+                // One named like a kept copy that is here stays without this (`entriesToKeep`). Away, it is known by nothing
+                // but this digest (B178).
+                guard StoreBackup.travels(prior.path) || (prior.reservedContent == true && !prior.onThisDevice),
+                      !manifest.files.contains(where: { $0.path == prior.path }) else { continue }
                 manifest.files.append(try Self.recoveredSource(prior))
             }
         }
@@ -867,7 +872,7 @@ struct StoreFetch: Sendable {
         var own = prior.manifestEntry
         guard isSafe(own) else { throw SyncProblem.damaged(file: own.path) }
         own.role = "content"
-        if prior.isCacheNamedSource || StoreBackup.travels(prior.path) { own.cacheNamedSource = false }
+        if prior.isCacheNamedSource || prior.reservedContent == true || StoreBackup.travels(prior.path) { own.cacheNamedSource = false }
         return own
     }
 
