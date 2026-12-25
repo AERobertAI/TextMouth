@@ -346,7 +346,7 @@ final class PhoneSentFilesTests: XCTestCase {
         ] {
             PhoneImportRecord.noteWhole(URL(fileURLWithPath: "/tmp/PhoneImport/\(name).epub"), in: books, recordedIn: record)
         }
-        let shelf = [first, second].map { Book(id: $0, title: "Shelved", format: .txt, filePath: "/Users/reader/Shelved.txt") }
+        let shelf = [first, second].map { Book(id: $0, title: "Shelved", format: .txt, filePath: "/Users/reader/Shelved.txt", md5Hash: "") }
         PhoneImportRecord.recordArchive(
             URL(fileURLWithPath: "/tmp/PhoneImport/Shelf.epub"), finishedWith: ZipImportResult(books: shelf, failures: []), in: record
         )
