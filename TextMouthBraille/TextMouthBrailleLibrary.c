@@ -7617,8 +7617,23 @@ static const char *const AMERICAN_WORDS[] = {
 	"match %[^_~]%<* ch %[^_] 14-125",
 };
 
-/* Gives `table` our own rules for it, if there are any, before its first use, after which liblouis takes none. Returns 1,
-   or 0 when it can't be loaded or doesn't take one. */
+/* The dots of `cell`, one of the 64 of six dots, as a rule of liblouis's names them, "1234", or "0" for none, in `names`. */
+static void
+name_dots(widechar cell, char names[7]) {
+	int length = 0;
+	for (int dot = 0; dot < 6; dot++)
+		if (cell & (1u << dot)) names[length++] = (char)('1' + dot);
+	if (length == 0) names[length++] = '0';
+	names[length] = '\0';
+}
+
+/*
+ * Gives `table` our own rules, before its first use, after which liblouis takes none. Returns 1, or 0 when it can't be
+ * loaded or doesn't take one.
+ * - Every table writes a braille cell in the print as itself, as most do by liblouis's braille-patterns.cti, whose rules
+ *   these are. Some sixty, Akkadian's among them, have none, and wrote the code of a character they lack (B283).
+ * - Contracted British and American braille have rules of their own, above.
+ */
 static int
 add_rules(const char *table) {
 	static const struct {
@@ -7629,6 +7644,13 @@ add_rules(const char *table) {
 			{"en_GB.tbl", BRITISH_SHORTFORMS, sizeof BRITISH_SHORTFORMS / sizeof BRITISH_SHORTFORMS[0]},
 			{"en_US.tbl", AMERICAN_WORDS, sizeof AMERICAN_WORDS / sizeof AMERICAN_WORDS[0]},
 	};
+	for (widechar cell = 0x2800; cell < 0x2840; cell++) {
+		char dots[7];
+		char rule[32];
+		name_dots(cell, dots);
+		snprintf(rule, sizeof rule, "noback sign \\x%04X %s", (unsigned)cell, dots);
+		if (!lou_compileString(table, rule)) return 0;
+	}
 	for (size_t k = 0; k < sizeof added / sizeof added[0]; k++) {
 		if (strcmp(table_name(table), added[k].table) != 0) continue;
 		for (size_t i = 0; i < added[k].count; i++)

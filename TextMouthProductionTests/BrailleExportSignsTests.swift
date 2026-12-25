@@ -234,6 +234,21 @@ final class BrailleExportSignsTests: XCTestCase {
         XCTAssertEqual(try written(["1+2\u{2212}3=0", "9×12", "x=5"], british), ["#A ;6#B ;-#C ;7#J", "#I ;8#AB", ";X ;7#E"])
     }
 
+    // MARK: - Braille in the Print
+
+    /// A braille cell in the print is written as itself, with a table too that has no rules for them: Akkadian's wrote "'\x280f'",
+    /// cell for cell (B283).
+    func testABrailleCellIsWrittenAsItselfWithEveryTable() throws {
+        #if os(macOS)
+        let akkadian = "mac:akk.utb"
+        #else
+        let akkadian = "akk.utb"
+        #endif
+        try XCTSkipIf(BrailleTableCatalog.table(withID: akkadian) == nil, "This Mac has no VoiceOver braille tables")
+        let cells = (0x2801...0x283F).compactMap(Unicode.Scalar.init).map(String.init)
+        XCTAssertEqual(try BrailleTranslator.translate(cells, table: akkadian, direction: .printToBraille, workingIn: work), cells)
+    }
+
     // MARK: - Raised and Lowered Figures
 
     /// UEB puts ⠰⠔ before a superscript and ⠰⠢ before a subscript, and the grouping signs round one that is no single number or
