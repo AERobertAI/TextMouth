@@ -39,9 +39,12 @@ final class MagicTapWindow: UIWindow {
         strokes.sheetDisappeared(sheet.escapeID)
     }
 
-    /// Pushed screens and screens under sheets cannot answer.
-    private var shortcutHost: PhoneShortcutHost? {
-        shortcutHosts.allObjects.first { $0.acceptsKeys }
+    /// Who answers a key: the screen in front, then the screen that only
+    /// sheets cover, for the keys a sheet takes (FU89). Pushed screens and
+    /// screens under anything else cannot answer.
+    private var answeringHosts: [PhoneShortcutHost] {
+        let hosts = shortcutHosts.allObjects.filter(\.acceptsKeys)
+        return hosts.filter(\.belongsToFrontScreen) + hosts.filter { !$0.belongsToFrontScreen }
     }
 
     /// The recorder, the active screen and the application fallback
@@ -67,6 +70,28 @@ final class MagicTapWindow: UIWindow {
     /// while its own menu takes the key, to prevent default dismissal.
     private var frontSheet: PhoneSheetEscapeHost? {
         escapeHosts.allObjects.first { $0.window === self && $0.belongsToFrontScreen }
+    }
+
+    /// The sheet in front, while nothing but sheets covers the app's screen,
+    /// as a sheet over a Mac window. Nil over the audio editor and the file
+    /// editor, which fill the screen, and over New Recording: they have
+    /// windows of their own on the Mac, and keep every key.
+    var sheetInFront: UIViewController? {
+        guard frontSheet != nil, !menuInFront else { return nil }
+        let recorders = shortcutHosts.allObjects.filter { $0.shortcuts?.kind == .recording }
+        var front: UIViewController?
+        while let sheet = (front ?? rootViewController)?.presentedViewController {
+            guard ![.fullScreen, .overFullScreen].contains(sheet.modalPresentationStyle),
+                  !recorders.contains(where: { $0.isDescendant(of: sheet.view) }) else { return nil }
+            front = sheet
+        }
+        return front
+    }
+
+    /// Whether the sheet in front lies on the screen itself, not on another
+    /// sheet, whose work closing both would lose.
+    var hasOneSheet: Bool {
+        sheetInFront.map { $0 === rootViewController?.presentedViewController } ?? false
     }
 
     /// A menu in the Library under an editor must never keep the
@@ -187,23 +212,63 @@ final class MagicTapWindow: UIWindow {
                 }
             }
             guard permits(press) else { return true }
-            guard let host = shortcutHost else { return true }
-            // The shortcut can present a different controller synchronously.
-            let presenter = frontController
-            if let binding = KeyBinding.phoneKey(key),
-               host.press(binding, latin: KeyBinding.latinKey(at: key.keyCode), at: press.timestamp) {
-                shortcutPresenter = presenter
-                strokes.handledShortcut(key.keyCode, flags: key.modifierFlags, openingSheet: host.openedSheet)
-                // A synchronous presentation may already have registered.
-                if let presented = presenter?.presentedViewController { strokes.sheetAppeared(presented) }
-                return false
+            let hosts = answeringHosts
+            if let binding = KeyBinding.phoneKey(key) {
+                if hosts.contains(where: { run(binding, of: key, at: press.timestamp, in: $0) }) { return false }
+                if binding == .space, pressVoiceOversElement() { return false }
             }
             guard key.modifierFlags.intersection([.command, .control]).isEmpty,
                   key.characters != " ", LibraryTitleTyping.isTyping(key.characters, modifiers: []),
+                  let host = hosts.first, host.belongsToFrontScreen,
                   let type = host.shortcuts?.typeTitle else { return true }
             return !type(key.characters)
         }
         if !remaining.isEmpty { super.pressesBegan(remaining, with: event) }
+    }
+
+    /// Runs the shortcut `binding` of `host`'s screen, if it has one, and
+    /// remembers which sheet the next Escape may find with the shortcut's
+    /// modifiers still on it: the one the shortcut opened, or the one it was
+    /// pressed in and that stays.
+    private func run(_ binding: KeyBinding, of key: UIKey, at time: TimeInterval, in host: PhoneShortcutHost) -> Bool {
+        // The shortcut can present a different controller synchronously.
+        let presenter = frontController
+        let sheet = sheetInFront
+        let isCovered = !host.belongsToFrontScreen
+        guard host.press(binding, latin: KeyBinding.latinKey(at: key.keyCode), at: time) else { return false }
+        let opened = host.openedSheet
+        // A covered screen's new sheet takes the place of the one in front.
+        let replaces = opened && isCovered
+        shortcutPresenter = replaces || (sheet != nil && !opened) ? sheet?.presentingViewController : presenter
+        strokes.handledShortcut(key.keyCode, flags: key.modifierFlags, openingSheet: opened || sheet != nil)
+        // A synchronous presentation may already have registered.
+        if !replaces, let presented = shortcutPresenter?.presentedViewController { strokes.sheetAppeared(presented) }
+        return true
+    }
+
+    /// Space alone in a sheet presses `element`, what VoiceOver is on, as in
+    /// the Mac's sheets (B229), and does nothing on what can't be pressed. A
+    /// sheet over an editor is one too, and in any screen that opens over the
+    /// app's own, its own use of Space comes first (`run(_:of:at:in:)`).
+    ///
+    /// - Returns: False without VoiceOver, in a field being typed in, and
+    ///   where no such screen, or an alert or a menu, is in front: the key
+    ///   then stays UIKit's.
+    func pressVoiceOversElement(_ element: NSObject? = VoiceOverLanding.current) -> Bool {
+        guard frontSheet != nil, !menuInFront, !editingText, let element else { return false }
+        // VoiceOver may still be on its way from the screen the sheet covers.
+        let view = VoiceOverLanding.containingView(of: element)
+        guard view == nil || VoiceOverLanding.Place.onTop().holds(element) else { return true }
+        // VoiceOver isn't asked to another element after it.
+        VoiceOverLanding.shared.listenerActed()
+        // A UIKit control answers false, and leaves the press to VoiceOver's own tap. A field's primary action is its
+        // Return, which could run what the sheet is for.
+        if !element.accessibilityActivate(),
+           let control = view.flatMap({ sequence(first: $0, next: \.superview).first { $0 is UIControl } }) as? UIControl,
+           control.isEnabled, !(control is UITextField) {
+            control.performPrimaryAction()
+        }
+        return true
     }
 
     /// Keep the responder chain's release too. The window's own sendEvent

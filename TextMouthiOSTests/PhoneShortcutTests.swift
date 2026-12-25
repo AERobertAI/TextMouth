@@ -766,6 +766,71 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertEqual(PhoneShortcuts.repairScope(for: .newFromText, current: .reader), .library)
     }
 
+    /// A sheet over the reader takes the commands the Mac's sheets take
+    /// (FU89): none that plays the book, moves in it or leaves it for
+    /// another, whatever key the listener gives it. A sheet over the Library
+    /// takes the app's own commands alone.
+    func testASheetTakesTheMacsKeys() {
+        let sheet = PhoneShortcuts(kind: .readerSheet, actions: PhoneShortcuts.reader, available: { true }, handler: { _ in nil })
+        XCTAssertEqual(Set(sheet.entries(bindings: ShortcutAction.defaultBindings).map(\.0)), [
+            .increaseSpeed, .decreaseSpeed, .addBookmark, .whereAmI, .whereAmIFull, .speakInfo, .speakFullInfo,
+            .showBookmarkList, .showHeadingList, .showSleepTimer, .searchInBook, .showBookInfo,
+            .restartSleepTimer, .copyReadingPosition, .goToLibrary, .syncNow
+        ])
+        let chosen = [KeyBinding(key: "9", command: true)]
+        for action in PhoneShortcuts.reader {
+            XCTAssertEqual(sheet.entries(bindings: [action: chosen]).isEmpty, action.needsTheOpenBook, action.rawValue)
+        }
+        XCTAssertTrue(PhoneShortcuts.appWide.isDisjoint(with: ShortcutAction.allCases.filter(\.needsTheOpenBook)))
+        XCTAssertTrue(PhoneShortcuts.appWide.isSubset(of: PhoneShortcuts.library))
+    }
+
+    /// Space presses what VoiceOver is on in any sheet: in its bar too, which
+    /// may lie outside the sheet's own view, and over an editor that fills
+    /// the screen, where the reader's keys have no place. It never reaches
+    /// what the sheet covers, nor sends what a field holds, and an alert keeps
+    /// the key.
+    func testSpacePressesOnlyWhatIsInTheSheetInFront() throws {
+        let screen = UIViewController(), editor = UIViewController(), sheet = UIViewController()
+        let window = try keyWindow(showing: screen)
+        var presses = 0
+        /// A button in `view` that counts its presses.
+        func button(in view: UIView?) -> UIButton {
+            let button = UIButton(primaryAction: UIAction(title: "Done") { _ in presses += 1 })
+            view?.addSubview(button)
+            return button
+        }
+        /// Shows `next` over `last` in the way `style`, and waits for it.
+        func show(_ next: UIViewController, over last: UIViewController, as style: UIModalPresentationStyle) {
+            next.modalPresentationStyle = style
+            next.view.addSubview(PhoneSheetEscapeHost())
+            last.present(next, animated: false)
+            XCTAssertTrue(runMainLoop(for: 10) { next.view.belongsToFrontScreen }, "Nothing came up")
+        }
+
+        XCTAssertFalse(window.pressVoiceOversElement(button(in: screen.view)), "Space is Play's in the reader")
+        show(editor, over: screen, as: .fullScreen)
+        show(sheet, over: editor, as: .pageSheet)
+        XCTAssertNil(window.sheetInFront, "The screen under the editor lends its keys to the editor's sheet")
+        XCTAssertTrue(window.pressVoiceOversElement(button(in: editor.view)))
+        XCTAssertEqual(presses, 0, "Space pressed what the sheet covers")
+        let inSheet = button(in: sheet.view)
+        XCTAssertTrue(window.pressVoiceOversElement(inSheet))
+        XCTAssertEqual(presses, 1)
+        XCTAssertTrue(window.pressVoiceOversElement(button(in: sheet.presentationController?.containerView)))
+        XCTAssertEqual(presses, 2, "Space did nothing on a button in the sheet's bar")
+        let field = UITextField(frame: .zero, primaryAction: UIAction { _ in presses += 1 })
+        sheet.view.addSubview(field)
+        XCTAssertTrue(window.pressVoiceOversElement(field))
+        XCTAssertEqual(presses, 2, "Space was Return in a field that isn't being typed in")
+
+        let alert = UIAlertController(title: "Discard?", message: nil, preferredStyle: .alert)
+        sheet.present(alert, animated: false)
+        XCTAssertTrue(runMainLoop(for: 10) { alert.view.belongsToFrontScreen }, "No alert came up")
+        XCTAssertFalse(window.pressVoiceOversElement(inSheet), "The alert lost its Space")
+        XCTAssertEqual(presses, 2)
+    }
+
     /// Keep the reader's sheets on their own controls and the Library's
     /// selection commands on the row's rotor. Never dispatch through both.
     func testScreensAndControls() {

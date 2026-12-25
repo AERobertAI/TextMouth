@@ -451,6 +451,30 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(plays, 1)
     }
 
+    /// The AirPods' restart gesture starts an ended timer again and leaves the
+    /// book for after the words (B131), however long ago the timer ended. With
+    /// none ever set, while one runs, or while the book loads, it returns
+    /// nothing and changes nothing: the reader's own command answers.
+    func testTheRestartGesturesWordsComeBeforeTheBook() throws {
+        preserveSleepTimers()
+        let (model, reader) = makeModel()
+        reader.sleepTimerService._resetForTesting()
+        XCTAssertNil(model.restartEndedSleepTimer(in: reader), "No timer was ever set")
+        _ = try endHeadingTimer(of: reader)
+
+        reader.isLoading = true
+        XCTAssertNil(model.restartEndedSleepTimer(in: reader), "The book has still to load")
+        XCTAssertFalse(reader.sleepTimerService.isActive)
+        reader.isLoading = false
+
+        XCTAssertEqual(model.restartEndedSleepTimer(in: reader), "Timer restarted: End of heading.")
+        XCTAssertEqual(reader.sleepTimerService.duration, .endOfHeading)
+        XCTAssertTrue(reader.sleepTimerService.isActive)
+        XCTAssertEqual(plays, 0, "The book started before the words were said")
+        XCTAssertEqual(posted, [], "The caller says the words, once")
+        XCTAssertNil(model.restartEndedSleepTimer(in: reader), "A running timer is reset, not restarted")
+    }
+
     /// The Sleep Timer sheet's play, which comes once its words have been
     /// said, starts the book the sheet was over and no other: another book may
     /// have taken the screen by then (B148).

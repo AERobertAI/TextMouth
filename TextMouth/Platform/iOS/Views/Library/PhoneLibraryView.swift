@@ -1160,6 +1160,8 @@ struct PhoneLibraryView: View {
         }, target: { .library(keyboardRow, rows.editSelection, rows.buildCount) }, typeTitle: typeTitle,
            endTyping: endTyping, presentingSheet: {
                sheet != nil || PhoneImportCopier.shared.addToLibraryFolder != nil
+           }, inSheet: { _ in
+               .overLibrary(library) { PhoneRoute.showsLibrary(at: rows.location.folderPath, on: model.path) }
            }, handler: libraryHandler)
     }
 

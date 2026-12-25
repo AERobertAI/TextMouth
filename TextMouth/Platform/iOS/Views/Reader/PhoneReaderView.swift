@@ -31,6 +31,8 @@ struct PhoneReaderView: View {
     @State private var sheetOpener: PhoneReaderControl?
     /// The actual control that had focus before a keyboard-opened sheet.
     @State private var keyboardOpener: PhoneShortcutReturn?
+    /// The command a key gave in a sheet that must close before it (FU89).
+    @State private var commandAfterSheet: ShortcutAction?
     /// Nil is the original sheet, which sets both directions.
     @State private var unitDirection: PlaybackSkipDirection?
     /// The bookmark with a note that Add bookmark asks about removing.
@@ -456,18 +458,58 @@ struct PhoneReaderView: View {
         sheet = item.sheet
     }
 
+    /// Whether the reader is the screen shown, under any sheets, and its
+    /// book is here and unlocked.
+    private var bookIsShown: Bool {
+        TextMouthAppDelegate.model.path.last == .reader
+            && session.reader?.unlockPrompt == nil && session.reader?.cloudPhase == nil
+    }
+
     /// Keyboard commands belong only to the unobstructed book on screen.
     private var readerShortcuts: PhoneShortcuts {
         PhoneShortcuts(kind: .reader, actions: PhoneShortcuts.reader, available: {
-            TextMouthAppDelegate.model.path.last == .reader && sheet == nil && bookmarkToRemove == nil
-                && session.reader?.unlockPrompt == nil && session.reader?.cloudPhase == nil
+            bookIsShown && sheet == nil && bookmarkToRemove == nil
                 && session.snapshot?.errorAlert == nil && !speechRefusalShows.wrappedValue
                 && !session.library.showError && PhoneImportCopier.shared.question == nil
         }, target: { .reader(session.reader.map(ObjectIdentifier.init)) }, secondarySkip: { forward in
             guard let reader = session.reader else { return }
             let unit = model.steps(of: reader, secondary: true).unit(forward: forward)
             model.perform(.secondSkip(forward: forward, unit: unit))
-        }, presentingSheet: { sheet != nil }, handler: readerHandler)
+        }, presentingSheet: { sheet != nil }, inSheet: sheetShortcuts, handler: readerHandler)
+    }
+
+    /// The commands a sheet over the reader takes (FU89). Its kind leaves out
+    /// every one that needs the book in front, by the Mac's own rule
+    /// (`ShortcutAction.needsTheOpenBook`).
+    private func sheetShortcuts(isOnlySheet: Bool) -> PhoneShortcuts {
+        let shown = sheet
+        return PhoneShortcuts(
+            kind: .readerSheet, actions: PhoneShortcuts.reader, available: { bookIsShown },
+            target: { .reader(session.reader.map(ObjectIdentifier.init)) },
+            presentingSheet: { sheet != nil && sheet != shown },
+            handler: { sheetHandler($0, in: isOnlySheet ? shown : nil) }
+        )
+    }
+
+    /// What `command`'s key does in a sheet over the reader. `ours` is the
+    /// reader's own sheet while no other lies on it: it alone closes, or gives
+    /// its place to another, at a key.
+    private func sheetHandler(_ command: ShortcutAction, in ours: PhoneReaderSheet?) -> PhoneShortcuts.Handler? {
+        guard let run = readerHandler(command) else { return nil }
+        if let asked = PhoneShortcuts.controls[command]?.sheet {
+            switch ours?.answer(toKeyFor: asked) {
+            case .closes: return { sheet = nil }
+            case .givesWay: return { if asked != .search || model.openSearch() { sheet = asked } }
+            case .stays, nil: return nil
+            }
+        }
+        // These two leave the reader's screen, or cover it.
+        guard command == .goToLibrary || command == .moveToLibrary else { return run }
+        guard let ours, !ours.holdsWork else { return nil }
+        return {
+            commandAfterSheet = command
+            sheet = nil
+        }
     }
 
     /// Buttons, menu items and adjustable controls all use the reader's own
@@ -523,7 +565,8 @@ struct PhoneReaderView: View {
             guard choice.isOffered(for: reader.book) else { return nil }
             return {
                 Task { @MainActor in
-                    guard readerShortcuts.available(), session.reader === reader,
+                    // Reload from Web opens nothing, so a sheet may be open.
+                    guard choice == .reloadFromWeb ? bookIsShown : readerShortcuts.available(), session.reader === reader,
                           choice.isOffered(for: reader.book) else { return }
                     // A shortcut has no menu to wait for.
                     if choice == .goToSpokenPassage {
@@ -582,14 +625,7 @@ struct PhoneReaderView: View {
         case .skipForward:
             return { model.moveOnScreen(forward: true, source: .command) }
         case .addBookmark:
-            return {
-                // A bookmark with a note asks first; one without goes at once.
-                if let bookmark = model.bookmarkToConfirmRemoving {
-                    bookmarkToRemove = bookmark
-                } else {
-                    model.toggleBookmark()
-                }
-            }
+            return { toggleBookmark() }
         case .returnToPlace:
             return { model.returnToPreviousPlace() }
         case .showTextAs:
@@ -613,6 +649,24 @@ struct PhoneReaderView: View {
             guard let move = item.bookMove else { return nil }
             return { model.go(move) }
         }
+    }
+
+    /// Adds a bookmark at the place, or removes the one there. One with a
+    /// note asks first, in the sheet in front if a key was pressed in one: the
+    /// reader's own alert can't show over it.
+    private func toggleBookmark() {
+        guard let bookmark = model.bookmarkToConfirmRemoving else { return model.toggleBookmark() }
+        let window = PhoneFocusRegistry.shared.view(for: .play)?.window as? MagicTapWindow
+        guard let front = window?.sheetInFront else {
+            bookmarkToRemove = bookmark
+            return
+        }
+        let question = UIAlertController(
+            title: PhoneReaderWording.removeBookmarkTitle(bookmark), message: bookmark.label, preferredStyle: .alert
+        )
+        question.addAction(UIAlertAction(title: PhoneReaderWording.remove, style: .destructive) { [model] _ in model.toggleBookmark() })
+        question.addAction(UIAlertAction(title: PhoneBookmarksVocabulary.cancel, style: .cancel))
+        front.present(question, animated: true)
     }
 
     /// `item`'s own rotors: Play's, while their flag is on; none otherwise.
@@ -678,6 +732,15 @@ struct PhoneReaderView: View {
         unitDirection = nil
         model.invalidate()
         model.placeDidMove?()
+        // A key opened another sheet in its place, and focus goes there.
+        guard sheet == nil else { return }
+        if let command = commandAfterSheet {
+            commandAfterSheet = nil
+            keyboardOpener = nil
+            sheetOpener = nil
+            readerHandler(command)?()
+            return
+        }
         if restoreKeyboardOpener() { return }
         guard let opener = sheetOpener else { return }
         sheetOpener = nil

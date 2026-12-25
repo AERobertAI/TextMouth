@@ -408,6 +408,14 @@ final class NowPlayingService {
 
     private var remoteCommandRegistrations: [RemoteCommandRegistration] = []
 
+    /// Asked first of each command of the system's while no book plays: what
+    /// carries it out in place of every reader, or nil to leave it to them.
+    /// The iPhone's audio editor answers while it is open
+    /// (`PhoneAudioEditorHub.action(for:)`, set at launch by
+    /// `PhoneAudioEditorWiring`). Not set on the Mac, whose editor is a window
+    /// beside the readers' own.
+    var actionBeforeReaders: (@MainActor (RemoteMediaCommandRequest) -> (@MainActor @Sendable () -> Void)?)?
+
     #if os(iOS)
     /// What the iPhone's audio session asks of each reader, by owner
     /// (`installPhoneHandlers(_:ownerID:)`).
@@ -963,7 +971,18 @@ final class NowPlayingService {
     /// snapshots its routing state, then schedules the real action after the
     /// MediaPlayer handler returns. Production uses the FIFO main dispatch
     /// queue; tests capture the action to verify the acknowledgement boundary.
+    ///
+    /// The iPhone's open audio editor comes before every reader
+    /// (`actionBeforeReaders`), and before the book a Play opens with no
+    /// reader: that Play started a book over the editor (FU18). A book that
+    /// plays behind the editor, as after a skip from its end, keeps its
+    /// commands: Pause must stop what is heard.
     private func admitRemoteCommand(_ request: RemoteMediaCommandRequest) -> RemoteCommandDispatchResult {
+        if playingOwnerID == nil, let action = actionBeforeReaders?(request) {
+            diagnostic("command taken before the readers request=\(request.rawValue)")
+            scheduleRemoteCommandAction(action)
+            return .success
+        }
         #if os(iOS)
         // A killed app the system wakes for a Play has no reader yet: the
         // Play opens the book last open (the engineer's review, F9).

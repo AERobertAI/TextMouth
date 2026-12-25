@@ -120,6 +120,9 @@ enum PhoneAudioEditorWiring {
         // A call, Siri, or a change of the audio hardware during a punch-in:
         // its take is kept, and its capture started again where it can be.
         PhoneAudioSession.shared.punchInEventHandler = { [weak hub] event in hub?.heard(event) }
+        // Play and Pause from the lock screen, headphones, or AirPods are the
+        // editor's while it is open (FU18).
+        NowPlayingService.shared.actionBeforeReaders = { [weak hub] in hub?.action(for: $0) }
         model.lifeCycle.onDidEnterBackground { [weak hub] in
             hub?.appLeftForeground()
         }

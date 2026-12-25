@@ -548,6 +548,40 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
         return true
     }
 
+    // MARK: - The Lock Screen and Headphones
+
+    /// What carries out the system's media command `request`, from the lock
+    /// screen, Control Center, headphones, or AirPods, in the open editor:
+    /// Play, Pause, and Play/Pause are then its sound's and no book's
+    /// (question 37, the user's answer of November 29, 2026). Nil leaves the
+    /// command to the reader: the skip and track commands always, as the
+    /// question named Play alone, and everything with no editor open.
+    func action(for request: RemoteMediaCommandRequest) -> (@MainActor @Sendable () -> Void)? {
+        switch request {
+        case .play, .pause, .togglePlayPause:
+            guard screen != nil else { return nil }
+            return { [weak self] in self?.carryOut(request) }
+        case .skipForward, .skipBackward, .nextTrack, .previousTrack:
+            return nil
+        }
+    }
+
+    /// Carries out `request`, which the editor took (`action(for:)`). What the
+    /// editor plays or records is ended by Pause and by Play/Pause, as its
+    /// own Play/Pause ends it, under a sheet too, where Apply Filter's
+    /// preview plays; Play leaves it as it is. In silence Play and
+    /// Play/Pause act as the magic tap does, and Pause does nothing. An
+    /// editor closed since the command came does nothing with it.
+    private func carryOut(_ request: RemoteMediaCommandRequest) {
+        guard let model = screen?.model else { return }
+        // Stop is offered just while something plays or a punch-in is under way.
+        if model.canPerform(.editorStop) {
+            if request != .play { perform(.editorPlayPause) }
+        } else if request != .pause {
+            _ = performMagicTap()
+        }
+    }
+
     /// The editor began or ended an edit, a save, or an export: the app is
     /// held running through it, so a save goes on when the phone is locked.
     private func workingChanged(to isWorking: Bool) {
@@ -622,8 +656,8 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
     }
 
     /// The app left the foreground: audio the editor plays is paused where
-    /// it is, since the editor has no controls on the lock screen and the
-    /// audio session is let go there while no book plays.
+    /// it is, since the audio session is let go there while no book plays. A
+    /// Play from the lock screen or a headset plays it on (`carryOut(_:)`).
     func appLeftForeground() {
         guard let model = screen?.model, model.punchIn == nil else { return }
         if model.isPlaying {

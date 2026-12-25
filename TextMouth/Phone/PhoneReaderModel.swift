@@ -408,6 +408,19 @@ final class PhoneReaderModel {
             guard let self, let reader else { return PhoneSkipPair(forward: .sentence, backward: .sentence) }
             return self.steps(of: reader)
         }
+        // The restart gesture's words come before its book, as a shake's do.
+        // VoiceOver says nothing for an app that isn't in front, so with the
+        // iPhone locked the book plays at once.
+        reader.phoneHooks.restartSleepTimer = { [weak self, weak reader] in
+            guard let self, let reader else { return }
+            guard PlatformApplication.isActive, let words = self.restartEndedSleepTimer(in: reader) else {
+                return reader.restartOrStartLastSleepTimer()
+            }
+            PhoneSheetFarewell.say([words], thenRun: { [weak self, weak reader] in
+                guard let self, let reader else { return }
+                self.playAfterItsWords(reader)
+            })
+        }
         #endif
     }
 
@@ -579,6 +592,30 @@ final class PhoneReaderModel {
     /// or waits to.
     func playBookAfterShake() {
         guard let heard = heardReader() else { return }
+        playAfterItsWords(heard)
+    }
+
+    /// The AirPods' restart gesture (FR98) in `reader`'s book: a sleep timer
+    /// that has ended starts again, and the book is left for the caller to
+    /// start once the words have been said (`playAfterItsWords(_:)`). The two
+    /// once began together, which made the words hard to hear (B131).
+    ///
+    /// - Returns: What to say, "Timer restarted: 30 minutes.", or nil, with
+    ///   nothing done, where the reader's own command is to answer
+    ///   (`ReaderViewModel.restartOrStartLastSleepTimer()`): a timer runs or
+    ///   is on its way to the book, the book plays or has still to load, or no
+    ///   timer was ever set.
+    func restartEndedSleepTimer(in reader: ReaderViewModel) -> String? {
+        let timer = reader.sleepTimerService
+        guard !timer.isActive, reader.sleepTimerComingHere == nil,
+              !reader.isPlaybackUnderWay, !reader.isYetToLoad,
+              let last = timer.lastUsedDuration else { return nil }
+        return PhoneAnnouncer.joined(startAgain(last, in: reader).map(\.message))
+    }
+
+    /// Plays `heard`'s book, on the screen or behind it, once the words of its
+    /// timer have been said, unless it plays already or waits to.
+    private func playAfterItsWords(_ heard: ReaderViewModel) {
         if heard === reader { playUnlessUnderWay(heard) } else { heard.playUnlessUnderWay() }
     }
 

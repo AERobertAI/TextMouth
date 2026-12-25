@@ -136,6 +136,44 @@ final class PhoneTimerAndMoveVoiceOverUITests: TextMouthUITestCase {
         assertHeardWhole(twoSteps, in: added, after: "Add gesture step")
     }
 
+    /// VoiceOver says the name of the gesture's time window once each time it comes to the slider: by a touch, by a flick
+    /// from either side, and after a step of its value (B131, where the name was heard twice). Every slider of Settings is
+    /// the same row, `PhoneSliderRow`. The words are written to the log, so a run shows what is said twice, if anything is.
+    func testAnAdjustableRowSaysItsNameOnce() throws {
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        try skipUnlessVoiceOverMayStart()
+        let app = try launch(sendingTheBook: false)
+        try turnOnTheRestartGesture(in: app)
+        let name = "Gesture time window"
+        let slider = app.otherElements[name]
+        try scrollToTheRun(from: slider, through: slider, in: app)
+
+        let record = try turnOnVoiceOver(at: "settings-slider")
+        let service = XCUIDevice.shared.voiceOverService
+        XCTAssertEqual(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", name)).count, 1)
+        record.action("tap \(name)") { slider.tap() }
+        var heard = [("a touch", listen(service, record: record, after: "a touch", for: 6))]
+        for time in 1...2 {
+            for (back, way) in [(true, "a flick back and one forward"), (false, "a flick forward and one back")] {
+                record.speech("away, \(way), \(time)") { try back ? service.moveBackward() : service.moveForward() }
+                let words = record.speech("to the slider, \(way), \(time)") { try back ? service.moveForward() : service.moveBackward() }
+                heard.append((way, [words ?? ""] + listen(service, record: record, after: way, for: 5)))
+            }
+        }
+        // A finger's slide up is VoiceOver's own step up, given to the slider it is on.
+        record.action("swipe up on \(name)") { slider.swipeUp() }
+        heard.append(("a step", listen(service, record: record, after: "a step", for: 5)))
+
+        for (way, words) in heard {
+            /// How often each of `words` says the slider's name.
+            let counts = words.map { $0.components(separatedBy: name).count - 1 }
+            XCTAssertLessThanOrEqual(counts.max() ?? 0, 1, "After \(way) the name was said twice: \(words)")
+            if way != "a step" {
+                XCTAssertTrue(counts.contains(1), "After \(way) VoiceOver was not on the slider: \(words)")
+            }
+        }
+    }
+
     /// Move to Library… from Book Actions, with an episode open: cancelled, VoiceOver is back on Book Actions, and
     /// nothing is said of a move; done, VoiceOver is back there too, and hears where the episode went; and Back takes
     /// VoiceOver to the episode's row in its feed's folder, which says In Library.

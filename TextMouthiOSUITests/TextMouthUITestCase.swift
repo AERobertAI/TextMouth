@@ -210,6 +210,11 @@ class TextMouthUITestCase: XCTestCase {
 
     // MARK: - Searching Until Something Shows (Q64)
 
+    /// The button whose label begins with `start`: a row says more than its title.
+    func button(beginning start: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
+    }
+
     /// Does `step` until `holds`, at most `turns` times, and returns whether `holds` held at the end. `holds` is asked
     /// before each step and once after the last, and never again once it has held. Use it for every search that swipes,
     /// scrolls or taps until an element shows, and never `for _ in 0..<n where !holds() { step() }`: that loop skips its

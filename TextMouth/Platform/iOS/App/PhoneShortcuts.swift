@@ -39,6 +39,10 @@ struct PhoneShortcuts {
     /// Read after dispatch. Most commands do not present a sheet, and
     /// their flags must never be available to a later presentation.
     var presentingSheet: () -> Bool = { false }
+    /// The commands that a sheet over the screen takes for it (FU89), made at
+    /// each press. It is told whether that sheet is the only one, so that a
+    /// key can close it. Nil for a screen that gives its sheets none.
+    var inSheet: ((_ isOnlySheet: Bool) -> PhoneShortcuts)? = nil
     let handler: (ShortcutAction) -> Handler?
 
     /// Finish any outstanding Library scroll before the sheet opens.
@@ -160,6 +164,10 @@ struct PhoneShortcuts {
 
 /// A non-focusable witness in the owning screen. A pushed view can remain
 /// alive, so attaching alone is insufficient to enable its commands.
+///
+/// The screen's own commands act while it is in front. While nothing but
+/// sheets covers it, the sheet in front takes some of them, as the Mac's
+/// sheets do (`PhoneShortcuts.inSheet`, FU89).
 @MainActor
 final class PhoneShortcutHost: UIView {
     static let manager = KeyboardShortcutManager()
@@ -168,14 +176,24 @@ final class PhoneShortcutHost: UIView {
             // A sheet or alert may open and close inside the double-press interval.
             // Until a press creates a dispatcher there is nothing to cancel.
             // Asking on every view update reads the Library's search focus during layout.
-            if dispatcher != nil, shortcuts?.available() != true { dispatcher = nil }
+            if dispatcher != nil, let made, commands(isCovered: made.isCovered)?.available() != true { dispatcher = nil }
         }
     }
     var showingList: () -> Bool = { false }
     var showList: PhoneShortcuts.Handler?
     private var dispatcher: ShortcutPressDispatcher?
-    private var lastEdits: ShortcutEdits?
-    private var lastTarget: PhoneShortcuts.Target?
+    /// What the dispatcher was made for. Another edit, book, row or a sheet
+    /// come or gone since asks for a new one.
+    private var made: Circumstances?
+    /// The commands of the last press, which know whether it opened a sheet.
+    private var pressed: PhoneShortcuts?
+
+    /// All that decides which command a key is.
+    private struct Circumstances: Equatable {
+        let edits: ShortcutEdits
+        let target: PhoneShortcuts.Target
+        let isCovered: Bool
+    }
 
     /// Keep only weak references in the window. Dismissal releases all handlers.
     override func didMoveToWindow() {
@@ -184,63 +202,83 @@ final class PhoneShortcutHost: UIView {
         (window as? MagicTapWindow)?.shortcutHosts.add(self)
     }
 
-    /// Only the top presented controller's descendants can answer, never
-    /// an underlying reader behind an alert, picker or recording sheet.
+    /// The screen's own commands or, while it is covered, those that the
+    /// sheet in front takes for it.
+    private func commands(isCovered: Bool) -> PhoneShortcuts? {
+        guard isCovered else { return shortcuts }
+        return shortcuts?.inSheet?((window as? MagicTapWindow)?.hasOneSheet == true)
+    }
+
+    /// The commands that a key runs now. An alert, a picker, a screen that is
+    /// no sheet, and a field being typed in leave none.
+    private var commandsInForce: PhoneShortcuts? {
+        guard let window = window as? MagicTapWindow else { return nil }
+        let isCovered = !belongsToFrontScreen
+        guard isCovered ? window.sheetInFront != nil : !showingList(),
+              let commands = self.commands(isCovered: isCovered), commands.available(), !window.editingText else { return nil }
+        return commands
+    }
+
+    /// Whether a key can run a command of the screen now.
     var acceptsKeys: Bool {
-        belongsToFrontScreen && !showingList() && shortcuts?.available() == true && window?.editingText == false
+        commandsInForce != nil
     }
 
     /// Help is presented by the shortcut bridge itself on every screen.
     var openedSheet: Bool {
-        showingList() || shortcuts?.presentingSheet() == true
+        showingList() || pressed?.presentingSheet() == true
     }
 
     /// Build the index once per screen and edit, without installing a Mac
     /// event monitor or sending commands to other screens via notifications.
-    /// `latin` is the Latin key beneath `key` when the layout writes it in
-    /// another script (`KeyBinding.latinKey(at:)`, B242).
     @discardableResult
     func press(_ key: KeyBinding, latin: String? = nil, at time: TimeInterval) -> Bool {
-        guard acceptsKeys, let shortcuts else { return false }
+        pressed = commandsInForce
+        guard let commands = pressed else { return false }
+        let isCovered = !belongsToFrontScreen
         if key == PhoneShortcuts.help || key.inLatin(latin) == PhoneShortcuts.help {
+            // A covered screen can't present its list.
+            guard !isCovered else { return false }
             dispatcher = nil
-            shortcuts.presentHelp(showList)
+            commands.presentHelp(showList)
             return true
         }
-        guard PhoneShortcuts.admits(key) else { return false }
+        // A sheet's buttons keep Return, Space and the rest, as on the Mac.
+        let isForSheet = (isCovered || commands.kind.isReaderSheet) && KeyBinding.dialogKeys.contains(key)
+        guard PhoneShortcuts.admits(key), !isForSheet else { return false }
         // Letter navigation changes the target at every press. Skip the
         // shortcut index and abandon any timer aimed at the previous row.
-        if shortcuts.kind == .library && key.isLetterAlone {
+        if commands.kind == .library && key.isLetterAlone {
             dispatcher = nil
             return false
         }
         // A space joining words in a title wins over the Library's Play.
-        if key == KeyBinding(key: "space"), shortcuts.typeTitle?(" ") == true { return true }
+        if key == .space, commands.typeTitle?(" ") == true { return true }
         let manager = Self.manager
-        let original = shortcuts.target()
-        if dispatcher == nil || lastEdits != manager.edits || lastTarget != original {
-            lastTarget = original
-            lastEdits = manager.edits
+        let now = Circumstances(edits: manager.edits, target: commands.target(), isCovered: isCovered)
+        if dispatcher == nil || made != now {
+            made = now
             dispatcher = ShortcutPressDispatcher(
-                bindings: shortcuts.keys(manager),
+                bindings: commands.keys(manager),
                 scopes: manager.edits.scopesInForce, doublePressTime: { manager.doublePressTime }
             ) { [weak self] trigger in
-                guard let self, acceptsKeys, lastEdits == manager.edits else { return }
-                self.shortcuts?.run(trigger, for: original)
+                guard let self, let commands = commandsInForce, manager.edits == now.edits,
+                      belongsToFrontScreen != now.isCovered else { return }
+                commands.run(trigger, for: now.target)
             }
         }
         guard let dispatcher else { return false }
-        let key = dispatcher.index.stroke(matching: key, latin: { latin }, in: shortcuts.kind)
-        if dispatcher.index.isKeyEquivalent(key, in: shortcuts.kind) {
-            guard let entry = shortcuts.entries(manager).first(where: { $0.1 == key && $0.0.isKeyEquivalent }),
-                  let run = shortcuts.handler(entry.0) else { return false }
+        let key = dispatcher.index.stroke(matching: key, latin: { latin }, in: commands.kind)
+        if dispatcher.index.isKeyEquivalent(key, in: commands.kind) {
+            guard let entry = commands.entries(manager).first(where: { $0.1 == key && $0.0.isKeyEquivalent }),
+                  let run = commands.handler(entry.0) else { return false }
             // A menu action can immediately present a different screen.
             self.dispatcher = nil
             run()
             return true
         }
         return dispatcher.handle(.init(stroke: key, time: time,
-                                       window: window, kind: shortcuts.kind, textInputIsFocused: false, isRepeat: false))
+                                       window: window, kind: commands.kind, textInputIsFocused: false, isRepeat: false))
     }
 }
 
@@ -411,10 +449,17 @@ extension PhoneShortcuts {
     /// The Headings sheet's own command (FR119).
     static let headings: Set<ShortcutAction> = [.goToCurrentHeading]
 
+    /// The commands of the app itself, which need neither a book nor a row in
+    /// front: the only ones a sheet over the Library takes, as on the Mac.
+    static let appWide: Set<ShortcutAction> = [.speakImportProgress, .speakDownloadProgress, .syncNow]
+
     /// Shared commands that work both over the Library and in a book.
-    static let common: Set<ShortcutAction> = [
-        .speakImportProgress, .speakDownloadProgress, .syncNow, .togglePlayback
-    ]
+    static let common = appWide.union([.togglePlayback])
+
+    /// The commands a sheet over the Library takes (FU89).
+    static func overLibrary(_ library: LibraryViewModel, available: @escaping () -> Bool) -> PhoneShortcuts {
+        PhoneShortcuts(kind: .library, actions: appWide, available: available) { commonHandler($0, library: library) }
+    }
 
     /// Use the visible import card's summary while copying precedes import.
     /// The shared model already has the words for an idle operation.
