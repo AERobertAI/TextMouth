@@ -1,4 +1,5 @@
 import XCTest
+import os
 @testable import TextMouth
 @testable import TextMouthBase
 @testable import TextMouthParsers
@@ -737,6 +738,53 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(load.index.transcript?.audioFiles.first?.fingerprint.stamp, FileStamp(of: track))
     }
 
+    /// A track replaced by another of the same size and date is found when
+    /// the book opens (B118): no text is shown, and transcript.json stays.
+    func testAnAudioFileReplacedWithTheSameSizeAndDateMakesTheTranscriptStale() throws {
+        let world = try makeIntegrationWorld("Transcript Replaced")
+        let title = uniqueTitle("Harbor Notes")
+        let book = try world.makeSilentAudioBook(title: title, trackDurations: [9, 6])
+        try TranscriptStore.install(try TranscriptFixtures.transcript(of: book, sentences: Self.sentences), for: book)
+        let index = try savedIndex(of: book)
+        try rewriteKeepingSizeAndDate(URL(fileURLWithPath: book.filePath).appendingPathComponent("02.wav"))
+
+        let load = TranscriptTextLoader.load(for: book, audioIndex: index)
+
+        XCTAssertNil(load.text)
+        XCTAssertEqual(load.withheld, .audioChanged)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: TextMouthPaths.transcriptPath(in: book.tmbDirectory).path))
+        XCTAssertEqual(debugLogLines(containing: "TRANSCRIPT_STALE: \(title): 02.wav changed since it was transcribed").count, 1)
+    }
+
+    /// An untouched book is opened without reading its audio; a file whose
+    /// status changed, with the same bytes, is read once and then taken on
+    /// trust again (B118).
+    func testOnlyAChangedFileIsReadAgainAndOnce() throws {
+        let world = try makeIntegrationWorld("Transcript Looked")
+        let book = try world.makeSilentAudioBook(title: "Harbor Notes", trackDurations: [9, 6])
+        try TranscriptStore.install(try TranscriptFixtures.transcript(of: book, sentences: Self.sentences), for: book)
+        let index = try savedIndex(of: book)
+        let track = URL(fileURLWithPath: book.filePath).appendingPathComponent("01.wav")
+        let read = OSAllocatedUnfairLock<[String]>(initialState: [])
+        let hasher = FingerprintHasher(
+            digestOfFile: { url in
+                read.withLock { $0.append(url.lastPathComponent) }
+                return try FingerprintHasher.md5.digestOfFile(url)
+            },
+            digestOfData: FingerprintHasher.md5.digestOfData
+        )
+        XCTAssertNotNil(TranscriptTextLoader.load(for: book, audioIndex: index, hasher: hasher).text)
+        XCTAssertEqual(read.withLock { $0 }.filter { $0.hasSuffix(".wav") }, [])
+
+        // Same bytes and date, written again: the status changes.
+        try rewriteKeepingSizeAndDate(track, changing: false)
+        for _ in 0..<2 {
+            XCTAssertNotNil(TranscriptTextLoader.load(for: book, audioIndex: index, hasher: hasher).text)
+        }
+
+        XCTAssertEqual(read.withLock { $0 }.filter { $0.hasSuffix(".wav") }, ["01.wav"])
+    }
+
     /// A transcript.json that cannot be used leaves the book without text,
     /// and the index without the layer that describes it.
     func testAnUnusableTranscriptLeavesNoText() throws {
@@ -1233,6 +1281,18 @@ final class TranscriptTextTests: XCTestCase {
 
     /// `base` followed by a few characters no other test's book has, so a
     /// line of the shared debug log names this test's book alone.
+    /// Writes the file at `url` again, its last byte turned when `changing`,
+    /// and puts its modification time back to the nanosecond.
+    private func rewriteKeepingSizeAndDate(_ url: URL, changing: Bool = true) throws {
+        var before = stat()
+        XCTAssertEqual(stat(url.path, &before), 0)
+        var bytes = try Data(contentsOf: url)
+        if changing, let last = bytes.indices.last { bytes[last] ^= 0xFF }
+        try bytes.write(to: url)
+        var times = [before.st_atimespec, before.st_mtimespec]
+        XCTAssertEqual(utimensat(AT_FDCWD, url.path, &times, 0), 0)
+    }
+
     private func uniqueTitle(_ base: String) -> String {
         "\(base) \(UUID().uuidString.prefix(8))"
     }

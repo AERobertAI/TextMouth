@@ -22,6 +22,9 @@ import TextMouthSearch
 /// written from it is the edit; a session editing the book is told of each
 /// rewrite, so TextMouth's own is never taken as an edit. A file only in the
 /// cloud is never read: the text waits until it is on this Mac.
+///
+/// A file replaced by another of the same size and date is found by a second
+/// look (`TranscriptAudioSecondLook`, B118).
 enum TranscriptTextLoader {
     /// What reading a book's transcript text found.
     struct Load {
@@ -68,7 +71,8 @@ enum TranscriptTextLoader {
         readingTexts: ReadingTextCache? = nil,
         isDataless: (URL) -> Bool = DatalessFiles.isDataless,
         hasher: FingerprintHasher = .md5,
-        sessions: BookTextEditSessions = .shared
+        sessions: BookTextEditSessions = .shared,
+        audioChecks: URL = MachineLocalPaths.transcriptAudioChecks
     ) -> Load {
         let unchanged = Load(text: nil, index: audioIndex, indexChanged: false)
         guard book.format.isAudio, !book.tmbDirectoryName.isEmpty else { return unchanged }
@@ -88,11 +92,17 @@ enum TranscriptTextLoader {
         }
 
         var rebuildReason = "the book's index holds no transcript text"  // l10n: no (a reason for the debug log and inside a translated sentence, English by question 3)
+        let secondLook = TranscriptAudioSecondLook(
+            transcriptWritten: FileStamp(of: transcriptURL)?.modificationTimeNanoseconds,
+            memory: audioChecks.appendingPathComponent("\(book.id.uuidString).json", isDirectory: false)
+        )
         if let layer = audioIndex.transcript {
             if let failure = layer.validationFailure(against: audioIndex) {
                 rebuildReason = "its index was set aside: \(failure)"  // l10n: no (a reason for the debug log and inside a translated sentence, English by question 3)
             } else {
-                switch audioCheck(of: layer.audioFiles, for: book, audioIndex: audioIndex, isDataless: isDataless, hasher: hasher) {
+                switch audioCheck(
+                    of: layer.audioFiles, for: book, audioIndex: audioIndex, isDataless: isDataless, hasher: hasher, secondLook: secondLook
+                ) {
                 case .changed(let reason):
                     // transcript.json may be newer than the index, as when
                     // another Mac transcribed the edited audio again: the
@@ -120,7 +130,8 @@ enum TranscriptTextLoader {
             because: rebuildReason,
             isDataless: isDataless,
             hasher: hasher,
-            sessions: sessions
+            sessions: sessions,
+            secondLook: secondLook
         )
     }
 
@@ -228,7 +239,8 @@ enum TranscriptTextLoader {
         because reason: String,
         isDataless: (URL) -> Bool,
         hasher: FingerprintHasher,
-        sessions: BookTextEditSessions
+        sessions: BookTextEditSessions,
+        secondLook: TranscriptAudioSecondLook
     ) -> Load {
         let unchanged = Load(text: nil, index: audioIndex, indexChanged: false)
         var withoutText = audioIndex
@@ -243,7 +255,10 @@ enum TranscriptTextLoader {
         case .unsupportedVersion:
             return unchanged
         case .found(let transcript):
-            switch audioCheck(of: transcript.audioFiles, for: book, audioIndex: audioIndex, isDataless: isDataless, hasher: hasher) {
+            switch audioCheck(
+                of: transcript.audioFiles, for: book, audioIndex: audioIndex, isDataless: isDataless, hasher: hasher,
+                secondLook: secondLook
+            ) {
             case .changed(let staleness):
                 reportStale(book, staleness)
                 return unchanged.withholding(.audioChanged)
@@ -410,13 +425,17 @@ enum TranscriptTextLoader {
     /// `files` a transcript describes: the same files, each with the
     /// recorded size, and the recorded date or, when only its date moved,
     /// the recorded digest. A file only in the cloud is taken on trust, as
-    /// it cannot be judged without downloading it.
+    /// it cannot be judged without downloading it. With a `secondLook`, as
+    /// when a book opens, a file of the recorded size and date that has
+    /// changed on this device since the transcript was written is read for
+    /// its digest too.
     static func audioCheck(
         of files: [TranscriptAudioFile],
         for book: Book,
         audioIndex: BookContentIndex,
         isDataless: (URL) -> Bool,
-        hasher: FingerprintHasher
+        hasher: FingerprintHasher,
+        secondLook: TranscriptAudioSecondLook? = nil
     ) -> AudioCheck {
         let locations = TranscriptionPlan.audioFileLocations(of: book, index: audioIndex)
         guard Set(locations.map(\.path)) == Set(files.map(\.path)) else {
@@ -428,7 +447,11 @@ enum TranscriptTextLoader {
             guard let url = urls[file.path] else { return .changed("\(file.path) is not in the book") }  // l10n: no (a reason for the debug log and inside a translated sentence, English by question 3)
             var current = file
             switch file.fingerprint.comparison(with: FileStamp(of: url), isDataless: isDataless(url)) {
-            case .same, .dataless:
+            case .same:
+                if let secondLook, !secondLook.confirms(file, at: url, hasher: hasher) {
+                    return .changed("\(file.path) changed since it was transcribed")  // l10n: no (a reason for the debug log and inside a translated sentence, English by question 3)
+                }
+            case .dataless:
                 break
             case .resized, .unexamined:
                 return .changed("\(file.path) changed since it was transcribed")  // l10n: no (a reason for the debug log and inside a translated sentence, English by question 3)
@@ -600,5 +623,58 @@ enum TranscriptTextError: LocalizedError {
             // Translators: Error shown when TextMouth could not check the audio files after writing a transcript for them.
             return InterfaceText.line("transcriptTextError.notFingerprinted", "The transcript's files could not be examined once they were written.")
         }
+    }
+}
+
+// MARK: - The Second Look at the Audio (B118)
+
+/// Whether an audio file that has the size and date a transcript records
+/// still holds what was transcribed. Some copying tools and restores put
+/// another file in its place with the old size and date, which the dates
+/// alone take for the same audio.
+///
+/// No program can set when a file's status last changed, so a file whose
+/// status has not changed since transcript.json was written here is the file
+/// transcribed, and costs one stat. Any other is read for its digest once:
+/// what was found is remembered on this device, by the file's identity, and
+/// asked again only when the file changes once more. A download, a restore,
+/// or a move of the file costs that one reading too, and changes nothing
+/// else. A file that cannot be read is taken on trust, as before: only
+/// another digest says the transcript is stale, and nothing is deleted.
+final class TranscriptAudioSecondLook {
+    /// What a reading of one file found: the file it read and its digest.
+    private struct Found: Codable, Equatable {
+        var identity: ContentFileIdentity
+        var digest: String
+    }
+
+    /// When transcript.json was last written here, in nanoseconds since 1970.
+    private let transcriptWritten: Int64?
+    /// Where this device keeps what it found of the book's files.
+    private let memory: URL
+    /// The digests read by this look, so that one load reads a file once.
+    private var digests: [URL: String] = [:]
+
+    /// A look for one load of one book.
+    init(transcriptWritten: Int64?, memory: URL) {
+        self.transcriptWritten = transcriptWritten
+        self.memory = memory
+    }
+
+    /// Whether the file at `url` is still `file`'s audio.
+    func confirms(_ file: TranscriptAudioFile, at url: URL, hasher: FingerprintHasher) -> Bool {
+        guard let identity = ContentFileIdentity(of: url) else { return true }
+        if let transcriptWritten, identity.statusChangeTimeNanoseconds <= transcriptWritten { return true }
+        let recorded = Found(identity: identity, digest: file.fingerprint.digest)
+        var found = (try? JSONDecoder().decode([String: Found].self, from: Data(contentsOf: memory))) ?? [:]
+        if found[file.path] == recorded { return true }
+        guard let digest = digests[url] ?? (try? hasher.digestOfFile(url)) else { return true }
+        digests[url] = digest
+        guard digest == file.fingerprint.digest else { return false }
+        found[file.path] = recorded
+        // A memory that cannot be written costs only another reading.
+        try? FileManager.default.createDirectory(at: memory.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? JSONEncoder().encode(found).write(to: memory, options: .atomic)
+        return true
     }
 }
