@@ -130,6 +130,9 @@ enum TextRereadWork: Equatable, Sendable {
     /// devices (FU26, `LibraryViewModel.syncReconcileEditedTexts`), or
     /// writing its own edit to travel.
     case travelingEdit
+    /// A book's file being rewritten without its password (FU09,
+    /// `LibraryViewModel.removePassword(of:)`).
+    case passwordRemoval
 
     /// The work a re-read of `choice` is.
     init(_ choice: TextRereadChoice) {
@@ -154,6 +157,7 @@ enum TextRereadWork: Equatable, Sendable {
         // The web page's sentence names no reading ("is reading “…” again"), so it says this too.
         case .tableReading: return HTMLReadingWording.readingAgainRefusal(bookTitle: bookTitle)
         case .travelingEdit: return SyncWording.takingEditedTextRefusal(bookTitle: bookTitle)
+        case .passwordRemoval: return ProtectionWording.removingRefusal(bookTitle: bookTitle)
         }
     }
 }
@@ -204,19 +208,23 @@ extension LibraryViewModel {
     /// (`readTextAgain(bookID:choosing:access:)`, review of October 24,
     /// finding 6).
     func textEncodingChangeRefusal(of book: Book) -> String? {
-        if let held = StorageBoundary.shared.heldFor {
-            return StorageBusyError(reason: held).errorDescription
-        }
-        if isExtracting {
-            return TextEncodingWording.extractionRefusal
-        }
-        if let refusal = readingAgainRefusal(of: book.id) {
+        if let refusal = textRewriteRefusal(of: book.id) {
             return refusal
         }
         if BookExportModel.booksBeingExported.contains(book.id) {
             return TextEncodingWording.exportingRefusal(bookTitle: book.title)
         }
         return nil
+    }
+
+    /// The first three of those refusals, which taking a password off waits
+    /// for too (`removePassword(of:)`). An export doesn't stand in its way:
+    /// it reads on from the file or the plain form it has open.
+    func textRewriteRefusal(of bookID: UUID) -> String? {
+        if let held = StorageBoundary.shared.heldFor {
+            return StorageBusyError(reason: held).errorDescription
+        }
+        return isExtracting ? TextEncodingWording.extractionRefusal : readingAgainRefusal(of: bookID)
     }
 
     /// Why text can't be rewritten now because TextMouth is reading a book's
@@ -955,8 +963,9 @@ final class TextRereads {
             longestWait: longestWait,
             kind: "text re-reads",
             finishing: {
+                if self.works.values.contains(.passwordRemoval) { return ProtectionWording.removingQuitWork }
                 // One whole phrase for each count, as a plural string, that is
-                // true of every kind of re-read (`TextRereadWork`).
+                // true of every other kind of re-read (`TextRereadWork`).
                 let count = self.bookIDs.count
                 // Translators: What the Mac is still doing when the user quits, said after "TextMouth is finishing up before it quits:": books whose text is being read again from their files, such as in another character encoding, or with a spreadsheet's column names. %lld is the number of books. Begins in lower case.
                 return InterfaceText.line("textRereads.quitWork", "reading the text of \(number: count) books again")

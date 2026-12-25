@@ -287,26 +287,64 @@ extension LibraryViewModel {
     }
 }
 
-// MARK: - After a Password Is Taken Off
+// MARK: - Taking a Password Off
 
 extension LibraryViewModel {
+    /// Rewrites the file of the book `bookID`, which a reader holds unlocked,
+    /// without its password, and tells the library and every reader of the
+    /// book (FR41, FU09).
+    ///
+    /// It needs no reader once this returns. It holds the plain form itself,
+    /// so a window that closes meanwhile takes nothing away, and marks the
+    /// book as being worked on (`textRereads`): Replace Existing, a sync, a
+    /// load and quitting wait, and the iPhone keeps TextMouth running. It is
+    /// storage work, so the book's package can't move meanwhile.
+    /// - Parameter finished: Given what to tell the listener; after a
+    ///   failure the file is as it was.
+    func removePassword(of bookID: UUID, then finished: @escaping @MainActor (OperationOutcome) -> Void) {
+        // A book without a package, of an old library that could not be
+        // moved yet, is read from the listener's own file: never rewritten.
+        guard let book = bookByID(bookID), !book.tmbDirectoryName.isEmpty else {
+            return finished(.failure(ProtectionWording.removeFailed))
+        }
+        if let refusal = textRewriteRefusal(of: bookID) { return finished(.failure(refusal)) }
+        let file = book.bookFileURL
+        guard UnlockedSources.hold(file) else { return finished(.failure(ProtectionWording.removeFailed)) }
+        textRereads.begin(bookID, for: .passwordRemoval)
+        Task {
+            let newHash = await OffMainWork.run {
+                StorageBoundary.shared.perform(.textExtraction) { _ in
+                    try? ProtectionRemoval.removePassword(fromFileAt: file, format: book.format)
+                }
+            }
+            UnlockedSources.release(file)
+            if let newHash { passwordWasRemoved(bookID: bookID, oldHash: book.md5Hash, newHash: newHash) }
+            textRereads.end(bookID)
+            finished(newHash == nil ? .failure(ProtectionWording.removeFailed) : .success(ProtectionWording.removed))
+        }
+    }
+
     /// The row of the book whose file lost its password becomes the row of a
     /// new book: the checksum of the file it is now, no password kept for the
     /// file it was, and the metadata reader's version cleared so the next
     /// refresh reads its real title and author (FR41). A device that syncs
     /// the plain copy then finds a book that is not the protected one.
-    @MainActor
-    func passwordWasRemoved(bookID: UUID, oldHash: String, newHash: String?) {
+    private func passwordWasRemoved(bookID: UUID, oldHash: String, newHash: String) {
         // Unless another copy of the same file is in the library, which still needs it.
         if !library.books.contains(where: { $0.id != bookID && $0.md5Hash == oldHash }) {
             CredentialStores.current.forget(forBook: oldHash)
         }
-        guard let index = library.books.firstIndex(where: { $0.id == bookID }) else { return }
-        if let newHash { library.books[index].md5Hash = newHash }
-        library.books[index].metadataReaderVersion = nil
-        let updated = library.books[index]
-        save()
-        LibraryPersistenceService.saveBookInfo(for: updated)
+        updateBook(id: bookID) { $0.becomeBook(withoutPassword: newHash) }
+        bookUpdates.passwordRemoved(bookID: bookID, newHash: newHash)
+    }
+}
+
+extension Book {
+    /// Makes this the row of the file a removed password left (FR41): known
+    /// by its checksum, `newHash`, its metadata to be read afresh.
+    mutating func becomeBook(withoutPassword newHash: String) {
+        md5Hash = newHash
+        metadataReaderVersion = nil
     }
 }
 
@@ -352,13 +390,14 @@ extension LibraryViewModel {
     /// Looks, in the background, at every book's file for a password, so the
     /// launch's passes and the list find the answers kept (they are saved
     /// in this Mac's caches, so a later launch looks only at files that
-    /// changed), and then redraws the list for the "Locked" rows (FR41).
+    /// changed), and then redraws the list if a row begins or stops saying
+    /// "Locked" (FR41).
     func lookForProtectedBooks() {
         let books = library.books
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            var found = false
-            for book in books where book.protectionScheme != nil { found = true }
-            guard found else { return }
+            let shown = books.map(\.isLockedForDisplay)
+            for book in books { _ = book.protectionScheme }
+            guard books.map(\.isLockedForDisplay) != shown else { return }
             DispatchQueue.main.async { self?.objectWillChange.send() }
         }
     }

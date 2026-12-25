@@ -1606,7 +1606,7 @@ final class ReaderViewModel: ObservableObject {
         guard beginReadingForLoad() else { return }
         // A protected book is read only once it is unlocked: remembered
         // passwords are tried, and then the person is asked (FR41).
-        if book.isLocked {
+        if mustUnlockFirst() {
             beginUnlocking()
             return
         }
