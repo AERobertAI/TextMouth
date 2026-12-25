@@ -101,18 +101,52 @@ extension LibraryViewModel {
         let books = DispatchQueue.main.sync { library.libraryBooks.filter { $0.md5Hash == checksum } }
         var match = LibraryChecksumMatch.none
         for book in books {
-            let outcome = try? BookFileReading.read(book, check: ImportCancellation.throwIfCancelled)
-            guard case .read(let reading) = outcome else {
-                if match == .none { match = .unproven }
-                continue
-            }
-            switch reading.verdict(on: book) {
+            switch checkChecksum(of: book) {
             case .isTheFiles: match = .held
-            case .isUnproven: if match == .none { match = .unproven }
-            case .isAnothers: DispatchQueue.main.sync { correctChecksum(of: book, to: reading.checksum) }
+            case .isUnproven, nil: if match == .none { match = .unproven }
+            case .isAnothers: break
             }
         }
         return match
+    }
+
+    /// Reads the files of `book`, and gives its row their checksum when the row certainly has another file's.
+    /// - Returns: What the files say of the row's checksum, or nil when they can't be read now.
+    private nonisolated func checkChecksum(of book: Book) -> BookFileReading.Verdict? {
+        autoreleasepool {
+            let outcome = try? BookFileReading.read(book, check: ImportCancellation.throwIfCancelled)
+            guard case .read(let reading) = outcome else { return nil }
+            let verdict = reading.verdict(on: book)
+            if verdict == .isAnothers {
+                DispatchQueue.main.sync { correctChecksum(of: book, to: reading.checksum) }
+            }
+            return verdict
+        }
+    }
+
+    /// Looks at the files of the books whose rows have one of `checksums`, by which a sync left another device's new book
+    /// out (B269). A row that certainly has another file's checksum gets its own file's, and the next sync adds the book.
+    ///
+    /// Every sync leaves the same books out again, and one comes every few minutes. So each checksum is looked at once in a
+    /// launch, off the main thread, and only the files are read that can show it to be wrong. None is downloaded.
+    func lookAtFiles(withChecksums checksums: Set<String>) {
+        let unseen = checksums.subtracting(checksumsLookedAt)
+        guard !unseen.isEmpty else { return }
+        checksumsLookedAt.formUnion(unseen)
+        let books = library.libraryBooks.filter { unseen.contains($0.md5Hash) }
+        let earlier = checksumLook
+        checksumLook = Task {
+            // One look at a time, however many books a first sync leaves out.
+            await earlier?.value
+            let hasCorrected = await OffMainWork.run(on: .global(qos: .utility)) {
+                var hasCorrected = false
+                for book in books where BookFileReading.canShowAnothersChecksum(of: book) {
+                    if self.checkChecksum(of: book) == .isAnothers { hasCorrected = true }
+                }
+                return hasCorrected
+            }
+            if hasCorrected { SyncCenter.shared.applyAtNextSync() }
+        }
     }
 
     /// Gives the row of `book` the checksum of the file it holds, which a reading found to be another than the row's

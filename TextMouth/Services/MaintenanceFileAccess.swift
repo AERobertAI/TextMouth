@@ -407,8 +407,8 @@ struct BookFileReading: Equatable, Sendable {
         case isTheFiles
         /// It is certainly another file's.
         case isAnothers
-        /// It can't be told: a folder of tracks is known by the archive it came from, and an audiobook converted as it
-        /// was imported by the file before the conversion.
+        /// It can't be told: a folder of tracks is known by the archive it came from until one of them is edited, and an
+        /// audiobook converted as it was imported by the file before the conversion.
         case isUnproven
     }
 
@@ -515,13 +515,31 @@ struct BookFileReading: Equatable, Sendable {
         guard checksum != book.md5Hash else { return .isTheFiles }
         let file = book.bookFileURL
         if book.format.isAudio {
-            return !FolderContents.isFolder(file) && isHeldElsewhere() ? .isAnothers : .isUnproven
+            let isAnothers = FolderContents.isFolder(file) ? Self.holdsEditedTracks(book) : isHeldElsewhere()
+            return isAnothers ? .isAnothers : .isUnproven
         }
         // A DAISY book or one that came as a folder is known by the checksum of what it was packed from.
         guard let isTheFiles = try? DatalessFiles.withoutDownloading({
             try FileImportService.content(at: file, of: book.format, hasChecksum: book.md5Hash)
         }) else { return .isUnproven }
         return isTheFiles ? .isTheFiles : .isAnothers
+    }
+
+    /// Whether the files of `book` can show by themselves that its row has another file's checksum. An audiobook's can't
+    /// unless its tracks were edited, and they are too long to be read for nothing.
+    static func canShowAnothersChecksum(of book: Book) -> Bool {
+        !book.format.isAudio || holdsEditedTracks(book)
+    }
+
+    /// Whether `book` is a folder of tracks one of which holds edits made in the audio editor. Saving an edit leaves the
+    /// row the checksum of the archive, whose tracks these no longer are (B269).
+    private static func holdsEditedTracks(_ book: Book) -> Bool {
+        let package = BookPackage(book)
+        guard package.isPackage, FolderContents.isFolder(book.bookFileURL),
+              case .found(let history, .editsFile) = AudioEditHistoryStore.read(fromPackage: package.url, bookFile: book.fileInPackage)
+        else { return false }
+        // Every edit undone and saved, the track is the first one again: the file then holds none of the edits.
+        return history.files.contains { $0.lastRenderedAt != nil && $0.renderedCursor != 0 }
     }
 }
 

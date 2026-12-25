@@ -68,6 +68,7 @@ private struct SyncApplier {
     var sharedValueUpdates: [SyncSharedValueUpdate] = []
     var booksAwaitingFiles: Set<UUID> = []
     var placesInWords: [UUID: [SyncKey: JSONValue]] = [:]
+    var checksumsHeldHere: Set<String> = []
     /// This device's subscriptions as the merge leaves them, or nil when the host gave none.
     private var mergedFeeds: [Feed]?
 
@@ -113,7 +114,7 @@ private struct SyncApplier {
             movesPackages: movesPackages, entriesToRecord: entriesToRecord, appliedKeys: appliedKeys,
             feeds: feeds, rules: rules, contentUpdates: contentUpdates, webBooksToAdd: webBooksToAdd,
             sharedValueUpdates: sharedValueUpdates, sortPaths: plan.sortPaths, ownValues: ownValues(),
-            booksAwaitingFiles: booksAwaitingFiles, placesInWords: placesInWords
+            booksAwaitingFiles: booksAwaitingFiles, placesInWords: placesInWords, checksumsHeldHere: checksumsHeldHere
         )
     }
 
@@ -420,7 +421,10 @@ private struct SyncApplier {
             guard let contentEntry = group[.book(id, .content)],
                   let content = SyncValueCoding.decode(SyncContent.self, from: contentEntry.value) else { continue }
             // A book this library has under another ID (imported on both devices) stays one book here.
-            if !content.md5Hash.isEmpty, ownHashes.contains(content.md5Hash) { continue }
+            if !content.md5Hash.isEmpty, ownHashes.contains(content.md5Hash) {
+                checksumsHeldHere.insert(content.md5Hash)
+                continue
+            }
             let made = applyAside(to: Book(
                 id: id, title: "", format: content.format, filePath: "", md5Hash: content.md5Hash,
                 dateAdded: content.dateAdded, totalWordCount: content.totalWordCount, audioDuration: content.audioDuration
