@@ -187,6 +187,13 @@ final class UndescribedPictureTests: XCTestCase {
         )
     }
 
+    /// A feed's item gets no note, and no mark of decoration stays in it.
+    func testAFeedsItemHasNoNoteAndNoMark() throws {
+        let item = try XCTUnwrap(FeedTextConverter.read(html: "<p>One.</p><p><img src=\"a.png\" alt=\"\"><img src=\"b.png\"></p>"))
+        XCTAssertEqual(item.markdown, "One\\.\n\n![](<a.png>)![](<b.png>)")
+        XCTAssertEqual(item.plainText, "One.")
+    }
+
     /// An old Kindle book gives its pictures numbers and no address: the one it
     /// shows time after time is an ornament there too.
     func testAnOldKindleBooksOrnamentIsSilent() throws {
