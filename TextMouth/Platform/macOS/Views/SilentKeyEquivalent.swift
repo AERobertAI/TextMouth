@@ -194,17 +194,21 @@ extension View {
     /// first, and Return and Escape both press it; `answer` has no key, runs
     /// `action`, and shows that it gives something up unless `isDestructive`
     /// is false. SwiftUI's own alert gives a button one key, so there a
-    /// Cancel with Return leaves Escape nothing to press.
+    /// Cancel with Return leaves Escape nothing to press. `message` says more
+    /// under the question, and `onCancel` runs when Cancel is pressed.
     func alertWithSafeKeys(
         _ question: String,
+        message: String = "",
         isPresented: Binding<Bool>,
         cancel: String,
         answer: String,
         isDestructive: Bool = true,
+        onCancel: @escaping () -> Void = {},
         action: @escaping () -> Void
     ) -> some View {
         modifier(SafeKeysAlert(
-            question: question, isPresented: isPresented, cancel: cancel, answer: answer, isDestructive: isDestructive, action: action
+            question: question, message: message, isPresented: isPresented, cancel: cancel, answer: answer,
+            isDestructive: isDestructive, onCancel: onCancel, action: action
         ))
     }
 }
@@ -213,6 +217,8 @@ extension View {
 private struct SafeKeysAlert: ViewModifier {
     /// What the alert asks.
     let question: String
+    /// What it says under the question; empty for nothing.
+    let message: String
     /// Whether it is to be asked; false again once it is answered.
     @Binding var isPresented: Bool
     /// The title of the button both keys press.
@@ -221,6 +227,8 @@ private struct SafeKeysAlert: ViewModifier {
     let answer: String
     /// Whether `answer` gives something up.
     let isDestructive: Bool
+    /// What `cancel` does besides closing the alert.
+    let onCancel: () -> Void
     /// What `answer` does.
     let action: () -> Void
     /// The window the view is in, once it is known. The window holds the
@@ -235,18 +243,19 @@ private struct SafeKeysAlert: ViewModifier {
             }
     }
 
-    /// Shows the alert, and runs `action` once `answer` has closed it.
+    /// Shows the alert, and runs `action` or `onCancel` once a button has closed it.
     private func ask() {
         // A question that can't be asked yet can be asked again.
         guard let window = window() else { return isPresented = false }
         let alert = NSAlert()
         alert.messageText = question
+        alert.informativeText = message
         let safe = alert.addButton(withTitle: cancel)
         alert.addButton(withTitle: answer).hasDestructiveAction = isDestructive
         alert.reserveEscape(for: safe)
         alert.beginSheetModal(for: window) { response in
             isPresented = false
-            if response == .alertSecondButtonReturn { action() }
+            if response == .alertSecondButtonReturn { action() } else { onCancel() }
         }
     }
 }

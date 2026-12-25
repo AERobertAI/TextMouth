@@ -275,7 +275,7 @@ enum WebSourceWording {
         InterfaceText.line("webSource.replaceButton", "Replace")
     }
 
-    /// The answer that keeps the book's copy, which Escape and Return give.
+    /// The answer that keeps the book's copy, which Escape and Return give. For a book whose copy is gone it is Cancel.
     static var keepButton: String {
         // Translators: Button of the alert that asks before a reloaded web page replaces a book: keeps the book as it is.
         InterfaceText.line("webSource.keepButton", "Keep My Copy")

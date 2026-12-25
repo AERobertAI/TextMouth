@@ -47,6 +47,8 @@ struct WebReloadQuestion: Equatable, Sendable, Identifiable {
     let title: String
     /// The alert's message: why TextMouth asks.
     let message: String
+    /// The answer that changes nothing, by its button's title.
+    let safeAnswer: String
 }
 
 extension LibraryViewModel {
@@ -361,7 +363,9 @@ extension LibraryViewModel {
                 bookID: book.id,
                 download: fetched,
                 title: WebSourceWording.confirmTitle(bookTitle: book.title),
-                message: doubt
+                message: doubt,
+                // A book whose package is gone has no copy to keep.
+                safeAnswer: book.awaitsFirstWebLoad ? LibraryWindowWording.cancel : WebSourceWording.keepButton
             ))
         }
         return await replace(book, with: fetched, now: now, host: host, origin: origin)

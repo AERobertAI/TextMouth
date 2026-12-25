@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
@@ -253,11 +254,35 @@ final class LostWebBookTests: XCTestCase {
                 return XCTFail("nothing was asked")
             }
             XCTAssertEqual(question.message, WebSourceWording.mayBeAnotherPage)
+            XCTAssertEqual(question.safeAnswer, "Cancel", "a book whose copy is gone has none to keep")
             let taken = await model.finishReload(question, replacing: true)
             XCTAssertEqual(taken, .updated(WebSourceWording.updated(bookTitle: book.title)))
             try assertIsBack(book, in: model, with: "sails at six")
         }
     }
+
+    #if os(macOS)
+    /// Escape and Return both leave the book as it is when a page is asked about, and only Replace takes the page (FU111).
+    func testOnlyReplaceTakesAPageAskedAbout() throws {
+        let folder = try makeSandboxDirectory("asked-about-page")
+        let page = WebDownload(
+            file: folder.appendingPathComponent("page.html"), folder: folder, source: WebSource(address: Self.address), isPage: true, isArchive: false
+        )
+        let book = Book(title: "The Harbour Ferry", format: .html, filePath: "/Users/reader/f.html", md5Hash: "f")
+        // The library doesn't hold the book, so Replace ends in words at once, and the other answers in none.
+        let reload = WebReloadModel(book: book, library: try makeLibrary(), network: network, announce: { _ in })
+        let title = WebSourceWording.confirmTitle(bookTitle: book.title)
+
+        try withHostedView(Text("The page").modifier(WebReloadQuestionAlert(reload: reload)), until: { _ in true }) { hostingView in
+            try assertOnlyTheAnswerActs("Replace", to: title, over: hostingView, isDone: { reload.message != nil }) {
+                reload.question = WebReloadQuestion(
+                    bookID: book.id, download: page, title: title, message: WebSourceWording.confirmMessage, safeAnswer: WebSourceWording.keepButton
+                )
+            }
+        }
+        XCTAssertNil(reload.question)
+    }
+    #endif
 
     /// A lost book that the listener gave a title of its own takes the page it had without a question.
     func testALostBookOfAnotherTitleTakesThePageItHad() async throws {
