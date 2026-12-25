@@ -70,6 +70,8 @@ def area_order(keys, locations):
     groups = {area: [] for area in order}
     for key in keys:
         files = locations.get(key, [])
+        if not isinstance(files, list) or any(not isinstance(place, dict) or not isinstance(place.get("file"), str) for place in files):
+            raise l10n.Refused(f"malformed location for {key}", l10n.EXIT_USAGE)
         choices = (areas.area_of(place["file"]) for place in files)
         owner = min(choices, key=rank.get, default=areas.OTHER)
         groups[owner].append(key)

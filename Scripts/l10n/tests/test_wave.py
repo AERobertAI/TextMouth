@@ -418,3 +418,11 @@ class PartitionTests(WaveCase):
         self.assertEqual(read(self.repo / "small/area01-library.keys.json"), ["book.count", "book.close"])
         self.assertEqual(self.path.read_bytes(), original)
         self.assertIn("positive", self.wave("partition", "--lang", "de", "--out", "bad", "--size", "0", status=2))
+
+    def test_malformed_location_is_refused_without_traceback(self):
+        """A location entry missing its file path names the bad key instead of raising KeyError."""
+        for bad in ([{"line": 1}], "not-a-list", [{"file": 42}]):
+            with self.subTest(bad=bad):
+                locations = self.write("bad-places.json", {"Localizable": {"book.close": bad}})
+                message = self.wave("partition", "--lang", "de", "--out", "out", "--locations", locations, status=2)
+                self.assertIn("malformed location for book.close", message)
