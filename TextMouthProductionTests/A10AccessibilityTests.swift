@@ -171,10 +171,8 @@ final class ResultHintTests: XCTestCase {
     /// The reader's bookmark and heading rows say where they go, and that
     /// the list closes.
     func testTheReadersListRowsSayWhatTheyDo() {
-        let bookmark = BookmarkRow(bookmark: Bookmark(number: 1, chapterIndex: 0, characterOffset: 0), headingText: nil)
-        XCTAssertEqual(bookmark.accessibilityHintText, "Goes to this bookmark and closes the list.")
-        let heading = HeadingRow(heading: Heading(level: 1, text: "One"), isCurrent: false, infoText: "")
-        XCTAssertEqual(heading.accessibilityHintText, "Goes to this heading and closes the list.")
+        XCTAssertEqual(BookmarkRow.hint, "Goes to this bookmark and closes the list.")
+        XCTAssertEqual(HeadingRow.hint, "Goes to this heading and closes the list.")
     }
 
     /// A heading's row offers its commands as VoiceOver actions under the
@@ -235,8 +233,8 @@ final class ResultHintTests: XCTestCase {
             BookRow.accessibilityHint(isEditMode: true, isEditSelected: false),
             BookRow.accessibilityHint(isEditMode: true, isEditSelected: true),
             LibraryView.editModeButtonHint(isEditMode: false, selectedCount: 0),
-            BookmarkRow(bookmark: Bookmark(number: 1, chapterIndex: 0, characterOffset: 0), headingText: nil).accessibilityHintText,
-            HeadingRow(heading: Heading(level: 1, text: "One"), isCurrent: false, infoText: "").accessibilityHintText,
+            BookmarkRow.hint,
+            HeadingRow.hint,
             ShortcutsSettingsWording.recordHint,
             ShortcutsSettingsWording.recordingHint,
             SleepTimerView.customMinutesHint,

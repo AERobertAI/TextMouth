@@ -725,12 +725,7 @@ struct BookmarkRow: View {
     /// What VoiceOver says the row's button does: its result, never a
     /// gesture or a key, since VoiceOver, a braille display, and the
     /// keyboard each do it their own way (TODO A10; it said "Double-tap to
-    /// navigate to this bookmark").
-    var accessibilityHintText: String {
-        Self.hint
-    }
-
-    /// The row's hint, localized (FR35); the phone's rows say the same.
+    /// navigate to this bookmark"). The phone's rows say the same.
     nonisolated static var hint: String {
         // Translators: VoiceOver hint of a bookmark's row in the Bookmarks list.
         InterfaceText.line("bookmarkRow.hint", "Goes to this bookmark and closes the list.")

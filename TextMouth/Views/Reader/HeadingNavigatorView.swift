@@ -847,11 +847,6 @@ struct HeadingRow: View {
     /// the keyboard each do it their own way; skipping is among the row's
     /// VoiceOver actions (TODO A10; it said "Double-tap to navigate. Use
     /// context menu to skip or include this section.").
-    var accessibilityHintText: String {
-        Self.hint
-    }
-
-    /// The row's hint, for a list that asks for it without a row.
     nonisolated static var hint: String {
         // Translators: Hint of a heading's row in the headings list: what choosing it does.
         InterfaceText.line("common.goesToThisHeadingAndCloses", "Goes to this heading and closes the list.")
