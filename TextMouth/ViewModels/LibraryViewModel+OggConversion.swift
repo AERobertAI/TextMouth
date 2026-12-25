@@ -736,6 +736,9 @@ extension LibraryViewModel {
             ImportAudioConverter.discard(named + conversions.dropFirst(named.count))
             throw error
         }
+        // Each file is read for its checksum, a second or more for a long book, before the record names it: a stop can
+        // then hardly come between the record and the transcript.
+        let following = transcript?.following(named, in: folder, renaming: true)
         let renames = Dictionary(
             named.map { (AudioBookParser.relativeName(of: $0.source, in: folder), AudioBookParser.relativeName(of: $0.converted, in: folder)) },
             uniquingKeysWith: { first, _ in first }
@@ -748,7 +751,7 @@ extension LibraryViewModel {
                 ImportAudioConverter.discard(named)
                 return nil
             }
-            let shown = haveKeptDataFollow(named, of: committed, in: folder, transcript: transcript)
+            let shown = haveKeptDataFollow(named, of: committed, transcript: following)
             let edit = BookManifestEdit(
                 committed: shown?.recordedBook ?? committed,
                 index: shown?.index ?? index,
@@ -766,15 +769,15 @@ extension LibraryViewModel {
     }
 
     /// Has what the package of `book` keeps of its audio by name follow the
-    /// files of `conversions`, in the folder `base`, to their new names: the
-    /// audio editor's edits and markers, and `transcript`, which described
-    /// the files as they were. The sound is the same, so both still fit it.
-    /// What can't follow stays as it is, with a line in the debug log.
+    /// files of `conversions` to their new names: the audio editor's edits and
+    /// markers, and `transcript`, which describes them already
+    /// (`Transcript.following(_:in:renaming:)`). The sound is the same, so
+    /// both still fit it. What can't follow stays as it is, with a line in the
+    /// debug log.
     /// - Returns: The transcript as it is saved now; nil without one.
     nonisolated private static func haveKeptDataFollow(
         _ conversions: [ImportAudioConverter.Conversion],
         of book: Book,
-        in base: URL,
         transcript: Transcript?
     ) -> TranscriptInstallation? {
         let package = book.tmbDirectory
@@ -794,9 +797,7 @@ extension LibraryViewModel {
                 "AUDIO_EDITS_LEFT_BEHIND: \(book.title): its audio was converted, and its edits could not follow: \(loggable(error))"
             )
         }
-        return transcript.flatMap {
-            TranscriptStore.install($0.following(conversions, in: base, renaming: true), forConvertedBook: book)
-        }
+        return transcript.flatMap { TranscriptStore.install($0, forConvertedBook: book) }
     }
 
     /// Commits the converted file of `book`, a book of one file: the
@@ -815,7 +816,8 @@ extension LibraryViewModel {
                 do {
                     var renamed = book
                     renamed.filePath = named.converted.path
-                    return (named, try BookContentAnalysisService.analyzeAudio(book: renamed, url: named.converted).index, transcript)
+                    let index = try BookContentAnalysisService.analyzeAudio(book: renamed, url: named.converted).index
+                    return (named, index, transcript?.following([named], in: folder, renaming: true))
                 } catch {
                     ImportAudioConverter.discard([named])
                     throw error
@@ -841,7 +843,7 @@ extension LibraryViewModel {
         LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
         let isSaved = LibraryPersistenceService.saveAndWait(library)
         let text = await OffMainWork.run {
-            Self.haveKeptDataFollow([analyzed.named], of: updated, in: folder, transcript: analyzed.transcript)?.text
+            Self.haveKeptDataFollow([analyzed.named], of: updated, transcript: analyzed.transcript)?.text
         }
         if let text { bookUpdates.transcriptReplaced(bookID: book.id, with: text) }
         if isSaved {
