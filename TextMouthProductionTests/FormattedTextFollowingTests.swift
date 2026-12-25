@@ -483,7 +483,9 @@ final class FormattedTextFollowingTests: XCTestCase {
             // Held, so that the reader's refreshes come before it.
             host.coordinator.landingDelay = 3_600
             for next in [place(30), place(3, chapter: 2)] {
+                let before = host.coordinator.landing
                 host.coordinator.commandMoved(to: next)
+                XCTAssertNotEqual(before?.isCancelled, false, "the press before still lands by itself")
                 XCTAssertTrue(host.coordinator.landsOnAnotherParagraph)
                 host.coordinator.show(next)
             }
