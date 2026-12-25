@@ -4,7 +4,7 @@ import Foundation
 
 /// One edit as the list recorded it: what it changed, when, and an identity
 /// of its own, so a render can tell later whether the list still holds the
-/// edits it rendered (`AudioEditList.markRendered(entryIDs:at:)`).
+/// edits it rendered (`AudioEditList.beginSave`).
 struct AudioEditEntry: Codable, Hashable, Sendable, Identifiable {
     /// The entry's identity, never reused.
     let id: UUID
