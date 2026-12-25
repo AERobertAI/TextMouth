@@ -177,12 +177,16 @@ final class LibrarySessionLease {
     }
 
     /// This Mac's ID, made and kept the first time it is needed.
-    var macID: String {
-        if let stored = Self.macIDPreference.read(from: preferences), UUID(uuidString: stored) != nil {
+    var macID: String { Self.macID(in: preferences) }
+
+    /// This Mac's ID in `preferences`, made and kept the first time it is
+    /// needed. An import asks it from any thread (`ImportScratchSpace.deviceMark`).
+    nonisolated static func macID(in preferences: UserDefaults) -> String {
+        if let stored = macIDPreference.read(from: preferences), UUID(uuidString: stored) != nil {
             return stored
         }
         let made = UUID().uuidString
-        Self.macIDPreference.write(made, to: preferences)
+        macIDPreference.write(made, to: preferences)
         return made
     }
 
