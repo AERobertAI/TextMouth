@@ -183,7 +183,8 @@ package enum EBrailleReader {
         // Every block whole, and with pages the pieces that find where each
         // page begins in its block's print.
         let translation = BrailleBookReader.PagedTranslation(
-            blocks: reading.structure.blocks, starts: includesPages ? reading.structure.pages : [], volumeStarts: []
+            blocks: reading.structure.blocks, starts: includesPages ? reading.structure.pages : [], volumeStarts: [],
+            code: BrailleTableCatalog.table(withID: table)?.englishCode
         )
         let printed = try TextutilDocumentReader.withWorkingFolder(for: url) { folder in
             try BrailleTranslation.translate(translation.texts, table: table, direction: .brailleToPrint, workingIn: folder)

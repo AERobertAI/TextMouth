@@ -72,8 +72,9 @@ The three rebuild paths of MarkdownCacheService and BookContentAnalysisService u
    One that begins at an item of a list already begun stands in the item, after its bullet, since a marker at the margin would end the list.
    Every block is still translated whole, so pages change no word.
    Each paragraph a page begins inside is also sent in pieces cut at those pages' first cells, in the same run of the helper.
+   In UEB a piece that begins inside a passage (capitals, grade 1, numbers) begins with that passage's sign, so that it reads as the whole does.
    BrailleBookReader.places(ofCutsIn:pieces:) finds each page in the whole paragraph's print, from the start and then from the end, or else places it at the last place found before it, never after its first word.
-   That happens, for example, when an indicator's passage goes on over the page and only the piece that holds the indicator reads it.
+   That happens, for example, at a dash between blanks, which liblouis spaces otherwise at the end of a piece.
    Nothing is logged then.
    A BRL has no pages, and its book is read again with the other braille books when braille gains its page reader (PageReaderVersions, in [The page reader's version](page-markers.md#the-page-readers-version)).
 
