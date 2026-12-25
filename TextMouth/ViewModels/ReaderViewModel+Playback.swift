@@ -2268,20 +2268,6 @@ extension ReaderViewModel {
             }
         }
 
-        /// The chapter-relative character offset of `playerTime`, a time on
-        /// the line the audio service reports, for a chapter starting at
-        /// `chapterStartTime` on it.
-        func relativeCharacterOffset(playerTime: TimeInterval, chapterStartTime: TimeInterval) -> Int {
-            let relativeTime: TimeInterval
-            switch self {
-            case .chaptersInOneFile:
-                relativeTime = max(0, playerTime - chapterStartTime)
-            case .multiFile, .segmented, .singleFile:
-                relativeTime = max(0, playerTime)
-            }
-            return AudioBookParser.characterOffset(forTime: relativeTime)
-        }
-
         /// The time on the line the audio service reports at which to play
         /// chapter-relative `characterOffset`, for a chapter starting at
         /// `chapterStartTime` on it.
@@ -2307,8 +2293,8 @@ extension ReaderViewModel {
     }
 
     /// Absolute time (seconds) at which the given chapter starts on the
-    /// time line the audio service reports. Used both to translate
-    /// chapter-relative offsets into seek targets and to translate the
+    /// time line the audio service reports. Used both to translate the
+    /// cursor into a seek target (`cursorSeekTime`) and to translate the
     /// player's reported time back into a chapter-relative offset.
     ///
     /// For multi-file audio every chapter starts at 0 of its own file,
@@ -2318,6 +2304,15 @@ extension ReaderViewModel {
     /// seconds.
     func chapterStartTime(_ chapterIndex: Int) -> TimeInterval {
         audioLayout.chapterStartTime(chapterIndex: chapterIndex, chapterUTF16Lengths: chapterUTF16Lengths)
+    }
+
+    /// The time on the line the audio service reports at which the cursor's
+    /// place in its chapter is heard, whichever layout the book has: where
+    /// playback starts, and where a move within the chapter seeks.
+    var cursorSeekTime: TimeInterval {
+        audioLayout.absoluteSeekTime(
+            characterOffset: currentCharacterOffset, chapterStartTime: chapterStartTime(currentChapterIndex)
+        )
     }
 
     /// Each chapter's length in UTF-16 units, in order, which for an
@@ -2531,13 +2526,6 @@ extension ReaderViewModel {
         guard audioPlaybackService.load(url: audioURL) else { return false }
         audioPlaybackService.setSpeed(audioSpeed)
 
-        // Translate chapter-relative offset to an absolute seek target.
-        // chapterStartTime() handles the file layouts: 0 for multi-file
-        // and single-file, and cumulative preceding-chapter durations for
-        // an m4b with chapter markers.
-        var timeOffset = Double(currentCharacterOffset) / Self.audioCharsPerSecond
-        timeOffset += chapterStartTime(currentChapterIndex)
-
         // Set up a clip-end boundary so the chapter-finished callback
         // fires when playback crosses the chapter boundary, matching
         // the multi-file behaviour where the file simply ends.
@@ -2559,7 +2547,7 @@ extension ReaderViewModel {
 
         // Play refuses an item it finds has already failed, and reports it
         // through the same failure handler.
-        guard audioPlaybackService.play(fromTime: timeOffset) else { return false }
+        guard audioPlaybackService.play(fromTime: cursorSeekTime) else { return false }
         nameFileAfterCurrentChapter()
         return true
     }
