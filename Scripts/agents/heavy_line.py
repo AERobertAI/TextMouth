@@ -107,7 +107,7 @@ def merged(base, given, where, problems):
         result = dict(base)
         for key, value in given.items():
             if where == "closed.":
-                template = ""
+                template = "" if key in DEFAULTS["places"] else None    # A lane's name.
             elif where == "commands.":
                 template = base.get(key, {})
                 # A row may set any key of the default row, so it is judged against that and keeps only what was said.
@@ -646,6 +646,19 @@ def default_name():
 
 # ---- status ----
 
+def old_places(jobs):
+    """How many heavy places commands of the old line hold. Call under Guard."""
+    if not OLD_LINE.is_dir():
+        return 0
+    held = 0
+    for number in range(1, MOST_PLACES + 1):
+        handle = lock_file(OLD_LINE / f"place-{number}")
+        if handle:
+            handle.close()
+        else:
+            held += 1
+    return held - sum(1 for job in jobs if job["lane"] == "heavy" and job["place"])
+
 def counted(number, noun):
     """"1 place", "2 places"."""
     return f"{number:g} {noun}{'' if number == 1 else 's'}"
@@ -661,6 +674,7 @@ def status_lines():
     settings, problems, active = load_settings()
     with Guard():
         jobs = jobs_now(clean=False)
+        old_holders = old_places(jobs)
     lines = [f"Note: {problem}." for problem in problems] + active
     for lane in ("heavy", "light"):
         reason = closed_reason(lane, settings)
@@ -683,13 +697,16 @@ def status_lines():
     old = sum(1 for ticket in OLD_LINE.glob("*-line-*") if heavy_lock.process_runs(ticket.name.rsplit("-", 1)[1]))
     if old:
         lines.append(f"Waiting in the old line: {counted(old, 'command')}.")
+    if old_holders:
+        lines.append(f"Heavy places held by commands of the old line: {old_holders}.")
     try:
         entries = [json.loads(line) for line in (STATE / "log").read_text().splitlines()[-200:]]
     except (OSError, ValueError):
         entries = []
     for entry in [e for e in entries if e["event"] == "ended"][-3:]:
-        lines.append(f"Ran last: {entry['name']}, {entry['lane']}, ended {entry['at']} after {entry['ran']} seconds "
-                     f"with status {entry['status']}: {entry['command']}.")
+        how = "was stopped" if entry["status"] is None else f"ended with status {entry['status']}"
+        lines.append(f"Ran last: {entry['name']}, {entry['lane']}, {how} at {entry['at']} after {entry['ran']} seconds: "
+                     f"{entry['command']}.")
     return lines
 
 

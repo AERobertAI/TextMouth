@@ -23,10 +23,14 @@ AGENTS = Path(__file__).resolve().parent.parent
 SCRIPT = AGENTS / "heavy_line.py"
 # How long a test waits for something that should happen.
 PATIENCE = 20
+# A stand-in's wait for the file that ends it. It ends too once that file's folder is gone, so that no failed test ever
+# leaves a program running.
+UNTIL_END = ("end = pathlib.Path(sys.argv[2])\n"
+             "while not end.exists() and end.parent.exists(): time.sleep(0.02)\n")
 # A command that says it started, then runs until the file named for its end exists. Arguments: started, end.
 UNTIL_TOLD = ("import pathlib, sys, time\n"
               "pathlib.Path(sys.argv[1]).touch()\n"
-              "while not pathlib.Path(sys.argv[2]).exists(): time.sleep(0.02)\n")
+              + UNTIL_END)
 
 
 def alive(pid):
@@ -229,9 +233,10 @@ class PlacesGoBack(LineCase):
     # Idles until told, then holds 150 MB until told to end. Arguments: started, end.
     GROWS = ("import pathlib, sys, time\n"
              "pathlib.Path(sys.argv[1]).touch()\n"
-             "while not pathlib.Path(sys.argv[1] + '.grow').exists(): time.sleep(0.02)\n"
+             "while not pathlib.Path(sys.argv[1] + '.grow').exists() and pathlib.Path(sys.argv[1]).exists():\n"
+             "    time.sleep(0.02)\n"
              "ballast = b'x' * (150 * 1024 * 1024)\n"
-             "while not pathlib.Path(sys.argv[2]).exists(): time.sleep(0.02)\n")
+             + UNTIL_END)
 
     def setUp(self):
         super().setUp()
@@ -310,7 +315,7 @@ class NothingLeftBehind(LineCase):
               "signal.signal(signal.SIGTERM, stop)\n"
               "child = subprocess.Popen(['/bin/sleep', '60'], start_new_session=True)\n"
               "pathlib.Path(sys.argv[1]).write_text(f'{os.getpid()} {child.pid}')\n"
-              "while not pathlib.Path(sys.argv[2]).exists(): time.sleep(0.02)\n")
+              + UNTIL_END)
 
     def parent(self):
         """The command line of the parent stand-in, and a function that gives its two process numbers once written."""
@@ -396,9 +401,9 @@ class OneSettingsFile(LineCase):
         self.assertIn("settings.json can't be read", done.stderr)
 
     def test_a_wrong_value_keeps_the_built_in_one(self):
-        self.settings(places={"heavy": "many"}, small_mb=-1, colour="red")
+        self.settings(places={"heavy": "many"}, small_mb=-1, colour="red", closed={"heavey": "typo"})
         text = self.status()
-        for expected in ("places.heavy has a wrong value", "small_mb has a wrong value", "colour is not a setting",
+        for expected in ("places.heavy has a wrong value", "small_mb has a wrong value", "colour is not a setting", "closed.heavey is not a setting",
                          "The heavy lane has 2 places"):
             self.assertIn(expected, text)
 
@@ -429,7 +434,7 @@ class Status(LineCase):
             self.says(f"{name}, since")
         text = self.status()
         self.assertLess(text.index("Number 1 waiting for heavy: one"), text.index("Number 2 waiting for heavy: two"))
-        self.assertIn("Ran last: done, heavy, ended", text)
+        self.assertIn("Ran last: done, heavy, ended with status 0", text)
         for line in text.splitlines():
             self.assertTrue(line.endswith("."), line)
 
@@ -456,7 +461,7 @@ class OldLine(LineCase):
         for handle in handles:
             fcntl.flock(handle, fcntl.LOCK_EX)
         self.held("new")
-        self.says("for a free place")
+        self.says("for a free place", "Heavy places held by commands of the old line: 2.")
         self.assertFalse(self.started("new"))
         handles[0].close()
         self.wait_for("new to start", lambda: self.started("new"))
