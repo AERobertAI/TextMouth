@@ -214,8 +214,8 @@ A skip out of the section says the heading there, or "Next section" or "Previous
   A period before a space does, even after "Mr.".
 - A blank line ends one too, as after a heading, a list's item, or a verse; a line break alone doesn't.
 - Thai marks no sentence's end, so each paragraph counts as one sentence there.
-- Known wrong (B160): the Mac offers both units for an audiobook too, which has no words to go by.
-  Skip Forward then does nothing and says nothing, and Skip Backward goes to the chapter's start, or to the chapter before.
+- On the Mac, the pickers still offer both units for an audiobook, which has no words to go by (B160).
+  Skipping by either says "Sentence and paragraph skips aren't available in audiobooks." and moves nothing.
 - A number of seconds passes about the words the voice reads in that time, at the book's speed.
   Chinese, Japanese, Thai, Lao, Khmer, and Burmese write no spaces between words, so TextMouth reckons theirs from the average length of a word, for reading times too.
 

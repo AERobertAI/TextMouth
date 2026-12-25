@@ -56,7 +56,7 @@ Remove books when finished, unchecked unless you check it (VoiceOver reads its h
 Books finished before you turn it on stay."), takes a book off the list as soon as it is finished, whether you opened it from the list or not, the same way Remove from Reading List does, so the book stays in the library and is saved off the list at once.
 Nothing is said of it, so the end of a book says what it always said, and the Reading List, if open, shows the book gone.
 A book read from the list that ends still goes on to the book that followed it, or preceded it with Play the book above, and Skip finished books still passes over finished books after it.
-While its window rests on the finished book, the book stays on the list, so Rewind, Play, and Next in Reading List in that window still follow the list as before, and it leaves the list when the window goes on to another book or closes.
+While its window rests on the finished book, the book stays on the list, so Rewind, Play, and Next in Reading List in that window still follow the list as before, and it leaves the list when the window goes on to another book, closes, or TextMouth quits.
 On the iPhone, [leaving its reader](reader-book-end.md#the-reading-list) does what closing the window does.
 A book finished with no window resting on it leaves at once.
 A feed episode you mark played, with Mark Played or Mark All Played, is finished in the same way: it leaves at once, or, while a window reads it from the list, when that window goes on or closes.
