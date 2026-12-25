@@ -95,7 +95,9 @@ package final class TableExtraction: Sendable {
 ///   words wait for the next cell's words, or for the row's end.
 /// - The lines after a cell's words that read as nothing, a marker or such a
 ///   picture in a paragraph of its own, wait in the same way. The separator
-///   before the next cell's words would otherwise begin a paragraph.
+///   before the next cell's words would otherwise begin a paragraph. So do
+///   those before the words of a cell that others precede, or the separator
+///   would end one (B195).
 package struct TableRowMarkdown {
     /// Something a cell holds that reads as no words, as Markdown.
     private struct Silent {
@@ -152,8 +154,12 @@ package struct TableRowMarkdown {
             return
         }
         // Words already on the row's line are an earlier cell's.
+        var ownWords = words
         if let last = row.unicodeScalars.last, last != "\n" {
             row += SheetBookWriter.cellSeparator
+            let start = Self.splittingSilentStart(of: words)
+            waiting += start.silent
+            ownWords = start.words
         }
         // The markers belong to these words; the pictures wait on.
         for silent in waiting {
@@ -163,7 +169,7 @@ package struct TableRowMarkdown {
                 MarkdownMarkerWriter.write(silent.markdown, inline: true, into: &row)
             }
         }
-        let (text, silent) = Self.splittingSilentEnd(of: words)
+        let (text, silent) = Self.splittingSilentEnd(of: ownWords)
         row += text
         waiting = silent
     }
@@ -209,6 +215,20 @@ package struct TableRowMarkdown {
         let scalars = markdown.unicodeScalars
         guard let last = scalars.lastIndex(where: { !$0.properties.isWhitespace }) else { return "" }
         return String(markdown[..<scalars.index(after: last)])
+    }
+
+    /// `words`, the Markdown of a cell of words, without the lines at its start
+    /// that read as nothing, and what those lines hold, in order.
+    private static func splittingSilentStart(of words: String) -> (silent: [Silent], words: String) {
+        var kept = Substring(words)
+        var found: [Silent] = []
+        while let lineFeed = kept.utf8.firstIndex(of: UInt8(ascii: "\n")) {
+            let line = silent(in: String(kept[..<lineFeed]), markersInline: true)
+            guard line.isAll else { break }
+            found += line.found
+            kept = kept[kept.utf8.index(after: lineFeed)...]
+        }
+        return (found, String(kept))
     }
 
     /// `words`, the Markdown of a cell of words, without the lines at its end

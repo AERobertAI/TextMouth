@@ -43,6 +43,11 @@ final class TableCellPictureTests: XCTestCase {
          [.words("Ferry"), .picture("a.png"), .words("Daily")]),
         ("<tr><td>Ferry</td><td><tr><td>Fee</td><td><img src=\"a.png\"/></td></tr></td><td>Daily</td></tr>",
          [.words("Ferry, Fee, Daily"), .picture("a.png")]),
+        // Above its caption, in a cell after another's words (B195), alone or with one more.
+        ("<tr><td>Ferry</td><td><p><img src=\"a.png\"/></p><p>Berth 2</p></td><td>Daily</td></tr>",
+         [.words("Ferry, Berth 2, Daily"), .picture("a.png")]),
+        ("<tr><td>Ferry</td><td><p><img src=\"a.png\"/></p><p><img src=\"b.png\"/></p><p>Berth 2</p><p><img src=\"c.png\"/></p></td></tr>",
+         [.words("Ferry, Berth 2"), .picture("a.png"), .picture("b.png"), .picture("c.png")]),
         // Before a cell that stands apart, however much it holds.
         ("<tr><td><img src=\"a.png\"/></td><td>Ferry</td><td><ul><li>Boots</li><li>Rope</li></ul></td><td>Daily</td></tr>",
          [.words("Ferry"), .picture("a.png"), .words("Boots"), .words("Rope"), .words("Daily")]),
