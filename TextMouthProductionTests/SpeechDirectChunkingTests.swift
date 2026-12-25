@@ -38,6 +38,22 @@ final class SpeechDirectChunkingTests: XCTestCase {
         )
     }
 
+    /// Chinese, Japanese, and Thai write no spaces between words. Their first
+    /// chunk is as short as any other's, ends between two words with the
+    /// marks that close one, and the next goes on from there (B164).
+    func testTheFirstChunkIsShortWhereNoSpacesDivideWords() {
+        for sample in ["老周推船下水。他没有回答。", "彼は駅へ行きました。それから帰りました。", "ฉันรักประเทศไทยและภาษาไทย"] {
+            let text = String(repeating: sample, count: 400)
+            let chunk = DirectSpeechChunk.starting(at: 0, in: text, maximumLength: SpeechService.directModeFirstChunkSize)
+
+            XCTAssertTrue(chunk.isPartial, sample)
+            XCTAssertGreaterThanOrEqual(chunk.end, SpeechService.directModeFirstChunkSize, sample)
+            XCTAssertLessThan(chunk.end, SpeechService.directModeFirstChunkSize + 40, sample)
+            let rest = text[text.index(atUTF16Offset: chunk.end)...]
+            XCTAssertFalse(rest.first.map { "。，、」".contains($0) } == true, "a mark begins the next chunk: \(sample)")
+        }
+    }
+
     /// Chunk after chunk, from any offset, a text is spoken whole and in
     /// order: each chunk begins where the one before ended, ends after a
     /// word or at the text's end, and together they hold the rest of the

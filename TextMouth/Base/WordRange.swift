@@ -57,6 +57,32 @@ extension String {
     }
 }
 
+extension String {
+    /// Where the word at `place` ends, the marks that close it or its
+    /// sentence included (。」，), for a cut that leaves them with it (B164).
+    /// White space at `place` is where it ends already. A long run with no
+    /// white space and no dictionary's word in it is never cut.
+    package func endOfWord(at place: Index) -> Index {
+        guard place < endIndex, !self[place].isWhitespace else { return place }
+        var end = wordRange(at: place, within: .max).upperBound
+        while end < endIndex, self[end].staysWithTheWordBefore {
+            end = index(after: end)
+        }
+        return end
+    }
+}
+
+extension Character {
+    /// Whether this is a punctuation mark that opens nothing.
+    fileprivate var staysWithTheWordBefore: Bool {
+        guard let category = unicodeScalars.first?.properties.generalCategory else { return false }
+        return switch category {
+        case .closePunctuation, .finalPunctuation, .otherPunctuation: true
+        default: false
+        }
+    }
+}
+
 /// Scripts for which the system can divide a passage into words. Han
 /// characters occur in Japanese too. Only kana call for the kana sample.
 package enum WordScript: CaseIterable, Sendable {
