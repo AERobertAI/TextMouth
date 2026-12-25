@@ -160,6 +160,17 @@ final class KindlePageFileTests: XCTestCase {
         XCTAssertNil(KindlePageFile.companion(of: other))
     }
 
+    /// On a disk that tells case apart, a page file renamed by hand to "Harbour.Apnx" is found too (B91).
+    func testAMixedCasePageFileIsFoundOnADiskThatTellsCaseApart() {
+        let book = URL(fileURLWithPath: "/Users/reader/Books/Harbour.azw3")
+        for name in ["Harbour.apnx", "Harbour.APNX", "Harbour.Apnx", "Harbour.aPNx"] {
+            // Only that very spelling is there.
+            let found = CompanionFiles.file(beside: book, withExtension: KindlePageFile.fileExtension) { $0.lastPathComponent == name }
+            XCTAssertEqual(found?.lastPathComponent, name)
+        }
+        XCTAssertNil(CompanionFiles.file(beside: book, withExtension: KindlePageFile.fileExtension) { _ in false })
+    }
+
     /// A page file that is a link to a pipe is no page file, and the pipe is never opened: a plain
     /// read of a pipe waits for a writer forever, and a link's own size says nothing of its target.
     func testAPageFileThatIsALinkToAPipeIsRefusedAtOnce() throws {
