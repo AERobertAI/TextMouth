@@ -179,7 +179,7 @@ Plain text, until you choose, is the text described under Book content above.
   Without VoiceOver, tap a paragraph twice within 0.4 seconds.
 - Go to Spoken Passage, in Book Actions, scrolls the text to the paragraph being spoken and puts VoiceOver on it.
   In plain text or Hidden it says "Go to Spoken Passage works in formatted text."
-  Nothing else moves VoiceOver.
+  With VoiceOver in the text, a skip or heading key and Go to Page [take it along](reader-windows.md#formatted-text-following-the-speech).
 - An audiobook has no text to format: Show text as stays, and pressing it says "Plain text".
 - While a book is loading, or locked behind a password, the plain text's words stand in place of formatted text.
 - If the page can't be shown, it says "Formatted text can't be shown." under Book content, and if its highlight can't follow the speech in a chapter, "Formatted text can't follow the speech in this chapter."
