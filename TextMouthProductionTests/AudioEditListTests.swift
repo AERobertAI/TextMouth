@@ -591,6 +591,33 @@ final class AudioEditListTests: XCTestCase {
         XCTAssertEqual(namesOfFiles(in: package.appendingPathComponent("audio/Disc 2")), ["03.mp3"])
     }
 
+    /// A stop part way through copying a take that a Start Over sets aside
+    /// leaves nothing that the next one takes for the whole (B208).
+    func testATakeWhoseSettingAsideWasStoppedIsCopiedAgain() throws {
+        let package = try makePackage()
+        let name = "\(UUID().uuidString).caf", take = "\(AudioEditPackage.takesFolder)/\(name)"
+        let file = package.appendingPathComponent(take)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("the whole take".utf8).write(to: file)
+        let aside = package.appendingPathComponent("audioEdits/takes-set-aside")
+        struct Stopped: Error {}
+        var half = package
+        XCTAssertThrowsError(try AudioEditPackage.keepTakes([take], inPackage: package, copyingBy: { _, copy in
+            half = copy
+            try Data("the wh".utf8).write(to: copy)
+            throw Stopped()
+        })) { XCTAssertTrue($0 is Stopped, "\($0)") }
+        XCTAssertEqual(namesOfFiles(in: aside), [])
+        // A stop of the app clears nothing up, and what it leaves stays on this device.
+        try Data("the wh".utf8).write(to: half)
+        XCTAssertTrue(StoreBackup.isLeftOut(try XCTUnwrap(AudioEditPackage.path(of: half, in: package))))
+
+        try AudioEditPackage.keepTakes([take], inPackage: package)
+
+        XCTAssertEqual(namesOfFiles(in: aside), [name])
+        XCTAssertEqual(try Data(contentsOf: aside.appendingPathComponent(name)), Data("the whole take".utf8))
+    }
+
     /// A take of 16-bit samples is kept as Apple Lossless, smaller and
     /// decoding to the very same samples.
     func testAnIntegerTakeIsKeptLosslesslyCompressed() throws {
@@ -644,6 +671,31 @@ final class AudioEditListTests: XCTestCase {
 
         XCTAssertTrue(FileManager.default.fileExists(atPath: package.appendingPathComponent(kept).path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: package.appendingPathComponent(discarded).path))
+    }
+
+    /// Without edits.json, which someone deleted or the cloud has not brought
+    /// yet, nothing says which takes are used. The launch's sweep then leaves
+    /// them all, and a new history that doesn't use them has copies of them
+    /// set aside.
+    func testTakesWithoutAHistoryAreNeverLost() throws {
+        let package = try makePackage()
+        let source = package.deletingLastPathComponent().appendingPathComponent("take.caf")
+        try AudioTestFixtures.writeInt16Pattern(to: source, frames: 800)
+        let take = package.appendingPathComponent(try AudioEditPackage.keepTake(from: source, inPackage: package))
+        let sound = try Data(contentsOf: take)
+
+        _ = AudioOriginalSweep.sweep(
+            packages: [AudioOriginalSweep.Package(bookID: UUID(), url: package, bookFile: "Ferry.m4b")], global: .keep, now: moment(1)
+        )
+        XCTAssertEqual(try? Data(contentsOf: take), sound, "a launch deleted a recorded take")
+
+        try AudioEditHistoryStore.update(package: package, bookFile: "Ferry.m4b") { history in
+            var list = history.listOrNew(for: "Ferry.m4b")
+            list.record(.trimEnd(at: 5), at: self.moment(2))
+            history.setList(list)
+        }
+        let kept = package.appendingPathComponent("audioEdits/takes-set-aside").appendingPathComponent(take.lastPathComponent)
+        XCTAssertEqual(try? Data(contentsOf: kept), sound)
     }
 
     // MARK: - Wording

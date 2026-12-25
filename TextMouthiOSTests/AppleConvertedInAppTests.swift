@@ -205,24 +205,12 @@ final class AppleConvertedInAppTests: XCTestCase {
         for title in [Self.quickTimeTitle, Self.iTunesTitle] { try checkConverted(movie(.silence, title: title), to: "alac") }
     }
 
-    /// Ten frames of the sample `name` from `start` on, ten times over in ten
-    /// chunks, as a track of 22,050 Hz that `entry` describes. Each takes
-    /// `length` bytes, or one more where its header says so (its padding bit),
-    /// and lasts `samples`.
+    /// Ten frames of the sample `name` as a track (`MPEG4TestFile.mpegTrack`).
     private func mpegTrack(
         _ entry: [UInt8], of name: String, from start: Int, frame length: Int, lasting samples: UInt32
     ) throws -> MPEG4TestFile.SoundTrack {
         let bytes = [UInt8](try Data(contentsOf: requireFile(name)))
-        var place = start
-        var frames: [[UInt8]] = []
-        while frames.count < 10, place + length + 1 < bytes.count {
-            XCTAssertNotNil(AudioContentSniffer.mpegLayer(startingAt: Array(bytes[place..<place + 4])), "\(name) has no frame at \(place)")
-            let end = place + length + Int(bytes[place + 2] >> 1 & 1)
-            frames.append(Array(bytes[place..<end]))
-            place = end
-        }
-        XCTAssertEqual(frames.count, 10, name)
-        return MPEG4TestFile.SoundTrack(entry: entry, rate: 22_050, frames: samples, chunks: Array(repeating: frames, count: 10))
+        return try XCTUnwrap(MPEG4TestFile.mpegTrack(entry, of: bytes, from: start, frame: length, lasting: samples), name)
     }
 
     /// Frames of the repository's MP2 tones, described by `entry`.
@@ -271,6 +259,25 @@ final class AppleConvertedInAppTests: XCTestCase {
         addTeardownBlock { try? FileManager.default.removeItem(at: imported.book.tmbDirectory) }
         XCTAssertEqual(starts(), 0)
         XCTAssertEqual([UInt8](try Data(contentsOf: URL(fileURLWithPath: imported.book.filePath))), bytes)
+    }
+
+    /// MP3 that an .m4a names by MPEG-4's number, which Apple's reader finds
+    /// no sound in, is added as QuickTime names it, with no FFmpeg session,
+    /// and plays (B233).
+    func testMP3NamedByNumberIsRenamedAndPlays() throws {
+        typealias File = MPEG4TestFile
+        let bytes = File.file([try mp3(File.mp4a(object: 0x69, rate: 22_050))], rest: File.userData(chapters: [], Self.quickTimeTitle))
+        let source = try AppleConvertedSamples.write(bytes, named: "Track.m4a", in: makeSandboxDirectory("mp3-by-number"))
+        let (tool, starts) = countingSessionStarts(of: try bundledFFmpegTool())
+        let imported = try FFmpegAudioConverter.$tool.withValue(tool) { try FileImportService.importFileWithReport(from: source) }
+        addTeardownBlock { try? FileManager.default.removeItem(at: imported.book.tmbDirectory) }
+        XCTAssertEqual(starts(), 0)
+        XCTAssertEqual(imported.book.title, "Slipway")
+        let book = URL(fileURLWithPath: imported.book.filePath)
+        XCTAssertEqual(MPEG4SoundTracks(try XCTUnwrap(OwnAudioBytes(path: book.path)))?.tracks.first?.first?.formatID, ".mp3")
+        let length = try AsyncBridge.waitForResult { await AudioMediaProbe.duration(of: book) }
+        XCTAssertEqual(try length.get(), 2.6, accuracy: 0.15)
+        XCTAssertEqual([UInt8](try Data(contentsOf: source)), bytes)
     }
 
     /// What Apple's reader makes of MPEG audio in an MPEG-4 file on this

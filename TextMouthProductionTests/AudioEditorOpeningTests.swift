@@ -204,6 +204,30 @@ final class AudioEditorOpeningTests: XCTestCase {
         XCTAssertTrue(declining.presented.isEmpty)
     }
 
+    /// Starting over an edit history that can't be read keeps the recorded
+    /// takes, which are removed from the takes' folder as no edit's.
+    func testStartingOverAnUnreadableHistoryKeepsTheRecordedTakes() async throws {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 4, for: self)
+        let rate = AudioEditorTestBook.rate
+        let take = try makeSandboxDirectory("Harbour Survey Lost History").appendingPathComponent("take.wav")
+        try AudioTestFixtures.writeIdentityRamp(to: take, frames: Int(rate), sampleRate: rate)
+        let session = try await AudioEditSession.open(bookID: fixture.book.id, in: fixture.library)
+        try await session.punchIn(replacing: AudioTimeRange(start: 1, end: 2), withTakeAt: take)
+        session.close()
+        let package = fixture.book.tmbDirectory
+        let takes = package.appendingPathComponent(AudioEditPackage.takesFolder)
+        let history = AudioEditPackage.historyURL(in: package)
+        let recorded = try FileManager.default.contentsOfDirectory(atPath: takes.path)
+        XCTAssertEqual(recorded.count, 1)
+        try Data("not a history".utf8).write(to: history)
+
+        let opened = try await AudioEditSession.open(bookID: fixture.book.id, in: fixture.library, startingOver: true)
+        opened.close()
+
+        let kept = history.deletingLastPathComponent().appendingPathComponent("takes-set-aside")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: kept.path), recorded)
+    }
+
     /// Audio that can't be opened is shown in an alert with the engine's
     /// own sentence, and nothing opens.
     func testAudioThatCantBeOpenedIsShownWithItsReason() async throws {
@@ -221,30 +245,62 @@ final class AudioEditorOpeningTests: XCTestCase {
         XCTAssertEqual(AudioEditorLauncher.describe(AudioEditError.missingAudio("Harbour Survey.wav")), "missingAudio")
     }
 
-    /// A saved edit that the book's audio no longer holds, another program
-    /// having shortened the file since, keeps the editor from opening. The
-    /// alert says so in one sentence; what doesn't fit is the debug log's,
-    /// which names no file (B181).
-    func testASavedEditThatNoLongerFitsIsSaid() async throws {
+    /// Saved edits that the book's audio no longer holds, another program
+    /// having shortened the file since, are asked about, and set aside only
+    /// when the user says so (B208): the audio stays as it is, and a copy of
+    /// the history and of the recorded take stays in the package. The podcast
+    /// chapters set aside for the audio before those edits go, so that no
+    /// later undo gives them to audio they don't fit.
+    func testASavedEditThatNoLongerFitsCanBeStartedOver() async throws {
         let fixture = try AudioEditorTestBook.ramp(seconds: 10, for: self)
-        let session = try await AudioEditSession.open(bookID: fixture.book.id, in: fixture.library)
-        try await session.perform(.cut(AudioTimeRange(start: 8, end: 9)))
-        session.close()
         let rate = AudioEditorTestBook.rate
+        let take = try makeSandboxDirectory("Harbour Survey Take").appendingPathComponent("take.wav")
+        try AudioTestFixtures.writeIdentityRamp(to: take, frames: Int(rate), sampleRate: rate)
+        let session = try await AudioEditSession.open(bookID: fixture.book.id, in: fixture.library)
+        try await session.punchIn(replacing: AudioTimeRange(start: 8, end: 9), withTakeAt: take)
+        session.close()
         try FileManager.default.removeItem(at: fixture.book.bookFileURL)
         try AudioTestFixtures.writeIdentityRamp(to: fixture.book.bookFileURL, frames: Int(5 * rate), sampleRate: rate)
-        let script = LauncherScript()
+        let audio = try Data(contentsOf: fixture.book.bookFileURL)
+        let package = fixture.book.tmbDirectory
+        let history = AudioEditPackage.historyURL(in: package)
+        let takes = package.appendingPathComponent(AudioEditPackage.takesFolder)
+        let kept = history.deletingLastPathComponent().appendingPathComponent("takes-set-aside")
+        func names(in folder: URL) -> [String] {
+            (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        }
+        let recorded = names(in: takes)
+        XCTAssertEqual(recorded.count, 1)
+        let old = try Data(contentsOf: history)
+        let chapters = TextMouthPaths.podcastChaptersSetAsidePath(in: package)
+        try Data("{}".utf8).write(to: chapters)
 
+        let declining = LauncherScript()
+        declining.startsOver = false
+        let declined = await AudioEditorLauncher.open(fixture.book, in: fixture.library, from: nil, controller: declining.windows, services: declining.services)
+        XCTAssertEqual(declined, .cancelled)
+        XCTAssertEqual(declining.questions, ["set aside"])
+        XCTAssertEqual(try Data(contentsOf: history), old, "declining changed the history")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: chapters.path))
+
+        let script = LauncherScript()
+        script.startsOver = true
         let outcome = await AudioEditorLauncher.open(fixture.book, in: fixture.library, from: nil, controller: script.windows, services: script.services)
 
-        let sentence = "The audio of Harbour Survey couldn't be opened for editing. An edit doesn't fit the audio."
-        XCTAssertEqual(outcome, .refused(sentence))
-        XCTAssertEqual(script.failures, [sentence])
-        XCTAssertTrue(script.presented.isEmpty)
-        XCTAssertEqual(
-            AudioEditorLauncher.describe(AudioEditError.editDoesNotFit("The range ends after the end of the audio, at 5.0 seconds.")),
-            "editDoesNotFit: The range ends after the end of the audio, at 5.0 seconds."
-        )
+        XCTAssertEqual(outcome, .opened(track: nil))
+        XCTAssertEqual(script.sessionsAskedFor, [false, true])
+        let opened = try XCTUnwrap(script.presented.first?.session)
+        XCTAssertFalse(opened.canUndo)
+        XCTAssertEqual(opened.duration, 5, accuracy: 0.001)
+        opened.close()
+        XCTAssertEqual(try Data(contentsOf: fixture.book.bookFileURL), audio)
+        XCTAssertEqual(names(in: kept), recorded, "the recorded take was lost")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: chapters.path))
+        XCTAssertFalse(fixture.library.audioEditActivity.isBeingEdited(fixture.book.id))
+        let copies = names(in: history.deletingLastPathComponent()).filter { $0.contains(".set-aside-") }
+        XCTAssertEqual(copies.count, 1)
+        let copy = history.deletingLastPathComponent().appendingPathComponent(try XCTUnwrap(copies.first))
+        XCTAssertEqual(try Data(contentsOf: copy), old)
     }
 
     // MARK: - The Window
@@ -385,9 +441,9 @@ final class LauncherScript {
                 questions.append(tracks.map(\.title).joined(separator: "|"))
                 return choose(tracks)
             },
-            confirmStartOver: { [weak self] _, _ in
+            confirmStartOver: { [weak self] _, reason, _ in
                 guard let self else { return false }
-                questions.append("start over")
+                questions.append(reason == .editsDoNotFit ? "set aside" : "start over")
                 return startsOver
             },
             closeReader: { [weak self] bookID in

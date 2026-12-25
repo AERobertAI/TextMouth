@@ -408,6 +408,12 @@ struct AudioEditHistory: Codable, Equatable, Sendable {
         }
     }
 
+    /// Takes the list of `audioFile` out, when there is one, so its edits
+    /// begin again from the audio as it is.
+    mutating func removeList(for audioFile: String) {
+        files.removeAll { $0.audioFile == audioFile }
+    }
+
     /// The policy this book's originals are kept under: its own, or else
     /// the setting its audio was last edited under (`policyAtLastEdit`), or
     /// else `global`, this device's setting.

@@ -20617,6 +20617,318 @@
         }
       }
     },
+    "audioEditor.editsDoNotFitExplanation" : {
+      "comment" : "Explains the question about audio edits that no longer fit: a likely cause, then what Start Over does. Markers are places the listener marked in the audio; the recorded sound is what they recorded over or into the book's audio.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ربما غيّر برنامج آخر الملف الصوتي. ابدأ من جديد لتعديل الصوت كما هو الآن، من دون التعديلات والعلامات القديمة. وتبقى نسخة منها في حزمة الكتاب، مع أي صوت سجّلته لها."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "অন্য কোনো প্রোগ্রাম হয়তো অডিও ফাইলটি বদলে দিয়েছে। পুরনো সম্পাদনা ও মার্কার ছাড়া অডিওটি এখন যেমন আছে তেমন অবস্থায় সম্পাদনা করতে নতুন করে শুরু করুন। সেগুলোর একটি কপি, সেগুলোর জন্য আপনার রেকর্ড করা যেকোনো শব্দ সহ, বইয়ের প্যাকেজে থাকে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vielleicht hat ein anderes Programm die Audiodatei geändert. Fange neu an, um das Audio so zu bearbeiten, wie es jetzt ist, ohne die alten Bearbeitungen und Marker. Eine Kopie davon bleibt im Paket des Buchs, mitsamt den Aufnahmen, die du dafür gemacht hast."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The audio file may have been changed by another program. Start over to edit the audio as it is now, without the old edits and markers. A copy of them, with any sound you recorded for them, stays in the book's package."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Puede que otro programa haya cambiado el archivo de audio. Empieza de nuevo para editar el audio tal como está ahora, sin las ediciones ni las marcas anteriores. En el paquete del libro se conserva una copia de ellas, con el sonido que hayas grabado para ellas."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "شاید برنامه‌ی دیگری فایل صوتی را تغییر داده باشد. برای ویرایش صدا به همان صورت فعلی، بدون ویرایش‌ها و علامت‌های قبلی، از ابتدا شروع کنید. یک نسخه از آن‌ها، همراه با هر صدایی که برایشان ضبط کرده‌اید، در بسته‌ی کتاب می‌ماند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un autre programme a peut-être changé le fichier audio. Recommencez pour modifier l’audio tel qu’il est maintenant, sans les anciennes modifications ni les anciens marqueurs. Une copie en est conservée dans le paquet du livre, avec les sons que vous avez enregistrés pour ces modifications."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ייתכן שתוכנה אחרת שינתה את קובץ השמע. התחל מחדש כדי לערוך את השמע כפי שהוא עכשיו, ללא העריכות ונקודות הציון הקודמות. עותק שלהן, עם כל צליל שהקלטת עבורן, נשאר בחבילת הספר."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "हो सकता है किसी और प्रोग्राम ने ऑडियो फ़ाइल बदल दी हो। पुराने संपादनों और मार्करों के बिना, ऑडियो जैसा अभी है वैसे ही संपादित करने के लिए नए सिरे से शुरू करें। उनकी एक प्रति, उनके लिए आपकी रिकॉर्ड की गई हर ध्वनि के साथ, पुस्तक के पैकेज में रहती है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mungkin program lain telah mengubah file audio. Mulai dari awal untuk mengedit audio sebagaimana adanya sekarang, tanpa edit dan penanda lama. Salinannya, beserta suara yang Anda rekam untuk edit itu, tetap ada di paket buku."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il file audio potrebbe essere stato cambiato da un altro programma. Ricomincia per modificare l’audio così com’è ora, senza le vecchie modifiche e i vecchi marcatori. Una copia, con i suoni registrati per quelle modifiche, resta nel pacchetto del libro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "別のプログラムがオーディオファイルを変更した可能性があります。最初からやり直すと、以前の編集とマーカーなしで、現在のオーディオを編集できます。それらのコピーは、編集のために録音した音声とともに、ブックのパッケージ内に残ります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "다른 프로그램이 오디오 파일을 변경했을 수 있습니다. 처음부터 다시 시작하면 이전 편집과 마커 없이 현재 상태의 오디오를 편집할 수 있습니다. 이전 편집과 마커의 사본은 편집을 위해 녹음한 소리와 함께 책 패키지에 남습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Misschien heeft een ander programma het audiobestand gewijzigd. Begin opnieuw om de audio te bewerken zoals die nu is, zonder de oude bewerkingen en markeringen. Een kopie daarvan blijft in het pakket van het boek, met het geluid dat je ervoor hebt opgenomen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Być może inny program zmienił plik dźwiękowy. Zacznij od nowa, aby edytować dźwięk w obecnej postaci, bez dawnych edycji i znaczników. Ich kopia, razem z nagranym do nich dźwiękiem, zostaje w pakiecie książki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Talvez outro programa tenha alterado o arquivo de áudio. Recomece para editar o áudio como ele está agora, sem as edições e marcas antigas. Uma cópia delas, com o som que você gravou para elas, permanece no pacote do livro."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Возможно, аудиофайл изменила другая программа. Начните заново, чтобы редактировать аудио в нынешнем виде, без старых правок и меток. Их копия вместе со звуком, который вы для них записали, остаётся в пакете книги."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ett annat program kan ha ändrat ljudfilen. Börja om för att redigera ljudet som det är nu, utan de gamla redigeringarna och ljudmärkena. En kopia av dem, med det ljud du har spelat in för dem, finns kvar i bokens paket."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "โปรแกรมอื่นอาจเปลี่ยนไฟล์เสียง เริ่มใหม่เพื่อแก้ไขเสียงตามที่เป็นอยู่ตอนนี้ โดยไม่มีการแก้ไขและเครื่องหมายเดิม สำเนาของสิ่งเหล่านั้น พร้อมเสียงที่คุณบันทึกไว้สำหรับการแก้ไข จะยังอยู่ในแพ็กเกจของหนังสือ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ses dosyasını başka bir program değiştirmiş olabilir. Sesi şimdiki haliyle, eski düzenlemeler ve işaretler olmadan düzenlemek için baştan başlayın. Bunların bir kopyası, onlar için kaydettiğiniz seslerle birlikte kitabın paketinde kalır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Можливо, аудіофайл змінила інша програма. Почніть спочатку, щоб редагувати аудіо в нинішньому вигляді, без старих правок і міток. Їхня копія разом зі звуком, який ви для них записали, залишається в пакеті книги."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ممکن ہے کسی اور پروگرام نے آڈیو فائل بدل دی ہو۔ پرانی ترامیم اور مارکرز کے بغیر، آڈیو جیسی اب ہے ویسی ہی ترمیم کرنے کے لیے نئے سرے سے شروع کریں۔ ان کی ایک کاپی، ان کے لیے آپ کی ریکارڈ کی گئی ہر آواز کے ساتھ، کتاب کے پیکیج میں رہتی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Có thể một chương trình khác đã thay đổi tệp âm thanh. Hãy bắt đầu lại để chỉnh sửa âm thanh như hiện tại, không có các chỉnh sửa và điểm đánh dấu cũ. Một bản sao của chúng, kèm âm thanh bạn đã ghi cho chúng, vẫn nằm trong gói của sách."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "音频文件可能已被其他程序更改。重新开始即可编辑现在的音频，但不含旧的编辑和标记。它们的副本，连同你为这些编辑录制的声音，会保留在图书的包中。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "音訊檔案可能已被其他程式更改。重新開始即可編輯目前的音訊，但不含舊的編輯和標記。它們的副本，連同你為這些編輯錄製的聲音，會保留在書籍套件中。"
+          }
+        }
+      }
+    },
+    "audioEditor.editsDoNotFitQuestion" : {
+      "comment" : "Question asked when saved audio edits of a book can no longer be applied to its audio. %@ is the book's title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لم تعد التعديلات المحفوظة على %@ تناسب صوته."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@-এর সংরক্ষিত সম্পাদনাগুলো আর এর অডিওর সঙ্গে মেলে না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gesicherte Bearbeitungen von %@ passen nicht mehr zum Audio."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved edits of %@ no longer fit its audio."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Las ediciones guardadas de %@ ya no coinciden con su audio."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ویرایش‌های ذخیره‌شده‌ی %@ دیگر با صدای آن سازگار نیست."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Les modifications enregistrées de %@ ne correspondent plus à son audio."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "העריכות השמורות של %@ כבר לא מתאימות לשמע שלו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ के सहेजे गए संपादन अब इसके ऑडियो से मेल नहीं खाते।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Edit tersimpan pada %@ tidak lagi cocok dengan audionya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le modifiche salvate di %@ non corrispondono più al suo audio."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@の保存済みの編集は、このオーディオに合わなくなりました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@의 저장된 편집이 더 이상 오디오와 맞지 않습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De bewaarde bewerkingen van %@ passen niet meer bij de audio."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zapisane edycje książki %@ nie pasują już do jej dźwięku."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "As edições salvas de %@ não correspondem mais ao áudio."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Сохранённые правки «%@» больше не соответствуют аудио."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sparade redigeringar av %@ passar inte längre ljudet."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "การแก้ไขที่บันทึกไว้ของ %@ ไม่ตรงกับเสียงอีกต่อไป"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ için kaydedilmiş düzenlemeler artık sesine uymuyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Збережені правки для %@ більше не відповідають аудіо."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ کی محفوظ شدہ ترامیم اب اس کی آڈیو سے میل نہیں کھاتیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Các chỉnh sửa đã lưu của %@ không còn khớp với âm thanh."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”已存储的编辑与其音频不再相符。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」已儲存的編輯與其音訊不再相符。"
+          }
+        }
+      }
+    },
     "audioEditor.editsLabel" : {
       "comment" : "Label of the number of edits made, in the audio editor's Audio Info sheet.",
       "extractionState" : "manual",
@@ -698973,6 +699285,318 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "多重格式文字，每個標題依其大綱層級呈現，適用於 Word、Pages 和「文字編輯」。"
+          }
+        }
+      }
+    },
+    "savedText.chapters.mac" : {
+      "comment" : "Shown in an audiobook's reader and spoken as the book opens. The first %@ is the book's title, the second the numbers of the chapters that are missing, such as \"2, 5 to 7\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "جزء من %1$@ ليس على هذا الـ Mac وتعذّر تنزيله. الفصول غير الموجودة هنا: %2$@. شغّل أحدها للمحاولة مرة أخرى."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@-এর কিছু অংশ এই Mac-এ নেই এবং ডাউনলোড করা যায়নি। এখানে নেই যে অধ্যায়গুলো: %2$@। আবার চেষ্টা করতে সেগুলোর একটি চালান।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ein Teil von %1$@ ist nicht auf diesem Mac und konnte nicht geladen werden. Nicht vorhandene Kapitel: %2$@. Spiele eines davon ab, um es erneut zu versuchen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Part of %@ isn't on this Mac and couldn't be downloaded. Chapters not here: %@. Play one of them to try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Parte de %1$@ no está en este Mac y no se pudo descargar. Capítulos que no están aquí: %2$@. Reproduce uno de ellos para volver a intentarlo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بخشی از %1$@ روی این Mac نیست و دانلود نشد. فصل‌هایی که اینجا نیستند: %2$@. برای تلاش دوباره یکی از آن‌ها را پخش کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Une partie de %1$@ n’est pas sur ce Mac et n’a pas pu être téléchargée. Chapitres absents : %2$@. Lancez la lecture de l’un d’eux pour réessayer."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "חלק מ־%1$@ לא נמצא ב־Mac הזה ולא ניתן היה להוריד אותו. הפרקים שאינם כאן: %2$@. נגן אחד מהם כדי לנסות שוב."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ का कुछ हिस्सा इस Mac पर नहीं है और डाउनलोड नहीं हो सका। जो अध्याय यहाँ नहीं हैं: %2$@। फिर कोशिश करने के लिए उनमें से कोई एक चलाएँ।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sebagian %1$@ tidak ada di Mac ini dan tidak dapat diunduh. Bab yang tidak ada di sini: %2$@. Putar salah satunya untuk mencoba lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Parte di %1$@ non è su questo Mac e non è stato possibile scaricarla. Capitoli non presenti: %2$@. Riproducine uno per riprovare."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@の一部がこのMacになく、ダウンロードできませんでした。ここにないチャプター: %2$@。どれかを再生すると、もう一度ダウンロードを試みます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@의 일부가 이 Mac에 없으며 다운로드할 수 없었습니다. 여기 없는 챕터: %2$@. 그중 하나를 재생하면 다시 시도합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Een deel van %1$@ staat niet op deze Mac en kon niet worden gedownload. Ontbrekende hoofdstukken: %2$@. Speel er een af om het opnieuw te proberen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Części książki %1$@ nie ma na tym Macu i nie udało się jej pobrać. Brakujące rozdziały: %2$@. Odtwórz jeden z nich, aby spróbować ponownie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Parte de %1$@ não está neste Mac e não pôde ser baixada. Capítulos que não estão aqui: %2$@. Reproduza um deles para tentar de novo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Части книги «%1$@» нет на этом Mac, и скачать её не удалось. Отсутствующие главы: %2$@. Включите одну из них, чтобы попробовать ещё раз."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "En del av %1$@ finns inte på den här Macen och kunde inte hämtas. Kapitel som saknas här: %2$@. Spela upp ett av dem för att försöka igen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "บางส่วนของ %1$@ ไม่อยู่ใน Mac เครื่องนี้ และดาวน์โหลดไม่ได้ บทที่ไม่มีที่นี่: %2$@ เล่นบทใดบทหนึ่งเพื่อลองอีกครั้ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ kitabının bir kısmı bu Mac'te yok ve indirilemedi. Burada olmayan bölümler: %2$@. Yeniden denemek için birini oynatın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Частини книги «%1$@» немає на цьому Mac, і її не вдалося завантажити. Відсутні розділи: %2$@. Увімкніть один із них, щоб спробувати ще раз."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ کا کچھ حصہ اس Mac پر نہیں ہے اور ڈاؤن لوڈ نہیں ہو سکا۔ جو ابواب یہاں نہیں ہیں: %2$@۔ دوبارہ کوشش کے لیے ان میں سے کوئی ایک چلائیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Một phần của %1$@ không có trên máy Mac này và không tải về được. Các chương không có ở đây: %2$@. Hãy phát một trong số đó để thử lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%1$@”的一部分不在这台 Mac 上，且无法下载。这里没有的章节：%2$@。播放其中任意一章即可重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%1$@」的一部分不在這部 Mac 上，且無法下載。此處沒有的章節：%2$@。播放其中任一章即可重試。"
+          }
+        }
+      }
+    },
+    "savedText.chapters.phone" : {
+      "comment" : "Shown in an audiobook's reader on an iPhone and spoken as the book opens. The first %@ is the book's title, the second the numbers of the chapters that are missing, such as \"2, 5 to 7\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "جزء من %1$@ ليس على هذا الـ iPhone وتعذّر تنزيله. الفصول غير الموجودة هنا: %2$@. شغّل أحدها للمحاولة مرة أخرى."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@-এর কিছু অংশ এই iPhone-এ নেই এবং ডাউনলোড করা যায়নি। এখানে নেই যে অধ্যায়গুলো: %2$@। আবার চেষ্টা করতে সেগুলোর একটি চালান।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ein Teil von %1$@ ist nicht auf diesem iPhone und konnte nicht geladen werden. Nicht vorhandene Kapitel: %2$@. Spiele eines davon ab, um es erneut zu versuchen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Part of %@ isn't on this iPhone and couldn't be downloaded. Chapters not here: %@. Play one of them to try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Parte de %1$@ no está en este iPhone y no se pudo descargar. Capítulos que no están aquí: %2$@. Reproduce uno de ellos para volver a intentarlo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بخشی از %1$@ روی این iPhone نیست و دانلود نشد. فصل‌هایی که اینجا نیستند: %2$@. برای تلاش دوباره یکی از آن‌ها را پخش کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Une partie de %1$@ n’est pas sur cet iPhone et n’a pas pu être téléchargée. Chapitres absents : %2$@. Lancez la lecture de l’un d’eux pour réessayer."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "חלק מ־%1$@ לא נמצא ב־iPhone הזה ולא ניתן היה להוריד אותו. הפרקים שאינם כאן: %2$@. נגן אחד מהם כדי לנסות שוב."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ का कुछ हिस्सा इस iPhone पर नहीं है और डाउनलोड नहीं हो सका। जो अध्याय यहाँ नहीं हैं: %2$@। फिर कोशिश करने के लिए उनमें से कोई एक चलाएँ।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sebagian %1$@ tidak ada di iPhone ini dan tidak dapat diunduh. Bab yang tidak ada di sini: %2$@. Putar salah satunya untuk mencoba lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Parte di %1$@ non è su questo iPhone e non è stato possibile scaricarla. Capitoli non presenti: %2$@. Riproducine uno per riprovare."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@の一部がこのiPhoneになく、ダウンロードできませんでした。ここにないチャプター: %2$@。どれかを再生すると、もう一度ダウンロードを試みます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@의 일부가 이 iPhone에 없으며 다운로드할 수 없었습니다. 여기 없는 챕터: %2$@. 그중 하나를 재생하면 다시 시도합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Een deel van %1$@ staat niet op deze iPhone en kon niet worden gedownload. Ontbrekende hoofdstukken: %2$@. Speel er een af om het opnieuw te proberen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Części książki %1$@ nie ma na tym iPhonie i nie udało się jej pobrać. Brakujące rozdziały: %2$@. Odtwórz jeden z nich, aby spróbować ponownie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Parte de %1$@ não está neste iPhone e não pôde ser baixada. Capítulos que não estão aqui: %2$@. Reproduza um deles para tentar de novo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Части книги «%1$@» нет на этом iPhone, и скачать её не удалось. Отсутствующие главы: %2$@. Включите одну из них, чтобы попробовать ещё раз."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "En del av %1$@ finns inte på den här iPhonen och kunde inte hämtas. Kapitel som saknas här: %2$@. Spela upp ett av dem för att försöka igen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "บางส่วนของ %1$@ ไม่อยู่ใน iPhone เครื่องนี้ และดาวน์โหลดไม่ได้ บทที่ไม่มีที่นี่: %2$@ เล่นบทใดบทหนึ่งเพื่อลองอีกครั้ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ kitabının bir kısmı bu iPhone'da yok ve indirilemedi. Burada olmayan bölümler: %2$@. Yeniden denemek için birini oynatın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Частини книги «%1$@» немає на цьому iPhone, і її не вдалося завантажити. Відсутні розділи: %2$@. Увімкніть один із них, щоб спробувати ще раз."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ کا کچھ حصہ اس iPhone پر نہیں ہے اور ڈاؤن لوڈ نہیں ہو سکا۔ جو ابواب یہاں نہیں ہیں: %2$@۔ دوبارہ کوشش کے لیے ان میں سے کوئی ایک چلائیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Một phần của %1$@ không có trên iPhone này và không tải về được. Các chương không có ở đây: %2$@. Hãy phát một trong số đó để thử lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%1$@”的一部分不在这部 iPhone 上，且无法下载。这里没有的章节：%2$@。播放其中任意一章即可重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%1$@」的一部分不在這支 iPhone 上，且無法下載。此處沒有的章節：%2$@。播放其中任一章即可重試。"
           }
         }
       }

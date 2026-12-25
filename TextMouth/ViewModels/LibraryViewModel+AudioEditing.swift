@@ -306,10 +306,15 @@ extension LibraryViewModel {
         }
         var analyzed = book
         analyzed.filePath = bookURL.path
+        // A track written under a new name leaves the old file beside it
+        // until the book's record names the new one (`retireReplacedAudio`):
+        // the reading passes it over, or the track would be listed twice.
+        let replacedTrack = render.replacedFile.flatMap { track($0, savedAs: render.audioFile, in: place)?.before }
         let analysis = try BookContentAnalysisService.analyzeAudio(
             book: analyzed,
             url: bookURL,
-            readingPodcastChapters: readsPodcastChapters
+            readingPodcastChapters: readsPodcastChapters,
+            leavingOut: replacedTrack.map { [$0] } ?? []
         )
         return RenderedBook(
             render: render,

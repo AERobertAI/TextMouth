@@ -104,15 +104,15 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
     enum Alert: Identifiable, Equatable {
         /// Why the editor couldn't open, with OK.
         case failure(String)
-        /// Whether to start the book's edit history over, with Start Over
+        /// Whether to start the book's edits over, and why, with Start Over
         /// and Cancel.
-        case startOver(bookTitle: String)
+        case startOver(bookTitle: String, reason: AudioEditorLauncher.StartOverReason)
 
         /// One alert at a time, told apart by what it says.
         var id: String {
             switch self {
             case .failure(let message): return "failure-\(message)"
-            case .startOver(let title): return "startOver-\(title)"
+            case .startOver(let title, let reason): return "startOver-\(title)-\(reason)"
             }
         }
 
@@ -121,7 +121,7 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
         var title: String {
             switch self {
             case .failure: return AudioEditorWording.openFailedTitle
-            case .startOver(let bookTitle): return AudioEditorWording.historyUnusableQuestion(book: bookTitle)
+            case .startOver(let bookTitle, let reason): return reason.question(book: bookTitle)
             }
         }
 
@@ -130,7 +130,7 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
         var message: String {
             switch self {
             case .failure(let message): return message
-            case .startOver: return AudioEditorWording.historyUnusableExplanation
+            case .startOver(_, let reason): return reason.explanation
             }
         }
     }
@@ -301,13 +301,13 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
         tracksAsked = []
     }
 
-    /// Asks whether to start `book`'s edit history over, in an alert.
-    func confirmStartOver(for book: Book) async -> Bool {
+    /// Asks whether to start `book`'s edits over, for `reason`, in an alert.
+    func confirmStartOver(for book: Book, reason: AudioEditorLauncher.StartOverReason) async -> Bool {
         answerStartOver(false)
         startOverQuestions += 1
         return await withCheckedContinuation { continuation in
             startOverAnswer = continuation
-            alert = .startOver(bookTitle: book.title)
+            alert = .startOver(bookTitle: book.title, reason: reason)
         }
     }
 
@@ -686,7 +686,7 @@ extension AudioEditorLauncher.Services {
         AudioEditorLauncher.Services(
             readTracks: { try AudioEditorTracks.of($0) },
             chooseTrack: { [weak hub] book, tracks, _ in await hub?.chooseTrack(of: book, among: tracks) },
-            confirmStartOver: { [weak hub] book, _ in await hub?.confirmStartOver(for: book) ?? false },
+            confirmStartOver: { [weak hub] book, reason, _ in await hub?.confirmStartOver(for: book, reason: reason) ?? false },
             closeReader: { [weak hub] bookID in hub?.closeReader(bookID) },
             openSession: { bookID, audioFile, library, startingOver in
                 try await AudioEditSession.open(bookID: bookID, audioFile: audioFile, in: library, startingOver: startingOver)

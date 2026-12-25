@@ -174,6 +174,31 @@ final class AudioEditSaveTests: XCTestCase {
         XCTAssertEqual(session.list.audioFile, "Lock Keeper's Log.m4a")
     }
 
+    /// A FLAC track of a book of several, which TextMouth can't write again,
+    /// is saved as .m4a and listed once, in its old place, with and without a
+    /// manifest (B239): the FLAC file, still there while the book is read
+    /// afresh, is passed over, and goes once the record is written.
+    func testASavedTrackUnderANewNameIsListedOnce() async throws {
+        for manifest in [false, true] {
+            let (model, book, package) = try makeLibraryBookOfTracks(withManifest: manifest)
+            let session = try await AudioEditSession.open(bookID: book.id, audioFile: "audio/2.flac", in: model)
+            defer { session.close() }
+            try await session.perform(.trimEnd(at: 1))
+
+            let outcome = try await session.save()
+
+            XCTAssertEqual(outcome.audioFile, "audio/2.m4a")
+            let loaded = try BookContentAnalysisService.load(book: try XCTUnwrap(model.bookByID(book.id)))
+            XCTAssertTrue(loaded.usedPersistedIndex, "the save's own index is what is read, manifest: \(manifest)")
+            XCTAssertEqual(
+                loaded.audioFilePaths?.map { ($0 as NSString).lastPathComponent },
+                ["1.wav", "2.m4a", "3.wav"],
+                "manifest: \(manifest)"
+            )
+            XCTAssertFalse(FileManager.default.fileExists(atPath: package.appendingPathComponent("audio/2.flac").path))
+        }
+    }
+
     // MARK: - Helpers
 
     /// How a book's file is written.
@@ -183,6 +208,8 @@ final class AudioEditSaveTests: XCTestCase {
         case ramp
         /// AAC silence in an ADTS stream (raw AAC, ".aac").
         case adts
+        /// An empty folder of tracks, for the caller to fill.
+        case folder
     }
 
     /// A library of one audiobook named `name`, `frames` frames long, in a
@@ -213,8 +240,31 @@ final class AudioEditSaveTests: XCTestCase {
             try AudioTestFixtures.writeIdentityRamp(to: book.bookFileURL, frames: frames, sampleRate: Self.rate)
         case .adts:
             try writeADTSSilence(to: book.bookFileURL, frames: frames)
+        case .folder:
+            try FileManager.default.createDirectory(at: book.bookFileURL, withIntermediateDirectories: true)
         }
         model.library.addBook(book)
+        return (model, book, package)
+    }
+
+    /// A library of one audiobook of three tracks, 1.wav, 2.flac, and 3.wav,
+    /// each two seconds of tone, with a manifest naming them or without one,
+    /// and its package.
+    private func makeLibraryBookOfTracks(withManifest: Bool) throws -> (LibraryViewModel, Book, URL) {
+        let (model, book, package) = try makeLibraryBook(named: "audio", frames: 0, writer: .folder)
+        let folder = book.bookFileURL
+        try AudioTestFixtures.writeIdentityRamp(to: folder.appendingPathComponent("1.wav"), frames: 16_000, sampleRate: Self.rate)
+        try AudioTestFixtures.writeTone(
+            to: folder.appendingPathComponent("2.flac"),
+            frames: 16_000,
+            sampleRate: Self.rate,
+            settings: [AVFormatIDKey: kAudioFormatFLAC]
+        )
+        try AudioTestFixtures.writeIdentityRamp(to: folder.appendingPathComponent("3.wav"), frames: 16_000, sampleRate: Self.rate)
+        if withManifest {
+            let tracks = ["1.wav", "2.flac", "3.wav"].map { "{\"file\": \"\($0)\"}" }.joined(separator: ", ")
+            try Data("{\"tracks\": [\(tracks)]}".utf8).write(to: folder.appendingPathComponent("manifest.json"))
+        }
         return (model, book, package)
     }
 

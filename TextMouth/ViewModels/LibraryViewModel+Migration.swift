@@ -570,6 +570,9 @@ extension LibraryViewModel {
         do {
             try access.requireOnThisMac(book, reading: .all)
             guard access.presence(of: book.bookFileURL) == .present else { return nil }
+            // An audiobook the analyzer refuses launch after launch is left
+            // until it, TextMouth, or the system changes (B105).
+            guard !book.format.isAudio || !AudioAnalysisFailures.stillStands(for: book) else { return nil }
             return try access.read(book.bookFileURL) {
                 guard try needsContentAnalysis(book) || recordHoldsOtherWordCount(than: book) else { return nil }
                 let analysis = try BookContentAnalysisService.load(
@@ -593,7 +596,10 @@ extension LibraryViewModel {
             skips.record(book)
             return nil
         } catch {
-            // Silently skip books that fail to parse — they'll be parsed when opened
+            // A book that fails to parse is skipped, and parsed when it is
+            // opened. An audiobook's failure is logged and remembered (B105);
+            // a text book's is the cache pass's to say (B79).
+            if book.format.isAudio { AudioAnalysisFailures.note(error, of: book, access: access) }
             return nil
         }
     }

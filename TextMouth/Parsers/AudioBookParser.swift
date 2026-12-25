@@ -331,6 +331,10 @@ package enum AudioBookParser {
     /// - Parameter prober: checks that each file plays and measures it,
     ///   probing each file once; the app's AVFoundation probe unless a test
     ///   stands in for it.
+    /// - Parameter replaced: paths from `url` of files that are still in the
+    ///   folder but are not the book's tracks any more: a track an audio
+    ///   edit's save has written anew under another name, which stays until
+    ///   the book's record names the new file (B239).
     /// - Returns: the book's content, one file path per heading (for a
     ///   section of several clips, its first clip's file), and, for a
     ///   manifest with sections, the sections as the book plays them: a
@@ -343,9 +347,11 @@ package enum AudioBookParser {
     ///   `boundedSegments(_:fileDurations:)` describes.
     package static func parseDirectory(
         url: URL,
-        prober: AudioMediaProber = .avFoundation
+        prober: AudioMediaProber = .avFoundation,
+        leavingOut replaced: Set<String> = []
     ) async throws -> (content: DocumentContent, filePaths: [String], segments: [AudioSegment]?) {
         let audioFiles = try Self.audioFiles(in: url, scan: .package)
+            .filter { replaced.isEmpty || !replaced.contains(relativeName(of: $0, in: url)) }
 
         guard !audioFiles.isEmpty else {
             throw AudioParseError.noAudioFiles

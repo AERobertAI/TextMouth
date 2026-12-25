@@ -110,10 +110,13 @@ final class AudioEditSession: ObservableObject {
     /// Opens `audioFile` (by its path inside the package; the book's own
     /// file when nil) of the book `bookID` in `library` for editing.
     /// With `startingOver`, a history that cannot be read, already preserved
-    /// beside itself, is replaced by an empty one.
+    /// beside itself, is replaced by an empty one; and edits of the file that
+    /// no longer fit its audio are set aside (B208), leaving the audio as it
+    /// is now.
     /// - Throws: `AudioEditError.bookNotInLibrary`, `AudioConversionNeeded`
     ///   for a book with audio no reader may open, whose conversion this asks
-    ///   for (B88), the history store's errors (`.historyUnusable` without
+    ///   for (B88), `.editDoesNotFit` without `startingOver` for saved edits
+    ///   the audio no longer holds, the history store's errors (`.historyUnusable` without
     ///   `startingOver`), or the base audio's (`.missingAudio`,
     ///   `.audioInCloud`, `.unreadableAudio`).
     static func open(
@@ -158,6 +161,11 @@ final class AudioEditSession: ObservableObject {
                 makeProcessor: makeProcessor,
                 lease: lease
             )
+        } catch AudioEditError.editDoesNotFit where startingOver {
+            // The book stays in use until the session opened next uses it.
+            defer { lease.end() }
+            try await Self.setAsideEdits(of: file, place: place)
+            return try await open(bookID: bookID, audioFile: audioFile, in: library, startingOver: false)
         } catch {
             lease.end()
             throw error
@@ -717,6 +725,27 @@ final class AudioEditSession: ObservableObject {
         try await OffMainWork.runThrowing {
             let file = try AVAudioFile(forReading: url)
             return Double(file.length) / file.processingFormat.sampleRate
+        }
+    }
+
+    /// Takes the edits of `audioFile` out of the book's history, keeping a
+    /// copy of them in its package, with one line in the debug log. The
+    /// podcast chapters set aside for the audio as it was before those edits
+    /// go, as when a history is started over: they fit no audio that an undo
+    /// now reaches.
+    private static func setAsideEdits(of audioFile: String, place: AudioBookPlace) async throws {
+        try await changeHistory(place: place) { history in
+            guard let list = history.list(for: audioFile) else { return }
+            let copy = try AudioEditPackage.keepSetAside(list, inPackage: place.package)
+            history.removeList(for: audioFile)
+            DiagnosticLog.event(
+                .storage,
+                "AUDIO_EDITS_FILE: \(list.entries.count) edit(s) no longer fit the audio and were set aside; preserved copy: \(copy)"
+            )
+        }
+        guard audioFile == place.bookFile else { return }
+        await OffMainWork.run {
+            StorageBoundary.shared.perform(.audioEditing) { _ in AudioEditPackage.discardSetAsidePodcastChapters(inPackage: place.package) }
         }
     }
 

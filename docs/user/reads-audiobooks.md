@@ -63,7 +63,8 @@ Not yet checked:
 - An Ogg file named .m4a, or an MP2 feed episode saved as .mp3, is converted all the same.
 - So is an .m4a, .m4b, .mp4, .m4v, or .mov file with Opus or Vorbis in any of its sound tracks.
   In any other such file the first sound track decides: AAC, Apple Lossless, and MP3 stay as they are, and other sound, such as AC-3, DTS, AMR, FLAC, or PCM, is converted.
-- The Mac refuses a file whose MP2 or MP3 sound is named by MPEG-4's own number, as ffmpeg writes an .mp4, since Apple's software finds no sound in it.
+- MP3 sound that such a file names by MPEG-4's own number, as ffmpeg writes an .mp4, stays as it is: Apple's software finds no sound under that name, so the book's copy, not your file, gets QuickTime's name for it.
+  MP1 and MP2 sound named so is converted.
 - Apple's audio code never opens a file with Ogg, Opus, or Vorbis sound inside TextMouth, whatever its name, not even for its tags: TextMouth reads them from the file's own bytes, and names the book for the file when they can't be read.
 - An audio file whose header claims an absurd length, past a year, or an absurd sample rate is refused rather than crashing the import.
 
