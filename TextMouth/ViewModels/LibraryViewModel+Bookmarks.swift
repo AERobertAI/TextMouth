@@ -27,12 +27,14 @@ extension LibraryViewModel {
         }
     }
 
-    func updateBookmarkLabel(bookID: UUID, bookmarkID: UUID, label: String) {
-        guard let bookIndex = library.books.firstIndex(where: { $0.id == bookID }),
-              let bmIndex = library.books[bookIndex].bookmarks.firstIndex(where: { $0.id == bookmarkID }) else { return }
-        library.books[bookIndex].bookmarks[bmIndex].label = label
+    /// Gives `bookmark` of the book `bookID` the note `label`, and saves it in the book's row and its record. A bookmark
+    /// that was deleted on another device meanwhile is kept with the note (`Library.updateBookmarkLabel`).
+    func updateBookmarkLabel(bookID: UUID, bookmark: Bookmark, label: String) {
+        library.updateBookmarkLabel(bookID: bookID, bookmark: bookmark, label: label)
         save()
-        LibraryPersistenceService.saveBookInfo(for: library.books[bookIndex])
+        if let book = library.books.first(where: { $0.id == bookID }) {
+            LibraryPersistenceService.saveBookInfo(for: book)
+        }
     }
 
     func removeBookmark(bookID: UUID, bookmarkID: UUID) {

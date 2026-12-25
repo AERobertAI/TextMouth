@@ -397,6 +397,29 @@ final class SyncReaderPlaceTests: XCTestCase {
         }
     }
 
+    /// A bookmark is deleted on another device while its note is being edited
+    /// here. Save keeps it, with the note, at its place among the others, in
+    /// the reader's list and in the library; until then, as after Cancel, it
+    /// stays deleted.
+    func testSavingANoteKeepsABookmarkDeletedMeanwhile() {
+        let (reader, library, book) = makeReader()
+        let marks = (1...3).map { number in
+            Bookmark(number: number, chapterIndex: 0, characterOffset: 20 * number, dateCreated: Date(timeIntervalSince1970: TimeInterval(number)))
+        }
+        _ = mergeMarks(into: book, of: library) { $0.bookmarks = marks }
+        // The panel and the iPhone's sheet edit a copy of the bookmark.
+        let edited = reader.bookmarks[1]
+        _ = mergeMarks(into: book, of: library) { $0.bookmarks.removeAll { $0.id == edited.id } }
+        XCTAssertEqual(reader.bookmarks.map(\.id), [marks[0].id, marks[2].id])
+
+        reader.updateBookmarkLabel(edited, label: "Read this again")
+
+        var kept = marks
+        kept[1].label = "Read this again"
+        XCTAssertEqual(reader.bookmarks, kept)
+        XCTAssertEqual(library.bookByID(book.id)?.bookmarks, kept)
+    }
+
     /// A bookmark another device saved in a later version of the text is
     /// listed at its words in the text this reader shows, while the book
     /// plays on.
