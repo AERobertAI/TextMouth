@@ -701,6 +701,29 @@ class WholeTrainVerdictTests(RemoteTrainCase):
         self.assertIn("FAILED (Mac suite and iPhone tests); yours: 12 Mac failures, 3 iPhone failures, 0 compile errors", post)
         self.assertIn("see build/orchestrator/train/results/trainverdict.md", post)
 
+    def test_iphone_build_not_run_never_passes_the_train_even_when_iphone_tests_were_not_asked(self):
+        # Run 46585632825 (TL35): setup-xcode failed, so ios-summary.txt was NOT RUN while ios-ui-summary.txt was NOT ASKED.
+        self.branch("alpha", {"a.txt": "a"}, areas=["stats"], classes=["FooTests"])
+        not_run_build = "iOS build: NOT RUN\nReason: its job reported nothing (it failed before the build, or was cancelled)\n"
+        download = with_interface_tests(with_iphone_build(results(PASSING_SUMMARY, PASSING_LOG), not_run_build), UI_NOT_ASKED)
+        self.gh_runs(download, view=DONE_FAILED)
+        self.assertEqual(self.run_train(), "ran")
+        summary = (next(train.TRAINS.iterdir()) / "summary.md").read_text()
+        result = self.result_of("alpha")
+        post = self.posts_to("alpha")[-1]
+        self.assertIn("- Verdict: FAILED (iPhone build not run)", summary)
+        self.assertIn("- Mac suite verdict: PASSED", summary)
+        self.assertIn("- Verdict of the whole train: FAILED (iPhone build not run)", result)
+        self.assertRegex(post, r"^train \S+: FAILED \(iPhone build not run\); .*; iPhone build NOT RUN;")
+
+    def test_iphone_tests_not_run_never_pass_the_train(self):
+        # TL35: a train whose iPhone tests reported NOT RUN must fail the whole train and say so on the board.
+        not_run_ui = "iOS UI tests: NOT RUN\nReason: the step reported nothing\n"
+        summary, result, post = self.run_with(PASSING_SUMMARY, PASSING_LOG, not_run_ui, DONE_FAILED)
+        self.assertIn("- Verdict: FAILED (iPhone tests)", summary)
+        self.assertIn("- Verdict of the whole train: FAILED (iPhone tests)", result)
+        self.assertRegex(post, r"^train \S+: FAILED \(iPhone tests\);")
+
     def test_the_verdict_function_on_every_pair(self):
         passed, failed = ("PASSED", "", [], []), ("FAILED", "", [], [])
         for mac, interface, expected in [
@@ -714,6 +737,15 @@ class WholeTrainVerdictTests(RemoteTrainCase):
             verdict = train.train_verdict(mac, interface)
             self.assertEqual(verdict, expected, (mac, interface))
             self.assertTrue(verdict.startswith("PASSED") or verdict.startswith("FAILED") or verdict == "NOT RUN")
+        for mac, interface, ios_build, expected in [
+                ("PASSED", None, "NOT RUN", "FAILED (iPhone build not run)"),
+                ("PASSED", (train.IOS_UI_NOT_ASKED, "", [], []), "NOT RUN", "FAILED (iPhone build not run)"),
+                ("FAILED", (train.IOS_UI_NOT_ASKED, "", [], []), "NOT RUN", "FAILED (Mac suite and iPhone build not run)"),
+                ("PASSED", ("NOT RUN", "", [], []), "NOT RUN", "FAILED (iPhone tests)"),
+                ("PASSED", None, "FAILED", "PASSED"),
+                ("PASSED", None, "PASSED", "PASSED"),
+                ("NOT RUN", None, "NOT RUN", "NOT RUN")]:
+            self.assertEqual(train.train_verdict(mac, interface, (), ios_build), expected, (mac, interface, ios_build))
 
 
 # The file of FR78's two Swift warnings, and the warnings as a train lists them: their path from the repository's top.
