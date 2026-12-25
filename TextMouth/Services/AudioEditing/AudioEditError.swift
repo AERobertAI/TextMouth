@@ -49,6 +49,18 @@ enum AudioEditError: LocalizedError, Equatable, Sendable {
     /// could not start, nor an installed ffmpeg it may use can write it.
     case mp3NeedsFFmpeg
 
+    /// What `audioInCloud` says, on the iPhone or the Mac.
+    static func audioIsInCloud(isPhone: Bool = ThisDevice.isPhone) -> String {
+        SentenceWording.joined([
+            isPhone
+                ? SavedTextWording.fileIsNotHere(isPhone: true)
+                // Translators: Said when an audio file that the edits need is only in the cloud. A second sentence says to download the book and try again.
+                : InterfaceText.line("audioEditError.audioInCloud.only", "The audio is only in the cloud, not on this Mac yet."),
+            // Translators: Ends a message saying the book's audio is only in the cloud: what to do about it.
+            InterfaceText.line("audioEditError.audioInCloud.download", "Download the book, then try again.")
+        ])
+    }
+
     var errorDescription: String? {
         switch self {
         case .bookNotInLibrary:
@@ -88,12 +100,7 @@ enum AudioEditError: LocalizedError, Equatable, Sendable {
             // Translators: Said when saving the edited audio is refused because a reader has the book open and plays the file the save would replace.
             return InterfaceText.line("audioEditError.bookIsOpen", "The book is open in a reader. Close it, then save again.")
         case .audioInCloud:
-            return SentenceWording.joined([
-                // Translators: Said when an audio file that the edits need is only in the cloud. A second sentence says to download the book and try again.
-                InterfaceText.line("audioEditError.audioInCloud.only", "The audio is only in the cloud, not on this Mac yet."),
-                // Translators: Ends a message saying the book's audio is only in the cloud: what to do about it.
-                InterfaceText.line("audioEditError.audioInCloud.download", "Download the book, then try again.")
-            ])
+            return Self.audioIsInCloud()
         case .originalNeeded:
             return SentenceWording.joined([
                 // Translators: Said when the edits wait to be rendered from an original audio that is gone. A second sentence says what helps.

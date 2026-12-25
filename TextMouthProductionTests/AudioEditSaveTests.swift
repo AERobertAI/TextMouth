@@ -234,6 +234,10 @@ final class AudioEditSaveTests: XCTestCase {
 
         XCTAssertEqual(try AudioTestFixtures.floatSamples(of: package.appendingPathComponent("audio/1.wav")).count, 16_000)
         XCTAssertEqual(model.bookByID(book.id), before)
+        // The iPhone doesn't speak of a Mac.
+        XCTAssertEqual(
+            AudioEditError.audioIsInCloud(isPhone: true), "This book's file isn't on this iPhone. Download the book, then try again."
+        )
     }
 
     // MARK: - Helpers
