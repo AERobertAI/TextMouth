@@ -937,17 +937,20 @@ final class SyncChangedContentTests: XCTestCase {
     }
 
     /// A book that a power cut emptied before its first copy doesn't go up: recorded as the book's copy, it would keep
-    /// another device's good one from ever going up. With its file back, it goes up as any book does.
+    /// another device's good one from ever going up. The status names it (FU94). With its file back, it goes up as any
+    /// book does.
     func testABookEmptiedBeforeItsFirstCopyWaitsForItsFile() async throws {
-        let world = try await makeWorld()
-        let package = try package(of: importBook("A book imported a moment ago.", on: world.mac), on: world.mac)
+        let world = try await makeWorld(), id = try importBook("A book imported a moment ago.", on: world.mac)
+        let package = try package(of: id, on: world.mac), title = try XCTUnwrap(world.mac.host.bookByID(id)?.title)
         let file = package.appendingPathComponent(Name.book), whole = try Data(contentsOf: file)
         try PowerCut.emptied.strike(file)
         await sync(world.mac)
         XCTAssertNil(StoreFetch.pointer(in: package), "nothing of it went up")
+        XCTAssertEqual(world.mac.center.status.booksEmptied, [title])
         try whole.write(to: file)
         await sync(world.mac)
         XCTAssertNotNil(StoreFetch.pointer(in: package))
+        XCTAssertEqual(world.mac.center.status.booksEmptied, [])
     }
 
     /// One cut short is whole again after a sync, and nothing goes up. While the book is open, or was opened as the
@@ -960,6 +963,7 @@ final class SyncChangedContentTests: XCTestCase {
         await sync(world.phone)
         XCTAssertEqual(try Data(contentsOf: file), PowerCut.cutShort.left, "untouched while the book is open")
         XCTAssertEqual(manifests(world).count, 1)
+        XCTAssertEqual(world.phone.center.status.booksNotCopied, [], "an open book only waits until it is closed")
         world.phone.host.freeForLooks = nil
         await sync(world.phone)
         XCTAssertEqual(try Data(contentsOf: file), PowerCut.whole)
@@ -969,7 +973,7 @@ final class SyncChangedContentTests: XCTestCase {
     }
 
     /// On a connection that costs, or with the disk nearly full, no good copy is fetched unasked. The book waits, and
-    /// nothing of it goes up.
+    /// nothing of it goes up, which the status says (FU94).
     func testAFileCutShortWaitsWhileItsGoodCopyMayNotBeFetched() async throws {
         let world = try await makeWorld(content: PowerCut.whole), file = world.phonePackage.appendingPathComponent(Name.book)
         try PowerCut.cutShort.strike(file)
@@ -984,6 +988,7 @@ final class SyncChangedContentTests: XCTestCase {
             await sync(phone)
             XCTAssertEqual(try Data(contentsOf: file), isPutBack ? PowerCut.whole : PowerCut.cutShort.left)
             XCTAssertEqual(manifests(world).count, 1, "nothing went up")
+            XCTAssertEqual(phone.center.status.booksNotCopied, isPutBack ? [] : [phone.host.bookByID(world.bookID)?.title])
         }
     }
 

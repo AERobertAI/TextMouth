@@ -817057,6 +817057,162 @@
         }
       }
     },
+    "sync.status.emptied" : {
+      "comment" : "A line of the sync status: the files of some books in the library are empty, as a power cut can leave them, so TextMouth doesn't copy them. %@ is one or more book titles in quotation marks, such as \"“Emma” and “Persuasion”\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لم تُنسخ إلى iCloud Drive، لأن ملف الكتاب فارغ: %@. لإصلاح كتاب، استورد ملفه مرة أخرى."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive-এ কপি হয়নি, কারণ বইয়ের ফাইল খালি: %@। কোনো বই ঠিক করতে তার ফাইল আবার আমদানি করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nicht in iCloud Drive kopiert, weil die Datei des Buchs leer ist: %@. Um ein Buch zu reparieren, importiere seine Datei erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not copied to iCloud Drive, because the book's file is empty: %@. To repair a book, import its file again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sin copiar en iCloud Drive, porque el archivo del libro está vacío: %@. Para reparar un libro, vuelve a importar su archivo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "در iCloud Drive کپی نشده است، چون فایل کتاب خالی است: %@. برای تعمیر یک کتاب، فایل آن را دوباره وارد کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pas copié dans iCloud Drive, car le fichier du livre est vide : %@. Pour réparer un livre, importez de nouveau son fichier."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לא הועתק ל-iCloud Drive, כי הקובץ של הספר ריק: %@. כדי לתקן ספר, יש לייבא שוב את הקובץ שלו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive में कॉपी नहीं हुई, क्योंकि पुस्तक की फ़ाइल ख़ाली है: %@। पुस्तक को ठीक करने के लिए उसकी फ़ाइल फिर से आयात करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tidak disalin ke iCloud Drive, karena file bukunya kosong: %@. Untuk memperbaiki buku, impor lagi file-nya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non copiato in iCloud Drive, perché il file del libro è vuoto: %@. Per riparare un libro, importa di nuovo il suo file."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ブックのファイルが空のため、iCloud Drive にコピーされていません: %@。ブックを修復するには、そのファイルをもう一度読み込んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "책의 파일이 비어 있어 iCloud Drive에 복사되지 않았습니다: %@. 책을 복구하려면 해당 파일을 다시 가져오십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Niet gekopieerd naar iCloud Drive, omdat het bestand van het boek leeg is: %@. Importeer het bestand opnieuw om een boek te herstellen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nie skopiowano do iCloud Drive, bo plik książki jest pusty: %@. Aby naprawić książkę, zaimportuj jej plik ponownie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Não copiado para o iCloud Drive, porque o arquivo do livro está vazio: %@. Para reparar um livro, importe o arquivo dele de novo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не скопировано в iCloud Drive, потому что файл книги пуст: %@. Чтобы восстановить книгу, импортируйте её файл ещё раз."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Inte kopierat till iCloud Drive, eftersom bokens fil är tom: %@. Importera filen igen för att reparera en bok."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไม่ได้คัดลอกไปยัง iCloud Drive เพราะไฟล์ของหนังสือว่างเปล่า: %@ หากต้องการซ่อมหนังสือ ให้นำเข้าไฟล์ของหนังสืออีกครั้ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitabın dosyası boş olduğu için iCloud Drive'a kopyalanmadı: %@. Bir kitabı onarmak için dosyasını yeniden içe aktarın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не скопійовано в iCloud Drive, бо файл книги порожній: %@. Щоб відновити книгу, імпортуйте її файл ще раз."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive میں کاپی نہیں ہوئی، کیونکہ کتاب کی فائل خالی ہے: %@۔ کتاب کو ٹھیک کرنے کے لیے اس کی فائل دوبارہ درآمد کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chưa được sao chép vào iCloud Drive vì tệp của sách trống: %@. Để sửa một cuốn sách, hãy nhập lại tệp của sách đó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "未拷贝到 iCloud Drive，因为图书的文件是空的：%@。要修复图书，请重新导入其文件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "未拷貝到 iCloud Drive，因為書籍的檔案是空的：%@。若要修復書籍，請重新輸入其檔案。"
+          }
+        }
+      }
+    },
     "sync.status.folderMissing" : {
       "comment" : "The Sync status when the TextMouth Sync folder cannot be found. %@ names the device (\"this Mac\" or \"this iPhone\"), whose library is unchanged. TextMouth Sync is the folder's name and is not translated.",
       "extractionState" : "manual",
