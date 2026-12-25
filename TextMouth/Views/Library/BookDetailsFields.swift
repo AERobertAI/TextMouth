@@ -71,4 +71,24 @@ enum BookDetailsWording {
         // Translators: Name of the book information sheet's field for the person who reads an audiobook aloud; VoiceOver reads it as the field's label.
         InterfaceText.line("bookDetails.narrator", "Narrator")
     }
+
+    // MARK: Spoken
+
+    /// What a spoken summary says of a book in `series`, with its `number`
+    /// there when it has one: "Series: Harbour Tales, number 2".
+    static func seriesPart(_ series: String, number: String?) -> String {
+        guard let number else {
+            // Translators: Speak Full Info: the part of a book's summary that names the series it belongs to. %@ is the series' name.
+            return InterfaceText.line("bookDetails.seriesPart", "Series: \(series)")
+        }
+        // Translators: Speak Full Info: the part of a book's summary that names the series it belongs to and its place there. %1$@ is the series' name, %2$@ the book's number in it, as written, such as 2 or 1.5.
+        return InterfaceText.line("bookDetails.seriesPart.numbered", "Series: \(series), number \(number)")
+    }
+
+    /// Who reads a book aloud, as a summary and an audiobook's row say it:
+    /// "Narrated by Ines Vale".
+    static func narratedBy(_ narrator: String) -> String {
+        // Translators: Names the person who reads an audiobook aloud, in the spoken summary of a book and in its row of the Library list, right after the author. %@ is the narrator's name.
+        InterfaceText.line("bookDetails.narratedBy", "Narrated by \(narrator)")
+    }
 }

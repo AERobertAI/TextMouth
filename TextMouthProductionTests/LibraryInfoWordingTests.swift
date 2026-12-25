@@ -96,6 +96,33 @@ final class LibraryInfoWordingTests: XCTestCase {
         )
     }
 
+    /// The full summary says the series, its number and the narrator right
+    /// after the title and the author, and the brief one says none (FU100).
+    func testAFullSummaryNamesSeriesAndNarratorAfterTheAuthor() {
+        var book = middlemarch
+        book.details.series = "Harbour Tales"
+        book.details.seriesNumber = "1.5"
+        book.details.narrator = "Ines Vale"
+        let full = LibraryInfoWording.full(.book(book), now: now, calendar: calendar, locale: locale)
+        XCTAssertTrue(
+            full.hasPrefix("Middlemarch. By George Eliot. Series: Harbour Tales, number 1.5. Narrated by Ines Vale. EPUB. In Classics."),
+            full
+        )
+        XCTAssertEqual(LibraryInfoWording.brief(.book(book)), LibraryInfoWording.brief(.book(middlemarch)))
+
+        // No number, no author: the series stands after the title alone, and
+        // a number without a series says nothing.
+        book.author = ""
+        book.details.seriesNumber = ""
+        book.details.narrator = ""
+        XCTAssertTrue(LibraryInfoWording.full(.book(book), now: now, calendar: calendar, locale: locale)
+            .hasPrefix("Middlemarch. Series: Harbour Tales. EPUB."))
+        book.details.series = " "
+        book.details.seriesNumber = "3"
+        XCTAssertTrue(LibraryInfoWording.full(.book(book), now: now, calendar: calendar, locale: locale)
+            .hasPrefix("Middlemarch. EPUB."))
+    }
+
     /// The dates and the file's size are in the interface's language, also after a switch of language (B152): Speak Info gives
     /// no locale of its own.
     func testAFullSummarysDatesAndSizeAreInTheInterfaceLanguage() {

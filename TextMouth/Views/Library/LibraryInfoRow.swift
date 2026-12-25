@@ -214,7 +214,8 @@ extension BookInfoFacts {
             readingListPlace: place,
             brailleCode: book.brailleCodeDescription,
             brailleFileCharacters: book.brailleFileCodeDescription,
-            textEncoding: book.textEncodingDescription
+            textEncoding: book.textEncodingDescription,
+            details: book.namedDetails
         )
     }
 
