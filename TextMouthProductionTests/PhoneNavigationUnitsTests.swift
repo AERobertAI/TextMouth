@@ -1,7 +1,7 @@
 import XCTest
 @testable import TextMouth
 
-/// `PhoneNavigationUnits`: what each kind of book offers, the unit in force,
+/// `PlaybackSkipUnitPolicy`: what each kind of book offers, the unit in force,
 /// and adjusting through the units, by the spec's "Navigation unit".
 @MainActor
 final class PhoneNavigationUnitsTests: XCTestCase {
@@ -15,7 +15,7 @@ final class PhoneNavigationUnitsTests: XCTestCase {
         /// Resolve as for a book without pages.
         func pair(audio: Bool = false, second: Bool = false, forward: String? = nil, back: String? = nil) -> PhoneSkipPair {
             PhoneDefaults.skipPair(
-                isAudio: audio, offered: PhoneNavigationUnits.offered(isAudioBook: audio, hasSeveralPages: false),
+                isAudio: audio, offered: PlaybackSkipUnitPolicy.offered(isAudioBook: audio, hasSeveralPages: false),
                 in: store, secondary: second, localForward: forward, localBackward: back
             )
         }
@@ -40,10 +40,10 @@ final class PhoneNavigationUnitsTests: XCTestCase {
         XCTAssertEqual(pair(), PhoneSkipPair(forward: .heading, backward: .paragraph))
     }
 
-    /// A text book with pages offers every unit, in the Mac's order.
+    /// A text book with pages offers every unit, in the pickers' order.
     func testATextBookWithPagesOffersEveryUnitInTheMacsOrder() {
         XCTAssertEqual(
-            PhoneNavigationUnits.offered(isAudioBook: false, hasSeveralPages: true),
+            PlaybackSkipUnitPolicy.offered(isAudioBook: false, hasSeveralPages: true),
             SkipUnit.allCases
         )
     }
@@ -51,7 +51,7 @@ final class PhoneNavigationUnitsTests: XCTestCase {
     /// A text book without pages leaves out Page alone.
     func testATextBookWithoutPagesLeavesOutPage() {
         XCTAssertEqual(
-            PhoneNavigationUnits.offered(isAudioBook: false, hasSeveralPages: false),
+            PlaybackSkipUnitPolicy.offered(isAudioBook: false, hasSeveralPages: false),
             SkipUnit.allCases.filter { $0 != .page }
         )
     }
@@ -60,11 +60,11 @@ final class PhoneNavigationUnitsTests: XCTestCase {
     /// offered; nor Page without pages.
     func testAnAudiobookLeavesOutSentenceParagraphAndPageWithoutPages() {
         XCTAssertEqual(
-            PhoneNavigationUnits.offered(isAudioBook: true, hasSeveralPages: false),
+            PlaybackSkipUnitPolicy.offered(isAudioBook: true, hasSeveralPages: false),
             [.seconds10, .seconds15, .seconds30, .seconds60, .heading, .subheading, .bookmark]
         )
         XCTAssertEqual(
-            PhoneNavigationUnits.offered(isAudioBook: true, hasSeveralPages: true),
+            PlaybackSkipUnitPolicy.offered(isAudioBook: true, hasSeveralPages: true),
             [.seconds10, .seconds15, .seconds30, .seconds60, .page, .heading, .subheading, .bookmark]
         )
     }
@@ -72,14 +72,14 @@ final class PhoneNavigationUnitsTests: XCTestCase {
     /// The book's own unit is in force when the book offers it
     /// (`PhoneDefaults.navigationUnit`, which the reader's model asks).
     func testTheBooksOwnUnitIsInForce() {
-        let offered = PhoneNavigationUnits.offered(isAudioBook: false, hasSeveralPages: true)
+        let offered = PlaybackSkipUnitPolicy.offered(isAudioBook: false, hasSeveralPages: true)
         XCTAssertEqual(unitInForce(own: "Bookmark", isAudio: false, offered: offered), .bookmark)
     }
 
     /// With no unit of its own, or one naming no unit, the kind's default is
     /// in force: Settings' choice, else Sentence for a text book.
     func testWithoutAUnitOfItsOwnTheKindsDefaultIsInForce() {
-        let offered = PhoneNavigationUnits.offered(isAudioBook: false, hasSeveralPages: false)
+        let offered = PlaybackSkipUnitPolicy.offered(isAudioBook: false, hasSeveralPages: false)
         XCTAssertEqual(unitInForce(own: nil, isAudio: false, offered: offered), .sentence)
         XCTAssertEqual(unitInForce(own: "Chapter", isAudio: false, offered: offered, textDefault: .heading), .heading)
     }
@@ -87,37 +87,50 @@ final class PhoneNavigationUnitsTests: XCTestCase {
     /// A saved unit the book doesn't offer, such as an audiobook's Sentence
     /// or Page in a book without pages, falls to the kind's default.
     func testAUnitTheBookDoesntOfferFallsToTheDefault() {
-        let audio = PhoneNavigationUnits.offered(isAudioBook: true, hasSeveralPages: false)
+        let audio = PlaybackSkipUnitPolicy.offered(isAudioBook: true, hasSeveralPages: false)
         XCTAssertEqual(unitInForce(own: "Sentence", isAudio: true, offered: audio, audioDefault: .seconds30), .seconds30)
-        let text = PhoneNavigationUnits.offered(isAudioBook: false, hasSeveralPages: false)
+        let text = PlaybackSkipUnitPolicy.offered(isAudioBook: false, hasSeveralPages: false)
         XCTAssertEqual(unitInForce(own: "Page", isAudio: false, offered: text), .sentence)
     }
 
     /// A default the book doesn't offer either, such as Page for an
     /// audiobook without pages, falls to the spec's 15 seconds.
     func testADefaultTheBookDoesntOfferFallsToTheSpecsFallback() {
-        let audio = PhoneNavigationUnits.offered(isAudioBook: true, hasSeveralPages: false)
+        let audio = PlaybackSkipUnitPolicy.offered(isAudioBook: true, hasSeveralPages: false)
         XCTAssertEqual(unitInForce(own: nil, isAudio: true, offered: audio, audioDefault: .page), .seconds15)
+    }
+
+    /// An audiobook that keeps Sentence, as one set on another device may,
+    /// moves by 15 seconds, and the lock screen and a headset promise the same
+    /// (B160).
+    func testTheLockScreenPromisesTheSecondsAnAudiobookFallsBackTo() {
+        let steps = PhoneDefaults.skipPair(
+            isAudio: true, offered: PlaybackSkipUnitPolicy.offered(isAudioBook: true, hasSeveralPages: false),
+            in: makeSandboxedPreferences("AudiobookSentence"), localForward: "Sentence", localBackward: "Paragraph"
+        )
+        XCTAssertEqual(steps, PhoneSkipPair(forward: .seconds15, backward: .seconds15))
+        let commands = PhoneRemoteCommandPolicy(unitInForce: { steps }, forward: .sentence, backward: .sentence)
+        XCTAssertEqual([commands.skipForwardSeconds, commands.skipBackwardSeconds], [15, 15])
     }
 
     /// Adjusting up gives the next offered unit, and wraps from the last to
     /// the first; adjusting down goes back, and wraps the other way.
     func testAdjustingStepsThroughTheOfferedUnitsAndWraps() {
-        let offered = PhoneNavigationUnits.offered(isAudioBook: false, hasSeveralPages: false)
-        XCTAssertEqual(PhoneNavigationUnits.unit(after: .sentence, up: true, in: offered), .paragraph)
+        let offered = PlaybackSkipUnitPolicy.offered(isAudioBook: false, hasSeveralPages: false)
+        XCTAssertEqual(PlaybackSkipUnitPolicy.unit(after: .sentence, up: true, in: offered), .paragraph)
         // Page isn't offered, so Paragraph steps to Heading.
-        XCTAssertEqual(PhoneNavigationUnits.unit(after: .paragraph, up: true, in: offered), .heading)
-        XCTAssertEqual(PhoneNavigationUnits.unit(after: .bookmark, up: true, in: offered), .seconds10)
-        XCTAssertEqual(PhoneNavigationUnits.unit(after: .seconds10, up: false, in: offered), .bookmark)
-        XCTAssertEqual(PhoneNavigationUnits.unit(after: .heading, up: false, in: offered), .paragraph)
+        XCTAssertEqual(PlaybackSkipUnitPolicy.unit(after: .paragraph, up: true, in: offered), .heading)
+        XCTAssertEqual(PlaybackSkipUnitPolicy.unit(after: .bookmark, up: true, in: offered), .seconds10)
+        XCTAssertEqual(PlaybackSkipUnitPolicy.unit(after: .seconds10, up: false, in: offered), .bookmark)
+        XCTAssertEqual(PlaybackSkipUnitPolicy.unit(after: .heading, up: false, in: offered), .paragraph)
     }
 
     /// A unit not offered steps to the offered unit beside where it sits in
     /// the Mac's order, so a step never lands on a unit that does nothing.
     func testAUnitNotOfferedStepsToItsOfferedNeighbor() {
-        let audio = PhoneNavigationUnits.offered(isAudioBook: true, hasSeveralPages: false)
-        XCTAssertEqual(PhoneNavigationUnits.unit(after: .sentence, up: true, in: audio), .heading)
-        XCTAssertEqual(PhoneNavigationUnits.unit(after: .paragraph, up: false, in: audio), .seconds60)
+        let audio = PlaybackSkipUnitPolicy.offered(isAudioBook: true, hasSeveralPages: false)
+        XCTAssertEqual(PlaybackSkipUnitPolicy.unit(after: .sentence, up: true, in: audio), .heading)
+        XCTAssertEqual(PlaybackSkipUnitPolicy.unit(after: .paragraph, up: false, in: audio), .seconds60)
     }
 
     /// Every step from every unit, both ways, lands on an offered unit, and
@@ -125,10 +138,10 @@ final class PhoneNavigationUnitsTests: XCTestCase {
     func testEveryStepLandsOnAnOfferedUnit() {
         for isAudioBook in [false, true] {
             for hasPages in [false, true] {
-                let offered = PhoneNavigationUnits.offered(isAudioBook: isAudioBook, hasSeveralPages: hasPages)
+                let offered = PlaybackSkipUnitPolicy.offered(isAudioBook: isAudioBook, hasSeveralPages: hasPages)
                 for unit in SkipUnit.allCases {
                     for up in [false, true] {
-                        XCTAssertTrue(offered.contains(PhoneNavigationUnits.unit(after: unit, up: up, in: offered)))
+                        XCTAssertTrue(offered.contains(PlaybackSkipUnitPolicy.unit(after: unit, up: up, in: offered)))
                     }
                 }
                 // No unit offered fails here, never traps below.
@@ -140,7 +153,7 @@ final class PhoneNavigationUnitsTests: XCTestCase {
                 var unit = first
                 for _ in offered {
                     visited.append(unit)
-                    unit = PhoneNavigationUnits.unit(after: unit, up: true, in: offered)
+                    unit = PlaybackSkipUnitPolicy.unit(after: unit, up: true, in: offered)
                 }
                 XCTAssertEqual(visited, offered)
                 XCTAssertEqual(unit, first)

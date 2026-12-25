@@ -542,7 +542,7 @@ struct PhoneReaderView: View {
             return {
                 let forward = command == .cycleForwardNavigationUnit
                 let current = model.steps(of: reader).unit(forward: forward)
-                let next = PhoneNavigationUnits.unit(after: current, up: true, in: model.offeredUnits(of: reader))
+                let next = PlaybackSkipUnitPolicy.unit(after: current, up: true, in: model.offeredUnits(of: reader))
                 model.choose(next, direction: forward ? .forward : .backward)
                 PhoneAnnouncer.say(model.steps(of: reader).value)
             }

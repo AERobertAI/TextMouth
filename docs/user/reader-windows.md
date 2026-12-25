@@ -207,7 +207,7 @@ The Playback menu holds Play / Pause, Skip Forward and Skip Backward, Cycle Forw
 Full Summary, then, while the window's book holds the media controls (see [Release Media Controls](reader-media-and-sleep-timer.md#release-media-controls)), Release Media Controls, and last Copy Reading Position (Shift-Command-P) and [Search in Book](reader-search.md#search-in-book) (Command-F).
 
 ## Skip by sentence, by paragraph, and by seconds
-<!-- id: reader-skip-sentence-paragraph; keys: Sentence, Paragraph, navigation unit, previous sentence, full stop, abbreviation, seconds, word count; status: incomplete; issues: B160; src: TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/Base/SentenceMarks.swift, TextMouth/Parsers/WordTally.swift -->
+<!-- id: reader-skip-sentence-paragraph; keys: Sentence, Paragraph, navigation unit, previous sentence, full stop, abbreviation, seconds, word count; src: TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Base/SentenceMarks.swift, TextMouth/Parsers/WordTally.swift -->
 
 With Sentence or Paragraph as the navigation unit, Skip Forward goes to the start of the next one, and Skip Backward to the start of the one being read, or from its start to the one before.
 A playing book reads on from where a move lands, so for two seconds Skip Backward counts from there: pressed again it goes one further back, and right after Skip Forward it goes to the one before.
@@ -219,8 +219,8 @@ A skip out of the section says the heading there, or "Next section" or "Previous
   A period before a space does, even after "Mr.".
 - A blank line ends one too, as after a heading, a list's item, or a verse; a line break alone doesn't.
 - Thai marks no sentence's end, so each paragraph counts as one sentence there.
-- On the Mac, the pickers still offer both units for an audiobook, which has no words to go by (B160).
-  Skipping by either says "Sentence and paragraph skips aren't available in audiobooks." and moves nothing.
+- An audiobook has no words to go by, so its navigation unit pickers leave out Sentence and Paragraph.
+  If you chose either for all books in Settings, an audiobook skips by 15 seconds instead, or by 30 with Shift, and your choice stays for the other books.
 - A number of seconds passes about the words the voice reads in that time, at the book's speed.
   Chinese, Japanese, Thai, Lao, Khmer, and Burmese write no spaces between words, so TextMouth reckons theirs from the average length of a word, for reading times too.
 

@@ -199,6 +199,30 @@ final class LegacyBookStateTests: XCTestCase {
         XCTAssertEqual(resolved.backward, .subheading)
     }
 
+    /// A unit the book doesn't offer is never in force (B160): its own gives
+    /// way to the choice for all books, and that to 15 seconds. In shared mode
+    /// the other direction's own unit comes first, as when none is kept.
+    func testAUnitTheBookDoesNotOfferGivesWay() {
+        /// The units in force in an audiobook that keeps these.
+        func resolved(
+            _ mode: PlaybackNavigationUnitControlMode, own: (SkipUnit?, SkipUnit?), all: (SkipUnit, SkipUnit)
+        ) -> [SkipUnit] {
+            let units = PlaybackSkipUnitPolicy.resolve(
+                mode: mode,
+                localForwardRawValue: own.0?.rawValue,
+                localBackwardRawValue: own.1?.rawValue,
+                globalForward: all.0,
+                globalBackward: all.1,
+                offered: PlaybackSkipUnitPolicy.offered(isAudioBook: true, hasSeveralPages: false)
+            )
+            return [units.forward, units.backward]
+        }
+        XCTAssertEqual(resolved(.none, own: (.heading, .heading), all: (.sentence, .seconds60)), [.seconds15, .seconds60])
+        XCTAssertEqual(resolved(.separate, own: (.sentence, .paragraph), all: (.heading, .paragraph)), [.heading, .seconds15])
+        XCTAssertEqual(resolved(.shared, own: (.sentence, .bookmark), all: (.sentence, .sentence)), [.bookmark, .bookmark])
+        XCTAssertEqual(resolved(.shared, own: (nil, nil), all: (.paragraph, .heading)), [.seconds15, .seconds15])
+    }
+
     /// Direction-aware symbols must update when the effective unit changes.
     func testSkipUnitIconsReflectUnitAndDirection() {
         XCTAssertEqual(SkipUnit.seconds30.iconName(forward: true), "goforward.30")
