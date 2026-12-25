@@ -187,6 +187,17 @@ extension XCTestCase {
         return clientElements(in: view).filter { $0.accessibilityIdentifier() == identifier }
     }
 
+    /// The first element at or under `root` that `isWanted` accepts, as the app itself holds it and VoiceOver's landings hand it over. SwiftUI
+    /// has made its elements only once a client has asked for them (`clientElements(in:)`).
+    @MainActor
+    func appElement(under root: NSObject, where isWanted: (AnyObject) -> Bool) -> NSObject? {
+        if isWanted(root) { return root }
+        for case let child as NSObject in (root as AnyObject).accessibilityChildren?() ?? [] {
+            if let found = appElement(under: child, where: isWanted) { return found }
+        }
+        return nil
+    }
+
     /// Presses the button of `hostingView`'s window called `name` as
     /// VoiceOver does, through accessibility. What follows can differ from a
     /// click's (`NSButton.performClick`): a field that the press draws loses
