@@ -125,6 +125,27 @@ class RejoinTests(unittest.TestCase):
         self.assertIn("\n" + started, joined)
         self.assertIn("\n" + RESULT, joined)
 
+    def test_a_test_line_cut_by_thread_performance_checker_backtrace_is_mended(self):
+        # TL78: Thread Performance Checker's warning and backtrace have no timestamp (seen cutting a STARTED line
+        # in train 1213-0012's iPhone log). Moving the checker block ahead of the cut line rejoins both started
+        # and result lines without losing the warning or backtrace.
+        tpc = (
+            "Thread Performance Checker: Thread running at User-interactive quality-of-service class waiting on a "
+            "lower QoS thread running at Default quality-of-service class. Investigate ways to avoid priority inversions\n"
+            "PID: 12345, TID: 67890\n"
+            "Backtrace\n"
+            "=================================================================\n"
+            "3   libdispatch.dylib                   0x0000000180123456 _dispatch_sync_f_slow + 123\n"
+            "4   TextMouth                           0x0000000102345678 $s9TextMouth10AsyncBridgeV + 456\n"
+        )
+        started = "Test Case '-[TextMouthiOSTests.PitchTests testPitch]' started.\n"
+        log = cut(started, "rted.", tpc) + cut(RESULT, "passed", tpc)
+        joined = app_log_lines.rejoin(log)
+        self.assertEqual(joined, tpc + started + tpc + RESULT)
+        # A checker block already at column 0 stays where it is.
+        whole = tpc + started + RESULT
+        self.assertEqual(app_log_lines.rejoin(whole), whole)
+
 
 class TestLogsRejoinTests(unittest.TestCase):
     """Scripts/test/test-logs.py rejoins lines split by app log lines before counting tries (TL78)."""
