@@ -491,6 +491,7 @@ class Job:
     def check_caller(self):
         """Ends this script, and with it the command, when the one who called it is gone."""
         if os.getppid() != self.caller:
+            say("the shell that called this has ended, so the command was stopped; run it in the foreground of its call")
             raise SystemExit(128 + signal.SIGTERM)
 
     def update(self, **changes):
