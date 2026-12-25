@@ -9,10 +9,10 @@ extension ReaderViewModel {
     /// plays by itself as it opens, or that the listener has started by then,
     /// is asked about the next time it opens: no alert comes over a book being heard.
     func lookForScanQuestion() {
-        guard HeldTextReading.formats.contains(book.format), !isPlaybackUnderWay else { return }
+        guard HeldTextReading.formats.contains(book.format), !playsOrWillPlayOn else { return }
         Task { [weak self, libraryViewModel, id = book.id] in
             let question = await libraryViewModel.scanQuestion(about: id)
-            guard let self, !hasClosed, !isPlaybackUnderWay else { return }
+            guard let self, !hasClosed, !playsOrWillPlayOn else { return }
             scanQuestion = question
         }
     }
@@ -27,7 +27,7 @@ extension ReaderViewModel {
             guard let self, !hasClosed else { return }
             switch ending {
             case .ended(let message): announceToVoiceOverAfterCurrentSpeech(message)
-            case .lessText where isPlaybackUnderWay: announceToVoiceOverAfterCurrentSpeech(ScanReadingWording.asksLater(1))
+            case .lessText where playsOrWillPlayOn: announceToVoiceOverAfterCurrentSpeech(ScanReadingWording.asksLater(1))
             case .lessText(let pages): scanQuestion = .lessText(pages)
             case .stopped: break
             }
