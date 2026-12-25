@@ -508,6 +508,19 @@ class IterationRunTests(unittest.TestCase):
         lines = uitests.summary_lines("FAILED", parsed, 10.0, 60.0, "iPhone 17", ["BrailleCellsTests"], [])
         self.assertEqual(lines[1], "Executed 3 tests, with 0 tests skipped and 1 failures (0 unexpected) in 10.000 (10.000) seconds")
 
+    def test_a_test_listed_under_failing_tests_whose_tries_all_passed_counts_a_failure(self):
+        # TL78: in an iteration run, a test failed only by xcodebuild's "Failing tests:" list whose every try printed
+        # passed must not show 0 failures beside its FAILED line.
+        log = (self.tries(self.UNIT, "passed", "passed", "passed")
+               + "\nFailing tests:\n\tBrailleCellsTests.testDots()\n\n** TEST FAILED **\n")
+        parsed = uitests.parse_results(log, RUNNER_ROOT, iterations=3)
+        self.assertEqual(parsed["cases"], {"BrailleCellsTests.testDots": "failed"})
+        self.assertEqual(parsed["failures"], [f"FAILED BrailleCellsTests.testDots (TextMouthiOSTests) at (no location): "
+                                              f"{uitests.LISTED_FAILING}"])
+        lines = uitests.summary_lines("FAILED", parsed, 10.0, 60.0, "iPhone 17", ["BrailleCellsTests"], [])
+        self.assertEqual(lines[1], "Executed 3 tests, with 0 tests skipped and 1 failures (0 unexpected) in 10.000 (10.000) seconds")
+        self.assertIn("Unit tests (TextMouthiOSTests): 3 ran, 0 skipped, 1 failed", lines)
+
 
 class TheTwoBundlesTests(unittest.TestCase):
     """One run holds the unit tests and the interface tests; the results name each test's bundle and count each apart."""
