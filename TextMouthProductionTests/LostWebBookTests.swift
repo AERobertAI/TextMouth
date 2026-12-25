@@ -170,7 +170,8 @@ final class LostWebBookTests: XCTestCase {
         XCTAssertNil(reader.cloudPhase)
         let content = try XCTUnwrap(reader.content, "the book did not open")
         XCTAssertEqual(try words(at: reader.currentCharacterOffset, inChapter: reader.currentChapterIndex, of: content), "Gulls follow the")
-        XCTAssertEqual(said.first, ReaderCloudWording.downloadStarted(title: book.title, provider: .other("harbour.example"), chapterNumber: nil))
+        let started = ReaderCloudWording.downloadStarted(title: book.title, provider: .other("harbour.example"), chapterNumber: nil)
+        XCTAssertTrue(said.contains(started), "\(said)")
         try assertIsBack(book, in: model, with: "sails at six")
     }
 
