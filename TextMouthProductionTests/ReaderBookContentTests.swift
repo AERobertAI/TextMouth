@@ -266,6 +266,25 @@ final class ReaderBookContentTests: XCTestCase {
         }
     }
 
+    /// A skip takes VoiceOver along only while it is in the formatted text (FR95): not from a control that its own keys took it to, with the
+    /// keyboard still in the text. AppKit names a button of the title bar as VoiceOver lands in the page.
+    func testVoiceOverOnAControlIsNotInTheFormattedText() throws {
+        try TestMachine.skipUnlessGitHubRunner("It makes a real reader, which hosted tests cannot yet be sure is silent (B53)")
+        let hosted = try hostWithPlay(.formatted)
+        defer { takeDown(hosted.window) }
+        let text = try XCTUnwrap(hosted.reader.formattedText)
+        text.windowIsActive = { true }
+        let play = try XCTUnwrap(VoiceOverLanding.markedElement(in: hosted.window) as? NSObject)
+        let titleBar = try XCTUnwrap(hosted.window.standardWindowButton(.zoomButton) ?? hosted.window.standardWindowButton(.closeButton))
+        XCTAssertTrue(hosted.window.makeFirstResponder(text.webView))
+
+        for (element, isInText) in [(titleBar, true), (play, false), (text.webView, true)] as [(NSObject, Bool)] {
+            VoiceOverLanding.shared.voiceOverLanded(on: element)
+            XCTAssertTrue(text.focusIsInView(), "the keyboard is in the text all along")
+            XCTAssertEqual(text.holdsListener, isInText, "\(type(of: element))")
+        }
+    }
+
     /// VoiceOver is brought to the plain text by one request of the app's own, which names the text's area: by Control-Tab from Play, and as a
     /// switch takes it along from Formatted Text. SwiftUI's focus state had it say "1 updated item" (B243).
     func testVoiceOverIsAskedOnceForThePlainText() throws {

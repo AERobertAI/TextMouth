@@ -29,6 +29,27 @@ extension ReaderViewModel {
         formattedText.goToSpokenPassage()
     }
 
+    /// The place speech is at, as formatted text takes it.
+    var placeInText: ReaderSpokenPlace {
+        ReaderSpokenPlace(chapterIndex: currentChapterIndex, offset: currentCharacterOffset)
+    }
+
+    /// The listener's own command has moved speech, if it is no longer at
+    /// `before`: a skip by any unit, or Next or Previous Heading. VoiceOver
+    /// goes along where it is in this reader's formatted text
+    /// (`FormattedTextCoordinator.commandMoved(to:)`), as the user asked for
+    /// these commands and Go to Page (FR95). Other jumps leave it alone.
+    func takeVoiceOverAlong(from before: ReaderSpokenPlace) {
+        if placeInText != before { formattedText?.commandMoved(to: placeInText) }
+    }
+
+    /// Go to Page, asked for from inside formatted text, has moved speech and
+    /// closed its panel: VoiceOver goes back into the text, to the first
+    /// paragraph of the page chosen.
+    func returnIntoText() {
+        formattedText?.goToSpokenPassage(at: placeInText)
+    }
+
     /// Play from VoiceOver's place (FR78): plays from the paragraph
     /// VoiceOver is on in this reader's formatted text, when the book is
     /// paused and the person has the setting on
