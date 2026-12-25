@@ -61,10 +61,11 @@ MAIL_KEY, MAILBOX = "mail_to", "refs/heads/TestBuild"
 #   voiceover     a place of the VoiceOver bench (runner_voiceover_focus.py), whose job had 100 minutes in tests.yml;
 #   mac-tests     what run-on-runner.py does with the part's request, such as the classes it names;
 #   iphone-tests  the iPhone app's build (20 minutes at most) and run-ios-ui-tests.py (54), with the part's request;
+#   sound-restarts  measures whether repeated coreaudiod restarts stop an iPhone simulator from booting (runner_sound_restarts.py, TL103);
 #   practice      waits for the request's "seconds". A list of nothing else runs on Linux, where machines are plenty, to try
 #                 the list itself. With "lost" in its request, its first so many turns end as if their machine were lost
 #                 (is_lost_on_purpose).
-KINDS = {"speed": 15, "voiceover": 100, "mac-tests": 85, "iphone-tests": 80, "practice": 2}
+KINDS = {"speed": 15, "voiceover": 100, "mac-tests": 85, "iphone-tests": 80, "sound-restarts": 60, "practice": 2}
 # The key by which a request asks for the VoiceOver bench (its REQUEST_KEY; not every commit has the bench).
 BENCH_KEY = "voiceover_focus"
 # The kinds whose script reads a request of the part's own.
