@@ -46,15 +46,17 @@ from pathlib import Path
 # make check's Release build (-Osize, the whole app in one compiler, 2.7 GB)
 # lowered the memory level from 53 to 30; the Debug build lowered it by 19
 # points, and no type-check by more than 12 or took over 0.35 GB of disk.
+# Since a light build generates each module's code as one unit, the Release
+# golden tests lower the level from 57 to 30 (December 24, 2026).
 MEASURED_DISK_GB = 2.5
-MEASURED_LEVEL_DROP = 23
+MEASURED_LEVEL_DROP = 27
 # Stop lines, for a job that runs: below these the child's group is stopped.
 STOP_FREE_DISK_GB = 5
 STOP_MEMORY_LEVEL = 10
 # Start lines: a heavy job waits (and then refuses) while free disk is below
 # MIN_FREE_DISK_GB or the memory level is below MIN_MEMORY_LEVEL. Each is its
 # stop line plus the measured need plus a margin (the disk need once more; one
-# point of level), so a normal job never meets a stop line: 10 GB and 34. The
+# point of level), so a normal job never meets a stop line: 10 GB and 38. The
 # lines were 20 GB and 25 before, both set without a measurement, and a build
 # begun right at 25 could fall through the memory stop line.
 MIN_FREE_DISK_GB = STOP_FREE_DISK_GB + 2 * MEASURED_DISK_GB

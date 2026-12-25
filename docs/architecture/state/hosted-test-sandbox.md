@@ -9,7 +9,8 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 The process's runtime.
 
 - Owner: TextMouthRuntime.current, decided once at first use: whether the process hosts the tests (the XCTestConfigurationFilePath environment variable is set), the directory that stands for the user's home, and the preferences store.
-  In a test host they are a TextMouthTests- folder named after the process number, in the temporary directory, and a preferences store inside it, emptied at the start.
+  In a test host they are a TextMouthTests- folder named after the process number, in the temporary directory, and a preferences store of the process's own, emptied at the start.
+  [Where it is kept](../../developer/testing.md#where-a-hosted-tests-preferences-are-kept) says why it has no path for a name on the iPhone.
   A new process clears whatever an earlier process with its number left in that folder (clearEarlierSandbox(at:)), moving a kept one aside under its name followed by -kept- and a short suffix.
 - Who may write it: no one; it is immutable.
   A test that needs the app's behavior builds a runtime value of its own.

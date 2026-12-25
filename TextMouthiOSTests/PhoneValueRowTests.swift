@@ -178,6 +178,33 @@ final class PhoneValueRowTests: XCTestCase {
         XCTAssertEqual(cleanups, 2)
     }
 
+    /// The debug log is told of each of the two requests that VoiceOver didn't follow, once each, and the target is asked for twice (B240).
+    func testRequestsThatAreNotFollowedAreWrittenToTheLog() async throws {
+        let landing = VoiceOverLanding.shared
+        let runs = VoiceOverLanding.voiceOverRuns, writer = VoiceOverLanding.missWriter
+        let window = try phoneWindow(showing: Text("Contents"))
+        // An arrival is for the window that has the keyboard, and ends when another takes it.
+        let former = window.windowScene?.keyWindow
+        window.makeKey()
+        defer {
+            landing.listenerActed()
+            VoiceOverLanding.voiceOverRuns = runs
+            VoiceOverLanding.missWriter = writer
+            window.isHidden = true
+            former?.makeKey()
+        }
+        VoiceOverLanding.voiceOverRuns = { true }
+        var misses: [String] = [], requests = 0
+        VoiceOverLanding.missWriter = { misses.append($0) }
+        landing.arrive(at: .init(holds: { _ in false }, ask: { requests += 1 }), immediately: true)
+        XCTAssertEqual(requests, 1)
+        XCTAssertEqual(misses, [], "A request was called missed as it was made")
+
+        try await Task.sleep(for: .seconds(2 * VoiceOverArrival.phoneRetryDelay + 1))
+        XCTAssertEqual(requests, 2)
+        XCTAssertEqual(misses.map { String($0.prefix(47)) }, [1, 2].map { "VOICEOVER_NOT_FOLLOWED: request=\($0) place=screen " }, "\(misses)")
+    }
+
     /// Replacing a sheet over the same presenter changes the place. Neither a covered
     /// control nor a control in another window can count as a landing in the new sheet.
     func testAPlaceChecksTheTopControllerAndWindow() throws {

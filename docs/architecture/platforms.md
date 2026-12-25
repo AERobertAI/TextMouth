@@ -241,7 +241,7 @@ The reader handles [Search in Book](platforms-phone-reader.md#search-in-book) an
 <!-- id: phone-launch-request; keys: launch environment, UI test sandbox, simctl, SIMCTL_CHILD_, XCTestConfigurationFilePath, debug build; src: TextMouth/Phone/PhoneLaunchRequest.swift, TextMouth/Base/TextMouthRuntime.swift, TextMouth/Platform/iOS/App/TextMouthSceneDelegate.swift, TextMouthProductionTests/PhoneLaunchRequestTests.swift, TextMouthiOSTests/IOSRuntimeTests.swift -->
 
 - `PhoneLaunchRequest` is what a UI test, or a run in the simulator, asks of the app at launch through its environment.
-  - `TEXTMOUTH_UI_TEST` set to exactly "1" gives the launch a library and preferences in a sandbox of its own, as a hosted test has.
+  - `TEXTMOUTH_UI_TEST` set to exactly "1" gives the launch a library in a sandbox of its own and [a preferences store of its own](../developer/testing.md#where-a-hosted-tests-preferences-are-kept), as a hosted test has.
     An empty or mistyped value leaves the app as it is.
   - `TEXTMOUTH_OPEN_AT_LAUNCH` set to an absolute path sends the app that file, as another app would send one at a cold launch.
     A relative path is ignored.

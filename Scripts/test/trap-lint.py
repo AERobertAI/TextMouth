@@ -344,6 +344,16 @@ ON_GITHUB_ONLY = re.compile(r"\bskipUnlessGitHubRunner\s*\(")
 SET_UP = re.compile(r"\bfunc\s+setUp(?:WithError)?\s*\(")
 
 
+# A store opened by a name, and one opened again by the whole name of a store the sandbox made (`PreferencesPlace.domain`).
+STORE_BY_NAME = r"\bsuiteName\s*:"
+SANDBOX_STORE_AGAIN = STORE_BY_NAME + r"\s*(?:\w+\.)*place\.domain\s*[,)]"
+
+
+def opens_sandbox_stores_again(lines, index):
+    """Whether every store that line `index` opens by a name is one of the sandbox's, opened again."""
+    return len(re.findall(STORE_BY_NAME, lines[index])) == len(re.findall(SANDBOX_STORE_AGAIN, lines[index]))
+
+
 def kept_to_github(lines, index):
     """Whether what line `index` makes is made only on GitHub's runners: a
     function holding the line keeps its test there, or, for a line outside
@@ -571,6 +581,12 @@ RULES = [
     Rule("real-microphone", ERROR,
          r"(?<!\w)AVAudioRecorder\s*\(|AVCaptureDevice\.requestAccess|AVCaptureDevice\.default\(for:\s*\.audio",
          "a test must never record from a real microphone; use a fake recorder"),
+    # Four tests named their stores themselves, and left hundreds of files in the user's Preferences folder; and a store
+    # named by a path can go on returning an old value (Q76).
+    Rule("hand-named-store", ERROR, STORE_BY_NAME,
+         "a store named by hand is kept in the user's own Preferences folder, or loses writes when a path names it (Q76); "
+         "use makeSandboxedPreferences(_:) or SandboxedPreferences(_:)",
+         unless=opens_sandbox_stores_again),
     # B53: `speech.speak(text)` on a real SpeechService read a sentence aloud
     # through the user's speakers; a stop sent before the synthesizer starts
     # is lost, so only silence keeps such a test quiet.
@@ -666,6 +682,15 @@ SELFTEST_CASES = [
     ("real-library", 'let u = home.appendingPathComponent(".TextMouth")', 'let u = URL(fileURLWithPath: "/Users/reader/.TextMouth")'),
     ("real-microphone", "let r = try AVAudioRecorder(url: u, settings: s)", "let r = FakeAVAudioRecorder(url: u)"),
     ("real-microphone", "AVCaptureDevice.requestAccess(for: .audio) { _ in }", "let device = FakeCaptureDevice()"),
+    ("hand-named-store", 'let store = UserDefaults(suiteName: "ATest.\\(name)") ?? .standard',
+     'let store = makeSandboxedPreferences("ATest")\nlet again = UserDefaults(suiteName: place.domain)'),
+    ("hand-named-store", "let store = UserDefaults(suiteName: file.path)", "let store = SandboxedPreferences(label)"),
+    # Only the whole name of a sandbox's store will do: not any variable called `domain`, nor a name made from the store's,
+    # nor a second store on the same line.
+    ("hand-named-store", "let store = UserDefaults(suiteName: domain)",
+     "let store = SilentDefaults(suiteName: suite.place.domain)"),
+    ("hand-named-store", 'let store = UserDefaults(suiteName: place.domain + ".x")', None),
+    ("hand-named-store", "let store = UserDefaults(suiteName: place.domain) ?? UserDefaults(suiteName: name)", None),
     # B53's own shape, and silenced, as SilentSpeechTestSupport silences it.
     ("real-speech",
      "func testLogs() {\n    let speech = SpeechService(userDefaults: d)\n    speech.speak(text)\n    speech.stop()\n}",

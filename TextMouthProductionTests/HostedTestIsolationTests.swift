@@ -40,8 +40,32 @@ final class HostedTestIsolationTests: XCTestCase {
             FileManager.default.temporaryDirectory.standardizedFileURL.path
         )
         XCTAssertFalse(runtime.preferences === UserDefaults.standard)
-        let file = try XCTUnwrap(runtime.preferencesFile)
+        let file = try XCTUnwrap(runtime.preferencesPlace).file
         XCTAssertTrue(file.path.hasPrefix(runtime.homeDirectory.path + "/"), file.path)
+    }
+
+    /// The report of a lost write names what the store returns, and which part
+    /// of the file's path is missing; without a file it asks only the store.
+    func testTheReportOfALostWriteSaysWhatTheStoreAndItsFileHold() throws {
+        let key = "leadingArticles"
+        let empty = TextMouthRuntime.sandboxedPreferences(named: "report", in: try makeSandboxDirectory("LostWrite"))
+        XCTAssertEqual(StoredSettingReport.words(for: key, in: empty.defaults, at: nil), "the store returns nothing")
+        XCTAssertEqual(
+            StoredSettingReport.words(for: key, in: empty.defaults, at: empty.place),
+            "the store returns nothing, read whole it holds nothing, its folder is missing"
+        )
+
+        // A file made by hand stands for one the daemon has written.
+        let folder = try makeSandboxDirectory("LostWriteFile")
+        let file = folder.appendingPathComponent("other.plist")
+        let handMade = TextMouthRuntime.PreferencesPlace(domain: empty.place.domain, file: file)
+        XCTAssertTrue(
+            StoredSettingReport.words(for: key, in: empty.defaults, at: handMade).hasSuffix("its file is missing")
+        )
+        try PropertyListSerialization.data(fromPropertyList: [key: "partOfTitle"], format: .binary, options: 0).write(to: file)
+        XCTAssertTrue(
+            StoredSettingReport.words(for: key, in: empty.defaults, at: handMade).hasSuffix("its file holds \"partOfTitle\"")
+        )
     }
 
     /// The host-free bundle's guard (TextMouthModuleTests' HostFreeBundleTests)
@@ -71,7 +95,7 @@ final class HostedTestIsolationTests: XCTestCase {
         XCTAssertEqual(runtime.homeDirectory, temporary.appendingPathComponent("TextMouthTests-4242", isDirectory: true))
         XCTAssertFalse(runtime.preferences === UserDefaults.standard)
         XCTAssertEqual(
-            runtime.preferencesFile?.path,
+            runtime.preferencesPlace?.file.path,
             runtime.homeDirectory.path + "/SandboxedPreferences/com.textmouth.TextMouth.hosted-test-4242.plist"
         )
     }
@@ -89,7 +113,7 @@ final class HostedTestIsolationTests: XCTestCase {
         XCTAssertFalse(runtime.hostsTestBundle)
         XCTAssertEqual(runtime.homeDirectory.standardizedFileURL.path, RealUserAccount.homeDirectory.standardizedFileURL.path)
         XCTAssertTrue(runtime.preferences === UserDefaults.standard)
-        XCTAssertNil(runtime.preferencesFile)
+        XCTAssertNil(runtime.preferencesPlace)
     }
 
     // MARK: - Preferences
@@ -105,8 +129,9 @@ final class HostedTestIsolationTests: XCTestCase {
         runtime.preferences.set("kept in the sandbox", forKey: key)
 
         // Another store opened on the same property list sees the value...
-        let file = try XCTUnwrap(runtime.preferencesFile)
-        let sameFile = try XCTUnwrap(UserDefaults(suiteName: file.deletingPathExtension().path))
+        let place = try XCTUnwrap(runtime.preferencesPlace)
+        let file = place.file
+        let sameFile = try XCTUnwrap(UserDefaults(suiteName: place.domain))
         XCTAssertEqual(sameFile.string(forKey: key), "kept in the sandbox")
         // ...the user's preferences do not...
         XCTAssertNil(UserDefaults.standard.object(forKey: key))
@@ -129,8 +154,9 @@ final class HostedTestIsolationTests: XCTestCase {
 
         store.defaults.set(true, forKey: key)
 
-        XCTAssertTrue(store.file.path.hasPrefix(HostedTestSandbox.home.path + "/"), store.file.path)
-        XCTAssertTrue(waitUntil(timeout: 10) { FileManager.default.fileExists(atPath: store.file.path) }, store.file.path)
+        let file = store.place.file
+        XCTAssertTrue(file.path.hasPrefix(HostedTestSandbox.home.path + "/"), file.path)
+        XCTAssertTrue(waitUntil(timeout: 10) { FileManager.default.fileExists(atPath: file.path) }, file.path)
         XCTAssertNil(UserDefaults.standard.object(forKey: key))
         store.discard()
         XCTAssertNil(store.defaults.object(forKey: key))

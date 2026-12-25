@@ -23,6 +23,7 @@ moves their names out of a request's `"classes"` into `"ios_ui_classes"` (the ke
 before the Mac tests are planned, so a name given in either place works. The key keeps its old name though it holds
 unit test classes too. Python 3 standard library only, and importing it leaves no __pycache__ folder.
 """
+import math
 import re
 import sys
 from pathlib import Path
@@ -646,23 +647,30 @@ MAX_SHARDS = 3
 # November 23 to 25), is the same however few tests it holds, so a fourth job takes the tests' share from about 15 minutes
 # (unit tests 3.6, interface tests 11.3) down to about 11.
 MAX_SHARDS_WITH_ROOM = 4
-# B70: for a request that runs interface tests the plan may take more than MAX_SHARDS_WITH_ROOM. That was 4 for them too, until the interface classes were measured (ios-class-times.json, trains 1213-0129 to 1213-0535, 4,090
-# seconds of them in a full suite): four jobs then need 26.5 minutes each of the 28 their 55-minute step leaves after the
-# simulator's wait, where SPARE_MINUTES (test_plan_shards.py) asks for 10, and seven need 17.0. The workflow's step limit
-# cannot rise without a push of main (the workflow guard), so the plan takes more jobs instead, up to this many. The jobs past the
-# 5 macOS jobs a free account runs at once queue for a free slot, so they start late and end last: accepted, since each
-# job's own run fits its step either way, and a queued job costs only the minutes it waits, where a job cut off at its
-# limit costs a whole train. 9 since gate B2 (December 13, the orchestrator's change): with the seven interface classes
-# added since those trains (about 5,100 seconds of them in a full suite), 8 jobs left two of them 9.8 minutes of the 10,
-# and 9 left each 11.1 or more. 10 since the iPhone's import questions, storage screens, index recovery and Restart
-# gesture (December 19): with them a full suite has about 6,050 seconds of interface tests, 9 jobs would leave one of
-# them 9.1 minutes, and 10 leave each 10.8 or more. 11 since the tests of Kept Copies and of the screens no other test
-# opened (December 20, 411 seconds): 10 jobs would leave three of them 9.9 minutes.
-MAX_SHARDS_INTERFACE = 11
+# The most iPhone jobs the plan takes for a request that runs interface tests (B70, TL93): as many as the macOS jobs a free
+# account runs at once. A sixth would wait for a free one, and the whole suite would take two rounds of jobs, not one.
+# Each job must fit in its 55-minute step: the boot, the wait for a calm simulator, and its interface tests, up to 28.6 minutes
+# of them in five jobs of the whole suite.
+#
+# - The wait: five jobs leave it 11 minutes after the boot (test_plan_shards.py holds the plan to it). Without its idle
+#   services (quiet_simulator.py) the simulator was calm after 7.7 to 10.8 minutes in the four jobs of run 51537469925, and at
+#   minute 11 the runner's load was 22 to 39, where it was 67 to 525 in 30 jobs with them.
+# - A slow machine: in 34 jobs of December 21 to 24, 2026 the interface tests took 0.86 to 1.15 times their recorded times. A
+#   job of five is stopped at its limit from 1.25 to 1.3 times on.
+#
+# When interface tests are added and that test fails, this must rise (six jobs leave the wait 17 minutes, seven 21), or the
+# step's limit, which takes a push of main (the workflow guard).
+MAX_SHARDS_INTERFACE = 5
+# The most a request with interface tests may ask for itself ("ios_shards"), for a day when the simulators are slow to calm.
+MAX_SHARDS_ASKED = 11
 # One iPhone job's share of tests, in seconds, past which another job is taken when slots stand idle (the same room): an
 # idle macOS slot costs the Mac tests nothing, so the plan splits finer than TARGET_SHARD_SECONDS, which weighs a job against
 # the Mac shards it would displace. At 600 seconds a split saves about 5 minutes of the slowest job's tests.
 TARGET_SHARD_SECONDS_WITH_ROOM = 600
+# What a run of tests on the simulator takes besides its classes' recorded times, in minutes: xcodebuild's start-up, the app's
+# install, and the closing of the result bundle. In 30 jobs of December 21 to 24, 2026 it was 2.1 in the middle and 3.5 at the
+# most, read from a log with one line a minute.
+LATE_RUN_START_MINUTES = 4
 
 
 def load_times(path=TIMES_FILE):
@@ -695,8 +703,34 @@ def shard_count(classes, root=ROOT, times=None, target=TARGET_SHARD_SECONDS, mos
 
 
 def slice_for(classes, number, count, root=ROOT, times=None):
-    """The classes of shard `number` of `count` (1-based): the classes dealt out by their estimated seconds (shard.split),
-    so every job computes the same slices from the same request. With a count of 1, all of them."""
+    """The classes of shard `number` of `count` (1-based), dealt out by their estimated seconds (shard.split), so every job
+    computes the same slices from the same request. With a count of 1, all of them.
+
+    The late classes (interface tests, and the voice classes) and the other unit tests are dealt separately. A job's unit
+    tests run while its simulator is still busy, so they cost no time of their own, and what the late ones take decides when
+    the job ends and how long it can wait for a calm simulator. Dealt together, a job with few unit tests got more interface
+    tests: 25.9 to 29.8 minutes of them in five jobs of the whole suite, and the longest had the voice tests' run as well."""
     if count <= 1:
         return list(classes)
-    return shard.split(list(classes), estimated_seconds(classes, root, times), count)[number - 1]
+    # One reading of the sources serves the estimate and the choice.
+    counts, voice = bundle_counts(root), set(voice_classes(root))
+    seconds = estimated_seconds(classes, root, times, counts=counts)
+    late, early = {}, []
+    for name in classes:
+        cls = shard.class_of(name)
+        if cls in voice:
+            # The voice tests are a run of their own, whose start-up the job that gets them pays for.
+            late[name] = seconds[name] + LATE_RUN_START_MINUTES * 60
+        elif cls in counts[UI_BUNDLE]:
+            late[name] = seconds[name]
+        else:
+            early.append(name)
+    late_slices = shard.split(list(late), late, count)
+    early_slices = shard.split(early, seconds, count)
+    # The heaviest late slice gets the lightest slice of unit tests, the next heaviest the next lightest, and so on. Slices are often
+    # equally long, and `sum` rounds their totals otherwise from Python 3.12 on, so it put them in another order on another computer
+    # (December 24, 2026: two jobs' unit tests changed places between the Mac and GitHub). `fsum` gives the same total everywhere.
+    heaviest_first = sorted(range(count), key=lambda i: (-math.fsum(late[name] for name in late_slices[i]), i))
+    lightest_first = sorted(range(count), key=lambda i: (math.fsum(seconds[name] for name in early_slices[i]), i))
+    place = heaviest_first.index(number - 1)
+    return sorted(late_slices[number - 1] + early_slices[lightest_first[place]])

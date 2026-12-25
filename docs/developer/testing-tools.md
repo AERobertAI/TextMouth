@@ -138,16 +138,18 @@ Run only some tests: `python3 Scripts/test/run-area.py feeds bookmarks`, or `mak
 ## Check the lines a branch adds
 <!-- id: check-lines-branch-adds; keys: lint-tests, lint-a11y, lint-ogg, ui-loop-lint, LINT_BASE, linter, Vorbis, Apple reader; src: Scripts/test/source_rules.py, Scripts/test/trap-lint.py, Scripts/test/ui-loop-lint.py, Scripts/test/test-diff.py, Scripts/test/a11y-lint.py, Scripts/test/ogg-lint.py, Scripts/test/difflint.py, Makefile, TextMouth/Services/ImportAudioConverter.swift -->
 
-The checks on added lines compare against `main` unless you set `LINT_BASE=REF` on the `make` line.
+The checks compare with `main`, or with REF by `LINT_BASE=REF`.
 
 - `make lint-tests` runs
   - `source_rules.py`, which holds the whole working tree to rules from the Swift tests: where shared code may name iPhone types, which helpers tests use, how imports carry the Reading List choice.
     It also refuses [a text field in a `ScrollView`](../architecture/platforms-phone-interface.md#phonefieldscrollview-a-scrolling-panel-with-a-text-field) on the iPhone, in the app's own containers too.
     Run it before asking for a train; `make check` and the merge script run it too.
   - `trap-lint.py`, which flags test lines that can crash the test host (a `try!`, a force unwrap, a literal subscript, a `.wait()`), play sound, record, or touch the real library.
-    Its `async-blocking-wait` rule, an error, also reads the iPhone's unit tests: an `async` test that waits by blocking, itself or in a helper of its file, holds the main actor that should do the work.
-    Use `await waitForMainQueueTurnAsync()` or `await fulfillment(of:timeout:)` there.
-  - `ui-loop-lint.py`, which flags a line the branch adds to the interface tests (`TextMouthiOSUITests`) that searches with `for _ in … where`, which goes on querying the app after its condition holds.
+    Two of its rules, both errors, also read the iPhone's unit tests:
+    - `hand-named-store`: use `makeSandboxedPreferences(_:)` ([why](testing.md#where-a-hosted-tests-preferences-are-kept)).
+    - `async-blocking-wait`: an `async` test that blocks, even in a helper, holds the main actor that should do the work.
+      Use `await waitForMainQueueTurnAsync()` or `await fulfillment(of:timeout:)`.
+  - `ui-loop-lint.py`, which flags an added line of the interface tests (`TextMouthiOSUITests`) that searches with `for _ in … where`, which goes on querying the app after its condition holds.
     Use `TextMouthUITestCase.repeatUntil` instead ([Scrolling to a run of rows](testing-iphone-shared.md#scrolling-to-a-run-of-rows)).
     It takes `lint-ok`, `--all`, `--counts` and `--rule`, as `trap-lint.py` does (below).
   - `test-diff.py`, which lists what the branch did to existing tests: removed, renamed, or moved a test, removed or changed an assertion, added a skip or an expected failure, raised a timeout, commented out code, or changed a fixture.
@@ -161,15 +163,15 @@ The checks on added lines compare against `main` unless you set `LINT_BASE=REF` 
   `section-sheet` finds sheets and alerts on a `Section` or `ForEach` where each row would present one.
   `sheet-escape` finds new Mac sheets without Escape.
 - `make lint-l10n` runs `scan.py lint`, which fails when a file has more interface text outside an `InterfaceText.line` call than `Scripts/l10n/scan-baseline.json` records, or any lookup into Apple's tables (see [Localizing TextMouth's code](localization.md#the-scanners-lint)).
-  `make check` also runs `make l10n-check` on the catalog, as its first step.
+  `make check` also runs `make l10n-check`, beside its builds.
 - `make lint-ogg` runs `ogg-lint.py`, which flags new calls that open audio with an Apple reader (`AVURLAsset`, `AVAssetReader`, `AVAudioFile`, an `AVPlayer`, or `AudioFileOpenURL`).
   Each must first refuse what no such reader may open (`ImportAudioConverter.isNeverDecodedInApp`; see [Imports: audio](../architecture/state/imports-audio.md#which-files-apples-frameworks-may-open)).
   A new call of `isOgg(` is flagged too, since a guard of that name refuses Ogg alone.
 - `make lint-error-text` runs `error-text-lint.py`, which fails when a library error type writes no text of its own, beyond the types in `Scripts/test/error-text-baseline.json`.
   A test that throws such a type prints `TypeName(rawValue: N)`, not its case and reason; `ERROR_TEXT_ARGS=--list` lists the types still without text.
-- `trap-lint.py`, `a11y-lint.py`, and `ogg-lint.py` report each finding as an error, which fails the run, or as one to review, which a person judges and which fails the run only with `--strict`; `test-diff.py` fails only with `--strict`, when it has any finding.
-  A line already reviewed ends with `// lint-ok: <the reason>`, and the linters pass it; a `lint-ok` with no reason is not accepted.
-  On those three linters, `--all` audits every line of the tree instead and exits 0, `--counts` with it prints only the counts, and `--rule NAME` shows one rule's hits.
+- `trap-lint.py`, `a11y-lint.py`, and `ogg-lint.py` report each finding as an error, which fails the run, or as one to review, which a person judges, and which fails it only with `--strict`; `test-diff.py` fails only with `--strict`, when it has any finding.
+  The linters pass a reviewed line that ends with `// lint-ok: <the reason>`, and the reason is required.
+  On those three linters, `--all` audits the whole tree and exits 0, `--counts` with it prints only the counts, and `--rule NAME` shows one rule's hits.
 
 ## Read test logs
 <!-- id: read-test-logs; keys: slowest, compare, flaky, xcodebuild log, test log, run.log; src: Scripts/test/test-logs.py -->

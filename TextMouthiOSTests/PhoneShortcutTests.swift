@@ -779,6 +779,9 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertEqual(KeyBinding.phoneKey(.keyboardRightArrow, characters: "", flags: [])?.key, "rightArrow")
         XCTAssertEqual(KeyBinding.phoneKey(.keyboardDeleteOrBackspace, characters: "", flags: [])?.key, "delete")
         XCTAssertFalse(PhoneShortcuts.admits(KeyBinding(key: "unsupported")))
+        // Control-C's character is a control character. The letter beside it names the key: Current Heading's (FR120).
+        let controlC = KeyBinding.phoneKey(.keyboardC, characters: "c", flags: .control, modified: "\u{3}")
+        XCTAssertEqual(controlC.map { [$0] }, ShortcutAction.defaultBindings[.goToCurrentHeading])
     }
 
     /// A duplicate callback, held key and VoiceOver modifier release never

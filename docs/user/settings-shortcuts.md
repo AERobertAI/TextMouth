@@ -62,12 +62,13 @@ By default New from Text… works in Library windows and Show Sleep Timer in rea
 The formatted text's three actions work in reader windows by default too (see [Switching the text, Control-Tab, and Go to Spoken Passage](#switching-the-text-control-tab-and-go-to-spoken-passage)).
 Import Folder… and Add Feed… always work in Library windows, and Copy Reading Position and Search in Book in reader windows, where their menus are; the audio editor's actions work in its windows, and the New Recording window's buttons in that window.
 Current Heading works in the Headings list alone.
+Its key is Control-C, since VoiceOver's Quick Nav takes a letter alone.
 Every other action works by default in every window but an audio editor's, though a File menu command that works in every window, as Open Book… and New Recording… do by default, works in an audio editor's window too, as menus do, and any menu command works when no window is open.
 So such a command's key is its own in an editor's window too: giving it a key an editor action has takes the key from that action, as in "Command + S, recorded for Open Book… Taken from Audio Editor: Save."
 A sheet uses the shortcuts of the window it is over, and a sheet over a sheet those of the window under them both, though no shortcut works in a sheet over an audio editor's window.
 Over a reader some of them wait (see [Keys while a sheet is open](#keys-while-a-sheet-is-open)).
 No shortcut works in an alert, or in an Open or Save panel.
-A row's VoiceOver label says where its action works when that is Library or reader windows, or other than its default, as in "Show Sleep Timer: Shift + Command + T. Works in reader windows."
+A row's VoiceOver label says where its action works when that is Library or reader windows or the Headings list, or other than its default, as in "Show Sleep Timer: Shift + Command + T. Works in reader windows."
 Choosing makes the action yours and takes its keys from any other action that works in any of the same windows, as in "New from Text… works in every window.
 Taken from Show Sleep Timer."
 Reset to Default gives back where it works too, as in "New from Text… reset to default: Shift + Command + T. Works in Library windows."
@@ -232,7 +233,7 @@ Leave the field, with Tab, to use those keys as shortcuts.
 - With a hardware keyboard, the shortcuts of the Mac work on the iPhone's screens that have the command: the reader, the Library, a recording, and the audio editor.
   A key that does what a button on the screen does works only while that button is there and not dimmed.
   Add to Library and an empty Bookmarks list also take the keys they name; no other sheet takes those of the screen under it.
-  In Headings, C is Current Heading.
+  In Headings, Control-C is Current Heading.
   A command pressed twice, for the double-press shortcuts, uses the same wait as the Mac.
 - A key for a row of the Library, such as Command-Delete, acts on the row VoiceOver is on, and on none while VoiceOver is on Back, the title, or a heading.
 - Command-Slash opens a list of the shortcuts the screen has.

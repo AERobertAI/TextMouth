@@ -16,7 +16,8 @@ The orchestrator's own rules are in [Orchestrating TextMouth's agents](docs/agen
 - [`TODO-2026-09-04.md`](TODO-2026-09-04.md): the record of every merge; the open items are in `Issues/`.
 - [`AGENT-NOTES-2026-10-04.md`](AGENT-NOTES-2026-10-04.md): what agents left unverified; read it before a documentation pass.
 - [`research/README.md`](research/README.md): the research and design documents, each ending in the user's answers.
-- [`docs/developer/translation.md`](docs/developer/translation.md): translating the interface: the catalog's tools, the rules, and the translator's prompt.
+- [`docs/developer/testing-github-list.md`](docs/developer/testing-github-list.md): one list of tests for several GitHub Macs, by `Scripts/agents/mac-list.py`.
+- [`docs/developer/translation.md`](docs/developer/translation.md): translating the interface.
 - `*.md` is gitignored except README.md, AGENTS.md, ARCHITECTURE.md, CLAUDE.md, and the pages under `docs/`: stage other Markdown with `git add -f`.
 - `humanQuestions/` (in the main checkout only) holds the user's questions and answers: read its newest file before asking anything again, since an answer there is the user's answer, and put new questions in a new file.
 
@@ -65,7 +66,7 @@ The agent:
 3. Tests through the build train and never builds on its own: it commits, runs `make typecheck-tests REF=<commit>`, and queues `python3 -I Scripts/agents/build-train.py request --agent <slug> --branch <branch> --classes <A,B> --areas <x,y>`, naming everything its change could break.
    A new screen needs an interface test that opens and leaves it: one without closed by itself.
    It waits with one background `python3 -I Scripts/agents/wait-for-result.py --agent <slug>`.
-   [Making each train count](docs/agents/working-with-agents.md) in `working-with-agents.md` has the rest; Tests on GitHub Actions in [Testing TextMouth](docs/developer/testing-github.md) says how to read a result.
+   [Making each train count](docs/agents/working-with-agents.md) has the rest; [Tests on GitHub Actions](docs/developer/testing-github.md) says how to read a result.
    A new test file needs `make generate` and the committed `project.pbxproj`, which the train regenerates and so never notices missing.
 4. Commits one logical change at a time, each message ending with the attribution the session's own instructions give, and leaves files outside its task alone except for a hook its brief names.
    A line a person reads or hears is an `InterfaceText.line` call in a `…Wording` enum, then `make l10n-sync`, and translates it into all 24 languages (`l10n.py todo`, `apply`) before merging: [Localizing TextMouth's code](docs/developer/localization.md).
@@ -93,8 +94,8 @@ The agent:
 
 ## Where things stand
 
-- 0.6.10 is the last published version; what main holds since comes with 0.6.11.
-- Interface text (FR39, `docs/developer/localization.md`): both apps look up their own words with their own engine, from `Strings.pack`, and ship no table of Apple's.
+- 0.6.11 is the last published version; 0.6.12 is next.
+- Interface text (FR39): both apps look up their own words with their own engine, from `Strings.pack`, and ship no table of Apple's.
 - Braille: BrailleTables.pack holds every shipped liblouis table on the iPhone and four English ones on the Mac (FR40); a BARD book imports as one (FMT56).
 - Size settings (`Scripts/size_settings.py`): full for `make install` and GitHub, light for dev builds.
 - 25 languages (FR36-FR38), machine translated, each reviewed once (`Scripts/l10n/reviews/`); a native speaker's review is open.

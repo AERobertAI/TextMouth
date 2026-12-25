@@ -34,6 +34,9 @@ import github_run  # noqa: E402  (imported by path, after sys.path is set)
 #   "view":     the answers to `run view`, the same way
 #   "download": the answers to `run download`, the same way: {"files": {name: text}},
 #               or {"fail": true} (with "message": what gh says; "no artifact" unless given)
+#   "artifacts": {run's id: {artifact's name: {file: text}}}, for the list of a run's artifacts (`gh api`) and `run download -n NAME`,
+#               which unpacks the artifact right into the folder, and as the real gh writes over no file
+#   "break_off": {artifact's name: N}: its first N downloads break off
 #   "fail":     a command word (such as "list") to answer with an error
 #   "fail_first": {command word: N}: that word's first N calls fail, and the rest are answered as usual
 # and appends each call's arguments to "calls".
@@ -73,8 +76,11 @@ if state.get("fail") == word:
     finish(1)
 if arguments[:1] == ["api"]:
     # `gh api repos/R/actions/runs/ID/jobs...`: the next queued {"jobs": [...]}; `gh api repos/R/check-runs/ID/annotations`:
-    # state["annotations"][ID], a list of messages (none by default).
-    if "/annotations" in word:
+    # state["annotations"][ID], a list of messages (none by default); `gh api repos/R/actions/runs/ID/artifacts...`: their names.
+    if "/artifacts" in word:
+        run_id = word.split("/runs/")[1].split("/")[0]
+        print(json.dumps({"artifacts": [{"name": name} for name in state.get("artifacts", {}).get(run_id, {})]}))
+    elif "/annotations" in word:
         job_id = word.split("/check-runs/")[1].split("/")[0]
         print(json.dumps([{"message": m} for m in state.get("annotations", {}).get(job_id, [])]))
     else:
@@ -91,6 +97,19 @@ if word == "list":
     print(json.dumps([{**run, "headSha": sha if run.get("headSha") == "@SHA" else run.get("headSha")} for run in runs]))
 elif word == "view":
     print(json.dumps(next_answer("view") or {}))
+elif word == "download" and arguments[arguments.index("-n") + 1] in state.get("artifacts", {}).get(arguments[2], {}):
+    name, folder = (arguments[arguments.index(option) + 1] for option in ("-n", "-D"))
+    if state.get("break_off", {}).get(name, 0) > 0:
+        state["break_off"][name] -= 1
+        print(f"error downloading {name}: connection reset by peer", file=sys.stderr)
+        finish(1)
+    for path, text in state["artifacts"][arguments[2]][name].items():
+        target = Path(folder) / path
+        if target.exists():
+            print(f"error downloading {name}: error extracting: file exists", file=sys.stderr)
+            finish(1)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text)
 elif word == "download":
     answer = next_answer("download") or {"fail": True}
     if answer.get("fail"):
@@ -175,6 +194,10 @@ class RemoteTestCase(unittest.TestCase):
         for name, value in values.items():
             self.addCleanup(setattr, github_run, name, getattr(github_run, name))
             setattr(github_run, name, value)
+
+    def deals(self, *names):
+        """Has every version deal each part the classes `names`: the throwaway repository has no scripts to ask (github_run.dealt)."""
+        self.patch_github(dealt=lambda cwd, source, asked: {part.name: list(names) for part in asked})
 
     def gh_state(self, state):
         """Writes the fake gh's state (see FAKE_GH)."""

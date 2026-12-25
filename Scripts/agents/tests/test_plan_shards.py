@@ -48,10 +48,41 @@ class PlanShardsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "request.json"
             path.write_text(request if isinstance(request, str) else json.dumps(request))
-            out = io.StringIO()
-            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            out, self.said = io.StringIO(), io.StringIO()
+            self.summary = Path(folder) / "summary.md"
+            self.summary.write_text("An earlier step's words.\n")
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(self.said), \
+                    mock.patch.dict("os.environ", {"GITHUB_STEP_SUMMARY": str(self.summary)}):
                 status = plan_shards.main([str(path)])
+            self.summary_text = self.summary.read_text()
         return status, out.getvalue().splitlines()
+
+    def test_the_jobs_summary_says_how_many_of_the_iphones_classes_a_request_runs(self):
+        every = ios_ui_tests.all_classes()
+        interface = len(ios_ui_tests.ui_classes())
+        some = [ios_ui_tests.ui_classes()[0], self.UNIT_CLASS]
+        for request, sentence in (
+                # The mistake of December 23, 2026: a class beside "ios_ui": true is the only one that runs.
+                ({"ios_ui": True, "classes": some}, f"This request runs 2 of the iPhone's {len(every)} test classes (1 interface, "
+                                                    "1 unit), in 1 job."),
+                ({"ios_ui": True, "ios_shards": 5}, f"This request runs all {len(every)} of the iPhone's test classes ({interface} "
+                                                    f"interface, {len(every) - interface} unit), in 5 jobs."),
+                ({"classes": [f"{some[0]}/testOne", self.UNIT_CLASS]}, f"This request runs 2 of the iPhone's {len(every)} test "
+                 "classes, 1 of them only in part (1 interface, 1 unit), in 1 job."),
+                ({"classes": []}, f"This request builds the iPhone app and runs none of the iPhone's {len(every)} test classes."),
+                ({"full": True, "ios": False}, f"This request builds no iPhone app and runs none of the iPhone's {len(every)} "
+                                               "test classes.")):
+            with self.subTest(request=request):
+                status, lines = self.plan(request)
+                self.assertEqual((status, self.said.getvalue()), (0, sentence + "\n"))
+                self.assertEqual(self.summary_text, "An earlier step's words.\n" + sentence + "\n", "added to the summary")
+                self.assertNotIn(sentence, lines, "stdout holds the step's outputs alone")
+
+    def test_away_from_github_the_sentence_is_only_printed(self):
+        with mock.patch.dict("os.environ"), contextlib.redirect_stderr(io.StringIO()) as said:
+            plan_shards.os.environ.pop("GITHUB_STEP_SUMMARY", None)
+            plan_shards.say("This request runs 1 of 2.")
+        self.assertEqual(said.getvalue(), "This request runs 1 of 2.\n")
 
     def counting_ios_as(self, total_seconds):
         """A patch that counts the iPhone classes a request asks for as `total_seconds` in all, spread evenly, so a plan rests
@@ -103,7 +134,7 @@ class PlanShardsTests(unittest.TestCase):
         request = {"areas": ["all"], "classes": ["A\nB", "Café"], "shards": 2, "full": True}
         lines = self.plan(request)[1]
         self.assertEqual(len([l for l in lines if l.startswith("request=")]), 1)
-        self.assertEqual(len(lines), 10, "one output line each: no raw newline may split the request")
+        self.assertEqual(len(lines), 14, "one output line each: no raw newline may split the request")
         self.assertEqual(json.loads(self.output(request)["request"]), request)
 
     def test_the_iphone_build_is_on_unless_the_request_turns_it_off(self):
@@ -160,7 +191,8 @@ class PlanShardsTests(unittest.TestCase):
                 # B70: the count for interface tests may pass the 5 (their jobs past it queue, see
                 # ios_ui_tests.MAX_SHARDS_INTERFACE); the Mac then takes the shards it asked for.
                 if plan_shards.asks_interface_tests(request) and out["ios"] == "true":
-                    self.assertLessEqual(int(out["ios_shards"]), ios_ui_tests.MAX_SHARDS_INTERFACE)
+                    self.assertLessEqual(int(out["ios_shards"]), ios_ui_tests.MAX_SHARDS_ASKED if "ios_shards" in request
+                                         else ios_ui_tests.MAX_SHARDS_INTERFACE)
                 else:
                     self.assertLessEqual(self.macos_jobs(out), plan_shards.MACOS_JOBS_AT_ONCE)
                 self.assertGreaterEqual(int(out["shards"]), 1)
@@ -248,15 +280,15 @@ class PlanShardsTests(unittest.TestCase):
         # 4,280 seconds of tests are 6 jobs at the plain target, so the most decides.
         full = {"full": True, "shards": 1}
         # B70: a request with interface tests may pass the room, up to MAX_SHARDS_INTERFACE; one without keeps to it.
-        # 6,600 seconds are 11 jobs at the room's target, past that most (10).
+        # 6,600 seconds are 11 jobs at the room's target, past that most (5).
         self.assertEqual(self.planned_ios_jobs(full, 6600), ios_ui_tests.MAX_SHARDS_INTERFACE)
         self.assertEqual(self.planned_ios_jobs({"classes": [self.UNIT_CLASS], "shards": 2}, 4280), ios_ui_tests.MAX_SHARDS,
                          "two Mac shards leave 3 to a request without interface tests")
         out = self.output({**full, "ios_shards": 99})
-        self.assertEqual((out["shards"], out["ios_shards"]), ("1", str(ios_ui_tests.MAX_SHARDS_INTERFACE)))
+        self.assertEqual((out["shards"], out["ios_shards"]), ("1", str(ios_ui_tests.MAX_SHARDS_ASKED)))
 
-    def test_every_iphone_test_can_be_asked_for_in_two_rounds_of_the_five_slots(self):
-        # Ten jobs, where the plan takes eleven: a run sent by hand, whose Mac tests run elsewhere.
+    def test_a_request_may_ask_for_more_iphone_jobs_than_the_plan_takes(self):
+        # Ten jobs, where the plan takes five: a run sent by hand, on a day when the simulators are slow to calm.
         out = self.output({"ios_ui": True, "ios_shards": 10, "shards": 1})
         self.assertEqual((out["shards"], out["ios_shards"]), ("1", "10"))
 
@@ -278,12 +310,11 @@ class PlanShardsTests(unittest.TestCase):
 
     def test_a_request_with_interface_tests_is_split_as_finely_as_with_room_whatever_the_mac_wants(self):
         # The interface tests begin only after the simulator's first minutes (run-ios-ui-tests.py's SETTLE_MINUTES), so each
-        # job's share must fit in what its step leaves after them: a full suite takes 7 iPhone jobs, and the Mac, whose shards
+        # job's share must fit in what its step leaves after them: a full suite takes 5 iPhone jobs, and the Mac, whose shards
         # wait in line with them, all of its own.
-        self.assertEqual(self.planned_ios_jobs(self.FULL_SUITE, 3757), 7)
         with self.counting_ios_as(3757):
             out = self.output(self.FULL_SUITE)
-        self.assertEqual((out["shards"], out["ios_shards"]), (str(shard.MAX_SHARDS), "7"))
+        self.assertEqual((out["shards"], out["ios_shards"]), (str(shard.MAX_SHARDS), "5"))
         # 1,300 seconds of interface tests beside three Mac shards: 3 jobs at the finer target, not 2 at the plain one.
         self.assertEqual(self.planned_ios_jobs({"classes": ["ReaderUITests"], "shards": 3}, 1300), 3)
         self.assertTrue(plan_shards.asks_interface_tests(self.FULL_SUITE))
@@ -293,48 +324,56 @@ class PlanShardsTests(unittest.TestCase):
     # Minutes from the start of the tests' step to the end of the simulator's boot: 1.3 to 2.8 in the eight jobs of trains
     # 1201-0850 and 1201-0948.
     BOOT_MINUTES = 2
-    # The minutes each interface run must have to spare past its need: train 1201-0948's first job, on a runner the simulator
-    # kept busy, ran its interface tests about 1.35 times as slowly as the train before. 10 since B70: the step's limit was
-    # raised to 67 minutes for it, from class times measured in trains 1213-0129 to 1213-0535 (run 49099092713's four steps
-    # took 44 to 54 minutes of 55).
-    SPARE_MINUTES = 10
+    # The minute after its boot by which a simulator without its idle services (quiet_simulator.py) is taken to be calm: every
+    # job's step must leave its wait at least this long, with the tests' own margin (INTERFACE_TIME_MARGIN) kept. Interface
+    # tests that began 10.7 to 20.9 minutes after the boot failed at random while those services ran. Without them four jobs
+    # were calm after 7.7 to 10.8 minutes (run 51537469925).
+    CALM_BY_MINUTES = 11
 
-    def test_every_iphone_job_of_a_full_suite_leaves_its_interface_run_minutes_to_spare_after_the_wait(self):
-        # The tree's own recorded times (ios-class-times.json) and the runner's own figures: what the step leaves after the
-        # wait for the simulator's first minutes must hold each job's interface run with SPARE_MINUTES more. Three jobs
-        # needed 26 to 28 minutes each of 28; should the interface tests outgrow four jobs, this fails before GitHub does.
+    @staticmethod
+    def ui_runner():
+        """run-ios-ui-tests.py as a module, for the runner's own figures."""
         import importlib.util
         spec = importlib.util.spec_from_file_location("run_ios_ui_tests_for_plan", Path(plan_shards.__file__).with_name(
             "run-ios-ui-tests.py"))
         runner = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(runner)
+        return runner
+
+    def wait_left(self, runner, classes):
+        """How long after its boot a job that holds `classes` can wait for a calm simulator, in minutes: what its step leaves
+        when the boot, the late runs (the voice tests' and the interface tests', each with its start-up and its margin) and the
+        script's end are taken off."""
+        voice = set(ios_ui_tests.voice_classes())
+        late = [[name for name in classes if name in voice], runner.split_by_bundle(classes)[1]]
+        need = sum(runner.interface_need_seconds(names) for names in late if names)
+        return runner.STEP_BUDGET_MINUTES - self.BOOT_MINUTES - (runner.KILL_GRACE_SECONDS + need) / 60
+
+    def test_every_iphone_job_of_a_full_suite_leaves_its_simulator_time_to_become_calm(self):
+        # The tree's own recorded times (ios-class-times.json) and the runner's own figures. Should the interface tests outgrow
+        # the planned jobs, this fails before GitHub does.
+        runner = self.ui_runner()
+        self.assertGreater(self.CALM_BY_MINUTES, runner.CALM_FLOOR_MINUTES + runner.CALM_SECONDS / 60)
         count = int(self.output(self.FULL_SUITE)["ios_shards"])
         every = ios_ui_tests.wanted(self.FULL_SUITE)
-        room = runner.STEP_BUDGET_MINUTES - runner.KILL_GRACE_SECONDS / 60 - self.BOOT_MINUTES - runner.SETTLE_MINUTES
         for number in range(1, count + 1):
-            interface = runner.split_by_bundle(ios_ui_tests.slice_for(every, number, count))[1]
-            need = runner.interface_need_seconds(interface) / 60
-            with self.subTest(job=number, need=round(need, 1), room=round(room, 1)):
-                self.assertGreaterEqual(room - need, self.SPARE_MINUTES,
-                                        "the full suite's iPhone jobs no longer fit their step after the wait: split them "
-                                        "finer or give the step more time")
+            classes = ios_ui_tests.slice_for(every, number, count)
+            left = self.wait_left(runner, classes)
+            with self.subTest(job=number, of=count, wait_left=round(left, 1)):
+                self.assertGreaterEqual(left, self.CALM_BY_MINUTES,
+                                        "the full suite's iPhone jobs no longer fit their step after the wait: plan more of "
+                                        "them (MAX_SHARDS_INTERFACE) or give the step more time")
+                self.assertLessEqual(runner.interface_need_seconds(runner.split_by_bundle(classes)[1]) / 60,
+                                     runner.DEFAULT_LIMIT_MINUTES, "the interface run's own limit would cut it off")
 
     def test_no_single_interface_class_by_its_measured_time_overfills_a_job(self):
         # B70: ScreenOrderUITests was recorded at 194 s and took about 800, so a job planned with it overran its step. A job
-        # holds whole classes, so the slowest one alone, by its recorded time with the runner's margin and start-up, must
-        # leave SPARE_MINUTES of what the step leaves after the wait; a class recorded too slow for that fails here, and the
-        # total's test above says whether all of them fit in their jobs.
-        import importlib.util
-        spec = importlib.util.spec_from_file_location("run_ios_ui_tests_for_slowest", Path(plan_shards.__file__).with_name(
-            "run-ios-ui-tests.py"))
-        runner = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(runner)
-        room = runner.STEP_BUDGET_MINUTES - runner.KILL_GRACE_SECONDS / 60 - self.BOOT_MINUTES - runner.SETTLE_MINUTES
+        # holds whole classes, so the slowest one alone must leave its simulator time too.
         times = ios_ui_tests.load_times()
         slowest = max(ios_ui_tests.ui_classes(), key=lambda name: times.get(name, 0))
-        need = runner.interface_need_seconds([slowest]) / 60
-        self.assertGreaterEqual(room - need, self.SPARE_MINUTES, f"{slowest}'s recorded time alone overfills a job")
-        # And every interface class has a measured time at all, since a class missing from the file counts as one second.
+        self.assertGreaterEqual(self.wait_left(self.ui_runner(), [slowest]), self.CALM_BY_MINUTES,
+                                f"{slowest}'s recorded time alone overfills a job")
+        # And every interface class has a measured time at all, so that no plan rests on a guess.
         for name in ios_ui_tests.ui_classes():
             with self.subTest(name=name):
                 self.assertIn(name, times, "an interface class has no measured time in ios-class-times.json")

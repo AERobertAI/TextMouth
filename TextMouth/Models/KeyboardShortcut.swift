@@ -65,8 +65,9 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
     case previousBookmark = "Previous Bookmark" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
     case showBookmarkList = "Show Bookmarks" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
     case showHeadingList = "Show Headings" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
-    /// Headings' own Current Heading button (FR119), C by default: it brings
-    /// the list, VoiceOver and the keyboard back to the heading being read.
+    /// Headings' own Current Heading button (FR119), Control-C by default: it
+    /// brings the list, VoiceOver and the keyboard back to the heading being
+    /// read.
     case goToCurrentHeading = "Current Heading" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
     case showSleepTimer = "Show Sleep Timer" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
     case restartSleepTimer = "Restart Sleep Timer" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
@@ -2384,10 +2385,14 @@ extension ShortcutAction {
             .showHeadingList: [
                 KeyBinding(key: "h", command: true, shift: true)
             ],
-            // The letter alone, as the user asked (FR119): Headings has no
-            // field to type in.
+            // Control-C, not the letter alone (FR120): Headings is a list to
+            // move through, where VoiceOver's Quick Nav takes the letters.
+            // No text field edits with it (`TextEditingKeys`), and it is no
+            // other default and no key of macOS's own. The keypad's Enter
+            // gives the same character, U+0003, but `from(event:)` reads a
+            // key without its modifiers, which tells the two apart.
             .goToCurrentHeading: [
-                KeyBinding(key: "c")
+                KeyBinding(key: "c", control: true)
             ],
             .showBookmarkList: [
                 KeyBinding(key: "b", command: true, shift: true)
@@ -2522,11 +2527,11 @@ extension ShortcutAction {
     /// of the user's edits alone (FR12, `ShortcutEdits.migrating`): a saved
     /// key equal to one of them is a default the whole-map save froze, not
     /// the user's choice, so the action follows today's default from then
-    /// on. Only three defaults ever changed: Move Book Up and Move Book Down
-    /// left Control-Option-Up and Control-Option-Down for Shift-Command-Up
-    /// and Shift-Command-Down on March 22, 2026 (1ec35f02), and Next
-    /// Bookmark left Shift-Command-B for Option-Shift-Command-B on March 24
-    /// (ffb538b1), when Show Bookmarks took Shift-Command-B. The move runs
+    /// on. Three defaults changed before the record: Move Book Up and Move
+    /// Book Down left Control-Option-Up and Control-Option-Down for
+    /// Shift-Command-Up and Shift-Command-Down on March 22, 2026 (1ec35f02),
+    /// and Next Bookmark left Shift-Command-B for Option-Shift-Command-B on
+    /// March 24 (ffb538b1), when Show Bookmarks took Shift-Command-B. The move runs
     /// once; a default changed after it reaches every unedited action
     /// through the record, and needs no entry here.
     static let formerDefaultBindings: [ShortcutAction: [[KeyBinding]]] = [

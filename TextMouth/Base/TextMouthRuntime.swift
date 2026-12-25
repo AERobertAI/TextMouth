@@ -22,9 +22,9 @@ import Foundation
 ///
 /// In the app these are the user's real home and `UserDefaults.standard`.
 /// In a process hosting tests they are a sandbox folder in the temporary
-/// directory, named after the process, and a preferences store kept inside
-/// that folder, so nothing a test does reaches the real library, legacy
-/// data, or preferences. The sandbox lasts as long as its process: the
+/// directory, named after the process, and a preferences store of its own
+/// (`sandboxedPreferences(named:in:)`), so nothing a test does reaches the
+/// real library, legacy data, or preferences. The sandbox lasts as long as its process: the
 /// hosted tests delete it as they finish, and sweep away the sandboxes of
 /// processes that ended without deleting theirs (see Sandbox Lifetime).
 ///
@@ -56,10 +56,10 @@ package struct TextMouthRuntime: @unchecked Sendable {
     /// The store holding every TextMouth preference.
     package let preferences: UserDefaults
 
-    /// The property list `preferences` is kept in when it is not the standard
-    /// store: a file inside `homeDirectory` under hosted tests. Nil in the
-    /// app, whose preferences the system keeps.
-    package let preferencesFile: URL?
+    /// Where `preferences` is kept when it is a hosted test's store
+    /// (`sandboxedPreferences(named:in:)`). Nil in the app, whose preferences
+    /// are the standard ones.
+    package let preferencesPlace: PreferencesPlace?
 
     /// Whether `homeDirectory`, the sandbox of a process hosting tests, stays
     /// after the process finishes with it: only when `keepSandboxVariable`
@@ -74,14 +74,14 @@ package struct TextMouthRuntime: @unchecked Sendable {
         hostsTestBundle: Bool? = nil,
         homeDirectory: URL,
         preferences: UserDefaults,
-        preferencesFile: URL? = nil,
+        preferencesPlace: PreferencesPlace? = nil,
         keepsSandbox: Bool = false
     ) {
         self.isHostedTest = isHostedTest
         self.hostsTestBundle = hostsTestBundle ?? isHostedTest
         self.homeDirectory = homeDirectory
         self.preferences = preferences
-        self.preferencesFile = preferencesFile
+        self.preferencesPlace = preferencesPlace
         self.keepsSandbox = isHostedTest && keepsSandbox
     }
 
@@ -122,6 +122,9 @@ package struct TextMouthRuntime: @unchecked Sendable {
         )
         if runtime.isHostedTest {
             clearEarlierSandbox(at: runtime.homeDirectory)
+            #if os(iOS)
+            removePreferencesOfEarlierLaunches(in: containerPreferencesFolder, currentProcess: process.processIdentifier)
+            #endif
         }
         runtime.emptySandboxedPreferences()
         return runtime
@@ -137,8 +140,8 @@ package struct TextMouthRuntime: @unchecked Sendable {
     ///   - temporaryDirectory: Where a process hosting tests keeps its sandbox.
     /// - Returns: The user's real home and the standard preferences for the
     ///   app; for a process hosting tests, a sandbox folder in
-    ///   `temporaryDirectory` and a preferences store inside it, kept after
-    ///   the process when `keepSandboxVariable` is 1.
+    ///   `temporaryDirectory`, kept after the process when
+    ///   `keepSandboxVariable` is 1, and a preferences store of its own.
     package static func detect(
         environment: [String: String],
         processIdentifier: Int32,
@@ -173,7 +176,7 @@ package struct TextMouthRuntime: @unchecked Sendable {
             hostsTestBundle: hostsTestBundle,
             homeDirectory: sandbox,
             preferences: store.defaults,
-            preferencesFile: store.file,
+            preferencesPlace: store.place,
             keepsSandbox: environment[keepSandboxVariable] == "1"
         )
     }
@@ -199,6 +202,21 @@ package struct TextMouthRuntime: @unchecked Sendable {
 
     // MARK: - Sandboxed Preferences
 
+    /// Where a hosted test's preferences store is kept.
+    package struct PreferencesPlace: Equatable, Sendable {
+        /// The name the preferences system knows the store by: what `UserDefaults(suiteName:)`, and the calls that
+        /// read or remove a store as a whole, are given.
+        package let domain: String
+        /// The property list the system keeps the store's values in. It writes it a moment after a change.
+        package let file: URL
+    }
+
+    #if os(iOS)
+    /// The folder of the app's own container that iOS keeps its preferences stores in, one property list for each.
+    package static var containerPreferencesFolder: URL {
+        realHomeDirectory.appendingPathComponent("Library/Preferences", isDirectory: true)
+    }
+    #else
     /// The folder in a sandbox that holds its preferences stores.
     ///
     /// Not Library/Preferences, where an app's preferences live in a real
@@ -206,35 +224,72 @@ package struct TextMouthRuntime: @unchecked Sendable {
     /// name as the plain name of an ordinary preferences domain, and keeps
     /// the store in the user's real ~/Library/Preferences instead.
     package static let sandboxedPreferencesFolder = "SandboxedPreferences"
+    #endif
 
-    /// A preferences store kept in the property list `name`.plist in `home`'s
-    /// `sandboxedPreferencesFolder`.
+    /// A preferences store for a process hosting tests, `name` among those of its sandbox `home`.
     ///
-    /// A suite named by a plain identifier is kept in the user's real
-    /// ~/Library/Preferences, and removing its values afterwards still leaves
-    /// an empty file there. A suite named by an absolute path is kept in that
-    /// file instead, which the preferences daemon creates on the first write,
-    /// so a store made here never leaves anything outside `home`.
+    /// **On the iPhone** the store has a plain name, which starts with the sandbox's, so no two launches share one, and
+    /// `removePreferencesOfEarlierLaunches` knows it. iOS keeps it in the app's own container, beside the app's real
+    /// settings and never in them. It must not be named by a path (Q76). For every store the system also looks for
+    /// the settings an administrator manages, which come before the store's own, in a file of the store's name in
+    /// /Library/Managed Preferences. An absolute path leads out of that folder, back to the store's own file. The store
+    /// is then its own administrator, and when the system takes its copy of the managed settings for current, an old
+    /// value covers everything written after it.
     ///
-    /// - Returns: The store and the property list file it is kept in.
-    package static func sandboxedPreferences(named name: String, in home: URL) -> (defaults: UserDefaults, file: URL) {
-        let location = home
-            .appendingPathComponent(sandboxedPreferencesFolder, isDirectory: true)
-            .appendingPathComponent(name, isDirectory: false)
+    /// **On the Mac** the store is still named by an absolute path, and so open to the same fault. A plain name is
+    /// kept in the user's real ~/Library/Preferences, and removing its values leaves an empty file there. A store named
+    /// by a path is kept in that file, inside `home`, and leaves nothing outside it.
+    ///
+    /// - Returns: The store, and where it is kept.
+    package static func sandboxedPreferences(
+        named name: String,
+        in home: URL
+    ) -> (defaults: UserDefaults, place: PreferencesPlace) {
+        #if os(iOS)
+        let domain = "\(home.lastPathComponent).\(name)"
+        let folder = containerPreferencesFolder
+        #else
+        let folder = home.appendingPathComponent(sandboxedPreferencesFolder, isDirectory: true)
+        let domain = folder.appendingPathComponent(name, isDirectory: false).path
+        #endif
         // `UserDefaults(suiteName:)` refuses only the app's own identifier
-        // and the global domain, and an absolute path is never either.
-        guard let defaults = UserDefaults(suiteName: location.path) else {
-            preconditionFailure("A preferences suite named by a path is always available: \(location.path)")
+        // and the global domain, and `domain` is never either.
+        guard let defaults = UserDefaults(suiteName: domain) else {
+            preconditionFailure("A sandbox's preferences suite is always available: \(domain)")
         }
-        return (defaults, location.appendingPathExtension("plist"))
+        // The domain's last part and not `name`: on the iPhone the two differ.
+        let file = folder.appendingPathComponent("\((domain as NSString).lastPathComponent).plist", isDirectory: false)
+        return (defaults, PreferencesPlace(domain: domain, file: file))
     }
 
     /// Removes every value from a sandboxed preferences store. Does nothing
     /// to the standard store, which only the app uses.
     private func emptySandboxedPreferences() {
-        guard let preferencesFile else { return }
-        preferences.removePersistentDomain(forName: preferencesFile.deletingPathExtension().path)
+        guard let preferencesPlace else { return }
+        preferences.removePersistentDomain(forName: preferencesPlace.domain)
     }
+
+    #if os(iOS)
+    /// Deletes from `folder` the property lists of the stores that earlier hosted-test launches made: those named for a
+    /// sandbox other than `currentProcess`'s. On the iPhone they lie outside the sandbox, so its removal does not take them.
+    ///
+    /// Every other such launch has ended, since a container has one process at a time, the app's. The process's own
+    /// stores need no deleting: `emptySandboxedPreferences` empties the one whose name an earlier launch may have had, and
+    /// a test's own store has a name never used before. Nothing else in the folder is touched, the app's settings least of all.
+    /// - Returns: The files deleted.
+    @discardableResult
+    package static func removePreferencesOfEarlierLaunches(in folder: URL, currentProcess: Int32) -> [URL] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { file in
+            // A store's name is its sandbox's name, a full stop, and the rest (`sandboxedPreferences`).
+            let sandboxName = file.lastPathComponent.prefix { $0 != "." }
+            guard file.pathExtension == "plist",
+                  let process = sandboxProcess(named: String(sandboxName)),
+                  process != currentProcess else { return false }
+            return (try? FileManager.default.removeItem(at: file)) != nil
+        }
+    }
+    #endif
 
     // MARK: - Sandbox Lifetime
 

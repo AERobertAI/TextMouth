@@ -130,6 +130,108 @@ final class SheetKeysTests: XCTestCase {
         XCTAssertEqual(beneath.presses, 0)
     }
 
+    /// As a book opens, a key that a shortcut takes, such as Space to play, leaves VoiceOver on its way to Play. Any other ends the
+    /// way, since the listener has begun: a letter, a key that moves in the window, one for a menu, and any while the Shortcuts tab
+    /// records. `VoiceOverLanding` hears of them all from the shortcuts' monitor alone.
+    func testOnlyAKeyThatNoShortcutTakesEndsVoiceOversWayToPlay() throws {
+        let savedFront = VoiceOverLanding.isFront, savedMover = VoiceOverLanding.keyboardMover
+        defer {
+            VoiceOverLanding.isFront = savedFront
+            VoiceOverLanding.keyboardMover = savedMover
+        }
+        VoiceOverLanding.isFront = { _ in true }
+        let (manager, posted) = makeManager("way-to-play")
+        let recorder = NSObject()
+        let keys: [(key: KeyBinding, isRecording: Bool, isShortcut: Bool)] = [
+            (.space, false, true), (KeyBinding(key: "z"), false, false), (KeyBinding(key: "tab"), false, false),
+            (KeyBinding(key: "escape"), false, false), (KeyBinding(key: "w", command: true), false, false), (.space, true, false),
+        ]
+        for (key, isRecording, isShortcut) in keys {
+            if isRecording { manager.recordingStarted(by: recorder) }
+            let window = makeShortcutWindow(.reader)
+            let play = NSButton(), toolbar = NSButton()
+            play.setAccessibilityIdentifier(voiceOverFocusID)
+            let content = NSView()
+            content.addSubview(play)
+            content.addSubview(toolbar)
+            window.contentView = content
+            defer { window.contentView = nil }
+            var led = 0
+            VoiceOverLanding.keyboardMover = { _, _ in led += 1 }
+            VoiceOverLanding.shared.markedElementAppeared(in: window, windowRemembers: true)
+            XCTAssertEqual(manager.handleKeyEvent(try ShortcutKeyPresses.keyPress(of: key), before: nil, in: window), isShortcut, key.key)
+            VoiceOverLanding.shared.voiceOverLanded(on: toolbar)
+            XCTAssertEqual(led, isShortcut ? 1 : 0, "How often the keyboard went to Play after \(key.key), recording: \(isRecording)")
+            VoiceOverLanding.shared.voiceOverLanded(on: play)
+        }
+        XCTAssertEqual(posted.names, [ShortcutAction.togglePlayback.rawValue])
+    }
+
+    /// On the way from the book's text to Play, which the listener asked for by Control-Tab, no key ends it but one that takes the
+    /// keyboard elsewhere, as Tab may: a click does.
+    func testAKeyThatDoesNothingLeavesTheWayFromTheTextToPlay() throws {
+        let savedFront = VoiceOverLanding.isFront, savedMover = VoiceOverLanding.keyboardMover
+        defer {
+            VoiceOverLanding.isFront = savedFront
+            VoiceOverLanding.keyboardMover = savedMover
+        }
+        VoiceOverLanding.isFront = { _ in true }
+        let (manager, posted) = makeManager("out-of-the-text")
+        for (key, movesKeyboard) in [(KeyBinding.space, false), (KeyBinding(key: "escape"), false), (KeyBinding(key: "tab"), true)] {
+            let window = makeShortcutWindow(.reader)
+            let play = NSButton(), toolbar = NSButton()
+            play.setAccessibilityIdentifier(voiceOverFocusID)
+            let content = NSView()
+            content.addSubview(play)
+            content.addSubview(toolbar)
+            window.contentView = content
+            defer { window.contentView = nil }
+            var led = 0
+            VoiceOverLanding.keyboardMover = { _, _ in led += 1 }
+            VoiceOverLanding.shared.markedElementAppeared(in: window, windowRemembers: true)
+            VoiceOverLanding.shared.voiceOverLanded(on: play)
+            XCTAssertTrue(VoiceOverLanding.shared.moveToMarkedElement(in: window, leavesText: true))
+            _ = manager.handleKeyEvent(try ShortcutKeyPresses.keyPress(of: key), before: nil, in: window)
+            if movesKeyboard { XCTAssertTrue(window.makeFirstResponder(toolbar)) }
+            XCTAssertEqual(led, 0, "The keyboard did not wait after \(key.key)")
+            XCTAssertEqual(waitUntil(timeout: VoiceOverLanding.keyboardDelay + 0.5) { led == 1 }, !movesKeyboard, key.key)
+            VoiceOverLanding.shared.voiceOverLanded(on: play)
+        }
+        XCTAssertEqual(posted.names, [ShortcutAction.togglePlayback.rawValue])
+    }
+
+    /// Space on the button VoiceOver came to first in a sheet ends its way to the marked one: it isn't asked there a second time,
+    /// away from the button in hand. The marked one is no view, as SwiftUI's are, so that it doesn't wait for the keyboard.
+    func testSpaceOnASheetsButtonEndsVoiceOversWayToAnother() throws {
+        let savedFront = VoiceOverLanding.isFront, savedMover = VoiceOverLanding.mover
+        defer {
+            VoiceOverLanding.isFront = savedFront
+            VoiceOverLanding.mover = savedMover
+        }
+        VoiceOverLanding.isFront = { _ in true }
+        var asked = 0
+        VoiceOverLanding.mover = { _, _ in asked += 1 }
+        let (manager, posted) = makeManager("way-in-a-sheet")
+        for isPressed in [false, true] {
+            let sheet = makeShortcutSheet(on: makeShortcutWindow(.reader))
+            let button = CountingButton(in: sheet), marked = NSAccessibilityElement()
+            marked.setAccessibilityIdentifier(voiceOverFocusID)
+            marked.setAccessibilityParent(sheet.contentView)
+            sheet.contentView?.setAccessibilityChildren([marked])
+            asked = 0
+            VoiceOverLanding.shared.markedElementAppeared(in: sheet)
+            VoiceOverLanding.shared.voiceOverLanded(on: button)
+            XCTAssertEqual(asked, 1, "VoiceOver wasn't asked to the marked button")
+            if isPressed {
+                XCTAssertTrue(manager.handleKeyEvent(try ShortcutKeyPresses.keyPress(of: .space), before: nil, in: sheet))
+            }
+            let isAskedAgain = waitUntil(timeout: VoiceOverArrival.macRetryDelay + 0.5) { asked == 2 }
+            XCTAssertEqual(isAskedAgain, !isPressed, "Space was pressed: \(isPressed)")
+            XCTAssertEqual(button.presses, isPressed ? 1 : 0)
+        }
+        XCTAssertEqual(posted.names, [])
+    }
+
     /// The user's own case: Space on "10 minutes" sets that timer, and the reader hears nothing of the key.
     func testSpaceSetsTheTimerVoiceOverIsOn() throws {
         let (manager, posted) = makeManager("timer")
@@ -181,20 +283,113 @@ final class SheetKeysTests: XCTestCase {
 
     // MARK: - Headings' Own Key
 
-    /// C is Current Heading's in Headings alone (FR119): no other window of a reader or a Library takes it.
-    func testCWorksInHeadingsAlone() throws {
+    /// Control-C, Current Heading's key (FR120).
+    private static let controlC = KeyBinding(key: "c", control: true)
+
+    /// Control-C is Current Heading's in Headings alone (FR119, FR120): no other window takes it, the audio editor included,
+    /// where C, Shift-C and Command-C are the editor's.
+    func testControlCWorksInHeadingsAlone() throws {
         let (manager, posted) = makeManager("current-heading")
-        let press = try ShortcutKeyPresses.keyPress(of: XCTUnwrap(manager.bindingsFor(.goToCurrentHeading).first))
-        for kind in ShortcutWindowKind.allCases where kind != .audioEditor {
+        XCTAssertEqual(manager.bindingsFor(.goToCurrentHeading), [Self.controlC])
+        let press = try ShortcutKeyPresses.keyPress(of: Self.controlC)
+        XCTAssertEqual(press.characters, "\u{3}", "the keyboard gives Control-C as a control character")
+        for kind in ShortcutWindowKind.allCases {
             let isTaken = manager.handleKeyEvent(press, keyWindow: makeShortcutWindow(kind), firstResponder: nil)
             XCTAssertEqual(isTaken, kind == .headings, "\(kind)")
         }
+        // A long book's list, or a button of the sheet, has the keyboard.
+        let headings = makeShortcutWindow(.headings)
+        for responder in [NSTableView(), NSButton()] {
+            XCTAssertTrue(manager.handleKeyEvent(press, keyWindow: headings, firstResponder: responder), "\(type(of: responder))")
+        }
+        XCTAssertEqual(posted.names, Array(repeating: ShortcutAction.goToCurrentHeading.rawValue, count: 3))
+    }
+
+    /// In Headings, VoiceOver's Quick Nav has the letters (FR120): C alone is free there, and no action of that list alone has a
+    /// letter alone by default. The keypad's Enter, whose character is Control-C's, stays the sheet's own.
+    func testHeadingsLeavesTheLettersToQuickNav() throws {
+        let (manager, posted) = makeManager("quick-nav")
+        let headings = makeShortcutWindow(.headings)
+        let presses = [
+            try ShortcutKeyPresses.keyPress(of: KeyBinding(key: "c")),
+            try ShortcutKeyPresses.keyDown(keyCode: 76, characters: "\u{3}", modifiers: [.numericPad]),
+        ]
+        for press in presses {
+            XCTAssertFalse(manager.handleKeyEvent(press, keyWindow: headings, firstResponder: nil), "key code \(press.keyCode)")
+        }
+        XCTAssertEqual(posted.names, [])
+        for action in ShortcutAction.allCases where action.defaultScope == .headings {
+            XCTAssertFalse(manager.bindingsFor(action).contains(where: \.isLetterAlone), action.rawValue)
+        }
+    }
+
+    /// Control-C reaches a listener who never chose a key for Current Heading, whose config.json still names 0.6.11's C. One who
+    /// did, C itself included, keeps it, and C goes on working (FR120).
+    func testTheMoveToControlCLeavesAChosenKeyAlone() throws {
+        let from0611 = ShortcutEdits().adopting([.goToCurrentHeading: "default in the headings list: c"]).edits
+        XCTAssertEqual(from0611, ShortcutEdits())
+        XCTAssertEqual(
+            from0611.listings(defaults: ShortcutAction.defaultBindings)[.goToCurrentHeading], "default in the headings list: control+c"
+        )
+
+        let ownC = KeyBinding(key: "c")
+        let (manager, posted) = makeManager("own-c", edits: ShortcutEdits([.goToCurrentHeading: [ownC]]))
+        let headings = makeShortcutWindow(.headings)
+        XCTAssertEqual(manager.bindingsFor(.goToCurrentHeading), [ownC])
+        XCTAssertFalse(manager.handleKeyEvent(try ShortcutKeyPresses.keyPress(of: Self.controlC), keyWindow: headings, firstResponder: nil))
+        XCTAssertTrue(manager.handleKeyEvent(try ShortcutKeyPresses.keyPress(of: ownC), keyWindow: headings, firstResponder: nil))
         XCTAssertEqual(posted.names, [ShortcutAction.goToCurrentHeading.rawValue])
+    }
+
+    /// A listener who took the key away from Current Heading isn't given another (FR120).
+    func testTheMoveToControlCGivesNoKeyBackThatWasRemoved() throws {
+        let (manager, posted) = makeManager("removed", edits: ShortcutEdits([.goToCurrentHeading: []]))
+        let headings = makeShortcutWindow(.headings)
+        for key in [KeyBinding(key: "c"), Self.controlC] {
+            XCTAssertFalse(manager.handleKeyEvent(try ShortcutKeyPresses.keyPress(of: key), keyWindow: headings, firstResponder: nil), key.configText)
+        }
+        XCTAssertEqual(posted.names, [])
+        XCTAssertEqual(row(of: .goToCurrentHeading, in: manager), "Current Heading: No shortcut. Works in the headings list. Edited.")
+    }
+
+    /// Current Heading had no key in 0.6.11 where the listener had given C to an action that works in Headings too. That action
+    /// keeps C, and Current Heading has a key again (FR120).
+    func testAnActionThatHadTakenCKeepsItAndCurrentHeadingHasControlC() throws {
+        let ownC = KeyBinding(key: "c")
+        let (manager, posted) = makeManager("c-elsewhere", edits: ShortcutEdits([.whereAmI: [ownC]]))
+        let headings = makeShortcutWindow(.headings)
+        for key in [ownC, Self.controlC] {
+            XCTAssertTrue(manager.handleKeyEvent(try ShortcutKeyPresses.keyPress(of: key), keyWindow: headings, firstResponder: nil), key.configText)
+        }
+        XCTAssertEqual(posted.names, [ShortcutAction.whereAmI, .goToCurrentHeading].map(\.rawValue))
+        XCTAssertEqual(row(of: .goToCurrentHeading, in: manager), "Current Heading: Control + C. Works in the headings list.")
+    }
+
+    /// A listener who gave Control-C to another action keeps it there (FR120). Where that action works in Headings too, Current
+    /// Heading goes without a key, and its row in Settings says which action has it. Where it doesn't, each has its own.
+    func testAControlCChosenForAnotherActionStaysThere() throws {
+        let press = try ShortcutKeyPresses.keyPress(of: Self.controlC)
+        let (manager, posted) = makeManager("own-control-c", edits: ShortcutEdits([.whereAmI: [Self.controlC]]))
+        let headings = makeShortcutWindow(.headings)
+        XCTAssertEqual(manager.bindingsFor(.whereAmI), [Self.controlC])
+        XCTAssertEqual(manager.bindingsFor(.goToCurrentHeading), [])
+        XCTAssertEqual(
+            row(of: .goToCurrentHeading, in: manager),
+            "Current Heading: No shortcut. Works in the headings list. Where Am I? has its default, Control + C."
+        )
+        XCTAssertTrue(manager.handleKeyEvent(press, keyWindow: headings, firstResponder: nil))
+        XCTAssertEqual(posted.names, [ShortcutAction.whereAmI.rawValue])
+
+        // Play / Pause waits while a sheet covers the book, so its Control-C and Headings' never meet.
+        let (playing, heard) = makeManager("playing-control-c", edits: ShortcutEdits([.togglePlayback: [Self.controlC]]))
+        XCTAssertTrue(playing.handleKeyEvent(press, keyWindow: makeShortcutWindow(.reader), firstResponder: nil))
+        XCTAssertTrue(playing.handleKeyEvent(press, keyWindow: headings, firstResponder: nil))
+        XCTAssertEqual(heard.names, [ShortcutAction.togglePlayback, .goToCurrentHeading].map(\.rawValue))
     }
 
     /// The Headings sheet is told from a reader's other sheets, its button names the key, and the key brings VoiceOver to the
     /// heading being read, where the book has got to since the sheet opened.
-    func testCFindsTheHeadingBeingRead() throws {
+    func testControlCFindsTheHeadingBeingRead() throws {
         // The sheet listens where the app posts.
         let manager = KeyboardShortcutManager(userDefaults: makeSandboxedPreferences("sheet-keys-posting"), installsEventMonitor: false)
         let window = makeShortcutWindow(.reader)
@@ -207,13 +402,13 @@ final class SheetKeysTests: XCTestCase {
         XCTAssertTrue(waitUntil(timeout: 10) { KeyboardShortcutManager.windowKind(ofKeyWindow: sheet) == .headings })
         XCTAssertTrue(waitUntil(timeout: 10) { clientControls(in: hosting).contains { $0.label == HeadingNavigatorView.currentHeadingTitle } })
         let button = clientControls(in: hosting).first { $0.label == HeadingNavigatorView.currentHeadingTitle }
-        XCTAssertEqual(button?.accessibilityHelp(), "Finds the heading being read in this list. Shortcut: C.")
+        XCTAssertEqual(button?.accessibilityHelp(), "Finds the heading being read in this list. Shortcut: Control + C.")
 
         reader.navigateToHeading(reader.headings[150])
         XCTAssertTrue(waitUntil(timeout: 10) { reader.currentChapterIndex == 1 })
         // The sheet hears of the book's place a turn later.
         settle(hosting, seconds: 0.3)
-        let press = try ShortcutKeyPresses.keyPress(of: XCTUnwrap(manager.bindingsFor(.goToCurrentHeading).first))
+        let press = try ShortcutKeyPresses.keyPress(of: Self.controlC)
         XCTAssertTrue(manager.handleKeyEvent(press, keyWindow: sheet, firstResponder: nil))
         let isBroughtThere = waitUntil(timeout: 10) {
             // A window that is never shown lays nothing out by itself.
@@ -225,11 +420,22 @@ final class SheetKeysTests: XCTestCase {
 
     // MARK: - Helpers
 
-    /// A shortcut manager with the default keys, and what it posts.
-    private func makeManager(_ label: String) -> (manager: KeyboardShortcutManager, posted: PostedShortcutActions) {
+    /// A shortcut manager with the default keys, or with those a listener changed in `edits`, and what it posts.
+    private func makeManager(
+        _ label: String, edits: ShortcutEdits = ShortcutEdits()
+    ) -> (manager: KeyboardShortcutManager, posted: PostedShortcutActions) {
         let center = NotificationCenter()
         let store = makeSandboxedPreferences("sheet-keys-\(label)")
+        if edits != ShortcutEdits() { KeyboardShortcutManager.editsPreference.write(edits, to: store) }
         return (KeyboardShortcutManager(userDefaults: store, installsEventMonitor: false, notificationCenter: center), PostedShortcutActions(on: center))
+    }
+
+    /// What VoiceOver says of `action`'s row in the Shortcuts tab.
+    private func row(of action: ShortcutAction, in manager: KeyboardShortcutManager) -> String {
+        ShortcutsSettingsWording.rowLabel(
+            for: action, keys: manager.bindingsFor(action), isEdited: manager.isEdited(action),
+            defaultsHeldElsewhere: manager.defaultKeysHeldElsewhere(for: action), worksIn: manager.scope(of: action)
+        )
     }
 
     /// Shows `view` in `sheet`, which is never on the screen.

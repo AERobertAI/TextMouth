@@ -1,0 +1,344 @@
+"""shared_list.py: a list of test parts that several GitHub Macs work through together (TL95).
+
+A request sent by hand may hold a list of parts, the most important first, and nothing else:
+
+    {"list_jobs": 3,
+     "list": [{"name": "speed", "kind": "speed"},
+              {"name": "sheets", "kind": "voiceover", "minutes": 100, "request": {...}, "slice": [2, 4]},
+              {"name": "settings", "kind": "mac-tests", "minutes": 40, "request": {"classes": ["ConfigSyncTests"]}}]}
+
+`list_jobs` is how many Macs are asked for at once. A part has a `name`, a `kind` (KINDS), at most `minutes` to run, the
+`request` that its kind's script reads in place of the run's own, and the `slice` [I, N] of that request it does.
+
+**How the jobs tell each other what is taken.** By small files that they upload as artifacts of the run, its marks. No upload is
+refused because another job was first: GitHub takes the same name from two jobs of a run, though the action's page says otherwise
+(run 51634836500, December 24, 2026). So a job announces, waits, and looks:
+
+1. it reads all marks, chooses the first part that nobody has done or has, and uploads a claim to it under a name of its own;
+2. it waits 20 seconds (.github/actions/next-part) and reads all marks again;
+3. the earliest claim has the part (`holder`), by the time in it and then by the job's number. The jobs that claimed the part see
+   the same claims, so they agree, even if their clocks don't. Whoever hasn't got it chooses again.
+
+A job whose own claim didn't come up doesn't see it either, and tries again. When a part is done and its results are uploaded,
+another mark says so. All that needs no permission beyond reading the repository, since an action reads and writes the artifacts
+of its own run without one.
+
+**What remains.** A job can miss an earlier claim when it looks: the claim took longer to come up than the job waited, or the
+download brought only some of the marks. Then both jobs do the part. That costs its minutes on a second Mac, and never a result.
+
+**A part whose Mac was lost.** A claim says until when its job can have the part. Once that time is over without a mark that the
+part is done, another job claims it with the next number (its `turn`). So do the jobs of a run that was started again, at
+once, since none of the earlier attempt's jobs still runs. Nobody waits for that: a job with nothing to do ends, and the sender asks
+again for what is missing (github_run.run_list).
+
+**Parts that are added while the list runs.** The sender pushes the longer list to the branch that the run came from, as a letter to
+the run, in a commit whose message says [skip ci], so that GitHub starts no run for it and the running one goes on. Each job looks
+there before it chooses a part (`from_letter`). The jobs may read it at different times, so a letter only adds: a part keeps its name,
+its content and its version (`version`, the commit it is done with) for the whole run. The claims do the rest, as for every part.
+
+The same module serves all three sides: the plan (plan_shards.py), the job (runner_list.py), and the sender (github_run.py).
+Python 3 standard library only, and importing it leaves no __pycache__ folder.
+"""
+import contextlib
+import json
+import re
+import sys
+from pathlib import Path
+from typing import NamedTuple
+
+# Importing this module must leave no __pycache__ folder in the repository.
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+# The request's two keys. A request with a list holds no other, since nothing else of it would run.
+LIST_KEY, JOBS_KEY = "list", "list_jobs"
+# The keys of a part.
+PART_KEYS = frozenset({"name", "kind", "minutes", "request", "slice", "version"})
+# The key of a letter that says which run it is for, and the branch that letters come by. Only who may write to the repository can push.
+MAIL_KEY, MAILBOX = "mail_to", "refs/heads/TestBuild"
+# The kinds of parts, and how many minutes one takes at most unless it says so itself (runner_list.py has their commands):
+#   speed         how fast the Mac is (probes/machine-speed.swift), about two minutes;
+#   voiceover     a place of the VoiceOver bench (runner_voiceover_focus.py), whose job had 100 minutes in tests.yml;
+#   mac-tests     what run-on-runner.py does with the part's request, such as the classes it names;
+#   iphone-tests  the iPhone app's build (20 minutes at most) and run-ios-ui-tests.py (54), with the part's request;
+#   practice      waits for the request's "seconds". A list of nothing else runs on Linux, where machines are plenty, to try
+#                 the list itself. With "lost" in its request, its first so many turns end as if their machine were lost
+#                 (is_lost_on_purpose).
+KINDS = {"speed": 15, "voiceover": 100, "mac-tests": 85, "iphone-tests": 80, "practice": 2}
+# The key by which a request asks for the VoiceOver bench (its REQUEST_KEY; not every commit has the bench).
+BENCH_KEY = "voiceover_focus"
+# The kinds whose script reads a request of the part's own.
+WITH_REQUEST = frozenset({"voiceover", "mac-tests", "iphone-tests", "practice"})
+# Those whose request says which test classes run (dealt_classes.py).
+WITH_CLASSES = frozenset({"mac-tests", "iphone-tests"})
+# How long a job goes on taking parts, in minutes: one is begun only if its own minutes still fit. GitHub ends a job after 6
+# hours; the difference holds what comes before the first part and after the last (tests.yml's limit for the job).
+LIST_MINUTES = 330
+# The most minutes a part may ask for: fewer than a job has, since some pass before it gets one (a download, races that are lost).
+MOST_MINUTES = 300
+# The most parts a list may have. Each round of the job (tests.yml) uses up one turn of one part, done here or lost to
+# another job, so there are more rounds than this.
+MOST_PARTS = 20
+# The most macOS jobs a free account runs at once (GitHub's limit).
+MOST_JOBS = 5
+# How much longer than its own minutes a job may have a part before another takes it for lost, in minutes: the Mac is made ready
+# before the part, its command is stopped gently, and its results are uploaded.
+MARGIN_MINUTES = 15
+# A part's name is also the name of artifacts, folders and files.
+NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+LONGEST_NAME = 40
+# The artifacts that are marks.
+MARKS_PATTERN = "mark-*"
+# What a part's results folder says about it: its verdict, its minutes, and what ran before it.
+PART_FILE = "part.json"
+# The runners a list's jobs ask for.
+MAC_RUNNER, PRACTICE_RUNNER = "xcode-27", "ubuntu-24.04"
+
+
+class Part(NamedTuple):
+    """One part of a list (see the module's docstring)."""
+
+    name: str
+    kind: str
+    minutes: int
+    request: dict
+    slice: tuple
+    # The commit it is done with, or "" for the run's own.
+    version: str = ""
+
+
+def is_count(value, least, most):
+    """Whether `value` is a whole number from `least` to `most` (a truth value is none)."""
+    return isinstance(value, int) and not isinstance(value, bool) and least <= value <= most
+
+
+def read_part(entry):
+    """The Part that `entry`, an item of the request's list, describes; ValueError says what is wrong with it."""
+    if not isinstance(entry, dict) or not isinstance(entry.get("name"), str):
+        raise ValueError(f"a part must be an object with a name, not {entry!r}")
+    name, kind = entry["name"], entry.get("kind")
+    if not NAME.fullmatch(name) or len(name) > LONGEST_NAME:
+        raise ValueError(f"{name!r} is no name for a part: small letters, digits, and single hyphens, {LONGEST_NAME} at most")
+    if not isinstance(kind, str) or kind not in KINDS:
+        raise ValueError(f"{name}: the kind is {kind!r}, not one of {', '.join(KINDS)}")
+    if not set(entry) <= PART_KEYS:
+        raise ValueError(f"{name}: a part has no {', '.join(sorted(set(entry) - PART_KEYS))}")
+    minutes = entry.get("minutes", KINDS[kind])
+    if not is_count(minutes, 1, MOST_MINUTES):
+        raise ValueError(f"{name}: minutes must be a whole number from 1 to {MOST_MINUTES}, not {minutes!r}")
+    request = entry.get("request", {})
+    if not isinstance(request, dict) or bool(request) != (kind in WITH_REQUEST):
+        raise ValueError(f"{name}: a part of the kind {kind} {'needs' if kind in WITH_REQUEST else 'takes no'} request")
+    share = entry.get("slice", [1, 1])
+    if not isinstance(share, list) or len(share) != 2 or not is_count(share[1], 1, 99) or not is_count(share[0], 1, share[1]):
+        raise ValueError(f"{name}: slice must be [I, N], the I-th of N, not {share!r}")
+    version = entry.get("version", "")
+    if "version" in entry and not (isinstance(version, str) and re.fullmatch(r"[0-9a-f]{40}", version)):
+        raise ValueError(f"{name}: version must be a commit's whole number, not {version!r}")
+    return Part(name, kind, minutes, request, tuple(share), version)
+
+
+def parts(request):
+    """The parts of the request's list, the most important first; none when it has no list. A list that can't be used raises
+    ValueError, so that a mistyped one stops at the sender or the plan, and not on a Mac."""
+    if not isinstance(request, dict) or LIST_KEY not in request:
+        return ()
+    entries = request[LIST_KEY]
+    if not isinstance(entries, list) or not 1 <= len(entries) <= MOST_PARTS:
+        raise ValueError(f"{LIST_KEY} must hold 1 to {MOST_PARTS} parts")
+    others = set(request) - {LIST_KEY, JOBS_KEY}
+    if others:
+        raise ValueError(f"a request with a {LIST_KEY} runs nothing else, so it can't have {', '.join(sorted(others))}")
+    found = tuple(read_part(entry) for entry in entries)
+    if len({part.name for part in found}) < len(found):
+        raise ValueError(f"two parts of the {LIST_KEY} have the same name")
+    return found
+
+
+def from_letter(letter, run, known):
+    """The list that `letter`, the request file at the mailbox's tip, has for the run with the number `run`, whose jobs have the list
+    `known`; None when it is no letter to that run. ValueError when it can't be used: the list goes on as it is then."""
+    if not isinstance(letter, dict) or letter.get(MAIL_KEY) != str(run):
+        return None
+    listed = letter.get(LIST_KEY)
+    found = parts({LIST_KEY: listed})
+    changed = [entry["name"] for entry in known if entry not in listed]
+    if changed:
+        raise ValueError(f"it leaves out or changes {', '.join(changed)}")
+    if runner_for(found) != runner_for(parts({LIST_KEY: known})):
+        raise ValueError("it has a part that needs a Mac, which only the next run gets")
+    return listed
+
+
+def commits(request):
+    """The commits beside the run's own that the parts of the request's list need on GitHub: the versions that parts are done with, and
+    those of the app that a VoiceOver part measures, which its bench's request names by "commit"."""
+    return set(re.findall(r'"(?:version|commit)": "([0-9a-f]{40})"', json.dumps(request.get(LIST_KEY, []))))
+
+
+def job_count(request, listed):
+    """How many jobs work on the list: the request's number, else one for each part of `listed`, as far as GitHub runs them at
+    once."""
+    wanted = request.get(JOBS_KEY, min(len(listed), MOST_JOBS) or 1)
+    if not is_count(wanted, 1, MOST_JOBS):
+        raise ValueError(f"{JOBS_KEY} must be a whole number from 1 to {MOST_JOBS}, not {wanted!r}")
+    return wanted
+
+
+def is_lost_on_purpose(part, turn):
+    """Whether the `turn`-th turn of `part` only pretends that its machine was lost: it does nothing and says nothing, and its mark runs
+    out with the part's own minutes, without the margin, so that a trial soon shows whether another job takes the part over."""
+    return part.kind == "practice" and is_count(part.request.get("lost"), turn, MOST_JOBS)
+
+
+def runner_for(listed):
+    """The runner the jobs of `listed` ask for: a Mac, but for a list with nothing but practice in it."""
+    return PRACTICE_RUNNER if listed and all(part.kind == "practice" for part in listed) else MAC_RUNNER
+
+
+def check_voiceover(listed):
+    """Raises ValueError when a VoiceOver part of `listed` can't run with this checkout's bench: it has none, or one that doesn't take the
+    part's request. So only a caller asks that has the bench which the parts will run with. ValueError too for one that calls itself
+    mac-tests: the bench would run, but what it changes on the Mac is put back only after a part of the kind voiceover."""
+    for part in listed:
+        if part.kind == "mac-tests" and BENCH_KEY in part.request:
+            raise ValueError(f"{part.name}: a request with {BENCH_KEY} needs the kind voiceover, or the Mac stays changed for the next part")
+        if part.kind != "voiceover":
+            continue
+        try:
+            import runner_voiceover_focus as bench
+        except ImportError:
+            raise ValueError(f"{part.name}: this commit has no VoiceOver bench (Scripts/agents/runner_voiceover_focus.py)")
+        measurement = bench.asked(part.request)
+        if measurement is None or measurement.jobs("mac") != part.slice[1]:
+            raise ValueError(f"{part.name}: its request must hold {bench.REQUEST_KEY}, and its slice be [I, N] of the N Mac jobs that "
+                             "that asks for")
+
+
+def sentence(listed, jobs):
+    """Says what a request with a list does, for the plan's summary."""
+    return (f"This request works through a list of {len(listed)} part{'' if len(listed) == 1 else 's'} in {jobs} "
+            f"job{'' if jobs == 1 else 's'} on {runner_for(listed)}: {', '.join(part.name for part in listed)}.")
+
+
+# ---------------------------------------------------------------------------
+# The marks.
+# ---------------------------------------------------------------------------
+
+# The name of a mark's file: what it says of which part, and the numbers of the turn, the job, the run's attempt, and the job's round.
+MARK_FILE = re.compile(rf"mark-(?P<says>claim|done)-(?P<part>{NAME.pattern})"
+                       r"\.(?P<turn>\d+)\.(?P<job>\d+)\.(?P<attempt>\d+)\.\d+\.json")
+
+
+class Claim(NamedTuple):
+    """What a mark says by which the job number `job` of the run's `attempt` claims a part's `turn`: when it did, and until when it
+    can have the part, both in seconds since 1970."""
+
+    part: str
+    turn: int
+    job: int
+    attempt: int
+    at: float
+    until: float
+
+
+class Marks(NamedTuple):
+    """All that the marks say: the claims, and the names of the parts that are done."""
+
+    claims: frozenset
+    done: frozenset
+
+
+def artifact_names(name, turn, job, attempt, round_number):
+    """The names of the three artifacts of a job's round with the part `name`: its claim, its mark that the part is done, and the
+    part's results. No other upload of the run has them: a job can't use a name again whose upload broke off, and two jobs' files
+    under one name would hide each other. The dots, which a part's name can't have, tell the numbers from it."""
+    numbers = f"{name}.{turn}.{job}.{attempt}.{round_number}"
+    return f"mark-claim-{numbers}", f"mark-done-{numbers}", f"part-{numbers}"
+
+
+def part_of(artifact):
+    """The name of the part whose results the artifact called `artifact` holds, or None for a mark."""
+    kind, _, rest = artifact.partition("-")
+    return rest.split(".")[0] if kind == "part" else None
+
+
+def read_marks(folder):
+    """The Marks downloaded into `folder`. Their files are found at any depth: actions/download-artifact gives each artifact a
+    folder of its own, but not when it finds only one. A claim that can't be read claims nothing: a part done twice does no harm."""
+    claims, done = set(), set()
+    for path in Path(folder).rglob("mark-*.json"):
+        found = MARK_FILE.fullmatch(path.name)
+        if found and found["says"] == "done":
+            done.add(found["part"])
+        elif found:
+            numbers = (int(found[number]) for number in ("turn", "job", "attempt"))
+            with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
+                content = json.loads(path.read_text(encoding="utf-8"))
+                claims.add(Claim(found["part"], *numbers, float(content["at"]), float(content["until"])))
+    return Marks(frozenset(claims), frozenset(done))
+
+
+def holder(name, turn, marks):
+    """The claim that has the `turn`-th turn of the part `name`, or None when nobody claims it."""
+    claims = [claim for claim in marks.claims if (claim.part, claim.turn) == (name, turn)]
+    return min(claims, key=lambda claim: (claim.at, claim.job), default=None)
+
+
+def next_turn(name, marks, now, job, attempt):
+    """The number of the turn in which the job number `job` of the run's `attempt` can claim the part `name` at the time `now`, or None
+    while another job has it. A turn that this job has already, by a claim that it couldn't see in time, is its own."""
+    turn = 1
+    while claim := holder(name, turn, marks):
+        if claim.attempt == attempt and now < claim.until:
+            return turn if claim.job == job else None
+        turn += 1
+    return turn
+
+
+def has_part(name, turn, marks, job, attempt):
+    """Whether the job number `job` of the run's `attempt` has the part `name` in its `turn`-th turn, by the marks that it reads some
+    time after its claim."""
+    claim = holder(name, turn, marks)
+    return name not in marks.done and claim is not None and (claim.job, claim.attempt) == (job, attempt)
+
+
+def choose(listed, marks, now, minutes_left, job, attempt):
+    """The part that the job number `job` claims next, as (Part, its turn): the first of `listed` that nobody has done or has, and
+    that still fits into the job's `minutes_left`. None when there is none, which is the job's end."""
+    for part in listed:
+        if part.minutes > minutes_left or part.name in marks.done:
+            continue
+        turn = next_turn(part.name, marks, now, job, attempt)
+        if turn is not None:
+            return part, turn
+    return None
+
+
+# ---------------------------------------------------------------------------
+# The results, as the sender downloads them.
+# ---------------------------------------------------------------------------
+
+def results(folder):
+    """What the downloaded results under `folder` say, as {part's name: the content of its PART_FILE}. Of a part that was done
+    twice the first stays, by the folders' order, or the first that didn't pass: a pass must not hide a failure (TL39)."""
+    found = {}
+    for path in sorted(Path(folder).rglob(PART_FILE)):
+        try:
+            content = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(content, dict) and isinstance(content.get("name"), str):
+            earlier = found.get(content["name"])
+            if earlier is None or (earlier.get("verdict") == "PASSED" and content.get("verdict") != "PASSED"):
+                found[content["name"]] = content
+    return found
+
+
+def result_line(content):
+    """One line about a part's result (the content of its PART_FILE), for the run's page and the sender's log."""
+    before = ", ".join(content.get("after", [])) or "nothing"
+    version = f", version {content['version'][:9]}" if content.get("version") else ""
+    mail = f"; {content['mail']}" if content.get("mail") else ""
+    return (f"{content['name']}: {content.get('verdict')} in {content.get('minutes')} minutes, on Mac {content.get('job')}, "
+            f"after {before}{version}{mail}")

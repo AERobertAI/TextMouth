@@ -232,22 +232,25 @@ The loop waits 15 minutes.
 A lost connection is only a missed poll, and the next train collects a run this one could not (see [A remote train and a lost connection](../developer/testing-tools.md#a-remote-train-and-a-lost-connection)).
 Restart the loop between trains (`status` says "running now: no"): killed while a train is on GitHub, its requests are stranded in its folder with no record.
 A long request runs as up to four parallel jobs (`Scripts/agents/shard.py` deals the classes out; `merge_shards.py` joins the results into the one artifact the Mac reads), and build products are cached between runs (`restore_mtimes.py`).
-A cache made on another runner image is emptied by a toolchain stamp, and its build is tried once more ([A cache made on another runner image](../developer/building-ios.md#a-cache-made-on-another-runner-image)).
-When the only errors of a train's iPhone build are cache failures (a stale module, a missing module, or a missing dependency scan, retried from an empty folder), its summary says the module cache failed the build, not the branch's code, so nobody chases a file for it.
-The full suite takes about 26 minutes, the iPhone job being the longest part (80 without finishing before the tuning).
+When the only errors of a train's iPhone build are [cache failures](../developer/building-ios.md#a-cache-made-on-another-runner-image), its summary says the module cache failed the build, not the branch's code, so nobody chases a file for it.
 The runner cannot start the audio engine and has other limits, so `Scripts/agents/runner-skips.conf` lists the tests and classes it does not run, each with its reason.
 Each remote result says which of an agent's requested tests were among them ("Not run on GitHub, no verdict").
 A remote suite is therefore not the last check before a release: run those on this Mac too, with a local `build-train.py run`, which takes the heavy-work lock.
-A push to `TestBuild` also refuses a tree whose `.github/workflows/` or `.github/actions/` differs from origin's main, once origin's main holds `test-build.yml`.
-Origin's main has held it since 0.4.10 (a1214dc0): **the guard is on**, so a workflow or action change runs on `TestBuild` only after it is on GitHub's main.
-Trains, remote suites and hand-sent runs queue in arrival order.
-To avoid cancelling a run, the sender waits for `TestBuild` to clear (140-minute limit) or fails without pushing.
-With `--soon 5`, a train is due 5 minutes after the first request.
-The jobs are in `.github/workflows/tests.yml`, which `test-build.yml` (a push to `TestBuild`) and `check.yml` (main and pull requests) both call, and each run also builds the iPhone app and its UI-test bundle for the iOS Simulator (`Scripts/agents/run-ios-build.py`).
+**The workflow guard is on**: a push to `TestBuild` refuses a tree whose `.github/workflows/` or `.github/actions/` differs from origin's main, so a change to them runs there only after it is on GitHub's main.
+Trains, remote suites and hand-sent runs queue in arrival order ([What runs where](../developer/testing-github.md#what-runs-where)).
 A train's result and `run_suite.py --remote` list its errors by file, and the iPhone build's errors never change the tests' verdict.
 The train's verdict does count the iPhone tests ("FAILED (iPhone tests)"), and the board post counts the agent's Mac and iPhone failures apart.
 A test that fails on the runner with a timing, and passes here, is flaky there, not a reason to raise its limit or add it to the list.
 Testing TextMouth (Tests on GitHub Actions) has how to read a run, what differs from the Mac, and the flaky tests.
+
+### A list of parts for several Macs
+<!-- id: list-parts-several-macs; keys: mac-list, scarce Macs, mailbox, TL95, status; src: Scripts/agents/mac-list.py -->
+
+**When Macs are scarce, or work comes in pieces,** send one list of parts and not several requests: [how to use a list](../developer/testing-github-list.md#how-to-use-a-list).
+- `Scripts/agents/mac-list.py send` runs as a background task, `add` gives the running list more work, and `status` says how it stands.
+- `TestBuild` has one run at a time, so any other request waits until the list has ended: add its work as a part where it can be one.
+- Read each result as it comes, and decide the next part by it.
+- **After each list, correct that page** from what it taught: a limit that is gone, a time that was measured, a claim that was seen on a Mac.
 
 ### Type-checks between trains
 <!-- id: type-checks-between-trains; keys: typecheck-mac, typecheck-ios, typecheck-tests, SwiftPM, CENSUS, iOS errors; src: Makefile, Scripts/agents/heavy_lock.py, Scripts/agents/wait-for-result.py -->

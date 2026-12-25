@@ -10,7 +10,7 @@ import os
 extension InterfaceLanguageStore {
     /// A store over a sandboxed preferences store of a test.
     init(_ sandbox: SandboxedPreferences) {
-        self.init(defaults: sandbox.defaults, domain: sandbox.file.deletingPathExtension().path)
+        self.init(defaults: sandbox.defaults, domain: sandbox.place.domain)
     }
 }
 

@@ -63,15 +63,10 @@ final class FeedListeningOptionsSheetTests: XCTestCase {
         )
     }
 
-    /// A private preferences suite for one test, removed when it ends, with
-    /// the global "When book ends" set to `behavior`.
+    /// A new preferences store for one test, with the global "When book ends"
+    /// set to `behavior`.
     private func makeDefaults(_ name: String, behavior: EndOfBookBehavior = .stop) -> UserDefaults {
-        let suite = "FeedListeningOptionsSheetTests.\(name)"
-        // A suite name is global to the process: clear what an earlier run
-        // left, and again when this test ends.
-        UserDefaults().removePersistentDomain(forName: suite)
-        let defaults = UserDefaults(suiteName: suite) ?? .standard
-        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        let defaults = makeSandboxedPreferences("FeedListeningOptionsSheetTests.\(name)")
         defaults.set(behavior.rawValue, forKey: SettingsPolicy.endOfBookBehavior.key)
         return defaults
     }

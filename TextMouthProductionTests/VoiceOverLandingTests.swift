@@ -9,13 +9,19 @@ import XCTest
 final class VoiceOverLandingTests: XCTestCase {
     /// What the recorder was asked to move VoiceOver to, in order.
     private var moves: [NSView] = []
+    /// What was given the keyboard for VoiceOver to follow, in order.
+    private var keyboardMoves: [NSView] = []
     /// The windows VoiceOver was told it is in, in order.
     private var told: [NSWindow] = []
     /// What the tests replace, put back as each ends.
     private var savedFront: (@MainActor (NSWindow) -> Bool)?
     private var savedMover: VoiceOverLanding.Mover?
+    private var savedKeyboardMover: VoiceOverLanding.Mover?
     private var savedTeller: (@MainActor (NSWindow) -> Void)?
     private var savedVoiceOverRuns: (@MainActor () -> Bool)?
+    private var savedMissWriter: (@MainActor (String) -> Void)?
+    /// What the debug log would have been told of requests that weren't followed, in order.
+    private var misses: [String] = []
 
     override func setUp() async throws {
         savedFront = VoiceOverLanding.isFront
@@ -26,22 +32,32 @@ final class VoiceOverLandingTests: XCTestCase {
         VoiceOverLanding.mover = { [weak self] target, _ in
             if let view = target as? NSView { self?.moves.append(view) }
         }
+        savedKeyboardMover = VoiceOverLanding.keyboardMover
+        keyboardMoves = []
+        VoiceOverLanding.keyboardMover = { [weak self] target, _ in
+            if let view = target as? NSView { self?.keyboardMoves.append(view) }
+        }
         savedTeller = VoiceOverLanding.windowTeller
         told = []
         VoiceOverLanding.windowTeller = { [weak self] window in self?.told.append(window) }
         VoiceOverLanding.voiceOverRuns = { true }
+        savedMissWriter = VoiceOverLanding.missWriter
+        misses = []
+        VoiceOverLanding.missWriter = { [weak self] line in self?.misses.append(line) }
     }
 
     override func tearDown() async throws {
+        if let savedMissWriter { VoiceOverLanding.missWriter = savedMissWriter }
         if let savedFront { VoiceOverLanding.isFront = savedFront }
         if let savedMover { VoiceOverLanding.mover = savedMover }
+        if let savedKeyboardMover { VoiceOverLanding.keyboardMover = savedKeyboardMover }
         if let savedTeller { VoiceOverLanding.windowTeller = savedTeller }
         if let savedVoiceOverRuns { VoiceOverLanding.voiceOverRuns = savedVoiceOverRuns }
     }
 
     /// A window opens: nothing is asked until VoiceOver has landed in it, and a landing elsewhere is answered once.
     func testALandingElsewhereInANewWindowIsAnsweredOnce() {
-        let place = Place()
+        let place = Place(takesKeyboard: false)
         defer { place.window.close() }
         VoiceOverLanding.shared.markedElementAppeared(in: place.window)
         XCTAssertEqual(moves, [], "VoiceOver was asked before it had come to the window")
@@ -84,7 +100,7 @@ final class VoiceOverLandingTests: XCTestCase {
     /// The marked control comes into a window VoiceOver is already in, as Play does when a book has loaded: no landing
     /// of VoiceOver's own will follow, so it is asked at once.
     func testAControlThatComesUnderVoiceOverIsAskedForAtOnce() {
-        let place = Place(marksControl: false)
+        let place = Place(marksControl: false, takesKeyboard: false)
         defer { place.window.close() }
         VoiceOverLanding.shared.voiceOverLanded(on: place.other)
         place.mark()
@@ -92,45 +108,266 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertEqual(moves, [place.marked], "VoiceOver stood in the window and was left off its new control")
     }
 
-    /// A control that named its own way of asking (the reader's Play, through SwiftUI's focus state, so that its
-    /// window remembers it) is asked that way and no other: in round 2 the app's own notification left the window
-    /// without a focused element, and VoiceOver landed on the toolbar after every sheet.
-    func testAControlThatNamesItsWayIsAskedThatWay() {
+    /// The keyboard goes to Play first, and VoiceOver follows it there, so that the window remembers Play. After a request it
+    /// broke "Play button" off and VoiceOver began again; without it a sheet that closed left VoiceOver at "Where Am I?" (B241).
+    func testTheKeyboardBringsVoiceOverToPlay() {
         let place = Place()
         defer { place.window.close() }
-        let asker = Asker()
-        VoiceOverLanding.shared.markedElementAppeared(in: place.window, ask: { asker.asked += 1 })
-        XCTAssertEqual(asker.asked, 0, "Play was asked for before VoiceOver had landed in the window, where nothing follows")
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window, windowRemembers: true)
+        letTheMainQueueRun(for: Self.aTurn)
+        XCTAssertEqual(keyboardMoves, [], "The keyboard moved before VoiceOver had landed in the window")
+        // As a book opens, VoiceOver lands on the same toolbar several times.
         VoiceOverLanding.shared.voiceOverLanded(on: place.other)
-        XCTAssertEqual(asker.asked, 1, "The control's own way was not used")
-        XCTAssertEqual(moves, [], "The app's notification was posted as well")
+        XCTAssertEqual(keyboardMoves, [place.marked], "The keyboard did not go to Play at once")
         VoiceOverLanding.shared.voiceOverLanded(on: place.other)
-        XCTAssertEqual(asker.asked, 1, "Asked a second time")
+
+        for _ in 0..<2 { VoiceOverLanding.shared.voiceOverLanded(on: place.marked) }
+        letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.3)
+        XCTAssertEqual(keyboardMoves, [place.marked], "The keyboard moved twice")
+        XCTAssertEqual(moves, [], "Play was asked for too, and is said twice then")
+        XCTAssertEqual(misses, [], "The debug log was told of a miss that wasn't one")
     }
 
-    /// A restored reader behind the active window must neither set Play nor take the keyboard.
-    func testPlayLeavesABackgroundReaderAlone() {
+    /// A download's progress had the mark before Play, and VoiceOver never came to it: Play gets the keyboard at once all the same.
+    func testPlayDoesNotWaitAfterAnotherMarkedControl() {
+        let place = Place(takesKeyboard: false)
+        defer { place.window.close() }
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window)
+        VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+        VoiceOverLanding.shared.voiceOverLanded(on: place.another)
+        place.marked.refusesFirstResponder = false
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window, windowRemembers: true)
+        XCTAssertEqual(keyboardMoves, [place.marked], "The keyboard did not come to Play at once")
+    }
+
+    /// Where Play has the keyboard, as after a sheet, moving it there again tells VoiceOver nothing: Play is asked for.
+    func testPlayThatHasTheKeyboardIsAskedFor() {
         let place = Place()
         defer { place.window.close() }
-        VoiceOverLanding.isFront = { _ in false }
-        let asker = Asker()
-        place.window.makeFirstResponder(place.other)
-        VoiceOverLanding.shared.markedElementAppeared(in: place.window, ask: { asker.asked += 1 })
+        place.marked.hasKeyboard = true
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window, windowRemembers: true)
         VoiceOverLanding.shared.voiceOverLanded(on: place.other)
-        XCTAssertEqual(asker.asked, 0)
-        XCTAssertTrue(place.window.firstResponder === place.other)
-        XCTAssertTrue(moves.isEmpty)
+        letTheMainQueueRun(for: Self.aTurn)
+        XCTAssertEqual(moves, [place.marked], "VoiceOver was left off Play")
+        XCTAssertEqual(keyboardMoves, [], "The keyboard left Play, or was moved to where it was")
     }
 
-    /// VoiceOver stands on Play already as its arrival begins: a request would only have it read again.
+    /// After a sheet, VoiceOver returns to the control it stood on in the book's window. Unless that is Play, it is asked for, as
+    /// it always was, and the keyboard stays.
+    func testAReturnToAnotherControlThanPlayIsAskedFor() {
+        let place = placeLedToPlay(), sheet = Place().returnsVoiceOver()
+        defer {
+            place.window.close()
+            sheet.window.close()
+        }
+        VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+        VoiceOverLanding.shared.voiceOverLanded(on: place.another)
+        VoiceOverLanding.shared.sheetBegins(over: place.window)
+        VoiceOverLanding.shared.noteSheet(sheet.window, over: place.window)
+        VoiceOverLanding.shared.voiceOverLanded(on: sheet.other)
+        keyboardMoves = []
+        VoiceOverLanding.shared.sheetEnded(over: place.window)
+        VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+        letTheMainQueueRun(for: Self.aTurn)
+        XCTAssertEqual(moves, [place.another], "VoiceOver was not asked back to where it stood")
+        XCTAssertEqual(keyboardMoves, [], "The keyboard left Play")
+    }
+
+    /// A VoiceOver that doesn't follow the keyboard, as with its cursor tracking off, is asked for Play once.
+    func testAVoiceOverThatDoesNotFollowTheKeyboardIsAskedForPlay() {
+        let place = placeLedToPlay()
+        defer { place.window.close() }
+        XCTAssertEqual(moves, [])
+        letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.3)
+        XCTAssertEqual(moves, [place.marked], "VoiceOver was never asked for Play")
+        XCTAssertEqual(keyboardMoves, [place.marked], "The keyboard moved again")
+        XCTAssertEqual(misses.count, 1, "\(misses)")
+    }
+
+    /// Once VoiceOver has been on Play, the listener's own way back to it moves nothing: with VoiceOver's cursor apart from the
+    /// keyboard, the app would take the keyboard out of the text each time VoiceOver passes Play.
+    func testPlayGetsTheKeyboardOnlyWhereTheAppBringsVoiceOver() {
+        let place = placeLedToPlay()
+        defer { place.window.close() }
+        for expected in ["as the book opened", "on the listener's own way"] {
+            VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+            letTheMainQueueRun(for: Self.aTurn)
+            XCTAssertEqual(keyboardMoves, [place.marked], expected)
+            VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+        }
+    }
+
+    /// Control-Tab from the text brings the keyboard to Play at once, wherever VoiceOver landed last, and VoiceOver follows. If it
+    /// doesn't, it is asked.
+    func testControlTabBringsTheKeyboardToPlay() {
+        for follows in [true, false] {
+            let place = placeLedToPlay()
+            defer { place.window.close() }
+            VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+            VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+            moves = []
+            keyboardMoves = []
+            XCTAssertTrue(VoiceOverLanding.shared.moveToMarkedElement(in: place.window))
+            XCTAssertEqual(keyboardMoves, [place.marked], "The keyboard did not go to Play")
+            if follows { VoiceOverLanding.shared.voiceOverLanded(on: place.marked) }
+            letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.3)
+            XCTAssertEqual(moves, follows ? [] : [place.marked], "VoiceOver followed the keyboard: \(follows)")
+            XCTAssertEqual(keyboardMoves, [place.marked], "The keyboard moved again")
+        }
+    }
+
+    /// Out of the book's text, the keyboard goes to Play half a second after the text lost it, wherever VoiceOver may land by itself
+    /// meanwhile. A click in that time leaves VoiceOver where it is.
+    func testOutOfTheTextTheKeyboardWaitsBeforeItGoesToPlay() {
+        for clicks in [false, true] {
+            let place = placeLedToPlay()
+            defer { place.window.close() }
+            VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+            moves = []
+            keyboardMoves = []
+            XCTAssertTrue(VoiceOverLanding.shared.moveToMarkedElement(in: place.window, leavesText: true))
+            VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+            letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay - 0.2)
+            XCTAssertEqual(keyboardMoves, [], "The keyboard did not wait")
+            if clicks { VoiceOverLanding.shared.listenerActed(in: place.window) }
+            letTheMainQueueRun(for: 0.4)
+            XCTAssertEqual(keyboardMoves, clicks ? [] : [place.marked], "The listener clicked: \(clicks)")
+            XCTAssertFalse(VoiceOverLanding.shared.isLeavingText(in: place.window), "Control-Tab would go back into the text")
+            VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+            letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.3)
+            XCTAssertEqual(moves, [], "VoiceOver was asked though it had come")
+        }
+    }
+
+    /// Until the keyboard goes to Play the listener counts as out of the text, though VoiceOver may still be on it: Control-Tab
+    /// again goes back in, and a sheet that opens gives VoiceOver back to Play. No earlier way out makes a later one wait.
+    func testWhatComesWhileTheKeyboardWaitsKnowsThatTheListenerHasLeftTheText() {
+        for opensASheet in [false, true] {
+            let place = placeLedToPlay(), sheet = Place().returnsVoiceOver()
+            defer {
+                place.window.close()
+                sheet.window.close()
+            }
+            XCTAssertFalse(VoiceOverLanding.shared.isLeavingText(in: place.window), "A book opens")
+            VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+            VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+            keyboardMoves = []
+            VoiceOverLanding.shared.moveToMarkedElement(in: place.window, leavesText: true)
+            XCTAssertTrue(VoiceOverLanding.shared.isLeavingText(in: place.window))
+            if opensASheet {
+                VoiceOverLanding.shared.sheetBegins(over: place.window)
+                VoiceOverLanding.shared.noteSheet(sheet.window, over: place.window)
+            } else {
+                VoiceOverLanding.shared.listenerActed(in: place.window)
+            }
+            XCTAssertFalse(VoiceOverLanding.shared.isLeavingText(in: place.window), "A sheet opened: \(opensASheet)")
+            letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.2)
+            XCTAssertEqual(keyboardMoves, [], "The keyboard went to Play, a sheet opened: \(opensASheet)")
+            if opensASheet {
+                VoiceOverLanding.shared.sheetEnded(over: place.window)
+                VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+            } else {
+                VoiceOverLanding.shared.moveToMarkedElement(in: place.window)
+            }
+            XCTAssertEqual(keyboardMoves, [place.marked], "Play was not next, a sheet opened: \(opensASheet)")
+            XCTAssertFalse(VoiceOverLanding.shared.isLeavingText(in: place.window), "The keyboard is there")
+        }
+    }
+
+    /// With VoiceOver off nothing waits as Control-Tab leaves the text.
+    func testWithoutVoiceOverPlayIsNotWaitedFor() {
+        VoiceOverLanding.voiceOverRuns = { false }
+        let place = Place()
+        defer { place.window.close() }
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window, windowRemembers: true)
+        XCTAssertTrue(VoiceOverLanding.shared.moveToMarkedElement(in: place.window, leavesText: true))
+        XCTAssertTrue(place.window.firstResponder === place.marked, "The keyboard waited")
+        XCTAssertFalse(VoiceOverLanding.shared.isLeavingText(in: place.window))
+    }
+
+    /// The listener takes the keyboard elsewhere before VoiceOver has come into the window, as into Formatted Text or to Go to
+    /// Percent's field: Play leaves it there. A shortcut's key alone, such as Space to play, leaves VoiceOver on its way to Play.
+    func testPlayLeavesTheKeyboardWhereTheListenerHasTakenIt() {
+        for takesKeyboard in [true, false] {
+            let place = Place()
+            defer { place.window.close() }
+            keyboardMoves = []
+            VoiceOverLanding.shared.markedElementAppeared(in: place.window, windowRemembers: true)
+            XCTAssertFalse(VoiceOverLanding.shared.keyComes(in: place.window), "The key went to Play")
+            if takesKeyboard { XCTAssertTrue(place.window.makeFirstResponder(place.another)) }
+            VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+            XCTAssertEqual(keyboardMoves, takesKeyboard ? [] : [place.marked], "The listener took the keyboard: \(takesKeyboard)")
+            VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+            letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.3)
+            XCTAssertEqual(moves, [], "The listener took the keyboard: \(takesKeyboard)")
+        }
+    }
+
+    /// A key that is no shortcut's, or a click, before VoiceOver has come into the window: the listener has begun, and the
+    /// keyboard stays where it is. The monitor of the shortcuts sees such a key first, and then the app's other one.
+    func testPlayDoesNotTakeTheKeyboardFromAListenerWhoHasBegun() {
+        let ways: [@MainActor (NSWindow) -> Void] = [
+            { VoiceOverLanding.shared.listenerActed(in: $0) },
+            {
+                _ = VoiceOverLanding.shared.keyComes(in: $0)
+                VoiceOverLanding.shared.listenerActed(in: $0)
+            },
+        ]
+        for press in ways {
+            let place = Place()
+            defer { place.window.close() }
+            VoiceOverLanding.shared.markedElementAppeared(in: place.window, windowRemembers: true)
+            press(place.window)
+            VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+            VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+            letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.3)
+            XCTAssertEqual(moves + keyboardMoves, [], "The listener was interrupted")
+        }
+    }
+
+    /// The landing's own monitor hears clicks and no key. With keys too, it depended on the launch which of the app's two monitors
+    /// AppKit called first, and where it was this one, Space as a book opened left VoiceOver at "Where Am I?", 7 of 12. What the
+    /// shortcuts' monitor tells of keys is in `SheetKeysTests`.
+    func testTheLandingsOwnMonitorHearsNoKeys() {
+        XCTAssertEqual(VoiceOverLanding.watchedPresses, [.leftMouseDown, .rightMouseDown, .otherMouseDown])
+    }
+
+    /// A key pressed as a book opens is the reader's: Space, J, K and L must not go to Play in place of the shortcut.
+    func testAKeyAsABookOpensIsNotGivenToPlay() {
+        let place = Place()
+        defer { place.window.close() }
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window, windowRemembers: true)
+        XCTAssertFalse(VoiceOverLanding.shared.keyComes(in: place.window), "The key went to Play before VoiceOver came")
+        VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+        XCTAssertFalse(VoiceOverLanding.shared.keyComes(in: place.window), "The key went to Play as VoiceOver came")
+    }
+
+    /// A restored reader behind the active window, or one without VoiceOver, must neither ask for Play nor take the keyboard.
+    func testPlayLeavesABackgroundReaderAndOneWithoutVoiceOverAlone() {
+        for isInFront in [true, false] {
+            let place = Place()
+            defer { place.window.close() }
+            VoiceOverLanding.isFront = { _ in isInFront }
+            VoiceOverLanding.voiceOverRuns = { !isInFront }
+            place.window.makeFirstResponder(place.other)
+            VoiceOverLanding.shared.markedElementAppeared(in: place.window, windowRemembers: true)
+            VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+            VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+            letTheMainQueueRun(for: Self.aTurn)
+            XCTAssertTrue(place.window.firstResponder === place.other, "In front: \(isInFront)")
+            XCTAssertEqual(moves + keyboardMoves, [], "In front: \(isInFront)")
+        }
+    }
+
+    /// VoiceOver stands on Play already as its arrival begins: a request, or the keyboard, would only have it read again.
     func testPlayUnderVoiceOverIsNotAskedFor() {
         let place = Place()
         defer { place.window.close() }
         VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
-        let asker = Asker()
-        VoiceOverLanding.shared.markedElementAppeared(in: place.window, ask: { asker.asked += 1 })
-        XCTAssertEqual(asker.asked, 0)
-        XCTAssertTrue(moves.isEmpty)
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window, windowRemembers: true)
+        letTheMainQueueRun(for: Self.aTurn)
+        XCTAssertEqual(moves, [])
+        XCTAssertEqual(keyboardMoves, [])
     }
 
     /// A landing in another window says nothing about this one.
@@ -154,42 +391,6 @@ final class VoiceOverLandingTests: XCTestCase {
         VoiceOverLanding.shared.listenerActed(in: place.window)
         VoiceOverLanding.shared.voiceOverLanded(on: place.other)
         XCTAssertEqual(moves, [], "VoiceOver was moved after the listener pressed something")
-    }
-
-    /// A stale binding is cleared now. A click before the write must keep the cursor.
-    func testAStalePlayWriteYieldsToTheListenerInTheSameWindow() {
-        let place = Place()
-        defer { place.window.close() }
-        let landing = VoiceOverLanding.shared
-        for interrupted in [false, true] {
-            var writes: [Bool?] = []
-            var turn: (@MainActor () -> Void)?
-            landing.refreshPlay(in: place.window, write: { writes.append($0) }, schedule: { turn = $0 })
-            XCTAssertEqual(writes, [nil])
-            if interrupted { landing.listenerActed(in: place.window) }
-            turn?()
-            XCTAssertEqual(writes, interrupted ? [nil] : [nil, true])
-        }
-    }
-
-    /// As a book opens, VoiceOver lands on the same toolbar several times within a tenth of a second (B104's focus
-    /// bench). That must not cost Play the request the first landing brought, whose binding is set a turn later. A
-    /// landing on another control is the listener's, and one on Play needs no request any more.
-    func testARepeatedLandingLeavesPlaysRequest() {
-        let landing = VoiceOverLanding.shared
-        for (next, expected) in [(Place.Control.other, [nil, true]), (.another, [nil]), (.marked, [nil])] as [(Place.Control, [Bool?])] {
-            let place = Place()
-            defer { place.window.close() }
-            var writes: [Bool?] = []
-            var turn: (@MainActor () -> Void)?
-            landing.markedElementAppeared(in: place.window, ask: {
-                landing.refreshPlay(in: place.window, write: { writes.append($0) }, schedule: { turn = $0 })
-            })
-            landing.voiceOverLanded(on: place.other)
-            landing.voiceOverLanded(on: place.control(next))
-            turn?()
-            XCTAssertEqual(writes, expected, "after a second landing on \(next)")
-        }
     }
 
     /// Neither a switched book nor a disappearing downloads section may reclaim the cursor.
@@ -301,7 +502,7 @@ final class VoiceOverLandingTests: XCTestCase {
     /// SwiftUI puts a text field's identifier on the field's cell alone, which is also what VoiceOver lands on. Until
     /// December 20 only the field was asked for it, so VoiceOver was never sent to the field of a sheet such as Search
     /// in Book.
-    func testAFieldMarkedOnItsCellIsFoundAndAskedFor() throws {
+    func testAFieldMarkedOnItsCellIsFoundAndLedTo() throws {
         for landsOnTheField in [false, true] {
             let place = Place(marksControl: false)
             defer { place.window.close() }
@@ -314,8 +515,9 @@ final class VoiceOverLandingTests: XCTestCase {
             VoiceOverLanding.shared.markedElementAppeared(in: place.window)
             if landsOnTheField { VoiceOverLanding.shared.voiceOverLanded(on: cell) }
             VoiceOverLanding.shared.voiceOverLanded(on: place.other)
-            XCTAssertEqual(moves, landsOnTheField ? [] : [field], "The landing on the field: \(landsOnTheField)")
-            moves = []
+            letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.1)
+            XCTAssertEqual(keyboardMoves, landsOnTheField ? [] : [field], "The landing on the field: \(landsOnTheField)")
+            keyboardMoves = []
         }
     }
 
@@ -337,22 +539,92 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertEqual(field.currentEditor()?.selectedRange, caret, "The field took the keyboard again, and selected its text")
     }
 
-    /// VoiceOver drops what it was about to say when the keyboard moves to the control while VoiceOver is still arriving
-    /// (B104's focus bench, December 20): a control that takes the keyboard gets it only once VoiceOver is on it.
+    /// A control that takes the keyboard is led to by it, and never asked for: where the keyboard came half a second after a request,
+    /// VoiceOver began the control's name again (B240). It waits until VoiceOver has come into the window, since VoiceOver drops what it
+    /// was about to say when the keyboard moves while it is still arriving (B104's focus bench, December 20).
+    func testTheKeyboardBringsVoiceOverToAControlThatTakesIt() {
+        let place = Place()
+        defer { place.window.close() }
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window, takesKeyboard: {})
+        VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+        letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay - 0.2)
+        XCTAssertEqual(keyboardMoves, [], "The keyboard moved while VoiceOver was still coming in")
+        letTheMainQueueRun(for: 0.3)
+        XCTAssertEqual(keyboardMoves, [place.marked], "The keyboard did not bring VoiceOver")
+        VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+        letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.3)
+        XCTAssertEqual(moves, [], "VoiceOver was asked as well")
+        XCTAssertEqual(keyboardMoves, [place.marked], "The keyboard was moved again")
+    }
+
+    /// Where the keyboard is to follow, as after a Delete in SwiftUI's list of bookmarks, VoiceOver is asked at once and the keyboard
+    /// comes half a second after its landing, also in a sheet that VoiceOver entered from beneath, whose window it isn't told. Right
+    /// before the keyboard VoiceOver is told of the control again, or it would follow and begin the words anew (B240).
+    func testVoiceOverIsAskedWhereTheKeyboardFollows() {
+        let (sheet, beneath) = sheetEnteredFromBeneath()
+        defer {
+            sheet.window.close()
+            beneath.close()
+        }
+        VoiceOverLanding.shared.voiceOverLanded(on: sheet.marked)
+        VoiceOverLanding.shared.voiceOverLanded(on: sheet.other)
+        (moves, keyboardMoves, told) = ([], [], [])
+        var movesBeforeKeyboard: [Int] = []
+        let takesKeyboard: @MainActor () -> Void = { movesBeforeKeyboard.append(self.moves.count) }
+        VoiceOverLanding.shared.markedElementAppeared(in: sheet.window, takesKeyboard: takesKeyboard, keyboardFollows: true)
+        XCTAssertEqual(moves, [sheet.marked], "VoiceOver was not asked at once")
+        XCTAssertEqual(told, [], "VoiceOver was told its window")
+        VoiceOverLanding.shared.voiceOverLanded(on: sheet.marked)
+        XCTAssertEqual(moves, [sheet.marked], "VoiceOver was told again as it landed")
+        XCTAssertEqual(movesBeforeKeyboard, [], "The keyboard came with VoiceOver's landing")
+        letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.2)
+        XCTAssertEqual(moves, [sheet.marked, sheet.marked], "VoiceOver was not told of the control again, once")
+        XCTAssertEqual(movesBeforeKeyboard, [2], "The keyboard did not come once, after VoiceOver was told")
+        XCTAssertEqual(keyboardMoves, [], "The keyboard led VoiceOver")
+
+        // A request that says nothing of it is led by the keyboard again.
+        VoiceOverLanding.shared.voiceOverLanded(on: sheet.other)
+        moves = []
+        VoiceOverLanding.shared.markedElementAppeared(in: sheet.window, takesKeyboard: {})
+        XCTAssertEqual(keyboardMoves, [sheet.marked], "The keyboard did not lead")
+        XCTAssertEqual(moves, [], "VoiceOver was asked as well")
+    }
+
+    /// Where the keyboard is to follow, VoiceOver is not brought back: not to the control that the listener has left before the
+    /// keyboard came, and not into a window that another has come in front of meanwhile (B240).
+    func testVoiceOverIsNotToldAgainOnceTheListenerHasGone() {
+        let ways: [(name: String, leave: (Place) -> Void)] = [
+            ("another control", { VoiceOverLanding.shared.voiceOverLanded(on: $0.other) }),
+            ("another window", { _ in VoiceOverLanding.isFront = { _ in false } }),
+        ]
+        for way in ways {
+            let place = Place()
+            defer { place.window.close() }
+            moves = []
+            VoiceOverLanding.isFront = { _ in true }
+            VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+            VoiceOverLanding.shared.markedElementAppeared(in: place.window, takesKeyboard: {}, keyboardFollows: true)
+            XCTAssertEqual(moves, [place.marked], "VoiceOver was not asked")
+            VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+            way.leave(place)
+            letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.2)
+            XCTAssertEqual(moves, [place.marked], "VoiceOver was told again after it had left for \(way.name)")
+        }
+    }
+
+    /// VoiceOver has come to the control by itself: the keyboard comes when it has begun to speak.
     func testTheKeyboardWaitsUntilVoiceOverIsOnTheControl() {
         let place = Place()
         defer { place.window.close() }
         var taken = 0
         VoiceOverLanding.shared.markedElementAppeared(in: place.window, takesKeyboard: { taken += 1 })
-        VoiceOverLanding.shared.voiceOverLanded(on: place.other)
-        XCTAssertEqual(moves, [place.marked], "VoiceOver landed elsewhere and was not asked for the control")
         letTheMainQueueRun(for: 0.3)
         XCTAssertEqual(taken, 0, "The keyboard moved while VoiceOver was on its way")
-
         VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
         XCTAssertEqual(taken, 0, "The keyboard moved in the same moment as VoiceOver")
         letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.1)
         XCTAssertEqual(taken, 1, "The keyboard did not follow VoiceOver to the control")
+        XCTAssertEqual(moves + keyboardMoves, [], "VoiceOver was brought to where it was")
     }
 
     /// A key pressed before VoiceOver has come gives a marked field the keyboard first, so that what is typed goes into it.
@@ -373,18 +645,25 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertEqual(taken, 1, "The keyboard was given twice")
     }
 
-    /// A listener who moves VoiceOver on before the keyboard came keeps both where they are: the keyboard's move would
-    /// take VoiceOver back.
+    /// A listener who moves VoiceOver on keeps it and the keyboard where they are, before the keyboard has led and just after it: any later
+    /// move of the keyboard would take VoiceOver back.
     func testAListenerWhoMovesOnIsNotTakenBackByTheKeyboard() {
-        let place = Place()
-        defer { place.window.close() }
-        var taken = 0
-        VoiceOverLanding.shared.markedElementAppeared(in: place.window, takesKeyboard: { taken += 1 })
-        VoiceOverLanding.shared.voiceOverLanded(on: place.other)
-        VoiceOverLanding.shared.voiceOverLanded(on: place.another)
-        letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.3)
-        XCTAssertEqual(taken, 0, "The keyboard took the listener back")
-        XCTAssertEqual(moves, [place.marked], "The listener moved on and was sent back")
+        for hasLed in [false, true] {
+            let place = Place()
+            defer { place.window.close() }
+            var taken = 0
+            keyboardMoves = []
+            VoiceOverLanding.shared.markedElementAppeared(in: place.window, takesKeyboard: { taken += 1 })
+            VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+            if hasLed {
+                letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.1)
+                VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+            }
+            VoiceOverLanding.shared.voiceOverLanded(on: place.another)
+            letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.3)
+            XCTAssertEqual(taken, 0, "The keyboard took the listener back; it had led: \(hasLed)")
+            XCTAssertEqual(moves + keyboardMoves, hasLed ? [place.marked] : [], "The listener moved on and was sent back; the keyboard had led: \(hasLed)")
+        }
     }
 
     /// With VoiceOver off the keyboard comes as it always did, 0.15 seconds after the control.
@@ -400,43 +679,340 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertEqual(moves, [])
     }
 
-    /// Opened from another control than Play, Headings and the Sleep Timer had VoiceOver land on the book's window beneath
-    /// them first, and it then took no request for the sheet's control (B104's focus bench, December 20: 2 of 16). A sheet
-    /// beneath which VoiceOver was seen tells VoiceOver its window before the request.
-    func testASheetReachedFromBeneathTellsVoiceOverItsWindowBeforeAsking() {
-        let sheet = Place()
-        let beneath = WindowBeneath(
-            contentRect: NSRect(x: 0, y: 0, width: 240, height: 120), styleMask: [.titled], backing: .buffered, defer: true
-        )
-        beneath.isReleasedWhenClosed = false
-        let skip = NSButton(title: "Skip forward", target: nil, action: nil)
-        beneath.contentView = NSView()
-        beneath.contentView?.addSubview(skip)
-        beneath.sheetAbove = sheet.window
+    /// Opened from another control than Play, a sheet has VoiceOver come over the book's window beneath it. VoiceOver then follows
+    /// no request, but the keyboard (B240). Moved at once, it brought VoiceOver to the control without a word, so it waits until
+    /// VoiceOver has arrived, and nothing is asked.
+    func testInASheetEnteredFromBeneathTheKeyboardComesLaterAndAlone() {
+        let (sheet, beneath) = sheetEnteredFromBeneath()
         defer {
             sheet.window.close()
             beneath.close()
         }
-        VoiceOverLanding.shared.markedElementAppeared(in: sheet.window)
-        VoiceOverLanding.shared.voiceOverLanded(on: skip)
-        XCTAssertEqual(told, [], "VoiceOver was told its window before it was asked")
-        VoiceOverLanding.shared.voiceOverLanded(on: sheet.other)
-        XCTAssertEqual(told, [sheet.window], "VoiceOver was not told its window before the request")
-        XCTAssertEqual(moves, [sheet.marked])
+        // VoiceOver sets the keyboard to a control it lands on, which is no sign of the listener in a sheet.
+        XCTAssertTrue(sheet.window.makeFirstResponder(sheet.other))
+        letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay - 0.2)
+        XCTAssertEqual(keyboardMoves, [], "The keyboard moved while VoiceOver was still coming in")
+        letTheMainQueueRun(for: 0.3)
+        XCTAssertEqual(keyboardMoves, [sheet.marked], "The keyboard did not bring VoiceOver")
 
-        // VoiceOver comes, and the listener moves on. A later request, as after a Delete, goes alone, as in any other sheet.
+        // VoiceOver can land on one control several times as it comes to it, and the listener can come back to it.
+        for _ in 0..<3 { VoiceOverLanding.shared.voiceOverLanded(on: sheet.marked) }
+        letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.3)
+        VoiceOverLanding.shared.voiceOverLanded(on: sheet.another)
+        VoiceOverLanding.shared.voiceOverLanded(on: sheet.marked)
+        letTheMainQueueRun(for: Self.aTurn)
+        XCTAssertEqual(moves, [], "VoiceOver was asked for a control that it says by itself")
+        XCTAssertEqual(keyboardMoves, [sheet.marked], "The keyboard was moved again")
+        XCTAssertEqual(misses, [], "The debug log was told of a miss that wasn't one")
+    }
+
+    /// The control comes into such a sheet a moment after VoiceOver: the keyboard waits all the same.
+    func testAControlThatComesAfterVoiceOverFromBeneathWaitsToo() {
+        let sheet = Place(marksControl: false), beneath = WindowBeneath(sheet: sheet.window)
+        defer {
+            sheet.window.close()
+            beneath.close()
+        }
+        VoiceOverLanding.shared.voiceOverLanded(on: beneath.skip)
+        VoiceOverLanding.shared.voiceOverLanded(on: sheet.other)
+        sheet.mark()
+        VoiceOverLanding.shared.markedElementAppeared(in: sheet.window)
+        letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay - 0.2)
+        XCTAssertEqual(keyboardMoves, [], "The keyboard moved while VoiceOver was still coming in")
+        letTheMainQueueRun(for: 0.3)
+        XCTAssertEqual(keyboardMoves, [sheet.marked], "The keyboard did not bring VoiceOver")
+    }
+
+    /// The listener goes on before the keyboard has moved: by VoiceOver to another control, by a key, or out of the sheet. The
+    /// keyboard stays, or it would take VoiceOver back.
+    func testAListenerWhoMovesOnInASheetEnteredFromBeneathIsNotTakenBack() {
+        let ways: [(String, @MainActor (Place) -> Void)] = [
+            ("another control", { VoiceOverLanding.shared.voiceOverLanded(on: $0.another) }),
+            ("a key", { VoiceOverLanding.shared.listenerActed(in: $0.window) }),
+            ("another window", { _ in VoiceOverLanding.isFront = { _ in false } }),
+            ("closed", { $0.window.close() }),
+        ]
+        for (name, moveOn) in ways {
+            VoiceOverLanding.isFront = { _ in true }
+            let (sheet, beneath) = sheetEnteredFromBeneath()
+            defer {
+                sheet.window.close()
+                beneath.close()
+            }
+            moveOn(sheet)
+            letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + VoiceOverArrival.macRetryDelay + 0.3)
+            XCTAssertEqual(moves + keyboardMoves, [], name)
+        }
+    }
+
+    /// Space, on the button that VoiceOver came to first, is a shortcut's key: the monitor of the shortcuts keeps it from the
+    /// app's other monitor. It too ends the wait, or the keyboard would take VoiceOver from the button in hand. The control is
+    /// an element that is no view, as SwiftUI's are, so nothing else gives it the keyboard.
+    func testAShortcutsKeyEndsTheKeyboardsWaitInASheetEnteredFromBeneath() {
+        for isPressed in [true, false] {
+            let sheet = Place(marksControl: false), beneath = WindowBeneath(sheet: sheet.window)
+            defer {
+                sheet.window.close()
+                beneath.close()
+            }
+            let control = DrawnControl()
+            control.setAccessibilityParent(sheet.window.contentView)
+            sheet.window.contentView?.setAccessibilityChildren([control])
+            var led = 0
+            VoiceOverLanding.keyboardMover = { target, _ in if target as AnyObject === control { led += 1 } }
+            VoiceOverLanding.shared.markedElementAppeared(in: sheet.window)
+            VoiceOverLanding.shared.voiceOverLanded(on: beneath.skip)
+            VoiceOverLanding.shared.voiceOverLanded(on: sheet.other)
+            letTheMainQueueRun(for: 0.2)
+            if isPressed {
+                XCTAssertFalse(VoiceOverLanding.shared.keyComes(in: sheet.window), "The key went to a control that waits for none")
+            }
+            letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay)
+            XCTAssertEqual(led, isPressed ? 0 : 1, "A key was pressed: \(isPressed)")
+        }
+    }
+
+    /// A letter typed while the keyboard still waits goes into the sheet's field, which keeps the keyboard: moved to it again, it
+    /// would select what was typed.
+    func testALetterTypedInASheetEnteredFromBeneathGoesIntoItsField() throws {
+        let sheet = Place(marksControl: false), beneath = WindowBeneath(sheet: sheet.window)
+        defer {
+            sheet.window.close()
+            beneath.close()
+        }
+        let field = NSTextField(string: "")
+        try XCTUnwrap(field.cell).setAccessibilityIdentifier(voiceOverFocusID)
+        sheet.window.contentView?.addSubview(field)
+        VoiceOverLanding.shared.markedElementAppeared(in: sheet.window)
+        VoiceOverLanding.shared.voiceOverLanded(on: beneath.skip)
+        VoiceOverLanding.shared.voiceOverLanded(on: sheet.other)
+        letTheMainQueueRun(for: 0.2)
+
+        XCTAssertTrue(VoiceOverLanding.shared.keyComes(in: sheet.window), "The letter went to a shortcut")
+        let editor = try XCTUnwrap(field.currentEditor(), "The letter did not go into the field")
+        editor.string = "q"
+        editor.selectedRange = NSRange(location: 1, length: 0)
+        letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + VoiceOverArrival.macRetryDelay + 0.3)
+        XCTAssertEqual(moves + keyboardMoves, [], "The listener was interrupted")
+        XCTAssertEqual(editor.selectedRange, NSRange(location: 1, length: 0), "The next letter would replace the first")
+    }
+
+    /// The control is asked for once more while the keyboard still waits, as by a second Current Heading or by a command that
+    /// moves to it: the keyboard moves once.
+    func testTwoArrivalsInASheetEnteredFromBeneathMoveTheKeyboardOnce() {
+        let ways: [@MainActor (NSWindow) -> Void] = [
+            { VoiceOverLanding.shared.markedElementAppeared(in: $0) },
+            { VoiceOverLanding.shared.moveToMarkedElement(in: $0) },
+        ]
+        for (index, askAgain) in ways.enumerated() {
+            let (sheet, beneath) = sheetEnteredFromBeneath()
+            defer {
+                sheet.window.close()
+                beneath.close()
+            }
+            letTheMainQueueRun(for: 0.2)
+            askAgain(sheet.window)
+            letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.1)
+            XCTAssertEqual(keyboardMoves, [sheet.marked], "Way \(index)")
+        }
+    }
+
+    /// With VoiceOver off since, a command that moves to the control gives a view the keyboard at once, as anywhere else.
+    func testWithoutVoiceOverACommandGivesTheKeyboardAtOnce() {
+        let (sheet, beneath) = sheetEnteredFromBeneath()
+        defer {
+            sheet.window.close()
+            beneath.close()
+        }
+        VoiceOverLanding.voiceOverRuns = { false }
+        let field = NSTextField(string: "quorum")
+        sheet.marked.removeFromSuperview()
+        sheet.window.contentView?.addSubview(field)
+        field.setAccessibilityIdentifier(voiceOverFocusID)
+        XCTAssertTrue(VoiceOverLanding.shared.moveToMarkedElement(in: sheet.window))
+        XCTAssertNotNil(field.currentEditor(), "The field did not get the keyboard")
+    }
+
+    /// A VoiceOver that doesn't follow the keyboard, as with its cursor tracking off, is told its window and asked, once.
+    func testAVoiceOverThatDoesNotFollowTheKeyboardIntoASheetIsAsked() {
+        let (sheet, beneath) = sheetEnteredFromBeneath()
+        defer {
+            sheet.window.close()
+            beneath.close()
+        }
+        // The keyboard waits first, and VoiceOver has as long to follow it as it has to follow a request.
+        letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + VoiceOverArrival.macRetryDelay - 0.2)
+        XCTAssertEqual(keyboardMoves, [sheet.marked])
+        XCTAssertEqual(moves, [], "VoiceOver was asked while it could still be following the keyboard")
+        letTheMainQueueRun(for: 0.5)
+        XCTAssertEqual(moves, [sheet.marked], "A VoiceOver that does not follow the keyboard was never asked")
+        XCTAssertEqual(told, [sheet.window])
+        VoiceOverLanding.shared.voiceOverLanded(on: sheet.marked)
+        letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.3)
+        XCTAssertEqual(moves, [sheet.marked], "VoiceOver was asked again")
+    }
+
+    /// Current Heading, or the row after a Delete, later in a sheet: VoiceOver is in it already, so the keyboard brings it at once. It does so
+    /// for a control that takes the keyboard, and for any in a sheet that VoiceOver entered from beneath, where it follows no request (34 of 34
+    /// in B240's focus bench). Any other is asked for. The control is an element that is no view, as SwiftUI's are, and can have the keyboard.
+    func testALaterRequestLeadsByTheKeyboardAtOnce() {
+        for (isFromBeneath, takesKeyboard) in [(true, false), (true, true), (false, true), (false, false)] {
+            let sheet = Place(marksControl: false), beneath = WindowBeneath(sheet: sheet.window)
+            defer {
+                sheet.window.close()
+                beneath.close()
+            }
+            let control = DrawnControl()
+            control.setAccessibilityParent(sheet.window.contentView)
+            sheet.window.contentView?.setAccessibilityChildren([control])
+            var led = 0, asked = 0
+            let takes: @MainActor () -> Void = {}
+            VoiceOverLanding.keyboardMover = { _, _ in led += 1 }
+            VoiceOverLanding.mover = { _, _ in asked += 1 }
+            // As the sheet opens, nothing takes the keyboard, as in Headings.
+            VoiceOverLanding.shared.markedElementAppeared(in: sheet.window)
+            if isFromBeneath { VoiceOverLanding.shared.voiceOverLanded(on: beneath.skip) }
+            VoiceOverLanding.shared.voiceOverLanded(on: control)
+            VoiceOverLanding.shared.voiceOverLanded(on: sheet.another)
+            VoiceOverLanding.shared.markedElementAppeared(in: sheet.window, takesKeyboard: takesKeyboard ? takes : nil)
+            let isLed = isFromBeneath || takesKeyboard
+            XCTAssertEqual([led, asked], isLed ? [1, 0] : [0, 1], "From beneath: \(isFromBeneath), takes the keyboard: \(takesKeyboard)")
+        }
+    }
+
+    /// The control has the keyboard already, as when the listener has gone on from it to a text. VoiceOver is told only of a
+    /// keyboard that moves, so the window takes it for a turn. A field that is typed in keeps it, or its text would be selected.
+    func testAControlThatHasTheKeyboardGetsItAnew() throws {
+        let (sheet, beneath) = sheetEnteredFromBeneath()
+        defer {
+            sheet.window.close()
+            beneath.close()
+        }
         VoiceOverLanding.shared.voiceOverLanded(on: sheet.marked)
         VoiceOverLanding.shared.voiceOverLanded(on: sheet.another)
+        sheet.marked.hasKeyboard = true
+        XCTAssertTrue(sheet.window.makeFirstResponder(sheet.marked))
         VoiceOverLanding.shared.markedElementAppeared(in: sheet.window)
-        letTheMainQueueRun(for: 0.3)
-        XCTAssertEqual(moves, [sheet.marked, sheet.marked], "The later request never came")
-        XCTAssertEqual(told, [sheet.window], "A later request told VoiceOver its window again")
+        XCTAssertTrue(sheet.window.firstResponder === sheet.window, "The control kept the keyboard, and VoiceOver heard nothing")
+        XCTAssertEqual(keyboardMoves, [], "The keyboard came back in the same turn")
+        letTheMainQueueRun(for: Self.aTurn)
+        XCTAssertEqual(keyboardMoves, [sheet.marked], "The control did not get the keyboard back")
+
+        // The sheet closes, or another comes over it, in that turn.
+        VoiceOverLanding.shared.markedElementAppeared(in: sheet.window)
+        VoiceOverLanding.isFront = { _ in false }
+        letTheMainQueueRun(for: Self.aTurn)
+        XCTAssertEqual(keyboardMoves, [sheet.marked], "The keyboard moved in a window that isn't in front")
+        VoiceOverLanding.isFront = { _ in true }
+
+        let field = TypedField(string: "quorum")
+        sheet.marked.removeFromSuperview()
+        sheet.window.contentView?.addSubview(field)
+        field.setAccessibilityIdentifier(voiceOverFocusID)
+        XCTAssertTrue(sheet.window.makeFirstResponder(field))
+        XCTAssertNotNil(field.currentEditor(), "The field isn't typed in, so this shows nothing")
+        moves = []
+        keyboardMoves = []
+        VoiceOverLanding.shared.markedElementAppeared(in: sheet.window)
+        letTheMainQueueRun(for: Self.aTurn)
+        XCTAssertNotNil(field.currentEditor(), "The field lost the keyboard")
+        XCTAssertEqual(moves, [field], "VoiceOver was not asked, though a keyboard that stays tells it nothing")
+        XCTAssertEqual(keyboardMoves, [], "The field was given the keyboard that it has")
+    }
+
+    /// A key pressed in the turn in which the window has the keyboard, as Down Arrow right behind C in Headings: the control gets the
+    /// keyboard before the key does, and is not given it again after the key has moved it on.
+    func testAKeyInTheTurnWithoutTheKeyboardIsNotUndone() {
+        for isPressed in [false, true] {
+            let place = Place()
+            defer { place.window.close() }
+            VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+            place.marked.hasKeyboard = true
+            XCTAssertTrue(place.window.makeFirstResponder(place.marked))
+            keyboardMoves = []
+            VoiceOverLanding.shared.markedElementAppeared(in: place.window, takesKeyboard: { [window = place.window, marked = place.marked] in
+                window.makeFirstResponder(marked)
+            })
+            XCTAssertTrue(place.window.firstResponder === place.window, "The window did not take the keyboard")
+            if isPressed {
+                XCTAssertTrue(VoiceOverLanding.shared.keyComes(in: place.window), "The key went to a shortcut")
+                XCTAssertTrue(place.window.firstResponder === place.marked, "The key came before the keyboard")
+                // What the key does.
+                XCTAssertTrue(place.window.makeFirstResponder(place.another))
+            }
+            letTheMainQueueRun(for: Self.aTurn)
+            XCTAssertEqual(keyboardMoves, isPressed ? [] : [place.marked], "A key was pressed: \(isPressed)")
+        }
+    }
+
+    /// Such a key where nothing gives the control the keyboard first, as in a sheet entered from beneath: the control gets it back.
+    func testAControlGetsTheKeyboardBackAfterAKeyInThatTurn() {
+        let sheet = Place(marksControl: false), beneath = WindowBeneath(sheet: sheet.window)
+        defer {
+            sheet.window.close()
+            beneath.close()
+        }
+        let control = DrawnControl()
+        control.setAccessibilityParent(sheet.window.contentView)
+        control.setAccessibilityFocused(true)
+        sheet.window.contentView?.setAccessibilityChildren([control])
+        var led = 0
+        VoiceOverLanding.keyboardMover = { _, _ in led += 1 }
+        VoiceOverLanding.shared.voiceOverLanded(on: beneath.skip)
+        VoiceOverLanding.shared.voiceOverLanded(on: control)
+        VoiceOverLanding.shared.voiceOverLanded(on: sheet.other)
+        VoiceOverLanding.shared.markedElementAppeared(in: sheet.window)
+        XCTAssertEqual(led, 0, "The window did not take the keyboard first")
+        XCTAssertFalse(VoiceOverLanding.shared.keyComes(in: sheet.window))
+        letTheMainQueueRun(for: Self.aTurn)
+        XCTAssertEqual(led, 1, "The control lost the keyboard")
+    }
+
+    /// The app has given the sheet's control the keyboard, and VoiceOver doesn't follow, as with its cursor tracking off. The
+    /// window names the control as its focused element now, which must not pass for VoiceOver's landing: the second request
+    /// comes, and the debug log is told.
+    func testTheKeyboardTheAppMovedDoesNotPassForVoiceOver() {
+        let sheet = Place(), beneath = WindowBeneath(sheet: sheet.window)
+        defer {
+            sheet.window.close()
+            beneath.close()
+        }
+        VoiceOverLanding.keyboardMover = { target, window in (window as? FocusNamingWindow)?.focused = target }
+        VoiceOverLanding.shared.markedElementAppeared(in: sheet.window)
+        VoiceOverLanding.shared.voiceOverLanded(on: beneath.skip)
+        VoiceOverLanding.shared.voiceOverLanded(on: sheet.other)
+        letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.1)
+        XCTAssertTrue(sheet.window.focused as? NSView === sheet.marked, "The keyboard did not move")
+        letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.2)
+        XCTAssertEqual(moves, [sheet.marked], "The keyboard passed for VoiceOver, which was never asked")
+        XCTAssertEqual(misses.count, 1, "\(misses)")
+    }
+
+    /// A text, a progress bar or a dimmed button can't have the keyboard. In a sheet entered from beneath such a control is
+    /// asked for at once, after VoiceOver is told its window, and not only by the second request.
+    func testAControlThatCantHaveTheKeyboardIsAskedForAtOnceFromBeneath() {
+        let sheet = Place(), beneath = WindowBeneath(sheet: sheet.window)
+        defer {
+            sheet.window.close()
+            beneath.close()
+        }
+        sheet.marked.refusesFirstResponder = true
+        XCTAssertFalse(VoiceOverLanding.canHaveKeyboard(sheet.marked), "The button takes the keyboard, so this test shows nothing")
+        VoiceOverLanding.shared.markedElementAppeared(in: sheet.window)
+        VoiceOverLanding.shared.voiceOverLanded(on: beneath.skip)
+        VoiceOverLanding.shared.voiceOverLanded(on: sheet.other)
+        XCTAssertEqual(keyboardMoves, [], "The keyboard was given to a control that can't have it")
+        XCTAssertEqual(moves, [sheet.marked], "VoiceOver was not asked")
+        XCTAssertEqual(told, [sheet.window], "VoiceOver was not told its window before the request")
+        VoiceOverLanding.shared.voiceOverLanded(on: sheet.marked)
+        letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.3)
+        XCTAssertEqual(moves, [sheet.marked], "A followed request was made again")
     }
 
     /// Elsewhere the first request goes alone, as it was measured; a second one, after the first went unfollowed, tells
     /// VoiceOver its window first.
     func testOnlyASecondRequestTellsVoiceOverItsWindow() {
-        let place = Place()
+        let place = Place(takesKeyboard: false)
         defer { place.window.close() }
         VoiceOverLanding.shared.markedElementAppeared(in: place.window)
         VoiceOverLanding.shared.voiceOverLanded(on: place.other)
@@ -463,10 +1039,96 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertFalse(VoiceOverLanding.shared.keyComes(in: nil))
     }
 
-    /// A window beneath a sheet. AppKit's own attached sheet would show both, so this one only says it has one.
+    /// A window beneath a sheet, with a button. AppKit's own attached sheet would show both, so this one only says it has one.
     private final class WindowBeneath: NSWindow {
-        weak var sheetAbove: NSWindow?
+        /// The control that VoiceOver is seen on beneath the sheet.
+        let skip = NSButton(title: "Skip forward", target: nil, action: nil)
+        private weak var sheetAbove: NSWindow?
         override var attachedSheet: NSWindow? { sheetAbove }
+
+        convenience init(sheet: NSWindow) {
+            self.init(contentRect: NSRect(x: 0, y: 0, width: 240, height: 120), styleMask: [.titled], backing: .buffered, defer: true)
+            isReleasedWhenClosed = false
+            sheetAbove = sheet
+            contentView = NSView()
+            contentView?.addSubview(skip)
+        }
+    }
+
+    /// A window that names as its focused element what a test says has the keyboard, or else what AppKit does.
+    private final class FocusNamingWindow: NSWindow {
+        /// AppKit asks on the main thread, where the tests set it, but doesn't declare so.
+        nonisolated(unsafe) var focused: Any?
+        override var accessibilityFocusedUIElement: Any? { focused ?? super.accessibilityFocusedUIElement }
+    }
+
+    /// The debug log is told of each request that VoiceOver didn't follow, with roles and never with words: B240's two sheets left no line at all.
+    /// Two windows wait at once. VoiceOver comes to the control of one after the second request, and never to the other's.
+    func testRequestsThatAreNotFollowedAreWrittenToTheLog() throws {
+        let missed = Place(takesKeyboard: false), reached = Place(takesKeyboard: false)
+        defer {
+            missed.window.close()
+            reached.window.close()
+        }
+        for place in [reached, missed] {
+            VoiceOverLanding.shared.markedElementAppeared(in: place.window)
+            VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+        }
+        XCTAssertEqual(misses, [], "A request was called missed as it was made")
+
+        letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.4)
+        XCTAssertEqual(misses.count, 2, "\(misses)")
+        XCTAssertTrue(misses.allSatisfy { $0.hasPrefix("VOICEOVER_NOT_FOLLOWED: request=1 place=window landed=") }, "\(misses)")
+
+        VoiceOverLanding.shared.voiceOverLanded(on: reached.marked)
+        letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.4)
+        let last = try XCTUnwrap(misses.last)
+        XCTAssertEqual(misses.count, 3, "\(misses)")
+        XCTAssertTrue(last.hasPrefix("VOICEOVER_NOT_FOLLOWED: request=2 place=window landed=elsewhere on="), last)
+        for name in ["Other", "Marked", "VoiceOver landing test"] {
+            XCTAssertFalse(misses.joined().contains(name), "The log was told an element's words")
+        }
+    }
+
+    /// The log's line names the roles of SwiftUI's elements too, which answer without adopting NSAccessibilityProtocol, and says
+    /// which of them are in a toolbar.
+    func testTheLogNamesTheRoleOfAnyElement() {
+        /// An element as SwiftUI's are: it answers and adopts nothing.
+        final class Element: NSObject {
+            let holder: Element?
+            init(in holder: Element?) { self.holder = holder }
+            @objc func accessibilityRole() -> NSAccessibility.Role? { holder == nil ? .toolbar : .button }
+            @objc func accessibilityParent() -> Any? { holder }
+        }
+        let element = Element(in: Element(in: nil))
+        XCTAssertFalse((element as AnyObject) is NSAccessibilityProtocol, "It adopts the protocol, so this test shows nothing")
+        XCTAssertEqual(VoiceOverLanding.roles(of: element), "AXButton/AXToolbar")
+        XCTAssertEqual(VoiceOverLanding.roles(of: NSButton(title: "Other", target: nil, action: nil)), "AXButton")
+        XCTAssertNil(VoiceOverLanding.roles(of: nil))
+    }
+
+    /// Long enough for what waits one turn of the main queue, and far shorter than `keyboardDelay`.
+    private static let aTurn: TimeInterval = 0.05
+
+    /// A sheet that VoiceOver has just come into after it was seen on a control of the window beneath, and that window.
+    private func sheetEnteredFromBeneath() -> (sheet: Place, beneath: WindowBeneath) {
+        let sheet = Place(), beneath = WindowBeneath(sheet: sheet.window)
+        keyboardMoves = []
+        VoiceOverLanding.shared.markedElementAppeared(in: sheet.window)
+        VoiceOverLanding.shared.voiceOverLanded(on: beneath.skip)
+        XCTAssertEqual(keyboardMoves, [], "The keyboard moved before VoiceOver had come into the sheet")
+        VoiceOverLanding.shared.voiceOverLanded(on: sheet.other)
+        return (sheet, beneath)
+    }
+
+    /// A window that remembers its marked control, as the reader does Play, in which the app has just brought the keyboard there.
+    private func placeLedToPlay() -> Place {
+        let place = Place()
+        moves = []
+        keyboardMoves = []
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window, windowRemembers: true)
+        VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+        return place
     }
 
     /// Lets what the main queue has been given for the next `seconds` run.
@@ -477,7 +1139,7 @@ final class VoiceOverLandingTests: XCTestCase {
     /// Each coming of a marked control is counted, with VoiceOver on or off, and a window with no marked control has
     /// nothing to move VoiceOver to (`SwitchedWindowFocus` goes by both).
     func testArrivalsAreCountedAndAWindowWithoutAMarkHasNoTarget() {
-        let place = Place(marksControl: false)
+        let place = Place(marksControl: false, takesKeyboard: false)
         defer { place.window.close() }
         XCTAssertEqual(VoiceOverLanding.shared.arrivalCount(of: place.window), 0)
         XCTAssertNil(VoiceOverLanding.markedElement(in: place.window))
@@ -490,43 +1152,44 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertEqual(moves, [place.marked])
     }
 
-    /// Counts the requests made in a control's own way.
-    @MainActor
-    private final class Asker {
-        var asked = 0
+    /// A marked control that is no view and can have the keyboard, as SwiftUI's buttons are.
+    private final class DrawnControl: NSAccessibilityElement {
+        override func accessibilityIdentifier() -> String { voiceOverFocusID }
+        override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool { true }
+    }
+
+    /// A field that says that it has the keyboard, as SwiftUI's does.
+    private final class TypedField: NSTextField {
+        override func isAccessibilityFocused() -> Bool { true }
+    }
+
+    /// A button that says whether it has the keyboard as the test wants.
+    final class MarkedButton: NSButton {
+        var hasKeyboard = false
+        override func isAccessibilityFocused() -> Bool { hasKeyboard }
     }
 
     /// A window that is never shown, with a control to mark and another beside it.
     @MainActor
     private final class Place {
-        let window: NSWindow
+        let window: FocusNamingWindow
         /// The control that carries the mark, or will.
-        let marked = NSButton(title: "Marked", target: nil, action: nil)
+        let marked = MarkedButton(title: "Marked", target: nil, action: nil)
         /// A control VoiceOver can land on that is not the marked one.
         let other = NSButton(title: "Other", target: nil, action: nil)
         /// A third control, for a listener who moves on.
         let another = NSButton(title: "Another", target: nil, action: nil)
 
-        /// Names one of the window's controls.
-        enum Control { case marked, other, another }
-
-        /// The control that `name` stands for.
-        func control(_ name: Control) -> NSButton {
-            switch name {
-            case .marked: marked
-            case .other: other
-            case .another: another
-            }
-        }
-
-        /// A window with both controls, the first marked unless `marksControl` is false.
-        init(marksControl: Bool = true) {
-            window = NSWindow(
+        /// A window with both controls, the first marked unless `marksControl` is false. An AppKit control takes the keyboard as it is
+        /// marked. With `takesKeyboard` false it can't, and stands for one that doesn't, as most of SwiftUI's buttons.
+        init(marksControl: Bool = true, takesKeyboard: Bool = true) {
+            window = FocusNamingWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 240, height: 120), styleMask: [.titled], backing: .buffered, defer: true
             )
             // The test owns the window; AppKit must not release it again on close.
             window.isReleasedWhenClosed = false
             window.title = "VoiceOver landing test"
+            marked.refusesFirstResponder = !takesKeyboard
             let content = NSView()
             content.addSubview(marked)
             content.addSubview(other)

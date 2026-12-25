@@ -17,7 +17,7 @@ The local train never runs without the lock and marks itself first in line, so j
 
 **Free disk and memory.**
 A type-check that ran with about 8 GB of disk free let swap fill the disk, so memory ran out and the watchdog reset the Mac (TL30).
-So a job that has the lock still waits, within the same wait, while the Mac has under 10 GB of free disk or a memory level (`sysctl kern.memorystatus_level`, the percent of memory available) under 34.
+So a job that has the lock still waits, within the same wait, while the Mac has under 10 GB of free disk or a memory level (`sysctl kern.memorystatus_level`, the percent of memory available) under 38.
 Both lines come from measurements on this 8 GB Mac (TL47).
 
 - No type-check took more than 1.8 GB of memory or 0.35 GB of disk, the commit of that freeze included.
