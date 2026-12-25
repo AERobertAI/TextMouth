@@ -330,7 +330,8 @@ final class NarratedPlacesTests: XCTestCase {
         XCTAssertNil(replaced.putNear.sentence)
     }
 
-    /// A skipped heading skips the recording's heading of the same words. One that nobody reads waits, and skips nothing.
+    /// A skipped heading skips the recording's heading of the same words. One that nobody reads waits, and skips nothing,
+    /// which the listener hears (FU111).
     func testSkippedHeadingsFollowTheirWords() throws {
         let (book, copy) = try copies()
         let text = try openedContent(of: book)
@@ -340,12 +341,15 @@ final class NarratedPlacesTests: XCTestCase {
         })
         XCTAssertEqual(existing.skippedHeadings?.map(\.label), ["A Note on Bells", "The Crossing"])
 
-        let replaced = try DuplicateReplacement.prepare(replacing: existing, with: copy).book
+        let preparation = try DuplicateReplacement.prepare(replacing: existing, with: copy), replaced = preparation.book
 
         let recording = try XCTUnwrap(BookInfo.load(from: replaced.tmbDirectory).contentIndex)
         let crossing = try XCTUnwrap(recording.allHeadings.first { $0.text == "The Crossing" })
         XCTAssertEqual(replaced.skippedHeadingIDs, [crossing.id])
         XCTAssertEqual(replaced.waitingSkippedHeadings?.map(\.label), ["A Note on Bells"])
+        XCTAssertEqual(
+            preparation.putNear.sentence, "Can't be skipped in the recording, because it has no such heading: “A Note on Bells”."
+        )
     }
 
     /// The same file, read as text by an earlier TextMouth and now an audiobook whose recording reads no words, as a picture

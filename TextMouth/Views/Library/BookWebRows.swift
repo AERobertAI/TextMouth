@@ -394,22 +394,7 @@ struct BookWebRows: View {
         }
         .accessibilityHint(WebSourceWording.reloadHint)
         .disabled(reload.isWorking || reading.isWorking)
-        // The question before a doubtful copy replaces the book: Keep My
-        // Copy is the answer Escape and Return give.
-        .alert(
-            reload.question?.title ?? "",
-            isPresented: Binding(get: { reload.question != nil }, set: { if !$0 { reload.question = nil } }),
-            presenting: reload.question
-        ) { asked in
-            Button(WebSourceWording.replaceButton, role: .destructive) {
-                Task { await reload.answer(asked, replacing: true) }
-            }
-            Button(WebSourceWording.keepButton, role: .cancel) {
-                Task { await reload.answer(asked, replacing: false) }
-            }
-        } message: { asked in
-            Text(asked.message)
-        }
+        .modifier(WebReloadQuestionAlert(reload: reload))
         if reload.isWorking {
             SheetWorkIndicator(label: WebSourceWording.working)
         }
@@ -425,5 +410,46 @@ struct BookWebRows: View {
             // Why an earlier reload kept the copy, until one succeeds.
             OperationFailureNotice(message: problem)
         }
+    }
+}
+
+// MARK: - The Question Before a Doubtful Copy Replaces the Book
+
+/// Asks the question of `reload` in an alert, while it has one. Escape and
+/// Return both give the answer that changes nothing (`alertWithSafeKeys`), and
+/// Replace has no key.
+struct WebReloadQuestionAlert: ViewModifier {
+    /// The reload that asks.
+    @ObservedObject var reload: WebReloadModel
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        // The alert ends the question before an answer's action runs, so each action holds the question itself.
+        let asked = reload.question
+        content.alertWithSafeKeys(
+            asked?.title ?? "", message: asked?.message ?? "", isPresented: isAsking,
+            cancel: asked?.safeAnswer ?? "", answer: WebSourceWording.replaceButton,
+            onCancel: { answer(asked, replacing: false) },
+            action: { answer(asked, replacing: true) }
+        )
+        #else
+        content.alert(reload.question?.title ?? "", isPresented: isAsking, presenting: reload.question) { asked in
+            Button(WebSourceWording.replaceButton, role: .destructive) { answer(asked, replacing: true) }
+            Button(asked.safeAnswer, role: .cancel) { answer(asked, replacing: false) }
+        } message: { asked in
+            Text(asked.message)
+        }
+        #endif
+    }
+
+    /// Whether the alert is up; false once it closes, which ends the question.
+    private var isAsking: Binding<Bool> {
+        Binding(get: { reload.question != nil }, set: { if !$0 { reload.question = nil } })
+    }
+
+    /// Has the reload do what the listener answered to `asked`.
+    private func answer(_ asked: WebReloadQuestion?, replacing: Bool) {
+        guard let asked else { return }
+        Task { await reload.answer(asked, replacing: replacing) }
     }
 }

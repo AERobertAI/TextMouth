@@ -476,6 +476,13 @@ extension FileImportService {
 
     // MARK: Finishing an Interrupted Migration
 
+    /// Whether an older TextMouth moved a file called `name` into its package
+    /// under that very name, where `stagedFileName(for:)` gives another now:
+    /// one that starts like the text cache's (B141), or a hidden one (FU94).
+    private static func wasStagedUnderItsName(_ name: String) -> Bool {
+        PackageFileNames.hasTextCachePrefix(name) || name.hasPrefix(".")
+    }
+
     /// The move of `book` that an earlier run completed, when that run was
     /// interrupted after removing the original but before the library index
     /// recorded the package. Only the usual package can hold such a move,
@@ -484,15 +491,16 @@ extension FileImportService {
     /// copy, under the name the move gave it, has the hash the library
     /// recorded for the original. Nil otherwise.
     private static func finishedMigration(of book: Book) -> LegacyBookMigration? {
-        let name = packageName(for: book, identifier: book.id)
+        let name = usualPackageName(for: book)
         let package = TextMouthPaths.tmbPath(folderPath: book.folderPath, tmbName: name)
         guard !book.md5Hash.isEmpty, let info = try? BookInfo.load(from: package),
               info.metadata.bookID == book.id else { return nil }
         // Before B141 the move could finish under the original content.md.*
-        // name. Require the record and the old index to agree on that name,
+        // name, and before FU94 under a hidden one. Require the record and the
+        // old index to agree on that name,
         // then check the bytes just as for a move under today's staged name.
         let original = book.bookFileURL.lastPathComponent
-        let usedOriginal = PackageFileNames.hasTextCachePrefix(original) && info.metadata.originalFileName == original
+        let usedOriginal = wasStagedUnderItsName(original) && info.metadata.originalFileName == original
         let content = package.appendingPathComponent(usedOriginal ? original : stagedFileName(for: book.bookFileURL))
         guard (try? ContentFingerprint(of: content))?.md5Hash == book.md5Hash else { return nil }
         var migrated = book
@@ -572,7 +580,7 @@ extension FileImportService {
         // The name an import stages the original under, so the text cache
         // the migration builds beside the copy never replaces it.
         let contentName = stagedFileName(for: original)
-        let usualName = packageName(for: book, identifier: book.id)
+        let usualName = usualPackageName(for: book)
         let usualPackage = TextMouthPaths.tmbPath(folderPath: book.folderPath, tmbName: usualName)
 
         switch stateOfUsualPackage(usualPackage, contentName: contentName, originalName: original.lastPathComponent,
@@ -630,10 +638,10 @@ extension FileImportService {
         guard attributes[.type] as? FileAttributeType == .typeDirectory else { return .occupied }
         if itemExists(at: TextMouthPaths.bookInfoPath(in: package)) {
             guard let info = try? BookInfo.load(from: package), info.metadata.bookID == bookID else { return .occupied }
-            // 0.6.10 may have written the record before it could remove
-            // the loose original. Avoid a second copy under today's
+            // An older TextMouth may have written the record before it could
+            // remove the loose original. Avoid a second copy under today's
             // staged name, and leave any differing revision untouched.
-            if PackageFileNames.hasTextCachePrefix(originalName), info.metadata.originalFileName == originalName {
+            if wasStagedUnderItsName(originalName), info.metadata.originalFileName == originalName {
                 let earlier = package.appendingPathComponent(originalName)
                 if itemExists(at: earlier) {
                     return fingerprint.matchesFile(at: earlier) ? .ownWithIdenticalCopy(earlier) : .occupied
@@ -710,8 +718,16 @@ extension FileImportService {
         }
     }
 
+    /// The name of `book`'s usual package, under which an earlier run may
+    /// have left it (`TextMouthPaths.ownTMBName(of:in:)`).
+    private static func usualPackageName(for book: Book) -> String {
+        TextMouthPaths.ownTMBName(
+            of: book, in: TextMouthPaths.libraryDir.appendingPathComponent(book.folderPath, isDirectory: true)
+        )
+    }
+
     /// The package name the usual scheme gives `book`, with `identifier` as
-    /// its unique part: the book's own ID for its usual package.
+    /// its unique part: a fresh one beside a usual package that is taken.
     private static func packageName(for book: Book, identifier: UUID) -> String {
         TextMouthPaths.tmbName(
             title: book.title,

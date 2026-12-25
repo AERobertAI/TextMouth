@@ -7,7 +7,7 @@ import Foundation
 /// fails for another reason, leads to reading the file for its digest.
 /// Stamps keep the time to the nanosecond, but compare it to the
 /// microsecond (`hasSameModificationTime(as:)`).
-package struct FileStamp: Hashable, Sendable {
+package struct FileStamp: Codable, Hashable, Sendable {
     /// The file's size in bytes.
     package var byteCount: Int64
     /// When the file's content last changed, in nanoseconds since 1970. An

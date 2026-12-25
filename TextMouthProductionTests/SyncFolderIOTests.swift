@@ -47,7 +47,7 @@ final class SyncFolderIOTests: XCTestCase {
         let file = URL(fileURLWithPath: "/Users/reader/TextMouth Sync/late.json")
         let ran = OSAllocatedUnfairLock(initialState: false)
         let granted = DispatchSemaphore(value: 0)
-        XCTAssertThrowsError(try SyncFolderIO.run(within: 0.2, at: file, { _ in ran.withLock { $0 = true } }) { _, _, accessor in
+        XCTAssertThrowsError(try SyncFolderIO.run(within: 0.2, { _ in ran.withLock { $0 = true } }) { _, _, accessor in
             Thread.sleep(forTimeInterval: 0.6)
             accessor(file)
             granted.signal()
@@ -64,7 +64,7 @@ final class SyncFolderIOTests: XCTestCase {
     func testABodyThatBeganBeforeItsLimitIsWaitedFor() throws {
         let file = URL(fileURLWithPath: "/Users/reader/TextMouth Sync/slow.json")
         let started = ContinuousClock.now
-        let value = try SyncFolderIO.run(within: 1, at: file, { _ in
+        let value = try SyncFolderIO.run(within: 1, { _ in
             Thread.sleep(forTimeInterval: 1.5)
             return 7
         }) { _, _, accessor in accessor(file) }
@@ -79,7 +79,7 @@ final class SyncFolderIOTests: XCTestCase {
         let release = DispatchSemaphore(value: 0)
         let ended = DispatchSemaphore(value: 0)
         let started = ContinuousClock.now
-        XCTAssertThrowsError(try SyncFolderIO.run(within: 0.3, at: file, { _ in
+        XCTAssertThrowsError(try SyncFolderIO.run(within: 0.3, { _ in
             _ = release.wait(timeout: .now() + 10)
             return 1
         }) { _, _, accessor in
@@ -93,6 +93,14 @@ final class SyncFolderIOTests: XCTestCase {
         XCTAssertLessThan(took, .seconds(5), "and no more")
         release.signal()
         XCTAssertEqual(ended.wait(timeout: .now() + 10), .success, "the body ended once let go")
+    }
+
+    /// A coordination that ends without granting the file and without an error says that the folder was busy. Nothing was
+    /// read, so the file must not be called damaged, which would say that the book's copy is lost (FU94).
+    func testACoordinationThatEndsWithoutAWordCallsNoFileDamaged() {
+        XCTAssertThrowsError(try SyncFolderIO.run(within: 5, { _ in 1 }) { _, _, _ in }) { error in
+            XCTAssertEqual(error as? SyncProblem, .folderBusy)
+        }
     }
 
     /// A coordinated call begins at once even while the process's shared pool of GCD threads is full, as a busy test

@@ -515,13 +515,15 @@ extension StoreFetch {
         )
     }
 
-    /// Those of the versions `names` of the book `bookID` that can be read. One that is damaged, or that isn't in the
-    /// folder, may never be, and the book isn't to wait for it for ever.
+    /// Those of the versions `names` of the book `bookID` that can be read. One that is damaged, that a later TextMouth
+    /// wrote, or that isn't in the folder, may never be, and the book isn't to wait for it for ever.
     private func readableManifests(named names: [String], of bookID: UUID) async throws -> [StoreManifest] {
         let present = Set(try folder.access.list(folder.bookFolder(bookID)).map(\.name))
         var manifests: [StoreManifest] = []
         for name in names where present.contains(name) {
-            do { manifests.append(try await storedManifest(named: name, of: bookID)) } catch SyncProblem.damaged {}
+            do {
+                manifests.append(try await storedManifest(named: name, of: bookID))
+            } catch SyncProblem.damaged, SyncProblem.laterVersion {}
         }
         return manifests
     }
@@ -651,7 +653,7 @@ extension StoreFetch {
     /// Where another device made its version without the one this device holds, or with a change here not sent yet, the
     /// two are both kept (`StoreUpdateOutcome.keptBothFiles`, B161).
     /// - Throws: `SyncProblem.notASyncFolder` for a package with no pointer (a copy this store does not
-    ///   track), `.anotherStore`, `.offline`, `.notDownloaded`, `.folderBusy`, `.damaged`, or `UpdateDeferred`.
+    ///   track), `.anotherStore`, `.offline`, `.notDownloaded`, `.folderBusy`, `.damaged`, `.laterVersion`, or `UpdateDeferred`.
     func update(
         package: URL, to manifestName: String, takesDerivedText: Bool, changesKind: Bool = false,
         source: String? = nil,

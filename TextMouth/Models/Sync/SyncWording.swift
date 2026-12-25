@@ -312,6 +312,18 @@ enum SyncWording {
         InterfaceText.line("sync.fetch.cellularHint", "If iCloud Drive can't use cellular data, connect to Wi-Fi.")
     }
 
+    /// A book's copy in iCloud Drive arrived, but isn't what was sent there.
+    static var fetchDamaged: String {
+        // Translators: Why a book's download from the sync folder stopped, said after "iCloud Drive couldn't download the book:". "Its" and "it" are the book.
+        InterfaceText.line("sync.fetch.damaged", "Its copy in iCloud Drive is damaged. If another of your devices has the book, it may still open there.")
+    }
+
+    /// A file of a book's copy isn't in iCloud Drive.
+    static var fetchIncomplete: String {
+        // Translators: Why a book's download from the sync folder stopped, said after "iCloud Drive couldn't download the book:". "Its" is the book's.
+        InterfaceText.line("sync.fetch.incomplete", "Its copy in iCloud Drive isn't complete. A file is missing, or hasn't arrived there yet.")
+    }
+
     // MARK: - A book's file changed on two devices (B161)
 
     /// Announced once when two devices changed a book's own file before either had the other's, and the file not in use

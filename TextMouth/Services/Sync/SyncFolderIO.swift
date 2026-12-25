@@ -126,12 +126,12 @@ enum SyncFolderIO {
         }
     }
 
-    /// Runs `body` with `url` coordinated, by `coordinate`, on a thread of its own at the caller's QoS, and waits
+    /// Runs `body` on the URL that `coordinate` grants, on a thread of its own at the caller's QoS, and waits
     /// for it at most `limit` seconds (`CoordinatedCall.result(within:)`). A coordination that ends without running
-    /// the body ends with its error. Not private, so a test can pass a `coordinate` of its own.
+    /// the body ends with its error, or without one as `.folderBusy`: nothing was read, so nothing can be called damaged
+    /// (FU94). Not private, so a test can pass a `coordinate` of its own.
     static func run<T: Sendable>(
         within limit: TimeInterval,
-        at url: URL,
         _ body: @escaping @Sendable (URL) throws -> T,
         coordinate: @escaping @Sendable (NSFileCoordinator, NSErrorPointer, (URL) -> Void) -> Void
     ) throws -> T {
@@ -142,7 +142,7 @@ enum SyncFolderIO {
                 guard call.begin() else { return }
                 call.end(Result { try body(accessed) })
             }
-            call.end(.failure((failure as Error?) ?? SyncProblem.damaged(file: url.lastPathComponent)))
+            call.end(.failure((failure as Error?) ?? SyncProblem.folderBusy))
         }
         return try call.result(within: limit)
     }
@@ -151,7 +151,7 @@ enum SyncFolderIO {
     static func coordinated<T: Sendable>(
         reading url: URL, within limit: TimeInterval = coordinationLimit, _ body: @escaping @Sendable (URL) throws -> T
     ) throws -> T {
-        try run(within: limit, at: url, body) { coordinator, error, accessor in
+        try run(within: limit, body) { coordinator, error, accessor in
             coordinator.coordinate(readingItemAt: url, options: [.withoutChanges], error: error, byAccessor: accessor)
         }
     }
@@ -160,7 +160,7 @@ enum SyncFolderIO {
     static func coordinated<T: Sendable>(
         writing url: URL, replacing: Bool, within limit: TimeInterval = coordinationLimit, _ body: @escaping @Sendable (URL) throws -> T
     ) throws -> T {
-        try run(within: limit, at: url, body) { coordinator, error, accessor in
+        try run(within: limit, body) { coordinator, error, accessor in
             coordinator.coordinate(writingItemAt: url, options: replacing ? [.forReplacing] : [], error: error, byAccessor: accessor)
         }
     }
