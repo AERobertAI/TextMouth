@@ -55,11 +55,11 @@ final class ImportStaging {
     }
 
     /// A staged package's name no other can have: `.import-`, a new UUID with
-    /// this device's mark (`ImportScratchSpace.freshUUID()`), then `.tmb`. Replace Existing sets a replaced package aside under one
-    /// before deleting it (ST04, `DuplicateReplacement`), so that a deletion
-    /// stopped partway leaves only what every walk of the library passes
-    /// over and the next import into its folder removes
-    /// (`removeAbandoned(in:)`).
+    /// this device's mark (`ImportScratchSpace.freshUUID()`), then `.tmb`.
+    /// Replace Existing sets a replaced package aside under one before
+    /// deleting it (ST04, `DuplicateReplacement`), so that a deletion stopped
+    /// partway leaves only what every walk of the library passes over and the
+    /// next import into its folder removes (`removeAbandoned(in:)`).
     static func freshName() -> String {
         "\(namePrefix)\(ImportScratchSpace.freshUUID())\(nameSuffix)"
     }
