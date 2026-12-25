@@ -4275,6 +4275,9 @@ enum FileImportService {
     /// `skips`, until all of the package is on this Mac. A record that is
     /// there and can't be read, or is damaged, leaves its package for the
     /// next launch as well (B253); a save of either book writes a whole one.
+    /// A package stays shared for good once the listener edited the text of
+    /// one of its books: the edit is in the one content.md they share, which
+    /// goes from the copies, and from the package itself without its record.
     /// `access` is how the repair reaches the packages' files.
     @discardableResult
     static func separateSharedTMBPackages(
@@ -4298,7 +4301,8 @@ enum FileImportService {
             let sharedPackage = libraryDirectory
                 .appendingPathComponent(firstBook.folderPath, isDirectory: true)
                 .appendingPathComponent(firstBook.tmbDirectoryName, isDirectory: true)
-            guard access.presence(of: sharedPackage) != .absent else { continue }
+            guard access.presence(of: sharedPackage) != .absent,
+                  !indices.contains(where: { library.books[$0].editedText != nil }) else { continue }
 
             // The package's owner, as its record names it; nil when there is
             // no record.

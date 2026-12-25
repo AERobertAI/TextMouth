@@ -122,6 +122,30 @@ final class SharedPackageMigrationTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: text, encoding: .utf8), "Edited by the listener")
     }
 
+    /// The record is gone, and one of the books has a text the listener edited, in the content.md both share. The
+    /// separation made the text anew from the book's file, and the edit was deleted. The books stay together now.
+    func testASharedPackageWithAnEditedTextKeepsTheEdit() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        let package = root.appendingPathComponent("Shared.tmb", isDirectory: true)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        var books = try ["one", "two"].map { name in
+            let file = package.appendingPathComponent(name + ".txt")
+            try Data(name.utf8).write(to: file)
+            return Book(title: name, format: .txt, filePath: file.path, md5Hash: name, tmbDirectoryName: "Shared.tmb")
+        }
+        books[1].editedText = EditedText(cacheDigest: "edited", takenAt: Date(timeIntervalSince1970: 1_790_000_000))
+        let text = TextMouthPaths.contentMarkdownPath(in: package)
+        try Data("Edited by the listener".utf8).write(to: text)
+        var library = Library(books: books)
+
+        XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &library, libraryDirectory: root), 0)
+
+        XCTAssertEqual(try String(contentsOf: text, encoding: .utf8), "Edited by the listener")
+        XCTAssertEqual(library.books.map(\.tmbDirectoryName), ["Shared.tmb", "Shared.tmb"])
+        XCTAssertNotNil(library.books[1].editedText)
+    }
+
     func testUniquePackagesAreLeftUntouched() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
