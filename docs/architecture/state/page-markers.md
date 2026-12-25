@@ -101,7 +101,9 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   DOCX is at "1.4.0", DOC, WordML and braille are at "1.3.0", RTF and RTFD at "1.2.0", ODT, pictures, comics, and plain text at "1.1.0", DAISY at "1.0.3", and PDF and KFX at "1.0.0".
   DOCX's newest version only writes a line break as one, so a book is read again for it only where its stored lines would run together (`toldByText`, `MarkdownNode.runsLinesTogether`, B159); the others are stamped.
   MOBI is at "1.1.4"; its page file and word-start fixes (B73, B81) read all MOBI books again, even those without a page file.
-  The two newest versions of EPUB, HTML and MOBI, and the newest of DAISY, change only pictures in the cells of tables, so a book that records no table read with commas counts as current with those before (`cellPictureReaders`).
+  Since "1.1.2" only a book with a page file in its package can have its pages elsewhere (B82), so the launch reads those again and stamps the others (`changeToldByText(of:)`).
+  A MOBI book without a page file whose tables are read with commas is read again from "1.1.2" (B171), and from "1.1.3" only where a stored row ends at a picture (B195).
+  The two newest versions of EPUB and HTML, and the newest of DAISY, change only pictures in the cells of tables, so a book that records no table read with commas counts as current with those before (`cellPictureReaders`).
   One keeps a picture alone in its cell (B171), and the newest leaves a row whole at a picture above its caption (B195).
   For the newest, a book with such tables is read again only where a stored row ends at a picture (`toldByText`, `TableRowMarkdown.hasRowEndingAtPicture(in:)`); the others are stamped.
   A PDF's changed labels leave its reading text alone, so a PDF already in the library keeps its old labels until Redo Text Extraction.
