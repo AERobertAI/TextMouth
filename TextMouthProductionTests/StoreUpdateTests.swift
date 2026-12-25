@@ -1171,6 +1171,32 @@ final class StoreUpdateTests: XCTestCase {
         }
     }
 
+    /// Someone deletes the book's only file in Finder while another file of theirs lies beside it. That file doesn't become
+    /// the book on every device: the deleted one counts as away (B203), a download brings it back, and it is still the one
+    /// that opens (B177). So too where the other file was sent before.
+    func testAFileBesideADeletedBookDoesNotTakeItsPlace() async throws {
+        for isSentBefore in [false, true] {
+            let world = try await makeWorld()
+            let own = StoreFetch(folder: world.fetch.folder, storeID: world.storeID, staging: world.backup.staging)
+            try write("A list that somebody put beside the book.", as: "a list.txt", in: world.first)
+            if isSentBefore {
+                let sent = try world.backup.back(up: world.first, bookID: bookID, source: Name.book)
+                try world.backup.markUploaded(package: world.first, bookID: bookID, result: sent)
+            }
+            try FileManager.default.removeItem(at: world.first.appendingPathComponent(Name.book))
+            XCTAssertTrue(StoreFetch.isMissingFiles(world.first))
+            XCTAssertThrowsError(try world.backup.back(up: world.first, bookID: bookID, source: Name.book), "no version goes up without the book")
+
+            let opened = try await own.fetch(package: world.first)
+            XCTAssertEqual(opened, Name.book)
+            XCTAssertNotNil(text(of: "a list.txt", in: world.first))
+            let next = try world.backup.back(up: world.first, bookID: bookID, source: opened)
+            let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false, source: Name.book)
+            XCTAssertEqual(outcome.contentPath, Name.book)
+            XCTAssertEqual(text(of: Name.book, in: world.second), "The book, as it was first imported.")
+        }
+    }
+
     /// Two files of a book from an iPhone differ only in the capitals of their names, and this volume can hold only one of
     /// them. The other stays in the book: it isn't written over the first, and no version made here deletes it (B176).
     func testAFileWhoseNameDiffersOnlyInCapitalsStaysInTheBook() async throws {
