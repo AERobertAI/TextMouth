@@ -548,27 +548,17 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertEqual(moves, [place.marked], "VoiceOver was not sent to the marked control when its old place had gone")
     }
 
-    /// A sheet closes, as after Escape, over a window where VoiceOver stood on `place.other`, and VoiceOver comes back elsewhere. Before it
-    /// closes, `act` is called. Returns where VoiceOver was sent.
-    private func movesAsASheetCloses(over place: Place, after act: () -> Void = {}) -> [NSView] {
+    /// A sheet closes, as after Escape, over a window where VoiceOver stood on `place.other`, and VoiceOver comes back elsewhere. Returns where
+    /// VoiceOver was sent.
+    private func movesAsASheetCloses(over place: Place) -> [NSView] {
         let sheet = makeShortcutSheet(on: place.window)
         moves = []
         VoiceOverLanding.shared.voiceOverLanded(on: place.other)
         VoiceOverLanding.shared.sheetBegins(over: place.window)
         VoiceOverLanding.shared.voiceOverReturns(afterSheet: sheet)
-        act()
         VoiceOverLanding.shared.sheetEnded(over: place.window)
         VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
         return moves
-    }
-
-    /// A bookmark or a search result closes its sheet: VoiceOver comes where macOS brings it, and isn't sent back to where it stood, as it
-    /// is after Escape (FU102).
-    func testAfterAChoiceInASheetNothingIsAsked() {
-        let place = Place()
-        defer { place.window.close() }
-        XCTAssertEqual(movesAsASheetCloses(over: place), [place.other], "Escape")
-        XCTAssertEqual(movesAsASheetCloses(over: place, after: { VoiceOverLanding.shared.listenerChose(inSheetOver: place.window) }), [], "A choice")
     }
 
     /// While VoiceOver is in Formatted Text, AppKit names the window's zoom button as the element that it landed on. As a sheet closes there,

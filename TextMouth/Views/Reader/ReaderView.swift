@@ -784,7 +784,6 @@ struct ReaderPanelSheets: ViewModifier {
                         characterOffset: charOffset,
                         inTranscript: isTranscript
                     )
-                    viewModel.placeWasChosenInSheet()
                     panels.search = false
                 }
             )

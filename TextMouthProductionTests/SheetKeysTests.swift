@@ -505,56 +505,6 @@ final class SheetKeysTests: XCTestCase {
         XCTAssertTrue(isBroughtThere, "VoiceOver goes to \(markedLabel(in: sheet) ?? "nothing")")
     }
 
-    // MARK: - VoiceOver's Way Back
-
-    /// Bookmarks, in a short list and a long one, and Search in Book see VoiceOver back to where it stood as they close. From a text, which
-    /// can't have the keyboard, macOS alone brings it to the control beside. A pressed bookmark leaves VoiceOver to macOS (FU102).
-    func testBookmarksAndSearchSeeVoiceOverBack() throws {
-        let (runs, front, mover) = (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.mover)
-        defer { (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.mover) = (runs, front, mover) }
-        VoiceOverLanding.voiceOverRuns = { true }
-        VoiceOverLanding.isFront = { _ in true }
-        var sent: [ObjectIdentifier] = []
-        VoiceOverLanding.mover = { target, _ in sent.append(ObjectIdentifier(target as AnyObject)) }
-
-        let few = makeLongBookReader(parts: 2, bookmarks: 5), many = makeLongBookReader(parts: 2, bookmarks: 100)
-        defer { [few, many].forEach { $0.close() } }
-        let search = BookSearchView(
-            chapterTexts: ["The ferry left at noon."], chapterTitles: ["Crossings"], headings: [], bookTitle: "Ferry Timetables",
-            totalCharacterCount: 23, totalWordCount: 5, currentWPM: 200, announce: { _ in }, onNavigate: { _, _ in }
-        )
-        let cases = [
-            ("a short list", AnyView(BookmarkPanelView(viewModel: few)), nil), ("a long list", AnyView(BookmarkPanelView(viewModel: many)), nil),
-            ("Search in Book", AnyView(search), nil), ("a pressed bookmark", AnyView(BookmarkPanelView(viewModel: few)), few.bookmarks[3]),
-        ] as [(String, AnyView, Bookmark?)]
-        for (name, view, pressed) in cases {
-            let window = makeShortcutWindow(.reader), sheet = makeShortcutSheet(on: window)
-            let speed = NSTextField(labelWithString: "200 words per minute"), beside = CountingButton(in: window)
-            window.contentView?.addSubview(speed)
-            few.hostWindow = window
-            VoiceOverLanding.shared.voiceOverLanded(on: speed)
-            VoiceOverLanding.shared.sheetBegins(over: window)
-            let hosting = host(view, in: sheet)
-            defer { sheet.contentView = nil }
-            XCTAssertTrue(waitUntil(timeout: 10) { VoiceOverLanding.shared.arrivalCount(of: sheet) > 0 }, "\(name) never opened")
-
-            if let pressed {
-                let label = BookmarkPanelView(viewModel: few).bookmarkRow(for: pressed).bookmarkAccessibilityLabel
-                /// The bookmark's group, once the list has it.
-                @MainActor func group() -> ClientControl? {
-                    clientElements(in: hosting).first { $0.role == "AXGroup" && $0.accessibilityLabel() == label }
-                }
-                XCTAssertTrue(waitUntil(timeout: 10) { group() != nil }, name)
-                XCTAssertEqual(group()?.perform(kAXPressAction), true, name)
-                XCTAssertTrue(waitUntil(timeout: 10) { few.currentCharacterOffset == pressed.characterOffset }, name)
-            }
-            sent = []
-            VoiceOverLanding.shared.sheetEnded(over: window)
-            VoiceOverLanding.shared.voiceOverLanded(on: beside)
-            XCTAssertEqual(sent, pressed == nil ? [ObjectIdentifier(speed)] : [], name)
-        }
-    }
-
     // MARK: - Helpers
 
     /// A shortcut manager with the default keys, or with those a listener changed in `edits`, and what it posts.
