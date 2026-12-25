@@ -47,9 +47,14 @@ package final class SheetCellFormatter {
     /// The last serial number that is a date: December 31, 9999.
     private static let lastDateSerial = 2_958_465.0
 
-    /// Numbers of this size or more are written as `General` writes them,
-    /// whatever their format: a picture of digit places has no room for them.
-    private static let largestPicturedNumber = 1e15
+    /// The size from which a number is in scientific notation ("1.5E+21").
+    /// Below it every digit of a whole number is written: a telephone
+    /// number, an order's, or an account's is no number to round. Excel
+    /// itself shows one of twelve digits or more as "1.23457E+15".
+    private static let largestWrittenOut = Decimal(sign: .plus, exponent: 21, significand: 1)
+
+    /// The sizes `Decimal` holds with every digit a `Double` has.
+    private static let decimalSizes = 1e-60...1e60
 
     /// A formatter for a workbook that counts dates from `epoch`, writing
     /// in `locale` (the interface language's, unless a test gives one).
@@ -69,26 +74,28 @@ package final class SheetCellFormatter {
         switch cell {
         case .empty: return ""
         case .text(let text): return text
-        case .number(let value, let formatCode): return text(of: value, formatCode: formatCode)
+        case .number(let value, let exact, let formatCode): return text(of: value, exactly: exact, formatCode: formatCode)
         case .boolean(let value): return value ? SheetBookWording.trueValue : SheetBookWording.falseValue
         case .error(let code): return code
         }
     }
 
-    /// The number `value` as the format `formatCode` shows it.
-    package func text(of value: Double, formatCode: String) -> String {
+    /// The number `value` as the format `formatCode` shows it. `exact` is the
+    /// same number digit for digit, for a document that holds more digits
+    /// than a `Double` keeps: about sixteen.
+    package func text(of value: Double, exactly exact: Decimal? = nil, formatCode: String) -> String {
         guard value.isFinite else { return "" }
         let format = self.format(for: formatCode)
         let (section, isForNegatives) = format.section(for: value)
         switch section.kind {
         case .general, .text:
-            return general(value)
+            return general(value, exactly: exact)
         case .date(let parts):
-            return date(serial: value, showing: parts) ?? general(value)
+            return date(serial: value, showing: parts) ?? general(value, exactly: exact)
         case .elapsed(let unit, let showsSeconds):
             return elapsed(serial: value, in: unit, showsSeconds: showsSeconds)
         case .number:
-            return pictured(value, by: section, isForNegatives: isForNegatives)
+            return pictured(value, exactly: exact, by: section, isForNegatives: isForNegatives)
         }
     }
 
@@ -102,73 +109,84 @@ package final class SheetCellFormatter {
         return format
     }
 
+    // MARK: Digits
+
+    /// `text` as a number digit for digit, when it is a whole number of more
+    /// digits than a `Double` surely keeps, as a program that writes a
+    /// workbook may store an order's number; nil for any other text, and for
+    /// one of more digits than `Decimal` holds.
+    package static func exactWhole(_ text: String) -> Decimal? {
+        let digits = text.drop { $0 == "-" }
+        guard (16...38).contains(digits.count), digits.utf8.allSatisfy({ (0x30...0x39).contains($0) }) else { return nil }
+        return Decimal(string: text, locale: posix)
+    }
+
+    /// The size of a number, its sign left off, as a decimal: that of
+    /// `exact`, or else the shortest that reads back as `value`, which has
+    /// the digits a person typed (2.675 is stored as 2.67499999999999982).
+    /// Nil for a number outside `decimalSizes`.
+    private static func size(of value: Double, exactly exact: Decimal?) -> Decimal? {
+        if let exact { return abs(exact) }
+        guard value == 0 || decimalSizes.contains(abs(value)) else { return nil }
+        return Decimal(string: "\(abs(value))", locale: posix)
+    }
+
+    /// The digits of `size` without its decimal point and the zeros at its
+    /// two ends, and how many of its digits stand before the point: 3 for
+    /// 125.5, and -2 for 0.00125.
+    private static func digits(of size: Decimal) -> (count: Int, beforePoint: Int) {
+        let written = "\(size.significand)"
+        return (trimmingZeros(written, keeping: 0).count, written.count + size.exponent)
+    }
+
+    /// `size` rounded half away from zero to `places` decimal places, or as
+    /// it is when it has no more.
+    private static func rounded(_ size: Decimal, to places: Int) -> Decimal {
+        var (size, result) = (size, Decimal())
+        NSDecimalRound(&result, &size, places, .plain)
+        return result
+    }
+
+    /// The digits of `size` before its decimal point, and those after it.
+    private static func halves(of size: Decimal) -> (integer: String, fraction: String) {
+        // The description of a decimal is plain digits with a full stop.
+        let halves = "\(size)".split(separator: ".", maxSplits: 1)
+        return (String(halves[0]), halves.count > 1 ? String(halves[1]) : "")
+    }
+
     // MARK: General
 
-    /// `value` as Excel writes a number with no format: a whole number in
-    /// full, and any other to ten significant digits with no trailing zeros
-    /// ("0.1 + 0.2" is "0.3", a third is "0.3333333333"). A number too large
-    /// or too small for that is in scientific notation, as Excel shows it.
-    package func general(_ value: Double) -> String {
-        guard value.isFinite else { return "" }
-        if value == 0 { return "0" }
-        let magnitude = abs(value)
-        if magnitude >= Self.largestPicturedNumber || magnitude < 1e-9 {
-            // "%.10G" writes "1.5E+20"; the mantissa's zeros are dropped by %G.
-            return localized(String(format: "%.10G", locale: Self.posix, value))
-        }
-        if value == value.rounded() {
-            return String(format: "%.0f", locale: Self.posix, value)
-        }
-        let digits = Self.decimalDigits(of: value, places: nil, significant: 10)
-        return (value < 0 ? "-" : "") + joined(integer: digits.integer, fraction: Self.trimmingZeros(digits.fraction, keeping: 0))
+    /// `value` as a number with no format is read: with every digit its
+    /// document's author typed, and one that was worked out, which fills all
+    /// the digits a number has, to ten significant digits, as Excel shows it
+    /// (a third is "0.3333333333"). A whole number has all its digits either
+    /// way. A number too large or too small to be read digit by digit is in
+    /// scientific notation, as Excel shows it.
+    package func general(_ value: Double, exactly exact: Decimal? = nil) -> String {
+        guard let size = Self.size(of: value, exactly: exact) else { return scientific(value, digits: 15) }
+        let digits = Self.digits(of: size)
+        // A `Double` holds any 15 digits, and one that was worked out needs
+        // 16 or 17. The 34 digits of a Numbers cell are all taken by a third
+        // too; one in a million of such numbers ends in six zeros.
+        let isTyped = digits.count <= (exact == nil ? 15 : 28)
+        let shown = isTyped ? digits.count : 10
+        // A large number is written out only for digits that scientific
+        // notation would lose, which the zeros of "1.5E+21" are not.
+        let isWrittenOut = size < Self.largestWrittenOut || (exact != nil && (16...38).contains(digits.count) && digits.beforePoint <= 38)
+        guard isWrittenOut, size == 0 || digits.beforePoint >= -8 else { return scientific(value, digits: shown) }
+        let halves = Self.halves(of: Self.rounded(size, to: max(0, shown - digits.beforePoint)))
+        return (value < 0 ? "-" : "") + halves.integer + (halves.fraction.isEmpty ? "" : decimalSeparator + halves.fraction)
+    }
+
+    /// `value` in scientific notation, to `digits` significant digits at
+    /// most: "1.5E+21".
+    private func scientific(_ value: Double, digits: Int) -> String {
+        String(format: "%.\(min(digits, 15))G", locale: Self.posix, value).replacingOccurrences(of: ".", with: decimalSeparator)
     }
 
     /// The locale whose numbers are plain: digits and a full stop. The
     /// OpenDocument reader writes its clock times in it too.
     package static let posix = Locale(identifier: "en_US_POSIX")
-
-    /// `plain`, a number written with a full stop, with the locale's decimal
-    /// separator in its place.
-    private func localized(_ plain: String) -> String {
-        decimalSeparator == "." ? plain : plain.replacingOccurrences(of: ".", with: decimalSeparator)
-    }
-
-    /// The digits of a number's whole part and its fraction, joined by the
-    /// locale's decimal separator when it has a fraction.
-    private func joined(integer: String, fraction: String) -> String {
-        fraction.isEmpty ? integer : integer + decimalSeparator + fraction
-    }
-
-    /// The digits of the size of `value` (its sign left off), rounded half
-    /// away from zero to `places` decimal places, or else to `significant`
-    /// significant digits.
-    ///
-    /// The number is first written to 15 significant digits, the most a
-    /// workbook's numbers hold, and rounded as a decimal from there, as Excel
-    /// does: 2.675 is stored as 2.67499999999999982 and shown as 2.68 to two
-    /// places, not 2.67.
-    private static func decimalDigits(of value: Double, places: Int?, significant: Int) -> (integer: String, fraction: String) {
-        let written = String(format: "%.15G", locale: posix, abs(value))
-        var decimal = Decimal(string: written, locale: posix) ?? Decimal(abs(value))
-        var scale = places ?? 0
-        if places == nil {
-            // Significant digits: the places left after the whole part's digits.
-            let wholeDigits = max(1, Int(floor(log10(abs(value)))) + 1)
-            scale = max(0, significant - (abs(value) < 1 ? 0 : wholeDigits))
-        }
-        var rounded = Decimal()
-        NSDecimalRound(&rounded, &decimal, scale, .plain)
-        // The description of a decimal is plain digits with a full stop for
-        // the numbers pictured here (under 1e15, with at most 30 places).
-        let text = NSDecimalString(&rounded, posix)
-        let halves = text.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false)
-        let integer = String(halves.first ?? "0")
-        var fraction = halves.count > 1 ? String(halves[1]) : ""
-        if let places, fraction.count < places {
-            fraction += String(repeating: "0", count: places - fraction.count)
-        }
-        return (integer.isEmpty ? "0" : integer, fraction)
-    }
 
     /// `fraction` without its trailing zeros, down to `minimum` digits.
     private static func trimmingZeros(_ fraction: String, keeping minimum: Int) -> String {
@@ -197,23 +215,31 @@ package final class SheetCellFormatter {
     /// numbers shows them by brackets, a colour, or a minus sign of its own,
     /// and a colour is nothing to hear, so its own sign and brackets are
     /// left out and one minus sign is written first.
-    private func pictured(_ value: Double, by section: SheetNumberFormat.Section, isForNegatives: Bool) -> String {
+    private func pictured(
+        _ value: Double, exactly exact: Decimal?, by section: SheetNumberFormat.Section, isForNegatives: Bool
+    ) -> String {
         // The picture's layout was worked out when its code was read.
         let pieces = section.pieces
         let picture = section.picture
-        guard !picture.showsAsGeneral, abs(value) < Self.largestPicturedNumber else { return general(value) }
+        guard !picture.showsAsGeneral, var shown = Self.size(of: value, exactly: exact), shown < Self.largestWrittenOut else {
+            return general(value, exactly: exact)
+        }
         // A picture with no digit place is text alone, shown as it stands.
         guard let firstPlace = picture.firstPlace else { return literals(of: pieces) }
         let (pointIndex, wholePlaces, fractionPlaces) = (picture.pointIndex, picture.wholePlaces, picture.fractionPlaces)
         let (lastWholePlace, groups, hasInnerText) = (picture.lastWholePlace, picture.groups, picture.hasInnerText)
 
-        let shown = abs(value) * picture.percentScale / picture.scale
-        // A picture of hundreds of percent signs shows no number at all.
-        guard shown.isFinite, shown < Self.largestPicturedNumber else { return general(value) }
+        // A picture of dozens of percent signs or commas shows no number.
+        guard abs(picture.powerOfTen) <= 30 else { return general(value, exactly: exact) }
+        // Excel rounds a number to the 15 digits it holds and then to its
+        // places: 2.6749999999999998, worked out, is 2.68 to two places.
+        if exact == nil { shown = Self.rounded(shown, to: max(0, 15 - Self.digits(of: shown).beforePoint)) }
+        shown = Decimal(sign: .plus, exponent: picture.powerOfTen, significand: shown)
+        var digits = Self.halves(of: Self.rounded(shown, to: fractionPlaces.count))
+        digits.fraction += String(repeating: "0", count: fractionPlaces.count - digits.fraction.count)
 
         // The decimals: every `0` place, and the others up to the last digit
         // that is not a closing zero.
-        let digits = Self.decimalDigits(of: shown, places: fractionPlaces.count, significant: 15)
         let fraction = Self.trimmingZeros(digits.fraction, keeping: picture.requiredDecimals)
         let roundsToZero = digits.integer == "0" && digits.fraction.allSatisfy { $0 == "0" }
 
@@ -384,11 +410,14 @@ package final class SheetCellFormatter {
             formatter.setLocalizedDateFormatFromTemplate(template)
             dateFormatters[template] = formatter
         }
-        // Some locales put a narrow no-break space before "AM": a plain
-        // space reads and searches the same everywhere.
-        return formatter.string(from: date)
-            .replacingOccurrences(of: "\u{202F}", with: " ")
-            .replacingOccurrences(of: "\u{00A0}", with: " ")
+        return Self.withPlainSpaces(formatter.string(from: date))
+    }
+
+    /// `text`, written by the system, with a plain space for each no-break
+    /// one, which some locales put before "AM" or a currency's sign: a plain
+    /// space reads and searches the same everywhere.
+    package static func withPlainSpaces(_ text: String) -> String {
+        text.replacingOccurrences(of: "\u{202F}", with: " ").replacingOccurrences(of: "\u{00A0}", with: " ")
     }
 
     /// The serial number `serial` as an elapsed time counted in `unit`:

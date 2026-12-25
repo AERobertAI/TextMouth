@@ -18,8 +18,10 @@ package enum SheetCell: Equatable, Sendable {
     case text(String)
     /// A number with the number format that shows it, in Excel's own
     /// notation (`SheetNumberFormats`): a count, a price, a percentage, or a
-    /// date or time kept as a serial number.
-    case number(Double, formatCode: String)
+    /// date or time kept as a serial number. `exactly` is the same number
+    /// digit for digit, where the file writes more digits than a `Double`
+    /// keeps (`SheetCellFormatter.exactWhole`).
+    case number(Double, exactly: Decimal? = nil, formatCode: String)
     /// True or false.
     case boolean(Bool)
     /// An error value as the sheet shows it, such as `#DIV/0!`.
