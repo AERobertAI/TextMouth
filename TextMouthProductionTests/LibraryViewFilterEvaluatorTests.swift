@@ -783,7 +783,7 @@ final class LibraryViewFilterEvaluatorTests: XCTestCase {
     /// meets "does not contain".
     func testSeriesAndNarratorConditionsMatchTheBooksLines() {
         func book(_ title: String, series: String?, narrator: String?) -> Book {
-            var book = Book(title: title, format: .m4b, filePath: "/nonexistent/\(title)", md5Hash: title)
+            var book = Book(title: title, format: .audio, filePath: "/nonexistent/\(title)", md5Hash: title)
             book.details[.series] = series
             book.details[.narrator] = narrator
             return book
