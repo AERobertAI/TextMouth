@@ -480,8 +480,11 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
     }
 
     /// Takes the keyboard at the row at `index`, which an assistive tool has set it to. VoiceOver does so on its way to every row
-    /// it goes to, in a short list too, so the keys act on the row it is on. It is told so before it lands there, as SwiftUI tells it of
-    /// every control of its own (1,088 of 1,088 moves): it follows to no row that it was told of last (`bringKeyboard(to:in:)`).
+    /// it goes to, in a short list too, so the keys act on the row it is on.
+    ///
+    /// It is told so before it lands there, as SwiftUI tells it of every control of its own (1,088 of 1,088 moves), since it doesn't
+    /// follow to the row that it was told of last. Not told of its own moves, it came back to the heading that the keyboard had come
+    /// to as the sheet opened only by a second request, 1.8 seconds after Current Heading; told, after 0.1 to 0.3, 27 of 27.
     fileprivate func takeKeyboard(atRow index: Int) {
         bringRow(index)
         isSetByTool = true

@@ -387,6 +387,33 @@ final class LongListTests: XCTestCase {
     /// Current Heading, once VoiceOver has gone on through the rows, the keyboard with it. VoiceOver never followed to the row that it was
     /// told of last, here the heading as the sheet opened (B240). So it is told of each row that it takes the keyboard to.
     func testVoiceOverIsToldOfItsRowBeforeTheKeyboardBringsItToTheHeadingAgain() {
+        withListWhoseHeadingWasTold { window, view, told in
+            view.elements[8].setAccessibilityFocused(true)
+            VoiceOverLanding.shared.voiceOverLanded(on: view.elements[8])
+            XCTAssertEqual(told(), ["Row 5", "Row 8"])
+
+            VoiceOverLanding.shared.markedElementAppeared(in: window, takesKeyboard: {})
+            XCTAssertEqual(told(), ["Row 5", "Row 8", "Row 5"])
+            XCTAssertEqual(view.keyboardIndex, 5)
+            VoiceOverLanding.shared.voiceOverLanded(on: view.elements[5])
+        }
+    }
+
+    /// After a Delete the keyboard is on the next row already, the one that VoiceOver is to come to. It stays there, and VoiceOver is told of
+    /// the row at once, and only once (B240).
+    func testVoiceOverIsToldOnceOfTheRowAfterADeletedOne() {
+        withListWhoseHeadingWasTold { window, view, told in
+            view.show(bareContents((0..<300).filter { $0 != 5 }.map { "Row \($0)" }, landingIndex: 5))
+            VoiceOverLanding.shared.markedElementAppeared(in: window, takesKeyboard: {})
+            XCTAssertTrue(window.firstResponder === view, "The keyboard left the list, whose next row has it already")
+            XCTAssertEqual(told(), ["Row 5", "Row 6"])
+            VoiceOverLanding.shared.voiceOverLanded(on: view.elements[5])
+        }
+    }
+
+    /// Runs `body` with a bare list whose sixth row, "Row 5", is the one that VoiceOver is to come to. The keyboard has brought it there, as in a
+    /// sheet that it entered from beneath. The last value given to `body` tells the names of the rows that VoiceOver was told of so far.
+    private func withListWhoseHeadingWasTold(_ body: (_ window: SilentTestWindow, _ view: LongListElementsView, _ told: () -> [String?]) -> Void) {
         let (front, runs, mover, teller) = (
             VoiceOverLanding.isFront, VoiceOverLanding.voiceOverRuns, VoiceOverLanding.keyboardMover, VoiceOverLanding.keyboardTeller
         )
@@ -397,22 +424,14 @@ final class LongListTests: XCTestCase {
         VoiceOverLanding.isFront = { _ in true }
         VoiceOverLanding.voiceOverRuns = { true }
         VoiceOverLanding.keyboardMover = VoiceOverLanding.placeKeyboard
-        var told: [Int?] = []
-        VoiceOverLanding.keyboardTeller = { told.append(($0 as? LongListElement)?.index) }
+        var told: [String?] = []
+        VoiceOverLanding.keyboardTeller = { told.append(($0 as? LongListElement)?.accessibilityLabel()) }
         let (window, view) = makeBareList()
         defer { takeDown(window) }
         view.show(bareContents((0..<300).map { "Row \($0)" }, landingIndex: 5))
-        // The sheet opens, and the keyboard brings VoiceOver to the heading. VoiceOver goes on, and sets the keyboard to its row.
         VoiceOverLanding.placeKeyboard(on: view.elements[5], in: window)
         VoiceOverLanding.shared.voiceOverLanded(on: view.elements[5])
-        view.elements[8].setAccessibilityFocused(true)
-        VoiceOverLanding.shared.voiceOverLanded(on: view.elements[8])
-        XCTAssertEqual(told, [5, 8])
-
-        VoiceOverLanding.shared.markedElementAppeared(in: window, takesKeyboard: {})
-        XCTAssertEqual(told, [5, 8, 5])
-        XCTAssertEqual(view.keyboardIndex, 5)
-        VoiceOverLanding.shared.voiceOverLanded(on: view.elements[5])
+        body(window, view) { told }
     }
 
     /// The keyboard has the list as one stop. The keys go through every row, bring it into view, and press it.

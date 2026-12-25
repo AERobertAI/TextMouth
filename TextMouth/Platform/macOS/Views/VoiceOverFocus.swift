@@ -551,10 +551,11 @@ final class VoiceOverLanding: NSObject {
     /// where `target` has it already, as when the listener has gone on from there to a text, which can't have it, the window
     /// takes it first and `target` gets it back a turn later.
     ///
-    /// Nor does VoiceOver follow to the element that it was told of last: in a sheet's `LongList`, 0 of 67 against 260 of 260 for
-    /// any other row (runs 51602777650 and 51655231354). So the list tells it of each row that the keyboard comes to.
+    /// Not so with a row of a `LongList`, which tells VoiceOver itself of each row that the keyboard comes to, also of one that has
+    /// it, as the next bookmark has after a Delete. VoiceOver was there after 0.33 seconds without the window's turn and after 0.43
+    /// with it, 20 of 20 in both (`final-keys` and `final-lead-long`).
     private func bringKeyboard(to target: Any, in window: NSWindow) {
-        guard Self.hasKeyboard(target) else { return Self.keyboardMover(target, window) }
+        guard Self.hasKeyboard(target), !(target is LongListElement) else { return Self.keyboardMover(target, window) }
         let key = ObjectIdentifier(window), wait = courses[key]?.wait
         window.makeFirstResponder(nil)
         DispatchQueue.main.async { [weak self, weak window] in
