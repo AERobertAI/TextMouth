@@ -298,13 +298,15 @@ The feed downloads' progress (FR10's feed half): what each Library window's feed
   The listener's Delete Download (deleteDownload(_:of:)) and the library's Remove of a feed item (deleteDownload(ofBook:in:)) remove the file in the same order, keeping the package, but all on the main actor, through removeFeedFiles(of:keepingPackages:remove:).
   They take an article's content.md with the file.
   Delete Episode (deleteItem(_:of:)) removes the package whole, kept or not, each following the removal setting's choice of the Trash.
-  `FeedLibraryHost.readyFeedBooksForDeletion(_:fromSync:)` comes first: a transcription or an export refuses, then the iPhone closes an open reader (`readerCloser`), and one still open, as on the Mac or for another device's deletion, refuses too.
+  `LibraryViewModel.readyForRemoval(_:)` comes first, as for any book the listener removes, and stops a conversion of the audio.
+  In `readyFeedBooksForDeletion(_:fromSync:)` a transcription or an export then refuses, and `readerCloser` closes an open reader.
+  Another device's deletion closes none, so an open book refuses it.
   A refusal throws FeedDownloadInUseError, whose sentence names the download and what to do (FEED_DOWNLOAD_DELETE_REFUSED).
-  It never waits, since a deletion minutes later, unannounced, could take a download the listener had decided to keep.
+  It never waits: a deletion minutes later could take a download the listener had decided to keep.
   Delete Feed… refuses the same way (FeedDeleteError.downloadInUse(title:use:)), and LibraryFeedsPresenter.refusal(for:) words the alert.
 - How others observe it: the item stays in its feed's record, not downloaded, and a kept package's row on its feed's shelf; and an item deleted (deleteItem(_:of:)) stays in the record too, out of every list, so no refresh brings it back.
-  The record of a deleted item the feed no longer lists is kept, deleted, for FeedReconciler.deletedItemRetention, 90 days from its deletion, decided by keepsUnlisted(_:at:keepingEveryDeletion:).
-  When a read lists none of the record's items, every deleted record is kept whatever its age, so one empty or cut-short channel forgets no deletion.
-  It counts from the deletion, since the feed index has no date for when the feed last listed an item.
+  One the feed no longer lists stays for FeedReconciler.deletedItemRetention, 90 days from its deletion, decided by keepsUnlisted(_:at:keepingEveryDeletion:).
+  When a read lists none of the record's items, every one stays whatever its age, so an empty or cut-short channel forgets no deletion.
+  The days count from the deletion, since the index has no date for when the feed last listed an item.
   FeedDownloadManager.cancel(_:of:) returns whether the download stopped or finishes, .finishing for the one whose book is already being added (isAddingToLibrary), and FeedCenter.cancelDownload(_:of:) makes the item the listener's only when it stopped.
   Only while its task is not cancelled does download(_:of:origin:opening:startingNext:) merge a new ask into the download under way; otherwise it queues a fresh request, which run's catch leaves alone.

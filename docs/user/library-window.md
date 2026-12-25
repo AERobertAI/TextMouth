@@ -22,7 +22,6 @@ Part of [TextMouth's documentation](../../README.md).
 - To move by the books or the folders shown, turn VoiceOver's rotor to Books or Folders and swipe up or down.
 - To get a removed book back, choose Recover in [Recently Deleted](settings-storage.md#recently-deleted-on-the-iphone).
 - Before you delete a book, [check what happens on your Mac](syncing-on-iphone.md#saving-space-on-the-iphone).
-- Removing a book that plays closes its reader, so the question before it ends with "“Moby-Dick” stops playing."
 - At the top right of a Library screen, after the title, are Search Library, Edit, and Go Forward.
   VoiceOver calls Edit "Enter edit mode", with the hint "Enters edit mode, for selecting several books to move or remove."
   After you go Back from a folder, Go Forward returns to it while the same folder is still in the same place under the same name.
@@ -339,6 +338,20 @@ Quitting while something is unsaved asks first.
 - Two books in your library can use the same files, after a library was put together from copies.
   Deleting either is refused on both apps: "Another book in your library uses the same files, so they were not deleted."
   On the Mac, Remove from Library Only still takes one of them off the list.
+
+### Removing a book that is in use
+<!-- id: removing-book-in-use; keys: open window, playing, conversion, unsaved audio edits, audio editor, transcription, export; src: TextMouth/ViewModels/LibraryViewModel+RemovalPreparation.swift, TextMouth/Platform/macOS/App/BookWindows.swift, TextMouth/Models/RemovalWording.swift -->
+
+Removing a book by any command closes its reader, which saves your place first, and on the Mac its audio editor.
+It also stops the conversion of the book's audio.
+
+- The question before the removal ends by saying so, as in "“Moby-Dick” stops playing and closes.", "“Moby-Dick”, which is open, closes.", or "The conversion of its audio stops."
+  For several books it counts them: "“Moby-Dick” stops playing and closes; 2 other open books close."
+- If the Mac's audio editor holds edits you haven't saved, TextMouth then asks whether to save them, also when Confirm before removing a book is off.
+  Cancel there keeps every book you were removing.
+- A book being transcribed or exported stays, and so does one the audio editor is recording into or working on.
+  An alert says why, and to try again when that ends.
+  On the iPhone, a book open in the audio editor or in Edit Text stays too.
 
 ## When a folder is deleted or renamed in another window
 <!-- id: when-folder-deleted-renamed-another; keys: nearest folder, folder renamed, folder moved, index recovery, deleted folder; src: TextMouth/Views/Library/LibraryView.swift, TextMouth/ViewModels/LibraryViewModel+IndexRecovery.swift, TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift -->

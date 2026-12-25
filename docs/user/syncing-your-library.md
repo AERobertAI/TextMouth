@@ -332,7 +332,7 @@ If you remove another book on its own while you decide, TextMouth sends that rem
   TextMouth puts back the books still in that folder.
 
 If a book is missing when TextMouth opens, that alone never tells your other devices to remove it.
-A removal arriving from another device waits while the book is open in a reader, being edited, exported, transcribed, or fetched, and is tried at the next sync.
+A removal arriving from another device waits while the book is open in a reader, being edited, exported, transcribed, converted, or fetched, and is tried at the next sync.
 It keeps its place on the Reading List here until then.
 
 ## Stop Syncing

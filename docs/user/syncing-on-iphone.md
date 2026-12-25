@@ -123,7 +123,7 @@ Stop Syncing's question counts the books only in iCloud Drive, as the Mac's does
 
 Remove sends a book to [Recently Deleted](settings-storage.md#recently-deleted-on-the-iphone) on this iPhone.
 Delete Everything under Delete Folder… keeps the books there too, but the folder and its subfolders are gone for good.
-Its question ends by saying that a book of the folder stops playing, when one plays.
+Its question ends by saying what [stops or closes](library-window.md#removing-a-book-that-is-in-use) with the folder's books.
 With sync on, removing a book removes it from your other libraries too, and Recover adds it back.
 For a book only in the cloud, you still need access to its files in the original sync folder.
 
