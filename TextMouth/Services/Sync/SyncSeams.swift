@@ -101,6 +101,9 @@ struct SyncStatus: Equatable, Sendable {
     var booksShortOfRoom = 0
     /// What of the library doesn't sync, since this version can't read it (B134).
     var unreadable = SyncUnreadableParts()
+    /// The titles of the books the backup could not copy: refused for this launch, or replaced here by a file that can't go
+    /// up while the sync folder's own copy can't be read (B255).
+    var booksNotCopied: [String] = []
     /// The titles of the books whose new file, of the other kind, text or audio, has yet to go up. Their reading positions,
     /// bookmarks, and skipped headings wait for it (B250).
     var booksAwaitingUpload: [String] = []

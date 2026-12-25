@@ -174,6 +174,9 @@ struct SyncCenterEnvironment {
     private var awaitingUpload: [UUID: AwaitingBook] = [:]
     /// Books refused by the backup (a symbolic link, an error), not tried again this launch.
     private var refusedBackups: Set<UUID> = []
+    /// Books replaced here before all their files were (`StorePointer.replacementVersion`), whose turn in the last backup
+    /// came to nothing: what else the sync folder has of them could not be read (B255).
+    private var waitingReplacements: Set<UUID> = []
     /// Books the backup has scanned and not finished with: from the scan to the book's copy being recorded (or
     /// the book refused). A book here has no copy in the registers yet, so its files must stay (FR46).
     private var backupQueued: Set<UUID> = []
@@ -1045,6 +1048,7 @@ struct SyncCenterEnvironment {
         }
         let scanned = scan.candidates
         backupQueued = Set(scanned.map(\.bookID))
+        waitingReplacements = []
         // Whether a book turned out to have files away.
         var filesWereAway = false
         do {
@@ -1106,6 +1110,9 @@ struct SyncCenterEnvironment {
                         // next run looks at the book as it is then (B38, B174).
                         DiagnosticLog.event(.storage, "SYNC_BACKUP: a book whose files are not all here waits for the next sync") // l10n: no (debug log text)
                         await self.noteBackupDone(next.bookID)
+                        if StoreFetch.storedPointer(in: next.package)?.formatVersion == StorePointer.replacementVersion {
+                            await self.noteWaiting(next.bookID)
+                        }
                         filesWereAway = filesWereAway || error is StoreBackup.FilesAreAway
                     } catch {
                         // Any other error refuses the book for this launch, so a run never stops at it again; it is logged.
@@ -1123,6 +1130,10 @@ struct SyncCenterEnvironment {
         }
         // Whatever stopped it, no book is queued now: the next run scans again.
         backupQueued = []
+        if status.isOn {
+            let notCopied = refusedBackups.union(waitingReplacements)
+            status.booksNotCopied = (host?.library.books ?? []).filter { notCopied.contains($0.id) }.map(\.title)
+        }
         // A book found with files away says so at once, and downloads again where this device keeps it (B174).
         if filesWereAway, status.isOn { host?.syncDidApply(keptBookIDs: keptBookIDs, mayDownload: mayDownload) }
     }
@@ -1150,6 +1161,11 @@ struct SyncCenterEnvironment {
     /// Passes a book by for this launch.
     private func refuse(_ id: UUID) {
         refusedBackups.insert(id)
+    }
+
+    /// Notes that a replaced book waits for what the sync folder has of it.
+    private func noteWaiting(_ id: UUID) {
+        waitingReplacements.insert(id)
     }
 
     /// What the library says of a book the backup may take: no file work is needed to read it.

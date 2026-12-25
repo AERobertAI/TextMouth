@@ -51,8 +51,8 @@ enum SyncStatusLine {
     }
 
     /// The lines that follow the status line as they apply: when each other device was last
-    /// heard from, how far the backup is, what this device's choice of books left undone, and
-    /// what doesn't sync because this version can't read it.
+    /// heard from, how far the backup is, what this device's choice of books left undone, which
+    /// books or places have yet to go up, and what doesn't sync because this version can't read it.
     static func detailLines(for status: SyncStatus, time: (Date) -> String = timeOfDay, isPhone: Bool = ThisDevice.isPhone) -> [String] {
         var lines = status.lastHeard.sorted { $0.key < $1.key }.map { SyncWording.lastHeard(from: $0.key, at: time($0.value)) }
         if let done = status.booksBackedUp, let total = status.booksToBackUp, done < total {
@@ -62,6 +62,10 @@ enum SyncStatusLine {
         let device = SyncWording.thisDevice(isPhone: isPhone)
         if status.removalsWaiting > 0 { lines.append(SyncWording.removalsWaiting(books: status.removalsWaiting, device: device)) }
         if status.booksShortOfRoom > 0 { lines.append(SyncWording.shortOfRoom(books: status.booksShortOfRoom, device: device)) }
+        if !status.booksNotCopied.isEmpty { lines.append(SyncWording.notCopied(status.booksNotCopied)) }
+        if !status.booksAwaitingUpload.isEmpty {
+            lines.append(SyncWording.placesWaiting(of: status.booksAwaitingUpload, device: device))
+        }
         if status.unreadable.readingList { lines.append(SyncWording.unreadableReadingList) }
         if status.unreadable.others { lines.append(SyncWording.unreadableChoices) }
         return lines

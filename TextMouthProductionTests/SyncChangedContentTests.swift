@@ -610,6 +610,39 @@ final class SyncChangedContentTests: XCTestCase {
         XCTAssertEqual(world.phone.host.updates.last?.contentPath, edition)
     }
 
+    /// Replace Existing on another Mac, which has the book only as a placeholder, while its sync is off. The new file reaches
+    /// the Mac with the next syncs, and the Mac's descriptions stay in the book on both. While the sync folder's own list
+    /// of its files can't be read, the status names the book instead (B255).
+    func testABookReplacedBeforeItsDownloadReachesTheOtherDevice() async throws {
+        let world = try await makeWorld(), id = world.bookID, edition = "Another Edition.txt"
+        let later = try makeDevice(
+            "Another Mac", in: world.mac.dataDirectory.deletingLastPathComponent(), drive: world.folder.deletingLastPathComponent()
+        )
+        try await later.center.join(world.folder)
+        await later.center.waitUntilIdle()
+        XCTAssertTrue(StoreFetch.isMissingFiles(try package(of: id, on: later)))
+        try commitReplacement(of: id, by: edition, at: makeReplacement(of: id, by: edition, on: later), on: later)
+
+        let list = world.folder.appendingPathComponent("Books", isDirectory: true)
+            .appendingPathComponent(id.uuidString.lowercased(), isDirectory: true)
+            .appendingPathComponent(try XCTUnwrap(manifests(world).first))
+        let whole = try Data(contentsOf: list)
+        try FileManager.default.removeItem(at: list)
+        await sync(later)
+        XCTAssertEqual(later.center.status.booksNotCopied, ["A Book"])
+        try whole.write(to: list)
+        for device in [later, world.mac, later] { await sync(device) }
+
+        XCTAssertEqual(later.center.status.booksNotCopied, [])
+        XCTAssertEqual(world.mac.host.bookByID(id)?.bookFileURL.lastPathComponent, edition)
+        XCTAssertEqual(text(of: edition, in: world.macPackage), "Another edition.")
+        XCTAssertNil(text(of: Name.book, in: world.macPackage))
+        XCTAssertEqual(text(of: Name.descriptions, in: world.macPackage), "{\"pictures\":1}")
+        let new = try package(of: id, on: later)
+        XCTAssertEqual(text(of: edition, in: new), "Another edition.")
+        XCTAssertEqual(StoreFetch.pointer(in: new)?.files.filter { !$0.onThisDevice }.map(\.path), [Name.descriptions], "a download brings it")
+    }
+
     /// Replace Existing at the very moment the old files' copy is recorded. The new package named the version before that
     /// copy, so the next sync took the copy for another device's: the old file came back beside the new one on every
     /// device, and the row named the old one (B173). A copy recorded a moment earlier stops the replacement instead
