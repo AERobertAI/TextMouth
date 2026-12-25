@@ -77672,7 +77672,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "श्रृंखला: %1$@, संख्या %2$@"
+            "value" : "श्रृंखला: %1$@, क्रमांक %2$@"
           }
         },
         "id" : {
@@ -77786,13 +77786,13 @@
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "লাইব্রেরিতে অডিওবইয়ের সারিতে লেখকের ঠিক পরে পাঠকের নাম থাকে।"
+            "value" : "লাইব্রেরিতে অডিওবুকের সারিতে লেখকের ঠিক পরে কথকের নাম থাকে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "In der Mediathek nennt die Zeile eines Hörbuchs den Sprecher, direkt nach dem Autor."
+            "value" : "In der Bibliothek nennt die Zeile eines Hörbuchs den Sprecher, direkt nach dem Autor."
           }
         },
         "en" : {
@@ -77822,7 +77822,7 @@
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "שורה של ספר שמע בספרייה מציינת את שם המקריא, מיד אחרי המחבר."
+            "value" : "שורה של ספר שמע בספרייה מציינת את שם הקריין, מיד אחרי המחבר."
           }
         },
         "hi" : {
@@ -77834,7 +77834,7 @@
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Baris buku audio di Perpustakaan menyebutkan naratornya, tepat setelah penulis."
+            "value" : "Baris buku audio di Pustaka menyebutkan naratornya, tepat setelah penulis."
           }
         },
         "it" : {
@@ -77852,13 +77852,13 @@
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "보관함의 오디오북 행에서 저자 바로 뒤에 낭독자 이름을 알려 줍니다."
+            "value" : "보관함의 오디오북 행에서 저자 바로 뒤에 내레이터 이름을 알려 줍니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "De rij van een audioboek in de bibliotheek noemt de verteller, direct na de auteur."
+            "value" : "De rij van een luisterboek in de bibliotheek noemt de verteller, direct na de auteur."
           }
         },
         "pl" : {
@@ -77888,7 +77888,7 @@
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "แถวของหนังสือเสียงในคลังจะบอกชื่อผู้บรรยายต่อจากชื่อผู้แต่งทันที"
+            "value" : "แถวของหนังสือเสียงในไลบรารีจะบอกชื่อผู้บรรยายต่อจากชื่อผู้แต่งทันที"
           }
         },
         "tr" : {
@@ -77900,7 +77900,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "У рядку аудіокниги в бібліотеці одразу після автора вказано читця."
+            "value" : "У рядку аудіокниги в бібліотеці одразу після автора вказано диктора."
           }
         },
         "ur" : {
@@ -77918,13 +77918,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "资料库中有声书的行会在作者之后紧接着说出朗读者。"
+            "value" : "资料库中有声书的行会在作者之后紧接着说出讲述者。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "資料庫中有聲書的列會在作者之後緊接著說出朗讀者。"
+            "value" : "書庫中有聲書的列會在作者之後緊接著說出朗讀者。"
           }
         }
       }
@@ -77942,7 +77942,7 @@
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "অডিওবইয়ের পাঠক দেখান"
+            "value" : "অডিওবুকের কথক দেখান"
           }
         },
         "de" : {
@@ -77978,7 +77978,7 @@
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "הצגת המקריא של ספרי שמע"
+            "value" : "הצגת הקריין של ספרי שמע"
           }
         },
         "hi" : {
@@ -78008,13 +78008,13 @@
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "오디오북의 낭독자 표시"
+            "value" : "오디오북의 내레이터 표시"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Verteller van audioboeken tonen"
+            "value" : "Verteller van luisterboeken tonen"
           }
         },
         "pl" : {
@@ -78056,7 +78056,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Показувати читця аудіокниг"
+            "value" : "Показувати диктора аудіокниг"
           }
         },
         "ur" : {
@@ -78074,7 +78074,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "显示有声书的朗读者"
+            "value" : "显示有声书的讲述者"
           }
         },
         "zh-Hant" : {
