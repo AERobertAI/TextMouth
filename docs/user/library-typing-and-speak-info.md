@@ -53,7 +53,7 @@ It changes nothing in a title: Book Information, a reader window, Now Playing, S
     A folder's manual order stays as you arranged it, and books you have not placed in it follow the order of their titles as this choice reads them; the Reading List keeps the order you gave it, in every choice.
   - A row's VoiceOver label, a braille display, and the Books rotor read the title as the row shows it, and so does the Folders rotor's entry for a feed whose row stands for its folder.
     A folder's name is shown and typed as written.
-  - The search field finds a title as it is written or as the row shows it: in Ignored When Typing and Sorting, "hobbit, the" and "The Hobbit" both find it; it finds the author as always.
+  - The search field finds a title as it is written or as the row shows it: in Ignored When Typing and Sorting, "hobbit, the" and "The Hobbit" both find it; it also finds the author, series, and narrator.
 - A change of the setting takes effect at once in every open Library window.
   The iPhone's Library shows and sorts titles by the same setting.
 
