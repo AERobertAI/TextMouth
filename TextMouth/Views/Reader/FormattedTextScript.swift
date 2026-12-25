@@ -186,11 +186,11 @@ enum FormattedTextScript {
     ///   mark. It answers the number of the block marked, or -1. Setting and
     ///   removing `aria-current`, only when the block marked changes, are
     ///   the only changes it makes to the document.
-    /// - `focusBlock(n)`: gives block `n` keyboard focus, which VoiceOver's
-    ///   cursor follows. It answers whether the block took it.
-    /// - `blockAtPoint(x, y)`: the number of the block at a point of the
-    ///   view, or -1: how the iPhone, whose VoiceOver moves no keyboard
-    ///   focus, learns which block VoiceOver is on.
+    /// - `focusBlock(n, anew)`: gives block `n` keyboard focus, which
+    ///   VoiceOver's cursor follows. With `anew` a block that has it gives it
+    ///   up first, so that VoiceOver comes back from where a swipe took it,
+    ///   which moves no focus on the iPhone. It answers whether the block
+    ///   took it.
     /// - `state(full)`: what the page holds, for tests and diagnosis: the
     ///   highlights' text, the blocks with `aria-current`, the live regions
     ///   (always none), and the count of document changes other than
@@ -943,10 +943,11 @@ enum FormattedTextScript {
         return current;
       }
 
-      function focusBlock(index) {
+      function focusBlock(index, anew) {
         const block = blocks[index];
         if (!block) { return false; }
         ownScroll = performance.now();
+        if (anew && document.activeElement === block.element) { block.element.blur(); }
         block.element.focus();
         return document.activeElement === block.element;
       }
@@ -992,10 +993,6 @@ enum FormattedTextScript {
         return Number.isInteger(index) && blocks[index] && blocks[index].element === element ? index : -1;
       }
 
-      function blockAtPoint(x, y) {
-        return blockOf(document.elementFromPoint(x, y));
-      }
-
       // The link that holds a node of the page, or null.
       function linkOf(node) {
         return node instanceof Element ? node.closest('a[href]') : null;
@@ -1027,7 +1024,7 @@ enum FormattedTextScript {
       }, {passive: true});
 
       window.textmouth = {
-        setup: setup, show: show, focusBlock: focusBlock, blockAtPoint: blockAtPoint, state: state,
+        setup: setup, show: show, focusBlock: focusBlock, state: state,
         prepare: prepare, setupAligned: setupAligned, goToAnchor: goToAnchor, focusLink: focusLink
       };
     })();

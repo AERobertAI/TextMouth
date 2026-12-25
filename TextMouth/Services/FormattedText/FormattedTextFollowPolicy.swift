@@ -422,10 +422,9 @@ enum FormattedTextFollowPolicy {
     /// Where an element VoiceOver landed on stands, for the iPhone's formatted
     /// text (`voiceOverLanding(focused:view:viewIsCovered:)`).
     enum VoiceOverLanding: Equatable, Sendable {
-        /// On the text, at this point of the screen: the middle of the part
-        /// of the element the view shows, which the page's script turns into
-        /// a block (`blockAtPoint`).
-        case inText(CGPoint)
+        /// On the text. Not where in it: the iPhone names the web view's
+        /// element for every one in the page (docs: Focus and VoiceOver).
+        case inText
         /// Off the text: on another control, or on a screen over the reader.
         case outside
         /// Somewhere the app cannot place: VoiceOver runs, but no element the
@@ -463,8 +462,7 @@ enum FormattedTextFollowPolicy {
             return .outside
         }
         let shared = focused.intersection(view)
-        guard !shared.isNull, shared.height >= 1 else { return .outside }
-        return .inText(CGPoint(x: shared.midX, y: shared.midY))
+        return shared.isNull || shared.height < 1 ? .outside : .inText
     }
 
     /// Whether the iPhone's VoiceOver is in the formatted text, from the two
@@ -510,6 +508,11 @@ enum FormattedTextFollowPolicy {
             return inText ? .entered : .left
         }
     }
+
+    /// The longest time, in seconds, from the page's focus to VoiceOver's
+    /// landing on it, measured at about a tenth on GitHub's simulator. A later
+    /// one is a move of the listener's.
+    static let landingAfterFocus: TimeInterval = 0.5
 
     /// How far, in points, a focused element's sides may stand outside the
     /// view's and still count as within its width: a rounding's worth.

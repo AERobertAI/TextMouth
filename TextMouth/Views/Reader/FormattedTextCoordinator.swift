@@ -277,8 +277,14 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// Whether the page shown has loaded and its map held.
     private(set) var isReady = false
 
-    /// The block VoiceOver, or the keyboard, was last on in the page shown.
+    /// The block VoiceOver, or the keyboard, is on in the page shown, as far
+    /// as the page's own focus tells it; nil for none, or for one the app
+    /// can't tell (`voiceOverMovedInText()`).
     private(set) var focusedBlock: Int?
+
+    /// When the page last reported its focus, until VoiceOver's landing that
+    /// came with it has been heard (`voiceOverMovedInText()`).
+    private var pageFocusUnheard: Date?
 
     /// Where that block stands in the chapter's reading text; nil for none.
     private var focusedBlockRange: Range<Int>? {
@@ -627,7 +633,10 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         landing = nil
         guard holdsListener else { return }
         showSpokenPlace()
-        if isReady, let spokenBlock, focusedBlock == spokenBlock { return }
+        if isReady, let spokenBlock, focusedBlock == spokenBlock {
+            voiceOverFocusLog("FORMATTED_FOCUS stays=\(spokenBlock)")
+            return
+        }
         focusSpokenBlock()
     }
 
@@ -713,30 +722,36 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     }
 
     /// Gives `block` of the page the page's focus, which VoiceOver's cursor
-    /// follows.
+    /// follows. A block that has it already, and that the app doesn't know
+    /// VoiceOver to be on, loses it first: a focus that doesn't change would
+    /// leave VoiceOver where the listener has taken it since.
     private func focusBlock(_ block: Int) {
-        call("return textmouth.focusBlock(block)", ["block": block]) // l10n: no (script)
+        voiceOverFocusLog("FORMATTED_FOCUS asked=\(block)")
+        call("return textmouth.focusBlock(block, anew)", ["block": block, "anew": focusedBlock != block]) // l10n: no (script)
     }
 
-    /// VoiceOver's cursor, where the page cannot report it (the iPhone, whose
-    /// VoiceOver moves no keyboard focus): it is on the element at `point`
-    /// of the web view, or, with nil, it has left the view.
+    /// VoiceOver landed on an element of the text, on the iPhone, which tells
+    /// the app that it did and not on which.
     ///
-    /// In the view, the block there is asked of the page, remembered, and
-    /// logged as the Mac's is; outside, the view catches up with speech, as
-    /// when the Mac's page loses focus. The platform's view calls it at each
-    /// move of VoiceOver's.
-    func noteVoiceOverFocus(atViewPoint point: CGPoint?) {
-        guard let point else {
-            focusLeft()
-            return
-        }
+    /// The page's own focus tells the block, and comes with a landing the app
+    /// asked for, and with one on a button. A landing without it is a move of
+    /// the listener's to other words, whose block is unknown from then on: a
+    /// skip then takes VoiceOver to its paragraph wherever it is, and Play
+    /// from VoiceOver's place plays from where speech stopped.
+    func voiceOverMovedInText() {
         guard isReady else { return }
-        let generation = generation
-        call("return textmouth.blockAtPoint(x, y)", ["x": Double(point.x), "y": Double(point.y)]) { [weak self] result in // l10n: no (script)
-            guard let self, generation == self.generation else { return }
-            self.noteFocus(onBlock: (try? result.get()) as? Int ?? -1, byPoint: true)
-        }
+        let isOnThePagesFocus = pageFocusUnheard.map {
+            now().timeIntervalSince($0) < FormattedTextFollowPolicy.landingAfterFocus
+        } ?? false
+        pageFocusUnheard = nil
+        if !isOnThePagesFocus { focusedBlock = nil }
+        DiagnosticLog.event(.focus, "FORMATTED_FOCUS moved=\(isOnThePagesFocus ? "to the page's focus" : "by the listener")")
+    }
+
+    /// VoiceOver left the text, on the iPhone: the view catches up with
+    /// speech, as when the Mac's page loses focus.
+    func voiceOverLeftText() {
+        focusLeft()
     }
 
     // MARK: - A Text of Its Own
@@ -1030,6 +1045,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         lastSpokenBlock = nil
         scrollsOnNextPaint = true
         focusedBlock = nil
+        pageFocusUnheard = nil
         partButtonHasFocus = false
         linkHasFocus = false
         lastClick = nil
@@ -1571,20 +1587,19 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         reader.play(ReaderSpokenPlace(chapterIndex: shown.chapterIndex, offset: chapter.blocks[block].range.lowerBound))
     }
 
-    /// Keyboard focus, or VoiceOver's cursor, came to `block` of the page
-    /// (-1 for anything else in it): by the page's own focus, or `byPoint`,
-    /// the place the iPhone read from the frame of VoiceOver's element.
-    private func noteFocus(onBlock block: Int, byPoint: Bool = false) {
-        // A block is taken only from a page that is ready, as the point's
-        // way asks one: until then the page in the view may still be the
-        // one a load replaces (for seconds, while a long chapter's structure
-        // is read), whose blocks number another text, and Play from
-        // VoiceOver's place would play a paragraph the person never visited.
+    /// The page's focus, and VoiceOver's cursor with it, came to `block` of
+    /// the page (-1 for anything else in it).
+    private func noteFocus(onBlock block: Int) {
+        // A block is taken only from a page that is ready: until then the
+        // page in the view may still be the one a load replaces (for seconds,
+        // while a long chapter's structure is read), whose blocks number
+        // another text, and Play from VoiceOver's place would play a
+        // paragraph the person never visited.
         focusedBlock = isReady && block >= 0 ? block : nil
-        // The block's number alone, never its text: the hand tests read
-        // these lines to see whether VoiceOver's moves reach the app, and
-        // by which way, which decides how phase 2 follows VoiceOver.
-        DiagnosticLog.event(.focus, "FORMATTED_FOCUS block=\(block)\(byPoint ? " by=point" : "")")
+        pageFocusUnheard = now()
+        // The block's number alone, never its text: the interface tests read
+        // these lines to see where VoiceOver was taken.
+        DiagnosticLog.event(.focus, "FORMATTED_FOCUS block=\(block)")
     }
 
     /// Focus left the view: catch up with speech.

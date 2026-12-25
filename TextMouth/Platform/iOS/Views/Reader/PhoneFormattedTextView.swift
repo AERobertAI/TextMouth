@@ -128,13 +128,13 @@ struct PhoneFormattedTextView: UIViewRepresentable {
 ///   (`UIAccessibility.elementFocusedNotification`), read by the focused
 ///   element's frame against the web view's
 ///   (`FormattedTextFollowPolicy.voiceOverLanding`): inside, the coordinator
-///   is given the point, which the page turns into a paragraph (logged as
-///   `FORMATTED_FOCUS ... by=point`); outside, or under a sheet, the
-///   coordinator is told once that VoiceOver left, and catches up with the
-///   speech; where the app can read no element, the view holds still;
-/// - each focus the page reports, which is how a move inside the web
-///   content reaches the app if WebKit gives the paragraph VoiceOver lands
-///   on the page's focus, as the Mac's probe saw.
+///   is told that it moved, though not to which paragraph, which the iPhone
+///   tells no app; outside, or under a sheet, the coordinator is told once
+///   that VoiceOver left, and catches up with the speech; where the app can
+///   read no element, the view holds still;
+/// - each focus the page reports, which comes with a landing the app asked
+///   for and with one on a button of the page, and never with a swipe to
+///   other words.
 ///
 /// While VoiceOver is in the text, it does what the plain text does with
 /// VoiceOver on it (`PhoneBookTextView`): the screen stays awake, since a
@@ -232,13 +232,7 @@ final class PhoneFormattedFocusWatcher {
             voiceOverFocusLog("FORMATTED_FOCUS outside")
             text.voiceOverLandedOutside()
         }
-        if case .inText(let point) = landing {
-            // From the screen to the web view, then to the page, which is
-            // scaled by the scroll view's zoom (1, since the page fixes its
-            // text's size).
-            let zoom = max(webView.scrollView.zoomScale, 0.01)
-            text.noteVoiceOverFocus(atViewPoint: CGPoint(x: (point.x - view.minX) / zoom, y: (point.y - view.minY) / zoom))
-        }
+        if landing == .inText { text.voiceOverMovedInText() }
         apply(change)
     }
 
@@ -258,7 +252,7 @@ final class PhoneFormattedFocusWatcher {
             noteReading()
         case .left?:
             allowScreenSleep()
-            text?.noteVoiceOverFocus(atViewPoint: nil)
+            text?.voiceOverLeftText()
         case nil:
             break
         }
