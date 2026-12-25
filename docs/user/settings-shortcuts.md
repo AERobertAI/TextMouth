@@ -234,6 +234,7 @@ Leave the field, with Tab, to use those keys as shortcuts.
   A key that does what a button on the screen does works only while that button is there and not dimmed.
   A sheet over the reader or the Library takes the keys a Mac sheet takes (never playback or navigation keys, and no key while typing in a field); a sheet's own key closes it, and another sheet's replaces it, except while Book Info or Export is open.
   In Headings, Control-C is Current Heading.
+  Go Back, Command-Left Bracket, does what "Return to previous reading position" does in the reader, and leaves a folder in the Library.
   A command pressed twice, for the double-press shortcuts, uses the same wait as the Mac.
 - A key for a row of the Library, such as Command-Delete, acts on the row VoiceOver is on, and on none while VoiceOver is on Back, the title, or a heading.
 - Command-Slash opens a list of the shortcuts the screen has.

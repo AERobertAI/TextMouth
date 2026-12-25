@@ -72,6 +72,7 @@ final class PhoneShortcutKeysTests: XCTestCase {
         XCTAssertEqual(words(for: .togglePlayback, on: library), "Space")
         XCTAssertEqual(words(for: .togglePlayback, on: reader), "Space or K")
         XCTAssertEqual(words(for: .whereAmIFull, on: reader), "W twice")
+        XCTAssertEqual(words(for: .goBack, on: reader), "Command + Left Bracket")
         XCTAssertNil(words(for: .whereAmIFull, on: library))
         XCTAssertNil(words(for: .moveBookUp, on: reader))
         // Not a letter alone, which VoiceOver's Quick Nav takes in a list (FR120).

@@ -836,6 +836,9 @@ final class PhoneShortcutTests: XCTestCase {
     func testScreensAndControls() {
         XCTAssertEqual(PhoneShortcuts.controls[.addBookmark], .addBookmark)
         XCTAssertEqual(PhoneShortcuts.controls[.showHeadingList], .headings)
+        // Go Back is the reader's Return button, and in the Library it leaves a folder (FR122).
+        XCTAssertEqual(PhoneShortcuts.controls[.goBack], .returnToPlace)
+        XCTAssertEqual(PhoneShortcuts.scopes(for: .goBack), [.app, .library, .reader])
         XCTAssertEqual(PhoneShortcuts.rowActions[.removeFromLibrary], .remove)
         XCTAssertTrue(PhoneShortcuts.recording.isDisjoint(with: PhoneShortcuts.reader))
         XCTAssertFalse(PhoneShortcuts.library.contains(.showSleepTimer))
