@@ -20,7 +20,7 @@ enum PictureNoteMark {
     /// A character that Unicode keeps for a program's own use, never for
     /// text: one UTF-16 unit. The guard before the synthesizer turns it into
     /// a space (`SpeechMarkupGuard`), so that no voice ever reads it.
-    static let character: Unicode.Scalar = "\u{FDD0}"
+    static let character = Unicode.Scalar(0xFDD0 as UInt32) ?? "\u{FFFD}"
 
     /// Whether `speech`, a prepared text, has a mark in it.
     static func isIn(_ speech: String) -> Bool {
