@@ -1,6 +1,7 @@
 #if os(macOS)
 import Combine
 import PDFKit
+import SwiftUI
 import XCTest
 @testable import TextMouth
 @testable import TextMouthArchives
