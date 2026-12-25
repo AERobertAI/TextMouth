@@ -1453,6 +1453,51 @@ final class StoreFetchTests: XCTestCase {
         } catch { XCTAssertEqual(error as? SyncProblem, .damaged(file: world.backup.manifestName)) }
     }
 
+    /// What is wrong with a book's copy in the sync folder, in the test of the words for it.
+    private enum CopyFault: CaseIterable { case damagedFile, damagedList, fileMissing, laterVersion }
+
+    /// A download that a fault of the copy in the folder stops says which it is (FU94). A damaged copy used to be called a
+    /// wrong folder, or one whose files hadn't arrived, and a missing file was read out by its name, a digest. The book's
+    /// package stays as it was, so a good copy can still come.
+    func testADownloadSaysWhatIsWrongWithTheCopyInTheFolder() async throws {
+        for fault in CopyFault.allCases {
+            let world = try makeWorld()
+            let bookFolder = world.fetch.folder.bookFolder(bookID)
+            let blob = bookFolder.appendingPathComponent(try XCTUnwrap(world.backup.manifest.files.first { $0.path == "book.txt" }).blob)
+            let words: String
+            switch fault {
+            case .damagedFile:
+                try world.drive.write(Data("tampered".utf8), to: blob, replacing: true)
+                words = SyncWording.fetchDamaged
+            case .damagedList:
+                try world.drive.write(Data("tampered".utf8), to: bookFolder.appendingPathComponent(world.backup.manifestName), replacing: true)
+                words = SyncWording.fetchDamaged
+            case .fileMissing:
+                try FileManager.default.removeItem(at: blob)
+                words = SyncWording.fetchIncomplete
+            case .laterVersion:
+                var later = world.backup.manifest
+                later.formatVersion = SyncFormats.currentVersion + 1
+                let data = try SyncFormats.encode(later)
+                var pointer = try XCTUnwrap(StoreFetch.pointer(in: world.placeholder))
+                pointer.manifest = StoreBackup.manifestName(for: data)
+                try world.drive.write(data, to: bookFolder.appendingPathComponent(pointer.manifest), replacing: false)
+                try StoreFetch.write(pointer, in: world.placeholder)
+                words = SyncWording.statusLaterVersion
+            }
+            let fetch = world.fetch
+            let storage = StoreBookStorage(wrapping: LocalBookStorage(), isSyncOn: { true }, fetcher: { book, _ in
+                _ = try await fetch.fetch(package: book.url)
+            })
+            do {
+                for try await _ in storage.download(BookPackage(bookID: bookID, url: world.placeholder, isPackage: true, isAudio: false)) {}
+                XCTFail("\(fault): the download went on")
+            } catch { XCTAssertEqual(error as? BookCloudError, .provider(words), "\(fault)") }
+            XCTAssertFalse(FileManager.default.fileExists(atPath: world.placeholder.appendingPathComponent("book.txt").path), "\(fault)")
+            XCTAssertTrue(StoreFetch.isMissingFiles(world.placeholder), "\(fault)")
+        }
+    }
+
     /// What may be fetched: relative plain paths, a digest, a blob named by it.
     func testWhatIsSafeToFetch() {
         let digest = String(repeating: "a", count: 64)

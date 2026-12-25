@@ -810937,6 +810937,30 @@
         }
       }
     },
+    "sync.fetch.damaged" : {
+      "comment" : "Why a book's download from the sync folder stopped, said after \"iCloud Drive couldn't download the book:\". \"Its\" and \"it\" are the book.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Its copy in iCloud Drive is damaged. If another of your devices has the book, it may still open there."
+          }
+        }
+      }
+    },
+    "sync.fetch.incomplete" : {
+      "comment" : "Why a book's download from the sync folder stopped, said after \"iCloud Drive couldn't download the book:\". \"Its\" is the book's.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Its copy in iCloud Drive isn't complete. A file is missing, or hasn't arrived there yet."
+          }
+        }
+      }
+    },
     "sync.fetch.stalled" : {
       "comment" : "Why a book's download from the sync folder stopped: iCloud Drive stopped sending its files. Said in the download view.",
       "extractionState" : "manual",

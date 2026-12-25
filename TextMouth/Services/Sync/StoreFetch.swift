@@ -741,14 +741,13 @@ struct StoreFetch: Sendable {
 
     /// Reads the manifest `name` of the book `bookID` from the folder and checks it. The manifest's name is
     /// the digest of its bytes, so a damaged or swapped file is refused (`.damaged`), and every path and blob
-    /// name in it is checked (`isSafe`) before anything is written or read.
+    /// name in it is checked (`isSafe`) before anything is written or read. One that a later TextMouth wrote is
+    /// whole, but not for this one to read (`.laterVersion`).
     func storedManifest(named name: String, of bookID: UUID) async throws -> StoreManifest {
         let data = try await folder.access.read(folder.bookFolder(bookID).appendingPathComponent(name), within: perFile)
-        guard StoreBackup.manifestName(for: data) == name,
-              let manifest = try? SyncFormats.decodeManifest(data, named: name),
-              manifest.bookID == bookID else {
-            throw SyncProblem.damaged(file: name)
-        }
+        guard StoreBackup.manifestName(for: data) == name else { throw SyncProblem.damaged(file: name) }
+        let manifest = try SyncFormats.decodeManifest(data, named: name)
+        guard manifest.bookID == bookID else { throw SyncProblem.damaged(file: name) }
         if let unsafe = manifest.files.first(where: { !Self.isSafe($0) }) { throw SyncProblem.damaged(file: unsafe.path) }
         return manifest
     }
