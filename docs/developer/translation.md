@@ -178,7 +178,7 @@ They refuse a subdirectory, `main`, a detached `HEAD`, a branch other than `BRAN
    Write a batch for `apply` (`{"language": ..., "items": [{"key": <an ID>, "english": ..., "translation": ...}]}`), since `todo` offers only pending strings.
    Put glossary proposals in a separate `CHANGES` file, a JSON list of objects with `term` and `text` and optional `match`, `note` and `check`.
    `merge-consistency --branch NAME LANG CHANGES` checks every pass and tests the proposed glossaries before merging any branch.
-   It commits glossary changes only after all merges succeed, so if a later merge fails, use `fit-glossary` for the passes already merged.
+   It commits each language's glossary changes right after its branch merges, so if a later merge fails, the earlier passes and their glossary commits already stand.
 10. `fit-glossary --lang LANG CHANGES` fits, runs `test_glossary*.py`, and commits a standalone glossary pass (`--out FILE` writes the accepted list to a new file).
     Both `fit-glossary` and `merge-consistency` name proposals dropped for duplicate translations, missing translations of shorter terms or changes to settled wording.
     If `check` is absent or false, propose a new word in the report so a person can edit `Scripts/l10n/glossary.json` by hand.

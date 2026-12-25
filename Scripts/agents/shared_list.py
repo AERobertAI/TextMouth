@@ -138,14 +138,15 @@ def read_part(entry):
     return Part(name, kind, minutes, request, tuple(share), version)
 
 
-def parts(request):
+def parts(request, most=MOST_PARTS):
     """The parts of the request's list, the most important first; none when it has no list. A list that can't be used raises
-    ValueError, so that a mistyped one stops at the sender or the plan, and not on a Mac."""
+    ValueError, so that a mistyped one stops at the sender or the plan, and not on a Mac. `most` is the upper bound for one
+    run (MOST_PARTS), or None when reading a folder's whole history across runs."""
     if not isinstance(request, dict) or LIST_KEY not in request:
         return ()
     entries = request[LIST_KEY]
-    if not isinstance(entries, list) or not 1 <= len(entries) <= MOST_PARTS:
-        raise ValueError(f"{LIST_KEY} must hold 1 to {MOST_PARTS} parts")
+    if not isinstance(entries, list) or not entries or (most is not None and len(entries) > most):
+        raise ValueError(f"{LIST_KEY} must hold 1 to {most} parts" if most is not None else f"{LIST_KEY} must hold at least 1 part")
     others = set(request) - {LIST_KEY, JOBS_KEY}
     if others:
         raise ValueError(f"a request with a {LIST_KEY} runs nothing else, so it can't have {', '.join(sorted(others))}")
