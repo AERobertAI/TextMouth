@@ -170,7 +170,7 @@ A failure that begins with SETTINGS_STORE_LOST_WRITE is the store's and not the 
 
 - The benchmarks of the performance work time what each change made faster and print their figures in the test log.
   They are opt-in, since they take minutes or need a run of their own, and each group runs when its variable is 1; xcodebuild hands a variable whose name starts with TEST_RUNNER_ to the test host without that prefix:
-  - TEST_RUNNER_TEXTMOUTH_LARGE_BENCHMARKS: the speech-preparation benchmarks at the sizes too slow to time in every run, and four that time the system synthesizer, muted, and the first speech engine.
+  - TEST_RUNNER_TEXTMOUTH_LARGE_BENCHMARKS: the speech-preparation benchmarks at the sizes too slow to time in every run, and those that time the system synthesizer, muted; on GitHub a request by hand with `"large_benchmarks": true` sets it, and the first speech engine.
     Three of those four mean something only when each runs alone, named with -only-testing, in a process of its own.
   - TEST_RUNNER_TEXTMOUTH_VIEW_BENCHMARKS:
     - ViewsAndWindowsBenchmarks, which measure what a change of the library costs the list, what a playing reader costs its sheets, what a closed reader still holds, and how many test sandboxes the temporary folder holds, and
