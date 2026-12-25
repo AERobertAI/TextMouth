@@ -47,11 +47,6 @@ extension TextMouthUITestCase {
         )
     }
 
-    /// The button whose label begins with `start`: a row says more than its title.
-    func button(beginning start: String, in app: XCUIApplication) -> XCUIElement {
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
-    }
-
     /// Subscribes to the stand-in feed through the Add Feed sheet, and returns its row in the Library's Feeds section
     /// once the sheet has closed and the feed is listed. It types the address, so the caller first asks whether sound
     /// is allowed (`requireSound`).

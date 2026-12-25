@@ -79,11 +79,6 @@ final class NewFromTextUITests: TextMouthUITestCase {
         )
     }
 
-    /// The button whose label begins with `start`: a book's row says more than its title. Named apart from `FeedUITestSupport`'s `button(beginning:in:)`, which a branch merged beside this one puts on every UI test class.
-    private func newBookButton(beginning start: String, in app: XCUIApplication) -> XCUIElement {
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
-    }
-
     // MARK: - Add to Library
 
     /// The Add to Library sheet offers New from Text… third, between Import Folder… and New Recording…, as the Mac's
@@ -131,7 +126,7 @@ final class NewFromTextUITests: TextMouthUITestCase {
         // The Library stays in the tree under a sheet, so only the screen going shows that Cancel closed it.
         XCTAssertTrue(app.textViews[Self.newBookTextArea].waitForNonExistence(timeout: Self.patience), "Cancel did not close the screen:\n\(app.debugDescription)")
         XCTAssertTrue(app.navigationBars["Library"].exists, "Cancel did not return to the Library:\n\(app.debugDescription)")
-        XCTAssertFalse(newBookButton(beginning: "Paste 20", in: app).exists, "Cancel made a book")
+        XCTAssertFalse(button(beginning: "Paste 20", in: app).exists, "Cancel made a book")
     }
 
     /// A swipe down closes the screen while it holds no text, and leaves it open once it does, with the text (B106):
@@ -210,7 +205,7 @@ final class NewFromTextUITests: TextMouthUITestCase {
         XCTAssertTrue(app.textViews[Self.newBookTextArea].waitForNonExistence(timeout: Self.patience), "Add to Library did not close the screen:\n\(app.debugDescription)")
         XCTAssertTrue(app.navigationBars["Library"].exists, "Add to Library did not return to the Library:\n\(app.debugDescription)")
         XCTAssertTrue(
-            newBookButton(beginning: "Paste 20", in: app).waitForExistence(timeout: Self.patience),
+            button(beginning: "Paste 20", in: app).waitForExistence(timeout: Self.patience),
             "The Library lists no book made from the text:\n\(app.debugDescription)"
         )
     }
