@@ -50,10 +50,14 @@ enum PhoneReaderControl: CaseIterable, Hashable, Sendable {
     case skipForward
     /// Show text as (FR78): goes round the three ways to show the book's
     /// text, Plain text, Formatted text, and Hidden, its value the one in
-    /// force. The last button on the screen, so no other control moved to
+    /// force. After every button there was, so no other control moved to
     /// make room for it, and VoiceOver stays on it while the text above it
     /// changes or goes.
     case showTextAs
+    /// Show text by (FR95): changes how much of the book's formatted text
+    /// shows at once, a chapter or a page, its value the one in force. The
+    /// last button, there only while it has something to change.
+    case showTextBy
     /// Previous in Folder (FR88): moves to the previous item of the book's
     /// folder or feed, in place, as the Mac's command does.
     case previousInFolder
@@ -86,9 +90,12 @@ enum PhoneReaderControl: CaseIterable, Hashable, Sendable {
     /// from the Reading List (`readFromReadingList`), Previous in Reading
     /// List and Next in Reading List in the row after it. Each row holds one
     /// pair, so the folder's buttons never change place or name, whichever
-    /// way the book was opened. Show text as has the last row to itself
-    /// (FR78), after them all.
-    static func gridRows(readFromReadingList: Bool = false) -> [[PhoneReaderControl]] {
+    /// way the book was opened. Show text as has a row to itself (FR78),
+    /// after them all, and, while the text is formatted and the book has
+    /// pages to show one at a time (`offersTextBy`), Show text by has the row
+    /// after it (FR95): a row of its own, so that Show text as stays the same
+    /// button, with VoiceOver on it, as a press of it brings the other.
+    static func gridRows(readFromReadingList: Bool = false, offersTextBy: Bool = false) -> [[PhoneReaderControl]] {
         [
             [.whereAmI, .navigationUnit, .speed],
             [.addBookmark, .bookmarks, .headings],
@@ -97,6 +104,7 @@ enum PhoneReaderControl: CaseIterable, Hashable, Sendable {
         ]
             + (readFromReadingList ? [readingListMoves] : [])
             + [[.showTextAs]]
+            + (offersTextBy ? [[.showTextBy]] : [])
     }
 
     /// Previous in Folder and Next in Folder, in their row's order.
@@ -107,9 +115,9 @@ enum PhoneReaderControl: CaseIterable, Hashable, Sendable {
     static let readingListMoves: [PhoneReaderControl] = [.previousInReadingList, .nextInReadingList]
 
     /// The controls of the grid under Play, row by row: Where Am I? to Show
-    /// text as.
-    static func grid(readFromReadingList: Bool = false) -> [PhoneReaderControl] {
-        gridRows(readFromReadingList: readFromReadingList).flatMap { $0 }
+    /// text as, or Show text by.
+    static func grid(readFromReadingList: Bool = false, offersTextBy: Bool = false) -> [PhoneReaderControl] {
+        gridRows(readFromReadingList: readFromReadingList, offersTextBy: offersTextBy).flatMap { $0 }
     }
 
     /// The reader's controls on the screen, in VoiceOver's order: Book
@@ -120,12 +128,13 @@ enum PhoneReaderControl: CaseIterable, Hashable, Sendable {
     /// while the text is hidden (`textHidden`: Show text as says Hidden,
     /// FR78), the listener's own choice, made on a button that stays. The
     /// Reading List's two moves are there for a book read from the list
-    /// (`readFromReadingList`, FR88).
+    /// (`readFromReadingList`, FR88), and Show text by while the formatted
+    /// text can show one page at a time (`offersTextBy`, FR95).
     static func screen(
-        timerRuns: Bool, textHidden: Bool = false, readFromReadingList: Bool = false
+        timerRuns: Bool, textHidden: Bool = false, readFromReadingList: Bool = false, offersTextBy: Bool = false
     ) -> [PhoneReaderControl] {
         (textHidden ? [] : [.bookContent]) + playRow + (timerRuns ? [.sleepTimer] : [])
-            + grid(readFromReadingList: readFromReadingList)
+            + grid(readFromReadingList: readFromReadingList, offersTextBy: offersTextBy)
     }
 
     /// Whether the control is one of the two skips, Skip backward and Skip
@@ -210,6 +219,7 @@ enum PhoneReaderControl: CaseIterable, Hashable, Sendable {
         case .skipBackward: return .skipBackward
         case .skipForward: return .skipForward
         case .showTextAs: return .showTextAs
+        case .showTextBy: return .showTextBy
         case .previousInFolder: return .previousInFolder
         case .nextInFolder: return .nextInFolder
         case .previousInReadingList: return .previousInReadingList
@@ -460,6 +470,9 @@ struct PhoneReaderState: Equatable {
     /// value: the choice in force for a text book, and Plain text for an
     /// audiobook, whose text is always plain.
     var textShownAs: BookContentMode = .plain
+    /// How much of the formatted text shows at once (FR95), which is Show
+    /// text by's value.
+    var textShownBy: FormattedTextScope = .chapter
     /// Where the book stands in the Reading List while it is read from it
     /// (FR88), which Previous in Reading List and Next in Reading List say
     /// as their value; nil for a book not read from the list.

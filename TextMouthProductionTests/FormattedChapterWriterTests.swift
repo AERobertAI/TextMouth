@@ -297,6 +297,60 @@ final class FormattedChapterWriterTests: XCTestCase {
         assertInvariant(escaped, of: text, "a window whose button spells markup")
     }
 
+    /// One page at a time (FR95), the buttons are named for pages, and stand
+    /// at the chapter's own ends too while another chapter lies beyond. With
+    /// the breaks the follow policy gives a page, its own stands before its
+    /// first word, in the middle of a paragraph as well, and the next page's
+    /// is not on it; at the chapter's end, one with nothing after it still is.
+    /// A part of a long chapter is written with every break of the chapter
+    /// from its start to its end, as it always was.
+    func testAPageHasItsOwnBreakAndButtonsThatGoOnIntoOtherChapters() {
+        var chapter = Chapter(title: "Pages", text: "One two.\n\nThree four.")
+        chapter.pages = [
+            PageBreak(label: "1", characterOffset: 0),
+            PageBreak(label: "2", characterOffset: 4),
+            PageBreak(label: "3", characterOffset: 10),
+            PageBreak(label: "4", characterOffset: 21),
+        ]
+        var labels = Fixtures.labels
+        labels.previousPart = "Previous page"
+        labels.nextPart = "Next page"
+        labels.goesOnBefore = true
+        let pages = BookPages(breaks: chapter.pages)
+        /// The breaks a window writes, and which buttons it has.
+        func write(_ window: Range<Int>, asPage: Bool = true) -> (breaks: [String], previous: Bool, next: Bool) {
+            var chapter = chapter
+            if asPage {
+                chapter.pages = FormattedTextFollowPolicy.breaks(
+                    of: pages, inChapter: 0, writtenIn: window, ofLength: chapter.text.utf16Length
+                )
+            }
+            let written = FormattedChapterWriter.write(chapter, range: window, labels: labels, styleSheet: "")
+            assertInvariant(written, of: chapter.text, "page \(window)")
+            return (
+                (0..<4).map { "pg\($0)" }.filter { written.html.contains("id=\"\($0)\"") },
+                written.html.contains(">Previous page</button>"),
+                written.html.contains(">Next page</button>")
+            )
+        }
+        let first = write(0..<4)
+        XCTAssertEqual(first.breaks, ["pg0"], "the next page's break is on this page")
+        XCTAssertTrue(first.previous, "nothing goes to the chapter before")
+        XCTAssertTrue(first.next)
+        XCTAssertEqual(write(4..<10).breaks, ["pg1"])
+        XCTAssertEqual(write(4..<10, asPage: false).breaks, ["pg1", "pg2"], "a part of a chapter lost the break at its end")
+        XCTAssertEqual(
+            FormattedTextFollowPolicy.breaks(of: pages, inChapter: 1, writtenIn: 0..<21, ofLength: 21), [],
+            "another chapter's pages are on this one's"
+        )
+        let last = write(10..<21)
+        XCTAssertEqual(last.breaks, ["pg2", "pg3"])
+        XCTAssertTrue(last.previous)
+        XCTAssertFalse(last.next, "a book's last page has Next page")
+        labels.goesOnAfter = true
+        XCTAssertTrue(write(10..<21).next, "nothing goes to the chapter after")
+    }
+
     // MARK: - Language
 
     /// A book that names its language has it on every paragraph and

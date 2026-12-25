@@ -147,6 +147,94 @@ final class FormattedMarkdownWriterTests: XCTestCase {
         XCTAssertGreaterThan(emphasized, 0, "No book of TestData showed any emphasis: the structure was not written")
     }
 
+    // MARK: - One Page at a Time (FR95)
+
+    /// The pages of a book together hold its reading text, each character
+    /// once: in the text of every document in TestData's corpus, of each
+    /// format, with the pages it has, and with made-up ones that begin at any
+    /// word, so that they cut paragraphs, lists, tables, and quotations. The
+    /// three longest are left out, whose check takes a minute of its own.
+    func testThePagesOfEveryDocumentTogetherHoldItsReadingText() throws {
+        var paged = 0
+        var shown = 0
+        for document in try MarkdownWalkCorpusTests.documents() where document.markdown.utf8.count < 100_000 {
+            var content = MarkdownCacheService.parseMultiChapterMarkdown(document.markdown, bookTitle: "Book", bookAuthor: "")
+            if !content.pages.isEmpty {
+                paged += 1
+                shown += assertPagesHoldTheText(of: content, markdown: document.markdown, document.name)
+            }
+            // About a dozen pages to a chapter, none at a paragraph's start on purpose.
+            for index in content.chapters.indices {
+                let text = content.chapters[index].text
+                let step = max(text.utf16Length / 12, 40)
+                content.chapters[index].pages = stride(from: step / 2, to: text.utf16Length, by: step).map {
+                    PageBreak(label: "\($0)", characterOffset: PageBreak.firstWordStart(in: text, at: $0))
+                }
+            }
+            let remade = DocumentContent(title: content.title, author: content.author, chapters: content.chapters, contentIndex: content.contentIndex)
+            shown += assertPagesHoldTheText(of: remade, markdown: document.markdown, "\(document.name), made-up pages")
+        }
+        XCTAssertGreaterThan(paged, 40, "too few documents of TestData have pages of their own")
+        XCTAssertGreaterThan(shown, 500, "too few pages were shown")
+    }
+
+    /// Goes through `content`, read from `markdown`, by Next page from each
+    /// chapter's start, and back by Previous page from its end: either way
+    /// the pages follow one another from end to end. Each holds the
+    /// invariant, plain and with the chapter's structure, and each page break
+    /// of the chapter is announced once.
+    /// - Returns: How many pages it went through.
+    private func assertPagesHoldTheText(of content: DocumentContent, markdown: String, _ name: String) -> Int {
+        typealias Policy = FormattedTextFollowPolicy
+        let pages = content.pages
+        var count = 0
+        for (index, chapter) in content.chapters.enumerated() {
+            let context = "\(name), chapter \(index)"
+            let length = chapter.text.utf16Length
+            /// The pages, in the text's order, that a part button goes
+            /// through from the chapter's start or end.
+            func walk(_ direction: Policy.PartDirection) -> [Range<Int>] {
+                let start = direction == .next ? 0 : length
+                var walked = [Policy.window(in: chapter.text, around: start, chapterIndex: index, pages: pages)]
+                while walked.count <= pages.count + 1, let next = Policy.part(
+                    direction, of: chapter.text, from: walked[walked.count - 1], chapterIndex: index, pages: pages
+                ) { walked.append(next) }
+                if direction == .previous { walked.reverse() }
+                XCTAssertEqual(
+                    walked.map(\.lowerBound) + [length], [0] + walked.map(\.upperBound),
+                    "\(context), \(direction): text left out, or shown twice"
+                )
+                return walked
+            }
+            let windows = walk(.next)
+            _ = walk(.previous)
+
+            var structure: MarkdownStructure?
+            if case .structure(let found) = FormattedChapterStructure.outcome(
+                inContentMarkdown: markdown, chapterIndex: index, readingText: chapter.text, bookTitle: "Book"
+            ) { structure = found }
+            var announced = 0
+            for window in windows {
+                var part = chapter
+                part.pages = Policy.breaks(of: pages, inChapter: index, writtenIn: window, ofLength: length)
+                let plain = FormattedChapterWriter.write(part, range: window, labels: Fixtures.labels, styleSheet: "")
+                Fixtures.assertInvariant(plain, of: chapter.text, "\(context), page \(window)")
+                announced += plain.html.components(separatedBy: "doc-pagebreak").count - 1
+                guard let structure else { continue }
+                guard let formatted = FormattedMarkdownWriter.write(
+                    part, structure: structure, range: window, labels: Fixtures.labels, styleSheet: ""
+                ) else {
+                    XCTFail("\(context): the structure does not fit the page \(window)")
+                    continue
+                }
+                Fixtures.assertInvariant(formatted, of: chapter.text, "\(context), page \(window) with its structure")
+            }
+            XCTAssertEqual(announced, pages.breaks.filter { $0.chapterIndex == index }.count, "\(context): a page's number is missing, or twice")
+            count += windows.count
+        }
+        return count
+    }
+
     /// Made-up Markdown with every structure reads the same with the
     /// observer as without, markers and a marker-led line among it.
     func testTheObserverLeavesMadeUpMarkdownAsItWas() throws {

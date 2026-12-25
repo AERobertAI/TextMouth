@@ -281,7 +281,7 @@ private struct SyncApplier {
             }
             appliedKeys.insert(entry.key)
         }
-        applyDetails(to: &book)
+        applyRowValues(to: &book)
         applyFolder(to: &book, folderID: folderID)
         applyBookmarks(to: &book)
         if let mark = entries[.book(id, .presence)], mark.key.marksRemoval(mark.value) {
@@ -311,16 +311,18 @@ private struct SyncApplier {
         return true
     }
 
-    /// Gives `book` the series, its number there, and the narrator the winners hold (FR110, FR114), each
-    /// with the note that a person typed it. Details of the row that this TextMouth can't read stay as
-    /// they are, and so does the book's own where the winner is no text.
-    private mutating func applyDetails(to book: inout Book) {
-        guard !book.hasUnreadableDetails else { return }
-        for shared in BookSharedValues.details {
+    /// Gives `book` the values the winners hold that its row alone holds: the series, its number there, and
+    /// the narrator (FR110, FR114), each with the note that a person typed it, and how much of its
+    /// formatted text shows at once (FR95). A value of the row that this TextMouth can't read stays as it
+    /// is, and so does the book's own where the winner is no text.
+    private mutating func applyRowValues(to book: inout Book) {
+        for shared in BookSharedValues.rowValues where SyncBookValues.canSync(shared, in: book) {
             let key = SyncKey.bookValue(book.id, name: shared.name)
-            guard let detail = shared.detail, let entry = entries[key],
+            guard let entry = entries[key],
                   shared.value(book) == entry.value || shared.set(entry.value, &book) else { continue }
-            if entry.byHand, !book.details.editedByHand.contains(detail) { book.markEditedByHand([detail]) }
+            if let detail = shared.detail, entry.byHand, !book.details.editedByHand.contains(detail) {
+                book.markEditedByHand([detail])
+            }
             appliedKeys.insert(key)
         }
     }

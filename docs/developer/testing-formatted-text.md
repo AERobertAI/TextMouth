@@ -21,7 +21,7 @@ The formatted Book content (FR78) is described in [The formatted Book content](.
   `assertInvariant` holds that each block's text is the reading text at its offsets, and that nothing a person would see or hear lies outside the blocks.
 - The tests that load a page host a real web view in a window (`FormattedTextHostSupport.swift`), and fail rather than wait out their time when a page can't be shown.
 - Some tests print lines that are not log lines, for reading in a train's result:
-  - `FORMATTED_MEASURE`, a line for each of four page sizes (20,000 to 3,400,000 units): the write and load times, a highlight update's median, 95th percentile, and worst time, and the web process's memory.
+  - `FORMATTED_MEASURE`, a line for each of five page sizes (20,000 to 10,000,000 units): the write and load times, a highlight update's median, 95th percentile, and worst time, and the web process's memory.
     `FormattedTextMeasurementTests` runs on GitHub only, so no page of millions of characters loads on this Mac.
     It asserts that each size loads, that its map holds, and that the highlight updates change nothing else in the page, but no time, since a busy runner moves the numbers.
   - `FORMATTED_AX`, from the accessibility tree tests: how many elements and web areas the tree held, and after how many seconds.
@@ -57,6 +57,19 @@ The classes of the area `formatted` that phase 2 added or grew:
 - `FormattedChapterWriterTests` checks that a window has the part buttons its edges need and the map is as before.
 - `ReaderBookContentTests.testPlayFromVoiceOversPlaceGoesThroughTheReader` runs on GitHub only, since it makes a real reader; it catches the play, so the reader never speaks.
   `PhoneSessionTests` checks that with no formatted text on screen the two-finger double tap plays or pauses as before.
+
+## Tests of one page at a time
+<!-- id: formatted-text-tests-pages; keys: FR95, FormattedTextPagesVoiceOverUITests, FORMATTED_MEASURE, formatted-size, formatted-page-turn, formatted-next-page, markdown-corpus, TEXTMOUTH_UI_FORMATTED_WINDOW; src: TextMouthProductionTests/FormattedMarkdownWriterTests.swift, TextMouthProductionTests/FormattedTextFollowTests.swift, TextMouthProductionTests/FormattedTextFollowingTests.swift, TextMouthProductionTests/FormattedTextOwnMarkupTests.swift, TextMouthiOSUITests/FormattedTextPagesVoiceOverUITests.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift, TextMouthiOSUITests/ReaderUITests.swift -->
+
+- `FormattedMarkdownWriterTests.testThePagesOfEveryDocumentTogetherHoldItsReadingText` cuts every document of `TestData/markdown-corpus/` but the three longest into its pages, and into made-up ones, and holds that together they show its reading text once.
+- `FormattedTextOwnMarkupTests` holds the same for a book's own document in a real web view, and that lists keep their numbers and links find their page.
+- `FormattedTextFollowTests` holds the rules, and `FormattedTextFollowingTests` the coordinator's: turns, the next chapter, a changed choice, and a book read again.
+- `ReaderUITests` chooses Page on the iPhone and turns one; no test opens the Mac's Show Text By in a real menu bar.
+- `FormattedTextPagesVoiceOverUITests` turns VoiceOver on, so it runs only when sent by hand: whether VoiceOver stays put as speech turns pages, and where it goes by itself after Next page.
+- What a whole book in one page would cost is measured by two tests:
+  - `FormattedTextMeasurementTests` (`FORMATTED_MEASURE`, above), in time and memory;
+  - `FormattedTextVoiceOverUITests` (`VOPROBE formatted-size`), in VoiceOver's moves through 20,000, 200,000, and 1,000,000 characters.
+    It raises the length of a page with `TEXTMOUTH_UI_FORMATTED_WINDOW`, which only a sandboxed launch of the iPhone's debug build reads.
 
 ## Tests of the paragraph marked as current
 <!-- id: formatted-text-tests-current-mark; keys: B58, aria-current, marksSpokenBlock, restingChanged, currentBlocks, hostFormattedReader, run loop, B22; src: TextMouthProductionTests/FormattedTextFollowTests.swift, TextMouthProductionTests/FormattedTextScriptTests.swift, TextMouthProductionTests/FormattedTextHostSupport.swift, TextMouthProductionTests/ReaderBookContentTests.swift, TextMouthProductionTests/RunLoopWaiting.swift -->

@@ -53,6 +53,7 @@ final class DuplicateReplacementTests: XCTestCase {
         XCTAssertEqual(carried.localEndOfBookBehavior, existing.localEndOfBookBehavior)
         XCTAssertEqual(carried.localSkipForwardUnit, existing.localSkipForwardUnit)
         XCTAssertEqual(carried.localSkipBackwardUnit, existing.localSkipBackwardUnit)
+        XCTAssertEqual(carried.formattedTextScope, "page")
         XCTAssertEqual(carried.relocatablePlaces, moved)
         XCTAssertEqual(carried.skippedHeadingIDs, moved.skippedHeadings.map(\.id))
         // The new copy's.
@@ -1543,6 +1544,7 @@ final class DuplicateReplacementTests: XCTestCase {
             localEndOfBookBehavior: "loop",
             localSkipForwardUnit: "paragraph",
             localSkipBackwardUnit: "sentence",
+            formattedTextScope: "page",
             manualSortOrder: 3,
             cacheFormatVersion: "3.0.0",
             handEdits: .noneSinceImport
@@ -1615,6 +1617,7 @@ final class DuplicateReplacementTests: XCTestCase {
             localEndOfBookBehavior: "behavior",
             localSkipForwardUnit: "forward",
             localSkipBackwardUnit: "backward",
+            formattedTextScope: "scope",
             manualSortOrder: 4,
             audioDuration: 60,
             audioAlbum: "Album",

@@ -839,6 +839,7 @@ final class ContentAnalysisMergeTests: XCTestCase {
             localEndOfBookBehavior: "behavior-\(seed)",
             localSkipForwardUnit: "forward-\(seed)",
             localSkipBackwardUnit: "backward-\(seed)",
+            formattedTextScope: "scope-\(seed)",
             manualSortOrder: seed,
             audioDuration: TimeInterval(seed * 60),
             audioAlbum: "Album \(seed)",
