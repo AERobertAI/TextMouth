@@ -329,7 +329,8 @@ final class PhoneReaderModel {
         }
         let before = (reader.currentChapterIndex, reader.currentCharacterOffset)
         let collected = collect {
-            reader.performSkip(unit: unit, forward: forward)
+            // Next and Previous Bookmark leave VoiceOver where it is, as on the Mac; a skip by bookmark takes it along.
+            reader.performSkip(unit: unit, forward: forward, takesVoiceOver: isSkip || unit != .bookmark)
         }
         let after = (reader.currentChapterIndex, reader.currentCharacterOffset)
         // A first move engages the book on screen; the book listened to
@@ -347,6 +348,7 @@ final class PhoneReaderModel {
             isAudioBook: reader.isAudioBook,
             collected: collected,
             sentenceAtPlace: reader.isAudioBook ? nil : sentenceAtPlace(of: reader),
+            voiceOverLandsThere: reader.formattedText?.landsOnAnotherParagraph == true,
             timeAtPlace: reader.isAudioBook
                 ? reader.placeClock?.time(chapterIndex: after.0, characterOffset: after.1)
                 : nil

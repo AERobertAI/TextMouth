@@ -381,6 +381,15 @@ enum FormattedTextFollowPolicy {
         isPaused && !willPlayOn
     }
 
+    // MARK: - VoiceOver Goes Along with a Command
+
+    /// How long after the listener's latest skip or jump the text and
+    /// VoiceOver go to the new place (`FormattedTextCoordinator
+    /// .commandMoved(to:)`): longer than the skip keys pass a press over
+    /// (`ReaderViewModel.skipDebounceWindow`), so that quick presses make one
+    /// landing, at the last one's place.
+    static let landingDelay: TimeInterval = 0.5
+
     // MARK: - A Focus That Waits for Its Page
 
     /// Whether a focus asked for while a page loaded is still given once

@@ -25,6 +25,9 @@ final class FormattedTextHost {
     var willPlayOn = false
     /// Whether the test says keyboard focus is in the view.
     var focusIsInView = false
+    /// Whether the test says VoiceOver has gone elsewhere and left the
+    /// keyboard in the view.
+    var voiceOverIsElsewhere = false
     /// The view the test says holds the keyboard outside the text, or nil.
     var keyboardHolderElsewhere: ObjectIdentifier?
     /// Whether the test says the view's window is the one the person works in.
@@ -72,6 +75,7 @@ final class FormattedTextHost {
         )
         coordinator.focusIsInView = { [weak self] in self?.focusIsInView ?? false }
         coordinator.keyboardHolderElsewhere = { [weak self] in self?.keyboardHolderElsewhere }
+        coordinator.voiceOverIsElsewhere = { [weak self] in self?.voiceOverIsElsewhere ?? false }
         coordinator.windowIsActive = { [weak self] in self?.windowIsActive ?? false }
         coordinator.onSettled = { [weak self] follows in self?.settled.append(follows) }
         coordinator.takeKeyboardFocus = { [weak self] in self?.focusRequests += 1 }
@@ -135,6 +139,15 @@ final class FormattedTextHost {
         let before = settled.count
         coordinator.show(place)
         return await settles(after: before, file: file, line: line)
+    }
+
+    /// Tells the coordinator of the listener's skips to `places`, one right
+    /// after the other, and waits until VoiceOver has landed, or was left
+    /// where it is, and any page that this loads is ready.
+    func skip(to places: ReaderSpokenPlace...) async {
+        for place in places { coordinator.commandMoved(to: place) }
+        let ended = await wait { self.coordinator.landing == nil && (self.coordinator.isReady || self.coordinator.problem != nil) }
+        XCTAssertTrue(ended, "the landing after a skip never came")
     }
 
     /// Runs `body`, a function body, in the script's world of the page, as

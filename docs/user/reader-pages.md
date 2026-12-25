@@ -136,7 +136,8 @@ With Page, the text holds one page of the book, as the book numbers its pages.
   They go on from one chapter into the next.
 - They change only the text: the speech goes on where it was, and the text comes back to it by the rules for Next part.
   To move the speech by page, use Skip Forward and Skip Backward with Page chosen, or Go to Page….
-- After Next page or Previous page VoiceOver isn't sent anywhere, unlike after Next part.
+- After Next page or Previous page VoiceOver is on the new page's first paragraph.
+  Go to Page and a skip by page, made from inside the text, take it there too (see [Following the speech](reader-windows.md#formatted-text-following-the-speech)).
 - The page turns with the speech, but never while VoiceOver or the keyboard is in the text.
   Go to Spoken Passage brings the text to the speech at any time.
 - A link to another page, such as a footnote's, shows that page, and Go Back returns to the link.
