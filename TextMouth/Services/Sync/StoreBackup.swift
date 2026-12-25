@@ -761,19 +761,21 @@ extension StoreBackup {
     ///
     /// The folder's names stay as they are, so another device needs no newer TextMouth to find the file whole. A blob that
     /// was altered and has its full length isn't found: every one would have to be downloaded to look.
-    /// - Parameter mayFetch: asked with a doubtful blob's size before it is downloaded.
+    /// - Parameter mayFetch: asked before a doubtful blob is downloaded, with the most bytes it can have.
+    /// - Returns: Whether the listed sizes can be relied on: false once a doubtful blob was whole after all. Each further
+    ///   doubt could then cost a download, up to the whole library's, so the look ends there.
     /// - Throws: why a doubtful blob can't be read or replaced now. A later look tries again.
-    func sendDamagedFilesAgain(of package: URL, bookID: UUID, mayFetch: @Sendable (_ bytes: Int64) -> Bool) async throws {
+    func sendDamagedFilesAgain(of package: URL, bookID: UUID, mayFetch: @Sendable (_ bytes: Int64) -> Bool) async throws -> Bool {
         let bookFolder = folder.bookFolder(bookID)
         guard let pointer = StoreFetch.pointer(in: package), pointer.storeID == storeID, pointer.bookID == bookID,
-              let listing = try? folder.access.list(bookFolder) else { return }
+              let listing = try? folder.access.list(bookFolder) else { return true }
         let listed = Dictionary(listing.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
         let fetch = StoreFetch(folder: folder, storeID: storeID, staging: staging)
         for file in pointer.files {
             let entry = file.manifestEntry, own = package.appendingPathComponent(file.path)
             let blob = bookFolder.appendingPathComponent(entry.blob)
             guard let there = listed[entry.blob], let size = there.size, size != file.size, Self.isAsRecorded(own, by: file),
-                  folder.access.uploadState(of: blob) != .uploading, there.isOnThisDevice || mayFetch(size) else { continue }
+                  folder.access.uploadState(of: blob) != .uploading, there.isOnThisDevice || mayFetch(max(size, file.size)) else { continue }
             try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
             // A copy is checked and sent, not the file itself, which can change meanwhile.
             let whole = staging.appendingPathComponent(UUID().uuidString.lowercased())
@@ -782,12 +784,13 @@ extension StoreBackup {
             SavedFile.unlock(whole)
             guard try FileDigest.sha256(of: whole) == file.sha256 else { continue }
             do {
-                // Whole after all: the listing was behind.
                 try await FileManager.default.removeItem(at: fetch.stage(entry, from: bookFolder))
+                return false
             } catch SyncProblem.damaged {
                 try folder.access.copyIn(whole, to: blob, replacing: true)
                 DiagnosticLog.event(.storage, "SYNC_BACKUP: the copy of a book's file was damaged, and is sent again") // l10n: no (debug log text)
             }
         }
+        return true
     }
 }

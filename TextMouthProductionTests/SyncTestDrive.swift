@@ -45,6 +45,7 @@ final class SyncTestDrive: SyncFolderAccess, @unchecked Sendable {
     private var copiedFromRoot: [String] = []
     private var failCopiesAfter: Int?
     private var limits: [Duration] = []
+    private var reads: [String] = []
     private var listingHooks: [String: @Sendable () -> Void] = [:]
     private var sweeps: [String: TimeInterval] = [:]
 
@@ -84,6 +85,8 @@ final class SyncTestDrive: SyncFolderAccess, @unchecked Sendable {
     func atNextListing(of name: String, _ body: @escaping @Sendable () -> Void) { locked { listingHooks[name] = body } }
     /// The limit of every read made, so a test shows every wait was bounded.
     var readLimits: [Duration] { locked { limits } }
+    /// The name of the file of every read tried, in order.
+    var readNames: [String] { locked { reads } }
     /// The paths of the files copied in, from the drive's folder (`Devices/<id>/<name>`): two devices write files of
     /// the same name (each numbers its own seqs), so only a path tells a file sent twice from two devices' files.
     var copiedPaths: [String] { locked { copiedFromRoot } }
@@ -119,7 +122,7 @@ final class SyncTestDrive: SyncFolderAccess, @unchecked Sendable {
     }
 
     func read(_ file: URL, within limit: Duration) async throws -> Data {
-        locked { limits.append(limit) }
+        locked { limits.append(limit); reads.append(file.lastPathComponent) }
         if locked({ busy.contains(file.lastPathComponent) }) { throw SyncProblem.folderBusy }
         locked { if arrivesWhenRead { notDownloaded.remove(file.lastPathComponent) } }
         let state = locked { (offline: offline, away: notDownloaded.contains(file.lastPathComponent)) }

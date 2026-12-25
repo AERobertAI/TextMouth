@@ -378,9 +378,10 @@ final class StoreBackupTests: XCTestCase {
         var own, blob: URL
         /// What both hold.
         var whole: Data
-        /// Asks for the look at the copy; a download may start where `mayFetch` is true.
-        func look(for bookID: UUID, mayFetch: Bool = true) async throws {
-            try await backup.sendDamagedFilesAgain(of: package, bookID: bookID) { _ in mayFetch }
+        /// Asks for the look at the copy; a download may start where `mayFetch` is true, of up to `room` bytes.
+        @discardableResult
+        func look(for bookID: UUID, mayFetch: Bool = true, room: Int64 = .max) async throws -> Bool {
+            try await backup.sendDamagedFilesAgain(of: package, bookID: bookID) { mayFetch && $0 <= room }
         }
     }
 
@@ -441,13 +442,27 @@ final class StoreBackupTests: XCTestCase {
             let before = try Data(contentsOf: book.blob)
             wanted.prepare(book, book.blob.lastPathComponent)
 
-            var failure: Error?
-            do { try await book.look(for: bookID, mayFetch: wanted.mayFetch) } catch { failure = error }
+            var failure: Error?, relies = true
+            do { relies = try await book.look(for: bookID, mayFetch: wanted.mayFetch) } catch { failure = error }
 
             XCTAssertEqual(failure != nil, wanted.throwsError, wanted.name)
+            XCTAssertEqual(relies, !wanted.isWhole, "\(wanted.name): whether the listing can be relied on")
             XCTAssertEqual(try Data(contentsOf: book.blob), before, wanted.name)
             XCTAssertEqual(book.drive.copiedNames.filter { $0 == book.blob.lastPathComponent }.count, 1, "\(wanted.name): sent again")
         }
+    }
+
+    /// The room for a download is asked for by the whole file's size: the listed one is the size in doubt.
+    func testADoubtfulCopyIsDownloadedOnlyWithRoomForTheWholeFile() async throws {
+        let book = try sendBook("doubtful-room")
+        try book.whole.prefix(8_192).write(to: book.blob)
+        book.drive.setNotDownloaded(book.blob.lastPathComponent)
+        book.drive.setArrivesWhenRead(true)
+
+        try await book.look(for: bookID, room: Int64(book.whole.count) - 1)
+        XCTAssertEqual(book.drive.readLimits.count, 0)
+        try await book.look(for: bookID, room: Int64(book.whole.count))
+        XCTAssertEqual(try Data(contentsOf: book.blob), book.whole)
     }
 
     /// Only the bytes that a copy is named by take its place. This device's file, changed since, never does: neither one

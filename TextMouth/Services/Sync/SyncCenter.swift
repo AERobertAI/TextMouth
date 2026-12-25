@@ -181,9 +181,11 @@ struct SyncCenterEnvironment {
     /// their files were (`StorePointer.replacementVersion`), while what else the sync folder has of them can't be read
     /// (B255), or here with a file that can't be compared with its good copy yet (FU94).
     private var waitingBooks: Set<UUID> = []
-    /// Whether the next backup looks for damaged copies of the books it has nothing new of (B259): the first after launch,
-    /// each after Sync Now, and the one after a look that couldn't end. Every look lists each book's folder.
-    private var looksForDamage = true
+    /// When a backup next looks for damaged copies of the books it has nothing new of (B259), nil once one has: the first
+    /// after launch, each after Sync Now, and one after a look that couldn't end, `damageLooksFailed` of them in a row. Every
+    /// look lists each book's folder, and waits for each doubtful copy.
+    private var damageLookDue: Date? = .distantPast
+    private var damageLooksFailed = 0
     /// Books the backup has scanned and not finished with: from the scan to the book's copy being recorded (or
     /// the book refused). A book here has no copy in the registers yet, so its files must stay (FR46).
     private var backupQueued: Set<UUID> = []
@@ -963,7 +965,7 @@ struct SyncCenterEnvironment {
         SyncActivity.setWasAsked(reason == .syncNow)
         host.syncDidApply(keptBookIDs: keptBookIDs, mayDownload: mayDownload(asked: reason == .syncNow))
         if status.problem == nil { status.lastSynced = environment.now() }
-        if reason == .syncNow { looksForDamage = true }
+        if reason == .syncNow { damageLookDue = .distantPast }
         // A feed check is not time granted for a book backup.
         if reason != .feedRefresh { startBackup() }
 
@@ -1135,13 +1137,17 @@ struct SyncCenterEnvironment {
                         await self.noteBackupDone(next.bookID)
                     }
                 }
-                for (bookID, package) in await self.takeLookForDamage() ? scan.unchanged : [:] {
-                    do {
-                        try Task.checkCancellation()
-                        try await backup.sendDamagedFilesAgain(of: package, bookID: bookID) {
-                            mayDownload && $0 <= free - StoreBackupBudget.reserve
-                        }
-                    } catch { await self.lookForDamageAgain() }
+                if await self.takeLookForDamage() {
+                    var couldEnd = true
+                    for (bookID, package) in scan.unchanged {
+                        do {
+                            try Task.checkCancellation()
+                            guard try await backup.sendDamagedFilesAgain(of: package, bookID: bookID, mayFetch: {
+                                mayDownload && $0 <= free - StoreBackupBudget.reserve
+                            }) else { break }
+                        } catch { couldEnd = false }
+                    }
+                    await self.noteLookForDamage(couldEnd: couldEnd)
                 }
                 return filesWereAway
             }
@@ -1182,15 +1188,24 @@ struct SyncCenterEnvironment {
         awaitingUpload[id] = waiting
     }
 
-    /// Whether to look for damaged copies now. The next backup then doesn't, unless it is asked to (`looksForDamage`).
+    /// Whether to look for damaged copies now. The backups after this one then don't, unless they are to (`damageLookDue`).
     private func takeLookForDamage() -> Bool {
-        defer { looksForDamage = false }
-        return looksForDamage
+        guard let due = damageLookDue, environment.now() >= due else { return false }
+        damageLookDue = nil
+        return true
     }
 
-    /// Has the next backup look for damaged copies too.
-    private func lookForDamageAgain() {
-        looksForDamage = true
+    /// Notes a look for damaged copies that ended, or that met one it couldn't read or replace: the next is then due after a
+    /// while, unless Sync Now has asked for one meanwhile.
+    private func noteLookForDamage(couldEnd: Bool) {
+        damageLooksFailed = couldEnd ? 0 : damageLooksFailed + 1
+        if !couldEnd, damageLookDue == nil { damageLookDue = environment.now().addingTimeInterval(Self.pause(afterFailures: damageLooksFailed)) }
+    }
+
+    /// How long something that failed `failures` times in a row waits for its next try: ten minutes, then twenty, and so on
+    /// up to a day. A sync comes every few minutes while a person reads.
+    private static func pause(afterFailures failures: Int) -> TimeInterval {
+        min(TimeInterval(600 << min(failures - 1, 8)), 24 * 60 * 60)
     }
 
     /// Passes a book by for this launch.
@@ -1505,8 +1520,7 @@ struct SyncCenterEnvironment {
             case .waits: waiting = true
             case .failed:
                 let tries = (failed?.tries ?? 0) + 1
-                let pause = min(TimeInterval(600 << min(tries - 1, 8)), 24 * 60 * 60)
-                sharedValuesFailed[update.key] = (update.value, tries, environment.now().addingTimeInterval(pause))
+                sharedValuesFailed[update.key] = (update.value, tries, environment.now().addingTimeInterval(Self.pause(afterFailures: tries)))
                 waiting = true
             case .left: sharedValuesLeft[update.key] = update.value
             }
