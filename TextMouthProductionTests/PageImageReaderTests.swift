@@ -176,6 +176,15 @@ final class PageImageReaderTests: XCTestCase {
         }
     }
 
+    /// What a book's first page tells of its script is known when the next is
+    /// read, and the next book is read without it (B224).
+    func testABooksScriptIsKnownFromItsFirstPage() throws {
+        let url = try pictureFile(pages: 3)
+        let recognizer = ScriptLearningRecognizer()
+        for _ in 1...2 { _ = try read(url, with: recognizer) }
+        XCTAssertEqual(recognizer.knewTheScript, [false, true, true, false, true, true])
+    }
+
     // MARK: - A Book That Is Read Again
 
     /// A page that text recognition fails on this time, or finds clearly less

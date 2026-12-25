@@ -24,15 +24,16 @@ import TextMouthBase
 /// as before. So the long rows have sheets of their own, and one of which
 /// nothing is found is read once more in parts (`LetterRow.partings(in:)`),
 /// which are one line again in the end. The log says how many needed it.
+///
+/// And it passes over print in another script than the Latin, a page of it or
+/// a line quoted on an English one (B224). A page most of which was not read,
+/// and in the end the rows of any page of which nothing was, are read once
+/// more for every script. What is found then counts only when it is in one of
+/// those scripts, so a page without any is as it would be without the look.
 package struct LostRows {
     /// The least of a row's letters a line holds for the row to be one it
     /// read, when that is less than half of them.
     private static let leastShared = 3
-    /// How sure the recognizer must be of a second reading, whose row may be
-    /// no print at all: Vision is sure of nearly all print set apart (of 467
-    /// of 469 lines measured, tight, small, capitals, or scanned; the other
-    /// two were wrong), and seldom of what it sees in a drawing.
-    private static let leastConfidence: Float = 0.9
 
     /// Rows that share a line of the first reading, and all their lines: what
     /// is read again together, since the line says something of each.
@@ -61,21 +62,42 @@ package struct LostRows {
     /// lost. What a reading leaves to be freed goes before the next one
     /// begins, so a page takes little more memory than one.
     ///
-    /// `checkCancellation` is asked before each sheet of lost rows. A second
-    /// reading that fails takes nothing from the page: it keeps what the first
-    /// one read, and what the sheets before gave, and the log says why the
-    /// rest was not read.
-    /// - Throws: what the first reading or `checkCancellation` throws.
+    /// `readEveryScript`, given where `read` passes over some scripts, is a
+    /// reading that doesn't: tried on a page that `read` left mostly unread,
+    /// `evenWithLittleText` on one where it was sure of hardly a word, and on
+    /// the rows of which nothing was found.
+    ///
+    /// `checkCancellation` is asked before each sheet of lost rows, and before
+    /// a page is read for every script. A second reading that fails takes
+    /// nothing from the page: it keeps what the first one read, and what the
+    /// sheets before gave, and the log says why the rest was not read.
+    /// - Throws: what the first reading or `checkCancellation` throws, and
+    ///   what the reading for every script throws on a page of which the first
+    ///   read nothing: nobody knows then whether there are words on it.
     package static func lines(
-        in image: CGImage, checkCancellation: () throws -> Void = {}, readBy read: (CGImage) throws -> [RecognizedTextLine]
+        in image: CGImage, checkCancellation: () throws -> Void = {}, readBy read: (CGImage) throws -> [RecognizedTextLine],
+        orForEveryScriptBy readEveryScript: ((CGImage) throws -> [RecognizedTextLine])? = nil, evenWithLittleText: Bool = true
     ) throws -> [RecognizedTextLine] {
-        let lines = try autoreleasepool { try read(image) }
+        var lines = try autoreleasepool { try read(image) }
         guard let print = PagePrint(on: image) else { return lines }
+        // Whether the page's own lines are read for every script already.
+        var readsEveryScript = false
+        if let readEveryScript, leavesMostUnread(lines, of: print, countingLittleText: evenWithLittleText) {
+            try checkCancellation()
+            do {
+                let found = try autoreleasepool { try readEveryScript(image) }
+                if PageScripts.othersAre(in: found) { (lines, readsEveryScript) = (found, true) }
+            } catch where !lines.isEmpty {
+                logUnread(error)
+            }
+        }
         let lost = LostRows(of: print, readAs: lines)
         var found: [Int: [RecognizedTextLine]] = [:]
-        /// Reads the rows `numbers` again, set apart on sheets, each parted
-        /// where `partings` says; false when a reading failed.
-        func readApart(_ numbers: [Int], partedAt partings: [Int: [CGFloat]] = [:]) throws -> Bool {
+        /// Reads the rows `numbers` again by `read`, set apart on sheets, each
+        /// parted where `partings` says; false when a reading failed.
+        func readApart(
+            _ numbers: [Int], partedAt partings: [Int: [CGFloat]] = [:], by read: (CGImage) throws -> [RecognizedTextLine]
+        ) throws -> Bool {
             for layout in RowSheet.layouts(ofRows: numbers, partedAt: partings, of: print) {
                 try checkCancellation()
                 do {
@@ -84,28 +106,69 @@ package struct LostRows {
                         for (row, line) in sheet.placed(try read(sheet.image)) { found[row, default: []].append(line) }
                     }
                 } catch {
-                    DiagnosticLog.event(.import, "LOST_ROWS_NOT_READ: \(String(describing: error))")
+                    logUnread(error)
                     return false
                 }
             }
             return true
         }
-
-        // Where each long row is parted, if nothing is found of it whole.
-        var partings: [Int: [CGFloat]] = [:]
-        for number in lost.numbers {
-            let places = print.rows[number].partings(in: print.ink)
-            if !places.isEmpty { partings[number] = places }
+        /// Those of `numbers` of which nothing was found that can be trusted,
+        /// with what was found of them forgotten.
+        func stillUnread(_ numbers: [Int]) -> [Int] {
+            let unread = numbers.filter { trusted(found[$0] ?? [], of: print.rows[$0]).isEmpty }
+            for number in unread { found[number] = nil }
+            return unread
         }
-        let short = lost.numbers.filter { partings[$0] == nil }, long = lost.numbers.filter { partings[$0] != nil }
-        guard try readApart(short), try readApart(long) else { return lost.putRight(lines, with: found) }
-        let unread = long.filter { trusted(found[$0] ?? [], of: print.rows[$0]).isEmpty }
-        for number in unread { found[number] = nil }
-        _ = try readApart(unread, partedAt: partings)
-        for number in unread { found[number] = joined(trusted(found[number] ?? [], of: print.rows[number])) }
-        let count = unread.count(where: { found[$0]?.isEmpty == false })
-        if count > 0 { DiagnosticLog.event(.import, "LONG_LINES_LOST: \(count) lines of a page were read only in parts") }
-        return lost.putRight(lines, with: found)
+        /// Reads the lost rows again by `read`, the long ones in parts where
+        /// nothing is found of them whole; false when a reading failed.
+        func readLost(by read: (CGImage) throws -> [RecognizedTextLine]) throws -> Bool {
+            // Where each long row is parted, if nothing is found of it whole.
+            var partings: [Int: [CGFloat]] = [:]
+            for number in lost.numbers {
+                let places = print.rows[number].partings(in: print.ink)
+                if !places.isEmpty { partings[number] = places }
+            }
+            let short = lost.numbers.filter { partings[$0] == nil }, long = lost.numbers.filter { partings[$0] != nil }
+            guard try readApart(short, by: read), try readApart(long, by: read) else { return false }
+            let unread = stillUnread(long)
+            let isRead = try readApart(unread, partedAt: partings, by: read)
+            for number in unread { found[number] = joined(trusted(found[number] ?? [], of: print.rows[number])) }
+            let count = unread.count(where: { found[$0]?.isEmpty == false })
+            if count > 0 { DiagnosticLog.event(.import, "LONG_LINES_LOST: \(count) lines of a page were read only in parts") }
+            return isRead
+        }
+
+        if let readEveryScript, readsEveryScript {
+            _ = try readLost(by: readEveryScript)
+        } else if try readLost(by: read), let readEveryScript {
+            // What is left is a drawing's, or a line in another script.
+            let unread = stillUnread(lost.numbers)
+            _ = try readApart(unread, by: readEveryScript)
+            for number in unread where !PageScripts.othersAre(in: found[number] ?? []) { found[number] = nil }
+        }
+        return lost.putRight(lines, with: withoutRowsAcrossUprightLines(found, on: print))
+    }
+
+    /// Notes in the log why a page, or rows of it, were not read again.
+    private static func logUnread(_ error: any Error) {
+        DiagnosticLog.event(.import, "LOST_ROWS_NOT_READ: \(String(describing: error))")
+    }
+
+    /// Whether `lines` leave most of the page `print` is on unread: the lines
+    /// the recognizer is sure of hold less than half of the letters in its
+    /// rows. `countingLittleText`, also when it is sure of hardly any letter
+    /// where there is ink: a few characters in a balloon are no row.
+    private static func leavesMostUnread(_ lines: [RecognizedTextLine], of print: PagePrint, countingLittleText: Bool) -> Bool {
+        let sure = lines.filter(\.isSure)
+        if countingLittleText, letters(of: sure).count < PageScripts.fewLetters { return !print.pieces.pieces.isEmpty }
+        let frames = sure.map { LineFrame($0, on: CGSize(width: print.ink.width, height: print.ink.height)) }
+        var held = 0, all = 0
+        for row in print.rows {
+            let near = frames.filter { $0.reaches(row) }
+            held += row.letters.count { letter in near.contains { $0.holds(letter.center) } }
+            all += row.letters.count
+        }
+        return 2 * held < all
     }
 
     // MARK: - Finding What Is Lost
@@ -203,6 +266,29 @@ package struct LostRows {
         return frames.indices.contains { frames[$0].holds(middle) && !group.lines.contains($0) }
     }
 
+    /// `found`, what was read of the rows of `print` alone, without the rows
+    /// of Chinese and Japanese on a page set in upright lines: such a row takes
+    /// a character out of each of them, and is read as surely as any.
+    ///
+    /// Its characters are further from each other than it is from the row
+    /// under it, the next characters of the same lines. Not every row is
+    /// found on such a page, so when half of them stand so, all are left out.
+    private static func withoutRowsAcrossUprightLines(
+        _ found: [Int: [RecognizedTextLine]], on print: PagePrint
+    ) -> [Int: [RecognizedTextLine]] {
+        /// Whether the characters of `line`, read of the row `number`, stand further apart than the row and the next.
+        func isAcross(_ line: RecognizedTextLine, _ number: Int) -> Bool {
+            let row = print.rows[number]
+            let toNextRow = print.rows.lazy.filter { min(row.right, $0.right) > max(row.left, $0.left) }
+                .map { abs(row.drop(to: $0)) }.filter { $0 > row.letterHeight / 2 }.min()
+            let width = line.normalizedBounds.width * CGFloat(print.ink.width)
+            return toNextRow.map { width / CGFloat(line.text.count) > $0 } ?? false
+        }
+        let rows = found.compactMapValues { lines in lines.first(where: \.maySetUpright) }
+        guard !rows.isEmpty, 2 * rows.count(where: { isAcross($0.value, $0.key) }) >= rows.count else { return found }
+        return found.filter { rows[$0.key] == nil }
+    }
+
     /// Whether `lines` have at least half of the words of `line`.
     private static func words(of lines: [RecognizedTextLine], include line: RecognizedTextLine) -> Bool {
         /// The words of `text`, without their marks.
@@ -218,7 +304,7 @@ package struct LostRows {
     /// figures and the row's ink is too uneven for them: leaves, beads, and
     /// the heads of a crowd are read as noughts and eights.
     private static func trusted(_ lines: [RecognizedTextLine], of row: LetterRow) -> [RecognizedTextLine] {
-        let sure = lines.filter { $0.confidence >= leastConfidence }
+        let sure = lines.filter(\.isSure)
         let letters = letters(of: sure)
         guard 2 * letters.count >= row.letters.count, Set(letters).count > 1 else { return [] }
         let figures = letters.filter { $0.isNumber || $0 == "o" }
@@ -226,13 +312,14 @@ package struct LostRows {
     }
 
     /// The one line that `parts`, read of a row, make, in their order from the
-    /// left, with a space between two parts where their script has one (B159);
-    /// none for no parts.
+    /// left, or from the right in Arabic, with a space between two parts where
+    /// their script has one (B159); none for no parts.
     static func joined(_ parts: [RecognizedTextLine]) -> [RecognizedTextLine] {
         let parts = parts.sortedStably { $0.normalizedBounds.minX < $1.normalizedBounds.minX }
         guard var line = parts.first, let last = parts.last else { return [] }
-        for part in parts.dropFirst() {
-            line.text += (line.text.takesSpace(before: part.text) ? " " : "") + part.text
+        let texts = parts.map(\.text)
+        line.text = (RecognizedTextLine.areReadFromTheRight(parts) ? texts.reversed() : texts).reduce(into: "") { text, part in
+            text += (!text.isEmpty && text.takesSpace(before: part) ? " " : "") + part
         }
         line.normalizedBounds = parts.map(\.normalizedBounds).reduce(.null) { $0.union($1) }
         if let start = line.corners, let end = last.corners {

@@ -35,6 +35,16 @@ final class RecognizedTextLineTests: XCTestCase {
         XCTAssertTrue(dish.isOnRow(of: price))
     }
 
+    /// On an Arabic page the two are read from the right, though the price is
+    /// in figures, and an Arabic name in an English list changes nothing.
+    func testAnArabicRowIsReadFromTheRight() {
+        let price = RecognizedTextLine(text: "6.50", normalizedBounds: CGRect(x: 0.1, y: 0.508, width: 0.1, height: 0.02))
+        let dish = RecognizedTextLine(text: "شوربة العدس", normalizedBounds: CGRect(x: 0.5, y: 0.500, width: 0.4, height: 0.02))
+        let title = RecognizedTextLine(text: "Lunch at the harbour cafe", normalizedBounds: CGRect(x: 0.1, y: 0.7, width: 0.8, height: 0.02))
+        XCTAssertEqual(RecognizedTextLine.inReadingOrder([price, dish]), [dish, price])
+        XCTAssertEqual(RecognizedTextLine.inReadingOrder([dish, price, title]), [title, price, dish])
+    }
+
     /// Each price is read after its own dish on a page that leans in the
     /// picture, however it was photographed: level, nearly level, askew, or
     /// from the side, where the rows at the top lean one way and those at the

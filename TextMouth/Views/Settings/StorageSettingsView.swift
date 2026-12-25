@@ -401,7 +401,7 @@ enum StorageSettingsWording {
 
     /// What the question before Redo Text Extraction says, in a library
     /// where `editedBooks` books hold text the listener changed with Edit
-    /// Text (`LibraryViewModel.editedBooksRedoReplaces`): the work replaces
+    /// Text (`LibraryViewModel.editedBooksRedoReplaces(access:)`): the work replaces
     /// it, and TextMouth keeps a copy of it in the book's package. The Mac's
     /// question names the package. The iPhone names the list and ends
     /// with what pauses the work there.
@@ -1228,8 +1228,10 @@ private struct StorageExtractionRows: View {
 
     var body: some View {
         Button(StorageSettingsWording.redoExtractionTitle) {
-            editedBooks = library.editedBooksRedoReplaces
-            asking = true
+            Task {
+                editedBooks = await library.editedBooksRedoReplaces()
+                asking = true
+            }
         }
         .disabled(extraction.isExtracting || isMovingLibrary)
         .accessibilityLabel(StorageSettingsWording.redoExtractionLabel)
