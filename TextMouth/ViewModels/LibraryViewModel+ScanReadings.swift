@@ -193,8 +193,10 @@ extension LibraryViewModel {
                     isOpenInReader: { activity.isOpenInReader($0) }
                 )
                 skips.log()
+                // A write that a book's move or removal undid has no failure of its own to tell.
+                let isUnwritten = update.summary == nil && skips.count == 0 && held.books.isEmpty
                 return (update, TextCachesLeft(
-                    inCloud: skips.count, heldByEdits: held.books.count, unread: unread.books.isEmpty ? [] : [book.title]
+                    inCloud: skips.count, heldByEdits: held.books.count, unread: isUnwritten ? [book.title] : []
                 ))
             }
         }
