@@ -146,6 +146,14 @@ final class OggConversionProgress: ObservableObject {
         line.contains { $0.isAsked && !$0.isCancelled && $0.bookID == bookID }
     }
 
+    /// How much of the book `bookID` is converted, from 0 to 99: 0 before its
+    /// turn, and while a conversion of it that was cancelled clears up, since
+    /// the next one starts over.
+    func percent(of bookID: UUID) -> Int {
+        guard underWay?.id == bookID, !line.contains(where: { $0.hasBegun && $0.isCancelled }) else { return 0 }
+        return percent
+    }
+
     /// Runs `work`, the conversion of one book, once every conversion put in
     /// line before it has ended, then hands `ended` what it came to, when it
     /// is in line no more. A cancelled conversion whose turn never came does
@@ -183,9 +191,10 @@ final class OggConversionProgress: ObservableObject {
     }
 
     /// Cancels the conversion of the book `bookID`, under way or in line.
-    /// - Returns: Whether the book is as it was, known once what had begun
-    ///   has cleared up after itself: false for one that had come as far as
-    ///   the book's own files, and was finished.
+    /// - Returns: Whether that left the book as it was, known once what had
+    ///   begun has cleared up after itself: false for one that had come as far
+    ///   as the book's own files, and was finished, and when nothing was left
+    ///   to cancel.
     func cancel(_ bookID: UUID) -> Task<Bool, Never> {
         let jobs = line.filter { $0.bookID == bookID && !$0.isCancelled }
         for job in jobs {
@@ -197,7 +206,7 @@ final class OggConversionProgress: ObservableObject {
         let begun = jobs.filter(\.hasBegun)
         return Task {
             for job in begun { await job.task?.value }
-            return !begun.contains { $0.result?.isConverted == true }
+            return !jobs.isEmpty && !begun.contains { $0.result?.isConverted == true }
         }
     }
 

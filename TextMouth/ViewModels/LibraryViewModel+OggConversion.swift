@@ -276,7 +276,15 @@ extension LibraryViewModel {
             }
             return result
         } then: { [weak self] result in
-            guard let self, let title = self.bookByID(bookID)?.title else { return }
+            // Whoever cancelled it told the reader and the listener then
+            // (`cancelConversion(ofBook:saying:)`). A reader that waits now
+            // was asked to play since, and waits for the next conversion.
+            guard let self, result != .cancelled else { return }
+            guard let title = self.bookByID(bookID)?.title else {
+                // The book was removed: a reader still open waits no more.
+                self.oggConversion.tellWaiting(for: bookID, .cancelled)
+                return
+            }
             let ending = Self.ending(of: result, title: title)
             if case .ready = ending { self.oggConversion.converted.send(bookID) }
             guard !self.oggConversion.tellWaiting(for: bookID, ending) else { return }
@@ -327,11 +335,13 @@ extension LibraryViewModel {
         saying words: @escaping (_ title: String) -> String = OggConversionWording.cancelled(title:)
     ) {
         // A book removed meanwhile is known by the conversion alone.
-        guard let title = bookByID(bookID)?.title ?? oggConversion.underWay?.title else { return }
+        let underWay = oggConversion.underWay.flatMap { $0.id == bookID ? $0.title : nil }
+        guard let title = bookByID(bookID)?.title ?? underWay else { return }
         let isUnchanged = oggConversion.cancel(bookID)
         oggConversion.tellWaiting(for: bookID, .cancelled)
         Task {
-            guard await isUnchanged.value else { return }
+            // Played again meanwhile, it is converted anew, as Play said.
+            guard await isUnchanged.value, !oggConversion.isAskedFor(bookID) else { return }
             VoiceOverAnnouncer.announceAfterReaderCloses(words(title), from: nil)
         }
     }

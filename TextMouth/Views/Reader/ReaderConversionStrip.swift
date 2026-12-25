@@ -21,13 +21,13 @@ struct ReaderConversionStrip: View {
     /// How far the book has come, in words, whether its turn has come or not.
     var status: String {
         conversion.underWay?.id == bookID
-            ? OggConversionProgress.percentConverted(conversion.percent) : OggConversionWording.inLine
+            ? OggConversionProgress.percentConverted(conversion.percent(of: bookID)) : OggConversionWording.inLine
     }
 
     var body: some View {
         if conversion.isAskedFor(bookID) {
             HStack(spacing: 12) {
-                ProgressView(value: conversion.underWay?.id == bookID ? Double(conversion.percent) : 0, total: 100) {
+                ProgressView(value: Double(conversion.percent(of: bookID)), total: 100) {
                     Text(OggConversionProgress.title)
                 } currentValueLabel: {
                     Text(status)

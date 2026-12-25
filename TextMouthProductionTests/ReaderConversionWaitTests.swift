@@ -198,6 +198,80 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         scene.reader.stop()
     }
 
+    /// A Play while the cancelled conversion still clears up waits for the
+    /// next one, which starts the book. It counts from the beginning again,
+    /// and nothing says that the conversion was cancelled.
+    func testAPlayRightAfterCancelStartsTheBook() async throws {
+        let scene = try await makeScene("Wait Replay")
+        scene.reader.play()
+        try await scene.waitUntilConverting()
+        scene.conversion.reach(bytes: 420, of: 1_000)
+
+        scene.world.library.cancelConversionUnderWay()
+        scene.reader.play()
+
+        XCTAssertTrue(scene.reader.isWaitingForConversion)
+        try scene.finishConversion()
+        await waitForConversion(of: scene.book, in: scene.world)
+        XCTAssertNotNil(scene.reader.audioPlaybackService.loadedURL, "The cancelled conversion's end stopped the new Play")
+        XCTAssertEqual(scene.heard(), [Self.starts, "25 percent converted", Self.starts])
+        scene.reader.stop()
+    }
+
+    /// A book cancelled while it waits its turn, and played again, starts in
+    /// its turn: the end of the one ahead brings the cancelled conversion's
+    /// own end, which is no longer anybody's.
+    func testABookCancelledInLineAndPlayedAgainStartsInItsTurn() async throws {
+        let scene = try await makeScene("Wait Replay Behind")
+        let (ahead, file) = try makeBook("Breakwater.m4a", from: scene.aac, in: scene.world)
+        try Self.opus.write(to: file)
+        scene.world.library.requestOggConversion(ofBook: ahead.id)
+        let begun = await eventually(timeout: 30) { scene.conversion.underWay?.id == ahead.id }
+        XCTAssertTrue(begun, "The conversion ahead never began")
+
+        scene.reader.play()
+        scene.world.library.cancelConversion(ofBook: scene.book.id)
+        XCTAssertFalse(scene.reader.isCurrentlyPlaying)
+        scene.reader.play()
+        try scene.finishConversion()
+        await waitForConversion(of: scene.book, in: scene.world)
+
+        XCTAssertNotNil(scene.reader.audioPlaybackService.loadedURL, "The book did not start in its turn")
+        scene.reader.stop()
+    }
+
+    /// A Cancel that comes once the book is converted, as the end of the
+    /// iPhone's system task may, doesn't say that the book is unchanged.
+    func testACancelAfterTheEndClaimsNothing() async throws {
+        let scene = try await makeScene("Wait Late Cancel")
+        try scene.finishConversion()
+        scene.reader.play()
+        await waitForConversion(of: scene.book, in: scene.world)
+
+        let isUnchanged = await scene.conversion.cancel(scene.book.id).value
+
+        XCTAssertFalse(isUnchanged)
+        XCTAssertEqual(try Data(contentsOf: scene.file), scene.aac)
+        scene.reader.stop()
+    }
+
+    /// A reader whose book left the library while it waited doesn't show
+    /// Playing for ever.
+    func testAReaderOfARemovedBookWaitsNoMore() async throws {
+        let scene = try await makeScene("Wait Removed")
+        scene.reader.play()
+        try await scene.waitUntilConverting()
+
+        scene.world.library.library.books.removeAll { $0.id == scene.book.id }
+        try scene.finishConversion()
+        await waitForConversion(of: scene.book, in: scene.world)
+
+        XCTAssertFalse(scene.reader.isWaitingForConversion)
+        XCTAssertFalse(scene.reader.isCurrentlyPlaying)
+        XCTAssertNil(scene.reader.audioPlaybackService.loadedURL)
+        XCTAssertEqual(hiddenFiles(beside: scene.file), [])
+    }
+
     /// Cancel during the pass over the library at launch ends the pass and
     /// leaves it for the next launch, every book as it was.
     func testCancelEndsThePassAtLaunchUntilTheNext() async throws {

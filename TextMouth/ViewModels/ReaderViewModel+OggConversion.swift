@@ -101,7 +101,7 @@ extension ReaderViewModel {
             "READER_WAITS_FOR_CONVERSION: \(book.title): chapter \(currentChapterIndex + 1)"
         )
         let conversion = libraryViewModel.oggConversion
-        let percent = conversion.underWay?.id == book.id ? conversion.percent : 0
+        let percent = conversion.percent(of: book.id)
         libraryViewModel.requestOggConversion(ofBook: book.id)
         conversion.wait(for: book.id) { [weak self] ending in self?.conversionEnded(ending) }
         var wait = ReaderConversionWait()
