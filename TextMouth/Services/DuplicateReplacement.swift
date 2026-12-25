@@ -516,8 +516,8 @@ enum DuplicateReplacement {
         /// The names at the top of the new package before anything was
         /// carried into it.
         let namesBefore: Set<String>
-        /// The sync version the old package named when its files were checked, which the new one names now; nil for a book
-        /// never sent, and with sync off.
+        /// The sync version the old package named when its files were checked, which the new one names now; nil when it hands
+        /// no pointer on (`OldPackage.pointerForReplacement(in:)`).
         fileprivate let version: String?
         /// Additions below folders the new import already had.
         fileprivate let originalAdditions: [String]
@@ -681,7 +681,7 @@ enum DuplicateReplacement {
             // Copying originals can take time. Never adopt a version whose
             // missing files we didn't check, or proceed without its pointer
             // if writing it fails. Do this before replacing any transcript.
-            if SyncActivity.isOn {
+            if SyncActivity.isOn || carried.pointer != nil {
                 guard StoreFetch.pointer(in: existing.tmbDirectory) == carried.pointer else {
                     throw Refusal.filesInCloud(title: existing.title)
                 }
@@ -866,29 +866,23 @@ enum DuplicateReplacement {
             if access.isInCloud(url) { throw refusal }
         }
 
-        /// Remove Download leaves the book's own file or tracks away. The
-        /// new copy supplies those, but its first backup would drop any
-        /// other missing file from every device, even a whole originals
-        /// folder that the package listing cannot show (B125, FU76).
+        /// The pointer the new package takes over, or nil for a book that was never synced.
+        ///
+        /// A pointer that cannot be read, or carried (`StoreFetch.canCarry`), stops the replacement while sync is on: the
+        /// missing files can come first. With sync off nothing can bring them, and the book is replaced without it: the new
+        /// copy then stays on this device alone, and the other devices lose nothing. Any other pointer is handed on with
+        /// sync off too, or the new copy would never go up once sync is on again (B238).
         func pointerForReplacement(in names: [String]) throws -> StorePointer? {
-            // A listed pointer that won't read gives no more proof than
-            // a placeholder whose manifest hasn't supplied its files yet.
-            guard SyncActivity.isOn, names.contains(StorePointer.fileName) else { return nil }
+            guard names.contains(StorePointer.fileName) else { return nil }
             let url = package.appendingPathComponent(StorePointer.fileName)
-            try requireOnThisMac(url)
-            let pointer = try read(url) { StoreFetch.pointer(in: package) }
-            guard let pointer, pointer.bookID == book.id, !pointer.manifest.isEmpty,
-                  !pointer.files.isEmpty else { throw refusal }
-            for file in pointer.files where !file.onThisDevice {
-                guard StoreFetch.isSafePackagePath(file.path), file.role == "content" else { throw refusal }
-                // Only a source named like a kept copy has this exception
-                // (B135). A bad flag must never turn a transcript or an
-                // actual dated safety copy into content.
-                if file.reservedContent == true {
-                    guard PackageFileNames.isKeptCopy(file.path), !StoreFetch.isNamedAsKeptHere(file.path) else { throw refusal }
-                }
+            do {
+                try requireOnThisMac(url)
+                guard let pointer = try read(url, { StoreFetch.pointer(in: package) }),
+                      StoreFetch.canCarry(pointer, of: book.id) else { throw refusal }
+                return pointer
+            } catch where !SyncActivity.isOn {
+                return nil
             }
-            return pointer
         }
 
         /// What `body` reads at `url`, with dataless files left in the cloud.

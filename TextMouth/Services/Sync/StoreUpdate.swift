@@ -415,6 +415,23 @@ extension StoreFetch {
         try Self.write(carried, in: new)
     }
 
+    /// Whether a replacement of the book `bookID` can carry `pointer`, which its package held, without taking a file from
+    /// the other devices that the new copy doesn't replace.
+    ///
+    /// Remove Download leaves the book's own file or tracks away. The new copy supplies those, but its first backup would
+    /// drop any other missing file from every device, even a whole originals folder that the package's listing cannot show
+    /// (B125, FU76). A placeholder whose manifest hasn't supplied its files yet proves nothing of them either.
+    static func canCarry(_ pointer: StorePointer, of bookID: UUID) -> Bool {
+        guard pointer.bookID == bookID, !pointer.manifest.isEmpty, !pointer.files.isEmpty else { return false }
+        return pointer.files.allSatisfy { file in
+            if file.onThisDevice { return true }
+            guard isSafePackagePath(file.path), file.role == "content" else { return false }
+            // Only a source named like a kept copy has this exception (B135). A bad flag must never turn a transcript or
+            // an actual dated safety copy into content.
+            return file.reservedContent != true || (PackageFileNames.isKeptCopy(file.path) && !isNamedAsKeptHere(file.path))
+        }
+    }
+
     /// Does what `carryPointer` does for a new package that holds all it will hold: whatever it lacks of the old one was
     /// replaced with it, and goes from the other devices too.
     static func handOn(_ pointer: StorePointer, to new: URL) throws {
