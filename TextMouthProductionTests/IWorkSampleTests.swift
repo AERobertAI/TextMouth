@@ -267,7 +267,7 @@ final class IWorkSampleTests: XCTestCase {
         XCTAssertEqual(pages.format, .iworkPages)
         XCTAssertEqual(pages.title, "allotment-minutes")
         XCTAssertEqual(pages.author, Book.unknownAuthor)
-        XCTAssertNil(pages.pageReaderVersion, "a Pages document has no pages")
+        XCTAssertEqual(pages.pageReaderVersion, "1.1.0", "so that a change of the reader reads it again")
         let pagesContent = try openedContent(of: pages)
         XCTAssertEqual(headingLines(of: pagesContent), [
             "1: Minutes of the Plot Holders", "2: Spring meeting, village hall", "1: Present",
