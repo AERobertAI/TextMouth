@@ -35,9 +35,10 @@ enum SyncFormats {
         try decode(StoreManifest.self, from: data, named: name)
     }
 
-    /// Reads a book's `.storeCopy.json`.
+    /// Reads a book's `.storeCopy.json`, also one that TextMouth 0.6.12 and earlier are not to read
+    /// (`StorePointer.replacementVersion`).
     static func decodePointer(_ data: Data, named name: String = StorePointer.fileName) throws -> StorePointer {
-        try decode(StorePointer.self, from: data, named: name)
+        try decode(StorePointer.self, from: data, named: name, upTo: StorePointer.replacementVersion)
     }
 
     /// Reads a change file or a snapshot.
@@ -66,9 +67,11 @@ enum SyncFormats {
 
     // MARK: - Common
 
-    /// Decodes `type` from `data` after checking its format version.
-    private static func decode<File: Decodable>(_ type: File.Type, from data: Data, named name: String) throws -> File {
-        try checkVersion(of: data, named: name)
+    /// Decodes `type` from `data` after checking that its format version is `latest` or earlier.
+    private static func decode<File: Decodable>(
+        _ type: File.Type, from data: Data, named name: String, upTo latest: Int = currentVersion
+    ) throws -> File {
+        try checkVersion(of: data, named: name, upTo: latest)
         do {
             return try SyncValueCoding.makeDecoder().decode(type, from: data)
         } catch {
@@ -76,11 +79,11 @@ enum SyncFormats {
         }
     }
 
-    /// Throws `.laterVersion` for a file whose `formatVersion` is above this one's, and
+    /// Throws `.laterVersion` for a file whose `formatVersion` is above `latest`, and
     /// `.damaged(file:)` for one that has none.
-    private static func checkVersion(of data: Data, named name: String) throws {
+    private static func checkVersion(of data: Data, named name: String, upTo latest: Int = currentVersion) throws {
         struct Header: Decodable { var formatVersion: Int }
         guard let header = try? JSONDecoder().decode(Header.self, from: data) else { throw SyncProblem.damaged(file: name) }
-        if header.formatVersion > currentVersion { throw SyncProblem.laterVersion }
+        if header.formatVersion > latest { throw SyncProblem.laterVersion }
     }
 }

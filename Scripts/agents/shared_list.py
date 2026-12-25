@@ -172,8 +172,9 @@ def from_letter(letter, run, known):
 
 def commits(request):
     """The commits beside the run's own that the parts of the request's list need on GitHub: the versions that parts are done with, and
-    those of the app that a VoiceOver part measures, which its bench's request names by "commit"."""
-    return set(re.findall(r'"(?:version|commit)": "([0-9a-f]{40})"', json.dumps(request.get(LIST_KEY, []))))
+    those of the app that a VoiceOver part measures, which its bench's request names by "commit" and, for the versions beside that one, by
+    a name of their own under "versions"."""
+    return set(re.findall(r'": "([0-9a-f]{40})"', json.dumps(request.get(LIST_KEY, []))))
 
 
 def job_count(request, listed):

@@ -420,12 +420,12 @@ extension ReaderViewModel {
         }
     }
 
-    /// Goes on opening a book that its web address brings
-    /// (`Book.staysOffSyncBackup`), whose load failed with `error` at
-    /// `filePath`: when its package is gone from this device, or was never
-    /// here, the page is fetched as a book not here is downloaded, and the
-    /// load after it finds the place by its words (B196). A book that is here
-    /// shows the error.
+    /// Goes on opening a book from a web address, whose load failed with
+    /// `error` at `filePath`: when its package is gone from this device, or
+    /// was never here, and only its address brings it
+    /// (`LibraryViewModel.lookForWebBook(_:)`), the page is fetched as a book
+    /// not here is downloaded, and the load after it finds the place by its
+    /// words (B196). Any other book shows the error.
     func fetchFromWebAddress(insteadOf error: Error, readFrom filePath: String) {
         Task { @MainActor [weak self] in
             guard let self, !self.hasClosed else { return }

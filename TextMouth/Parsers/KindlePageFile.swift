@@ -132,7 +132,7 @@ package struct KindlePageFile: Equatable, Sendable {
     }
 
     /// The page file beside the book at `book`: the file in its folder with its name and the
-    /// extension `apnx` (or `APNX`, as a disk that tells case apart may hold it), on this device
+    /// extension `apnx` (in any letter case, as a disk that tells case apart may hold it), on this device
     /// and not only in the cloud (`CompanionFiles.file(beside:withExtension:)`); nil when there is
     /// none, and for a page file, which is not its own.
     package static func companion(of book: URL) -> URL? {

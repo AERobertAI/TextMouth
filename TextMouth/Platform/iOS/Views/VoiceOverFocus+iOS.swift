@@ -550,8 +550,6 @@ struct InitialVoiceOverFocusModifier: ViewModifier {
     /// Gives the control the keyboard. The Mac waits until VoiceOver has arrived; the iPhone gives it 0.15 seconds after
     /// the control appears, after the sheet's own animation, as the shared views always did.
     var takesKeyboard: (@MainActor () -> Void)?
-    /// Whether the Mac asks VoiceOver for the control before the keyboard comes; unused on the iPhone.
-    var keyboardFollows = false
 
     /// Sets `voiceOverFocusID` on the target; any other element is unchanged.
     @ViewBuilder

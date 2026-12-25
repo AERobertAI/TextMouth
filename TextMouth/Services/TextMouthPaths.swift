@@ -309,6 +309,20 @@ enum TextMouthPaths {
         return "\(parts.title)-\(parts.author)\(ending)"
     }
 
+    /// The name of `book`'s own package in the library folder at `folder`:
+    /// the one that an earlier run left there, or else the one `tmbName`
+    /// gives. An older TextMouth cut a long title and author elsewhere (B44),
+    /// so a package it left half-made is known by its ending, the book's ID,
+    /// which no other book's has (B84); never `shared`, a package that several
+    /// books use. A folder that can't be listed without a download, or at
+    /// all, gives the usual name.
+    static func ownTMBName(of book: Book, in folder: URL, besides shared: String? = nil) -> String {
+        let usual = tmbName(title: book.title, author: book.author, dateAdded: book.dateAdded, bookID: book.id)
+        let names = DatalessFiles.withoutDownloading { try? FileManager.default.contentsOfDirectory(atPath: folder.path) } ?? []
+        guard !names.contains(usual) else { return usual }
+        return names.filter { $0 != shared && $0.hasSuffix("-\(book.id.uuidString.lowercased()).tmb") }.min() ?? usual
+    }
+
     /// Full path to a .tmb package in a given library folder
     static func tmbPath(folderPath: String, tmbName: String) -> URL {
         if folderPath.isEmpty {

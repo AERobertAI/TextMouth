@@ -221,7 +221,9 @@ final class StoreBookStorage: BookCloudStorage {
         #endif
     }
 
-    /// The contract's error for a fetch's: offline and stalled keep their own, anything else is the provider's.
+    /// The contract's error for a fetch's: offline and stalled keep their own, anything else is the provider's. A copy in
+    /// the folder that is damaged, or that lacks a file, is called that (FU94): its bytes have arrived, and the folder is
+    /// the right one. The system's own words for a missing file would read out its name, a digest of 64 characters.
     static func cloudError(for error: Error) -> Error {
         // The package moved or changed during the download. A new
         // attempt starts from its current location and pointer.
@@ -233,8 +235,12 @@ final class StoreBookStorage: BookCloudStorage {
         case .offline: return BookCloudError.offline
         case .notDownloaded: return BookCloudError.provider(stalledSentence(onCostlyPath: SyncActivity.pathIsCostly))
         case .some(.folderBusy): return BookCloudError.provider(SyncWording.folderBusy)
-        case .some(.damaged), .some(.notASyncFolder): return BookCloudError.provider(SyncWording.notASyncFolder)
+        case .some(.damaged): return BookCloudError.provider(SyncWording.fetchDamaged)
+        case .some(.laterVersion): return BookCloudError.provider(SyncWording.statusLaterVersion)
+        case .some(.anotherStore): return BookCloudError.provider(SyncWording.anotherStore)
+        case .some(.notASyncFolder): return BookCloudError.provider(SyncWording.notASyncFolder)
         case .some(.folderMissing): return BookCloudError.provider(SyncWording.statusFolderMissing(device: SyncWording.thisDevice(isPhone: Self.isPhone)))
+        case nil where (error as? CocoaError)?.code == .fileReadNoSuchFile: return BookCloudError.provider(SyncWording.fetchIncomplete)
         default: return error
         }
     }

@@ -542785,6 +542785,162 @@
         }
       }
     },
+    "narratedPlaces.cannotBeSkipped" : {
+      "comment" : "Said after Replace Existing put an audiobook in place of a copy read aloud from text, when the listener had TextMouth skip sections of that copy whose headings the audiobook doesn't have. %@ lists those headings in quotation marks, one or more, such as \"“Notes” and “Index”\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لا يمكن التخطي في التسجيل، لأنه لا يحتوي على عنوان كهذا: %@."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "রেকর্ডিংয়ে এটি বাদ দেওয়া যায় না, কারণ তাতে এমন কোনো হেডিং নেই: %@।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kann in der Aufnahme nicht übersprungen werden, weil sie keine solche Überschrift hat: %@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can't be skipped in the recording, because it has no such heading: %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se puede omitir en la grabación, porque no tiene ese encabezado: %@."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "در ضبط نمی‌توان از آن رد شد، چون چنین سرفصلی در آن نیست: %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Impossible à ignorer dans l’enregistrement, car il ne contient pas cet en-tête : %@."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "אי אפשר לדלג בהקלטה, כי אין בה כותרת כזו: %@."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "रिकॉर्डिंग में इसे छोड़ा नहीं जा सकता, क्योंकि उसमें ऐसी कोई हेडिंग नहीं है: %@।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tidak dapat dilewati dalam rekaman, karena tidak ada judul seperti ini di sana: %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non si può saltare nella registrazione, perché non contiene questa intestazione: %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "録音には次の見出しがないため、スキップできません：%@。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "녹음에 다음 제목이 없어 건너뛸 수 없습니다: %@."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kan in de opname niet worden overgeslagen, omdat die geen kop met deze naam heeft: %@."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nie można pominąć w nagraniu, ponieważ nie ma w nim takiego nagłówka: %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Não é possível ignorar na gravação, porque ela não tem este cabeçalho: %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Невозможно пропустить в записи, потому что в ней нет такого заголовка: %@."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kan inte hoppas över i inspelningen, eftersom den inte har någon sådan rubrik: %@."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ข้ามในการบันทึกเสียงไม่ได้ เพราะไม่มีหัวข้อนี้: %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kayıtta atlanamaz, çünkü kayıtta böyle bir başlık yok: %@."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Неможливо пропустити в записі, бо в ньому немає такого заголовка: %@."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ریکارڈنگ میں اسے چھوڑا نہیں جا سکتا، کیونکہ اس میں ایسی کوئی سرخی نہیں ہے: %@۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Không thể bỏ qua trong bản ghi âm, vì bản ghi âm không có tiêu đề này: %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "无法在录音中跳过，因为录音中没有这样的标题：%@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "無法在錄音中略過，因為錄音中沒有這樣的標題：%@。"
+          }
+        }
+      }
+    },
     "narratedPlaces.notMoved" : {
       "comment" : "Error shown when Replace Existing could not find where the new copy, an audiobook, reads the words at the reading position and bookmarks of the library's copy, which is read aloud from text. Nothing was replaced.",
       "extractionState" : "manual",
@@ -811993,6 +812149,318 @@
         }
       }
     },
+    "sync.fetch.damaged" : {
+      "comment" : "Why a book's download from the sync folder stopped, said after \"iCloud Drive couldn't download the book:\". \"Its\" and \"it\" are the book.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نسخته في iCloud Drive تالفة. إذا كان الكتاب على جهاز آخر من أجهزتك، فقد يظل فتحه ممكنًا هناك."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive-এ থাকা এর কপিটি ক্ষতিগ্রস্ত। আপনার অন্য কোনো ডিভাইসে বইটি থাকলে সেখানে হয়তো এখনও খুলবে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Seine Kopie in iCloud Drive ist beschädigt. Falls ein anderes deiner Geräte das Buch hat, lässt es sich dort vielleicht noch öffnen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Its copy in iCloud Drive is damaged. If another of your devices has the book, it may still open there."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Su copia en iCloud Drive está dañada. Si otro de tus dispositivos tiene el libro, puede que allí aún se abra."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نسخهٔ آن در iCloud Drive آسیب دیده است. اگر کتاب در دستگاه دیگری از شما باشد، شاید آنجا هنوز باز شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sa copie dans iCloud Drive est endommagée. Si le livre se trouve sur un autre de vos appareils, il s’y ouvre peut-être encore."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "העותק שלו ב-iCloud Drive פגום. אם הספר נמצא במכשיר אחר שלך, ייתכן שהוא עדיין נפתח שם."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive में मौजूद इसकी प्रति क्षतिग्रस्त है। अगर आपके किसी दूसरे डिवाइस पर यह पुस्तक है, तो हो सकता है कि वहाँ यह अब भी खुल जाए।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Salinannya di iCloud Drive rusak. Jika buku ini ada di perangkat Anda yang lain, mungkin buku ini masih bisa dibuka di sana."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La sua copia in iCloud Drive è danneggiata. Se il libro è su un altro dei tuoi dispositivi, lì potrebbe ancora aprirsi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive にあるこのブックのコピーは壊れています。ほかのデバイスにこのブックがあれば、そこではまだ開ける可能性があります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive에 있는 이 책의 사본이 손상되었습니다. 사용자의 다른 기기에 이 책이 있으면 그 기기에서는 아직 열릴 수도 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De kopie ervan in iCloud Drive is beschadigd. Als het boek op een ander apparaat van je staat, gaat het daar misschien nog open."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Jej kopia w iCloud Drive jest uszkodzona. Jeśli książka jest na innym Twoim urządzeniu, być może tam nadal się otwiera."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "A cópia dele no iCloud Drive está danificada. Se outro dos seus dispositivos tiver o livro, talvez ele ainda abra lá."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Её копия в iCloud Drive повреждена. Если книга есть на другом вашем устройстве, возможно, там она ещё открывается."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dess kopia i iCloud Drive är skadad. Om boken finns på en annan av dina enheter kanske den fortfarande går att öppna där."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "สำเนาของหนังสือใน iCloud Drive เสียหาย หากอุปกรณ์เครื่องอื่นของคุณมีหนังสือเล่มนี้ อาจยังเปิดที่นั่นได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive'daki kopyası hasarlı. Kitap başka bir aygıtınızda varsa orada hâlâ açılabilir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Її копію в iCloud Drive пошкоджено. Якщо книга є на іншому вашому пристрої, можливо, там вона ще відкривається."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive میں موجود اس کی کاپی خراب ہے۔ اگر آپ کے کسی اور ڈیوائس پر یہ کتاب ہے تو ہو سکتا ہے وہاں یہ اب بھی کھل جائے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bản sao của sách trong iCloud Drive bị hỏng. Nếu một thiết bị khác của bạn có sách này, có thể vẫn mở được sách ở đó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "它在 iCloud Drive 中的副本已损坏。如果你的其他设备上有这本图书，在那里可能仍能打开。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "它在 iCloud Drive 中的副本已損毀。如果你的其他裝置上有這本書，在那裡可能仍可打開。"
+          }
+        }
+      }
+    },
+    "sync.fetch.incomplete" : {
+      "comment" : "Why a book's download from the sync folder stopped, said after \"iCloud Drive couldn't download the book:\". \"Its\" is the book's.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نسخته في iCloud Drive غير مكتملة. هناك ملف مفقود، أو لم يصل إليها بعد."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive-এ থাকা এর কপিটি সম্পূর্ণ নয়। একটি ফাইল নেই, অথবা এখনও সেখানে পৌঁছায়নি।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Seine Kopie in iCloud Drive ist nicht vollständig. Eine Datei fehlt oder ist dort noch nicht angekommen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Its copy in iCloud Drive isn't complete. A file is missing, or hasn't arrived there yet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Su copia en iCloud Drive no está completa. Falta un archivo, o aún no ha llegado allí."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نسخهٔ آن در iCloud Drive کامل نیست. فایلی کم است، یا هنوز به آنجا نرسیده است."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sa copie dans iCloud Drive n’est pas complète. Un fichier manque, ou n’y est pas encore arrivé."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "העותק שלו ב-iCloud Drive אינו שלם. חסר קובץ, או שהוא עדיין לא הגיע לשם."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive में मौजूद इसकी प्रति पूरी नहीं है। कोई फ़ाइल गायब है, या अभी वहाँ नहीं पहुँची है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Salinannya di iCloud Drive tidak lengkap. Ada file yang hilang, atau belum tiba di sana."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La sua copia in iCloud Drive non è completa. Un file manca o non è ancora arrivato lì."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive にあるこのブックのコピーは完全ではありません。ファイルが1つないか、まだ届いていません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive에 있는 이 책의 사본이 완전하지 않습니다. 파일이 없거나 아직 그곳에 도착하지 않았습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De kopie ervan in iCloud Drive is niet compleet. Er ontbreekt een bestand, of het is daar nog niet aangekomen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Jej kopia w iCloud Drive jest niekompletna. Brakuje pliku albo jeszcze tam nie dotarł."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "A cópia dele no iCloud Drive não está completa. Falta um arquivo, ou ele ainda não chegou lá."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Её копия в iCloud Drive неполная. Какого-то файла нет, или он туда ещё не поступил."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dess kopia i iCloud Drive är inte komplett. En fil saknas, eller har inte kommit dit än."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "สำเนาของหนังสือใน iCloud Drive ไม่ครบ มีไฟล์ขาดหายไป หรือยังมาไม่ถึงที่นั่น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive'daki kopyası tam değil. Bir dosya eksik ya da oraya henüz gelmedi."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Її копія в iCloud Drive неповна. Якогось файлу немає, або він туди ще не надійшов."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive میں موجود اس کی کاپی مکمل نہیں۔ کوئی فائل غائب ہے، یا ابھی وہاں نہیں پہنچی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bản sao của sách trong iCloud Drive chưa đầy đủ. Có một tệp bị thiếu, hoặc chưa đến đó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "它在 iCloud Drive 中的副本不完整。有一个文件缺失，或尚未传到那里。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "它在 iCloud Drive 中的副本不完整。有一個檔案遺失，或尚未傳到那裡。"
+          }
+        }
+      }
+    },
     "sync.fetch.stalled" : {
       "comment" : "Why a book's download from the sync folder stopped: iCloud Drive stopped sending its files. Said in the download view.",
       "extractionState" : "manual",
@@ -817801,6 +818269,162 @@
         }
       }
     },
+    "sync.status.emptied" : {
+      "comment" : "A line of the sync status: the files of some books in the library are empty, as a power cut can leave them, so TextMouth doesn't copy them. %@ is one or more book titles in quotation marks, such as \"“Emma” and “Persuasion”\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لم تُنسخ إلى iCloud Drive، لأن ملف الكتاب فارغ: %@. لإصلاح كتاب، استورد ملفه مرة أخرى."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive-এ কপি হয়নি, কারণ বইয়ের ফাইল খালি: %@। কোনো বই ঠিক করতে তার ফাইল আবার আমদানি করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nicht in iCloud Drive kopiert, weil die Datei des Buchs leer ist: %@. Um ein Buch zu reparieren, importiere seine Datei erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not copied to iCloud Drive, because the book's file is empty: %@. To repair a book, import its file again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sin copiar en iCloud Drive, porque el archivo del libro está vacío: %@. Para reparar un libro, vuelve a importar su archivo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "در iCloud Drive کپی نشده است، چون فایل کتاب خالی است: %@. برای تعمیر یک کتاب، فایل آن را دوباره وارد کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pas copié dans iCloud Drive, car le fichier du livre est vide : %@. Pour réparer un livre, importez de nouveau son fichier."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לא הועתק ל-iCloud Drive, כי הקובץ של הספר ריק: %@. כדי לתקן ספר, יש לייבא שוב את הקובץ שלו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive में कॉपी नहीं हुई, क्योंकि पुस्तक की फ़ाइल ख़ाली है: %@। पुस्तक को ठीक करने के लिए उसकी फ़ाइल फिर से आयात करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tidak disalin ke iCloud Drive, karena file bukunya kosong: %@. Untuk memperbaiki buku, impor lagi file-nya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non copiato in iCloud Drive, perché il file del libro è vuoto: %@. Per riparare un libro, importa di nuovo il suo file."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ブックのファイルが空のため、iCloud Drive にコピーされていません: %@。ブックを修復するには、そのファイルをもう一度読み込んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "책의 파일이 비어 있어 iCloud Drive에 복사되지 않았습니다: %@. 책을 복구하려면 해당 파일을 다시 가져오십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Niet gekopieerd naar iCloud Drive, omdat het bestand van het boek leeg is: %@. Importeer het bestand opnieuw om een boek te herstellen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nie skopiowano do iCloud Drive, bo plik książki jest pusty: %@. Aby naprawić książkę, zaimportuj jej plik ponownie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Não copiado para o iCloud Drive, porque o arquivo do livro está vazio: %@. Para reparar um livro, importe o arquivo dele de novo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не скопировано в iCloud Drive, потому что файл книги пуст: %@. Чтобы восстановить книгу, импортируйте её файл ещё раз."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Inte kopierat till iCloud Drive, eftersom bokens fil är tom: %@. Importera filen igen för att reparera en bok."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไม่ได้คัดลอกไปยัง iCloud Drive เพราะไฟล์ของหนังสือว่างเปล่า: %@ หากต้องการซ่อมหนังสือ ให้นำเข้าไฟล์ของหนังสืออีกครั้ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitabın dosyası boş olduğu için iCloud Drive'a kopyalanmadı: %@. Bir kitabı onarmak için dosyasını yeniden içe aktarın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не скопійовано в iCloud Drive, бо файл книги порожній: %@. Щоб відновити книгу, імпортуйте її файл ще раз."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive میں کاپی نہیں ہوئی، کیونکہ کتاب کی فائل خالی ہے: %@۔ کتاب کو ٹھیک کرنے کے لیے اس کی فائل دوبارہ درآمد کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chưa được sao chép vào iCloud Drive vì tệp của sách trống: %@. Để sửa một cuốn sách, hãy nhập lại tệp của sách đó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "未拷贝到 iCloud Drive，因为图书的文件是空的：%@。要修复图书，请重新导入其文件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "未拷貝到 iCloud Drive，因為書籍的檔案是空的：%@。若要修復書籍，請重新輸入其檔案。"
+          }
+        }
+      }
+    },
     "sync.status.folderMissing" : {
       "comment" : "The Sync status when the TextMouth Sync folder cannot be found. %@ names the device (\"this Mac\" or \"this iPhone\"), whose library is unchanged. TextMouth Sync is the folder's name and is not translated.",
       "extractionState" : "manual",
@@ -818265,6 +818889,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "此同步檔案夾由較新版本的 TextMouth 建立。請更新 TextMouth 以使用它。"
+          }
+        }
+      }
+    },
+    "sync.status.notCopied" : {
+      "comment" : "A line of the sync status: some books' newest files are only on this device, since copying them to iCloud Drive failed. %@ is one or more book titles in quotation marks, such as \"“Emma” and “Persuasion”\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لم تُنسخ إلى iCloud Drive بعد، لتعذّر قراءة ملف أو نسخه: %@. سيحاول TextMouth مرة أخرى."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এখনও iCloud Drive-এ কপি হয়নি, কারণ একটি ফাইল পড়া বা কপি করা যায়নি: %@। TextMouth আবার চেষ্টা করবে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Noch nicht in iCloud Drive kopiert, weil eine Datei nicht gelesen oder kopiert werden konnte: %@. TextMouth versucht es erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not copied to iCloud Drive yet, because a file couldn't be read or copied: %@. TextMouth will try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aún sin copiar en iCloud Drive, porque no se pudo leer o copiar un archivo: %@. TextMouth lo intentará de nuevo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "هنوز در iCloud Drive کپی نشده است، چون فایلی خوانده یا کپی نشد: %@. TextMouth دوباره تلاش می‌کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pas encore copié dans iCloud Drive, car un fichier n’a pas pu être lu ou copié : %@. TextMouth réessaiera."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "עדיין לא הועתק ל-iCloud Drive, כי לא ניתן היה לקרוא או להעתיק קובץ: %@. TextMouth ינסה שוב."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "अभी iCloud Drive में कॉपी नहीं हुई, क्योंकि कोई फ़ाइल पढ़ी या कॉपी नहीं की जा सकी: %@। TextMouth फिर से प्रयास करेगा।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Belum disalin ke iCloud Drive, karena ada file yang tidak dapat dibaca atau disalin: %@. TextMouth akan mencoba lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non ancora copiato in iCloud Drive, perché non è stato possibile leggere o copiare un file: %@. TextMouth riproverà."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ファイルを読み取れないかコピーできなかったため、iCloud Drive にまだコピーされていません: %@。TextMouth はもう一度試します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "파일을 읽거나 복사할 수 없어 아직 iCloud Drive에 복사되지 않음: %@. TextMouth가 다시 시도합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nog niet gekopieerd naar iCloud Drive, omdat een bestand niet kon worden gelezen of gekopieerd: %@. TextMouth probeert het opnieuw."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Jeszcze nie skopiowano do iCloud Drive, bo nie udało się odczytać lub skopiować pliku: %@. TextMouth spróbuje ponownie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ainda não copiado para o iCloud Drive, porque um arquivo não pôde ser lido ou copiado: %@. O TextMouth tentará novamente."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ещё не скопировано в iCloud Drive, так как не удалось прочитать или скопировать файл: %@. TextMouth повторит попытку."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ännu inte kopierat till iCloud Drive, eftersom en fil inte kunde läsas eller kopieras: %@. TextMouth försöker igen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ยังไม่ได้คัดลอกไปยัง iCloud Drive เพราะอ่านหรือคัดลอกไฟล์ไม่ได้: %@ TextMouth จะลองอีกครั้ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bir dosya okunamadığı veya kopyalanamadığı için henüz iCloud Drive'a kopyalanmadı: %@. TextMouth yeniden deneyecek."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ще не скопійовано в iCloud Drive, бо не вдалося прочитати або скопіювати файл: %@. TextMouth повторить спробу."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ابھی iCloud Drive میں کاپی نہیں ہوئی، کیونکہ ایک فائل پڑھی یا کاپی نہیں کی جا سکی: %@۔ TextMouth دوبارہ کوشش کرے گا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chưa được sao chép vào iCloud Drive vì không đọc hoặc sao chép được một tệp: %@. TextMouth sẽ thử lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "尚未拷贝到 iCloud Drive，因为有文件无法读取或拷贝：%@。TextMouth 会重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "尚未拷貝到 iCloud Drive，因為有檔案無法讀取或拷貝：%@。TextMouth 會再試一次。"
           }
         }
       }
@@ -819237,6 +820017,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "iCloud Drive 已滿，因此 %@ 和 %@ 未上傳。你在 %@ 上的書庫維持原樣。"
+          }
+        }
+      }
+    },
+    "sync.status.placesWaiting" : {
+      "comment" : "A line of the sync status: a book's file was replaced by its recording, or a recording by a text, and what the listener saved in it goes to the other devices only once the new file is in iCloud Drive. %1$@ is \"this Mac\" or \"this iPhone\"; %2$@ is one or more book titles in quotation marks, such as \"“Emma” and “Persuasion”\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تبقى الآن على %1$@ إلى أن يصبح ملف الكتاب الجديد في iCloud Drive: موضع القراءة والإشارات المرجعية والعناوين الرئيسية التي تم تخطيها في %2$@."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বইয়ের নতুন ফাইল iCloud Drive-এ না পৌঁছানো পর্যন্ত আপাতত %1$@-এ থাকছে: %2$@-এর পড়ার অবস্থান, বুকমার্ক ও বাদ দেওয়া হেডিং।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bleiben vorerst (%1$@), bis die neue Datei des Buchs in iCloud Drive ist: Leseposition, Lesezeichen und übersprungene Überschriften von %2$@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Staying on %@ for now, until the book's new file is in iCloud Drive: the reading position, bookmarks, and skipped headings of %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se quedan en %1$@ por ahora, hasta que el archivo nuevo del libro esté en iCloud Drive: la posición de lectura, los marcadores y los encabezados omitidos de %2$@."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تا رسیدن فایل جدید کتاب به iCloud Drive، فعلاً در %1$@ می‌مانند: موقعیت مطالعه، نشانک‌ها و سرفصل‌های ردشده‌ی %2$@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Restent sur %1$@ pour l’instant, jusqu’à ce que le nouveau fichier du livre soit dans iCloud Drive : la position de lecture, les signets et les en-têtes ignorés de %2$@."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "נשארים לעת עתה ב-%1$@, עד שהקובץ החדש של הספר יהיה ב-iCloud Drive: מיקום הקריאה, הסימניות והכותרות שדולגו של %2$@."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "पुस्तक की नई फ़ाइल iCloud Drive में आने तक फ़िलहाल %1$@ पर बने रहते हैं: %2$@ की पठन स्थिति, बुकमार्क और छोड़े गए हेडिंग।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tetap ada di %1$@ untuk sementara, sampai file baru buku ada di iCloud Drive: posisi baca, markah, dan tajuk yang dilewati dari %2$@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Restano su %1$@ per ora, finché il nuovo file del libro non è in iCloud Drive: la posizione di lettura, i segnalibri e le intestazioni saltate di %2$@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ブックの新しいファイルが iCloud Drive に入るまで、%1$@に当面残ります: %2$@の読み上げ位置、ブックマーク、スキップした見出し。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "책의 새 파일이 iCloud Drive에 저장될 때까지 당분간 남아 있는 항목(%1$@): %2$@의 읽기 위치, 북마크, 건너뛴 표제."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Blijven voorlopig (%1$@), tot het nieuwe bestand van het boek in iCloud Drive staat: de leespositie, bladwijzers en overgeslagen koppen van %2$@."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Na razie pozostają (%1$@), dopóki nowy plik książki nie znajdzie się w iCloud Drive: pozycja czytania, zakładki i pominięte nagłówki: %2$@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Continuam por enquanto (%1$@), até o novo arquivo do livro estar no iCloud Drive: a posição de leitura, os marcadores e os cabeçalhos ignorados de %2$@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Пока остаются (%1$@), пока новый файл книги не окажется в iCloud Drive: позиция чтения, закладки и пропущенные заголовки: %2$@."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Finns kvar tills vidare (%1$@), tills bokens nya fil är i iCloud Drive: läsposition, bokmärken och överhoppade rubriker i %2$@."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ยังอยู่บน %1$@ ไปก่อน จนกว่าไฟล์ใหม่ของหนังสือจะอยู่ใน iCloud Drive: ตำแหน่งการอ่าน ที่คั่นหน้า และหัวข้อที่ข้ามของ %2$@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitabın yeni dosyası iCloud Drive'a ulaşana kadar şimdilik kalıyor (%1$@): okuma konumu, yer imleri ve atlanan başlıklar (%2$@)."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Поки залишаються (%1$@), доки новий файл книги не опиниться в iCloud Drive: позиція читання, закладки та пропущені заголовки: %2$@."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتاب کی نئی فائل iCloud Drive میں آنے تک فی الحال %1$@ پر رہتے ہیں: %2$@ کی مطالعے کی پوزیشن، بک مارکس اور چھوڑی گئی سرخیاں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tạm thời vẫn ở trên %1$@, cho đến khi tệp mới của sách có trong iCloud Drive: vị trí đọc, dấu trang và các đề mục đã bỏ qua của %2$@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "暂时保留在 %1$@ 上，直到图书的新文件进入 iCloud Drive：%2$@的阅读位置、书签和已跳过的章节标题。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "暫時保留在 %1$@ 上，直到書籍的新檔案進入 iCloud Drive：%2$@的閱讀位置、書籤和已略過的標題。"
           }
         }
       }
@@ -879621,6 +880557,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "該位址不再提供相同種類的檔案（%@）。"
+          }
+        }
+      }
+    },
+    "webSource.mayBeAnotherPage" : {
+      "comment" : "Message of the alert that asks before a web page is loaded into a book again, and Book Information's reason for not loading it: the book's own copy of the page was lost, and the page at its web address may be another page by now.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لم تعد صفحة الكتاب موجودة على هذا الجهاز، والصفحة الموجودة الآن في عنوانه ليس لها العنوان نفسه ولا النص نفسه. قد تكون صفحة أخرى."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বইটির পৃষ্ঠা এই ডিভাইসে আর নেই, এবং এর ঠিকানায় এখন যে পৃষ্ঠা আছে তার শিরোনাম বা টেক্সট কোনোটিই আগের মতো নয়। এটি অন্য কোনো পৃষ্ঠা হতে পারে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Seite des Buchs ist nicht mehr auf diesem Gerät, und die Seite, die jetzt unter seiner Adresse steht, hat weder denselben Titel noch denselben Text. Es ist vielleicht eine andere Seite."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book's page is no longer on this device, and the page at its address now has neither the same title nor the same text. It may be another page."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La página del libro ya no está en este dispositivo, y la que hay ahora en su dirección no tiene el mismo título ni el mismo texto. Puede que sea otra página."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "صفحه‌ی کتاب دیگر در این دستگاه نیست، و صفحه‌ای که اکنون در نشانی آن قرار دارد نه همان عنوان را دارد و نه همان متن را. ممکن است صفحه‌ی دیگری باشد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La page du livre n’est plus sur cet appareil, et celle qui se trouve maintenant à son adresse n’a ni le même titre ni le même texte. C’est peut-être une autre page."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הדף של הספר כבר לא נמצא במכשיר הזה, ולדף שנמצא עכשיו בכתובת שלו אין אותה כותרת ולא אותו טקסט. ייתכן שזה דף אחר."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "पुस्तक का पृष्ठ अब इस डिवाइस पर नहीं है, और उसके पते पर अब जो पृष्ठ है, उसका न शीर्षक वही है और न टेक्स्ट। हो सकता है कि यह कोई दूसरा पृष्ठ हो।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Halaman buku ini tidak ada lagi di perangkat ini, dan halaman yang sekarang ada di alamatnya tidak memiliki judul maupun teks yang sama. Mungkin itu halaman lain."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La pagina del libro non è più su questo dispositivo, e quella che si trova ora al suo indirizzo non ha né lo stesso titolo né lo stesso testo. Potrebbe essere un’altra pagina."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このブックのページはこのデバイスにはもうありません。現在そのアドレスにあるページは、タイトルもテキストも元のものと異なります。別のページかもしれません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 책의 페이지가 더 이상 이 기기에 없으며, 지금 해당 주소에 있는 페이지는 제목도 텍스트도 원래와 다릅니다. 다른 페이지일 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De pagina van het boek staat niet meer op dit apparaat, en de pagina die nu op het adres staat, heeft niet dezelfde titel en ook niet dezelfde tekst. Het is misschien een andere pagina."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Strony tej książki nie ma już na tym urządzeniu, a strona, która jest teraz pod jej adresem, ma inny tytuł i inny tekst. Może to być inna strona."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "A página do livro não está mais neste dispositivo, e a que está agora no endereço dele não tem o mesmo título nem o mesmo texto. Pode ser outra página."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Страницы этой книги больше нет на этом устройстве, а у страницы, которая сейчас находится по её адресу, другой заголовок и другой текст. Возможно, это другая страница."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bokens sida finns inte längre på den här enheten, och sidan som nu finns på dess adress har varken samma titel eller samma text. Det kan vara en annan sida."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "หน้าของหนังสือไม่อยู่ในอุปกรณ์นี้แล้ว และหน้าที่อยู่ตามที่อยู่ของหนังสือตอนนี้มีทั้งชื่อและข้อความไม่ตรงกับหน้าเดิม อาจเป็นหน้าอื่น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitabın sayfası artık bu aygıtta değil ve adresinde şu anda bulunan sayfanın ne başlığı ne de metni aynı. Başka bir sayfa olabilir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Сторінки цієї книги більше немає на цьому пристрої, а сторінка, яка зараз є за її адресою, має інший заголовок і інший текст. Можливо, це інша сторінка."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتاب کا صفحہ اب اس ڈیوائس پر نہیں ہے، اور اس کے پتے پر اب جو صفحہ ہے اس کا نہ عنوان وہی ہے اور نہ متن۔ ہو سکتا ہے کہ یہ کوئی دوسرا صفحہ ہو۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Trang của sách không còn trên thiết bị này, và trang hiện có tại địa chỉ của sách không có cùng tiêu đề cũng như cùng văn bản. Đó có thể là một trang khác."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "这本书的页面已不在此设备上，而其地址现在的页面标题和文本都与原来不同。它可能是另一个页面。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "這本書的頁面已不在此裝置上，而其位址現在的頁面標題和文字都與原來不同。它可能是另一個頁面。"
           }
         }
       }

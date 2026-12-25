@@ -11,13 +11,23 @@ struct VoiceOverAction {
     /// VoiceOver hears after the name (FR22); nil for a command no key can
     /// run.
     let shortcut: ShortcutAction?
+    /// Its picture, a system symbol, on a button or in a menu that shows the
+    /// same command; nil for none.
+    let systemImage: String?
+    /// Whether it removes something for good, which a menu shows in red.
+    let isDestructive: Bool
     /// What choosing the action does.
     let perform: () -> Void
 
     /// The action named `name`, doing `perform`, as `shortcut`'s keys do.
-    init(_ name: String, shortcut: ShortcutAction? = nil, perform: @escaping () -> Void) {
+    init(
+        _ name: String, shortcut: ShortcutAction? = nil, systemImage: String? = nil, isDestructive: Bool = false,
+        perform: @escaping () -> Void
+    ) {
         self.name = name
         self.shortcut = shortcut
+        self.systemImage = systemImage
+        self.isDestructive = isDestructive
         self.perform = perform
     }
 }

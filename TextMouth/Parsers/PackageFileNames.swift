@@ -167,7 +167,9 @@ package enum PackageFileNames {
     package static let recordingTakeExtension = "caf"
 
     /// Whether the entry `name` in a package can be the book's own content:
-    /// anything that is not hidden and is not one of the files TextMouth
+    /// anything that is not hidden, unless it is `source`, the file that the
+    /// book's record names (an import before FU94 left a hidden file its
+    /// name), and is not one of the files TextMouth
     /// keeps beside the content (bookInfo.json and the content index beside
     /// it, the content.md text cache and the copies Edit Text keeps of it, a
     /// recording's origin record and its original take (`BookOrigin`), the
@@ -180,7 +182,7 @@ package enum PackageFileNames {
     /// (`isKindlePageFile`), the cachedAudio folder,
     /// and the removal marker).
     package static func isPackageContentName(_ name: String, source: String? = nil) -> Bool {
-        !name.hasPrefix(".")
+        (!name.hasPrefix(".") || isSource(name, of: source))
             && name != bookInfoFileName
             && name != contentIndexFileName
             && name != contentMarkdownFileName

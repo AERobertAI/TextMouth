@@ -198,6 +198,20 @@ extension StorePointer {
         return names.min().flatMap { isHere($0) ? $0 : nil }
     }
 
+    /// This pointer once the version it names lists the files that a replacement found away (`replacementVersion`): they are
+    /// away here, for the next download to bring, save one that this volume can't hold.
+    func listingFilesThatWaited(in package: URL) -> StorePointer {
+        guard formatVersion == Self.replacementVersion else { return self }
+        var pointer = self, version = contents
+        let waited = unheld ?? []
+        version.files += waited
+        let unheld = version.split(forVolumeOf: package, holding: self).unheld
+        pointer.files += waited.filter { !unheld.contains($0) }.map { $0.pointerEntry(here: false) }
+        pointer.unheld = unheld.isEmpty ? nil : unheld
+        pointer.formatVersion = SyncFormats.currentVersion
+        return pointer
+    }
+
     /// The entries that stay when this pointer is written anew with the files `named`, which leave them out: a file
     /// here with a reserved name, as 0.6.9 downloads a book's own without any row or record naming it. Its digest
     /// stays known, so a later version finds older bytes here, never a change made here that would go out over the
@@ -366,7 +380,7 @@ struct StoreFetch: Sendable {
 
     /// Whether the package at `package` certainly lacks the file at `path`. One look is enough for a file that is there,
     /// as nearly all of a book's are, and it can have thousands.
-    private static func isGone(_ path: String, in package: URL) -> Bool {
+    static func isGone(_ path: String, in package: URL) -> Bool {
         let isHere = DatalessFiles.withoutDownloading { access(package.path + "/" + path, F_OK) == 0 }
         return !isHere && MaintenanceFileAccess.live.isGone(package.appendingPathComponent(path))
     }
@@ -615,6 +629,7 @@ struct StoreFetch: Sendable {
         // A placeholder made from a row alone doesn't know these yet.
         pointer.madeFrom = manifest.madeFrom
         pointer.unheld = incoming.unheld
+        pointer.formatVersion = SyncFormats.currentVersion
         // From here the package holds this version's files. Taken for the one recorded before a stop (`afterStop`), they
         // would go up over that one's.
         pointer.recording = nil
@@ -710,6 +725,8 @@ struct StoreFetch: Sendable {
     ) async throws {
         // A book that another sync folder knew has no good copy in this one.
         guard var pointer = Self.pointer(in: package), pointer.storeID == storeID else { return }
+        // The files of a book replaced before it was downloaded are to be known before it goes up (B255).
+        pointer = try await deferringUnlessDamaged { try await learningFiles(of: pointer, in: package) }
         // A time of 0 marks a file put here on purpose, as by Replace Existing.
         for (index, known) in pointer.files.enumerated() where known.onThisDevice && known.travels && known.modified != 0 {
             let url = package.appendingPathComponent(known.path)
@@ -722,11 +739,8 @@ struct StoreFetch: Sendable {
                   !StoreBackup.isEmptied(url, size: known.size), try FileDigest.sha256(of: url) != known.sha256 else { continue }
             try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
             guard mayFetch(known.size) else { throw UpdateDeferred() }
-            let staged: URL
-            do { staged = try await stage(known.manifestEntry, from: folder.bookFolder(pointer.bookID)) } catch {
-                // Each sync would download a damaged copy again. As any other error, it passes the book by for this launch.
-                if case SyncProblem.damaged = error { throw error }
-                throw UpdateDeferred()
+            let staged = try await deferringUnlessDamaged { [pointer] in
+                try await stage(known.manifestEntry, from: folder.bookFolder(pointer.bookID))
             }
             defer { try? FileManager.default.removeItem(at: staged) }
             guard await mayReplace() else { throw UpdateDeferred() }
@@ -739,16 +753,36 @@ struct StoreFetch: Sendable {
         }
     }
 
+    /// What `read` reads of the sync folder. A book whose copy there is damaged is passed by for this launch, as after any
+    /// other error, since each sync would download it again. Whatever else goes wrong, a later sync tries again.
+    private func deferringUnlessDamaged<Value>(_ read: () async throws -> Value) async throws -> Value {
+        do { return try await read() } catch {
+            if case SyncProblem.damaged = error { throw error }
+            throw UpdateDeferred()
+        }
+    }
+
+    /// `pointer`, that of the package at `package`, once it says what a replacement took the place of, where the book had
+    /// never been downloaded here (`StorePointer.replacementVersion`): the version it names tells. Every other pointer is
+    /// returned as it is, and nothing is read.
+    func learningFiles(of pointer: StorePointer, in package: URL) async throws -> StorePointer {
+        guard pointer.formatVersion == StorePointer.replacementVersion, pointer.unheld == nil,
+              !pointer.files.contains(where: \.travels) else { return pointer }
+        let manifest = try await storedManifest(named: pointer.manifest, of: pointer.bookID)
+        try Self.requirePackage(package, holding: pointer)
+        try Self.handOn(Self.placeholderPointer(storeID: storeID, manifestName: pointer.manifest, manifest: manifest), to: package)
+        return Self.pointer(in: package) ?? pointer
+    }
+
     /// Reads the manifest `name` of the book `bookID` from the folder and checks it. The manifest's name is
     /// the digest of its bytes, so a damaged or swapped file is refused (`.damaged`), and every path and blob
-    /// name in it is checked (`isSafe`) before anything is written or read.
+    /// name in it is checked (`isSafe`) before anything is written or read. One that a later TextMouth wrote is
+    /// whole, but not for this one to read (`.laterVersion`).
     func storedManifest(named name: String, of bookID: UUID) async throws -> StoreManifest {
         let data = try await folder.access.read(folder.bookFolder(bookID).appendingPathComponent(name), within: perFile)
-        guard StoreBackup.manifestName(for: data) == name,
-              let manifest = try? SyncFormats.decodeManifest(data, named: name),
-              manifest.bookID == bookID else {
-            throw SyncProblem.damaged(file: name)
-        }
+        guard StoreBackup.manifestName(for: data) == name else { throw SyncProblem.damaged(file: name) }
+        let manifest = try SyncFormats.decodeManifest(data, named: name)
+        guard manifest.bookID == bookID else { throw SyncProblem.damaged(file: name) }
         if let unsafe = manifest.files.first(where: { !Self.isSafe($0) }) { throw SyncProblem.damaged(file: unsafe.path) }
         return manifest
     }

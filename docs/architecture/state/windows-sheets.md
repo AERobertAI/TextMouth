@@ -31,7 +31,8 @@ The library's sheets: the folder edits and the Book Info a Library window asks i
 <!-- id: mac-sheet-escape; keys: Escape, cancelAction, SilentKeyEquivalent, Done, Return; src: TextMouth/Platform/macOS/Views/SilentKeyEquivalent.swift, TextMouth/Views/Feeds/OPMLImportSheet.swift, TextMouth/Views/Settings/CompareLibrariesSheet.swift, TextMouth/Views/Transcription/TranscriptionSheet.swift, TextMouth/Views/Transcription/TranscriptCleanupSheet.swift, TextMouth/Services/LibrarySessionLease.swift, TextMouth/ViewModels/LibraryViewModel+ConflictCopies.swift, TextMouthProductionTests/ExportDeepChapterExportTests.swift, TextMouthProductionTests/FeedUIOPMLTests.swift, Scripts/test/a11y-lint.py -->
 
 Give Cancel, Close or Done the sheet's Escape key with `.keyboardShortcut(.cancelAction)`.
-If the button already takes Return, put `SilentKeyEquivalent` in its background so Escape reaches the same action even from an AppKit control.
+If the button already takes Return, put `SilentKeyEquivalent` in its background so Escape reaches the same action.
+A text field keeps Escape from it; a sheet whose Cancel does more than close needs `escapeInFieldsPressesCancel()` at its root.
 Keep that second key with the button so it disappears when the sheet changes what it offers.
 In an ordinary window, also keep the buttons' keys from the shortcuts ([The keys a window keeps for its buttons](key-presses.md#the-keys-a-window-keeps-for-its-buttons)).
 Compare Libraries gives Escape to Stop while comparing, then to Done.

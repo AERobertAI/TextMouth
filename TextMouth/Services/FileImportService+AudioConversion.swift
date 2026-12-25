@@ -398,6 +398,25 @@ extension FileImportService {
         }
     }
 
+    /// Takes the source of `conversion`, a file of the library book in
+    /// `package`, out of the way as `disposeOfSources` does, and notes for
+    /// sync that it went, so that it goes from the listener's other devices
+    /// too. So does its companion, a WavPack correction file.
+    static func retireSource(
+        of conversion: ImportAudioConverter.Conversion, from base: URL, inPackage package: URL, keepingOriginal: Bool
+    ) throws {
+        let sources = [conversion.source, OwnAudioConverter.companion(of: conversion.source)].compactMap { file in
+            file.flatMap { AudioEditPackage.path(of: $0, in: package) }
+        }
+        // Also when only one of the two could go: a file that is still there isn't noted.
+        defer {
+            StoreFetch.noteDeleted(
+                sources, replacedBy: AudioEditPackage.path(of: conversion.converted, in: package) ?? "", in: package
+            )
+        }
+        try disposeOfSources(of: [conversion], from: base, inPackage: package, keepingOriginals: keepingOriginal)
+    }
+
     /// Converts `sources`, files inside `staging` that the import converts,
     /// each left under its hidden temporary name (`givingFinalNames(to:)`
     /// names them once their sources are out of the way), from the import's

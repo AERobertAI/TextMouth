@@ -1981,6 +1981,7 @@ targets:
       - TextMouthProductionTests/UnicodeCoordinateTests.swift
       - TextMouthProductionTests/ViewsAndWindowsCloudStatesTests.swift
       - TextMouthProductionTests/VoiceOverArrivalTests.swift
+      - TextMouthProductionTests/WebAdmissionTests.swift
       - TextMouthProductionTests/WordDocumentComparisonTests.swift
       - TextMouthModuleTests/WordDocumentLegacyComparisonTests.swift
       - TextMouthProductionTests/WordStartTests.swift

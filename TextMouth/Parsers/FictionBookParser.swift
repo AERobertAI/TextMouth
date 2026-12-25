@@ -55,7 +55,8 @@ package enum FictionBookParser {
 
     /// A reader that has read the file at `url`, up to its text when
     /// `stopsAtText` is true. A damaged file is read once more with its
-    /// closing tags put right, if that is what is wrong with it.
+    /// closing tags and its lone signs put right, if that is what is wrong
+    /// with it.
     private static func read(_ url: URL, stopsAtText: Bool) throws -> FictionBookContentReader {
         let file = url.lastPathComponent
         func read(_ data: Data) throws -> FictionBookContentReader {
@@ -70,7 +71,7 @@ package enum FictionBookParser {
             guard let mended = try FictionBookTags.mended(data) else { throw damage }
             // Other damage is told in place of the tags': it is what stops the read.
             let reader = try read(mended.data)
-            DiagnosticLog.event(.import, "FB2_TAGS_MENDED: \(file): \(mended.corrections) closing tags put right; the parser had said: \(damage.logDescription)")
+            DiagnosticLog.event(.import, "FB2_TAGS_MENDED: \(file): \(mended.corrections) closing tags and signs put right; the parser had said: \(damage.logDescription)")
             return reader
         }
     }
