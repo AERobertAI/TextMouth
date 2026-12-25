@@ -67,8 +67,29 @@ def _live_record(handle, now):
     return record if now <= record["deadline"] else None
 
 
+# Grace window before an unlocked `tmp*` file left by a killed ticket maker is swept (TL80): a guess, well above
+# the sub-millisecond gap between NamedTemporaryFile and flock/rename so a live maker's file is never touched.
+TMP_GRACE_SECONDS = 5
+
+
+def _clean_orphan_temps(folder):
+    """Unlinks unlocked `tmp*` files older than `TMP_GRACE_SECONDS` left by a process killed before renaming its ticket."""
+    cutoff = time.time() - TMP_GRACE_SECONDS
+    for path in folder.glob("tmp*"):
+        try:
+            if path.stat().st_mtime > cutoff:
+                continue
+            with path.open() as handle:
+                if not locked(handle):
+                    path.unlink(missing_ok=True)
+        except OSError:
+            continue
+
+
 def line(folder, now, before=None, clean=True):
     """Yield live (path, record) pairs oldest first. A status display leaves stale files alone."""
+    if clean:
+        _clean_orphan_temps(folder)
     for path in sorted(folder.glob("*.ticket")):
         if before is not None and path.name >= before.name:
             break
