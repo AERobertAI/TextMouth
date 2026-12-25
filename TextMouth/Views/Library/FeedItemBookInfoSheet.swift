@@ -78,6 +78,7 @@ struct FeedItemBookInfoSheet: View {
                     ) { detail in
                         FeedInfoValue(label: detail.label, value: detail.value, spokenValue: detail.spokenValue)
                     }
+                    KeptCopiesRow()
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

@@ -372529,158 +372529,50 @@
         }
       }
     },
-    "keptCopy.download" : {
-      "comment" : "An earlier file saved when downloading the book.",
+    "keptCopy.file.named" : {
+      "comment" : "Row in Kept Copies: an earlier file of the book. %@ is the name it had, such as alice.epub.",
       "extractionState" : "manual",
       "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ملف سابق من تنزيل"
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ডাউনলোডের আগের ফাইল"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Frühere Datei aus einem Download"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Earlier file from a download"
+            "value" : "Earlier file “%@”"
           }
-        },
-        "es" : {
+        }
+      }
+    },
+    "keptCopy.file.unnamed" : {
+      "comment" : "Row in Kept Copies: an earlier file of the book, kept by an older version of the app, which didn't note what it was called.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
           "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Archivo anterior de una descarga"
+            "state" : "translated",
+            "value" : "Earlier file, name not known"
           }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "فایل قبلی از یک بارگیری"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Fichier antérieur d’un téléchargement"
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "קובץ קודם מהורדה"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "डाउनलोड की पिछली फ़ाइल"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "File sebelumnya dari unduhan"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "File precedente di un download"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ダウンロード前のファイル"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "다운로드 전의 파일"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Eerder bestand uit een download"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Wcześniejszy plik z pobierania"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Arquivo anterior de um download"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Прежний файл из загрузки"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Tidigare fil från en hämtning"
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ไฟล์เดิมจากการดาวน์โหลด"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "İndirmeden önceki dosya"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Попередній файл із завантаження"
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ڈاؤن لوڈ سے پہلے کی فائل"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Tệp trước đó từ một lần tải về"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "下载前的文件"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "下載前的檔案"
+        }
+      }
+    },
+    "keptCopy.files" : {
+      "comment" : "Row in Kept Copies: earlier files of one book that were replaced together, such as an audiobook's tracks. %1$lld is how many, always more than one, and %2$@ the first one's file name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld earlier file, the first is “%@”"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld earlier files, the first is “%@”"
+                }
+              }
+            }
           }
         }
       }
@@ -373622,7 +373514,7 @@
       }
     },
     "keptCopy.title" : {
-      "comment" : "Row and list title in Book Information on iPhone. These are earlier versions retained on this device.",
+      "comment" : "Row and list title in Book Information. These are earlier versions retained on this device.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {

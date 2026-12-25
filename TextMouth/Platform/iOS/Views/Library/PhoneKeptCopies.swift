@@ -43,10 +43,7 @@ struct PhoneInfoDetails<Details: View>: View {
     /// A re-read or a deletion can change the count while this form is up. While the copies show, the row stays as it
     /// is: their sheet would close with it, and the row goes with the last copy.
     private func refresh() async {
-        guard !book.tmbDirectoryName.isEmpty else { return }
-        let package = book.tmbDirectory
-        let source = book.bookFileURL
-        let copies = await OffMainWork.run { (try? PhoneKeptCopy.list(in: package, excluding: source)) ?? [] }
+        let copies = await PhoneKeptCopy.list(of: book)
         if !Task.isCancelled && !showing { summary = KeptCopyWording.summary(copies) }
     }
 }
@@ -54,16 +51,10 @@ struct PhoneInfoDetails<Details: View>: View {
 /// A fresh listing, never the snapshots used for the row's count.
 private struct PhoneKeptCopies: View {
     typealias Words = KeptCopyWording
-    let book: Book
-    let library: LibraryViewModel
+    /// What the list shows and does, as on the Mac.
+    @StateObject private var model: KeptCopiesModel
     @Environment(\.dismiss) private var dismiss
-    @State private var copies: [PhoneKeptCopy] = []
-    @State private var hasTranscript = false
-    @State private var hasCache = false
-    @State private var working = false
-    @State private var message: String?
-    @State private var question: Question?
-    @State private var shareFile: URL?
+    @State private var shareFiles: [URL] = []
     @State private var sharing = false
     @State private var pressed: URL?
     @State private var scroller: ScrollViewProxy?
@@ -77,19 +68,16 @@ private struct PhoneKeptCopies: View {
         case copy(URL)
     }
 
-    /// A question owns the exact snapshot chosen, even across a refresh.
-    private struct Question {
-        let copy: PhoneKeptCopy
-        let deleting: Bool
-        var title: String { deleting ? Words.deleteQuestion(copy) : copy.label }
+    init(book: Book, library: LibraryViewModel) {
+        _model = StateObject(wrappedValue: KeptCopiesModel(book: book, library: library))
     }
 
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
                 List {
-                    if working { ProgressView().accessibilityLabel(PhoneAppWording.loading) }
-                    ForEach(copies) { copy in
+                    if model.isWorking { ProgressView().accessibilityLabel(PhoneAppWording.loading) }
+                    ForEach(model.copies) { copy in
                         Menu { actions(copy) } label: {
                             PhoneMenuRowLabel(title: copy.label)
                         }
@@ -97,7 +85,7 @@ private struct PhoneKeptCopies: View {
                         .accessibilityActions { actions(copy) }
                         .accessibilityFocused($focus, equals: .copy(copy.id))
                         .id(Target.copy(copy.id))
-                        .disabled(working)
+                        .disabled(model.isWorking)
                     }
                 }
                 .onAppear { scroller = proxy }
@@ -108,68 +96,63 @@ private struct PhoneKeptCopies: View {
                 ToolbarItem(placement: .principal) {
                     Text(Words.title)
                         .accessibilityAddTraits(.isHeader)
-                        .accessibilityValue(copies.count.interfaceFormatted())
+                        .accessibilityValue(model.copies.count.interfaceFormatted())
                         .accessibilityFocused($focus, equals: .title)
                         .accessibilityIdentifier(Self.titleIdentifier)
                 }
-                PhoneSheetButton(title: FeedItemBookInfoWording.done, isEnabled: !working) { dismiss() }
+                PhoneSheetButton(title: FeedItemBookInfoWording.done, isEnabled: !model.isWorking) { dismiss() }
             }
             .task { await reload() }
-            .alert(question?.title ?? "", isPresented: Binding(
-                get: { question != nil }, set: { if !$0 { question = nil } }
-            ), presenting: question) { request in
+            .alert(model.question?.title ?? "", isPresented: Binding(
+                get: { model.question != nil }, set: { if !$0 { model.question = nil } }
+            ), presenting: model.question) { request in
                 Button(PhoneAppWording.cancel, role: .cancel) {}
-                Button(request.deleting ? LibraryViewsSettingsWording.deleteButton : Words.putBack,
-                       role: request.deleting ? .destructive : nil) {
-                    perform(request)
-                }
+                Button(request.answer, role: request.isDeleting ? .destructive : nil) { perform(request) }
             } message: { request in
-                Text(request.deleting ? Words.noUndo : Words.replace)
+                Text(request.message)
             }
             .alert(PhoneAppWording.errorTitle, isPresented: Binding(
-                get: { message != nil }, set: { if !$0 { message = nil } }
+                get: { model.problem != nil }, set: { if !$0 { model.problem = nil } }
             )) {
                 Button(PhoneAppWording.errorDismiss, role: .cancel) { Task { await reload(returningTo: pressed) } }
-            } message: { Text(message ?? "") }
+            } message: { Text(model.problem ?? "") }
             .sheet(isPresented: $sharing, onDismiss: finishSharing) {
-                if let shareFile { PhoneShareSheet(files: [shareFile]) { sharing = false } }
+                PhoneShareSheet(files: shareFiles) { sharing = false }
             }
         }
-        .interactiveDismissDisabled(working)
-        .phoneSheetEscape { if !working { dismiss() } }
+        .interactiveDismissDisabled(model.isWorking)
+        .phoneSheetEscape { if !model.isWorking { dismiss() } }
     }
 
     /// One set of actions for activation, keyboard and the VoiceOver rotor.
     @ViewBuilder private func actions(_ copy: PhoneKeptCopy) -> some View {
         Button(PhoneExportWording.share) { share(copy) }
-        if hasCache && copy.canPutBack(in: book, hasTranscript: hasTranscript) {
-            Button(RemovalText.withEllipsis(Words.putBack)) { question = Question(copy: copy, deleting: false) }
+        if model.canPutBack(copy) {
+            Button(RemovalText.withEllipsis(Words.putBack)) { model.question = .init(copy: copy, isDeleting: false) }
         }
         Button(LibraryViewsSettingsWording.deleteAction, role: .destructive) {
-            question = Question(copy: copy, deleting: true)
+            model.question = .init(copy: copy, isDeleting: true)
+        }
+    }
+
+    /// Lists the copies afresh, and puts VoiceOver on the row `id`, or the one that took its place.
+    private func reload(returningTo id: URL? = nil) async {
+        let before = model.copies
+        await model.reload()
+        guard !Task.isCancelled else { return }
+        if let id {
+            await focusRow(for: id, before: before)
+        } else if model.copies.isEmpty {
+            PhoneTextRulesModel.sayOnceFocusIsBack([Words.unavailable])
+            dismiss()
         }
     }
 
     /// Only a closing question or sheet requests focus. Give the refreshed
     /// list a turn to lay out before scrolling, then queue the result after
     /// VoiceOver has had time to land on the new row.
-    private func reload(returningTo id: URL? = nil, result: String? = nil) async {
-        let package = book.tmbDirectory
-        let source = book.bookFileURL
-        let files = await OffMainWork.run { (try? PhoneKeptCopy.list(in: package, excluding: source)) ?? [] }
-        guard !Task.isCancelled else { return }
-        if files.isEmpty && id == nil {
-            PhoneTextRulesModel.sayOnceFocusIsBack([Words.unavailable])
-            dismiss()
-            return
-        }
-        hasTranscript = await BookTextEditSessions.hasText(book)
-        hasCache = await OffMainWork.run { PhoneKeptCopy.hasEditableCache(in: package) }
-        let before = copies
-        copies = files
-        guard let id else { return }
-        working = false
-        let row = PhoneKeptCopy.returnRow(for: id, before: before, after: files)
+    private func focusRow(for id: URL, before: [PhoneKeptCopy], saying result: String? = nil) async {
+        let row = PhoneKeptCopy.returnRow(for: id, before: before, after: model.copies)
         try? await Task.sleep(for: .milliseconds(100))
         guard !Task.isCancelled else { return }
         if let row, let scroller {
@@ -180,58 +163,32 @@ private struct PhoneKeptCopies: View {
         if let result { PhoneTextRulesModel.sayOnceFocusIsBack([result]) }
     }
 
-    /// Recheck the book and its writers at confirmation, not menu creation.
-    private func perform(_ request: Question) {
-        pressed = request.copy.id
-        guard !working, let current = library.bookByID(book.id), !library.keptCopyBusy(book),
-              !library.textEditSessions.isEditing(book.id) else {
-            message = Words.unavailable
-            return
-        }
-        working = true
+    /// Does what was confirmed. A failure's alert brings the focus back itself.
+    private func perform(_ request: KeptCopiesModel.Question) {
+        let before = model.copies, id = request.copy.id
+        pressed = id
         Task {
-            var result: String?
-            let copy = request.copy
-            if request.deleting {
-                do {
-                    try await OffMainWork.runThrowing {
-                        try StorageBoundary.shared.perform(.contentAnalysis) { _ in try copy.delete(in: current.tmbDirectory, preserving: current.bookFileURL) }
-                    }
-                    result = LibraryViewsSettingsWording.deleted(name: copy.label)
-                } catch { message = Words.unavailable }
-            } else {
-                switch await PhoneBookTextEditing.shared.putBack(copy, for: current, in: library) {
-                case .saved(let announcement): result = announcement
-                case .refused(let refusal): message = refusal
-                }
-            }
-            if message == nil { await reload(returningTo: copy.id, result: result) }
-            else { working = false }
+            let result = await model.carryOut(request)
+            if model.problem == nil { await focusRow(for: id, before: before, saying: result) }
         }
     }
 
-    /// Make a private file just for the system share sheet.
+    /// Make private files just for the system share sheet.
     private func share(_ copy: PhoneKeptCopy) {
-        guard !working else { return }
-        working = true
         pressed = copy.id
-        let name = copy.label + " - " + book.title
-        let package = book.tmbDirectory
         Task {
-            defer { working = false }
-            do {
-                shareFile = try await OffMainWork.runThrowing { try copy.share(in: package, named: name) }
-                sharing = true
-            } catch { message = Words.unavailable }
+            guard let files = await model.share(copy) else { return }
+            shareFiles = files
+            sharing = true
         }
     }
 
     /// Includes a swipe to dismiss, which may not call the activity handler.
     private func finishSharing() {
-        if let shareFile {
-            Task { await OffMainWork.run { KeptCopyShares.current.finish(shareFile) } }
+        if let file = shareFiles.first {
+            Task { await OffMainWork.run { KeptCopyShares.current.finish(file) } }
         }
-        shareFile = nil
+        shareFiles = []
         Task { await reload(returningTo: pressed) }
     }
 }

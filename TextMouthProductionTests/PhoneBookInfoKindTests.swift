@@ -156,6 +156,66 @@ extension PhoneBookInfoKindTests {
         }
     }
 
+    /// A kept file is called by its old name, and one kept before the names were noted says that it isn't known. A copy
+    /// of the file elsewhere, as Replace Existing makes, still has its name (FU104).
+    func testAKeptFileIsCalledByItsOldNameOrSaysThatItIsNotKnown() throws {
+        let folder = try makeSandboxDirectory("Kept File Names")
+        let note = KeptCopyNote(path: "Harbour Pilots.epub", version: "manifest-1")
+        let named = try keepFile("named", digit: "a", note: note, in: folder)
+        XCTAssertEqual(KeptCopyNote(on: named), note)
+        _ = try keepFile("not named", digit: "b", note: nil, in: folder)
+        XCTAssertNil(KeptCopyNote(on: folder.appendingPathComponent("nothing here")))
+        let labels = try PhoneKeptCopy.list(in: folder).map(\.label)
+        XCTAssertEqual(labels.filter { $0.hasPrefix("Earlier file “Harbour Pilots.epub”, ") }.count, 1, "\(labels)")
+        XCTAssertEqual(labels.filter { $0.hasPrefix("Earlier file, name not known, ") }.count, 1, "\(labels)")
+
+        let moved = try makeSandboxDirectory("Kept File Names Moved").appendingPathComponent(named.lastPathComponent)
+        try FileManager.default.copyItem(at: named, to: moved)
+        XCTAssertEqual(KeptCopyNote(on: moved), note)
+    }
+
+    /// The tracks that one change took from an audiobook are one row, which says how many they are. They are handed out
+    /// under their old names, never over a file that is there, and are deleted together. Another change's file, and one
+    /// without a name, stay rows of their own (FU104).
+    func testTheTracksOfOneChangeAreOneRow() throws {
+        let folder = try makeSandboxDirectory("Kept Tracks")
+        let second = try keepFile("two", digit: "a", note: KeptCopyNote(path: "Tape 2/1.mp3", version: "manifest-1"), in: folder)
+        let first = try keepFile("one", digit: "b", note: KeptCopyNote(path: "Tape 1/1.mp3", version: "manifest-1"), in: folder)
+        let other = try keepFile("other", digit: "c", note: KeptCopyNote(path: "1.mp3", version: "manifest-2"), in: folder)
+        let unnamed = try keepFile("no name", digit: "d", note: nil, in: folder)
+
+        let rows = try PhoneKeptCopy.list(in: folder)
+        XCTAssertEqual(rows.count, 3)
+        let tracks = try XCTUnwrap(rows.first { $0.id.path == first.path }, "\(rows.map(\.label))")
+        XCTAssertTrue(tracks.label.hasPrefix("2 earlier files, the first is “1.mp3”, "), tracks.label)
+        XCTAssertEqual(tracks.bytes, 6)
+
+        let shared = try tracks.share(in: folder, named: "Not used", shares: KeptCopyShares(temporary: folder))
+        XCTAssertEqual(shared.map(\.lastPathComponent), ["Tape 1-1.mp3", "Tape 2-1.mp3"])
+        XCTAssertEqual(try shared.map { try String(contentsOf: $0, encoding: .utf8) }, ["one", "two"])
+
+        let target = try makeSandboxDirectory("Kept Tracks Export")
+        let taken = target.appendingPathComponent("Tape 1-1.mp3")
+        try Data("the listener's own".utf8).write(to: taken)
+        let outcome = tracks.export(to: target, from: folder, named: "Not used")
+        XCTAssertTrue(outcome.failures.isEmpty, "\(outcome.failures)")
+        XCTAssertEqual(outcome.exported.map(\.lastPathComponent), ["Tape 1-1 2.mp3", "Tape 2-1.mp3"])
+        XCTAssertEqual(try Data(contentsOf: taken), Data("the listener's own".utf8))
+
+        // One of the tracks changed since the row was drawn: nothing is deleted.
+        let bytes = try Data(contentsOf: second)
+        try Data("changed".utf8).write(to: second, options: .atomic)
+        XCTAssertThrowsError(try tracks.delete(in: folder, preserving: episode.bookFileURL))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: first.path))
+        try bytes.write(to: second, options: .atomic)
+        KeptCopyNote(path: "Tape 2/1.mp3", version: "manifest-1").write(on: second)
+
+        let fresh = try XCTUnwrap(PhoneKeptCopy.list(in: folder).first { $0.id.path == first.path })
+        try fresh.delete(in: folder, preserving: episode.bookFileURL)
+        XCTAssertEqual(try PhoneKeptCopy.list(in: folder).map(\.id.lastPathComponent).sorted(),
+                       [other, unnamed].map(\.lastPathComponent).sorted())
+    }
+
     /// Returning from a question follows a retained text, then the next
     /// row, then the previous one, then the title when nothing remains.
     func testKeptCopyFocusFollowsTheFileAndItsNeighbors() throws {
@@ -201,10 +261,10 @@ extension PhoneBookInfoKindTests {
         try Data("notes".utf8).write(to: original)
         let copy = try XCTUnwrap(PhoneKeptCopy.list(in: folder).first)
         let old = KeptCopyShares(temporary: folder)
-        let abandoned = try copy.share(in: folder, named: "Notes", shares: old)
+        let abandoned = try XCTUnwrap(copy.share(in: folder, named: "Notes", shares: old).first)
         let now = KeptCopyShares(temporary: folder)
-        let live = try copy.share(in: folder, named: "Notes", shares: now)
-        let cancelled = try copy.share(in: folder, named: "Notes", shares: now)
+        let live = try XCTUnwrap(copy.share(in: folder, named: "Notes", shares: now).first)
+        let cancelled = try XCTUnwrap(copy.share(in: folder, named: "Notes", shares: now).first)
         now.removeEarlierShares()
         XCTAssertFalse(FileManager.default.fileExists(atPath: abandoned.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: cancelled.path))
@@ -225,7 +285,7 @@ extension PhoneBookInfoKindTests {
         let data = Data("%PDF-1.7".utf8)
         try data.write(to: url)
         let row = try XCTUnwrap(PhoneKeptCopy.list(in: folder).first)
-        let shared = try row.share(in: folder, named: "Notes/2026")
+        let shared = try XCTUnwrap(row.share(in: folder, named: "Notes/2026").first)
         defer { try? FileManager.default.removeItem(at: shared.deletingLastPathComponent()) }
         XCTAssertEqual(shared.lastPathComponent, "Notes-2026.pdf")
         XCTAssertEqual(try Data(contentsOf: url), data)
@@ -236,5 +296,16 @@ extension PhoneBookInfoKindTests {
         try Data("replaced".utf8).write(to: url, options: .atomic)
         XCTAssertThrowsError(try row.delete(in: folder, preserving: episode.bookFileURL))
         XCTAssertEqual(try Data(contentsOf: url), Data("replaced".utf8))
+    }
+}
+
+extension XCTestCase {
+    /// Puts a kept file of the book into `folder`, holding `words`, as sync names one: by a digest, here `digit` over and
+    /// over. `note` says what it was called, or nothing does.
+    func keepFile(_ words: String, digit: Character, note: KeptCopyNote?, in folder: URL) throws -> URL {
+        let url = folder.appendingPathComponent(PackageFileNames.keptDownloadPrefix + String(repeating: digit, count: 64))
+        try Data(words.utf8).write(to: url)
+        note?.write(on: url)
+        return url
     }
 }

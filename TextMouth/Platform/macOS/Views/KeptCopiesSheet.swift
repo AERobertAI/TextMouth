@@ -1,0 +1,126 @@
+import AppKit
+import SwiftUI
+
+/// Counts a book's kept copies for the row of its Book Information, and opens their list from there
+/// (`View.offeringKeptCopies(of:in:)`).
+struct KeptCopiesOffering: ViewModifier {
+    let book: Book
+    let library: LibraryViewModel
+    @State private var summary: String?
+    @State private var isShown = false
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.keptCopies, KeptCopiesOffer(summary: summary, open: { isShown = true }, refresh: refresh))
+            .sheet(isPresented: $isShown, onDismiss: refresh) { KeptCopiesSheet(book: book, library: library) }
+            .task(id: book.id) { await count() }
+    }
+
+    /// Counts them again.
+    private func refresh() { Task { await count() } }
+
+    /// Counts the copies, off the main thread.
+    private func count() async {
+        let copies = await PhoneKeptCopy.list(of: book)
+        if !Task.isCancelled { summary = KeptCopyWording.summary(copies) }
+    }
+}
+
+/// Kept Copies on the Mac (FU104): the iPhone's list (`PhoneKeptCopies`), with the same model, words and questions. Each
+/// row is one pop-up menu, so VoiceOver reads it whole, and its commands are the row's VoiceOver actions too. Where the
+/// iPhone shares a copy, the Mac exports it to a folder.
+struct KeptCopiesSheet: View {
+    typealias Words = KeptCopyWording
+    @StateObject private var model: KeptCopiesModel
+    @Environment(\.dismiss) private var dismiss
+
+    init(book: Book, library: LibraryViewModel) {
+        _model = StateObject(wrappedValue: KeptCopiesModel(book: book, library: library))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(Words.title)
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(model.copies) { copy in row(copy) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            OperationFailureNotice(message: model.problem)
+            if model.isWorking { SheetWorkIndicator(label: PhoneAppWording.loading) }
+            HStack {
+                Spacer()
+                Button(FeedItemBookInfoWording.done) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                    .disabled(model.isWorking)
+            }
+        }
+        .padding()
+        .frame(width: 560, height: 360)
+        .task {
+            await model.reload()
+            // The last copy went since the row was drawn. After a deletion here, the list stays open.
+            if model.copies.isEmpty, !Task.isCancelled {
+                VoiceOverAnnouncer.announce(Words.unavailable)
+                dismiss()
+            }
+        }
+        .alertWithSafeKeys(
+            model.question?.title ?? "", message: model.question?.message ?? "",
+            isPresented: Binding(get: { model.question != nil }, set: { if !$0 { model.question = nil } }),
+            cancel: PhoneAppWording.cancel, answer: model.question?.answer ?? "", isDestructive: model.question?.isDeleting ?? false
+        ) { [model, request = model.question] in
+            if let request { say { await model.carryOut(request) } }
+        }
+    }
+
+    /// The row of `copy`: its words, and the menu of what can be done with it.
+    private func row(_ copy: PhoneKeptCopy) -> some View {
+        let commands = commands(for: copy)
+        return Menu(copy.label) {
+            ForEach(Array(commands.enumerated()), id: \.offset) { _, command in Button(command.name, action: command.perform) }
+        }
+        .voiceOverActions(commands)
+        .help(copy.label)
+    }
+
+    /// What can be done with `copy`, in the iPhone's order.
+    private func commands(for copy: PhoneKeptCopy) -> [VoiceOverAction] {
+        var commands = [VoiceOverAction(BookExportWording.commandTitle) { export(copy) }]
+        if model.canPutBack(copy) {
+            commands.append(VoiceOverAction(RemovalText.withEllipsis(Words.putBack)) { model.question = .init(copy: copy, isDeleting: false) })
+        }
+        commands.append(VoiceOverAction(LibraryViewsSettingsWording.deleteAction) { model.question = .init(copy: copy, isDeleting: true) })
+        return commands
+    }
+
+    /// Asks for a folder, and copies the files of `copy` there.
+    private func export(_ copy: PhoneKeptCopy) {
+        let panel = BookExportModel.makeDestinationPanel(startingIn: BookExportModel.defaultDestination).makePanel()
+        let take: (NSApplication.ModalResponse) -> Void = { [model] response in
+            guard response == .OK, let folder = panel.url else { return }
+            say { await model.export(copy, to: folder) }
+        }
+        if let window = NSApp.keyWindow {
+            panel.beginSheetModal(for: window, completionHandler: take)
+        } else {
+            panel.begin(completionHandler: take)
+        }
+    }
+
+    /// Runs `command`, and has VoiceOver say what it came to. A failure is said as the sheet shows it, and the list is
+    /// looked at again, since a copy may have changed or gone.
+    private func say(_ command: @escaping @MainActor () async -> String?) {
+        Task { [model] in
+            if let said = await command() {
+                VoiceOverAnnouncer.announce(said)
+            } else if let problem = model.problem {
+                VoiceOverAnnouncer.announce(problem)
+                await model.reload()
+            }
+        }
+    }
+}
