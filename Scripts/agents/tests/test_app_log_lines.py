@@ -6,7 +6,9 @@ The logs are excerpts of trains' logs (split_logs.py) and lines made in their fo
 merge_shards.py, run-ios-ui-tests.py, build-train.py, run_suite.py) are tested with the same excerpts beside their own
 tests, in test_test_tries.py, test_merge_shards.py and test_run_ios_ui_tests.py.
 """
+import importlib.util
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -122,6 +124,24 @@ class RejoinTests(unittest.TestCase):
         joined = app_log_lines.rejoin(log)
         self.assertIn("\n" + started, joined)
         self.assertIn("\n" + RESULT, joined)
+
+
+class TestLogsRejoinTests(unittest.TestCase):
+    """Scripts/test/test-logs.py rejoins lines split by app log lines before counting tries (TL78)."""
+
+    def test_parse_log_counts_a_try_whose_result_line_was_cut_by_an_app_line(self):
+        spec = importlib.util.spec_from_file_location(
+            "test_logs_tl78", AGENTS.parent / "test" / "test-logs.py")
+        test_logs = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(test_logs)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "run.log"
+            path.write_text(split_logs.WINDOW_FOCUS + split_logs.TL48, encoding="utf-8")
+            parsed = test_logs.parse_log(str(path))
+        self.assertIn(split_logs.WINDOW_FOCUS_NAME, parsed.results)
+        self.assertEqual(parsed.results[split_logs.WINDOW_FOCUS_NAME].outcome, "passed")
+        self.assertIn(split_logs.TL48_NAME, parsed.results)
+        self.assertEqual(parsed.results[split_logs.TL48_NAME].outcome, "passed")
 
 
 if __name__ == "__main__":
