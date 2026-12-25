@@ -3289,7 +3289,8 @@ enum FileImportService {
 
     /// Remove an item from disk, using Trash if the setting is enabled.
     /// A Trash failure is surfaced to the caller and never converted into an
-    /// unconfirmed permanent deletion.
+    /// unconfirmed permanent deletion. So is one for an item that can't be
+    /// looked for now: only an item certainly gone needs no removal (B253).
     @MainActor
     static func removeItemRespectingTrashSetting(
         at url: URL,
@@ -3298,7 +3299,7 @@ enum FileImportService {
             try FileManager.default.removeItem(at: item)
         }
     ) throws {
-        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        guard !MaintenanceFileAccess.live.isGone(url) else { return }
         if ConfigService.shared.config.moveToTrashInsteadOfDeleting {
             try trashItem(url)
         } else {

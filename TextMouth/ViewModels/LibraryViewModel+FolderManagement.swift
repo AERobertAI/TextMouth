@@ -226,11 +226,14 @@ extension LibraryViewModel {
 
     /// Takes away the item at `url`, which no row names: a tree of empty
     /// folders for good, by rmdir(2), the deepest first, and anything else
-    /// with `trashItem`. An item that is gone needs nothing.
+    /// with `trashItem`. An item that is gone needs nothing. A folder that
+    /// holds only what Finder keeps of its looks is empty to the listener,
+    /// and some disks have no Trash to put it in.
     private static func removeWhatNoRowNames(at url: URL, trashItem: (URL) throws -> Void) throws {
         // Each folder comes before what it holds, and rmdir refuses a file.
         for path in (FileManager.default.subpaths(atPath: url.path) ?? []).reversed() {
-            FolderContents.removeIfEmpty(url.appendingPathComponent(path))
+            let item = url.appendingPathComponent(path)
+            if item.lastPathComponent == ".DS_Store" { unlink(item.path) } else { FolderContents.removeIfEmpty(item) }
         }
         guard !FolderContents.removeIfEmpty(url), !MaintenanceFileAccess.live.isGone(url) else { return }
         try trashItem(url)

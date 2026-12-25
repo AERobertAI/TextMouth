@@ -73,8 +73,8 @@ final class RemovalOutcomeTests: XCTestCase {
     /// A folder can hold what no row names: a book that Remove from Library
     /// left there, or a file from Finder. The question counts none of it, so
     /// it goes to the Trash even where books are deleted for good. A folder
-    /// that holds only empty folders just goes, and one that isn't on the
-    /// disk is no failure (B253).
+    /// that holds only empty folders, and what Finder keeps of their looks,
+    /// just goes, and one that isn't on the disk is no failure (B253).
     func testDeleteEverythingMovesWhatNoRowNamesToTheTrash() throws {
         try withRemovalPreferences(confirmsFirst: true, movesToTrash: false) {
             for (isThere, holdsSomething) in [(true, true), (true, false), (false, false)] {
@@ -85,6 +85,9 @@ final class RemovalOutcomeTests: XCTestCase {
                     try FileManager.default.createDirectory(
                         at: place.appendingPathComponent("Inner/Innermost"), withIntermediateDirectories: true
                     )
+                    for folder in ["", "Inner"] {
+                        try Data("Finder's".utf8).write(to: place.appendingPathComponent(folder).appendingPathComponent(".DS_Store"))
+                    }
                 }
                 if holdsSomething { try Data("The listener's own".utf8).write(to: place.appendingPathComponent("Notes.txt")) }
                 let model = LibraryViewModel(initializeServices: false)

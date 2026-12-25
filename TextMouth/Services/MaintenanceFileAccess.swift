@@ -116,9 +116,16 @@ struct MaintenanceFileAccess: Sendable {
     /// permission, a read error, and a link leading nowhere leave it open. An
     /// item below such a link, as in a library folder on a disk that isn't
     /// connected, is answered with ENOENT as well, so the nearest folder above
-    /// it that is there must be one that can be looked into.
+    /// it that is there must be one that can be looked into. And while the
+    /// data directory isn't there, as on a disk that was ejected, nothing in
+    /// it is gone.
     func isGone(_ url: URL) -> Bool {
-        guard presence(of: url) == .absent else { return false }
+        isGone(url, dataDirectory: TextMouthPaths.root)
+    }
+
+    /// `isGone(_:)`, where the data directory is `root`.
+    func isGone(_ url: URL, dataDirectory root: URL) -> Bool {
+        guard presence(of: url) == .absent, !Self.isItem(url, inside: root) || Self.hasItem(at: root) else { return false }
         return DatalessFiles.withoutDownloading {
             var place = url.standardizedFileURL
             guard Self.lookupFailure(at: place) == ENOENT else { return false }
