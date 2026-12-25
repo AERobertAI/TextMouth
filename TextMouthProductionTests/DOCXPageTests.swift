@@ -732,20 +732,21 @@ final class DOCXPageTests: XCTestCase {
     }
 
     /// alice.docx, from Project Gutenberg through Word, holds 18
-    /// `w:pageBreakBefore` set on (and one set off): the first, on "Table of
-    /// Contents", is page 1 itself, so there are 18 pages. Seventeen begin at a
-    /// heading; the one that does not begins the paragraph that ends the book.
-    func testAliceHasEighteenPagesAtItsHeadings() throws {
+    /// `w:pageBreakBefore` set on (and one set off). Before the first, on "Table
+    /// of Contents", stands the cover, a picture with a description, which is
+    /// page 1 (DR35), so there are 19 pages, as in Word. Seventeen begin at a
+    /// heading; the others are the cover and the paragraph that ends the book.
+    func testAliceHasNineteenPagesAtItsCoverAndItsHeadings() throws {
         let reading = try read(at: copyOfDocument("alice.docx"), includesPages: true)
 
         XCTAssertEqual(reading.content.chapters.count, 1)
-        XCTAssertEqual(reading.labels, (1...18).map(String.init))
+        XCTAssertEqual(reading.labels, (1...19).map(String.init))
         let headingOffsets = Set(reading.chapter.headings.map(\.characterOffset))
         let notAtHeadings = zip(reading.chapter.pages, reading.openings(words: 4))
             .filter { !headingOffsets.contains($0.0.characterOffset) }
             .map(\.1)
-        XCTAssertEqual(notAtHeadings, ["*** END OF THE"])
-        XCTAssertEqual(reading.openings(words: 3).first, "Table of Contents")
+        XCTAssertEqual(notAtHeadings, ["Cover Table of Contents", "*** END OF THE"])
+        XCTAssertEqual(reading.openings(words: 3).dropFirst().first, "Table of Contents")
     }
 
     /// A copy of the document at `path`, a format sample ("format-samples/…")

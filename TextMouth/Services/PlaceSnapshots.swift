@@ -147,10 +147,11 @@ struct PlaceSnapshot: Equatable, Sendable {
 
     /// Every finished snapshot in `folder` that no rebuild of this run is
     /// still using (`inUse`), oldest first by `record.takenAt`
-    /// (ties by folder name). A folder whose record is missing or cannot be
-    /// read, or whose `content.md` is missing, is a copy a stop left
-    /// unfinished, and is removed. A missing `folder` holds no snapshots, and
-    /// files in it that are not folders are left alone.
+    /// (ties by folder name). A folder whose record or `content.md` is
+    /// certainly missing is a copy a stop left unfinished, and is removed.
+    /// One whose record is there but cannot be read now stays for a later
+    /// launch: the book's places still need it (B253). A missing `folder`
+    /// holds no snapshots, and files in it that are not folders are left alone.
     static func leftovers(in folder: URL = MachineLocalPaths.placeSnapshots) -> [PlaceSnapshot] {
         let fileManager = FileManager.default
         guard let entries = try? fileManager.contentsOfDirectory(
@@ -170,7 +171,7 @@ struct PlaceSnapshot: Equatable, Sendable {
             let snapshotFolder = folder.appendingPathComponent(entry.lastPathComponent, isDirectory: true)
             if let snapshot = finishedSnapshot(in: snapshotFolder) {
                 finished.append(snapshot)
-            } else {
+            } else if [recordURL(in: snapshotFolder), textURL(in: snapshotFolder)].contains(where: MaintenanceFileAccess.live.isGone) {
                 try? fileManager.removeItem(at: snapshotFolder)
             }
         }
@@ -233,9 +234,9 @@ struct PlaceSnapshot: Equatable, Sendable {
     /// Moves the book's places from the snapshot's old text to `new`, the
     /// text that replaced it.
     ///
-    /// - When the old text cannot be read the copy is no use: it is
-    ///   discarded, the debug log gets one `PLACES_NOT_MOVED` line, and the
-    ///   result is nil.
+    /// - When the old text cannot be read, the debug log gets one
+    ///   `PLACES_NOT_MOVED` line and the result is nil. The copy is
+    ///   discarded where its text is gone or makes no sense.
     /// - When anything moved, the debug log gets the counts' line
     ///   (`PlaceRelocator.Counts.logLine(title:)`).
     /// - When the moved places equal the saved ones nothing needs writing:
@@ -250,7 +251,9 @@ struct PlaceSnapshot: Equatable, Sendable {
         do {
             outcome = try PlaceRelocator.relocate(record.places, from: { try oldText() }, to: new)
         } catch {
-            discard()
+            // A text that is there and can't be read now may be readable at
+            // the next launch, which finishes the move from it (B253).
+            if (try? textBytes()) != nil || MaintenanceFileAccess.live.isGone(textURL) { discard() }
             DiagnosticLog.event(.storage, "PLACES_NOT_MOVED: \(record.title): \(error.localizedDescription)")
             return nil
         }

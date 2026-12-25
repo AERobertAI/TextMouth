@@ -513,6 +513,10 @@ final class AudioEditSession: ObservableObject {
     /// far it is. The book's own file is left as it is. MP3 is encoded by the
     /// LAME built into TextMouth, or, should that be unavailable, by the
     /// installed ffmpeg (`MP3Route`).
+    ///
+    /// A render first removes what is at its destination. So a file that the
+    /// save panel was told to replace is replaced only once the new one is
+    /// whole beside it: a stopped or failed export left neither (B253).
     /// - Returns: what the render wrote, which says whether a WAVE, AIFF, or
     ///   CAF file was left without its chapter markers.
     /// - Throws: `AudioEditError.mp3NeedsFFmpeg` for MP3 with neither
@@ -527,15 +531,28 @@ final class AudioEditSession: ObservableObject {
         let ffmpeg = library.audioFilterEngine().ffmpeg
         guard !format.needsFFmpeg || ffmpeg != nil else { throw AudioEditError.mp3NeedsFFmpeg }
         try await restorePurgedStretches()
-        return try await AudioEditRenderer.render(
+        let replaces = FileManager.default.fileExists(atPath: url.path)
+        let written = replaces
+            ? url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).\(url.pathExtension)")
+            : url
+        defer {
+            // Still there only when the export didn't get as far as replacing.
+            if replaces { try? FileManager.default.removeItem(at: written) }
+        }
+        let outcome = try await AudioEditRenderer.render(
             timeline,
             sources: sources,
-            to: url,
+            to: written,
             format: format.renderFormat,
             metadata: AudioRenderMetadata(title: book.title, author: book.author),
             ffmpeg: ffmpeg,
             progress: progress
         )
+        if replaces {
+            try SavedFile.flushAllToDisk(at: written)
+            _ = try FileManager.default.replaceItemAt(url, withItemAt: written, options: .usingNewMetadataOnly)
+        }
+        return outcome
     }
 
     /// Ends the session: its use of the book ends, and its scratch folder is

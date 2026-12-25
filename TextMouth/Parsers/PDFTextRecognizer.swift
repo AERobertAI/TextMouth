@@ -25,11 +25,14 @@ package enum PDFTextRecognitionError: Error, Equatable, Sendable, SelfDescribing
     case unavailable(String)
     /// OCR could not read this region; other regions may still be read.
     case failed(String)
+    /// The system took away the models OCR reads with, so every region fails
+    /// until the app is started again (`TextRecognitionStop`, B252).
+    case stopped(String)
 
     /// Why, in words that complete a sentence a reader hears.
     package var reason: String {
         switch self {
-        case .unavailable(let reason), .failed(let reason):
+        case .unavailable(let reason), .failed(let reason), .stopped(let reason):
             return reason
         }
     }
@@ -42,8 +45,127 @@ package enum PDFTextRecognitionError: Error, Equatable, Sendable, SelfDescribing
             return "unavailable(\(String(reflecting: reason)))"  // l10n: no (log text)
         case .failed(let reason):
             return "failed(\(String(reflecting: reason)))"  // l10n: no (log text)
+        case .stopped(let reason):
+            return "stopped(\(String(reflecting: reason)))"  // l10n: no (log text)
         }
     }
+
+    /// Whether `error` says that recognition stopped (B252).
+    package static func isStop(_ error: any Error) -> Bool {
+        if case .stopped? = error as? PDFTextRecognitionError { return true }
+        return false
+    }
+}
+
+// MARK: - Recognition That Stopped (B252)
+
+/// Text recognition stopped working in this run of the app. When the disk has
+/// little room the system empties the app's cache while it runs, the
+/// recognizer's compiled models with it, and every later page fails until the
+/// app is started again. Such a failure says nothing of the page, which is
+/// read when the app next starts.
+package struct TextRecognitionStop: Equatable, Sendable {
+    /// Free space below which little room is told as a possible cause. On a
+    /// Mac the models were seen to go with 7 to 11 GB free. The iPhone's
+    /// figure is a guess: nobody has seen them go there.
+    package static func littleSpaceBytes(isPhone: Bool = ThisDevice.isPhone) -> Int64 {
+        isPhone ? 2_000_000_000 : 12_000_000_000
+    }
+
+    /// Whether the disk had little room when recognition stopped.
+    package var spaceIsShort: Bool
+    /// Whether words were read on a later page of the book all the same, so
+    /// that the fault may be the page's own (`TextRecognitionStops`), and
+    /// starting TextMouth again is no advice to give.
+    package var worksAgain = false
+
+    /// A stop with `freeBytes` free on the disk, nil when that is not known.
+    package init(freeBytes: Int64?, isPhone: Bool = ThisDevice.isPhone) {
+        spaceIsShort = freeBytes.map { $0 < Self.littleSpaceBytes(isPhone: isPhone) } ?? false
+    }
+
+    /// A stop now, on the disk that holds the app's caches.
+    package static func now() -> TextRecognitionStop {
+        let values = try? URL.cachesDirectory.resourceValues(forKeys: [.volumeAvailableCapacityKey])
+        return TextRecognitionStop(freeBytes: values?.volumeAvailableCapacity.map(Int64.init))
+    }
+
+    /// What a listener is told.
+    package var message: String { message() }
+
+    /// `message`, while it is true: nil once recognition works again.
+    package var advice: String? { worksAgain ? nil : message }
+
+    /// What stopped, what helps, and, when the disk has little room, that
+    /// this can be why. An iPhone's app has no Quit, and going Home leaves it
+    /// running.
+    package func message(isPhone: Bool = ThisDevice.isPhone) -> String {
+        let stopped = isPhone
+            // Translators: Said on the iPhone when the system's text recognition (OCR) stopped working while TextMouth ran, so that pictured pages can't be read until the app is started again. "TextMouth" is the app's name; "App Switcher" is Apple's name of the screen that shows the open apps.
+            ? InterfaceText.line("textRecognitionStop.message.phone", "Text recognition has stopped working. Close TextMouth in the App Switcher and open it again.")
+            // Translators: Said when the system's text recognition (OCR) stopped working while TextMouth ran, so that pictured pages can't be read until the app is started again. "TextMouth" is the app's name.
+            : InterfaceText.line("textRecognitionStop.message", "Text recognition has stopped working. Quit TextMouth and open it again.")
+        guard spaceIsShort else { return stopped }
+        // Translators: Follows "Text recognition has stopped working. Quit TextMouth and open it again." when the Mac or iPhone has little free storage, which may be the cause, though that is not certain. "This" is that text recognition stopped working.
+        let space = InterfaceText.line("textRecognitionStop.littleSpace", "This can happen when there is little free space, so freeing some may help.")
+        return SentenceWording.joined([stopped, space])
+    }
+
+    /// That the pages a stop left unread are read later.
+    package static var readsPagesLater: String {
+        // Translators: Follows a sentence that says which pages text recognition (OCR) could not read, or that some pages of a book were not read: the app reads those pages itself the next time it is started. "TextMouth" is the app's name.
+        InterfaceText.line("textRecognitionStop.readsPagesLater", "TextMouth reads those pages the next time it starts.")
+    }
+}
+
+/// What the pages of one book, read one after another, tell of recognition
+/// that stopped (B252).
+///
+/// One failure doesn't settle it, since a picture might need a model that
+/// others don't. A few pages more are asked, and when words are read on one,
+/// the book isn't read again at every launch for a page that always fails.
+package struct TextRecognitionStops: Sendable {
+    /// How many pages in a row fail before no other is asked: a guess, which
+    /// spares a long book the drawing of pages nothing can read.
+    package static let pagesToAsk = 3
+
+    /// How recognition stopped, once it has.
+    package private(set) var stop: TextRecognitionStop?
+    private var failedInARow = 0
+
+    package init() {}
+
+    /// Whether no later page is asked.
+    package var isSettled: Bool { failedInARow >= Self.pagesToAsk }
+
+    /// Recognition stopped on a page.
+    package mutating func pageFailed() {
+        stop = stop ?? .now()
+        stop?.worksAgain = false
+        failedInARow += 1
+    }
+
+    /// Words were read, on this page or in a part of it. A page without any
+    /// is no sign that recognition works.
+    package mutating func wordsWereRead() {
+        failedInARow = 0
+        stop?.worksAgain = true
+    }
+}
+
+/// Why a book none of whose pages could be read was left as it was, or not
+/// added: text recognition stopped (B252). It is no refusal of the file.
+package struct TextRecognitionStopped: LocalizedError, LogDescribing, CustomStringConvertible {
+    package let stop: TextRecognitionStop
+
+    package init(_ stop: TextRecognitionStop) {
+        self.stop = stop
+    }
+
+    package var errorDescription: String? { stop.message }
+    package var logDescription: String { "text recognition stopped" } // l10n: no (debug log)
+    /// What a test that throws it prints: the library has no reflection metadata.
+    package var description: String { logDescription }
 }
 
 // MARK: - Recognizer

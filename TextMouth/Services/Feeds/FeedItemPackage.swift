@@ -319,7 +319,7 @@ enum FeedItemPackage {
     /// stays, with one FEED_DOWNLOAD_HELD_ASIDE line naming `row`, for the
     /// next launch to put back.
     private static func removeHolderIfEmpty(_ holder: URL, of row: Book) {
-        guard !holdsFiles(holder) else {
+        guard (try? holdsFiles(holder)) == false else {
             DiagnosticLog.event(
                 .feeds,
                 "FEED_DOWNLOAD_HELD_ASIDE: \(row.title): its file or text could not go back into its package and waits in "
@@ -331,18 +331,21 @@ enum FeedItemPackage {
     }
 
     /// Whether `item` is a file, or a folder holding a file at any depth:
-    /// an empty folder, or one of empty folders, holds nothing of anyone's.
-    /// Looked at without downloading anything.
-    private static func holdsFiles(_ item: URL) -> Bool {
-        let fileManager = FileManager.default
-        var isFolder: ObjCBool = false
-        guard fileManager.fileExists(atPath: item.path, isDirectory: &isFolder) else { return false }
-        guard isFolder.boolValue else { return true }
-        let paths = (try? DatalessFiles.withoutDownloading { try fileManager.subpathsOfDirectory(atPath: item.path) }) ?? []
-        return paths.contains { path in
-            var isSubfolder: ObjCBool = false
-            _ = fileManager.fileExists(atPath: item.appendingPathComponent(path).path, isDirectory: &isSubfolder)
-            return !isSubfolder.boolValue
+    /// an empty folder, or one of empty folders, holds nothing of anyone's,
+    /// and neither does one that is gone. Looked at without downloading
+    /// anything.
+    /// - Throws: Why it, or a folder in it, can't be looked into. It then may
+    ///   hold an article's only file, and must not pass for an empty one, which
+    ///   is deleted (B253).
+    static func holdsFiles(_ item: URL) throws -> Bool {
+        try DatalessFiles.withoutDownloading {
+            do {
+                guard try item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true else { return true }
+                return try FileManager.default.contentsOfDirectory(at: item, includingPropertiesForKeys: [.isDirectoryKey])
+                    .contains(where: holdsFiles)
+            } catch CocoaError.fileReadNoSuchFile {
+                return false
+            }
         }
     }
 
@@ -386,7 +389,7 @@ enum FeedItemPackage {
                     sweep.putBack.append(entry)
                 }
             }
-            if holdsFiles(together) {
+            if try holdsFiles(together) {
                 try remove(together)
                 sweep.removed.append(name)
             } else {

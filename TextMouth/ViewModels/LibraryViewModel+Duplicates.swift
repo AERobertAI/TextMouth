@@ -91,6 +91,38 @@ extension LibraryViewModel {
             ?? book.webSource.flatMap { bookAdded(fromWebAddress: $0.address, besides: book.id) }
     }
 
+    /// Looks at the files of the library's books whose rows have `checksum`, before an import compares by it, and gives each
+    /// row that certainly has another file's checksum its own file's (B254). By a wrong one a new book passed for one the
+    /// library has: an archive's was left out, and the archive deleted.
+    ///
+    /// It reads whole files, so it is called on the import queue, never on the main thread.
+    @discardableResult
+    nonisolated func lookForFile(withChecksum checksum: String) -> LibraryChecksumMatch {
+        let books = DispatchQueue.main.sync { library.libraryBooks.filter { $0.md5Hash == checksum } }
+        var match = LibraryChecksumMatch.none
+        for book in books {
+            let outcome = try? BookFileReading.read(book, check: ImportCancellation.throwIfCancelled)
+            guard case .read(let reading) = outcome else {
+                if match == .none { match = .unproven }
+                continue
+            }
+            switch reading.verdict(on: book) {
+            case .isTheFiles: match = .held
+            case .isUnproven: if match == .none { match = .unproven }
+            case .isAnothers: DispatchQueue.main.sync { correctChecksum(of: book, to: reading.checksum) }
+            }
+        }
+        return match
+    }
+
+    /// Gives the row of `book` the checksum of the file it holds, which a reading found to be another than the row's
+    /// (B254). A row that changed since the reading keeps its own.
+    func correctChecksum(of book: Book, to checksum: String) {
+        guard let row = bookByID(book.id), row.md5Hash == book.md5Hash, row.filePath == book.filePath else { return }
+        updateBook(id: book.id) { $0.md5Hash = checksum }
+        DiagnosticLog.event(.storage, "CHECKSUM_CORRECTED: a book's row had another file's checksum, and has its own file's now")
+    }
+
     /// Adds `book` to the library or, when the library already holds a copy
     /// of it, queues the question whether to replace that copy, keep both,
     /// or discard the new one. The new copy's package, which its import has

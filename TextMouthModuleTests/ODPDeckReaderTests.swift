@@ -198,7 +198,8 @@ final class ODPDeckReaderTests: XCTestCase {
         ])
     }
 
-    /// A wordless shape is read by its description, or else its title; a
+    /// A wordless shape is read by its description, or else its title (also
+    /// where the description is only the name of the picture's file); a
     /// shape with words by its words; a group by its description and then
     /// its shapes, in place.
     func testDescriptionsAndGroups() throws {
@@ -206,6 +207,7 @@ final class ODPDeckReaderTests: XCTestCase {
             ["<draw:frame><draw:image/><svg:title>Short title</svg:title></draw:frame>",
                 "<draw:frame><draw:image/><svg:title>Unused</svg:title><svg:desc>A tug beside the quay</svg:desc></draw:frame>",
                 "<draw:frame><draw:image/></draw:frame>",
+                "<draw:frame draw:name=\"Picture 1\"><draw:image/><svg:title>The mole</svg:title><svg:desc>mole.png</svg:desc></draw:frame>",
                 "<draw:custom-shape><svg:desc>Not read</svg:desc><text:p>Words win</text:p></draw:custom-shape>",
                 "<draw:g><svg:desc>Two quays</svg:desc><draw:rect><text:p>North</text:p></draw:rect>",
                 "<draw:g><draw:ellipse><text:p>Nested</text:p></draw:ellipse></draw:g></draw:g>",
@@ -213,7 +215,8 @@ final class ODPDeckReaderTests: XCTestCase {
             ].joined()
         )
         XCTAssertEqual(try slides(page)?.first?.blocks, [
-            .picture(description: "Short title"), .picture(description: "A tug beside the quay"), slideParagraph("Words win"),
+            .picture(description: "Short title"), .picture(description: "A tug beside the quay"),
+            .picture(description: "The mole"), slideParagraph("Words win"),
             .picture(description: "Two quays"), slideParagraph("North"), slideParagraph("Nested"),
             .picture(description: "An arrow to berth nine"),
         ])

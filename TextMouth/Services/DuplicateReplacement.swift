@@ -1092,8 +1092,8 @@ enum DuplicateReplacement {
     /// Reads the transcript in the old package `old`, whose names are
     /// `names`, as the replacement by `copy` carries it over: for two
     /// audiobooks, when the transcript describes the new copy's audio
-    /// (`fitted(_:to:index:sourceMatches:access:)`). A transcript TextMouth cannot read,
-    /// or one of a later layout, stays behind with the old package.
+    /// (`fitted(_:to:index:sourceMatches:access:)`). One that can't be used,
+    /// or of a later layout, goes to another audiobook as it is.
     private static func readTranscript(in old: OldPackage, names: [String], for copy: Book) throws -> TranscriptCarried {
         let transcriptURL = TextMouthPaths.transcriptPath(in: old.package)
         guard names.contains(TextMouthPaths.transcriptFileName) else { return TranscriptCarried() }
@@ -1102,17 +1102,19 @@ enum DuplicateReplacement {
         switch TranscriptStore.read(from: old.package) {
         case .found(let found):
             transcript = found
-        case .unsupportedVersion:
+        case .unsupportedVersion, .unusable:
             // A later TextMouth's layout, which this one cannot check against
             // the new copy's audio, never vanishes with the old package: it
             // goes as it is, for that TextMouth to check, and this one
-            // leaves it alone as it leaves any it cannot read.
+            // leaves it alone as it leaves any it cannot read. So does a
+            // damaged one, which may hold the listener's corrections; one
+            // whose bytes can't be read now stops the replacement.
             guard copy.format.isAudio else { return TranscriptCarried() }
             return TranscriptCarried(
                 carried: try old.bytes(at: transcriptURL),
                 beforeCleanup: try beforeCleanupBytes(in: old, names: names)
             )
-        case .missing, .inCloud, .unusable:
+        case .missing, .inCloud:
             return TranscriptCarried()
         }
         var result = TranscriptCarried(wasEdited: transcript.editedAt != nil)

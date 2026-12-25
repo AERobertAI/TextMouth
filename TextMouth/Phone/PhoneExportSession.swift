@@ -142,10 +142,10 @@ final class PhoneExportSession: ObservableObject {
             }
         }
         guard handle != nil else { return }
-        // The model changes its phase and its speech progress on the main actor; it is read after the change.
-        watching = model.$phase.combineLatest(model.$speechProgress)
+        // The model changes its phase, speech progress, and chapter on the main actor; it is read after the change.
+        watching = model.$phase.combineLatest(model.$speechProgress, model.$chapterReached)
             .receive(on: RunLoop.main)
-            .sink { [weak self, weak model] _, _ in
+            .sink { [weak self, weak model] _, _, _ in
                 guard let self, let model else { return }
                 self.carry(model)
             }
@@ -178,7 +178,9 @@ final class PhoneExportSession: ObservableObject {
         return PhoneExportTaskMirror.update(
             title: model.title,
             progressText: model.progressText,
-            fraction: PhoneExportTaskMirror.fraction(done: done, total: total, speech: model.speechProgress)
+            fraction: PhoneExportTaskMirror.fraction(
+                done: done, total: total, speech: model.speechProgress, chapter: model.chapterReached
+            )
         )
     }
 

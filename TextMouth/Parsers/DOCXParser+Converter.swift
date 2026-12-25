@@ -101,6 +101,9 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         var last: Character? {
             raw.last ?? committed.last
         }
+
+        /// Whether what is added next would touch what the line ends with.
+        var endsWithoutSpace: Bool { last?.isWhitespace == false }
     }
 
     /// Everything the converter holds about the paragraph being read: the
@@ -155,8 +158,9 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         /// breaks, and tabs are not read, and begin no page. Follows the
         /// toggle rule of ECMA-376 17.7.3 (`updateRunHidden()`).
         var runIsHidden = false
-        /// The pieces the run has been cut into at its page starts, in
-        /// order. Empty for a run without one, which is formatted whole.
+        /// The pieces the run has been cut into at its page starts and at
+        /// the pictures in its line, in order. Empty for a run without
+        /// either, which is formatted whole.
         var runPieces: [RunPiece] = []
         /// Whether the text of the run is a note's mark (a custom mark, or the
         /// number's run), which is not a word.
@@ -178,6 +182,16 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         var hyperlinkRelId = ""
         /// The label of the link being read.
         var linkLine = StyledLine()
+        /// Whether the link touches the word before it: a picture that begins
+        /// its label is kept apart from that word.
+        var linkTouchesWord = false
+
+        /// The drawings being read, outermost first (`w:drawing`, `w:pict`,
+        /// `w:object`), whose descriptions are read when they end.
+        var drawings: [DOCXDrawing] = []
+        /// Whether a picture's description is the last thing written to the
+        /// line, so that a word after it is kept apart from it.
+        var followsPicture = false
 
         /// The text boxes anchored in this paragraph, finished, waiting for the
         /// paragraph to end (`writePendingBoxes`).
@@ -268,12 +282,21 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// How many paragraphs of the note being read have begun.
     private var paragraphsOfNote = 0
 
-    /// The text of a run before a page start inside it.
+    /// What cuts a run in two.
+    fileprivate enum RunCut {
+        /// A page start; `joinsWords` when it is a `w:br`, which stood
+        /// between two words.
+        case pageStart(joinsWords: Bool)
+        /// A picture in the line, with the words it is read as.
+        case picture(String)
+    }
+
+    /// The text of a run before a cut inside it.
     private struct RunPiece {
-        /// The run's text before the page start.
+        /// The run's text before the cut.
         let text: String
-        /// Whether the page start is a `w:br`, which stood between two words.
-        let joinsWords: Bool
+        /// What cut the run there.
+        let cut: RunCut
     }
 
     /// Prepare to convert the text part `data`, read from `file`, with the
@@ -480,7 +503,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
             if pageTracker != nil && type == "page" {
                 // A page break starts a page where it stands (PG07). The
                 // words around it are kept apart by the marker, not a newline.
-                cutRun(joinsWords: true)
+                cutRun(.pageStart(joinsWords: true))
             } else if type == "page" && lineEndsWithBreak {
                 // Where there are no pages a page break is a line break, but not a
                 // blank line after the line break that is already there (it would
@@ -496,7 +519,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
             }
         case "lastRenderedPageBreak" where paragraph.isInRun && !runIsUnread && pageTracker != nil:
             // Where Word's last layout put a page (PG07); no text of its own
-            cutRun(joinsWords: false)
+            cutRun(.pageStart(joinsWords: false))
         case "tab" where paragraph.isInRun && !runIsUnread:
             paragraph.runText += "\t"
         case "noBreakHyphen" where paragraph.isInRun && !runIsUnread:
@@ -506,7 +529,8 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
             // A page that began before the link begins before its words, not
             // inside the label (PG07)
             startWaitingPage()
-            placePendingPage()
+            let touchesWord = paragraph.line.endsWithoutSpace
+            paragraph.linkTouchesWord = !placePendingPage() && touchesWord
             // Start of a hyperlink -- capture the relationship ID for the URL
             paragraph.isInHyperlink = true
             paragraph.hyperlinkRelId = attributes["r:id"] ?? ""
@@ -528,8 +552,16 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         case "tc":
             // Table cell
             startTableCell()
+        case "drawing", "pict", "object":
+            // A picture, chart, or shape, described in its own attributes. One
+            // in a run nobody reads is not read, and describes nothing.
+            if paragraph.isInRun && !runIsUnread {
+                paragraph.drawings.append(DOCXDrawing(isVML: localName != "drawing", firstBox: paragraph.pendingBoxes.count))
+            }
         default:
-            break
+            if !paragraph.drawings.isEmpty {
+                readDrawingElement(localName, attributes: attributes)
+            }
         }
     }
 
@@ -623,6 +655,8 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         case "tc":
             // End of table cell
             endTableCell()
+        case "drawing", "pict", "object":
+            endDrawing()
         default:
             break
         }
@@ -781,6 +815,10 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         tableTrailingMarker = outside.tableTrailingMarker
         paragraph = anchor
         paragraph.pendingBoxes.append(finished)
+        // A shape with words of its own is read by them, not by its description
+        if finished.hasWords && !paragraph.drawings.isEmpty {
+            paragraph.drawings[paragraph.drawings.count - 1].noteWords()
+        }
     }
 
     /// Writes the text boxes anchored in the paragraph that has just ended,
@@ -824,6 +862,8 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         paragraph.endsSection = false
         paragraph.leadingMarkers = []
         paragraph.dropsLeadingWhitespace = false
+        paragraph.drawings = []
+        paragraph.followsPicture = false
         paragraph.runCount = 0
         paragraph.pageStartWaits = false
         paragraph.hasReadRun = false
@@ -1066,10 +1106,19 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
 
     /// The name of the font of the run being read: the font its own
     /// properties name, else its character style's, else its paragraph
-    /// style's, else the document defaults' (`DOCXStyles.fontName`). Nil when
-    /// none is named.
+    /// style's, else its table style's, else the document defaults'
+    /// (`DOCXStyles.fontName`). Nil when none is named.
     private var fontOfRun: String? {
-        styles.fontName(paragraphStyle: paragraph.style, characterStyle: paragraph.runStyle, direct: paragraph.runFont)
+        styles.fontName(
+            paragraphStyle: paragraph.style, characterStyle: paragraph.runStyle, tableStyle: tableStyle,
+            direct: paragraph.runFont
+        )
+    }
+
+    /// The style of the innermost table being read, or the default table
+    /// style for one that names none; empty outside a table.
+    private var tableStyle: String {
+        tables.last.map { $0.style.isEmpty ? (styles.defaultTableStyle ?? "") : $0.style } ?? ""
     }
 
     /// Settle whether the run being read is hidden, by its own toggle alone:
@@ -1082,7 +1131,6 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         // A paragraph that names no style takes the default paragraph style,
         // and a table that names none the default table style.
         let paragraphStyle = paragraph.style.isEmpty ? (styles.defaultParagraphStyle ?? "") : paragraph.style
-        let tableStyle = tables.last.map { $0.style.isEmpty ? (styles.defaultTableStyle ?? "") : $0.style } ?? ""
         paragraph.runIsHidden = DOCXHiding.isHidden(
             documentDefaults: styles.documentDefaultsHiding,
             table: styles.tableHiding[tableStyle],
@@ -1110,10 +1158,15 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         paragraph.runPieces = []
         for piece in pieces {
             appendRunText(piece.text)
-            pageTracker?.startPage(joinsWords: piece.joinsWords)
-            if piece.joinsWords {
-                paragraph.dropsLeadingWhitespace = true
-                separateWordsAroundPageBreak()
+            switch piece.cut {
+            case .pageStart(let joinsWords):
+                pageTracker?.startPage(joinsWords: joinsWords)
+                if joinsWords {
+                    paragraph.dropsLeadingWhitespace = true
+                    separateWordsAroundPageBreak()
+                }
+            case .picture(let words):
+                appendPicture(words)
             }
         }
         appendRunText(paragraph.runText)
@@ -1135,6 +1188,12 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
             }
         }
         guard !text.isEmpty else { return }
+
+        // A word that touches a picture is not part of its description
+        if paragraph.followsPicture {
+            paragraph.followsPicture = false
+            if let first = text.first, first.isLetter || first.isNumber { appendStyled(" ", []) }
+        }
 
         // A page that has begun is marked before the first word that follows
         // it (PG07). Inside a hyperlink's label no marker is written: the
@@ -1184,6 +1243,62 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
             paragraph.linkLine.appendFixed(markdown)
         } else {
             paragraph.line.appendFixed(markdown)
+        }
+    }
+
+    // MARK: - Pictures
+
+    /// Adds a picture that stands in the line, read as `words`, where it
+    /// stands: written as a web page's picture is (`PictureMarkdown.image`),
+    /// so that the Pictures setting applies to it. A page that has begun is
+    /// marked before it, and the words around it are kept apart from its own.
+    private func appendPicture(_ words: String) {
+        paragraph.dropsLeadingWhitespace = false
+        // Whether a word is right before it, asked before a page's marker, which may bring the space, stands between.
+        let touchesWord = (paragraph.isInHyperlink ? paragraph.linkLine : paragraph.line).endsWithoutSpace
+        let hasSpace = !paragraph.isInHyperlink && pageTracker?.isPending == true && placePendingPage()
+        if touchesWord && !hasSpace { appendStyled(" ", []) }
+        // A link's label is trimmed, so the space before a picture that begins one is written before the link.
+        if paragraph.isInHyperlink && paragraph.linkTouchesWord && paragraph.linkLine.isBlank {
+            paragraph.line.append(" ", style: [])
+        }
+        appendFixed(PictureMarkdown.image(words, source: ""))
+        paragraph.followsPicture = true
+        paragraph.hasContent = true
+        producedText = true
+    }
+
+    /// Takes in one element inside the drawing being read: what says where it
+    /// stands, its shapes, and their descriptions.
+    private func readDrawingElement(_ localName: String, attributes: [String: String]) {
+        let index = paragraph.drawings.count - 1
+        if paragraph.drawings[index].isVML {
+            paragraph.drawings[index].readVML(localName, attributes: attributes)
+        } else {
+            // The element whose extension list holds this one (`adec:decorative`)
+            let described = elementStack.dropLast(3).last
+            paragraph.drawings[index].readDrawingML(localName, attributes: attributes, extensionOf: described)
+        }
+    }
+
+    /// The drawing ends: what it is read as is written. A picture in the line
+    /// is read where it stands; one that floats is read right after the
+    /// paragraph that holds its anchor, as a text box is, and before the words
+    /// of the boxes inside it.
+    private func endDrawing() {
+        guard let drawing = paragraph.drawings.popLast() else { return }
+        let words = drawing.words
+        guard !words.isEmpty else { return }
+        if drawing.isFloating {
+            let inCell = !tables.isEmpty || capture != nil
+            let boxes = words.map { words -> FinishedBox in
+                let image = PictureMarkdown.image(words, source: "")
+                return FinishedBox(markdown: inCell ? "" : "\n\(image)\n", texts: inCell ? [image] : nil)
+            }
+            paragraph.pendingBoxes.insert(contentsOf: boxes, at: min(drawing.firstBox, paragraph.pendingBoxes.count))
+            producedText = true
+        } else {
+            for words in words { cutRun(.picture(words)) }
         }
     }
 
@@ -1433,14 +1548,12 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
 /// marker adds no reading text and never begins a line (`MarkdownMarkerWriter`).
 extension DOCXToMarkdownConverter {
 
-    /// Cut the run being read at a page start inside it: the text read so far
-    /// becomes a piece of the run, and the rest begins a new one. The pieces
-    /// are written in order when the run ends (`endRun`), the page beginning
-    /// between them.
-    /// - Parameter joinsWords: whether the page start is a `w:br`, which stood
-    ///   between two words that must stay apart.
-    fileprivate func cutRun(joinsWords: Bool) {
-        paragraph.runPieces.append(RunPiece(text: paragraph.runText, joinsWords: joinsWords))
+    /// Cut the run being read at a page start or a picture inside it: the text
+    /// read so far becomes a piece of the run, and the rest begins a new one.
+    /// The pieces are written in order when the run ends (`endRun`), the page
+    /// beginning, or the picture standing, between them.
+    fileprivate func cutRun(_ cut: RunCut) {
+        paragraph.runPieces.append(RunPiece(text: paragraph.runText, cut: cut))
         paragraph.runText = ""
     }
 
@@ -1567,5 +1680,123 @@ extension DOCXToMarkdownConverter {
             MarkdownMarkerWriter.write(marker, inline: false, into: &markdown)
         }
         paragraph.leadingMarkers = []
+    }
+}
+
+// MARK: - A Drawing
+
+/// One drawing of a Word document as it is read: a picture, chart, diagram, or
+/// group of shapes (`w:drawing`, DrawingML), or the older form of one
+/// (`w:pict` and `w:object`, VML), and what it says it shows.
+///
+/// A drawing is read by its description, or else its title
+/// (`PictureMarkdown.words`): one with neither, marked as decoration, or
+/// hidden, is silent. A shape with words of its own is read by them and not by
+/// its description, as in OpenDocument text and a slide deck.
+struct DOCXDrawing {
+    /// What one shape of the drawing, or the drawing as a whole, says of itself.
+    private struct Shape {
+        var description = ""
+        var title = ""
+        var isSilenced = false
+        var holdsWords = false
+
+        /// What the shape is read as, empty for nothing.
+        var words: String {
+            isSilenced ? "" : PictureMarkdown.words(description: description, title: title)
+        }
+    }
+
+    /// Whether the drawing is VML, whose descriptions are `alt` attributes.
+    let isVML: Bool
+    /// How many text boxes waited when the drawing began: its own
+    /// description is read before the words of the boxes it holds.
+    let firstBox: Int
+    /// Whether it floats beside the text rather than standing in the line.
+    private(set) var isFloating = false
+    private var isGroup = false
+    private var holdsWords = false
+    /// The description of the drawing as a whole (`wp:docPr`).
+    private var whole = Shape()
+    /// The shapes in it, in reading order.
+    private var shapes: [Shape] = []
+
+    /// A drawing that begins when `firstBox` text boxes wait. (Written out,
+    /// since the memberwise initializer would be private to this file.)
+    init(isVML: Bool, firstBox: Int) {
+        self.isVML = isVML
+        self.firstBox = firstBox
+    }
+
+    /// The DrawingML elements that are a shape of a drawing.
+    private static let drawingMLShapes: Set<String> = ["pic", "wsp", "graphicFrame", "grpSp", "cxnSp"]
+    /// The DrawingML elements that hold several shapes.
+    private static let drawingMLGroups: Set<String> = ["wgp", "wpc", "grpSp"]
+    /// The VML elements that are a shape.
+    private static let vmlShapes: Set<String> = [
+        "shape", "rect", "roundrect", "oval", "line", "polyline", "curve", "arc", "image", "group"
+    ]
+
+    /// What the drawing is read as, in order: the description of the whole,
+    /// and in a group (or in VML, which has no description of the whole) that
+    /// of each shape. A picture alone holds its description twice, on the
+    /// drawing and on itself: it is said once.
+    var words: [String] {
+        guard !whole.isSilenced else { return [] }
+        let own = whole.words
+        let parts = shapes.filter { !$0.holdsWords }.map(\.words).filter { !$0.isEmpty }
+        if isVML || isGroup { return PictureMarkdown.unrepeated([own] + parts) }
+        if holdsWords { return [] }
+        return own.isEmpty ? Array(parts.prefix(1)) : [own]
+    }
+
+    /// Notes that the shape being read holds words, so that its description,
+    /// which often repeats them, is not read.
+    mutating func noteWords() {
+        holdsWords = true
+        if !shapes.isEmpty { shapes[shapes.count - 1].holdsWords = true }
+    }
+
+    /// Takes in the DrawingML element `name`; `extensionOf` is the element
+    /// three above it, which holds the extension list it may stand in.
+    mutating func readDrawingML(_ name: String, attributes: [String: String], extensionOf: String?) {
+        if Self.drawingMLGroups.contains(name) { isGroup = true }
+        if Self.drawingMLShapes.contains(name) { shapes.append(Shape()) }
+        switch name {
+        case "anchor":
+            isFloating = true
+        case "docPr":
+            whole = Self.shape(attributes, description: "descr")
+        case "cNvPr" where !shapes.isEmpty:
+            shapes[shapes.count - 1] = Self.shape(attributes, description: "descr")
+        case "decorative" where DOCXOnOff.isOn(attributes["val"]):
+            if extensionOf == "docPr" {
+                whole.isSilenced = true
+            } else if extensionOf == "cNvPr" && !shapes.isEmpty {
+                shapes[shapes.count - 1].isSilenced = true
+            }
+        default:
+            break
+        }
+    }
+
+    /// Takes in the VML element `name`.
+    mutating func readVML(_ name: String, attributes: [String: String]) {
+        guard Self.vmlShapes.contains(name) else { return }
+        let style = (attributes["style"] ?? "").replacingOccurrences(of: " ", with: "")
+        if style.contains("position:absolute") && shapes.isEmpty { isFloating = true }
+        var shape = Self.shape(attributes, description: "alt")
+        shape.isSilenced = style.contains("visibility:hidden")
+        shapes.append(shape)
+    }
+
+    /// The shape `attributes` describe, its description under the name
+    /// `description`, silenced when it is hidden.
+    private static func shape(_ attributes: [String: String], description: String) -> Shape {
+        Shape(
+            description: attributes[description] ?? "",
+            title: attributes["title"] ?? "",
+            isSilenced: attributes["hidden"].map { DOCXOnOff.isOn($0) } ?? false
+        )
     }
 }

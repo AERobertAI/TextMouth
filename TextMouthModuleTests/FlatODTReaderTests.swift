@@ -115,7 +115,7 @@ final class FlatODTReaderTests: XCTestCase {
             "<text:p>Before <draw:frame>\(bytes)<svg:desc>A crane over the quay</svg:desc></draw:frame>after</text:p>"
                 + "<text:p><draw:frame>\(bytes)</draw:frame></text:p><text:p>End</text:p>"
         ))
-        XCTAssertEqual(odfBodyLines(try html(document)), ["<p>Before after</p>", "<p>A crane over the quay</p>", "<p>End</p>"])
+        XCTAssertEqual(odfBodyLines(try html(document)), ["<p>Before after</p>", "<p><img alt=\"A crane over the quay\"></p>", "<p>End</p>"])
     }
 
     // MARK: - Which Form a File Is

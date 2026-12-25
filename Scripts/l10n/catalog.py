@@ -581,8 +581,10 @@ _SK_ENDINGS = ("u", "a", "e", "i", "y", "om", "em", "ovi", "ov", "och", "ami", "
 # non-joining word boundary (glossary._word_pattern). Languages omitted here keep whole words (with optional plural
 # `s`). Listing real endings rather than arbitrary letters ensures a different name starting with a name's letters
 # ("Macintosh" for "Mac") never matches in any language.
+# Norwegian: a name ending in a vowel takes the plural -r ("iPhoner", "iPhonene").
 _NORWEGIAN_ENDINGS = _ending_pattern(
-    ("s", "n", "t", "a", "en", "et", "ns", "ts", "ens", "ets", "er", "ar", "ers", "ars", "ene", "ane", "enes", "anes", "ne", "nes"),
+    ("s", "n", "t", "a", "en", "et", "ns", "ts", "ens", "ets", "er", "ar", "ers", "ars",
+     "ene", "ane", "enes", "anes", "ne", "nes", "r", "rs"),
     ("", "-", "'", "’"),
 )
 NAME_ENDINGS = {
@@ -592,8 +594,10 @@ NAME_ENDINGS = {
         ("", "-"),
     ),
     "cs": _ending_pattern(_CS_ENDINGS, ("", "-", "'", "’")),
+    # Danish: a name ending in a vowel takes the plural -r ("iPhoner", "iPhonerne").
     "da": _ending_pattern(
-        ("s", "n", "t", "en", "et", "ns", "ts", "ens", "ets", "er", "ers", "e", "es", "ne", "nes", "ene", "enes", "erne", "ernes"),
+        ("s", "n", "t", "en", "et", "ns", "ts", "ens", "ets", "er", "ers", "e", "es",
+         "ne", "nes", "ene", "enes", "erne", "ernes", "r", "rs", "rne", "rnes"),
         ("", "-", "'", "’"),
     ),
     "et": r"(?:-|'|’)?(?:(?:i?de|te)" + _choice(_ET_CASES) + r"?|i" + _choice(_ET_CASES) + r"?|" + _choice(_ET_CASES) + r")",
@@ -635,6 +639,27 @@ NAME_STEM_ENDINGS = {
     "pl": (("e", "ie"), ("c", "kiem")),
     "sk": (("e", _ending_pattern(_SK_ENDINGS)),),
 }
+
+# Words that spell a do-not-translate name plus a real ending of the language, so they must not count as the name
+# (TL79). "Applet" is the computing term, not "Apple" + -t; "Macy" in Polish is not the plural of Mac (whereas Czech
+# and Slovak pluralize Mac as "Macy", so they keep it).
+NAME_EXCLUSIONS = {
+    "da": frozenset({"Applet"}),
+    "et": frozenset({"Applet"}),
+    "fi": frozenset({"Applet"}),
+    "hu": frozenset({"Applet"}),
+    "nb": frozenset({"Applet"}),
+    "nn": frozenset({"Applet"}),
+    "no": frozenset({"Applet"}),
+    "pl": frozenset({"Macy"}),
+    "sv": frozenset({"Applet"}),
+}
+
+
+@functools.lru_cache(maxsize=None)
+def name_exclusions(language):
+    """The words that must not match as an inflected do-not-translate name in `language` (see NAME_EXCLUSIONS)."""
+    return _entry_or(NAME_EXCLUSIONS, language, frozenset())
 
 
 def _entry_or(table, language, default):

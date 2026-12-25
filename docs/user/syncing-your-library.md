@@ -18,13 +18,14 @@ Nothing exists until you choose a folder: with sync off, TextMouth makes no file
 Both ways, each device keeping the latest change of each thing:
 - the books you add, and the books you remove;
 - each book's place, bookmarks, and skipped headings;
-- each book's details, such as title and author, and its own voice and speed settings; a device that doesn't have the voice reads the book with its usual one, and the book keeps the voice where you chose it;
+- each book's details, such as title, author, series, and narrator, and its own voice and speed settings; a device that doesn't have the voice reads the book with its usual one, and the book keeps the voice where you chose it;
 - how each book is read: its text encoding, its braille code and braille file characters, for an HTML book, Article only or Whole page, and for a spreadsheet, whether it says its column names;
 - the web address of a book added from the web, and how often it reloads;
 - folders and the books in them, with same-named folders combined only when they have the same parent or are both at the top level;
 - the books on the Reading List, their order and the list's options;
 - your feeds: each subscription, its folder, and its own settings (List and download, days after playing, listening options), and whether it is unsubscribed;
-- [the voice, speed, and pitch](own-voice-and-speed.md) that a feed, a folder, or the Reading List has of its own.
+- [the voice, speed, and pitch](own-voice-and-speed.md) that a feed, a folder, or the Reading List has of its own;
+- your text rules and Clean Up Transcript rules; a rule changed on two devices is kept in both versions, and TextMouth names it.
 
 A device with TextMouth 0.6.10 or older ignores that voice, speed, and pitch, and switches none of them off elsewhere.
 Once updated, it gets them within about a day of use.
@@ -354,7 +355,7 @@ After you go back to an older version, sync can drop the book from the Reading L
 ## What isn't synced yet
 <!-- id: sync-not-yet; keys: settings, feeds, statistics, sorts, views, Dropbox, text edits, books imported on both; src: TextMouth/Models/Sync/SyncFolderPlan.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncApplier.swift; status: incomplete; issues: FR43 -->
 
-- Settings, the feeds' global settings, an episode's place and played marks, text substitutions, statistics, sorts, views, folders' sort and listening options, and the manual order stay on each device.
+- Settings, the feeds' global settings, an episode's place and played marks, statistics, sorts, views, folders' sort and listening options, and the manual order stay on each device.
   A folder's sort order follows it when a rename or move arrives from another device.
   If sync combines two folders, each device keeps its own listening choices for that folder.
 - Only iCloud Drive is used; Dropbox and Google Drive aren't.

@@ -75,6 +75,7 @@ struct PhoneReaderSheetContent: View {
             PhoneExportSheet(
                 books: [library.bookByID(reader.book.id) ?? reader.book],
                 library: library,
+                fromReadingList: reader.isOpenedFromReadingList,
                 beginHold: beginHold
             )
         case .navigationUnit:

@@ -356,24 +356,40 @@ def revision_of(folder):
     return result.stdout.strip() if result.returncode == 0 else None
 
 
+# Written last inside a copied or cloned package folder so a copy cut short is never reused (TL73).
+PACKAGE_COMPLETE = ".textmouth-complete"
+
+
+def package_complete(folder, revision):
+    """Whether `folder` holds a complete package copy at `revision`: both its completion marker (written last)
+    and `git rev-parse HEAD` match `revision`, so an interrupted copy is never reused (TL73)."""
+    try:
+        marked = (folder / PACKAGE_COMPLETE).read_text(encoding="utf-8").strip()
+    except OSError:
+        return False
+    return marked == revision and revision_of(folder) == revision
+
+
 def prepare_packages(pkgs, pins, say):
     """Makes `pkgs` hold every package at its pinned revision: kept from an
-    earlier run, copied from the checkouts `make build` keeps, or cloned."""
+    earlier run (when whole), copied from the checkouts `make build` keeps, or cloned."""
     pkgs.mkdir(parents=True, exist_ok=True)
     for identity, folder, name in PACKAGES:
         location, revision = pins[identity]
         target = pkgs / name
-        if target.exists() and revision_of(target) == revision:
+        if target.exists() and package_complete(target, revision):
             continue
         if target.exists():
             shutil.rmtree(target)
         source = CHECKOUTS / folder
         if source.exists() and revision_of(source) == revision:
-            shutil.copytree(source, target, symlinks=True)
+            shutil.copytree(source, target, symlinks=True, ignore=shutil.ignore_patterns(PACKAGE_COMPLETE))
         else:
             say(f"cloning {location} at {revision[:8]}")
             run(["git", "clone", "--quiet", location, str(target)])
             run(["git", "-C", str(target), "checkout", "--quiet", revision])
+        # Written last so an interrupted copy or clone is never taken for a whole one.
+        (target / PACKAGE_COMPLETE).write_text(revision + "\n", encoding="utf-8")
 
 
 def files_in(repo, commit, folder):

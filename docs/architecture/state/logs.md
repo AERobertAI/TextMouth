@@ -70,16 +70,19 @@ The diagnostic logs.
     - KEEP_ON_MAC, for keeping and stopping and for a Kept Books.json or Keep Reading List Books.json that can't be read or saved,
     - and KEPT_BOOK_DOWNLOAD_STARTED, KEPT_BOOK_DOWNLOAD_FAILED, and KEPT_BOOK_DOWNLOAD_FINISHED, for the downloads a keep or a refresh starts,
     - and DOWNLOAD_SKIPPED_NO_ROOM, once for each book a download plan left out for want of free space (the origin and the title; logged again only after the book next starts), the only record of a book the listener kept themselves, since VoiceOver hears of the reading list's alone.
-  - The reader: READER_DOWNLOAD_STARTED, READER_DOWNLOAD_FINISHED, READER_DOWNLOAD_FAILED, READER_DOWNLOAD_CANCELLED, READER_READ_REFUSED, READER_SAVED_TEXT, READER_SAVED_TEXT_REFUSED, WORKING_COPY_MADE, WORKING_COPY_SKIPPED, WORKING_COPY_REMOVED, WORKING_COPY_LEFT, and WORKING_COPIES_SWEPT.
+  - The reader: READER_DOWNLOAD_STARTED, READER_DOWNLOAD_FINISHED, READER_DOWNLOAD_FAILED, READER_DOWNLOAD_CANCELLED, READER_WAITS_FOR_CONVERSION, READER_READ_REFUSED, READER_SAVED_TEXT, and READER_SAVED_TEXT_REFUSED.
+    For working copies: WORKING_COPY_MADE, WORKING_COPY_SKIPPED, WORKING_COPY_REMOVED, WORKING_COPY_LEFT, and WORKING_COPIES_SWEPT.
+  - Library audio conversion: OGG_CONVERSION_CANCELLED and OGG_CONVERSION_STOOD_STILL (only when a reader waited), each with the title alone.
   - Maintenance: MAINTENANCE_SKIPPED_IN_CLOUD, one line for each pass that left books in the cloud.
   - Package records: BOOK_RECORD_IN_CLOUD, once for each book whose saves go to library.json alone while its record is only in the cloud.
   - The data directory: DATA_DIRECTORY_FOUND, DATA_DIRECTORY_AVAILABLE, DATA_DIRECTORY_UNAVAILABLE, DATA_DIRECTORY_UNMOUNTED, DATA_DIRECTORY_LOST, DATA_DIRECTORY_MOVE, DATA_DIRECTORY_SWITCH, LIBRARY_IDENTITY, and LIBRARY_SESSION.
     Beside them are LIBRARY_COMPARED (the differences, and the files and index rows it could not read, B97), CONFLICT_COPY_FOUND, SUBSTITUTIONS_FILE, and READING_STATS_FILE.
 
 ### Log tags for recovery and sync
-<!-- id: logs-repair-610; keys: package, baseline, registers; src: TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/ViewModels/LibraryViewModel+IndexRecovery.swift, TextMouth/Services/Sync/SyncLocalFiles.swift -->
+<!-- id: logs-repair-610; keys: package, baseline, registers, WEB_BOOK_LOST; src: TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/ViewModels/LibraryViewModel+IndexRecovery.swift, TextMouth/ViewModels/LibraryViewModel+LostWebBooks.swift, TextMouth/Services/Sync/SyncLocalFiles.swift -->
 
 - `PACKAGE_FOLLOWED` names the package found after its row still pointed to the old folder.
+- `WEB_BOOK_LOST` names a scheduled web book whose package is gone from this device and that now waits for its address again (B196).
 - `AUTHORED_PACKAGE_LEFT` gives the path and reason cleanup failed for a typed book or recording.
 - `LIBRARY_INDEX` reports folder IDs taken from sync and, when the list was restored too, its book count.
 - `SYNC_RUN` counts keys from a later version by kind and file (see [Reading a sync run in the log](../../developer/testing-sync.md#reading-a-sync-run-in-the-log)).
@@ -159,7 +162,7 @@ The diagnostic logs.
   - A `request=2` line can also mean that the listener moved on before the check.
 
 ### Log tags: export, edited text, nesting, search, and encodings
-<!-- id: log-tags-export-text-encodings; keys: BOOK_EXPORT, TEXT_EDIT_ADOPTED, TEXT_CACHE_FAILED, MOVE_SHEET_SHOWN, MARKDOWN_NESTING_KEPT_RAW, LIBRARY_SEARCH_PREPARATION, TEXT_ENCODING_CHANGED; src: TextMouth/Services/BookExportService.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouthProductionTests/LogContentPolicyTests.swift -->
+<!-- id: log-tags-export-text-encodings; keys: BOOK_EXPORT, TEXT_EDIT_ADOPTED, TEXT_CACHE_FAILED, MOVE_SHEET_SHOWN, MARKDOWN_NESTING_KEPT_RAW, LIBRARY_SEARCH_PREPARATION, TEXT_ENCODING_CHANGED, FB2_TAGS_MENDED; src: TextMouth/Services/BookExportService.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/FictionBookParser.swift, TextMouthProductionTests/LogContentPolicyTests.swift -->
 
 - Export and edited text:
   - BOOK_EXPORT and BOOK_EXPORT_FAILED, for how an export ended and each file it couldn't write;
@@ -175,6 +178,7 @@ The diagnostic logs.
   - saying how it ended
   - and counting the books it was given, already prepared, prepared, in the cloud, without text, and unreadable, with its seconds,
   - and naming no book or title (see Search Library's search texts, in [Search Library](search-library.md)).
+- FictionBook tags: `FB2_TAGS_MENDED`, with the file's name, how many closing tags were put right, and the parser's error description, never the book's text.
 - Text encodings (FMT16):
   - TEXT_ENCODING_GUESS, for a plain text, Markdown, or HTML file read in the encoding an import guessed, with the file's name and the encoding's identifier, once for the import;
   - and TEXT_ENCODING_FALLBACK, for a file read as Windows-1252 because nothing named its encoding, on every such read.

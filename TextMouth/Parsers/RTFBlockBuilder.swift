@@ -136,15 +136,36 @@ package struct RTFBlockBuilder {
             let before = remaining[..<split]
             if !before.isEmpty { add(String(before), bold: bold, italic: italic, size: size) }
             closeRun()
-            for _ in 0..<pendingBreaks {
-                pageNumber += 1
-                paragraph.inlines.append(.pageBreak(pageNumber))
-            }
-            pendingBreaks = 0
+            paragraph.inlines.append(contentsOf: takePendingBreaks())
             remaining = remaining[split...]
         }
         add(String(remaining), bold: bold, italic: italic, size: size)
         if !hasCountedText { hasCountedText = text.unicodeScalars.contains(where: TextutilPageBreaks.isCounted) }
+    }
+
+    /// The page breaks that wait, as the pieces that begin those pages.
+    private mutating func takePendingBreaks() -> [RTFInline] {
+        var breaks: [RTFInline] = []
+        for _ in 0..<pendingBreaks {
+            pageNumber += 1
+            breaks.append(.pageBreak(pageNumber))
+        }
+        pendingBreaks = 0
+        return breaks
+    }
+
+    /// Adds a picture read as `words` where it stands, with the pages that
+    /// wait written before it, as before a word.
+    /// - Throws: `DocumentTooLargeError`.
+    package mutating func appendPicture(_ words: String) throws {
+        try spend(Int64(words.utf8.count) + Self.runAllowance)
+        resolveSectionBreak()
+        closeRun()
+        if firstCountedIndex(in: Substring(words)) != nil {
+            paragraph.inlines.append(contentsOf: takePendingBreaks())
+            hasCountedText = true
+        }
+        paragraph.inlines.append(.picture(words))
     }
 
     /// The index of the first letter or digit in `text`, or nil.
@@ -353,25 +374,28 @@ package struct RTFBlockBuilder {
     /// `placePendingBreaks(in:)` for one paragraph.
     private mutating func placePendingBreaks(in paragraph: inout RTFParagraph) -> Bool {
         for index in paragraph.inlines.indices {
-            guard case .text(let text, let bold, let italic, let size) = paragraph.inlines[index] else { continue }
+            let inline = paragraph.inlines[index]
+            let text: String
+            switch inline {
+            case .text(let words, _, _, _), .picture(let words): text = words
+            case .lineBreak, .pageBreak: continue
+            }
             if text.contains(where: { !$0.isWhitespace }) { resolveSectionBreak() }
             let words = Substring(text)
             guard let split = firstCountedIndex(in: words) else { continue }
             if pendingBreaks > 0 {
                 // The text before the first letter or digit, then the pages
-                // that begin there, then the rest.
-                var inlines: [RTFInline] = []
-                let before = words[..<split]
-                if !before.isEmpty {
-                    inlines.append(.text(String(before), bold: bold, italic: italic, size: size))
+                // that begin there, then the rest. A picture is not cut in two.
+                var pieces: [RTFInline] = []
+                if case .text(_, let bold, let italic, let size) = inline {
+                    let before = words[..<split]
+                    if !before.isEmpty { pieces.append(.text(String(before), bold: bold, italic: italic, size: size)) }
+                    pieces += takePendingBreaks()
+                    pieces.append(.text(String(words[split...]), bold: bold, italic: italic, size: size))
+                } else {
+                    pieces = takePendingBreaks() + [inline]
                 }
-                for _ in 0..<pendingBreaks {
-                    pageNumber += 1
-                    inlines.append(.pageBreak(pageNumber))
-                }
-                pendingBreaks = 0
-                inlines.append(.text(String(words[split...]), bold: bold, italic: italic, size: size))
-                paragraph.inlines.replaceSubrange(index...index, with: inlines)
+                paragraph.inlines.replaceSubrange(index...index, with: pieces)
             }
             hasCountedText = true
             return true

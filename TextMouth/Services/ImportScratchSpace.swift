@@ -96,6 +96,53 @@ enum ImportScratchSpace {
         return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
     }
 
+    // MARK: - What a Stop Left Half Made
+
+    /// How long nothing in another device's half-made item may have changed
+    /// before it counts as abandoned: a day, longer than any import runs.
+    static let abandonedAge: TimeInterval = 24 * 60 * 60
+
+    /// What marks a name as this device's: the last 12 digits of the ID that
+    /// names its session file too (`LibrarySessionLease.macID(in:)`).
+    static var deviceMark: String {
+        String(LibrarySessionLease.macID(in: TextMouthRuntime.current.preferences).suffix(12))
+    }
+
+    /// A new UUID for the hidden name of an item an import or a conversion is
+    /// making, ending in this device's mark. Two Macs can share a library, and
+    /// each must know its own leftovers from what the other is making (B253).
+    static func freshUUID() -> String {
+        String(UUID().uuidString.dropLast(12)) + deviceMark
+    }
+
+    /// Whether the half-made item at `url`, which nothing in this process is
+    /// making, was abandoned: this device made it, by the mark in its name, or
+    /// nothing in it has changed for `abandonedAge` at `now`. Another device
+    /// may still be making any other, as may be one that can't be looked into.
+    static func isAbandoned(_ url: URL, now: Date = Date()) -> Bool {
+        if url.lastPathComponent.contains("-\(deviceMark).") { return true }
+        guard let changed = lastChange(in: url) else { return false }
+        return now.timeIntervalSince(changed) > abandonedAge
+    }
+
+    /// When the item at `url`, or anything in it, last changed, by the time
+    /// the file system keeps itself: a copied file has its original's date of
+    /// modification. Nil when that can't be told.
+    private static func lastChange(in url: URL) -> Date? {
+        let keys: [URLResourceKey] = [.attributeModificationDateKey]
+        var isWhole = true
+        let below = FileManager.default.enumerator(at: url, includingPropertiesForKeys: keys, errorHandler: { _, _ in
+            isWhole = false
+            return false
+        })
+        var latest: Date?
+        for item in [url] + (below?.compactMap { $0 as? URL } ?? []) {
+            guard let changed = try? item.resourceValues(forKeys: Set(keys)).attributeModificationDate else { return nil }
+            latest = max(latest ?? changed, changed)
+        }
+        return isWhole ? latest : nil
+    }
+
     // MARK: - Logging
 
     /// How a log line names the item at `url`: by its path inside this
