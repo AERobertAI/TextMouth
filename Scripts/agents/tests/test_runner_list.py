@@ -449,7 +449,10 @@ class StoppingTests(unittest.TestCase):
 
     def test_a_command_over_its_time_may_end_what_it_began_and_takes_its_children_with_it(self):
         child = "import time; time.sleep(60)"
-        script = ("import subprocess, sys, time\n"
+        # A shell starts its background jobs with Control-C's signal ignored, and a test run in one hands that down: the script
+        # listens for it again, as it does on GitHub's Macs.
+        script = ("import signal, subprocess, sys, time\n"
+                  "signal.signal(signal.SIGINT, signal.default_int_handler)\n"
                   f"child = subprocess.Popen([sys.executable, '-c', {child!r}])\n"
                   "open('child', 'w').write(str(child.pid))\n"
                   "try:\n    time.sleep(60)\n"
