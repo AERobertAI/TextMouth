@@ -254,7 +254,7 @@ test("DOCX fixture test_book.docx converts to its pinned Markdown") {
 test("DOCX fixture alice.docx converts to its pinned Markdown") {
     try assertPinnedMarkdown(
         "alice.docx",
-        beginning: "\n![Cover](<>)\n",
+        beginning: "![Cover](<>)\n\n",
         bytes: 175418,
         sha256: "ae835e1ca182d2f2d91822088bff48b97ec82533fc1319d581c812bc8faa68df"
     )
