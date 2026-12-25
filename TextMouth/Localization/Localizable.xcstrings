@@ -810941,10 +810941,154 @@
       "comment" : "Why a book's download from the sync folder stopped, said after \"iCloud Drive couldn't download the book:\". \"Its\" and \"it\" are the book.",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نسخته في iCloud Drive تالفة. إذا كان الكتاب على جهاز آخر من أجهزتك، فقد يظل فتحه ممكنًا هناك."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive-এ থাকা এর কপিটি ক্ষতিগ্রস্ত। আপনার অন্য কোনো ডিভাইসে বইটি থাকলে সেখানে হয়তো এখনও খুলবে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Seine Kopie in iCloud Drive ist beschädigt. Falls ein anderes deiner Geräte das Buch hat, lässt es sich dort vielleicht noch öffnen."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Its copy in iCloud Drive is damaged. If another of your devices has the book, it may still open there."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Su copia en iCloud Drive está dañada. Si otro de tus dispositivos tiene el libro, puede que allí aún se abra."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نسخهٔ آن در iCloud Drive آسیب دیده است. اگر کتاب در دستگاه دیگری از شما باشد، شاید آنجا هنوز باز شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sa copie dans iCloud Drive est endommagée. Si le livre se trouve sur un autre de vos appareils, il s’y ouvre peut-être encore."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "העותק שלו ב-iCloud Drive פגום. אם הספר נמצא במכשיר אחר שלך, ייתכן שהוא עדיין נפתח שם."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive में मौजूद इसकी प्रति क्षतिग्रस्त है। अगर आपके किसी दूसरे डिवाइस पर यह पुस्तक है, तो हो सकता है कि वहाँ यह अब भी खुल जाए।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Salinannya di iCloud Drive rusak. Jika buku ini ada di perangkat Anda yang lain, mungkin buku ini masih bisa dibuka di sana."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La sua copia in iCloud Drive è danneggiata. Se il libro è su un altro dei tuoi dispositivi, lì potrebbe ancora aprirsi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive にあるこのブックのコピーは壊れています。ほかのデバイスにこのブックがあれば、そこではまだ開ける可能性があります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive에 있는 이 책의 사본이 손상되었습니다. 사용자의 다른 기기에 이 책이 있으면 그 기기에서는 아직 열릴 수도 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De kopie ervan in iCloud Drive is beschadigd. Als het boek op een ander apparaat van je staat, gaat het daar misschien nog open."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Jej kopia w iCloud Drive jest uszkodzona. Jeśli książka jest na innym Twoim urządzeniu, być może tam nadal się otwiera."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "A cópia dele no iCloud Drive está danificada. Se outro dos seus dispositivos tiver o livro, talvez ele ainda abra lá."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Её копия в iCloud Drive повреждена. Если книга есть на другом вашем устройстве, возможно, там она ещё открывается."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dess kopia i iCloud Drive är skadad. Om boken finns på en annan av dina enheter kanske den fortfarande går att öppna där."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "สำเนาของหนังสือใน iCloud Drive เสียหาย หากอุปกรณ์เครื่องอื่นของคุณมีหนังสือเล่มนี้ อาจยังเปิดที่นั่นได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive'daki kopyası hasarlı. Kitap başka bir aygıtınızda varsa orada hâlâ açılabilir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Її копію в iCloud Drive пошкоджено. Якщо книга є на іншому вашому пристрої, можливо, там вона ще відкривається."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive میں موجود اس کی کاپی خراب ہے۔ اگر آپ کے کسی اور ڈیوائس پر یہ کتاب ہے تو ہو سکتا ہے وہاں یہ اب بھی کھل جائے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bản sao của sách trong iCloud Drive bị hỏng. Nếu một thiết bị khác của bạn có sách này, có thể vẫn mở được sách ở đó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "它在 iCloud Drive 中的副本已损坏。如果你的其他设备上有这本图书，在那里可能仍能打开。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "它在 iCloud Drive 中的副本已損毀。如果你的其他裝置上有這本書，在那裡可能仍可打開。"
           }
         }
       }
@@ -810953,10 +811097,154 @@
       "comment" : "Why a book's download from the sync folder stopped, said after \"iCloud Drive couldn't download the book:\". \"Its\" is the book's.",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نسخته في iCloud Drive غير مكتملة. هناك ملف مفقود، أو لم يصل إليها بعد."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive-এ থাকা এর কপিটি সম্পূর্ণ নয়। একটি ফাইল নেই, অথবা এখনও সেখানে পৌঁছায়নি।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Seine Kopie in iCloud Drive ist nicht vollständig. Eine Datei fehlt oder ist dort noch nicht angekommen."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Its copy in iCloud Drive isn't complete. A file is missing, or hasn't arrived there yet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Su copia en iCloud Drive no está completa. Falta un archivo, o aún no ha llegado allí."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نسخهٔ آن در iCloud Drive کامل نیست. فایلی کم است، یا هنوز به آنجا نرسیده است."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sa copie dans iCloud Drive n’est pas complète. Un fichier manque, ou n’y est pas encore arrivé."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "העותק שלו ב-iCloud Drive אינו שלם. חסר קובץ, או שהוא עדיין לא הגיע לשם."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive में मौजूद इसकी प्रति पूरी नहीं है। कोई फ़ाइल गायब है, या अभी वहाँ नहीं पहुँची है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Salinannya di iCloud Drive tidak lengkap. Ada file yang hilang, atau belum tiba di sana."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La sua copia in iCloud Drive non è completa. Un file manca o non è ancora arrivato lì."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive にあるこのブックのコピーは完全ではありません。ファイルが1つないか、まだ届いていません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive에 있는 이 책의 사본이 완전하지 않습니다. 파일이 없거나 아직 그곳에 도착하지 않았습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De kopie ervan in iCloud Drive is niet compleet. Er ontbreekt een bestand, of het is daar nog niet aangekomen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Jej kopia w iCloud Drive jest niekompletna. Brakuje pliku albo jeszcze tam nie dotarł."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "A cópia dele no iCloud Drive não está completa. Falta um arquivo, ou ele ainda não chegou lá."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Её копия в iCloud Drive неполная. Какого-то файла нет, или он туда ещё не поступил."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dess kopia i iCloud Drive är inte komplett. En fil saknas, eller har inte kommit dit än."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "สำเนาของหนังสือใน iCloud Drive ไม่ครบ มีไฟล์ขาดหายไป หรือยังมาไม่ถึงที่นั่น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive'daki kopyası tam değil. Bir dosya eksik ya da oraya henüz gelmedi."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Її копія в iCloud Drive неповна. Якогось файлу немає, або він туди ще не надійшов."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive میں موجود اس کی کاپی مکمل نہیں۔ کوئی فائل غائب ہے، یا ابھی وہاں نہیں پہنچی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bản sao của sách trong iCloud Drive chưa đầy đủ. Có một tệp bị thiếu, hoặc chưa đến đó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "它在 iCloud Drive 中的副本不完整。有一个文件缺失，或尚未传到那里。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "它在 iCloud Drive 中的副本不完整。有一個檔案遺失，或尚未傳到那裡。"
           }
         }
       }
