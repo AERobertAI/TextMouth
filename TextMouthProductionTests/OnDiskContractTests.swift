@@ -1102,9 +1102,9 @@ final class OnDiskContractTests: XCTestCase {
             Set(try Self.object(from: SyncFormats.encode(made)).keys),
             ["formatVersion", "storeID", "bookID", "manifest", "uploaded", "files", "madeFrom", "madeHere", "notesDeletions"]
         )
-        var without = pointer
-        without.madeWithout = ["l"]
-        XCTAssertEqual(Set(try Self.object(from: SyncFormats.encode(without)).keys).subtracting(pointerKeys.keys), ["madeWithout"])
+        var setAside = pointer
+        setAside.madeWithout = ["l"]
+        XCTAssertEqual(Set(try Self.object(from: SyncFormats.encode(setAside)).keys).subtracting(pointerKeys.keys), ["madeWithout"])
         // Only while a step is under way that a stop can leave half done. 0.6.11 and earlier pass over them (B236).
         var underWay = pointer
         underWay.recording = StorePointer.Recording(manifest: "n", isReplaced: true)

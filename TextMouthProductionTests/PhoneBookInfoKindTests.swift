@@ -1,6 +1,7 @@
 import XCTest
 import TextMouthBase
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Which Book Information the iPhone opens (FU62): the Library's command and
 /// the reader's button both ask `PhoneBookInfoKind`, and an episode or article

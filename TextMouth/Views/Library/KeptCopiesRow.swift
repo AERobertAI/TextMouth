@@ -1,4 +1,5 @@
 import SwiftUI
+import TextMouthBase
 
 /// The kept copies of the book that a Book Information sheet of the Mac shows (FU104), for the sheet's own row.
 struct KeptCopiesOffer {

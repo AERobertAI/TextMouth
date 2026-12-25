@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import TextMouthExport
 
 /// Counts a book's kept copies for the row of its Book Information, and opens their list from there
 /// (`View.offeringKeptCopies(of:in:)`).

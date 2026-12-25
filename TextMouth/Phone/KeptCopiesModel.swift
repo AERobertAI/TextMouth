@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthExport
 
 /// What the Kept Copies lists of both apps show and do (B126, FU104). Each app draws the list in its own way, and says
 /// the outcome and shows the failure as its screens do.

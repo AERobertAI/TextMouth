@@ -2,6 +2,7 @@ import SwiftUI
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
+@testable import TextMouthExport
 @testable import TextMouthParsers
 
 /// Kept Copies on the Mac (FU104): each Book Information offers them only when the book has some, and the list opened
