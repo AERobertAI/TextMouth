@@ -23,6 +23,8 @@ Choose the command again to describe them.
 
 A picture the book's author described is left alone, and so is one you changed.
 A picture the computer found nothing to say about reads "Image, no description."
+The description of a picture in a heading is read after the heading.
+TextMouth before 0.6.13 passed over such a picture: choose Describe Pictures… again in a book it described.
 
 Only EPUB books can be described so far.
 A book whose text you edited with Edit Text can't be described yet: the command says so.

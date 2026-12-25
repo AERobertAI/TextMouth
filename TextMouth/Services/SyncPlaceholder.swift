@@ -71,8 +71,8 @@ enum SyncPlaceholder {
     static let webMarkerName = ".webNotLoaded"
 
     /// Makes the package of `book`, a book another device reloads from the web on a schedule
-    /// (`SyncApplication.webBooksToAdd`), in the library directory, and returns its row, ready to join
-    /// the library: its bookInfo.json, and a marker saying its file is still to be fetched from its
+    /// (`SyncApplication.webBooksToAdd`), or one whose package is gone (`LibraryViewModel.lookForWebBook(_:)`,
+    /// B196), in the library directory, and returns its row, ready to join the library: its bookInfo.json, and a marker saying its file is still to be fetched from its
     /// address. It holds no pointer: the sync's store has no copy of it. The first fetch replaces the
     /// whole package (`LibraryViewModel.reloadFromWeb`). Making it again writes the same files.
     /// - Throws: `Failure` for a name or folder the library refuses, or the file system's error.

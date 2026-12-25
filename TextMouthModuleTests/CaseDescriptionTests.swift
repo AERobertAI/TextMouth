@@ -396,6 +396,11 @@ final class CaseDescriptionTests: XCTestCase {
         )
     }
 
+    /// The one case of `FictionBookError`, with its value.
+    func testCasesOfFictionBookError() {
+        assertText(FictionBookError.damaged(reason: "line 7"), "damaged(reason: \"line 7\")", "TextMouthParsers.FictionBookError")
+    }
+
     /// Every case of `PronunciationLexicon.ReadError`, which prints its name.
     func testCasesOfPronunciationLexiconReadError() {
         let qualified = "TextMouthParsers.PronunciationLexicon.ReadError"

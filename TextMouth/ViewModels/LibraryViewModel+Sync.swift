@@ -635,18 +635,9 @@ extension LibraryViewModel: SyncLibraryHost {
 
     /// Fetches the book `id`, which this device has yet to fetch from its web address (FR69), for
     /// Download Now and the reader's download view (`SyncCenter.fetchBook`): the listener's own reload.
-    /// - Throws: `BookCloudError.provider` with why the book could not be fetched, in a sentence.
+    /// - Throws: `BookCloudError.webAddress` with why the book could not be fetched, in sentences.
     func loadWebBookForSync(_ id: UUID) async throws {
-        switch await reloadFromWeb(bookID: id) {
-        case .unchanged, .updated:
-            return
-        case .kept(let said):
-            throw BookCloudError.provider(said)
-        case .asks(let question):
-            // No one is asked from a download: the doubtful copy is given up, and the question's own words say why.
-            _ = await finishReload(question, replacing: false)
-            throw BookCloudError.provider(question.message)
-        }
+        try await loadWebBook(id)
     }
 
     /// Called after a book this device holds was brought to another device's version (B37). When one of

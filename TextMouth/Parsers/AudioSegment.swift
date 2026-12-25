@@ -52,6 +52,12 @@ package struct AudioSegment: Hashable, Sendable {
     /// for most sections, and for every section imported before sections
     /// kept them.
     package var headingsBefore: [AudioSectionHeading] = []
+    /// Whether the book itself plays this section where it stands, though it
+    /// starts earlier in its file than the section before it there, as an
+    /// EPUB's overlays may. Without the mark, such a section is refused, as
+    /// navigation made for another recording
+    /// (`AudioParseError.sectionStartsBeforeEarlierSection`).
+    package var goesBack = false
 
     /// The levels a heading may have: those HTML and Markdown define, which
     /// the book's content index accepts (`BookContentIndex.headingLevels`).
@@ -142,15 +148,16 @@ package struct AudioSectionHeading: Hashable, Sendable {
 extension AudioSegment: Codable {
     /// The keys of a section in manifest.json.
     private enum CodingKeys: String, CodingKey {
-        case title, file, startTime, endTime, clips, level, nameClip, headingsBefore, bookTitle
+        case title, file, startTime, endTime, clips, level, nameClip, headingsBefore, bookTitle, goesBack
     }
 
     /// Read a section as manifest.json stores it. `clips`, when present
     /// and not empty, lists every clip. Otherwise `file`, `startTime`, and
     /// `endTime` give the only one, as in every manifest written before a
-    /// section could hold several clips. `level`, `nameClip`, and
-    /// `headingsBefore` are read only when they hold what they should, and
-    /// as absent otherwise (level 1, no name clip, no heading before), so a
+    /// section could hold several clips. `level`, `nameClip`,
+    /// `headingsBefore`, and `goesBack` are read only when they hold what they
+    /// should, and as absent otherwise (level 1, no name clip, no heading
+    /// before, not going back), so a
     /// manifest written before they existed, or with something else under
     /// those names, reads as it did then.
     package init(from decoder: Decoder) throws {
@@ -169,6 +176,7 @@ extension AudioSegment: Codable {
         nameClip = try? container.decodeIfPresent(AudioClip.self, forKey: .nameClip)
         headingsBefore = (try? container.decodeIfPresent([AudioSectionHeading].self, forKey: .headingsBefore)) ?? []
         bookTitle = try? container.decodeIfPresent(String.self, forKey: .bookTitle)
+        goesBack = (try? container.decodeIfPresent(Bool.self, forKey: .goesBack)) ?? false
     }
 
     /// Write a section for manifest.json: its first clip as `file`,
@@ -178,8 +186,8 @@ extension AudioSegment: Codable {
     /// always was, and a reader that knows one clip per section still finds
     /// the first clip of every section. Likewise `level` is written only
     /// for a section deeper than level 1, and `nameClip`, `headingsBefore`,
-    /// and `bookTitle` only for a section that has them, so the manifest of
-    /// a book without them is unchanged.
+    /// `bookTitle`, and `goesBack` only for a section that has them, so the
+    /// manifest of a book without them is unchanged.
     package func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(title, forKey: .title)
@@ -195,6 +203,9 @@ extension AudioSegment: Codable {
             try container.encode(headingsBefore, forKey: .headingsBefore)
         }
         try container.encodeIfPresent(bookTitle, forKey: .bookTitle)
+        if goesBack {
+            try container.encode(goesBack, forKey: .goesBack)
+        }
     }
 }
 

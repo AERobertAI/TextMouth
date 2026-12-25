@@ -377,9 +377,9 @@ final class ImportDecisionQueueTests: XCTestCase {
             "Puts the new copy in place of the one already in the library, "
                 + "keeping the existing copy's reading position, bookmarks, and settings."
         )
-        XCTAssertEqual(ImportDecisionChoiceWording.replaceExisting(acrossKinds: false), .replaceExisting)
+        XCTAssertEqual(ImportDecisionChoiceWording.replaceExisting(keeping: .placesAndSettings), .replaceExisting)
         XCTAssertEqual(
-            ImportDecisionChoiceWording.replaceExisting(acrossKinds: true).hint,
+            ImportDecisionChoiceWording.replaceExisting(keeping: .libraryPlace).hint,
             "Puts the new copy in place of the one already in the library, "
                 + "keeping only the existing copy's folder and place on the reading list."
         )
@@ -396,9 +396,9 @@ final class ImportDecisionQueueTests: XCTestCase {
             request: ImportRequest()
         )
 
-        XCTAssertTrue(ImportDecisionWording(for: acrossKinds, position: 1, total: 1, movesToTrash: true).replacesAcrossKinds)
-        XCTAssertFalse(ImportDecisionWording(for: Self.duplicateQuestion(), position: 1, total: 1, movesToTrash: true).replacesAcrossKinds)
-        XCTAssertFalse(ImportDecisionWording(for: Self.originalFileQuestion(), position: 1, total: 1, movesToTrash: true).replacesAcrossKinds)
+        XCTAssertEqual(ImportDecisionWording(for: acrossKinds, position: 1, total: 1, movesToTrash: true).replacingKeeps, .libraryPlace)
+        XCTAssertEqual(ImportDecisionWording(for: Self.duplicateQuestion(), position: 1, total: 1, movesToTrash: true).replacingKeeps, .placesAndSettings)
+        XCTAssertNil(ImportDecisionWording(for: Self.originalFileQuestion(), position: 1, total: 1, movesToTrash: true).replacingKeeps)
     }
 
     /// A request for a working copy TextMouth made itself skips "After

@@ -225,12 +225,51 @@ package struct EPUBNarration {
         var wordsBefore: Int
     }
 
-    /// The longest pause, in seconds, that is heard between two phrases of a
-    /// section. Overlays often leave out the pauses between words, sentences,
-    /// and paragraphs, and playing each phrase apart would run the words
-    /// together. After a longer break, the narration goes straight on to the
-    /// next phrase, as the overlays say.
-    private static let longestPause: TimeInterval = 2
+    /// The longest pause, in seconds, that is heard between two phrases
+    /// (`clipsHearingPauses(of:)`). What the overlays leave out for longer is
+    /// taken for words of the recording that the book doesn't have, or for a
+    /// silence that would sound like the end. The standard names no time:
+    /// it has nothing between two phrases heard. Five seconds is the longest
+    /// silence that ACX, where Audible's audiobooks are made, takes at a
+    /// file's end.
+    private static let longestPause: TimeInterval = 5
+
+    /// The longest stretch, in seconds, that two phrases may share and be
+    /// heard as one, with that stretch once.
+    private static let longestOverlap: TimeInterval = 2
+
+    /// The clip of each of `phrases`, played on through the pause after it to
+    /// where the next phrase begins. Overlays often leave out the pauses
+    /// between words, sentences, scenes, and chapters, and without them the
+    /// words would run together.
+    ///
+    /// Only a stretch that no phrase of the book plays is a pause: anything
+    /// else there is heard in its own place. After a break of more than
+    /// `longestPause`, backward, or into another file, the narration goes
+    /// straight on, as the overlays say.
+    private static func clipsHearingPauses(of phrases: [Phrase]) -> [DAISYPlaybackSequence.Clip] {
+        var clips = phrases.map(\.clip)
+        // Where each stretch that no phrase plays begins, by its file and end.
+        var pauseStarts: [String: [TimeInterval: TimeInterval]] = [:]
+        for (file, played) in Dictionary(grouping: clips, by: \.audioPath) {
+            var playedTo: TimeInterval?
+            for clip in played.sortedStably(by: { $0.startTime < $1.startTime }) {
+                if let playedTo, clip.startTime > playedTo {
+                    pauseStarts[file, default: [:]][clip.startTime] = playedTo
+                }
+                playedTo = max(playedTo ?? 0, clip.endTime == 0 ? .infinity : clip.endTime)
+            }
+        }
+        for (index, next) in clips.enumerated().dropFirst() {
+            let end = clips[index - 1].endTime
+            guard clips[index - 1].audioPath == next.audioPath, end != 0,
+                  let pauseStart = pauseStarts[next.audioPath]?[next.startTime],
+                  abs(pauseStart - end) <= DAISYAudioConverter.continuityTolerance,
+                  next.startTime - end <= longestPause else { continue }
+            clips[index - 1].endTime = next.startTime
+        }
+        return clips
+    }
 
     /// The sections that `headings` start in `phrases`: each heading's begins
     /// at the first phrase that reads the text from the heading's place on,
@@ -244,6 +283,10 @@ package struct EPUBNarration {
     /// after the first in its words: the narration doesn't say when it
     /// reaches them. Phrases before the first heading make a section named
     /// after the book, so everything the overlays play is heard.
+    ///
+    /// The overlays may play a file's end before its beginning, so a section
+    /// that starts earlier in its file than the one before it there is marked
+    /// (`AudioSegment.goesBack`).
     private static func sections(of phrases: [Phrase], headings: [Heading], bookTitle: String) -> [AudioSegment] {
         // The phrases in the order of the text, and the headings beside
         // them: each heading takes the first phrase not before it.
@@ -262,6 +305,8 @@ package struct EPUBNarration {
         }
 
         let starts = Set(headingsAt.keys).union(phrases.isEmpty ? [] : [0]).sortedStably()
+        let clips = clipsHearingPauses(of: phrases)
+        var lastStartInFile: [String: TimeInterval] = [:]
         return zip(starts, starts.dropFirst() + [phrases.count]).compactMap { start, end in
             let headings = headingsAt[start] ?? []
             // The headings the section's own lies under, found from the
@@ -271,14 +316,18 @@ package struct EPUBNarration {
                 opening.insert(heading, at: 0)
             }
             let own = opening.popLast()
-            return AudioSegment(
+            var section = AudioSegment(
                 title: own?.title ?? bookTitle,
                 clips: DAISYAudioConverter
-                    .joiningContinuousClips(phrases[start..<end].map(\.clip), acrossPausesUpTo: longestPause)
+                    .joiningContinuousClips(Array(clips[start..<end]), overlappingUpTo: longestOverlap)
                     .map { AudioClip(file: $0.audioPath, startTime: $0.startTime, endTime: $0.endTime) },
                 level: own?.level ?? AudioSegment.headingLevels.lowerBound,
                 headingsBefore: opening.map { AudioSectionHeading(title: $0.title, level: $0.level) }
             )
+            let first = clips[start]
+            section?.goesBack = first.startTime < lastStartInFile[first.audioPath, default: 0]
+            lastStartInFile[first.audioPath] = first.startTime
+            return section
         }
     }
 

@@ -13,7 +13,7 @@ final class ReaderRefusalTests: XCTestCase {
     func testWhatIsWrongWithTheFileLasts() {
         let errors: [any Error] = [
             EPUBParserError.invalidArchive, EPUBParserError.copyProtected, EPUBParserError.missingSpine,
-            EPUBParserError.damagedFile(file: "one.xhtml", reason: "cut short"), EPUBParserError.noReadableChapters(ExtractionReport()),
+            FictionBookError.damaged(reason: "cut short"), EPUBParserError.damagedFile(file: "one.xhtml", reason: "cut short"), EPUBParserError.noReadableChapters(ExtractionReport()),
             DOCXParserError.invalidArchive, DOCXParserError.malformedXML(file: "word/document.xml", reason: "cut short"),
             DAISYParserError.invalidArchive, DAISYParserError.malformedXML(file: "book.opf", reason: "cut short"),
             PDFParserError.cannotOpenPDF, PDFParserError.passwordProtected, PDFParserError.noTextContent,

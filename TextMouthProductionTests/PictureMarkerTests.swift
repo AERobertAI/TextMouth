@@ -262,6 +262,73 @@ final class PictureMarkerTests: XCTestCase {
         }
     }
 
+    /// A description keeps a space from the words or the other picture beside
+    /// it (B195): two with nothing between them ran together ("…a red
+    /// boat.Image, described…"), and so did one and its caption. Emphasis, a
+    /// link, a page, and a picture that isn't described are looked past. Left
+    /// out of what is spoken, a description takes its spaces with it.
+    func testADescriptionKeepsApartFromWhatStandsBesideIt() throws {
+        let description = PictureFixtures.machine("3fa9c1d2e4b60718", "A chart.")
+        let line = description.line
+        let page = MarkdownPageMarker(label: "7", ordinal: 7).markdown
+        for (markdown, expected) in [
+            ("![](<a.png>)![](<b.png>)", "\(line) \(line)"),
+            ("![](<a.png>)![](<unknown.png>)\(page)![](<b.png>)", "\(line) \(line)"),
+            ("Ferry![](<a.png>)leaves", "Ferry \(line) leaves"),
+            ("Ferry ![](<a.png>) leaves", "Ferry \(line) leaves"),
+            ("*Ferry*![](<a.png>)**leaves**", "Ferry \(line) leaves"),
+            ("*Ferry![](<a.png>)leaves*", "Ferry \(line) leaves"),
+            ("![](<a.png>)\(page)Figure 1", "\(line) Figure 1"),
+            ("[Ferry](<a.xhtml>)[![](<a.png>)](<large.xhtml>)[leaves](<b.xhtml>)", "Ferry \(line) leaves"),
+            ("[![](<unknown.png>)](<large.xhtml>)![](<a.png>)", line),
+            ("![Pier](<p.png>)![](<a.png>)![Quay](<q.png>)", "Pier \(line) Quay"),
+            ("The plan \\(![](<a.png>)\\), then", "The plan (\(line)), then"),
+            ("東京![](<a.png>)港", "東京 \(line) 港"),
+        ] {
+            let markdown = "Quay.\n\n" + markdown
+
+            let read = try chapter(PictureMarkdown.weaving(markdown) { $0 == "unknown.png" ? nil : description })
+
+            XCTAssertEqual(read.text, "Quay.\n\n" + expected, markdown)
+            let machine = read.pictures.filter { $0.source == .machine }
+            XCTAssertEqual(
+                machine.map { words(of: $0, in: read).trimmingCharacters(in: .whitespaces) },
+                Array(repeating: line, count: expected.components(separatedBy: line).count - 1), markdown
+            )
+            let spoken = NSMutableString(string: read.text)
+            for range in PictureLineFilter.silentRanges(of: read.pictures, under: .authorOnly).reversed() {
+                spoken.deleteCharacters(in: NSRange(location: range.lowerBound, length: range.count))
+            }
+            XCTAssertEqual(
+                (spoken as String).trimmingCharacters(in: .whitespacesAndNewlines), try chapter(markdown).text, markdown
+            )
+        }
+    }
+
+    /// A heading is one line of words, so a picture in it that has none keeps
+    /// its place below the heading, where its description is then read
+    /// (B195). It used to be lost, and nothing said so. A picture with the
+    /// author's words is still words of the heading.
+    func testAPictureInAHeadingIsAParagraphBelowIt() throws {
+        let html = "<html><body><h1>Moorings <a href=\"large.xhtml\"><img src=\"plan.png\"/></a>"
+            + "<img src=\"quay.png\" alt=\"and quays\"/></h1><p>The ferry berths here.</p>"
+            + "<h2><img src=\"tides.png\" alt=\" \"/></h2><p>The flood runs north.</p></body></html>"
+
+        let markdown = try HTMLToMarkdownConverter.convert(html)
+
+        XCTAssertEqual(PictureMarkdown.images(in: markdown).map(\.destination), ["plan.png", "tides.png"], markdown)
+        // A heading without words is an empty paragraph, as it was before.
+        let plain = "Moorings and quays\n\nThe ferry berths here.\n\n\n\nThe flood runs north."
+        XCTAssertEqual(try chapter(markdown).text, plain)
+        let description = PictureFixtures.machine("3fa9c1d2e4b60718", "A chart.")
+        let read = try chapter(PictureMarkdown.weaving(markdown) { _ in description })
+        XCTAssertEqual(
+            read.text,
+            "Moorings and quays\n\n\(description.line)\n\nThe ferry berths here.\n\n\n\n\(description.line)\n\nThe flood runs north."
+        )
+        XCTAssertEqual(read.headings.map(\.text), try chapter(markdown).headings.map(\.text), "a description names no section")
+    }
+
     /// An export carries a described picture's words with their mark, as
     /// the text they are, and nothing of the marker: so every export, a
     /// braille file included, says the computer wrote them, as a braille

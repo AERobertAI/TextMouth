@@ -526,6 +526,19 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertFalse(EPUBPictures.hasScheme("images/a:b.png"))
     }
 
+    /// A picture without alternative text in a chapter's heading is one of
+    /// those Describe Pictures lists (B195).
+    func testAPictureInAnEPUBsHeadingIsFound() throws {
+        let plan = try DrawnPictures.plainPNG(width: 120, height: 90, gray: 0.3)
+        let url = try writePictureEPUB(
+            chapters: ["<h1><img src=\"../images/plan.png\"/> Soundings</h1><p>The first reach.</p>"], pictures: ["plan.png": plan]
+        )
+
+        XCTAssertEqual(
+            try EPUBPictures.undescribedPictures(inBookAt: url).places.map(\.digest), [BookPicture.digest(of: plan)]
+        )
+    }
+
     /// Described and written into the book's text: each description
     /// stands at its picture's place, in both chapters, marked as the
     /// computer's; the author's words and the decoration stay as they

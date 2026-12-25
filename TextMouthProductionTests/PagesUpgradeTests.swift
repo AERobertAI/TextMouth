@@ -31,8 +31,8 @@ final class PagesUpgradeTests: XCTestCase {
 
     // MARK: - The Versions
 
-    /// The page reader's version each format with pages is at: EPUB at 1.0.4 (a picture alone in a table cell, B171),
-    /// HTML at 1.0.6 (the same; at 1.0.5 reader mode's choice, FR67; at 1.0.4 the text decoder's unmarked Unicode and
+    /// The page reader's version each format with pages is at: EPUB at 1.0.5 (pictures in table cells, B171 and B195),
+    /// HTML at 1.0.7 (the same; at 1.0.5 reader mode's choice, FR67; at 1.0.4 the text decoder's unmarked Unicode and
     /// ISO-2022-JP declarations), plain text at 1.1.0 (no heading at a line without capitals, B198; at 1.0.1 the same
     /// decoder), rich text (.rtf and .rtfd), read by TextMouth's own reader
     /// since FMT47 and with its follow-ups since, at 1.2.0, Word (.doc: 97-2003
@@ -40,23 +40,23 @@ final class PagesUpgradeTests: XCTestCase {
     /// with its table styles and document defaults, its symbols by font, and its
     /// line breaks as lines, B159, since) at 1.4.0, Word 2003 XML (.wordml, read by its own
     /// reader since FMT53, with hidden row marks and symbols by font since) at 1.3.0, OpenDocument
-    /// text (.odt) at 1.1.0, Kindle books (.mobi, .azw3) at 1.1.3 (a page file's pages preserve words, B73, and
-    /// begin at theirs in Chinese, Japanese, and Thai too, B81, and a picture alone in a table cell, B171),
-    /// DAISY at 1.0.2 (empty pages numbered through all of a book's files, B171's pictures too, and DAISY 3's pictures, links, and text by their words, and its producer's notes, B194, B201, and B207, and DAISY 2.02's line breaks and numbers of sentences), braille at 1.3.0 (divided words, DR07, lists, DR08, EBAE's numbers, B147, and British books, B155; before it page numbers read where each layout puts them, B25, running heads, Roman change lines, Chapter rows that run into text, and stray long lines),
+    /// text (.odt) at 1.1.0, Kindle books (.mobi, .azw3) at 1.1.4 (a page file's pages preserve words, B73, and
+    /// begin at theirs in Chinese, Japanese, and Thai too, B81, and pictures in table cells, B171 and B195),
+    /// DAISY at 1.0.3 (empty pages numbered through all of a book's files, the same pictures too, and DAISY 3's pictures, links, and text by their words, and its producer's notes, B194, B201, and B207, and DAISY 2.02's line breaks and numbers of sentences), braille at 1.3.0 (divided words, DR07, lists, DR08, EBAE's numbers, B147, and British books, B155; before it page numbers read where each layout puts them, B25, running heads, Roman change lines, Chapter rows that run into text, and stray long lines),
     /// pictures of pages and comic book archives at 1.1.0 (lines whose letters touch, B56, and a comic's words in the
     /// story's order, DR14), and the rest at 1.0.0.
     private static func expectedVersion(of format: BookFormat) -> String {
         switch format {
-        case .epub: return "1.0.4"
-        case .html: return "1.0.6"
+        case .epub: return "1.0.5"
+        case .html: return "1.0.7"
         case .txt: return "1.1.0"
         case .rtf, .rtfd: return "1.2.0"
         case .doc, .wordml: return "1.3.0"
         case .docx: return "1.4.0"
         case .odt: return "1.1.0"
-        case .mobi: return "1.1.3"
+        case .mobi: return "1.1.4"
         case .braille: return "1.3.0"
-        case .daisy: return "1.0.2"
+        case .daisy: return "1.0.3"
         case .picture, .comic: return "1.1.0"
         default: return "1.0.0"
         }
@@ -101,14 +101,14 @@ final class PagesUpgradeTests: XCTestCase {
             book.pageReaderVersion = stored
             XCTAssertEqual(PageReaderVersions.isOutdated(book), outdated, "stored \"\(stored)\"")
         }
-        // An EPUB's is 1.0.4, which differs from 1.0.3 only for a book with
-        // tables read with commas (`TableCellPictureRereadTests`), so a book
-        // any earlier reader stamped is behind it.
+        // An EPUB's is 1.0.5, which differs from 1.0.3 and 1.0.4 only for a
+        // book with tables read with commas (`TableCellPictureRereadTests`), so
+        // a book any earlier reader stamped is behind it.
         let epub = Book(title: "Outdated", format: .epub, filePath: "/tmp/outdated.epub", md5Hash: "m", folderPath: "")
         XCTAssertTrue(PageReaderVersions.isOutdated(epub), "no page reader recorded")
         for (stored, outdated) in [
             ("0.9.0", true), ("1", true), ("1.0.0", true), ("1.0.1", true), ("1.0.2", true), ("1.0.3", false),
-            ("1.2.0", false),
+            ("1.0.4", false), ("1.2.0", false),
         ] {
             var book = epub
             book.pageReaderVersion = stored
