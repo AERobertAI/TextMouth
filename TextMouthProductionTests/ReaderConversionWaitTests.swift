@@ -557,11 +557,10 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         window.contentView?.addSubview(play)
         scene.reader.hostWindow = window
         var targets: [NSView?] = []
-        var voiceOverRuns = false
         let (front, runs) = (VoiceOverLanding.isFront, VoiceOverLanding.voiceOverRuns)
         let (mover, keyboardMover) = (VoiceOverLanding.mover, VoiceOverLanding.keyboardMover)
         VoiceOverLanding.isFront = { _ in true }
-        VoiceOverLanding.voiceOverRuns = { voiceOverRuns }
+        VoiceOverLanding.voiceOverRuns = { false }
         VoiceOverLanding.mover = { target, _ in targets.append(target as? NSView) }
         VoiceOverLanding.keyboardMover = VoiceOverLanding.mover
         defer {
@@ -574,7 +573,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
 
         strip.goToPlay()
         XCTAssertEqual(targets.count, 0, "The keyboard was moved without VoiceOver")
-        voiceOverRuns = true
+        VoiceOverLanding.voiceOverRuns = { true }
         strip.goToPlay()
 
         let moved = await eventually { !targets.isEmpty }
