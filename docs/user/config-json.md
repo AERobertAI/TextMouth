@@ -206,7 +206,7 @@ The tests are
 - "readingState" ("value", "unopened", "inProgress", or "finished"),
 - "inReadingList",
 - "addedWithin" and "openedWithin" ("days", 1 to 3,650),
-- "titleOrAuthorContains" ("text", up to 200 characters),
+- "titleOrAuthorContains", "seriesContains", and "narratorContains" ("text", up to 200 characters),
 - "hasNewItems", and "subscribed".
 
 A view holds at most 20 conditions, a name is at most 60 characters, and the list holds at most 200 views in all, the built-in views among them.
@@ -256,6 +256,7 @@ Every view's sort stays in library.json with the folders' sorts, a view of your 
 Library, the Titles section: leadingArticles, what a title's leading article does in the Library's lists (see the Library tab, under [Settings](settings-library.md)): "partOfTitle", the default, "ignoredWhenTyping", or "ignoredWhenTypingAndSorting".
 TextMouth writes the choice in force.
 A missing or empty value, or a name that is not exactly one of these, leaves the current choice as it is.
+`showsNarratorInLibraryRows` (`true` or `false`, `false` by default) sets whether audiobooks' rows in the Library name their narrator, right after the author.
 
 ### Feeds settings
 <!-- id: feeds-settings; keys: feedRefreshAtLaunch, feedRefreshIntervalHours, feedItems, feedNewestCount, feedDeleteDownloadsDaysAfterPlayed, feedNotifications; src: TextMouth/Platform/iOS/Services/PhoneFeedsHub.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Services/ConfigService.swift, TextMouth/Models/SettingsPolicy.swift, TextMouth/Models/FeedSettings.swift -->
