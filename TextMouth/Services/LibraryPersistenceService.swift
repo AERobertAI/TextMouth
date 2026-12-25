@@ -520,27 +520,60 @@ enum LibraryPersistenceService {
         let file = libraryFileURL
         libraryIndexOnDisk.startOver(unlessIn: TextMouthPaths.root)
         let previous = libraryIndexOnDisk
-        if previous.bytes.holds(data, for: libraryIndexMemoryKey, at: file) {
-            // A trace line, never an event: checkpoints are frequent.
-            DiagnosticLog.trace(.storage, "library.json is unchanged; not written again")
-            return
-        }
-        try libraryIndexOnDisk.bytes.write(data, for: libraryIndexMemoryKey) {
-            if previous.identity != nil {
-                try DatalessFiles.withoutDownloading {
-                    try preserveChangedIndex(at: file, since: previous, replacingWith: data)
+        let shared = checksForOtherWriters
+        let unchanged = previous.bytes.holds(data, for: libraryIndexMemoryKey, at: file)
+        if unchanged {
+            if !shared { return }
+            // A touch or an identical replacement must not start another
+            // upload. Check the bytes only when metadata changed.
+            if let current = ContentFileIdentity(of: file) {
+                if current == previous.identity { return }
+                if (try? SavedFile.readWithoutDownloading(file)) == data, ContentFileIdentity(of: file) == current {
+                    libraryIndexOnDisk.identity = current
+                    return
                 }
             }
-            try data.write(to: file, options: .atomic)
         }
-        libraryIndexOnDisk.identity = sharedIndexIdentity(at: file)
+        var identity: ContentFileIdentity?
+        try libraryIndexOnDisk.bytes.write(data, for: libraryIndexMemoryKey) {
+            if shared {
+                // Rebuild is the only write while suspended. It has
+                // already preserved the unreadable file under its own name.
+                identity = try DatalessFiles.withoutDownloading {
+                    try writeSharedIndex(data, at: file, since: previous, rebuilding: indexWritesSuspended)
+                }
+            } else {
+                try data.write(to: file, options: .atomic)
+            }
+        }
+        libraryIndexOnDisk.identity = identity
     }
 
-    /// Only custom data directories can be shared between Macs. The
-    /// default directory and the iPhone's private library need no probe.
-    private static func sharedIndexIdentity(at file: URL) -> ContentFileIdentity? {
-        guard !TextMouthPaths.isDefaultLocation(TextMouthPaths.root) else { return nil }
-        return ContentFileIdentity(of: file)
+    /// Only a Mac's custom data directory can be shared.
+    private static var checksForOtherWriters: Bool {
+        #if os(macOS)
+        !TextMouthPaths.isDefaultLocation(TextMouthPaths.root)
+        #else
+        false
+        #endif
+    }
+
+    /// Stage the new bytes before checking the old file, leaving only
+    /// the rename after the check. An immediate second replacement must
+    /// never be remembered as our own just because we wrote successfully.
+    private static func writeSharedIndex(
+        _ data: Data, at file: URL, since previous: IndexMemory, rebuilding: Bool
+    ) throws -> ContentFileIdentity? {
+        let staged = file.deletingLastPathComponent().appendingPathComponent(".index-" + UUID().uuidString)
+        try data.write(to: staged, options: .withoutOverwriting)
+        defer { try? FileManager.default.removeItem(at: staged) }
+        let stagedIdentity = ContentFileIdentity(of: staged)
+        if !rebuilding {
+            try preserveChangedIndex(at: file, since: previous, replacingWith: data)
+        }
+        try SavedFile.renameReplacing(staged, file)
+        guard let written = ContentFileIdentity(of: file), written.inode == stagedIdentity?.inode else { return nil }
+        return written
     }
 
     /// A recovery copy of another writer's index, distinct from an index
@@ -594,12 +627,11 @@ enum LibraryPersistenceService {
     /// Preserve an unexpected version before replacing it (B264). Never
     /// order devices by mtime. Only the changed path reads the index.
     private static func preserveChangedIndex(at file: URL, since previous: IndexMemory, replacingWith data: Data) throws {
-        guard let known = previous.identity else { return }
         guard let current = ContentFileIdentity(of: file) else {
             if isMissing(file) { return }
             throw CocoaError(.fileReadUnknown)
         }
-        guard current != known else { return }
+        guard current != previous.identity else { return }
         var expected = current
         if let incoming = try? Data(contentsOf: file) {
             if incoming != data, !previous.bytes.holds(incoming, for: libraryIndexMemoryKey, at: file) {
@@ -1645,7 +1677,7 @@ enum LibraryPersistenceService {
             do {
                 // Sample before reading so a replacement during decoding
                 // cannot pass for the version whose bytes we read.
-                let identity = sharedIndexIdentity(at: url)
+                let identity = checksForOtherWriters ? ContentFileIdentity(of: url) : nil
                 let data = try Data(contentsOf: url)
                 bytes = data
                 let library = try decodeLibrary(from: data)
@@ -1672,7 +1704,7 @@ enum LibraryPersistenceService {
     /// `loadFeedShelf` does for the feed indexes. Only library.json itself is
     /// noted: a legacy index is migrated by writing the current one. Must run
     /// on saveQueue.
-    private static func rememberLibraryIndex(_ data: Data, readFrom url: URL, identity: ContentFileIdentity?) {
+    static func rememberLibraryIndex(_ data: Data, readFrom url: URL, identity: ContentFileIdentity?) {
         guard url == libraryFileURL else { return }
         libraryIndexOnDisk.startOver(unlessIn: TextMouthPaths.root)
         libraryIndexOnDisk.bytes.remember(data, for: libraryIndexMemoryKey)

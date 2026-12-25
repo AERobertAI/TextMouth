@@ -639,6 +639,62 @@ final class LibraryIndexPersistenceTests: XCTestCase {
         XCTAssertTrue(LibraryPersistenceService.booksWithCheckpointsAhead().isEmpty)
     }
 
+    /// A provider can restore an older index before a checkpoint which
+    /// repeats the last local snapshot. Clearing the journal then requires
+    /// the local bytes to be on disk again.
+    @MainActor
+    func testRepeatedSaveAfterARollbackChecksTheFileBeforeSkipping() throws {
+        _ = try makeCurrentDataDirectory("Rolled Back Index")
+        let file = TextMouthPaths.libraryIndexFile
+        let local = LibraryIndexSandbox.sampleLibrary()
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(local))
+        let rollback = try LibraryIndexSandbox.encoded(Library())
+        try rollback.write(to: file, options: .atomic)
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(local))
+        XCTAssertEqual(try changedIndexes(beside: file), [rollback])
+        XCTAssertEqual(try Data(contentsOf: file), try LibraryIndexSandbox.encoded(local))
+    }
+
+    /// A library that arrived between a missing load and the very first
+    /// save is still another writer's, even without a previous identity.
+    @MainActor
+    func testFirstSaveKeepsALateArrival() throws {
+        _ = try makeCurrentDataDirectory("Late Index")
+        let file = TextMouthPaths.libraryIndexFile
+        let incoming = try LibraryIndexSandbox.encoded(LibraryIndexSandbox.sampleLibrary())
+        try incoming.write(to: file, options: .atomic)
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(Library()))
+        XCTAssertEqual(try changedIndexes(beside: file), [incoming])
+    }
+
+    /// The move itself writes the first index. A changed save should
+    /// recognize it, and a replacement before that save must be kept.
+    @MainActor
+    private func checkFirstSaveAfterMove(replaced: Bool) throws {
+        _ = try makeCurrentDataDirectory("Move Source")
+        var library = Library()
+        let destination = try makeDataDirectoryMoveDestination("Index Move")
+        try TextMouthPaths.moveDataDirectory(to: destination, library: &library)
+        let file = TextMouthPaths.libraryIndexFile
+        let incoming = try LibraryIndexSandbox.encoded(LibraryIndexSandbox.sampleLibrary())
+        if replaced { try incoming.write(to: file, options: .atomic) }
+        library.folders.append(BookFolder(name: "After move"))
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
+        XCTAssertEqual(try changedIndexes(beside: file), replaced ? [incoming] : [])
+    }
+
+    /// No false copy of TextMouth's staged file.
+    @MainActor
+    func testMoveRecognizesItsOwnStagedIndex() throws {
+        try checkFirstSaveAfterMove(replaced: false)
+    }
+
+    /// No blind first write after a move.
+    @MainActor
+    func testMoveKeepsAnIndexThatReplacedItsStagedFile() throws {
+        try checkFirstSaveAfterMove(replaced: true)
+    }
+
     /// Each Mac keeps advancing while the other writes back. The first
     /// conflict and the latest survive without a new file per checkpoint.
     @MainActor
@@ -736,6 +792,10 @@ final class LibraryIndexPersistenceTests: XCTestCase {
         var local = LibraryIndexSandbox.sampleLibrary()
         XCTAssertTrue(LibraryPersistenceService.saveAndWait(local))
         try Data(contentsOf: file).write(to: file, options: .atomic)
+        let date = Date(timeIntervalSince1970: 1_000_000_000)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(local))
+        XCTAssertEqual(try modificationDate(of: file), date, "A provider touch started another write")
         var book = try XCTUnwrap(local.books.first)
         book.readingPosition = ReadingPosition(chapterIndex: 0, characterOffset: 14)
         book.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 13, label: "New")]

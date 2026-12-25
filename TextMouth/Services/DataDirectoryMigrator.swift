@@ -380,11 +380,14 @@ enum DataDirectoryMigrator {
     /// Copies the data directory at `oldRoot` to `newRoot`, points the
     /// library's books at the copy, checks it, and publishes it.
     /// - Returns: The library the published copy's library.json holds.
+    /// - Parameter stagedIndex: Receives the exact bytes the move wrote
+    ///   before publication, so a later replacement cannot pass for ours.
     static func prepareMigration(
         from oldRoot: URL,
         to newRoot: URL,
         library: Library,
-        fileManager: FileManager = .default
+        fileManager: FileManager = .default,
+        stagedIndex: (Data) -> Void = { _ in }
     ) throws -> Library {
         // The copy's library.json is written from `library`. While the index
         // cannot be read, that library is only the provisional one rebuilt
@@ -418,7 +421,7 @@ enum DataDirectoryMigrator {
         // deleted by the line above, like any copy that is not published.
         try copyItems(of: source.real, into: staging, fileManager: fileManager)
 
-        let migratedLibrary = try stage(library, from: source, to: destination, in: staging, fileManager: fileManager)
+        let migratedLibrary = try stage(library, from: source, to: destination, in: staging, fileManager: fileManager, stagedIndex: stagedIndex)
         try publish(staging, at: destination, keeping: source, fileManager: fileManager)
         // Renamed into place: nothing is left to clean up.
         MigrationStagingLeftovers.forget(staging)
@@ -590,7 +593,8 @@ enum DataDirectoryMigrator {
         from source: DataDirectoryLocation,
         to destination: DataDirectoryLocation,
         in staging: URL,
-        fileManager: FileManager
+        fileManager: FileManager,
+        stagedIndex: (Data) -> Void
     ) throws -> Library {
         let destinationPath = destination.named.path
         var migratedLibrary = library
@@ -638,7 +642,9 @@ enum DataDirectoryMigrator {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(migratedLibrary).write(to: libraryURL, options: .atomic)
+        let bytes = try encoder.encode(migratedLibrary)
+        try bytes.write(to: libraryURL, options: .atomic)
+        stagedIndex(bytes)
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         // library.json holds the library's own books, never a feed item's

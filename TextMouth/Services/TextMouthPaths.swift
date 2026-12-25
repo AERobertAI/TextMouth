@@ -666,11 +666,13 @@ enum TextMouthPaths {
     ) throws {
         let oldRoot = root
         guard oldRoot.path != newRoot.path else { return }
+        var stagedIndex: Data?
         let migratedLibrary = try DataDirectoryMigrator.prepareMigration(
             from: oldRoot,
             to: newRoot,
             library: library,
-            fileManager: fileManager
+            fileManager: fileManager,
+            stagedIndex: { stagedIndex = $0 }
         )
 
         // Update the path setting, and use the new location from now on,
@@ -687,6 +689,11 @@ enum TextMouthPaths {
         // its file under the old root and writes it after this.
         LibraryPersistenceService.betweenWrites {
             StorageBoundary.shared.publish(root: publishedRoot)
+            // A provider may already have replaced the file by now.
+            // Trust the staged bytes, never an identity sampled here.
+            if let stagedIndex {
+                LibraryPersistenceService.rememberLibraryIndex(stagedIndex, readFrom: libraryIndexFile, identity: nil)
+            }
         }
 
         library = migratedLibrary
