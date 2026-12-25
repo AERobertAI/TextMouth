@@ -172,9 +172,11 @@ struct PhoneSentFiles {
     /// are left. A file that is no volume, and a volume whose first is not there, adds nothing. It reads the Inbox's
     /// names only.
     static func withVolumes(_ files: [URL], in inbox: URL?, busy: [URL]) -> [URL] {
+        /// Whether `url` lies in the Inbox.
+        func isInInbox(_ url: URL) -> Bool { inbox.map { PhoneImportCopyPlan.isInside(url, folder: $0) } ?? false }
         let volumes = files.filter {
             (RARVolumeNames.isFirstVolume($0.lastPathComponent) || RARVolumeNames.isLaterVolume($0.lastPathComponent))
-                && inbox.map { folder in PhoneImportCopyPlan.isInside($0, folder: folder) } == true
+                && isInInbox($0)
         }
         guard !volumes.isEmpty else { return files }
         let held = Dictionary(

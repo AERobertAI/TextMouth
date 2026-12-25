@@ -390,6 +390,8 @@ final class PhoneImportCopyTests: XCTestCase {
 
     // MARK: - Volumes (B281)
 
+    // Mac only: the multi-volume samples are not among the iPhone test bundle's files.
+    #if os(macOS)
     /// The volumes of a RAR archive chosen together are copied into one folder under their own names, so the archive opens
     /// from its first: two sets at once, one of each naming, beside another file, each in a folder of its own.
     func testARunCopiesTheVolumesOfAnArchiveWhereItsFirstFindsThem() throws {
@@ -414,6 +416,7 @@ final class PhoneImportCopyTests: XCTestCase {
         }
         XCTAssertEqual(Set(books.map { $0.deletingLastPathComponent().path }).count, 3, "Each archive has a folder of its own")
     }
+    #endif
 
     /// Which volumes go beside which first: two sets of one name stay apart by their folders, a gap keeps its set
     /// together, letter case takes the first's spelling, and a volume without its first, another archive's file, or a
