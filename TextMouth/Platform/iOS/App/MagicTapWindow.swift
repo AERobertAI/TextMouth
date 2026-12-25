@@ -246,16 +246,19 @@ final class MagicTapWindow: UIWindow {
         return true
     }
 
-    /// Space alone in a sheet presses what VoiceOver is on, as in the Mac's
-    /// sheets (B229), and does nothing on what can't be pressed.
+    /// Space alone in a sheet presses `element`, what VoiceOver is on, as in
+    /// the Mac's sheets (B229), and does nothing on what can't be pressed. A
+    /// sheet over an editor is one too, and in any screen that opens over the
+    /// app's own, its own use of Space comes first (`run(_:of:at:in:)`).
     ///
     /// - Returns: False without VoiceOver, in a field being typed in, and
-    ///   where no sheet is in front: the key then stays UIKit's.
-    private func pressVoiceOversElement() -> Bool {
-        guard let sheet = sheetInFront, !editingText, let element = VoiceOverLanding.current else { return false }
+    ///   where no such screen, or an alert or a menu, is in front: the key
+    ///   then stays UIKit's.
+    func pressVoiceOversElement(_ element: NSObject? = VoiceOverLanding.current) -> Bool {
+        guard frontSheet != nil, !menuInFront, !editingText, let element else { return false }
         // VoiceOver may still be on its way from the screen the sheet covers.
         let view = VoiceOverLanding.containingView(of: element)
-        guard view?.isDescendant(of: sheet.view) != false else { return true }
+        guard view == nil || VoiceOverLanding.Place.onTop().holds(element) else { return true }
         // VoiceOver isn't asked to another element after it.
         VoiceOverLanding.shared.listenerActed()
         // A UIKit control answers false, and leaves the press to VoiceOver's own tap.
