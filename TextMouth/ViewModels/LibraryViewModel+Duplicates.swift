@@ -111,12 +111,13 @@ extension LibraryViewModel {
     }
 
     /// Reads the files of `book`, and gives its row their checksum when the row certainly has another file's.
+    /// - Parameter countsAudioEdits: As `BookFileReading.verdict(on:countsAudioEdits:isHeldElsewhere:)` has it.
     /// - Returns: What the files say of the row's checksum, or nil when they can't be read now.
-    private nonisolated func checkChecksum(of book: Book) -> BookFileReading.Verdict? {
+    private nonisolated func checkChecksum(of book: Book, countsAudioEdits: Bool = false) -> BookFileReading.Verdict? {
         autoreleasepool {
             let outcome = try? BookFileReading.read(book, check: ImportCancellation.throwIfCancelled)
             guard case .read(let reading) = outcome else { return nil }
-            let verdict = reading.verdict(on: book)
+            let verdict = reading.verdict(on: book, countsAudioEdits: countsAudioEdits)
             if verdict == .isAnothers {
                 DispatchQueue.main.sync { correctChecksum(of: book, to: reading.checksum) }
             }
@@ -141,7 +142,7 @@ extension LibraryViewModel {
             let hasCorrected = await OffMainWork.run(on: .global(qos: .utility)) {
                 var hasCorrected = false
                 for book in books where BookFileReading.canShowAnothersChecksum(of: book) {
-                    if self.checkChecksum(of: book) == .isAnothers { hasCorrected = true }
+                    if self.checkChecksum(of: book, countsAudioEdits: true) == .isAnothers { hasCorrected = true }
                 }
                 return hasCorrected
             }

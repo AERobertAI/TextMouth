@@ -168,6 +168,49 @@ final class ZIPImportTests: XCTestCase {
         }
     }
 
+    /// An audiobook with saved audio edits no longer holds its archive's
+    /// tracks, but the archive imported again, from another place too, still
+    /// asks whether to replace it, and says that the edits aren't kept. Only
+    /// a sync takes the two for different books (B269).
+    @MainActor
+    func testTheArchiveOfAnEditedAudiobookStillAsks() async throws {
+        let folder = try AudioTestFixtures.makeTemporaryDirectory()
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let track = folder.appendingPathComponent("01.wav")
+        try AudioTestFixtures.writeIdentityRamp(to: track, frames: 16_000)
+        let archive = try makeTemporaryZip(prefix: "ReefSurvey", entries: [
+            "01.wav": Data(contentsOf: track), "02.wav": Data(contentsOf: track)
+        ])
+        addTeardownBlock { try? FileManager.default.removeItem(at: archive) }
+        let library = makeIntegrationLibraryFolder("Edited Reef Survey")
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library()
+        model.offersTranscription = { _ in false }
+        /// Imports the archive at `url` in the steps the import queue takes.
+        func importTracks(from url: URL) async throws -> Book {
+            let imported = try FileImportService.importAudioZipWithReport(from: url, toFolder: library.path)
+            let checksum = imported.book.md5Hash
+            _ = await OffMainWork.run { model.lookForFile(withChecksum: checksum) }
+            model.completeSingleImportedBook(imported, originalURL: url, request: ImportRequest(appliesAfterImportingBehavior: false))
+            return imported.book
+        }
+
+        let book = try await importTracks(from: archive)
+        let session = try await AudioEditSession.open(bookID: book.id, audioFile: "audio/01.wav", in: model)
+        try await session.perform(.trimEnd(at: 1))
+        _ = try await session.save()
+        session.close()
+        let copy = folder.appendingPathComponent("From another folder.zip")
+        try FileManager.default.copyItem(at: archive, to: copy)
+        _ = try await importTracks(from: copy)
+
+        XCTAssertEqual(model.library.books.map(\.id), [book.id], "a second book came in without a question")
+        XCTAssertEqual(model.importDecisions.current?.duplicate?.existing.id, book.id)
+        let question = try XCTUnwrap(model.currentImportDecisionWording).message
+        XCTAssertTrue(question.contains("Edits of its audio or of its manifest are not kept."), question)
+        XCTAssertTrue(model.answerCurrentImportDecision(.cancel).succeeded)
+    }
+
     /// ZIP books use the same Replace/Keep Both/Cancel flow as documents.
     @MainActor
     func testSingleZIPBookRequestsDuplicateResolution() {

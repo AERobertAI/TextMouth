@@ -407,8 +407,8 @@ struct BookFileReading: Equatable, Sendable {
         case isTheFiles
         /// It is certainly another file's.
         case isAnothers
-        /// It can't be told: a folder of tracks is known by the archive it came from until one of them is edited, and an
-        /// audiobook converted as it was imported by the file before the conversion.
+        /// It can't be told: a folder of tracks is known by the archive it came from, and an audiobook converted as it was
+        /// imported by the file before the conversion.
         case isUnproven
     }
 
@@ -509,13 +509,18 @@ struct BookFileReading: Equatable, Sendable {
 
     /// What this reading of `book`, which its row's checksum may describe, says of that checksum. It can read the whole
     /// file again, and what a ZIP holds, so never on the main thread; it downloads nothing.
-    /// - Parameter isHeldElsewhere: Whether another book's file has that very checksum, asked only where nothing else
-    ///   tells. This one's file then isn't it, whatever it was converted from.
-    func verdict(on book: Book, isHeldElsewhere: () -> Bool = { false }) -> Verdict {
+    /// - Parameters:
+    ///   - countsAudioEdits: Whether a folder of tracks that holds saved edits counts as another file than the archive it
+    ///     came from. It does for a sync, which would leave the archive's book out (B269). It doesn't for an import: the
+    ///     archive imported again still asks whether to replace the edited book, and says that its edits would go.
+    ///   - isHeldElsewhere: Whether another book's file has that very checksum, asked only where nothing else
+    ///     tells. This one's file then isn't it, whatever it was converted from.
+    func verdict(on book: Book, countsAudioEdits: Bool = false, isHeldElsewhere: () -> Bool = { false }) -> Verdict {
         guard checksum != book.md5Hash else { return .isTheFiles }
         let file = book.bookFileURL
         if book.format.isAudio {
-            let isAnothers = FolderContents.isFolder(file) ? Self.holdsEditedTracks(book) : isHeldElsewhere()
+            let isAnothers = FolderContents.isFolder(file)
+                ? countsAudioEdits && Self.holdsEditedTracks(book) : isHeldElsewhere()
             return isAnothers ? .isAnothers : .isUnproven
         }
         // A DAISY book or one that came as a folder is known by the checksum of what it was packed from.
