@@ -60,6 +60,13 @@ extension TextMouthUITestCase {
             record.note("the tap on \(name) pressed it by itself")
             return
         }
+        try doubleTapUnderVoiceOver(element, called: name, until: isDone, record: record)
+    }
+
+    /// Presses `element`, which VoiceOver is on, with a double tap, and waits for `isDone`.
+    func doubleTapUnderVoiceOver(
+        _ element: XCUIElement, called name: String, until isDone: () -> Bool, record: VoiceOverProbeRecord
+    ) throws {
         record.action("doubleTap \(name)") { element.doubleTap() }
         guard wait(10, until: isDone) else {
             throw VoiceOverTestStopped(what: "The press on \(name) never took", lines: record.lines)
@@ -97,4 +104,35 @@ extension TextMouthUITestCase {
         }
         return heard
     }
+
+    /// What VoiceOver says by itself for `seconds`, asked every `interval`, as phrases: `currentSpeech` gives VoiceOver's last
+    /// words again at every call, and VoiceOver says nothing for it, so equal answers in a row are one phrase. **Whether
+    /// VoiceOver said the same words twice they can't tell**; its landings can, in the app's log.
+    func phrases(
+        _ service: XCUIVoiceOverService, record: VoiceOverProbeRecord, for seconds: TimeInterval, every interval: TimeInterval
+    ) -> [VoiceOverPhrase] {
+        var phrases: [VoiceOverPhrase] = []
+        let end = Date().addingTimeInterval(min(seconds, record.secondsLeft))
+        while Date() < end {
+            if let words = try? service.currentSpeech().utterance, !words.isEmpty {
+                if phrases.last?.words == words {
+                    phrases[phrases.count - 1].answers += 1
+                } else {
+                    phrases.append(VoiceOverPhrase(words: words, heard: Date()))
+                }
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(interval))
+        }
+        return phrases
+    }
+}
+
+/// One thing VoiceOver said while a test listened (`phrases(_:record:for:every:)`).
+struct VoiceOverPhrase {
+    /// VoiceOver's words.
+    let words: String
+    /// When the first answer with them came.
+    let heard: Date
+    /// How many answers in a row had them, which says how long they were VoiceOver's last words and not how often it said them.
+    var answers = 1
 }

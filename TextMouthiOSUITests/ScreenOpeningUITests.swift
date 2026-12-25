@@ -418,26 +418,6 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         XCTAssertTrue(failures.isEmpty, failures.joined(separator: "\n"))
     }
 
-    #if targetEnvironment(simulator)
-    /// A directory specific to this launch counts actions even when a
-    /// second invocation would leave the same alert on screen. In another
-    /// one the app notes what each key met.
-    private func noteFolder() throws -> URL {
-        let files = FileManager.default
-        let folder = files.temporaryDirectory.appendingPathComponent("AppNotes-\(UUID().uuidString)", isDirectory: true)
-        try files.createDirectory(at: folder, withIntermediateDirectories: false)
-        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
-        return folder
-    }
-
-    /// The app's notes in `folder` that are not in `read`, which then has them.
-    private func newNotes(in folder: URL, since read: inout Set<URL>) throws -> [String] {
-        let all = Set(try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil))
-        defer { read = all }
-        return try all.subtracting(read).map { try String(contentsOf: $0, encoding: .utf8) }
-    }
-    #endif
-
     /// Close, a swipe and Escape all leave the shortcuts. Neither a
     /// missing sheet nor a stale press may block the next Command-slash.
     func testCommandSlashListsTheShortcuts() throws {
@@ -520,6 +500,25 @@ extension TextMouthUITestCase {
 }
 
 extension TextMouthUITestCase {
+    /// A directory specific to this launch counts actions even when a
+    /// second invocation would leave the same alert on screen. In another
+    /// one the app notes what each key met, and in a third it copies its log.
+    /// Only a simulator's app can reach any of them.
+    func noteFolder() throws -> URL {
+        let files = FileManager.default
+        let folder = files.temporaryDirectory.appendingPathComponent("AppNotes-\(UUID().uuidString)", isDirectory: true)
+        try files.createDirectory(at: folder, withIntermediateDirectories: false)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return folder
+    }
+
+    /// The app's notes in `folder` that are not in `read`, which then has them.
+    func newNotes(in folder: URL, since read: inout Set<URL>) throws -> [String] {
+        let all = Set(try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil))
+        defer { read = all }
+        return try all.subtracting(read).map { try String(contentsOf: $0, encoding: .utf8) }
+    }
+
     /// Decline an unavailable or changed test interface before sending
     /// either selector. The type encoding's offset numbers vary by ABI.
     private func keyEventSignature(_ method: Method?) -> String? {

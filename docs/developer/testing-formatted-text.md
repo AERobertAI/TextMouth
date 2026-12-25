@@ -68,6 +68,8 @@ The classes of the area `formatted` that phase 2 added or grew:
 - `ReaderUITests` chooses Page on the iPhone and turns one; no test opens the Mac's Show Text By in a real menu bar.
 - `FormattedTextPagesVoiceOverUITests` turns VoiceOver on, so it runs only when sent by hand: whether VoiceOver stays put as speech turns pages, and whether it goes along with skips, Go to Page, Next page, and Previous page.
   The Mac has no such test.
+  A listener must hear the new paragraph once.
+  So after each command the log has, with the seconds since its last press, VoiceOver's words and the app's own lines on where the page's focus and VoiceOver landed, and the test fails when VoiceOver landed on a paragraph twice.
 - What a whole book in one page would cost is measured by two tests:
   - `FormattedTextMeasurementTests` (`FORMATTED_MEASURE`, above), in time and memory;
   - `FormattedTextVoiceOverUITests` (`VOPROBE formatted-size`), in VoiceOver's moves through 20,000, 200,000, and 1,000,000 characters.

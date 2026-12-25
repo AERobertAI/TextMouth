@@ -73,10 +73,20 @@ final class VoiceOverProbeRecord {
     /// Moves VoiceOver forward, at most `limit` times, until its words begin with `prefix`, writing each move as `walk` does.
     /// Returns those words, or nil when VoiceOver never got there.
     func moveForward(_ service: XCUIVoiceOverService, untilWordsBegin prefix: String, limit: Int) -> String? {
+        move("moveForward", untilWordsBegin: prefix, limit: limit) { try service.moveForward() }
+    }
+
+    /// Moves VoiceOver back as `moveForward(_:untilWordsBegin:limit:)` moves it forward.
+    func moveBackward(_ service: XCUIVoiceOverService, untilWordsBegin prefix: String, limit: Int) -> String? {
+        move("moveBackward", untilWordsBegin: prefix, limit: limit) { try service.moveBackward() }
+    }
+
+    /// Makes the move `name` (`step`), at most `limit` times, until VoiceOver's words begin with `prefix`.
+    private func move(
+        _ name: String, untilWordsBegin prefix: String, limit: Int, by step: () throws -> XCUIVoiceOverService.Output
+    ) -> String? {
         for move in 1...max(1, limit) {
-            if let words = speech("moveForward \(move)", { try service.moveForward() }), words.hasPrefix(prefix) {
-                return words
-            }
+            if let words = speech("\(name) \(move)", step), words.hasPrefix(prefix) { return words }
         }
         return nil
     }
