@@ -15,8 +15,9 @@ import XCTest
 /// within the book moves the view and Go Back returns; nothing loads but
 /// the book's own files, and a document's own refresh goes nowhere; a
 /// chapter that does not line up, is too long, or has no document is shown
-/// as TextMouth writes it; and a document several chapters share shows each
-/// its own part. Nothing speaks, and no link opens anything.
+/// as TextMouth writes it; a document several chapters share shows each its
+/// own part; and one page of a chapter is shown alone (FR95). Nothing
+/// speaks, and no link opens anything.
 @MainActor
 final class FormattedTextOwnMarkupTests: XCTestCase {
     private typealias Fixtures = FormattedOwnBookFixtures
@@ -510,6 +511,105 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         XCTAssertTrue(host.coordinator.isReady)
         let state = await host.coordinator.scriptState(full: true)
         XCTAssertEqual((state["tags"] as? [String])?.first, "h1")
+    }
+
+    // MARK: - One Page at a Time (FR95)
+
+    /// A chapter's own document shown one page at a time shows that page
+    /// alone: a paragraph that runs on over the page's end is whole on both
+    /// pages, and a picture between two pages is on both. Previous page and
+    /// Next page stand at its ends, the only buttons that show. A page none
+    /// of whose words are in the document is shown as TextMouth writes it,
+    /// and the next one is the document again.
+    func testOnePageOfABooksOwnDocumentIsShownAlone() async throws {
+        let picture = "data:image/png;base64,\(Fixtures.dot.base64EncodedString())"
+        let text = "The quay\n\nThe ferry left at noon. Half of them stayed below.\n\nA gull followed us out.\n\n"
+            + "Chart: harbour soundings\n\nThe crossing took an hour."
+        let host = try makeFolderBook(
+            content: """
+            <html><body><h1>The quay</h1><button>Buy</button><p>The ferry left at noon. Half of them stayed below.</p>
+            <p>A gull followed us out.</p><img alt="" src="\(picture)"/><p>The crossing took an hour.</p></body></html>
+            """,
+            chapters: [Chapter(title: "The quay", text: text)]
+        )
+        defer { host.takeDown() }
+        let starts = ["Half of them", "Chart:", "The crossing"].map { offset(of: $0, in: text) }
+        host.pages = BookPages(breaks: starts.enumerated().map { PageBreak(label: "\($0 + 2)", characterOffset: $1) })
+        /// What the page shows of the document, in order.
+        func visible() async -> String {
+            await answer(host, """
+            return Array.from(document.querySelectorAll('h1, p, img, button'))
+              .map((element) => element.getClientRects().length === 0 ? '-' : element.localName).join(' ');
+            """)
+        }
+        /// Presses Next page and waits for the page it loads.
+        func next() async -> Bool {
+            let before = host.settled.count
+            await host.script("document.getElementById(id).click()", ["id": FormattedTextScript.nextPartID])
+            return await host.wait { host.settled.count > before }
+        }
+        guard await host.load(place(0)) else { return }
+        XCTAssertEqual(host.coordinator.ownPage?.path, "content.html")
+        XCTAssertEqual(host.coordinator.shown?.window, 0..<starts[0])
+        XCTAssertEqual(host.coordinator.chapter?.blocks.last?.range.upperBound, starts[0])
+        var elements = await visible()
+        XCTAssertEqual(elements, "h1 - p - - - button")
+
+        var turned = await next()
+        XCTAssertTrue(turned, "Next page loaded nothing")
+        XCTAssertEqual(host.coordinator.shown?.window, starts[0]..<starts[1])
+        elements = await visible()
+        XCTAssertEqual(elements, "button - - p p img - button")
+        // Speech is painted on the page's own words.
+        host.coordinator.show(place(starts[0] + 1))
+        let current = await answer(host, "return document.querySelector('[aria-current]').textContent")
+        XCTAssertTrue(current.hasPrefix("The ferry left at noon."))
+
+        turned = await next()
+        XCTAssertTrue(turned, "Next page loaded nothing")
+        XCTAssertNil(host.coordinator.ownPage, "a page with none of the document's words is shown as the document")
+        XCTAssertEqual(host.coordinator.shown?.window, starts[1]..<starts[2])
+        XCTAssertEqual(host.coordinator.chapter?.blocks.count, 1)
+
+        turned = await next()
+        XCTAssertTrue(turned, "Next page loaded nothing")
+        XCTAssertEqual(host.coordinator.ownPage?.path, "content.html", "one page that did not line up gave up the document")
+        elements = await visible()
+        XCTAssertEqual(elements, "button - - - - img p", "the book's last page has Next page")
+        XCTAssertEqual(host.settled, [true, true, true, true])
+    }
+
+    /// A link to a place on another page of the same document turns the page,
+    /// with focus on the place, and Go Back shows the link's page again.
+    func testALinkToAnotherPageTurnsThePageAndGoBackReturns() async throws {
+        let text = "The ferry left at noon.\n\nNobody met the boat.\n\nThe road went up."
+        let host = try makeFolderBook(
+            content: """
+            <html><body><p>The ferry <a id="link" href="#road">left</a> at noon.</p><p>Nobody met the boat.</p>
+            <p id="road">The road went up.</p></body></html>
+            """,
+            chapters: [Chapter(title: "Ferry", text: text)]
+        )
+        defer { host.takeDown() }
+        let road = offset(of: "The road", in: text)
+        host.pages = BookPages(breaks: [offset(of: "Nobody", in: text), road].map { PageBreak(label: "\($0)", characterOffset: $0) })
+        guard await host.load(place(0)) else { return }
+
+        await host.script("document.getElementById('link').click(); return true")
+        let turned = await host.wait { host.settled.count == 2 }
+        XCTAssertTrue(turned, "the link did not turn the page")
+        XCTAssertEqual(host.coordinator.shown?.window, road..<text.utf16Length)
+        let onRoad = await pageComesTo(host, "return document.activeElement && document.activeElement.id === 'road'")
+        XCTAssertTrue(onRoad, "focus did not come to the place the link names")
+        XCTAssertNotNil(host.coordinator.linkReturn)
+
+        XCTAssertTrue(host.coordinator.returnToLink())
+        let back = await host.wait { host.settled.count == 3 }
+        XCTAssertTrue(back, "Go Back did not show the link's page")
+        XCTAssertEqual(host.coordinator.shown?.window.lowerBound, 0)
+        let onLink = await pageComesTo(host, "return document.activeElement && document.activeElement.id === 'link'")
+        XCTAssertTrue(onLink, "Go Back did not put focus on the link")
+        XCTAssertTrue(host.played.isEmpty)
     }
 
     // MARK: - A Book Kept as a Folder

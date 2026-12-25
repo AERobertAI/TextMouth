@@ -297,6 +297,46 @@ final class FormattedChapterWriterTests: XCTestCase {
         assertInvariant(escaped, of: text, "a window whose button spells markup")
     }
 
+    /// One page at a time (FR95), the buttons are named for pages, and stand
+    /// at the chapter's own ends too while another chapter lies beyond. The
+    /// page's own break stands before its first word, in the middle of a
+    /// paragraph as well, and the next page's break is not on this one; at the
+    /// chapter's end, a break with nothing after it still is.
+    func testAPageHasItsOwnBreakAndButtonsThatGoOnIntoOtherChapters() {
+        var chapter = Chapter(title: "Pages", text: "One two.\n\nThree four.")
+        chapter.pages = [
+            PageBreak(label: "1", characterOffset: 0),
+            PageBreak(label: "2", characterOffset: 4),
+            PageBreak(label: "3", characterOffset: 10),
+            PageBreak(label: "4", characterOffset: 21),
+        ]
+        var labels = Fixtures.labels
+        labels.previousPart = "Previous page"
+        labels.nextPart = "Next page"
+        labels.goesOnBefore = true
+        /// The breaks a window writes, and which buttons it has.
+        func write(_ window: Range<Int>) -> (breaks: [String], previous: Bool, next: Bool) {
+            let written = FormattedChapterWriter.write(chapter, range: window, labels: labels, styleSheet: "")
+            assertInvariant(written, of: chapter.text, "page \(window)")
+            return (
+                (0..<4).map { "pg\($0)" }.filter { written.html.contains("id=\"\($0)\"") },
+                written.html.contains(">Previous page</button>"),
+                written.html.contains(">Next page</button>")
+            )
+        }
+        let first = write(0..<4)
+        XCTAssertEqual(first.breaks, ["pg0"], "the next page's break is on this page")
+        XCTAssertTrue(first.previous, "nothing goes to the chapter before")
+        XCTAssertTrue(first.next)
+        XCTAssertEqual(write(4..<10).breaks, ["pg1"])
+        let last = write(10..<21)
+        XCTAssertEqual(last.breaks, ["pg2", "pg3"])
+        XCTAssertTrue(last.previous)
+        XCTAssertFalse(last.next, "a book's last page has Next page")
+        labels.goesOnAfter = true
+        XCTAssertTrue(write(10..<21).next, "nothing goes to the chapter after")
+    }
+
     // MARK: - Language
 
     /// A book that names its language has it on every paragraph and

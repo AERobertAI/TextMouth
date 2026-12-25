@@ -229,6 +229,106 @@ final class FormattedTextFollowTests: XCTestCase {
         XCTAssertTrue(preference.read(from: wasOff))
     }
 
+    // MARK: - One Page at a Time (FR95)
+
+    /// A chapter whose second page begins in the middle of a paragraph, with
+    /// blank lines around its words, as chapter 1 of a book whose other
+    /// chapters have pages too. Pages 3 and 4 begin at one word, since page 3
+    /// is blank; page 5 begins at the text's end, with none of its words.
+    private static let paged = (
+        text: "\n\nOne two three.\n\nFour five six. Seven.\n\nEight.\n",
+        pages: BookPages(breaks: [
+            PageBreak(label: "1", chapterIndex: 0, characterOffset: 6),
+            PageBreak(label: "2", chapterIndex: 1, characterOffset: 23),
+            PageBreak(label: "3", chapterIndex: 1, characterOffset: 41),
+            PageBreak(label: "4", chapterIndex: 1, characterOffset: 41),
+            PageBreak(label: "5", chapterIndex: 1, characterOffset: 48),
+            PageBreak(label: "6", chapterIndex: 2, characterOffset: 0),
+        ])
+    )
+
+    /// The window of the page at `offset` of the paged chapter, or of another
+    /// chapter of its book with the same text.
+    private func page(at offset: Int, chapter: Int = 1) -> Range<Int> {
+        Policy.window(in: Self.paged.text, around: offset, chapterIndex: chapter, pages: Self.paged.pages)
+    }
+
+    /// A page runs from its first word to the next page's, in the middle of a
+    /// paragraph as well; each place in the chapter is on exactly one page,
+    /// and none is empty: the blank lines before the first word belong to the
+    /// first page and those after the last word to the last. A chapter no
+    /// page begins in is one page whole.
+    func testAPageRunsFromItsFirstWordToTheNextPages() {
+        let text = Self.paged.text
+        XCTAssertEqual(text.utf16Length, 48)
+        XCTAssertEqual((text as NSString).substring(from: 23).prefix(4), "five", "the fixture's page 2 begins elsewhere")
+        let expected = [0..<23, 23..<41, 41..<48]
+        for offset in 0...48 {
+            let window = page(at: offset)
+            XCTAssertEqual(window, expected.first { $0.contains(offset) } ?? expected.last, "offset \(offset)")
+        }
+        // Chapter 0's only page begins inside it, so what is before it is a
+        // page of its own; chapter 2's begins with it; chapter 3 has none.
+        XCTAssertEqual(page(at: 0, chapter: 0), 0..<6)
+        XCTAssertEqual(page(at: 6, chapter: 0), 6..<48)
+        XCTAssertEqual(page(at: 30, chapter: 2), 0..<48)
+        XCTAssertEqual(page(at: 30, chapter: 3), 0..<48)
+        // No words, and no text.
+        XCTAssertEqual(Policy.window(in: " \n ", around: 1, chapterIndex: 1, pages: Self.paged.pages), 0..<3)
+        XCTAssertEqual(Policy.window(in: "", around: 0, chapterIndex: 1, pages: Self.paged.pages), 0..<0)
+    }
+
+    /// Next page and Previous page go through the chapter's pages one by one
+    /// and end at the chapter's ends.
+    func testNextPageAndPreviousPageWalkTheChaptersPages() {
+        let (text, pages) = Self.paged
+        func part(_ direction: Policy.PartDirection, from shown: Range<Int>) -> Range<Int>? {
+            Policy.part(direction, of: text, from: shown, chapterIndex: 1, pages: pages)
+        }
+        XCTAssertEqual(part(.next, from: 0..<23), 23..<41)
+        XCTAssertEqual(part(.next, from: 23..<41), 41..<48)
+        XCTAssertNil(part(.next, from: 41..<48))
+        XCTAssertEqual(part(.previous, from: 41..<48), 23..<41)
+        XCTAssertEqual(part(.previous, from: 23..<41), 0..<23)
+        XCTAssertNil(part(.previous, from: 0..<23))
+    }
+
+    /// The page turns as speech crosses into the next one, and only while the
+    /// view may move, as a chapter does; within a page nothing loads. A whole
+    /// chapter shown gives way to the page, and a page to the chapter, by the
+    /// same rule.
+    func testThePageTurnsWithTheSpeechWhenTheViewMayMove() {
+        let text = Self.paged.text
+        func step(_ offset: Int, shown window: Range<Int>, mayMove: Bool, pages: BookPages? = Self.paged.pages) -> Policy.Step {
+            Policy.step(
+                for: ReaderSpokenPlace(chapterIndex: 1, offset: offset), in: text,
+                shown: Policy.Shown(chapterIndex: 1, window: window, textLength: text.utf16Length),
+                mayMove: mayMove, pages: pages
+            )
+        }
+        XCTAssertEqual(step(20, shown: 0..<23, mayMove: true), .paint(scrolls: true))
+        XCTAssertEqual(step(22, shown: 0..<23, mayMove: true), .paint(scrolls: true), "a page is not a window to be cut again near its edge")
+        XCTAssertEqual(step(23, shown: 0..<23, mayMove: true), .load(window: 23..<41))
+        XCTAssertNotEqual(step(23, shown: 0..<23, mayMove: false), .load(window: 23..<41), "the page turned under focus")
+        XCTAssertEqual(step(30, shown: 0..<48, mayMove: true), .load(window: 23..<41))
+        XCTAssertEqual(step(30, shown: 23..<41, mayMove: true, pages: nil), .load(window: 0..<48))
+    }
+
+    /// A page longer than the view shows at once is shown as a long chapter
+    /// is: a window around the place, with parts that tile it.
+    func testAPageLongerThanTheLimitIsShownInParts() {
+        let long = (0..<1_000).map { "Paragraph \($0) goes here." }.joined(separator: "\n\n")
+        let pages = BookPages(breaks: [PageBreak(label: "1", characterOffset: 0)])
+        let limit = 400
+        let window = Policy.window(in: long, around: 5_000, pages: pages, maximumLength: limit)
+        XCTAssertEqual(window, Policy.window(in: long, around: 5_000, maximumLength: limit))
+        XCTAssertLessThanOrEqual(window.count, limit)
+        XCTAssertEqual(
+            Policy.part(.next, of: long, from: window, pages: pages, maximumLength: limit),
+            Policy.part(.next, of: long, from: window, maximumLength: limit)
+        )
+    }
+
     // MARK: - Previous Part and Next Part
 
     /// Next part begins where the window shown ends and Previous part ends

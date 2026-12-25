@@ -213,6 +213,46 @@ final class FormattedTextAlignmentTests: XCTestCase {
         XCTAssertEqual(Alignment.align(chapter: 6, of: chapters, page: page), Alignment.Result())
     }
 
+    /// One page of a chapter (FR95) keeps the words that begin in it and the
+    /// blocks that hold them, each with its stretch cut to the page: a
+    /// paragraph that runs on over the page's end is in both pages. The words
+    /// beside it say where the other pages' text begins and ends, and a place
+    /// in the document is found again in the reading text.
+    func testOnePageOfAChapterKeepsItsOwnWordsAndBlocks() {
+        let chapter = "One two.\n\nThree four five six.\n\nSeven eight."
+        let page = makePage([("One two.", 0), ("Three four five six.", 1), ("unread", 2), ("Seven eight.", 3)])
+        let result = Alignment.align(chapter: chapter, page: page)
+        XCTAssertEqual(result.blockMap, [0, 0, 7, 1, 10, 19, 3, 32, 11])
+        // The whole chapter is all of it, with nothing beside it.
+        let whole = 0..<chapter.utf16.count
+        XCTAssertEqual(result.part(in: whole), result)
+        XCTAssertEqual(result.edges(of: whole), [-1, -1])
+
+        // The page turns at "five".
+        let turn = 21
+        let first = result.part(in: 0..<turn)
+        XCTAssertEqual(pairs(first, chapter: chapter, page: page).map(\.first), ["One", "two", "Three", "four"])
+        XCTAssertEqual(first.blockMap, [0, 0, 7, 1, 10, 11])
+        XCTAssertEqual(first.blocks.map(\.range), [0..<7, 10..<21])
+        XCTAssertEqual(result.edges(of: 0..<turn), [-1, 20], "the next page's text begins at “five”")
+        let second = result.part(in: turn..<whole.upperBound)
+        XCTAssertEqual(pairs(second, chapter: chapter, page: page).map(\.first), ["five", "six", "Seven", "eight"])
+        XCTAssertEqual(second.blockMap, [1, 21, 8, 3, 32, 11])
+        XCTAssertEqual(result.edges(of: turn..<whole.upperBound), [15, -1], "the page before ends with “four”")
+
+        // A stretch with no word of the chapter's holds nothing.
+        let none = result.part(in: 30..<32)
+        XCTAssertEqual(none.words, [])
+        XCTAssertEqual(none.blocks, [])
+        XCTAssertEqual(none.blockMap, [])
+
+        // From the document to the reading text: a word's own place, the next
+        // word's for text that lined up with nothing, and none after the last.
+        XCTAssertEqual(result.readingOffset(ofPage: 20), 21)
+        XCTAssertEqual(result.readingOffset(ofPage: 30), 32)
+        XCTAssertNil(result.readingOffset(ofPage: result.pageLength))
+    }
+
     /// A page whose lists differ in length, an empty page, and an empty
     /// chapter line up with nothing and never trap.
     func testDegenerateInputsLineUpWithNothing() {
@@ -367,7 +407,10 @@ final class FormattedTextAlignmentTests: XCTestCase {
         for sheet in [styled, plain] {
             XCTAssertTrue(sheet.contains("[data-tm-shown]{display:revert!important;visibility:visible!important;opacity:1!important}"))
             XCTAssertTrue(sheet.contains("[data-tm-outside]{display:none!important}"))
-            XCTAssertTrue(sheet.contains("input,textarea,select,button,audio,video,iframe,object,embed{display:none!important}"))
+            // Previous page and Next page are TextMouth's, not the book's (FR95).
+            XCTAssertTrue(sheet.contains(
+                "input,textarea,select,button:not(#tm-previous-part,#tm-next-part),audio,video,iframe,object,embed{display:none!important}"
+            ))
             XCTAssertTrue(sheet.contains("::highlight(tm-sentence)"))
             XCTAssertTrue(sheet.contains("::highlight(tm-word)"))
             XCTAssertFalse(sheet.contains("url("), "the style sheet loads nothing")

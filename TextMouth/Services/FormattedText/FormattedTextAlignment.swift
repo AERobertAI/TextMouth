@@ -79,6 +79,45 @@ enum FormattedTextAlignment {
             alignedWordCount > 0 && chapterScore >= FormattedTextAlignment.chapterFloor
                 && spanScore >= FormattedTextAlignment.spanFloor
         }
+
+        /// This alignment with only the words in `window` of the reading
+        /// text, one page of the chapter (FR95), and the blocks that hold
+        /// them, each with the part of its stretch in the window. The scores
+        /// stay the whole chapter's.
+        func part(in window: Range<Int>) -> Result {
+            var part = self
+            part.words = stride(from: 0, to: words.count, by: 4)
+                .filter { window.contains(words[$0]) }
+                .flatMap { words[$0..<($0 + 4)] }
+            part.blocks = []
+            part.blockMap = []
+            // The first of the window's words not before the block looked at:
+            // the blocks come in the words' order, so it only moves forward.
+            var word = 0
+            for (index, block) in blocks.enumerated() {
+                let range = block.range.clamped(to: window)
+                while word < part.words.count, part.words[word] < range.lowerBound { word += 4 }
+                guard word < part.words.count, range.contains(part.words[word]) else { continue }
+                part.blocks.append(FormattedBlock(kind: block.kind, range: range))
+                part.blockMap += [blockMap[3 * index], range.lowerBound, range.count]
+            }
+            return part
+        }
+
+        /// Where the chapter's words beside `window` begin in the page's
+        /// text: the last before it, and the first after it; -1 for none.
+        func edges(of window: Range<Int>) -> [Int] {
+            let starts = stride(from: 0, to: words.count, by: 4)
+            let first = starts.first { words[$0] >= window.lowerBound } ?? words.count
+            let after = starts.first { words[$0] >= window.upperBound }
+            return [first > 0 ? words[first - 2] : -1, after.map { words[$0 + 2] } ?? -1]
+        }
+
+        /// Where in the reading text the page's text stands at `offset`: the
+        /// first word that lined up there or after it; nil after them all.
+        func readingOffset(ofPage offset: Int) -> Int? {
+            stride(from: 0, to: words.count, by: 4).first { words[$0 + 2] >= offset }.map { words[$0] }
+        }
     }
 
     /// The least share of a chapter's words that must line up for its own

@@ -83,7 +83,8 @@ enum FormattedTextScript {
     /// - The part of a document that belongs to other chapters is not
     ///   shown (`data-tm-outside`).
     /// - Nothing in the page takes typing or plays: form fields, sound,
-    ///   video, and frames are not shown.
+    ///   video, and frames are not shown. Previous page and Next page, which
+    ///   the script adds, are the only buttons (FR95).
     /// - A picture is never wider than the view.
     /// - With the book's style off (`usesBookStyle` false), the page is set
     ///   as TextMouth's own page is: the system's font and colors.
@@ -103,7 +104,9 @@ enum FormattedTextScript {
         img{height:auto}\
         a{-webkit-touch-callout:none}\
         [tabindex]:focus{outline:2px solid Highlight;outline-offset:2px}\
-        input,textarea,select,button,audio,video,iframe,object,embed{display:none!important}\
+        input,textarea,select,button:not(#\(previousPartID),#\(nextPartID)),audio,video,iframe,object,embed\
+        {display:none!important}\
+        #\(previousPartID),#\(nextPartID){display:block;margin:1em auto;padding:.4em 1em;font:inherit}\
         [data-tm-shown]{display:revert!important;visibility:visible!important;opacity:1!important}\
         [data-tm-outside]{display:none!important}
         """ // l10n: no (a style sheet)
@@ -208,16 +211,22 @@ enum FormattedTextScript {
     ///   It answers `{texts, blocks, links}`: each text node that holds a
     ///   letter or a digit, the number of the block element holding each,
     ///   and how many links the page has.
-    /// - `setupAligned(words, map, length, trims)`: takes the alignment
-    ///   (`FormattedTextAlignment.Result`), makes each block of the map
-    ///   focusable, shows any element with an aligned word that the book's
-    ///   style hides, hides the parts of the document outside the chapter
-    ///   when `trims` is true, and brings the page into sight. It answers
-    ///   as `setup` does, with `shown`, the count of elements it showed.
+    /// - `setupAligned(words, map, length, trims, edges, parts)`: takes the
+    ///   alignment (`FormattedTextAlignment.Result`), makes each block of the
+    ///   map focusable, shows any element with an aligned word that the
+    ///   book's style hides, hides the parts of the document outside the
+    ///   chapter when `trims` is true, and those of the chapter's other
+    ///   pages, whose nearest words begin at `edges` (`Result.edges(of:)`),
+    ///   adds Previous page and Next page where `parts` has titles for them
+    ///   (`previous`, `next`, in `language`), and brings the page into
+    ///   sight. It answers as `setup` does, with `shown`, the count of
+    ///   elements it showed.
     /// - `goToAnchor(name)`: scrolls to the element a link within the book
     ///   names, by its id or name, and focuses the block that holds it or
     ///   follows it; with no name, the page's first block. It answers
-    ///   `{found, block}`.
+    ///   `{found, block}`, and for a place in a part of the document that is
+    ///   not shown, not found, with `at`: where the first words there or
+    ///   after it begin in the page's text (-1 with none).
     /// - `focusLink(n)`: focuses the page's link `n`, which Go Back
     ///   returns to. It answers whether the link took focus.
     ///
@@ -237,9 +246,10 @@ enum FormattedTextScript {
     /// - `blur`: the page lost focus.
     /// - `scroll`: the person scrolled the page (not this script), at most
     ///   once a second.
-    /// - `part`: Previous part (`block` -1) or Next part (`block` 1) was
-    ///   pressed, by a click of any kind: the buttons are buttons, so
-    ///   VoiceOver's press, a click, and a tap all press them.
+    /// - `part`: Previous part (`block` -1) or Next part (`block` 1), or
+    ///   Previous page or Next page in their place, was pressed, by a click
+    ///   of any kind: the buttons are buttons, so VoiceOver's press, a
+    ///   click, and a tap all press them.
     /// - `link`: a link of a book's own document was pressed, with the
     ///   link's number in `block`; the navigation it asks for follows, and
     ///   Go Back returns to that link.
@@ -334,14 +344,19 @@ enum FormattedTextScript {
           blocks = [];
           return {ok: false, block: count, expected: -1, found: 0};
         }
-        // Previous part and Next part, where the window has them (the ids
-        // are `previousPartID` and `nextPartID`).
-        [['tm-previous-part', -1], ['tm-next-part', 1]].forEach(([id, direction]) => {
-          const button = document.getElementById(id);
-          if (button) { button.addEventListener('click', () => post('part', direction)); }
-        });
+        hearParts();
         observe();
         return {ok: true, blocks: blocks.length, paints: paints};
+      }
+
+      // Previous part and Next part, where the page has them (the ids are
+      // `previousPartID` and `nextPartID`).
+      const partIDs = ['tm-previous-part', 'tm-next-part'];
+      function hearParts() {
+        partIDs.forEach((id, index) => {
+          const button = document.getElementById(id);
+          if (button) { button.addEventListener('click', () => post('part', index === 0 ? -1 : 1)); }
+        });
       }
 
       // A listener of its own gives block `index` accessibility's press.
@@ -537,7 +552,7 @@ enum FormattedTextScript {
         return {texts: kept.map((node) => node.data), blocks: keptBlock, links: links.length};
       }
 
-      function setupAligned(words, map, length, trims) {
+      function setupAligned(words, map, length, trims, edges, parts) {
         blocks = [];
         current = -1;
         blockNumber.clear();
@@ -626,7 +641,12 @@ enum FormattedTextScript {
         // or after their first text after it, is not shown: blocks,
         // pictures, and rules alike. An element around a block of the part
         // is never hidden, only what in it is the other chapters'.
-        if (trims && wordCount > 0) {
+        //
+        // One page of a chapter is cut from the chapter's other pages the
+        // same way, at their nearest words that lined up. A paragraph that
+        // runs on over the page's end shows whole on both pages, and so
+        // does text between two pages that did not line up.
+        if ((trims || edges.some((edge) => edge >= 0)) && wordCount > 0) {
           const first = lastAtOrBefore(starts, words[2]);
           const last = lastAtOrBefore(starts, words[4 * (wordCount - 1) + 2]);
           const ownBlocks = new Set();
@@ -638,8 +658,12 @@ enum FormattedTextScript {
               around.add(element);
             }
           }
-          const before = first > 0 ? kept[first - 1] : null;
-          const after = last + 1 < kept.length ? kept[last + 1] : null;
+          // The last kept node before the part, and the first after it,
+          // that are not the part's.
+          const beforeIndex = edges[0] >= 0 ? Math.min(lastAtOrBefore(starts, edges[0]), first - 1) : trims ? first - 1 : -1;
+          const afterIndex = edges[1] >= 0 ? Math.max(lastAtOrBefore(starts, edges[1]), last + 1) : trims ? last + 1 : kept.length;
+          const before = beforeIndex >= 0 ? kept[beforeIndex] : null;
+          const after = afterIndex < kept.length ? kept[afterIndex] : null;
           // The child of `parent` that is `node` or holds it; null when
           // `node` is null or not inside `parent`.
           const childHolding = (parent, node) => {
@@ -669,6 +693,19 @@ enum FormattedTextScript {
           };
           hideOthers(document.body || document.documentElement);
         }
+
+        // Previous page and Next page, at the document's two ends.
+        [parts.previous, parts.next].forEach((title, index) => {
+          if (!title) { return; }
+          const button = document.createElementNS(XHTML, 'button');
+          button.id = partIDs[index];
+          button.setAttribute('type', 'button');
+          button.setAttribute('lang', parts.language);
+          button.textContent = title;
+          const body = document.body || document.documentElement;
+          if (index === 0) { body.prepend(button); } else { body.append(button); }
+        });
+        hearParts();
 
         // The document's changes are counted from here.
         observe();
@@ -726,8 +763,12 @@ enum FormattedTextScript {
       function goToAnchor(name) {
         if (!aligned || blocks.length === 0) { return {found: false, block: -1}; }
         const target = anchorElement(name);
-        // A place in a part of the document that is not shown is no place.
-        if (target && target.closest('[data-tm-outside]')) { return {found: false, block: -1}; }
+        // A place in a part of the document that is not shown is no place of
+        // this page's; it may be one of another page of the chapter.
+        if (target && target.closest('[data-tm-outside]')) {
+          const next = kept.findIndex((node) => target.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING);
+          return {found: false, block: -1, at: next < 0 ? -1 : aligned.starts[next]};
+        }
         if (name && !target) { return {found: false, block: -1}; }
         let index = 0;
         if (target) {
@@ -865,6 +906,9 @@ enum FormattedTextScript {
       // The number of the block that holds a node of the page, or -1.
       function blockOf(node) {
         if (aligned) {
+          // Previous page and Next page are in no block, even where the
+          // document's body is one.
+          if (node instanceof Element && partIDs.includes(node.id)) { return -1; }
           for (let element = node instanceof Element ? node : null; element; element = element.parentElement) {
             const index = blockNumber.get(element);
             if (index !== undefined) { return index; }
