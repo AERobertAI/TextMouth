@@ -487,7 +487,11 @@ final class VoiceOverLanding: NSObject {
         // VoiceOver can already be in the window when the control comes.
         var initial: VoiceOverArrival.Landing?
         if !immediately, Self.isFront(window), let last = lastLanding, last.window.element === window {
-            initial = (last.element.element as? NSObject).map { Self.position($0, target: found, in: window) }
+            // A row deleted from VoiceOver's Actions menu lives on out of the window while VoiceOver holds it, and carries the mark that the
+            // next row now has. Taken for that row, it ended the arrival at once: no request, and no keyboard if VoiceOver landed elsewhere.
+            initial = (last.element.element as? NSObject).map {
+                Self.window(of: $0) === window ? Self.position($0, target: found, in: window) : .other($0.hash)
+            }
         }
         // What has the keyboard as the arrival begins.
         let holder = WeakElement(element: window.firstResponder)
