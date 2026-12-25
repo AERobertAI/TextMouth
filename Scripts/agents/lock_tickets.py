@@ -67,9 +67,10 @@ def _live_record(handle, now):
     return record if now <= record["deadline"] else None
 
 
-# Grace window before an unlocked `tmp*` file left by a killed ticket maker is swept (TL80): a guess, well above
-# the sub-millisecond gap between NamedTemporaryFile and flock/rename so a live maker's file is never touched.
-TMP_GRACE_SECONDS = 5
+# How old an unlocked `tmp*` file must be before it counts as left by a killed ticket maker (TL80). A maker locks its file at
+# once, but a Mac that sleeps or swaps can hold it up in between, and sweeping its file would end its wait with an error. An
+# hour is a guess; the file is empty, so waiting costs nothing.
+TMP_GRACE_SECONDS = 3600
 
 
 def _clean_orphan_temps(folder):
