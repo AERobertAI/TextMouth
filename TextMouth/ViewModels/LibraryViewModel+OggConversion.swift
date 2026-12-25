@@ -446,11 +446,12 @@ extension LibraryViewModel {
 
         guard !Task.isCancelled else { return .cancelled }
         oggConversion.begin(bookID: bookID, title: book.title, tracks: found.count)
-        let following = followConversion(of: found, in: book, expecting: needed - ArchiveLimits.standard.freeSpaceReserve)
+        let following = followConversion(of: found, expecting: needed - ArchiveLimits.standard.freeSpaceReserve)
         var isConverted = false
         defer {
             following.cancel()
-            tellIfConversionStoodStill(of: book)
+            // What came of this book is told next, in its own words.
+            endWaitIfConversionStoodStill(endOf: bookID)
             oggConversion.end(bookID: bookID, isConverted: isConverted)
         }
         let progress = oggConversion
@@ -508,19 +509,21 @@ extension LibraryViewModel {
         return .converted(tracks: conversions.count, notice: FileImportService.partlyDecodedNotice(of: conversions))
     }
 
-    /// Follows the conversion under way of `sources`, files of `book`, until
-    /// it is cancelled: every few seconds, how much of the `expected` bytes is
-    /// written, without which a book of one long file would show nothing
-    /// until its end, and whether TextMouth stood still meanwhile.
-    private func followConversion(of sources: [URL], in book: Book, expecting expected: Int64) -> Task<Void, Never> {
+    /// Follows the conversion under way of `sources`, the files of a book,
+    /// until it is cancelled: every few seconds, how much of the `expected`
+    /// bytes is written, without which a book of one long file would show
+    /// nothing until its end, and whether TextMouth stood still meanwhile.
+    private func followConversion(of sources: [URL], expecting expected: Int64) -> Task<Void, Never> {
         let progress = oggConversion
         let folders = Set(sources.map { $0.deletingLastPathComponent() })
         return Task { [weak self] in
             while true {
                 try? await Task.sleep(for: progress.lookInterval)
                 guard !Task.isCancelled else { return }
-                self?.tellIfConversionStoodStill(of: book)
+                self?.endWaitIfConversionStoodStill()
                 let written = await OffMainWork.run { Self.convertedBytes(in: folders) }
+                // The next book may be under way by now.
+                guard !Task.isCancelled else { return }
                 progress.reach(bytes: written, of: expected)
             }
         }
@@ -537,16 +540,15 @@ extension LibraryViewModel {
         }
     }
 
-    /// Looks whether TextMouth could not run for a while with the conversion
-    /// of `book` under way, as on a Mac asleep or an iPhone that showed
-    /// another app. If so, no reader starts its book by itself any more, and
-    /// a listener who asked for one is told.
-    private func tellIfConversionStoodStill(of book: Book) {
-        guard oggConversion.hasStoodStill() else { return }
-        DiagnosticLog.event(.storage, "OGG_CONVERSION_STOOD_STILL: \(book.title)")
-        let someoneWaited = oggConversion.tellAllWaitingItStoodStill()
-        guard someoneWaited || oggConversion.isAskedFor(book.id) else { return }
-        tellOfImport(OggConversionWording.stoodStill(title: book.title))
+    /// Ends the wait of the reader that waits when TextMouth could not run for
+    /// a while: its book doesn't start by itself any more, and the listener
+    /// hears so, unless the conversion of that very book, `endedBookID`, has
+    /// ended, which is told of by itself.
+    private func endWaitIfConversionStoodStill(endOf endedBookID: UUID? = nil) {
+        guard let bookID = oggConversion.endWaitIfItStoodStill(), let title = bookByID(bookID)?.title else { return }
+        DiagnosticLog.event(.storage, "OGG_CONVERSION_STOOD_STILL: \(title)")
+        guard bookID != endedBookID else { return }
+        tellOfImport(OggConversionWording.stoodStill(title: title))
     }
 
     /// Commits the converted tracks of `book`, a book of tracks in

@@ -78,7 +78,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
 
         let (second, file) = try makeBook("Breakwater.m4a", from: scene.aac, in: scene.world)
         try Self.opus.write(to: file)
-        let behind = scene.world.openReader(for: second)
+        let behind = scene.world.openReader(for: second, nowPlaying: scene.nowPlaying)
         await waitForReaderToLoadYielding(behind)
         behind.play()
         XCTAssertEqual(
@@ -142,9 +142,9 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         }
     }
 
-    /// After a time in which TextMouth could not run, as on a Mac that slept,
-    /// the book doesn't start by itself: the reader is paused, VoiceOver says
-    /// why, and the conversion goes on.
+    /// After half a minute in which TextMouth could not run, as on a Mac that
+    /// slept, the book doesn't start by itself: the reader is paused,
+    /// VoiceOver says why, and the conversion goes on.
     func testTheBookDoesNotStartAfterTheMacSlept() async throws {
         let scene = try await makeScene("Wait Asleep")
         var time = ContinuousClock.now
@@ -153,7 +153,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         scene.reader.play()
         try await scene.waitUntilConverting()
 
-        time = time.advanced(by: .seconds(3_600))
+        time = time.advanced(by: .seconds(30))
 
         let isPaused = await eventually(timeout: 10) { scene.reader.isCurrentlyPaused }
         XCTAssertTrue(isPaused, "The reader still waits")
@@ -164,6 +164,48 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         await waitForConversion(of: scene.book, in: scene.world)
         XCTAssertNil(scene.reader.audioPlaybackService.loadedURL, "The book started unasked")
         XCTAssertEqual(scene.heard().filter { $0 == words }.count, 1)
+    }
+
+    /// A sleep noticed only as the conversion ends keeps the book from
+    /// starting too, and VoiceOver hears one sentence, that it can be played.
+    func testASleepNoticedAtTheEndIsNotToldOfTwice() async throws {
+        let scene = try await makeScene("Wait Asleep at the End")
+        var time = ContinuousClock.now
+        scene.conversion.now = { time }
+        scene.conversion.lookInterval = .seconds(600)
+        scene.reader.play()
+        try await scene.waitUntilConverting()
+
+        time = time.advanced(by: .seconds(30))
+        try scene.finishConversion()
+        await waitForConversion(of: scene.book, in: scene.world)
+
+        let isTold = await eventually(timeout: 10) { scene.heard().contains(Self.ready) }
+        XCTAssertTrue(isTold)
+        XCTAssertEqual(scene.heard(), [Self.starts, Self.ready])
+        XCTAssertTrue(scene.reader.isCurrentlyPaused)
+        XCTAssertNil(scene.reader.audioPlaybackService.loadedURL, "The book started unasked")
+    }
+
+    /// A reader whose book waits behind another's hears its own book named.
+    func testAfterASleepTheBookThatWaitsIsNamed() async throws {
+        let scene = try await makeScene("Wait Asleep Behind")
+        var time = ContinuousClock.now
+        scene.conversion.now = { time }
+        scene.conversion.lookInterval = .milliseconds(20)
+        let ahead = try await convertAnotherBook(in: scene)
+        scene.reader.play()
+
+        time = time.advanced(by: .seconds(30))
+
+        let words = OggConversionWording.stoodStill(title: "Slipway")
+        let isTold = await eventually(timeout: 10) { scene.heard().contains(words) }
+        XCTAssertTrue(isTold, "Heard: \(scene.heard())")
+        XCTAssertTrue(scene.reader.isCurrentlyPaused)
+        try scene.finishConversion()
+        await waitForConversion(of: ahead, in: scene.world)
+        await waitForConversion(of: scene.book, in: scene.world)
+        XCTAssertNil(scene.reader.audioPlaybackService.loadedURL, "The book started unasked")
     }
 
     // MARK: - Cancel
@@ -223,11 +265,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
     /// own end, which is no longer anybody's.
     func testABookCancelledInLineAndPlayedAgainStartsInItsTurn() async throws {
         let scene = try await makeScene("Wait Replay Behind")
-        let (ahead, file) = try makeBook("Breakwater.m4a", from: scene.aac, in: scene.world)
-        try Self.opus.write(to: file)
-        scene.world.library.requestOggConversion(ofBook: ahead.id)
-        let begun = await eventually(timeout: 30) { scene.conversion.underWay?.id == ahead.id }
-        XCTAssertTrue(begun, "The conversion ahead never began")
+        _ = try await convertAnotherBook(in: scene)
 
         scene.reader.play()
         scene.world.library.cancelConversion(ofBook: scene.book.id)
@@ -464,6 +502,17 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         let reader = world.openReader(for: book, nowPlaying: nowPlaying)
         await waitForReaderToLoadYielding(reader)
         return Scene(world: world, aac: aac, book: book, file: file, reader: reader, nowPlaying: nowPlaying, gate: gate)
+    }
+
+    /// Puts "Breakwater" ahead of the scene's book: its conversion, which
+    /// nobody waits for, is under way when this returns.
+    private func convertAnotherBook(in scene: Scene) async throws -> Book {
+        let (book, file) = try makeBook("Breakwater.m4a", from: scene.aac, in: scene.world)
+        try Self.opus.write(to: file)
+        scene.world.library.requestOggConversion(ofBook: book.id)
+        let begun = await eventually(timeout: 30) { scene.conversion.underWay?.id == book.id }
+        XCTAssertTrue(begun, "The conversion ahead never began")
+        return book
     }
 
     /// Has each conversion in `world` wait, once it has written its file, for

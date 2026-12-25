@@ -47,12 +47,21 @@ final class OggConversionProgress: ObservableObject {
     /// What converts; a test puts a stand-in here.
     var tool = ImportAudioConverter.Tool.afconvert
 
+    #if os(macOS)
+    /// Begins work the system must not slow down, and returns what ends it.
+    /// Behind other windows, App Nap would delay the looks at a conversion,
+    /// and one late enough would be taken for a Mac that slept.
+    var beginHold: @MainActor (_ name: String) -> (@MainActor () -> Void) = { name in
+        let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: name)
+        return { ProcessInfo.processInfo.endActivity(activity) }
+    }
+    #else
     /// Begins work the system must let finish should the app leave the
     /// screen, and returns what ends it (`PhoneLifeCycle.beginHold`): iOS
     /// then lets a book's conversion go on for a moment, and pauses it until
-    /// TextMouth is back (B146). With nothing installed, as on the Mac, it
-    /// holds nothing.
+    /// TextMouth is back (B146).
     var beginHold: @MainActor (_ name: String) -> (@MainActor () -> Void) = { _ in {} }
+    #endif
     /// A step of a conversion somebody asked for.
     enum AskedStep {
         case began(bookID: UUID)
@@ -72,8 +81,10 @@ final class OggConversionProgress: ObservableObject {
     /// The time now, on a clock that goes on while the device sleeps.
     var now: @MainActor () -> ContinuousClock.Instant = { .now }
     /// The longest time between two looks that still counts as TextMouth
-    /// running: after a longer one, no book starts by itself.
-    static let longestStandstill = Duration.seconds(60)
+    /// running: after a longer one, no book starts by itself. Four looks'
+    /// time, a guess: longer than a busy Mac puts a look off, and shorter than
+    /// anybody is away.
+    static let longestStandstill = Duration.seconds(20)
     /// When the conversion under way was last looked at.
     private var lastLook = ContinuousClock.Instant.now
 
@@ -127,9 +138,9 @@ final class OggConversionProgress: ObservableObject {
     /// The last conversion in line: each one starts once the one before it
     /// has ended, so two books never convert at once.
     private var lastInLine: Task<Void, Never>?
-    /// What tells the reader that waits for each book how its conversion
-    /// ended. One reader at most waits for a book: Play in another pauses it.
-    private var waiting: [UUID: @MainActor (AudioConversionEnding) -> Void] = [:]
+    /// The reader that waits: its book, and what tells it how the conversion
+    /// ended. One at most waits, since Play in another pauses it.
+    private var waiting: (bookID: UUID, ended: @MainActor (AudioConversionEnding) -> Void)?
 
     // MARK: - The Line
 
@@ -210,17 +221,17 @@ final class OggConversionProgress: ObservableObject {
         }
     }
 
-    // MARK: - The Readers That Wait
+    // MARK: - The Reader That Waits
 
     /// Has `ended` told once how the conversion of the book `bookID` ends,
     /// unless its reader stops waiting first (`stopWaiting(for:)`).
     func wait(for bookID: UUID, until ended: @escaping @MainActor (AudioConversionEnding) -> Void) {
-        waiting[bookID] = ended
+        waiting = (bookID, ended)
     }
 
     /// The reader of the book `bookID` waits no more.
     func stopWaiting(for bookID: UUID) {
-        waiting[bookID] = nil
+        if waiting?.bookID == bookID { waiting = nil }
     }
 
     /// Tells the reader that waits for the book `bookID` that its wait ended
@@ -228,24 +239,22 @@ final class OggConversionProgress: ObservableObject {
     /// - Returns: Whether one waited, and so tells the listener.
     @discardableResult
     func tellWaiting(for bookID: UUID, _ ending: AudioConversionEnding) -> Bool {
-        guard let ended = waiting.removeValue(forKey: bookID) else { return false }
-        ended(ending)
+        guard let reader = waiting, reader.bookID == bookID else { return false }
+        waiting = nil
+        reader.ended(ending)
         return true
     }
 
-    /// Whether TextMouth could not run for long since the last look.
-    func hasStoodStill() -> Bool {
+    /// Looks at the clock, and ends the wait when TextMouth could not run for
+    /// long since the last look, as on a Mac asleep or an iPhone that showed
+    /// another app.
+    /// - Returns: The book whose reader waited until now, if one did.
+    func endWaitIfItStoodStill() -> UUID? {
         let look = now()
         defer { lastLook = look }
-        return lastLook.duration(to: look) > Self.longestStandstill
-    }
-
-    /// Tells every reader that waits that TextMouth stood still.
-    /// - Returns: Whether any waited.
-    func tellAllWaitingItStoodStill() -> Bool {
-        let books = Array(waiting.keys)
-        for bookID in books { tellWaiting(for: bookID, .stoodStill) }
-        return !books.isEmpty
+        guard lastLook.duration(to: look) > Self.longestStandstill, let bookID = waiting?.bookID else { return nil }
+        tellWaiting(for: bookID, .stoodStill)
+        return bookID
     }
 
     // MARK: - The Book under Way

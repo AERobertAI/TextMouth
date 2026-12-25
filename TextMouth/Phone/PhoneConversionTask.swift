@@ -6,7 +6,8 @@ import Foundation
 /// front, and shows how far it is in the Live Activity, where it can be
 /// cancelled. Refused, or on an iOS without such tasks, the library's hold
 /// alone gives the conversion a moment (`OggConversionProgress.beginHold`),
-/// after which it pauses until TextMouth is back, and says so.
+/// after which it pauses until TextMouth is back, and the book no longer
+/// starts by itself.
 @MainActor
 final class PhoneConversionTask {
     /// How the task is started.
