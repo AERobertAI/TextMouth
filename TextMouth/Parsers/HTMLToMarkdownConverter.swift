@@ -449,14 +449,15 @@ package enum HTMLToMarkdownConverter {
     }
 
     /// The pictures inside `container` that the author gave no words, as
-    /// Markdown, in order.
+    /// Markdown, in order. One without an address is among them only in a text
+    /// that `notesPictures`: nothing but a note is ever written there.
     private static func undescribedPictures(in container: Element, context: Context) -> [String] {
         container.children().array().flatMap { child -> [String] in
             guard !context.readingFlow.excludes(child) else { return [] }
             guard child.tagName().lowercased() == "img" else { return undescribedPictures(in: child, context: context) }
             let words = alternativeText(of: child, context: context)
             let source = pictureSource(of: child, context: context)
-            guard (words ?? "").allSatisfy(\.isWhitespace), !source.isEmpty else { return [] }
+            guard (words ?? "").allSatisfy(\.isWhitespace), !source.isEmpty || context.notesPictures else { return [] }
             return [PictureMarkdown.image("", source: source, isDecoration: words != nil)]
         }
     }

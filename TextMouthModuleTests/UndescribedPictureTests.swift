@@ -208,12 +208,15 @@ final class UndescribedPictureTests: XCTestCase {
     }
 
     /// In a heading, a picture's file name is no word of its label, and the
-    /// picture says below it that it has no description.
+    /// picture says below it that it has no description, though nothing names
+    /// its file, as in rich text.
     func testAFileNameIsNoWordOfAHeading() throws {
-        let markdown = try HTMLToMarkdownConverter.convert("<h1>Moorings <img src=\"plan.png\" alt=\"plan.png\"></h1><p>Words.</p>")
-        let chapter = try MarkdownDocParser.parseChapter(markdown: noted(markdown), title: "", includeNavigationHeadings: true)
-        XCTAssertEqual(chapter.text, "Moorings\n\n\(Self.note)\n\nWords.")
-        XCTAssertEqual(chapter.headings.map(\.text), ["Moorings"])
+        for picture in ["src=\"plan.png\" alt=\"plan.png\"", "src=\"\""] {
+            let markdown = try HTMLToMarkdownConverter.convert("<h1>Moorings <img \(picture)></h1><p>Words.</p>")
+            let chapter = try MarkdownDocParser.parseChapter(markdown: noted(markdown), title: "", includeNavigationHeadings: true)
+            XCTAssertEqual(chapter.text, "Moorings\n\n\(Self.note)\n\nWords.", picture)
+            XCTAssertEqual(chapter.headings.map(\.text), ["Moorings"], picture)
+        }
     }
 
     /// A contents entry that names the picture above a heading makes no second

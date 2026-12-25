@@ -271,6 +271,22 @@ package enum PictureMarkdown {
         }
     }
 
+    /// `markdown`, the words of a heading, without the pictures in it that have
+    /// no description, and those pictures. A heading's label holds words alone,
+    /// so such a picture, whose place a note may say, stands after the heading.
+    package static func partingUndescribed(fromHeading markdown: String) -> (label: String, pictures: [String]) {
+        let pictures = undescribed(in: markdown)
+        guard !pictures.isEmpty else { return (markdown, []) }
+        let bytes = Array(markdown.utf8)
+        var label: [UInt8] = [], copiedUpTo = 0
+        for picture in pictures {
+            label += bytes[copiedUpTo..<picture.range.lowerBound]
+            copiedUpTo = picture.range.upperBound
+        }
+        label += bytes[copiedUpTo...]
+        return (String(decoding: label, as: UTF8.self).trimmingCharacters(in: .whitespaces), pictures.map(\.markdown))
+    }
+
     // MARK: Word and Rich Text Pictures
 
     /// What a picture in an office document (Word, rich text, OpenDocument text,

@@ -398,6 +398,26 @@ final class DOCXTextBoxTests: XCTestCase {
         }
     }
 
+    /// A heading's label is its words, wherever in it a picture without a
+    /// description stands: the note comes after the heading, and a heading of
+    /// such a picture alone is none. A description is part of the label.
+    func testAPictureInAHeadingIsNoWordOfItsLabel() throws {
+        func heading(_ content: String) -> String { "<w:p><w:pPr><w:outlineLvl w:val=\"0\"/></w:pPr>\(content)</w:p>" }
+        let note = "Image, no description."
+        for (content, label, text) in [
+            (drawing("") + docxRun(" Moorings"), "Moorings", "Moorings\n\n\(note)\n\nWords."),
+            (docxRun("Moor") + drawing("") + docxRun("ings") + drawing(""), "Moorings", "Moorings\n\n2 images\n\nWords."),
+            (drawing(""), "", "\(note)\n\nWords."),
+            (drawing("descr=\"A pier\"") + docxRun(" Moorings"), "A pier Moorings", "A pier Moorings\n\nWords."),
+        ] {
+            let markdown = try docxMarkdown(body: heading(content) + docxParagraph(docxRun("Words.")), includesPages: true)
+            let noted = PictureMarkdown.notingUndescribed(markdown) { $0 == 1 ? note : "\($0) images" }.markdown
+            let chapter = try MarkdownDocParser.parseChapter(markdown: noted, title: "", includeNavigationHeadings: true)
+            XCTAssertEqual(chapter.headings.map(\.text), label.isEmpty ? [] : [label], noted)
+            XCTAssertEqual(chapter.text, text, noted)
+        }
+    }
+
     /// A box in a list item does not end the numbering of the list.
     func testABoxInAListItemKeepsTheListWhole() throws {
         let body = item(docxRun("One")) + item(docxRun("Two") + textBoxAlternate("Side")) + item(docxRun("Three"))

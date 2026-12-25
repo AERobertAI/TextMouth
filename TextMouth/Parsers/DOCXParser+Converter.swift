@@ -949,8 +949,10 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         // Check if this paragraph is a heading
         if let headingLevel = paragraphHeadingLevel {
             let prefix = String(repeating: "#", count: headingLevel)
+            let (label, pictures) = PictureMarkdown.partingUndescribed(fromHeading: text)
             paragraph.openListItems.removeAll()
-            markdown += "\n\(prefix) \(text)\n\n"
+            if !label.isEmpty { markdown += "\n\(prefix) \(label)\n\n" }
+            for picture in pictures { markdown += "\n\(picture)\n" }
         }
         // Check if this paragraph is a list item (via numPr or list style)
         else if let numId = paragraph.listNumId {
