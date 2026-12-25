@@ -105,6 +105,9 @@ struct SyncCenterEnvironment {
     @Published private(set) var status = SyncStatus()
     /// The books kept on all devices, from the registers (section 16).
     @Published private(set) var keptBookIDs: Set<UUID> = []
+    /// The rules of each list that stand in more than one version, since several devices changed the same one before
+    /// they synced (FR117, `SyncRules.versions(of:in:)`). The lists' screens name them.
+    @Published private(set) var ruleVersions: [SyncRuleList: [[String]]] = [:]
     /// The ID of the store this device syncs with, nil while sync is off: what a placeholder's
     /// pointer names (`StoreFetch.placeholderPointer`).
     private(set) var storeID: UUID?
@@ -274,6 +277,7 @@ struct SyncCenterEnvironment {
         SyncActivity.set(false)
         status = SyncStatus()
         keptBookIDs = []
+        ruleVersions = [:]
     }
 
     /// Starts the engine (off the main actor) and the timers for the store `storeID` in the folder
@@ -662,9 +666,9 @@ struct SyncCenterEnvironment {
         }
         // The library is read after the flags are looked at, and nothing awaits in between.
         let library = host.library
-        let feeds = host.syncFeeds
+        let feeds = host.syncFeeds, rules = host.syncRules
         // A record that throws leaves what was held as it was.
-        try? await record(library, feeds: feeds, with: engine)
+        try? await record(library, feeds: feeds, rules: rules, with: engine)
         let pending = await engine.pendingChanges()
         if self.engine === engine { status.pendingChanges = pending }
     }
@@ -675,13 +679,13 @@ struct SyncCenterEnvironment {
         guard engine === candidate else { throw CancellationError() }
     }
 
-    /// Records what `library` and `feeds` changed, and reports the removals held back.
-    private func record(_ library: Library, feeds: [Feed]?, with engine: SyncEngine) async throws {
+    /// Records what `library`, `feeds`, and `rules` changed, and reports the removals held back.
+    private func record(_ library: Library, feeds: [Feed]?, rules: SyncRuleFiles, with engine: SyncEngine) async throws {
         try requireCurrent(engine)
         let readAgain = wasReadAgain
         let requests = try local?.removalIDs() ?? []
         wasReadAgain = false
-        let result = try await engine.record(library: library, feeds: feeds, readAgain: readAgain, removalIDs: requests)
+        let result = try await engine.record(library: library, feeds: feeds, rules: rules, readAgain: readAgain, removalIDs: requests)
         try requireCurrent(engine)
         let newlyHeld = result.heldRemovals > 0 && status.heldRemovals != result.heldRemovals
         status.heldRemovals = result.heldRemovals
@@ -691,6 +695,14 @@ struct SyncCenterEnvironment {
         }
         // The next sync applies even if it reads nothing new: the store's newer values are for a row that was away.
         if result.returnsBooks { applyAgain = true }
+        try await findRuleVersions(with: engine)
+    }
+
+    /// Takes up which rules stand in more than one version now (FR117).
+    private func findRuleVersions(with engine: SyncEngine) async throws {
+        let versions = await engine.ruleVersions()
+        try requireCurrent(engine)
+        if versions != ruleVersions { ruleVersions = versions }
     }
 
     /// The same count and next action the Sync section gives.
@@ -859,13 +871,16 @@ struct SyncCenterEnvironment {
             recorder?.isApplying = true
             // Reset however this ends: a record that throws must not leave recording off for good.
             defer { recorder?.isApplying = false }
-            var source: Library, sourceFeeds: [Feed]?, application: SyncApplication
+            var source: Library, sourceFeeds: [Feed]?, sourceRules: SyncRuleFiles, application: SyncApplication
             repeat {
                 source = host.library
                 // The feeds are read with the library, so the merge is made from the subscriptions recorded (FR56).
                 sourceFeeds = host.syncFeeds
-                try await record(source, feeds: sourceFeeds, with: engine)
-                application = await engine.application(for: source, feeds: sourceFeeds, voices: host.availableVoiceIDs)
+                sourceRules = host.syncRules
+                try await record(source, feeds: sourceFeeds, rules: sourceRules, with: engine)
+                application = await engine.application(
+                    for: source, feeds: sourceFeeds, rules: sourceRules, voices: host.availableVoiceIDs
+                )
                 // A book that was removed here and that the merge puts back comes with its own files where the device
                 // still has them (FR103), and the merge is made again from its row.
             } while await host.returnRemovedBooks(application.addedBookIDs)

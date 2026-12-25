@@ -997,6 +997,34 @@ final class OnDiskContractTests: XCTestCase {
         )
     }
 
+    /// A rule (FR117) syncs under an ID made from what it does, the same in
+    /// every version of TextMouth, with its fields under the names its file
+    /// has, and its list's order and edition under keys of their own.
+    func testARuleSyncsUnderExactlyThisKeyAndValue() throws {
+        let why = Self.because("a rule's sync key or value", "two versions of TextMouth take one rule for two")
+        let rule = SubstitutionRule(name: "Town", pattern: "Bree", replacement: "Bray", caseSensitive: true, wholeWord: true)
+        let text = SyncRules(text: TextSubstitutionService.defaultRules + [rule]).values
+        XCTAssertEqual(Set(text.keys.map(\.text)), ["rule/text/a2fcc7e722c439b04c2a328f43d63d37", "ruleOrder/text"], why)
+        XCTAssertEqual(text[.rule(.text, id: "a2fcc7e722c439b04c2a328f43d63d37")], .object(["rule": .object([
+            "name": .string("Town"), "pattern": .string("Bree"), "replacement": .string("Bray"), "isRegex": .bool(false),
+            "isEnabled": .bool(true), "caseSensitive": .bool(true), "wholeWord": .bool(true),
+        ])]), why)
+
+        let copy = #"{"version": 2, "date": "2026-12-21", "rules": [{"pattern": "Froddo", "replacement": "Frodo"}]}"#
+        let cleanup = try XCTUnwrap(SyncRules(cleanup: Data(copy.utf8))).values
+        let id = "2a2a891e8b480b8a1a95ba0a5a5d6549"
+        XCTAssertEqual(cleanup, [
+            .rule(.cleanup, id: id): .object(["rule": .object([
+                "pattern": .string("Froddo"), "replacement": .string("Frodo"), "wholeWord": .bool(true),
+            ])]),
+            .ruleOrder(.cleanup): .array([.string(id)]),
+            .ruleEdition(.cleanup): .object(["version": .integer(2), "date": .string("2026-12-21")]),
+        ], why)
+        XCTAssertEqual(
+            Set(cleanup.keys.map(\.text)), ["rule/cleanup/\(id)", "ruleOrder/cleanup", "ruleEdition/cleanup"], why
+        )
+    }
+
     /// Each file of a sync folder holds exactly these keys, and a sync key is
     /// written as its one line of text: a later key or a renamed one is read as
     /// none by the TextMouth that made the file (section 3 of the build plan).
