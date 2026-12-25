@@ -32,8 +32,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 <!-- id: fictionbook-files; keys: .fb2, .fb2.zip, FictionBook, series, notes, verse, blurb, windows-1251; src: TextMouth/Parsers/FictionBookParser.swift, TextMouth/Parsers/FictionBookContentReader.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Services/FileImportService.swift -->
 
 - TextMouth reads a FictionBook (.fb2, alone or in a ZIP) with code of its own, the same on the Mac as on iOS.
-- Its title and author come from the book's own description.
-  The series ("Harbour Tales, 2") stands under the title in the first chapter.
+- Its title, author, and first series (with its number) come from the book's own description and appear in Book Information.
 - A titled section is a chapter, and the titles in it are headings one level lower.
   A book with no titled section gets a chapter for each section.
 - Epigraphs and citations are quotations, verse keeps its lines, and a table is a table.

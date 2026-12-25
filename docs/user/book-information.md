@@ -7,18 +7,18 @@ Part of [TextMouth's documentation](../../README.md).
 <!-- id: book-information-iphone; keys: iPhone, iOS, Book Info, Kept on all devices, EPUB file, parity; src: TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookRereadRows.swift, TextMouth/Phone/PhoneEPUBDetailsSave.swift, TextMouth/Parsers/EPUBPackageEditor.swift -->
 
 - A feed's episode or article has [read-only Book Information on the iPhone](feeds-on-iphone.md#book-information-for-a-feeds-episode-or-article).
-- For your own books, Book Info has the title and author, an EPUB's and an audiobook's own fields, then Format, Added, Last Opened, and Word Count.
+- For your own books, Book Info has the title, author, series and narrator fields, an EPUB's and an audiobook's own fields, then Format, Added, Last Opened, and Word Count.
 - After those come the rows only some books have, in this order: Braille Code, Braille File Characters, Text Encoding, the web address rows, and, while sync is on, the Kept on all devices switch.
 - An EPUB's Book Info ends with the Mac's switch, Also write to the library's copy of the EPUB file, off each time the sheet opens.
   While it is on, the Mac's warning shows under it.
-  Save then writes the title, author, publisher, and date into the library's copy, closes the sheet, and VoiceOver says "Metadata saved to the library's copy of “alice.epub”."
+  Save then writes the title, author, publisher, date, and series into the library's copy, closes the sheet, and VoiceOver says "Metadata saved to the library's copy of “alice.epub”."
   A write that fails changes nothing: the sheet stays open with what you typed, VoiceOver says why once, in the Mac's words, and stays on Save.
   The reason then stands under the switch, read as "Error: " and the sentence, until you change a field or the switch.
 - The two apps write the file differently.
-  The iPhone changes only those four values inside the book's package document and keeps every other byte of it, its comments, spacing, and entities included; a save that changes none of them leaves the file untouched.
+  The iPhone changes only those values inside the book's package document and keeps every other byte of it, its comments, spacing, and entities included; a save that changes none of them leaves the file untouched.
   The Mac writes the whole package document out again, laid out afresh.
   Both leave every other file of the EPUB as it was, and both store the package document compressed if the book's maker compressed it.
-- The two apps read each other's files alike: the same title, author, publisher, and date go into the same places.
+- The two apps read each other's files alike: the same title, author, publisher, date, and series go into the same places.
   One case differs in what is written, never in what is read: a book that names its author only outside its creator elements, or names none.
   There the Mac writes the author into a creator on every save, and the iPhone only when you change the author.
 - A book whose file is only in the cloud shows the details the library keeps, under "Some details appear once the book is downloaded.", as on the Mac.
@@ -69,7 +69,8 @@ For books with pictures, Book Information shows a Pictures row on both the Mac a
 
 TextMouth records which of a book's details you typed yourself.
 When you save Book Info, or the metadata editor of an EPUB or an audiobook, each field whose value you changed is marked as edited by hand, in library.json and in the book's record.
-The fields are the title, the author (an audiobook's artist), an EPUB's publisher and publication date, and an audiobook's album, genre, and year.
+The fields are Title, Author (an audiobook's artist), Series, Number in Series, Narrator, an EPUB's publisher and publication date, and an audiobook's album, genre, and year.
+Series, Number in Series, and Narrator stand right after Author on both apps; Narrator appears for audiobooks, and for text books whose file names or kept one.
 The next time you open Book Info, from the Library window or from a reader, VoiceOver says "edited by hand" after the label of each such field, as in "Book title, edited by hand"; in a reader, that includes a field you saved there a moment before.
 Saving changes, and marks, only the fields you changed in that editor since it opened.
 A field you leave as the editor showed it is neither saved nor marked, even where the editor showed what the book's file says, and even if another window, or the metadata refresh after an update, changed it while the editor was open: that change stays.
@@ -79,7 +80,7 @@ A title of only spaces is never saved, by any editor, and the metadata editor of
 Type a title, then save again."
 A book that opened with no title can still be saved without one, so a change to another detail is never held back.
 While a book's file is only in the cloud, its editor shows empty each detail TextMouth doesn't know, such as an EPUB's publisher and date or an audiobook's album, genre, and year; a detail you leave empty there stays unknown, so the file's own values show once the book is downloaded.
-When you also check Also write to the library's copy of the EPUB file, the file takes the book's title, author, publisher, and date as the library has them at that moment, your changes included.
+When you also check Also write to the library's copy of the EPUB file, the file takes the book's title, author, publisher, date, and series (with its number) as the library has them at that moment, your changes included.
 The file is saved even when the EPUB's container file spells the package document's path in another case than the archive does (as "Content.opf" over "content.opf"): the archive's own spelling is kept.
 If that file is missing from the library, nothing is saved, and VoiceOver says "Could not save metadata to the library's copy of “alice.epub”, because that file is missing from the library.
 Turn off “Also write to the library's copy of the EPUB file” to save the metadata to the library only.
