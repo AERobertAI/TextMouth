@@ -129,6 +129,27 @@ TYPED_CORRECTION = re.compile(r"\bcorrection (?:to|of) (?:my )?#(\d+)\b", re.IGN
 #: Largest accepted message body, in bytes of UTF-8 (16 KB).
 MAX_BODY_BYTES = 16 * 1024
 
+#: A text this short is shown to every reader: fetching it with `show` costs more words than it has.
+SHORT_TEXT_WORDS = 40
+
+#: How much is shown of a longer text that touches the reader: enough for what
+#: was found and where, which agents write first, and not for the evidence.
+EXCERPT_WORDS = 60
+
+#: A topic of fewer words, such as "gate A", says too little to stand alone.
+CLEAR_TOPIC_WORDS = 5
+
+#: The end of a sentence, but not the "1." of a numbered list.
+SENTENCE_END = re.compile(r"(?<=[^\s\d][.!?])\s+")
+
+#: The topics of routine posts: a commit's hash and subject, and the lines that
+#: the board posts to a team's channel.
+COMMIT_LINE = re.compile(r"[0-9a-f]{7,40}\s")
+TEAM_LINE = re.compile(r"(Added|Assigned|Moved) task \d|Joined team |Added .+ to team ")
+
+#: How much a post concerns a reader (``concern``).
+NOT_YOURS, TOUCHES, FOR_YOU = range(3)
+
 #: How many messages `read` shows when neither --last nor --since is given.
 DEFAULT_READ_COUNT = 20
 
@@ -1611,11 +1632,47 @@ def describe_standing(message: dict) -> str:
     return f", in force until {end}" if end else ", in force"
 
 
-def describe_message(message: dict, *, mark_unread: bool = False) -> str:
+def excerpt(text: str, limit: Optional[int]) -> Tuple[List[str], int]:
+    """Return the lines that begin a text, up to ``limit`` words of it, and how many words are left.
+
+    Without a limit the text is whole, and so is one at most a third longer
+    than the limit, whose last words would cost less than asking for them.
+    Any other is cut after the last line or sentence that fits, or, where that
+    leaves out more than half the limit, after the last word that fits.
+    """
+    lines, total = text.splitlines(), len(text.split())
+    if limit is None or total <= limit * 4 // 3:
+        return lines, 0
+    kept, room = [], limit
+    for line in lines:  # ends at the first line that doesn't fit; there is one, since the text is longer
+        if len(line.split()) > room:
+            break
+        kept.append(line)
+        room -= len(line.split())
+    fitting = []
+    for sentence in SENTENCE_END.split(line):
+        if len(sentence.split()) > room:
+            break
+        fitting.append(sentence)
+        room -= len(sentence.split())
+    if room > limit // 2:
+        fitting.append(" ".join(sentence.split()[:room]) + "…")
+        room = 0
+    if fitting:
+        kept.append(" ".join(fitting))
+    return kept, total - (limit - room)
+
+
+def describe_message(
+    message: dict, *, words: Optional[int] = None, details: bool = True, mark_unread: bool = False
+) -> str:
     """Describe one message: a header line, then corrections, reply, files, and body.
 
-    With ``mark_unread`` the header of an unread message says so. Whether a
-    corrected post or a rule still holds is said before its topic.
+    ``words`` limits the text (``excerpt``); what is left out is counted, with
+    the command that shows it. ``details`` False leaves out the lines on the
+    reply and the files. With ``mark_unread`` the header of an unread message
+    says so. Whether a corrected post or a rule still holds is said before
+    its topic.
     """
     unread = " (unread)" if mark_unread and message.get("unread") else ""
     correction = message.get("corrected_by")
@@ -1627,11 +1684,17 @@ def describe_message(message: dict, *, mark_unread: bool = False) -> str:
         lines.append(f"  #{correction['id']} says: {correction['topic']}")
     corrects = {post["id"]: post["topic"] for post in message.get("corrects", [])}
     lines += [f"  Corrects #{older}: {topic}" for older, topic in corrects.items()]
-    if message["reply_to"] not in (None, *corrects):
+    if details and message["reply_to"] not in (None, *corrects):
         lines.append(f"  In reply to #{message['reply_to']}.")
-    if message["files"]:
+    if details and message["files"]:
         lines.append(f"  Files: {', '.join(message['files'])}")
-    lines += [f"  {line}".rstrip() for line in message["body"].splitlines()]
+    body, left = excerpt(message["body"], words)
+    more = f"{left} words more: show {message['id']}"
+    if left and not body:
+        lines[0] += f" ({more})"
+    lines += [f"  {line}".rstrip() for line in body]
+    if left and body:
+        lines.append(f"  {more}")
     return "\n".join(lines)
 
 
@@ -1817,25 +1880,31 @@ def cmd_read(args: argparse.Namespace, conn: sqlite3.Connection) -> Outcome:
     """Show the public log, oldest first: every message, whoever it was for.
 
     Without --since only the last DEFAULT_READ_COUNT messages are shown,
-    unless --last asks for another number.
+    unless --last asks for another number. They are shown by their topics
+    (``describe_listing``), or with --whole as they were written.
     """
     where, params = message_filters(conn, args)
     if args.sender is not None:
         where.append("m.sender = ?")
         params.append(normalize_name(args.sender))
-    messages = query_messages(conn, where=where, params=params)
+    messages, answers = query_messages(conn, where=where, params=params), load_answers(conn)
+    if args.routine:
+        messages = only_routine(messages, answers)
     limit = args.last if args.last is not None else (None if args.since else DEFAULT_READ_COUNT)
     shown = messages[-limit:] if limit else messages
-    if not shown:
-        text = "No messages match." if where else "No messages yet."
-    elif len(shown) < len(messages):
+    heading = f"{plural(len(shown), 'message')}:"
+    if len(shown) < len(messages):
         heading = (
             f"The last {len(shown)} of {len(messages)} messages"
             " (use --last N or --since ID to see others):"
         )
+    if not shown:
+        text = "No messages match." if where or args.routine else "No messages yet."
+    elif args.whole:
         text = describe_messages(heading, shown)
     else:
-        text = describe_messages(f"{plural(len(shown), 'message')}:", shown)
+        command = f"{PROG} read" + (f" --team {normalize_team(args.team)}" if args.team else "")
+        text = describe_listing(heading, shown, answers, command, grouped=not (args.routine or args.tag))
     return Outcome(shown, text)
 
 
@@ -1897,7 +1966,7 @@ def cmd_thread(args: argparse.Namespace, conn: sqlite3.Connection) -> Outcome:
     if joined:
         are = "post is" if len(joined) == 1 else "posts are"
         lines = [f"{len(joined)} more {are} joined by a typed #ID:"]
-        text += "\n\n" + "\n".join(lines + [describe_message(message) for message in joined])
+        text += "\n\n" + "\n".join(lines + [describe_at(NOT_YOURS, message) for message in joined])
     return Outcome(sorted(messages + joined, key=lambda message: message["id"]), text)
 
 
@@ -1922,9 +1991,166 @@ def team_channels(conn: sqlite3.Connection, name: str, registered: str) -> Dict[
     return channels
 
 
+@dataclasses.dataclass(frozen=True)
+class Reader:
+    """An agent as the reader of the board: what decides which posts concern it."""
+
+    name: str
+    registered: str  # when it first registered, as UTC text
+    claims: Tuple[str, ...]
+    channels: Dict[str, str]  # its teams' channels (``team_channels``)
+    own: FrozenSet[int]  # the ids of its own posts
+    named: "re.Pattern[str]"  # finds its name or its branch in a post
+
+
+def load_reader(conn: sqlite3.Connection, name: str) -> Reader:
+    """Load a registered agent as a reader.
+
+    A branch that many share, main or an integration branch, doesn't stand
+    for the agent.
+    """
+    agent = conn.execute("SELECT registered_at, branch FROM agents WHERE name = ?", (name,)).fetchone()
+    names = {name}
+    if agent["branch"] != "main" and not agent["branch"].startswith("integration/"):
+        names.add(agent["branch"])
+    either = "|".join(map(re.escape, names))
+    return Reader(
+        name=name,
+        registered=agent["registered_at"],
+        claims=tuple(claim["pattern"] for claim in load_claims(conn, name=name)),
+        channels=team_channels(conn, name, agent["registered_at"]),
+        own=frozenset(row["id"] for row in conn.execute("SELECT id FROM messages WHERE sender = ?", (name,))),
+        named=re.compile(rf"(?<![\w-])(?:{either})(?![\w-])", re.IGNORECASE),
+    )
+
+
+def covers_claims(message: dict, reader: Reader) -> bool:
+    """Whether a post is tied to a file under one of the reader's current claims."""
+    return any(patterns_overlap(path, claim) for path in message["files"] for claim in reader.claims)
+
+
+def concern(message: dict, reader: Optional[Reader]) -> int:
+    """Say how much a post concerns a reader; for no one in particular, None, only a question to all does.
+
+    FOR_YOU: it is addressed to the reader, answers a post of the reader's,
+    or corrects one from or to the reader.
+    TOUCHES: it is a question to all, went to a channel of the reader's, is
+    tied to a file the reader claims, or names the reader, the reader's
+    branch, or a post of the reader's. The board's own lines in a channel
+    touch only whom they name.
+    NOT_YOURS: anything else.
+    """
+    question_to_all = message["tag"] == "question" and message["to"] == EVERYONE
+    if reader is None:
+        return TOUCHES if question_to_all else NOT_YOURS
+    corrected = [end for post in message.get("corrects", []) for end in (post["from"], post["to"])]
+    if reader.name in (message["to"], *corrected) or message["reply_to"] in reader.own:
+        return FOR_YOU
+    touches = (
+        question_to_all
+        or (message["to"] in reader.channels and not is_routine_line(message))
+        or covers_claims(message, reader)
+        or not reader.own.isdisjoint(typed_ids(message))
+        or reader.named.search(f"{message['topic']}\n{message['body']}")
+    )
+    return TOUCHES if touches else NOT_YOURS
+
+
+def is_routine_line(message: dict) -> bool:
+    """Whether a post to many is only a line that its kind always has: a commit's, or the board's own on a team."""
+    if message["body"] or not (message["to"] == EVERYONE or message["to"].startswith(TEAM_PREFIX)):
+        return False
+    return (COMMIT_LINE if message["tag"] == "commit" else TEAM_LINE).match(message["topic"]) is not None
+
+
+def is_routine(message: dict, level: int, answers: Dict[int, List[int]]) -> bool:
+    """Whether a listing may count a post instead of naming it.
+
+    That is a rule no longer in force, or a routine line that doesn't concern
+    the reader (``level``), that nobody answered and that corrects nothing.
+    """
+    if message.get("in_force") is False:
+        return True
+    return level == NOT_YOURS and message["id"] not in answers and "corrects" not in message and is_routine_line(message)
+
+
+def only_routine(messages: List[dict], answers: Dict[int, List[int]], reader: Optional[Reader] = None) -> List[dict]:
+    """Return the posts that a listing for this reader only counts."""
+    return [message for message in messages if is_routine(message, concern(message, reader), answers)]
+
+
+def describe_at(level: int, message: dict, *, mark_unread: bool = False) -> str:
+    """Describe a post with as much of its text as its concern to the reader (``level``) is worth.
+
+    What is written to the reader, and a rule in force, is whole, since the
+    reader has to act on it. What touches the reader begins with
+    EXCERPT_WORDS. The rest is a topic, with its text only if that is short;
+    a topic that says little brings the beginning of its text.
+    """
+    body, topic = message["body"].split(), message["topic"].split()
+    if level == FOR_YOU or message.get("in_force"):
+        words = None
+    elif level == TOUCHES:
+        words = EXCERPT_WORDS
+    elif len(body) <= SHORT_TEXT_WORDS or len(topic) < CLEAR_TOPIC_WORDS or topic[0].lower() == "re:":
+        words = SHORT_TEXT_WORDS
+    else:
+        words = 0
+    return describe_message(message, words=words, details=level != NOT_YOURS, mark_unread=mark_unread)
+
+
+def describe_listing(
+    heading: str,
+    messages: List[dict],
+    answers: Dict[int, List[int]],
+    command: str,
+    *,
+    reader: Optional[Reader] = None,
+    grouped: bool = True,
+    mark_unread: bool = False,
+) -> str:
+    """Describe posts under a heading, what concerns the reader first.
+
+    A reader gets the rules in force, then what concerns it, then the others.
+    Without one, as in `read`, the posts keep their order. A correction comes
+    before what it corrects, whose topic it repeats, so a corrected post that
+    would only show its topic is left out. With ``grouped``, routine posts are
+    a count and the ``command`` that lists them.
+    """
+    shown = {message["id"] for message in messages}
+    sections: Dict[str, List[str]] = {"Rules in force:": [], "These concern you:": [], "The others, by topic:": []}
+    first, yours, others = sections
+    routine = []
+
+    def after_its_correction(message: dict) -> Tuple[int, bool]:
+        """Sort key: posts by id, a corrected one right after its correction."""
+        correction = message.get("corrected_by", message)["id"]
+        return (correction, correction != message["id"]) if correction in shown else (message["id"], False)
+
+    for message in sorted(messages, key=after_its_correction):
+        level = concern(message, reader)
+        if grouped and is_routine(message, level, answers):
+            routine.append(message["id"])
+        elif level != NOT_YOURS or message.get("corrected_by", {}).get("id") not in shown:
+            title = first if message.get("in_force") else yours if level != NOT_YOURS else others
+            entry = describe_at(level, message, mark_unread=mark_unread)
+            # Entries of one line follow each other; a longer one ends with a blank line.
+            sections[title if reader else others].append(entry + "\n" if "\n" in entry else entry)
+    parts = [heading] if heading else []
+    for title, entries in sections.items():
+        if entries:
+            parts.append("\n".join(([title] if reader else []) + entries).rstrip("\n"))
+    if routine:
+        parts.append(
+            f"{plural(len(routine), 'routine post')}, such as commits without a text: "
+            f"{command} --routine --since {min(routine) - 1}"
+        )
+    return "\n\n".join(parts)
+
+
 def collect_inbox(
     conn: sqlite3.Connection,
-    name: str,
+    reader: Reader,
     *,
     where: Iterable[str] = (),
     params: Iterable[Any] = (),
@@ -1941,19 +2167,16 @@ def collect_inbox(
     whole history as unread, yet still hears of findings about the files it
     takes on. The agent's own posts never concern it.
     """
-    registered = conn.execute("SELECT registered_at FROM agents WHERE name = ?", (name,)).fetchone()[0]
-    claims = [claim["pattern"] for claim in load_claims(conn, name=name)]
-    channels = team_channels(conn, name, registered)
-    conditions, values = ["m.sender != ?", *where], [name, *params]
+    conditions, values = ["m.sender != ?", *where], [reader.name, *params]
     if unread_only:
         conditions.append("r.message_id IS NULL")
     return [
         message
-        for message in query_messages(conn, where=conditions, params=values, reader=name)
-        if (message["to"] in (name, EVERYONE) and message["posted"] >= registered)
-        or (message["to"] in channels and message["posted"] >= channels[message["to"]])
+        for message in query_messages(conn, where=conditions, params=values, reader=reader.name)
+        if (message["to"] in (reader.name, EVERYONE) and message["posted"] >= reader.registered)
+        or (message["to"] in reader.channels and message["posted"] >= reader.channels[message["to"]])
         or message.get("in_force")
-        or any(patterns_overlap(path, claim) for path in message["files"] for claim in claims)
+        or covers_claims(message, reader)
     ]
 
 
@@ -1967,38 +2190,50 @@ def mark_read(conn: sqlite3.Connection, name: str, messages: Iterable[dict]) -> 
 
 def unread_reminder(conn: sqlite3.Connection, name: str) -> Tuple[int, str]:
     """Count an agent's unread messages and phrase a reminder (empty if none)."""
-    count = len(collect_inbox(conn, name, unread_only=True))
+    count = len(collect_inbox(conn, load_reader(conn, name), unread_only=True))
     if not count:
         return 0, ""
     return count, f"Unread messages for {name}: {count}. Run: {PROG} inbox {name} --unread"
 
 
 def cmd_inbox(args: argparse.Namespace, conn: sqlite3.Connection) -> Outcome:
-    """Show the messages that concern an agent, newest last, and mark them read.
+    """Show the messages in an agent's inbox, what concerns it first, and mark them read.
 
-    Only the messages shown are marked; --peek marks none.
+    ``describe_listing`` says how; --whole shows them all as they were written,
+    in the order of time. Every message listed or counted is marked, unless
+    --peek is given.
     """
     where, params = message_filters(conn, args)
+    answers = load_answers(conn)
     with write_transaction(conn):
         name = require_agent(conn, args.name)
-        messages = collect_inbox(conn, name, where=where, params=params, unread_only=args.unread)
+        reader = load_reader(conn, name)
+        messages = collect_inbox(conn, reader, where=where, params=params, unread_only=args.unread)
+        if args.routine:
+            messages = only_routine(messages, answers, reader)
         if args.last is not None:
             messages = messages[-args.last :]
         if not args.peek:
             mark_read(conn, name, messages)
     unread = sum(message["unread"] for message in messages)
-    if not messages:
-        text = f"No {'unread ' if args.unread else ''}messages for {name}."
-    elif args.unread:
-        text = describe_messages(f"{plural(len(messages), 'unread message')} for {name}:", messages)
+    if args.unread:
+        heading = f"{plural(len(messages), 'unread message')} for {name}:"
     else:
         heading = f"{plural(len(messages), 'message')} for {name}, {unread} unread:"
-        text = describe_messages(heading, messages, mark_unread=True)
+    if not messages:
+        text = f"No {'unread ' if args.unread else ''}messages for {name}."
+    elif args.whole:
+        text = describe_messages(heading, messages, mark_unread=not args.unread)
+    else:
+        text = describe_listing(
+            heading, messages, answers, f"{PROG} inbox {name}",
+            reader=reader, grouped=not (args.routine or args.tag), mark_unread=not args.unread,
+        )
     return Outcome(messages, text)
 
 
 def take_unread(
-    conn: sqlite3.Connection, name: str, *, after: int = 0, peek: bool = False, team: Optional[str] = None
+    conn: sqlite3.Connection, reader: Reader, *, after: int = 0, peek: bool = False, team: Optional[str] = None
 ) -> List[dict]:
     """Return an agent's unread inbox messages with ids above ``after``.
 
@@ -2011,17 +2246,18 @@ def take_unread(
         where.append("m.recipient = ?")
         params.append(team_address(team))
     with write_transaction(conn):
-        messages = collect_inbox(conn, name, where=where, params=params, unread_only=True)
+        messages = collect_inbox(conn, reader, where=where, params=params, unread_only=True)
         if not peek:
-            mark_read(conn, name, messages)
+            mark_read(conn, reader.name, messages)
     return messages
 
 
 def cmd_watch(args: argparse.Namespace, conn: sqlite3.Connection) -> Outcome:
     """Print an agent's unread messages, then new ones as they arrive.
 
-    With --once it prints what is unread now and returns at once. Otherwise
-    it checks every --interval seconds until --timeout seconds have passed,
+    With --once it prints what is unread now, as `inbox` does, and returns
+    at once. Otherwise each message is printed by itself, with as much of its
+    text. It checks every --interval seconds until --timeout seconds have passed,
     or until interrupted, printing each message as it comes (one JSON
     object per line under --json). Messages are marked read as they are
     printed, unless --peek. Nothing is printed when nothing is new. The
@@ -2033,17 +2269,20 @@ def cmd_watch(args: argparse.Namespace, conn: sqlite3.Connection) -> Outcome:
         name = require_agent(conn, args.name)
         team = None if args.team is None else require_team(conn, args.team)
     if args.once:
-        messages = take_unread(conn, name, peek=args.peek, team=team)
-        text = "\n\n".join(describe_message(message) for message in messages)
+        reader = load_reader(conn, name)
+        messages = take_unread(conn, reader, peek=args.peek, team=team)
+        text = describe_listing("", messages, load_answers(conn), f"{PROG} inbox {name}", reader=reader)
         return Outcome(messages, text, EXIT_HAS_MESSAGES if messages else EXIT_OK)
     deadline = None if args.timeout is None else time.monotonic() + args.timeout
     newest = 0  # highest id printed so far, so --peek never prints one twice
     printed = False
     while True:
-        for message in take_unread(conn, name, after=newest, peek=args.peek, team=team):
-            # Text gets a blank line after each message; JSON is one object per line.
-            line = json.dumps(message, ensure_ascii=False) if args.json else describe_message(message) + "\n"
-            print(line, flush=True)
+        reader = load_reader(conn, name)  # its claims and its own posts change meanwhile
+        for message in take_unread(conn, reader, after=newest, peek=args.peek, team=team):
+            if args.json:
+                print(json.dumps(message, ensure_ascii=False), flush=True)
+            else:  # a blank line after each message
+                print(describe_at(concern(message, reader), message) + "\n", flush=True)
             newest, printed = message["id"], True
         if deadline is not None and time.monotonic() >= deadline:
             break
@@ -2850,6 +3089,12 @@ def build_parser() -> BoardArgumentParser:
 
     team_help = "only messages in this team's channel (TEAM or team:TEAM)"
 
+    def view_options(sub: argparse.ArgumentParser) -> None:
+        """Add the options that show more than `inbox` and `read` do by themselves."""
+        view = sub.add_mutually_exclusive_group()
+        view.add_argument("--whole", action="store_true", help="show every message with its whole text")
+        view.add_argument("--routine", action="store_true", help="list only the routine posts, otherwise just counted")
+
     post = command("post", cmd_post, "post a message to one agent, a team's channel, or all")
     post.add_argument("sender", metavar="FROM", help="your agent name")
     post.add_argument("--topic", help="a one-line subject (a reply may leave it out)")
@@ -2897,6 +3142,8 @@ def build_parser() -> BoardArgumentParser:
         help=f"only the last N messages (default {DEFAULT_READ_COUNT} unless --since is given)",
     )
 
+    view_options(read)
+
     show = command("show", cmd_show, "show posts whole, with what corrects them")
     show.add_argument("ids", nargs="+", type=positive_int, metavar="ID", help="a post's number")
 
@@ -2911,6 +3158,7 @@ def build_parser() -> BoardArgumentParser:
     inbox.add_argument("--last", type=positive_int, metavar="N", help="only the last N messages")
     inbox.add_argument("--peek", action="store_true", help="leave the messages shown unread")
     inbox.add_argument("--team", metavar="TEAM", help=team_help)
+    view_options(inbox)
 
     watch = command("watch", cmd_watch, "print your unread messages, then new ones as they arrive")
     watch.add_argument("name", help="your agent name")

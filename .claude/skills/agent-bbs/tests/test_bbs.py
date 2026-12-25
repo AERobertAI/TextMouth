@@ -609,9 +609,9 @@ class PostingTests(BoardTestCase):
         self.assertEqual([m["id"] for m in self.ok_json("read", "--last", "3")], [23, 24, 25])
         self.assertEqual(len(self.ok_json("read", "--since", "2")), 23, "--since shows everything after the id")
 
-    def test_read_text_shows_each_message(self) -> None:
+    def test_read_text_shows_each_message_whole_on_request(self) -> None:
         self.post("beta", "--tag", "finding", "--topic", "Leaky", "--file", "TextMouth/Services/A.swift", "--body", "Details\nhere")
-        text = self.ok("read")
+        text = self.ok("read", "--whole")
         self.assertIn("#1 finding from beta to all, ", text)
         self.assertIn(": Leaky\n  Files: TextMouth/Services/A.swift\n  Details\n  here", text)
 
