@@ -684,7 +684,10 @@ final class SyncChangedContentTests: XCTestCase {
         await mac.center.waitUntilBackupEnds()
         try FileManager.default.removeItem(at: link)
         let stopped = StoreFetch.pointer(in: world.macPackage)
-        XCTAssertNotNil(stopped?.recording, "the record is made, and the pointer still names the version before it")
+        let recorded = try XCTUnwrap(stopped?.recording?.manifest, "the pointer doesn't say which version was being recorded")
+        XCTAssertNotEqual(stopped?.manifest, recorded, "the pointer still names the version before it")
+        // The version's list left this Mac once it was uploaded. iCloud brings it back when it is read; this drive doesn't.
+        folder.setNotDownloaded(recorded, false)
 
         let newest = "The book, with two chapters more."
         try write(newest, as: Name.book, in: world.macPackage)
