@@ -3291,8 +3291,59 @@ repeat_capitals(const widechar *cells, int start, int end, int n, int flag, cell
 	}
 }
 
-/* What `rewrite_words` writes a word with: `repeat_capitals`, which has no use for
-   its `flag`; `sign_numbers`, whose `flag` says whether the table is contracted; or
+/* Whether `first` and `last`, two small letters, are those of a word with "dd" between them, whose sign ⠲ is the full
+   stop too: "ODDS." and "O.S." are both ⠠⠠⠕⠲⠎⠲. */
+static int
+are_around_dd(char first, char last) {
+	static const char *const words[] = {"adds", "addy", "eddy", "odds", "oddy"};
+	for (size_t k = 0; k < sizeof words / sizeof words[0]; k++)
+		if (first == words[k][0] && last == words[k][3]) return 1;
+	return 0;
+}
+
+/*
+ * Where the letters with full stops that begin at `cells[i]`, after ⠠⠠, end, "B.B.C."
+ * ⠃⠲⠃⠲⠉⠲: two at least, and one more letter without a stop, "B.B.C". `i` for any
+ * others, and for "ODDS." (`are_around_dd`).
+ */
+static int
+dotted_letters_end(const widechar *cells, int i, int end) {
+	int stop = i;
+	while (stop + 1 < end && is_letter_cell(cells[stop]) && cells[stop + 1] == CELL_256) stop += 2;
+	if (stop - i < 4) return i;
+	if (stop - i == 4 && (stop == end || !is_letter_cell(cells[stop])) && are_around_dd(CELL_SIGNS[cells[i] - CELL_BLANK], CELL_SIGNS[cells[i + 2] - CELL_BLANK])) return i;
+	if (stop < end && is_letter_cell(cells[stop]) && (stop + 1 == end || !is_upper_sign(cells[stop + 1]))) stop++;
+	return stop;
+}
+
+/*
+ * Writes the word `cells[start..end)` with a capital sign before each letter of
+ * initials that have one ⠠⠠, "B.B.C." ⠠⠠⠃⠲⠃⠲⠉⠲: a "word" for that sign is "an
+ * unbroken string consisting of only: letters, contractions, apostrophes, full
+ * stops ..." (British 5.2.3), and liblouis read "B.b.c." (B219). A ⠠⠄ after them, which
+ * has nothing more to end, is left out: it made "dd" of the last stop.
+ */
+static void
+sign_dotted_letters(const widechar *cells, int start, int end, int n, int flag, cell_list *out) {
+	(void)n;
+	(void)flag;
+	for (int i = start; i < end; i++) {
+		int first = i + 2;
+		int stop = first < end && cells[i] == CELL_6 && cells[i + 1] == CELL_6 ? dotted_letters_end(cells, first, end) : first;
+		if (stop == first) {
+			put_cell(out, cells[i]);
+			continue;
+		}
+		for (int k = first; k < stop; k++) {
+			if (is_letter_cell(cells[k])) put_cell(out, CELL_6);
+			put_cell(out, cells[k]);
+		}
+		i = stop + 1 < end && cells[stop] == CELL_6 && cells[stop + 1] == CELL_3 ? stop + 1 : stop - 1;
+	}
+}
+
+/* What `rewrite_words` writes a word with: `sign_dotted_letters` and `repeat_capitals`, which have
+   no use for its `flag`; `sign_numbers`, whose `flag` says whether the table is contracted; or
    `fix_ebae_word`, whose says whether it reads ⠰ (`has_letter_sign`). */
 typedef void (*word_writer)(const widechar *cells, int start, int end, int n, int flag, cell_list *out);
 
@@ -4041,26 +4092,34 @@ read_ueb(const char *table, const table_emphasis *emphasis, const widechar *cell
  * Translates the braille `cells[0..n)` back to print into `*result`, as
  * `back` reads each record, reading its emphasis: through the pass of the
  * code the table writes its emphasis in (`read_ebae`, `read_ueb`), or
- * through liblouis alone. `result->typeform` holds the table's bits of
+ * through liblouis alone, American and British braille with its initials in
+ * capitals rewritten first (`sign_dotted_letters`). `result->typeform` holds the table's bits of
  * every class; the caller keeps those of the readable ones. Returns 1, or
  * 0 when a translation fails.
  */
 static int
 read_braille(const char *table, const table_emphasis *emphasis, const widechar *cells, int n,
 		translation *result) {
+	int has_initials = emphasis->rules == RULES_AMERICAN || emphasis->rules == RULES_BRITISH;
+	widechar *signed_cells = has_initials ? rewrite_words(cells, n, 0, sign_dotted_letters, &n) : NULL;
+	int ok;
+	if (signed_cells != NULL) cells = signed_cells;
 	if (uses_code(emphasis, CODE_EBAE)) {
 		/* What liblouis misreads is rewritten in the cells first. A record
 		   that has dots 7 or 8 itself is not given TextMouth's own cells. */
 		int signs = emphasis->signs_numbers && has_six_dots(cells, n);
 		int count = n;
 		widechar *fixed = fix_ebae_cells(emphasis, cells, n, signs, &count);
-		int ok = read_ebae(table, emphasis, fixed != NULL ? fixed : cells, count, result);
+		ok = read_ebae(table, emphasis, fixed != NULL ? fixed : cells, count, result);
 		if (ok && signs) place_own_cells(result);
 		free(fixed);
-		return ok;
+	} else if (uses_code(emphasis, CODE_UEB)) {
+		ok = read_ueb(table, emphasis, cells, n, result);
+	} else {
+		ok = translate(table, 0, cells, NULL, n, 1, result);
 	}
-	if (uses_code(emphasis, CODE_UEB)) return read_ueb(table, emphasis, cells, n, result);
-	return translate(table, 0, cells, NULL, n, 1, result);
+	free(signed_cells);
+	return ok;
 }
 
 /* MARK: - Writing American and British braille */
@@ -4457,6 +4516,23 @@ capitals_end(int rules, const widechar *print, int i, int count) {
 	return is_word ? end : i;
 }
 
+/*
+ * The end of the initials in capitals that begin at `print[i]`, "B.B.C." or "S.W.", two
+ * letters at least with a full stop after each but the last of three; `i` where a word or a small letter is among
+ * them, "B.Sc." and "M.P.s". British braille has one ⠠⠠ for them all, ⠠⠠⠃⠲⠃⠲⠉⠲ (5.2.3
+ * and 7.1.6), and American braille ⠠ before each (the manual, 13.2). "O.S.", which could be
+ * read as "ODDS" (`are_around_dd`), keeps ⠠ before each, as an abbreviation that "could be
+ * read as a shortform" does (7.1.5).
+ */
+static int
+initials_end(const widechar *print, int i, int count) {
+	int end = i;
+	while (end + 1 < count && print[end] >= 'A' && print[end] <= 'Z' && print[end + 1] == '.') end += 2;
+	if (end < count && print[end] >= 'A' && print[end] <= 'Z') end++;
+	if (end - i < 4 || (end < count && is_print_letter(print[end]))) return i;
+	return end - i == 4 && are_around_dd((char)(print[i] | 0x20), (char)(print[i + 2] | 0x20)) ? i : end;
+}
+
 /* The capitals that one ⠠⠠ stands for, `print[start..end)` (`capitals_end`), and where that ⠠⠠ is in what is
    written; `start` is -1 where there are none. */
 typedef struct {
@@ -4483,7 +4559,8 @@ find_capitals(int rules, const widechar *print, int count, print_piece word, cap
 		if (rules == RULES_AMERICAN && is_compound_hyphen(print, word.i - 1, count)) return;
 		if (!begins_word(before) && !is_apostrophe(before) && before != '"') return;
 	}
-	end = capitals_end(rules, print, start, count);
+	end = rules == RULES_BRITISH && start == word.i ? initials_end(print, start, count) : start;
+	if (end == start) end = capitals_end(rules, print, start, count);
 	if (end > start) *capitals = (capital_range){start, end, 0};
 }
 
@@ -4508,7 +4585,7 @@ put_capitals(const widechar *print, const translation *t, print_piece word, capi
 	for (int k = word.start; k < word.end; k++) {
 		int i = t->input_pos[k];
 		int is_sign = t->chars[k] == CELL_56 || (t->chars[k] == CELL_6 && !(k + 1 < word.end && t->chars[k + 1] == CELL_3));
-		int is_later = is_sign && i > capitals->start && i < capitals->end && (is_apostrophe(print[i - 1]) || is_print_hyphen(print[i - 1])) &&
+		int is_later = is_sign && i > capitals->start && i < capitals->end && !is_print_letter(print[i - 1]) &&
 				holds_capitals(out, capitals);
 		if (needs_sign && (is_sign || t->chars[k] == letter_cell((char)(print[i] | 0x20)))) {
 			if (t->chars[k] != CELL_56) put_cell(out, CELL_56);
@@ -4592,12 +4669,31 @@ is_in_address(const widechar *print, int i, int count) {
 }
 
 /*
+ * Whether the letter `word` is one of single letters with full stops between them, as in
+ * "a.m.", "B.B.C", and "B.Sc.", which begin a word, not as in the file name "a_b.c"; or a
+ * capital with a full stop after other letters with one, the "D" of "Ph.D.".
+ */
+static int
+is_dotted_letter(const widechar *print, int count, print_piece word) {
+	int has_stop = word.next < count && print[word.next] == '.';
+	int is_followed = has_stop && word.next + 1 < count && is_print_letter(print[word.next + 1]);
+	int first = word.i;
+	if (has_stop && !is_followed && is_print_capital(print[word.i]) && word.i > 1 && print[word.i - 1] == '.' && is_print_letter(print[word.i - 2])) return 1;
+	while (first > 1 && print[first - 1] == '.' && is_print_letter(print[first - 2]) && (first == 2 || !is_print_letter(print[first - 3]))) first -= 2;
+	if (first == word.i && !is_followed) return 0;
+	return first == 0 || begins_quotation(print, first) || is_print_hyphen(print[first - 1]) || print[first - 1] == '/';
+}
+
+/*
  * How the letter sign of `word` is put right: 1 where it has one, -1 where it has none,
  * and 0 where it stays as liblouis writes it.
  * - A letter with 's has one (`is_letter_with_s`), and one that an apostrophe leaves
  *   others out beside has none, "rock 'n' roll", "D'Artagnan", and "l'orange": "The letter
  *   sign is not required when the letter is preceded and/or followed by the apostrophe,
  *   indicating omission of letters" (Rule II.12.b(4); British 4.1.1).
+ * - In British braille one of the letters of "a.m." and "B.B.C." has none, for it "has an
+ *   abbreviation point" (5.6.2), but liblouis gives most of them one. A letter with a stop
+ *   and a space after it keeps its sign, as at the end of a sentence, "to see J." (5.6.3).
  * - Beside a slash and another letter it has none in American braille, "c/o" (Rule
  *   II.12.b(1); the manual, 12.1d(3)), and one in British, "I/O" ⠰⠠⠊⠸⠌⠰⠠⠕ (5.6.2).
  * - "Letters of the alphabet ... joined by a hyphen" have one, "a-j" ⠰⠁⠤⠰⠚, and one joined
@@ -4618,6 +4714,7 @@ letter_sign(int rules, const widechar *print, int count, print_piece word, const
 	/* "The letter sign is not required when the letter is followed by the number sign" (Rule II.12.b(2)), and British
 	   braille's addresses are in computer braille. */
 	if (is_print_digit(after) || (rules == RULES_BRITISH && is_in_address(print, word.i, count))) return 0;
+	if (rules == RULES_BRITISH && is_dotted_letter(print, count, word)) return -1;
 	if ((after == '/' && word.next + 1 < count && is_print_letter(print[word.next + 1])) || (before == '/' && word.i > 1 && is_print_letter(print[word.i - 2])))
 		return rules == RULES_BRITISH ? 1 : -1;
 	if (letter > 'z' || strchr("AIOaio", (char)letter) == NULL) return 0;

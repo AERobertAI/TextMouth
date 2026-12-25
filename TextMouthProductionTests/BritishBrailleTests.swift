@@ -126,6 +126,16 @@ final class BritishBrailleTests: XCTestCase {
         ])
     }
 
+    /// Initials with full stops are one word of capitals (5.2.3, 7.1.6), which was read "B.b.c." (B219).
+    func testInitialsInCapitals() throws {
+        try assertReads([
+            (",,B4B4C4 NEWS", "B.B.C. news"), (",,C4P4E4 ,BA*", "C.P.E. Bach"), (",,S4W4#A", "S.W.1"), ("7,,U4K47", "(U.K.)"), ("! ,,U4S4A4'S", "the U.S.A.'s"),
+            (",,R4N4L4I41 HE", "R.N.L.I., he"), (",,B4B4C4-FUND$", "B.B.C.-funded"),
+            // ⠲ is "dd" too.
+            (",,O4S4", "ODDS."), (",,A4S UP", "ADDS up"), (",,LA4]", "LADDER"),
+        ])
+    }
+
     /// ⠠⠠⠠ begins a passage in capitals and ⠠⠄ ends it (5.2.4), where EBAE
     /// writes ⠠⠠ before each word. Its table read only the first word in
     /// capitals.

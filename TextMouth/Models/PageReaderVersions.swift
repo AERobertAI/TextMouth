@@ -219,10 +219,11 @@ enum PageReaderVersions {
             // one with none of these reads byte for byte as before. At "1.4.0"
             // capitals hold over a hyphen and an apostrophe in American
             // braille, "SELF-MADE", stammered and spelled words are read in
-            // letters, "w-will" and "s-t-o-p", and "rock 'n' roll", "egg's",
-            // and "a.m.'s" are read right (B219). 1.3.0 shipped in 0.6.11, so
-            // every braille book is read again once more; one with none of
-            // these reads byte for byte as before.
+            // letters, "w-will" and "s-t-o-p", initials with one capital sign
+            // in capitals, "B.B.C.", and "rock 'n' roll", "egg's", and "a.m.'s"
+            // are read right (B219). 1.3.0 shipped in 0.6.11, so every
+            // braille book is read again once more; one with none of these
+            // reads byte for byte as before.
             return "1.4.0"
         case .txt:
             // Plain text's form feeds begin pages (PG13), and its own case

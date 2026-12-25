@@ -369,6 +369,23 @@ final class BrailleExportSignsTests: XCTestCase {
         ], british)
     }
 
+    /// British initials have one ⠠⠠, "B.B.C." ⠠⠠⠃⠲⠃⠲⠉⠲ (5.2.3, 7.1.6), and a letter with "an abbreviation point" no letter sign (5.6.2);
+    /// liblouis wrote ⠰⠠⠃⠲⠰⠠⠃⠲⠰⠠⠉⠲, and "p.m." with ⠰ (B219). The first samples are the rule book's own.
+    func testBritishInitialsAndAbbreviations() throws {
+        try skipWithoutBritishTables()
+        try assertWrites([
+            ("B.B.C.", ",,B4B4C4"), ("C.P.E. Bach", ",,C4P4E4 ,BA*"), ("G.B.S.", ",,G4B4S4"), ("S.W.1", ",,S4W4#A"), ("B.Sc.", ",B4,SC4"),
+            ("at 9 a.m. or p.m.", "AT #I A4M4 OR P4M4"), ("e.g. this", "E4G4 ?"), ("(U.K.)", "7,,U4K47"), ("the U.S.A.'s", "! ,,U4S4A4'S"),
+            ("THE B.B.C. NEWS", ",,! ,,B4B4C4 ,,NEWS"), ("Ph.D.", ",PH4,D4"), ("M.P.s", ",M4,P4S"), ("B.B.C.-funded", ",,B4B4C4-FUND$"),
+            // It "could be read as" a word, "ODDS" (7.1.5).
+            ("O.S. maps", ",O4,S4 MAPS"),
+            // The end of a sentence (5.6.3).
+            ("to see J.", "6SEE ;,J4"),
+        ], british)
+        // American braille has a sign before each letter (the manual, 13.2).
+        try assertWrites([("B.B.C.", ",B4,B4,C4"), ("9 a.m.", "#I A4M4")], contracted)
+    }
+
     // MARK: - Emphasis
 
     /// Each sample's three parts as one paragraph with the middle one underlined.
