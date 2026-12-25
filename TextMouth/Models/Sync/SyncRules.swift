@@ -87,7 +87,10 @@ struct SyncRules: Equatable, Sendable {
     private static func id(pattern: String, replacement: String, options: [Bool]) -> String {
         // The pattern's length keeps "ab" to "c" apart from "a" to "bc".
         let text = "\(pattern.utf8.count) \(pattern)\(replacement) \(options.map { $0 ? "1" : "0" }.joined())"
-        return SHA256.hash(data: Data(text.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
+        // Two digits a byte. `String(format:)` takes six times as long, and an imported lexicon can bring thousands of
+        // rules, each of which gets its ID several times in one sync.
+        return SHA256.hash(data: Data(text.utf8)).prefix(16)
+            .map { String($0 >> 4, radix: 16) + String($0 & 15, radix: 16) }.joined()
     }
 
     /// The ID of a text rule. Its name and whether it is on are no part of what it does.
