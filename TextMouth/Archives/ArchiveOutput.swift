@@ -47,13 +47,16 @@ package struct FileArchiveOutput: ArchiveOutput {
         handle = try FileHandle(forWritingTo: url)
     }
 
+    /// What a stand-in's name ends with until its file is locked.
+    static let makingExtension = "making" // l10n: no (temporary file name)
+
     /// Creates a temporary stand-in exclusively and locks it until the
     /// writer and the cache both release the handle. A launch sweep must
     /// never find an unlocked file of that name, and `open` makes a file
-    /// before it locks it, so it is made under a name the sweep never
-    /// matches, and renamed once locked (a rename keeps the lock, B89).
+    /// before it locks it, so it is made under a name the sweep leaves alone
+    /// while it is new, and renamed once locked (a rename keeps the lock, B89).
     init(creatingLockedFileAt url: URL) throws {
-        let making = url.appendingPathExtension("making") // l10n: no (temporary file name)
+        let making = url.appendingPathExtension(Self.makingExtension)
         let descriptor = open(making.path, O_WRONLY | O_CREAT | O_EXCL | O_EXLOCK | O_NONBLOCK | O_CLOEXEC, 0o600)
         guard descriptor >= 0 else { throw Self.lastError() }
         handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)

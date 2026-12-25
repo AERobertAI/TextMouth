@@ -203,17 +203,27 @@ package enum ArchiveStandIn {
         removeLeftovers(in: temporaryFolder)
     }
 
+    /// How old a file under its first name (`FileArchiveOutput.makingExtension`)
+    /// must be, in seconds, before the sweep takes it for one that a stop left:
+    /// a writer locks and renames its own at once.
+    private static let oldestBeingMade: time_t = 3_600
+
     /// Match only direct children with the exact spelling the writer generates.
     static func removeLeftovers(in folder: URL) {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        for name in names where name.hasPrefix(temporaryPrefix) && name.hasSuffix(temporarySuffix) {
-            guard let id = UUID(uuidString: String(name.dropFirst(temporaryPrefix.count).dropLast(temporarySuffix.count))),
-                  name == temporaryName(id) else { continue }
+        for name in names where name.hasPrefix(temporaryPrefix) {
+            let isBeingMade = name.hasSuffix("." + FileArchiveOutput.makingExtension)
+            let finalName = isBeingMade ? String(name.dropLast(FileArchiveOutput.makingExtension.count + 1)) : name
+            guard finalName.hasSuffix(temporarySuffix),
+                  let id = UUID(uuidString: String(finalName.dropFirst(temporaryPrefix.count).dropLast(temporarySuffix.count))),
+                  finalName == temporaryName(id) else { continue }
             let path = folder.appendingPathComponent(name, isDirectory: false).path
             // A writer or the minute-long cache here or in another copy
             // holds the lock. Never wait, follow a link or remove a tree.
             var info = stat()
             guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { continue }
+            // Its writer may not hold the lock yet (B89).
+            if isBeingMade, time(nil) - info.st_mtimespec.tv_sec < oldestBeingMade { continue }
             let descriptor = open(path, O_RDONLY | O_NOFOLLOW | O_EXLOCK | O_NONBLOCK | O_CLOEXEC)
             guard descriptor >= 0 else { continue }
             defer { close(descriptor) }

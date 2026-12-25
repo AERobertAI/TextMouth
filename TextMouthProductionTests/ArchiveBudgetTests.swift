@@ -107,6 +107,35 @@ final class ArchiveBudgetTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: nested), Data([2]))
     }
 
+    /// A stop between a stand-in's making and its renaming leaves it under its
+    /// first name (B89). The sweep clears it once it is an hour old: the writer
+    /// of a newer one may be about to lock it, and one that is locked is in use.
+    func testAStandInStoppedBeforeItsRenamingIsClearedOnceItIsOld() throws {
+        let folder = try makeSandboxDirectory("stand-in-stopped")
+        let manager = FileManager.default
+        /// A file under the first name of `standIn`, last written `age` seconds ago.
+        func making(_ standIn: String, age: TimeInterval) throws -> String {
+            let file = folder.appendingPathComponent(standIn).appendingPathExtension(FileArchiveOutput.makingExtension)
+            try Data().write(to: file)
+            try manager.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -age)], ofItemAtPath: file.path)
+            return file.lastPathComponent
+        }
+        let old = try making(standInFile(in: folder).lastPathComponent, age: 3_700)
+        let inUse = try making(standInFile(in: folder).lastPathComponent, age: 3_700)
+        let kept = try [
+            inUse, making(standInFile(in: folder).lastPathComponent, age: 0), making(standInFile(in: folder).lastPathComponent, age: 3_500),
+            // The clock was set back since.
+            making(standInFile(in: folder).lastPathComponent, age: -3_700), making("rar-not-a-uuid.zip", age: 3_700),
+        ]
+        let descriptor = open(folder.appendingPathComponent(inUse).path, O_RDONLY | O_EXLOCK | O_NONBLOCK)
+        XCTAssertGreaterThanOrEqual(descriptor, 0)
+        defer { close(descriptor) }
+
+        ArchiveStandIn.removeLeftovers(in: folder)
+
+        XCTAssertEqual(try manager.contentsOfDirectory(atPath: folder.path).sorted(), kept.sorted(), "\(old) should be cleared")
+    }
+
     /// A writer owns its file even before the first byte and before it can
     /// enter the cache. Closing without unlinking simulates a quick quit.
     func testStandInSweepSkipsAWriterUntilItCloses() throws {
