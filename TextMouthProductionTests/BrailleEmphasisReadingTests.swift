@@ -291,6 +291,10 @@ final class BrailleEmphasisReadingTests: XCTestCase {
             // (November 13, 2026, `is_sign_before_m_word`). So "µ" is "m" in
             // both readings.
             let micro = { (text: String) in text.replacingOccurrences(of: "\u{B5}", with: "m") }
+            // It reads the dash between a number and a letter from a to j as a
+            // short one, "100–aunt", which the helper reads as it does after a
+            // word, "100 -- aunt" (December 25, 2026); so both are one dash.
+            let dash = { (text: String) in text.replacingOccurrences(of: "\u{2013}", with: " -- ") }
             // liblouis alone also reads "ing" and a hyphen before another hyphen
             // as "±" and a hyphen ("someth±-aunt"), which the helper's own fix
             // reads as "ing" and a dash, spaced ("something -- aunt")
@@ -308,7 +312,7 @@ final class BrailleEmphasisReadingTests: XCTestCase {
                 return words.count == itsWords.count
                     && zip(words, itsWords).allSatisfy { $0 == $1 || ($1.contains("}") && !$0.contains("}")) }
             }
-            let changed = zip(read, alone).filter { !sameWords(micro($0.text), micro(plusMinus($1.text))) }
+            let changed = zip(read, alone).filter { !sameWords(micro(dash($0.text)), micro(dash(plusMinus($1.text)))) }
             XCTAssertEqual(read.count, sentences.count, label)
             XCTAssertEqual(alone.count, sentences.count, label)
             XCTAssertEqual(changed.count, 0, "\(label): \(changed.prefix(5).map { "\($0.1.text) → \($0.0.text)" })")
