@@ -71,7 +71,7 @@ Space plays or pauses once wherever the keyboard is, since `KeyboardShortcutMana
 When Headings, the Sleep Timer, Bookmarks or Search in Book closes, the reader tries to return VoiceOver to the control it left, or to Play if that control has gone.
 `KeptCopiesSheet` asks to return VoiceOver to the Kept Copies button in Book Information on close (`VoiceOverFocus(returnsVoiceOverOnClose: true)`), and asks nothing as it opens.
 After the last copy is deleted the button is gone, and TextMouth sends VoiceOver nowhere (not measured with VoiceOver yet).
-In Formatted Text AppKit names a title bar button as VoiceOver's element; the web view stands for it, and nothing is asked.
+In Formatted Text, which has VoiceOver back by itself, nothing is asked ([how it is known](#voiceover-in-a-web-page)).
 On the iPhone, `systemFocusOnArrival` leaves a sheet's opening to iOS, and only Edit Mode's Move and Export set it.
 A list of choices (`PhoneChoiceSheet`) starts on the current one, scrolled into view first, and on iOS's own place when there is none.
 Closing Add to Library asks for its button only if that button opened the sheet, nothing was chosen in it, the Library still shows, and no alert or question waits (FR109).
@@ -116,6 +116,29 @@ A LongList keeps it, since it tells of its rows itself: after a Delete VoiceOver
 A control that can't have the keyboard, such as a text, a progress bar or a dimmed button, is asked for in such a sheet after VoiceOver is told its window, as at every second request.
 That doesn't help yet: in 22 of 22 sheets that start on a text VoiceOver stayed on Close (run 51602777650).
 The window names the control as its focused element once the app has moved the keyboard there, so only a landing counts as VoiceOver's arrival then.
+
+## VoiceOver in a web page
+<!-- id: voiceover-in-web-page; keys: B287, VoiceOverPageLandings, pageTookFocus, leftInPage, wrong element, holdsListener, focusin, Skip Forward; src: TextMouth/Services/VoiceOverArrival.swift, TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouthProductionTests/VoiceOverLandingTests.swift -->
+
+AppKit has no element for a paragraph of Formatted Text.
+As VoiceOver lands on one, it names any other element of the app, or tells of no landing (14 of 68 that the app asked for).
+Its notice holds only that element and the name of the assistive technology, so nothing in it says that the element is wrong.
+Where it was in the book's own window, such as "Heading 15 of 24", VoiceOver counted as out of the text: skips, headings and Go to Page left it behind, 70 of 70 (B287).
+
+So `VoiceOverLanding` judges a landing by when it comes (`VoiceOverPageLandings`).
+It is in the page, and VoiceOver counts as there from the start:
+
+- up to 0.5 seconds after the app has given the page the keyboard for one of its paragraphs (`voiceOverComes(into:)`), and so is a second one up to 0.1 seconds later;
+- once, up to 0.25 seconds after the page's `focusin`, since VoiceOver's own keys take the page's focus along (`pageTookFocus`); the message may come after the landing too;
+- as in the first case, when the window comes back to the front and VoiceOver was in the page as it went (`leftInPage`).
+  WebKit may send a `focusin` then wherever VoiceOver is, so that alone counts for nothing in the first 0.5 seconds.
+
+Any other landing is where AppKit says.
+So with VoiceOver on Skip Forward and the keyboard still in the page, a press of that button leaves it there.
+Replayed over three runs, this told all of 182 landings in a page from 113 beside it, with WebKit's taking of the keyboard for the `focusin`, which the logs didn't hold.
+
+Known limit: VoiceOver's own keys took it to a chapter's heading without moving the page's focus, 1 of 1, so that landing is judged by AppKit's element.
+Of these the buttons of the title bar alone stand for the page.
 
 ## A field that a press draws on the Mac
 <!-- id: field-drawn-by-a-press; keys: B251, onAppear, FocusState, FocusState lost, accessibilityPerformPress, performClick, Edit Note, Rename; src: TextMouth/Views/Reader/BookmarkPanelView.swift, TextMouth/Views/AudioEditor/AudioEditorMarkersSheet.swift, TextMouthProductionTests/AccessibilityTestSupport.swift -->
