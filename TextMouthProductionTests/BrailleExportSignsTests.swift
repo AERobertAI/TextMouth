@@ -205,7 +205,7 @@ final class BrailleExportSignsTests: XCTestCase {
             ("And of course you are right.", ",&( C\\RSE Y >E \"R4"), ("And, of course, you are right.", ",&1 ( C\\RSE1 Y >E \"R4"),
             ("Him we think of and love.", ",HM WE ?9K (& LOVE4"), ("GONE WITH THE WIND", ",,G\"O ,,) ,,! ,,W9D"),
             ("the a.m. train", "! A4M4 TRA9"), ("of a.m.", "( A4M4"), ("for a.k.a.", "= A4K4A4"), ("with a.c. power", ") A4C4 P[]"),
-            ("the a's", "! ;A'S"), ("the a-b", "! A-;B"), ("the a/b", "! A_/;B"), ("the a(n)", "! A7;N7"), ("the a1 road", "! A#A ROAD"),
+            ("the a's", "! ;A'S"), ("the a-b", "! ;A-;B"), ("the a/b", "! A_/B"), ("the a(n)", "! A7;N7"), ("the a1 road", "! A#A ROAD"),
             ("into the a.m. of the day", "96! A4M4 (! \"D"), ("THE a.m.", ",,! A4M4"),
             // The word "a", whatever mark follows it, and "to" and "by", which join anything but a mark (Rule XIII.41.a).
             ("of a cat", "(A CAT"), ("with a!", ")A6"), ("What for a?", ",:AT =A8"), ("to a.m. and by a.m.", "6A4M4 & 0A4M4"),
@@ -220,7 +220,7 @@ final class BrailleExportSignsTests: XCTestCase {
         try skipWithoutBritishTables()
         try assertWrites([
             ("of- and for-organisations", "(- & =-ORGANIS,NS"), ("uncalled-for and out of order", "UNCALL$-= & \\ ( ORD]"),
-            ("the with-profits scheme", "! )-PR(ITS S*EME"), ("the a's", "! ;A'S"), ("the a-b", "! A-;B"),
+            ("the with-profits scheme", "! )-PR(ITS S*EME"), ("the a's", "! ;A'S"), ("the a-b", "! ;A-;B"),
             ("He is with the officer of the watch.", ",HE IS )! (FIC] (! WAT*4"), ("Him we think of and love.", ",HM WE ?9K (& LOVE4"),
         ], british)
     }
@@ -266,6 +266,62 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertWrites([("p's and q's", ";P'S AND ;Q'S"), ("THE A'S", ",,THE ;,,A'S")], uncontracted)
         try skipWithoutBritishTables()
         try assertWrites(samples, british)
+    }
+
+    /// "Do not use the letter indicator before the words a, I, and O" (the manual, 12.1b), as liblouis did before each of them in
+    /// uncontracted American braille: "a cat" was ⠰⠁⠀⠉⠁⠞ (B219).
+    func testTheWordsAIAndOHaveNoLetterSign() throws {
+        let samples = [
+            ("a cat", "A CAT"), ("I am", ",I AM"), ("“A cat,” he said", "8,A CAT10 HE SAID"), ("O Lord", ",O ,LORD"), ("(I see)", "7,I SEE7"),
+            ("three-a-day", "THREE-A-DAY"), ("x and y", ";X AND ;Y"),
+        ]
+        try assertWrites(samples, uncontracted)
+        try skipWithoutBritishTables()
+        XCTAssertEqual(try written(samples.map(\.0), "en-gb-g1.utb"), samples.map(\.1))
+    }
+
+    /// Letters that a hyphen joins have letter signs, a, i, and o too, which liblouis gave none: "the letters a-j" and "t-square"
+    /// (Rule II.12.a(4)), "Triple-A" (the manual, 12.1d(1)), "A-team" (British 5.6.7). Beside a slash American braille has none,
+    /// "c/o" (Rule II.12.b(1); the manual, 12.1d(3)), and British braille one, "a/c", and in brackets (5.6.2) (B219).
+    func testLettersBesideAHyphenOrASlash() throws {
+        let joined = [
+            ("t-square", ";T-SQU>E"), ("Triple-A", ",TRIPLE-;,A"), ("A-team", ";,A-T1M"), ("X-ray", ";,X-RAY"), ("A-Z", ";,A-;,Z"), ("O-rings", ";,O-R+S"),
+            // Words.
+            ("three-a-day", "?REE-A-\"D"), ("A-hunting", ",A-HUNT+"), ("I-told-you-so", ",I-TOLD-Y-S"),
+        ]
+        try assertWrites(joined + [("the letters a-j", "! LRS ;A-;J"), ("b-1", ";B-#A"), ("a-1", ";A-#A")], contracted)
+        try assertWrites([("c/o", "C_/O"), ("Mr/s", ",MR_/S"), ("s/he", "S_/HE"), ("I/O", ",I_/,O"), ("item (a)", "ITEM 7A7")], contracted)
+        try skipWithoutBritishTables()
+        try assertWrites(joined + [("the letters a-j", "! LETT]S ;A-;J"), ("a/c", ";A_/;C"), ("I/O", ";,I_/;,O"), ("(a)", "7;A7"), ("(I)", "7;,I7")], british)
+    }
+
+    // MARK: - Stammers
+
+    /// "Stammered words should not be preceded by the letter sign ... Whole-word signs should not be used, and the letter(s) or
+    /// contraction preceding and following the hyphen in stammered words should be identical" (Rule II.13.a; the manual, 12.5a;
+    /// British 8.13). liblouis wrote "w-will" ⠰⠺⠤⠺, "w-w" (B219). The first samples are the documents' own.
+    func testStammeredAndSpelledWordsAreWrittenInLetters() throws {
+        let samples = [
+            ("w-will", "W-WILL"), ("g-go", "G-GO"), ("s-s-s-super", "S-S-S-SUP]"), ("th-these", "?-?ESE"), ("g-ghost", "G-GHO/"), ("th-this", "?-?IS"),
+            ("wh-where", ":-:]E"), ("wh-which", ":-:I*"), ("m-m-m-mine", "M-M-M-M9E"), ("f-f-father", "F-F-FA!R"), ("st-st-stop", "/-/-/OP"),
+            ("th-the way", "?-?E WAY"), ("c-c-can", "C-C-CAN"), ("d-d-do", "D-D-DO"), ("c-can't", "C-CAN'T"), ("w-was", "W-WAS"), ("g-good", "G-GD"),
+            ("“W-what is it?”", "8,W-WHAT IS X80"), ("N-not I-I", ",N-NOT ,I-,I"), ("i-it's", "I-IT'S"), ("t-to work", "T-TO \"W"), ("i-into it", "I-INTO X"),
+            ("‘Y-you?’", ",8,Y-Y\\80'"),
+            // Speech hesitation and spelling (Rule II.13.b; British 5.6.11).
+            ("we-e-ek", "WE-E-EK"), ("br-r-r", "BR-R-R"), ("c-h-e-e-s-e", "C-H-E-E-S-E"), ("S-T-O-P", ",S-,T-,O-,P"), ("w-i-n-d-o-w", "W-I-N-D-O-W"),
+            // Compounds.
+            ("D-day", ";,D-\"D"), ("so-so", "S-S"), ("co-conspirator", "CO-3SPIRATOR"), ("Command-Shift-T", ",-M&-,%IFT-;,T"), ("s-s-s", ";S-;S-;S"),
+        ]
+        try assertWrites(samples + [("W-WHY", ",,W-WHY"), ("V-VI", ";,V-,,VI")], contracted)
+        XCTAssertEqual(try written(["so--w-will"], contracted), ["S--W-WILL"])
+        try assertWrites([("w-will", "W-WILL"), ("th-these", "TH-THESE"), ("W-what", ",W-WHAT"), ("s-t-o-p", "S-T-O-P")], uncontracted)
+        try skipWithoutBritishTables()
+        try assertWrites(samples, british)
+    }
+
+    /// UEB's word in letters needs its grade 1 indicator, "w-will" ⠰⠺⠤⠺, since a letter beside a hyphen stands alone (2.6 and 5.2).
+    func testUEBStammersStay() throws {
+        XCTAssertEqual(try written(["w-will", "s-s-super"], "en-ueb-g2.ctb"), [";W-W", ";S-;S-SUP]"])
     }
 
     // MARK: - Capitals

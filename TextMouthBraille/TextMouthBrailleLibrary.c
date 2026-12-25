@@ -224,8 +224,9 @@ typedef struct {
 	   a sign after each mark before liblouis reads them (`sign_numbers`,
 	   `reads_signed_numbers`). */
 	int signs_numbers;
-	/* Whose rules the table writes print by (`print_rules`). */
+	/* Whose rules the table writes print by (`print_rules`), and whether it writes contractions (`writes_contractions`). */
 	int rules;
+	int is_written_contracted;
 } table_emphasis;
 
 /* The EBAE signs, as indexes of `table_emphasis.strippable`: italic's word
@@ -2969,6 +2970,168 @@ touches_computer_braille(const widechar *cells, int start, int end, int *in_comp
 }
 
 /*
+ * A part of a word between hyphens, `cells[at..end)`: its first cell after its signs ⠰ and
+ * ⠠, `first`, and whether it is one letter, or "ch", "sh", "st", "th", or "wh", in one cell,
+ * with 's after it or without.
+ */
+typedef struct {
+	int at;
+	int first;
+	int end;
+	int is_one;
+} spoken_part;
+
+/* The part that begins at `cells[at]`, in a word that ends at `stop`. */
+static spoken_part
+part_at(const widechar *cells, int at, int stop) {
+	spoken_part part = {at, at, at, 0};
+	int end;
+	while (part.end < stop && cells[part.end] != CELL_36) part.end++;
+	while (part.first < part.end && (cells[part.first] == CELL_56 || cells[part.first] == CELL_6)) part.first++;
+	end = part.end - part.first == 3 && spells(cells, part.first + 1, part.end, "'s") ? part.end - 2 : part.end;
+	part.is_one = end == part.first + 1 && (is_letter_cell(cells[part.first]) || is_one_of(cells[part.first], "*%/?:"));
+	return part;
+}
+
+/*
+ * Whether the one letter `part` is a stammer before the next part, which begins with the
+ * same cell: "w-will" ⠺⠤⠺⠊⠇⠇, "s-s-super". "so-so" ⠎⠤⠎ is none, nor are "go-getter",
+ * the compounds of "people", "taken-from-files", and "still-standing" ⠌⠤⠌⠯⠬ without
+ * more of the kind before it.
+ */
+static int
+is_stammer_part(const widechar *cells, int start, spoken_part part, int stop) {
+	static const char *const compounds[] = {"gett", "pl1s]", "pl1s+", "p]son", "p[]"};
+	enum { MOST_PARTS = 8 };
+	int is_first = part.at == start;
+	/* Before it is its like alone. */
+	if (!is_first && !(cells[part.at - 2] == cells[part.first] && (part.at - 2 == start || is_one_of(cells[part.at - 3], "-,;")))) return 0;
+	for (int parts = 0; parts < MOST_PARTS && part.end + 1 < stop; parts++) {
+		spoken_part next = part_at(cells, part.end + 1, stop);
+		if (next.first == next.end || cells[next.first] != cells[part.first]) return 0;
+		if (next.end > next.first + 1) {
+			for (size_t k = 0; k < sizeof compounds / sizeof compounds[0]; k++) {
+				int length = (int)strlen(compounds[k]);
+				if (next.first + length <= next.end && spells(cells, next.first, next.first + length, compounds[k])) return 0;
+			}
+			return cells[part.first] != CELL_34 || !is_first || parts > 0;
+		}
+		part = next;
+	}
+	return 0;
+}
+
+/*
+ * Whether the word `cells[start..stop)` is spelled, "s-t-o-p" ⠎⠤⠞⠤⠕⠤⠏: three parts or
+ * more, a letter each, with a vowel or in the order of the alphabet. "As-you-like-it"
+ * ⠵⠤⠽⠤⠇⠤⠭ is not, nor "will-I-do".
+ */
+static int
+is_spelled_word(const widechar *cells, int start, int stop) {
+	int parts = 0;
+	int has_vowel = 0;
+	int is_alphabet = 1;
+	int is_repeated = 1;
+	char last = '\0';
+	for (int at = start; at < stop; parts++) {
+		spoken_part part = part_at(cells, at, stop);
+		char letter;
+		if (!part.is_one || !is_letter_cell(cells[part.first])) return 0;
+		letter = CELL_SIGNS[cells[part.first] - CELL_BLANK];
+		has_vowel = has_vowel || strchr("aeou", letter) != NULL || (letter == 'i' && part.first == part.at);
+		is_alphabet = is_alphabet && (parts == 0 || letter == last + 1);
+		is_repeated = is_repeated && (parts == 0 || letter == last);
+		last = letter;
+		at = part.end + 1;
+	}
+	return parts > 2 && !is_repeated && (has_vowel || is_alphabet);
+}
+
+/* The letter that a part ends with whose last cell is `cell`: h for "sh", and r for "er" ⠻. */
+static widechar
+last_letter(widechar cell) {
+	if (is_one_of(cell, "*%?:")) return letter_cell('h');
+	return is_one_of(cell, "]>") ? letter_cell('r') : cell;
+}
+
+/*
+ * Writes the word `cells[start..stop)`, which has no dash or slash, for `spell_stammers`: the parts
+ * that are letters in letters, "th" for ⠹. A letter becomes a cell of TextMouth's own, as in
+ * computer braille, for ⠰ would reach over the hyphen, "c-could" as "c-cd"; but after a
+ * single quotation mark, `is_quoted`, liblouis reads ⠦ and such a cell as "his".
+ */
+static void
+spell_parts(const widechar *cells, int start, int stop, int is_quoted, cell_list *out) {
+	static const struct {
+		char sign;
+		const char *letters;
+	} digraphs[] = {{'*', "ch"}, {'%', "sh"}, {'/', "st"}, {'?', "th"}, {':', "wh"}};
+	int is_spelled = is_spelled_word(cells, start, stop);
+	/* The letter that the part before ends with, blank after a word sign; whether that part was a letter; and whether
+	   it was drawn out, "we-e-ek", as all single letters after it are then, "hel-l-l-p". */
+	widechar last = CELL_BLANK;
+	int was_letters = 0;
+	int is_drawn_out = 0;
+	for (int at = start; at < stop;) {
+		spoken_part part = part_at(cells, at, stop);
+		spoken_part next = part_at(cells, part.end < stop ? part.end + 1 : stop, stop);
+		widechar cell = part.first < part.end ? cells[part.first] : CELL_BLANK;
+		int is_digraph = part.is_one && !is_letter_cell(cell);
+		int is_letters;
+		is_drawn_out = part.is_one && (is_drawn_out || (last == cell && (was_letters || (next.first < next.end && cells[next.first] == cell))));
+		is_letters = part.is_one && cells[part.at] != CELL_56 && (is_spelled || is_drawn_out || is_stammer_part(cells, start, part, stop) ||
+				/* "Sh-h-h" */
+				(is_digraph && next.is_one && cells[next.first] == letter_cell('h')));
+		if (is_digraph && is_letters) {
+			put_cells(out, cells, part.at, part.first);
+			for (size_t k = 0; k < sizeof digraphs / sizeof digraphs[0]; k++)
+				if (cell == letter_cell(digraphs[k].sign)) put_letters(out, digraphs[k].letters);
+		} else if (is_letters && is_quoted && at == start) {
+			put_cell(out, CELL_56);
+			put_cells(out, cells, part.at, part.first + 1);
+		} else if (is_letters) {
+			put_cell(out, cell | (part.first > part.at ? D7 : D8));
+		}
+		last = part.first == part.end || (part.is_one && !is_letters) ? CELL_BLANK : last_letter(cells[part.end - 1]);
+		was_letters = is_letters;
+		at = part.end < stop ? part.end + 1 : stop;
+		put_cells(out, cells, is_letters ? part.first + 1 : part.at, at);
+	}
+}
+
+/*
+ * Writes the word `cells[start..end)` with the letters of its stammer, its hesitation, or
+ * its spelling as letters, which have no letter sign in EBAE (Rule II.13; the manual, 12.5
+ * and 12.6b): liblouis read "w-will" ⠺⠤⠺⠊⠇⠇ as "will-will", "th-these" as "this-these",
+ * "we-e-ek" as "we-every-ek", and "s-t-o-p" as "so-that-o-people" (B219).
+ */
+static void
+spell_stammers(const widechar *cells, int start, int end, int n, int has_letter_sign, cell_list *out) {
+	static const widechar single_quote[] = {CELL_6, CELL_236};
+	static const widechar square_bracket[] = {CELL_6, CELL_2356};
+	static const widechar dash[] = {CELL_36, CELL_36};
+	static const widechar slash[] = {CELL_456, CELL_34};
+	(void)n;
+	for (int at = start; has_letter_sign && at < end; start = at) {
+		int is_quoted;
+		int stop;
+		int next;
+		at = skip_opening_marks(cells, at, end);
+		is_quoted = has_cells(cells, at, end, single_quote, 2);
+		if (is_quoted || has_cells(cells, at, end, square_bracket, 2)) at += 2;
+		at += joined_word(cells, at, end);
+		for (next = at; next < end && !has_cells(cells, next, end, dash, 2) && !has_cells(cells, next, end, slash, 2); next++) {}
+		for (stop = next; stop > at && is_closing_mark(cells[stop - 1]); stop--) {}
+		put_cells(out, cells, start, at);
+		spell_parts(cells, at, stop, is_quoted, out);
+		at = next < end ? next + 2 : end;
+		while (at < end && cells[at] == CELL_36) at++;
+		put_cells(out, cells, stop, at);
+	}
+	put_cells(out, cells, start, end);
+}
+
+/*
  * Rewrites the cells of one word, `cells[start..end)` of `cells[0..n)`, with
  * the first fix that fits it (the header comment above).
  */
@@ -3168,19 +3331,20 @@ rewrite_words(const widechar *cells, int n, int flag, word_writer write, int *co
 /*
  * Rewrites what liblouis misreads in EBAE's cells `cells[0..n)`: the capitals
  * (`repeat_capitals`) and the numbers (`sign_numbers`), when `signs` is set,
- * and then the words of contracted EBAE (`fix_ebae_word`). Returns the new cells, which the caller frees, and sets
- * `*count` to how many there are; or returns NULL and leaves `*count` alone,
- * for the caller to read the cells as they are, when there is nothing to
- * rewrite or no memory.
+ * and then, in contracted EBAE, the stammered words (`spell_stammers`) and all
+ * others (`fix_ebae_word`). Returns the new cells, which the caller frees, and
+ * sets `*count` to how many there are; or returns NULL and leaves `*count` alone,
+ * for the caller to read the cells as they are, when there is nothing to rewrite
+ * or no memory.
  */
 static widechar *
 fix_ebae_cells(const table_emphasis *emphasis, const widechar *cells, int n, int signs, int *count) {
 	widechar *capitals = signs ? rewrite_words(cells, n, 0, repeat_capitals, &n) : NULL;
 	widechar *numbers = capitals != NULL ? rewrite_words(capitals, n, emphasis->contracted, sign_numbers, &n) : NULL;
-	widechar *words = emphasis->contracted
-			? rewrite_words(numbers != NULL ? numbers : cells, n, emphasis->has_letter_sign, fix_ebae_word, &n)
-			: NULL;
+	widechar *stammers = emphasis->contracted ? rewrite_words(numbers != NULL ? numbers : cells, n, emphasis->has_letter_sign, spell_stammers, &n) : NULL;
+	widechar *words = stammers != NULL ? rewrite_words(stammers, n, emphasis->has_letter_sign, fix_ebae_word, &n) : NULL;
 	free(capitals);
+	free(stammers);
 	if (words != NULL) free(numbers);
 	else words = numbers;
 	/* After both, which copy computer braille as it is (`rewrite_words`). */
@@ -4001,6 +4165,18 @@ is_print_letter(widechar c) {
 	return ((c | 0x20) >= 'a' && (c | 0x20) <= 'z') || (c >= 0xC0 && c < 0x250 && c != 0xD7 && c != 0xF7);
 }
 
+/* Whether `c` is a letter of Roman numerals in capitals. */
+static int
+is_numeral_letter(widechar c) {
+	return c >= 'C' && c <= 'X' && strchr("IVXLCDM", (int)c) != NULL;
+}
+
+/* Whether `a` and `b` are the same letter a to z, in either case. */
+static int
+is_same_letter(widechar a, widechar b) {
+	return is_print_letter(a) && a <= 'z' && (a | 0x20) == (b | 0x20);
+}
+
 /* Whether `c` is an apostrophe of print, typed or typeset. */
 static int
 is_apostrophe(widechar c) {
@@ -4264,7 +4440,7 @@ capitals_end(int rules, const widechar *print, int i, int count) {
 		int is_hyphen = rules == RULES_AMERICAN && is_compound_hyphen(print, end, count);
 		if (is_print_capital(print[end])) {
 			is_word = is_word || ++letters > 1;
-			is_numeral = is_numeral && print[end] <= 'Z' && strchr("IVXLCDM", (int)print[end]) != NULL;
+			is_numeral = is_numeral && is_numeral_letter(print[end]);
 		} else if (end + 1 < count && (is_hyphen ? is_print_letter(print[end + 1]) : is_apostrophe(print[end]) && is_print_capital(print[end + 1]))) {
 			has_hyphen = has_hyphen || is_hyphen;
 			if (is_hyphen && is_word) hyphen = end;
@@ -4297,6 +4473,7 @@ typedef struct {
 static void
 find_capitals(int rules, const widechar *print, int count, print_piece word, capital_range *capitals) {
 	int start = word.next;
+	int end;
 	if (word.i < capitals->end) return;
 	*capitals = (capital_range){-1, 0, 0};
 	while (start > word.i && (is_print_capital(print[start - 1]) || is_apostrophe(print[start - 1]))) start--;
@@ -4306,8 +4483,8 @@ find_capitals(int rules, const widechar *print, int count, print_piece word, cap
 		if (rules == RULES_AMERICAN && is_compound_hyphen(print, word.i - 1, count)) return;
 		if (!begins_word(before) && !is_apostrophe(before) && before != '"') return;
 	}
-	capitals->end = capitals_end(rules, print, start, count);
-	if (capitals->end > start) capitals->start = start;
+	end = capitals_end(rules, print, start, count);
+	if (end > start) *capitals = (capital_range){start, end, 0};
 }
 
 /* Whether ⠠⠠ still holds at the end of `out`: no blank has come since, as those around a sign of underlining do. */
@@ -4366,21 +4543,107 @@ is_letter_with_s(const widechar *print, print_piece word, const capital_range *c
 }
 
 /*
+ * Whether the a, i, or o `print[word.i]`, which one hyphen joins to more, means a letter,
+ * "a-j", "A-frame", "Triple-A", and no word, "three-a-day", "A-hunting", "I-told-you-so".
+ */
+static int
+is_joined_letter(const widechar *print, int count, print_piece word) {
+	int is_before = is_compound_hyphen(print, word.next, count);
+	int start = is_before ? word.next + 1 : word.i - 1;
+	int end = start;
+	if (is_before && is_compound_hyphen(print, word.i - 1, count)) return 0;
+	while (is_before && end < count && is_print_letter(print[end])) end++;
+	while (!is_before && start > 0 && is_print_letter(print[start - 1])) start--;
+	if (start == end || is_compound_hyphen(print, is_before ? end : start - 1, count) || is_same_letter(print[word.i], print[start])) return 0;
+	if (end - start == 1) return 1;
+	return print[word.i] == 'O' || (print[word.i] == 'A' && !(is_before && end - start > 3 && print[end - 3] == 'i' && print[end - 1] == 'g'));
+}
+
+/* Whether a word or a quotation begins after `print[i - 1]`. */
+static int
+begins_quotation(const widechar *print, int i) {
+	return i == 0 || begins_word(print[i - 1]) || print[i - 1] == '"';
+}
+
+/*
+ * Whether `print[i]` is in a web address or a file name that liblouis's American
+ * and British tables write in computer braille, for one of these is in it
+ * (`compbrl`), up to 200 characters on either side.
+ */
+static int
+is_in_address(const widechar *print, int i, int count) {
+	static const char *const signs[] = {
+			"://", "www.", "::", "()", ".com", ".edu", ".gov", ".ini", ".mil", ".net", ".org", ".doc", ".xml", ".xsl", ".htm", ".tex",
+			".txt", ".gif", ".jpg", ".png", ".wav", ".tar", ".zip",
+	};
+	enum { REACH = 200 };
+	int start = i;
+	int end = i;
+	while (start > 0 && i - start < REACH && !is_print_blank(print[start - 1])) start--;
+	while (end < count && end - i < REACH && !is_print_blank(print[end])) end++;
+	for (int k = start; k < end; k++) {
+		for (size_t j = 0; j < sizeof signs / sizeof signs[0]; j++) {
+			int length = 0;
+			while (signs[j][length] != '\0' && k + length < end && (print[k + length] | 0x20) == (widechar)(signs[j][length] | 0x20)) length++;
+			if (signs[j][length] == '\0') return 1;
+		}
+	}
+	return 0;
+}
+
+/*
+ * How the letter sign of `word` is put right: 1 where it has one, -1 where it has none,
+ * and 0 where it stays as liblouis writes it.
+ * - A letter with 's has one (`is_letter_with_s`), and one that an apostrophe leaves
+ *   others out beside has none, "rock 'n' roll", "D'Artagnan", and "l'orange": "The letter
+ *   sign is not required when the letter is preceded and/or followed by the apostrophe,
+ *   indicating omission of letters" (Rule II.12.b(4); British 4.1.1).
+ * - Beside a slash and another letter it has none in American braille, "c/o" (Rule
+ *   II.12.b(1); the manual, 12.1d(3)), and one in British, "I/O" ⠰⠠⠊⠸⠌⠰⠠⠕ (5.6.2).
+ * - "Letters of the alphabet ... joined by a hyphen" have one, "a-j" ⠰⠁⠤⠰⠚, and one joined
+ *   to a word, or in American braille to a number, "b-1" ⠰⠃⠤⠼⠁ (Rule II.12.a(4); British
+ *   5.6.7), but liblouis gives a, i, and o none (`is_joined_letter`). So has a single one in
+ *   brackets in British braille, "(a)" (5.6.2).
+ * - "Do not use the letter indicator before the words a, I, and O" (the manual, 12.1b),
+ *   as liblouis does in uncontracted American braille.
+ */
+static int
+letter_sign(int rules, const widechar *print, int count, print_piece word, const capital_range *capitals) {
+	widechar letter = print[word.i];
+	widechar before = word.i > 0 ? print[word.i - 1] : ' ';
+	widechar after = word.next < count ? print[word.next] : ' ';
+	if (is_letter_with_s(print, word, capitals)) return 1;
+	if (word.next > word.i + 1) return print[word.i + 1] == '\'' ? -1 : 0;
+	if (before == '\'' || after == '\'') return -1;
+	/* "The letter sign is not required when the letter is followed by the number sign" (Rule II.12.b(2)), and British
+	   braille's addresses are in computer braille. */
+	if (is_print_digit(after) || (rules == RULES_BRITISH && is_in_address(print, word.i, count))) return 0;
+	if ((after == '/' && word.next + 1 < count && is_print_letter(print[word.next + 1])) || (before == '/' && word.i > 1 && is_print_letter(print[word.i - 2])))
+		return rules == RULES_BRITISH ? 1 : -1;
+	if (letter > 'z' || strchr("AIOaio", (char)letter) == NULL) return 0;
+	if (is_compound_hyphen(print, word.next, count) || is_compound_hyphen(print, word.i - 1, count)) {
+		if (rules == RULES_AMERICAN && word.next + 1 < count && is_print_digit(print[word.next + 1])) return 1;
+		return is_joined_letter(print, count, word) ? 1 : -((letter | 0x20) == 'a' && begins_quotation(print, word.i));
+	}
+	if (rules == RULES_BRITISH) return (before == '(' && after == ')') || (before == '[' && after == ']');
+	return (letter == 'a' || is_print_capital(letter)) && begins_quotation(print, word.i) ? -1 : 0;
+}
+
+/*
  * Writes the cells of `word` to `out`, put right where it follows a number
  * (`put_signed_word`) and in `capitals`, which it moves on to its own.
  */
 static void
 put_word(int rules, const widechar *print, int count, const translation *t, print_piece word, capital_range *capitals, cell_list *out) {
 	widechar after = cell_after_number(print, word.i, out);
-	/* "The letter sign is not required when the letter is preceded and/or followed by the apostrophe, indicating omission of
-	   letters" (Rule II.12.b(4)), "rock 'n' roll" and "l'orange" in British braille (4.1.1). A number's sign ends there. */
-	int is_after_apostrophe = word.next == word.i + 1 && word.i > 0 && print[word.i - 1] == '\'';
-	if (is_after_apostrophe || (word.i + 1 < count && print[word.i + 1] == '\''))
-		if (word.start < word.end && t->chars[word.start] == CELL_56) word.start++;
-	if (after == CELL_BLANK || is_after_apostrophe) {
+	/* A number's sign ends at an apostrophe. */
+	if (after == CELL_BLANK || (word.next == word.i + 1 && word.i > 0 && print[word.i - 1] == '\'')) {
 		int next = word.next + 1;
+		int sign;
 		find_capitals(rules, print, count, word, capitals);
-		put_capitals(print, t, word, capitals, is_letter_with_s(print, word, capitals), out);
+		sign = letter_sign(rules, print, count, word, capitals);
+		if (sign < 0 && word.start < word.end && t->chars[word.start] == CELL_56) word.start++;
+		put_capitals(print, t, word, capitals, sign > 0, out);
 		if (rules == RULES_AMERICAN && word.next == capitals->end && is_compound_hyphen(print, word.next, count) && next < count &&
 				is_print_letter(print[next]) && !is_print_capital(print[next]) && holds_capitals(out, capitals)) {
 			put_cell(out, CELL_6);
@@ -4637,12 +4900,6 @@ ends_with_apostrophe(const widechar *print, int i) {
 	return is_listed(print, start, i, " an o th wi ol jus mos tho thro ");
 }
 
-/* Whether a word or a quotation begins after `print[i - 1]`. */
-static int
-begins_quotation(const widechar *print, int i) {
-	return i == 0 || begins_word(print[i - 1]) || print[i - 1] == '"';
-}
-
 /*
  * The place of the mark that ends the quotation which `print[i]` opened, before
  * the next one opens: the first after a mark or after a word that has no
@@ -4662,32 +4919,6 @@ closing_quote(const widechar *print, int i, int count) {
 		last = k;
 	}
 	return last;
-}
-
-/*
- * Whether `print[i]` is in a web address or a file name that liblouis's American
- * and British tables write in computer braille, for one of these is in it
- * (`compbrl`), up to 200 characters on either side.
- */
-static int
-is_in_address(const widechar *print, int i, int count) {
-	static const char *const signs[] = {
-			"://", "www.", "::", "()", ".com", ".edu", ".gov", ".ini", ".mil", ".net", ".org", ".doc", ".xml", ".xsl", ".htm", ".tex",
-			".txt", ".gif", ".jpg", ".png", ".wav", ".tar", ".zip",
-	};
-	enum { REACH = 200 };
-	int start = i;
-	int end = i;
-	while (start > 0 && i - start < REACH && !is_print_blank(print[start - 1])) start--;
-	while (end < count && end - i < REACH && !is_print_blank(print[end])) end++;
-	for (int k = start; k < end; k++) {
-		for (size_t j = 0; j < sizeof signs / sizeof signs[0]; j++) {
-			int length = 0;
-			while (signs[j][length] != '\0' && k + length < end && (print[k + length] | 0x20) == (widechar)(signs[j][length] | 0x20)) length++;
-			if (signs[j][length] == '\0') return 1;
-		}
-	}
-	return 0;
 }
 
 /*
@@ -4726,6 +4957,204 @@ settle_quotes(int rules, widechar *print, int count) {
 			print[i] = CLOSING_QUOTE;
 		}
 	}
+}
+
+/* MARK: - Stammered and spelled words in American and British braille */
+
+/*
+ * liblouis writes a stammered word with a letter sign and a whole-word sign, "w-will"
+ * ⠰⠺⠤⠺, "N-not" ⠰⠠⠝⠤⠝, which says "w-w". The rules have neither (B219): "Stammered
+ * words should not be preceded by the letter sign ... Whole-word signs should not be
+ * used, and the letter(s) or contraction preceding and following the hyphen in stammered
+ * words should be identical" (Rule II.13.a; the manual, 12.5a; British 8.13): "g-go" ⠛⠤⠛⠕,
+ * "wh-where" ⠱⠤⠱⠻⠑. Nor has a spelled word a letter sign, "s-t-o-p", nor speech
+ * hesitation, "we-e-ek" (Rule II.13.b; British 5.6.11).
+ */
+
+/*
+ * How many letters the stammer before the word at `print[i]` has, all of which the word
+ * begins with: "w-will" 1, "th-these" 2; 0 for none. More than one letter is a stammer
+ * only without a vowel, not in "co-conspirator", and "D-Day" and "S-shaped" are none, nor
+ * the numerals "V-VI", nor what goes on after another part, "vitamin-a-and-b".
+ */
+static int
+stammered_letters(const widechar *print, int i, int count) {
+	enum { MOST_LETTERS = 3 };
+	int start = i - 1;
+	int end = i;
+	int length;
+	if (!is_compound_hyphen(print, i - 1, count)) return 0;
+	while (start > 0 && is_print_letter(print[start - 1])) start--;
+	while (end < count && is_numeral_letter(print[end])) end++;
+	if (end > i + 1 && (end == count || !is_print_letter(print[end]))) return 0;
+	length = i - 1 - start;
+	if (length > MOST_LETTERS || i + length > count || (start > 0 && !begins_word(print[start - 1]) && print[start - 1] != '"')) return 0;
+	if (is_compound_hyphen(print, start - 1, count)) {
+		int before = start - 1 - length;
+		if (before < 0 || (before > 0 && !begins_word(print[before - 1]) && print[before - 1] != '"')) return 0;
+		for (int k = 0; k < length; k++)
+			if (!is_same_letter(print[before + k], print[start + k])) return 0;
+	}
+	for (int k = 0; k < length; k++) {
+		if (!is_same_letter(print[i + k], print[start + k]) || (length > 1 && strchr("aeiou", (char)(print[i + k] | 0x20)) != NULL)) return 0;
+	}
+	return is_listed(print, i, word_end(print, i, count), " day days shape shaped test tests top tops ") ? 0 : length;
+}
+
+/*
+ * Whether the letter `print[i]` that hyphens join to others is part of a stammered or a
+ * spelled word, "s-s-super", "we-e-ek", or "s-t-o-p", and no letter that means a letter,
+ * as in "a-j". "S-s-s" alone keeps its letter signs, for it would be "so-so-so", but not "I-I".
+ */
+static int
+is_spoken_letter(const widechar *print, int i, int count) {
+	enum { REACH = 64 };
+	int start = i;
+	int end = i + 1;
+	int parts = 1;
+	int has_word = 0;
+	int has_other = 0;
+	while (start > 0 && i - start < REACH && (is_print_letter(print[start - 1]) || is_compound_hyphen(print, start - 1, count))) start--;
+	while (end < count && end - i < REACH && (is_print_letter(print[end]) || is_compound_hyphen(print, end, count))) end++;
+	for (int k = start; k < end; k++) {
+		int is_letter = is_print_letter(print[k]);
+		parts += !is_letter;
+		has_word = has_word || (is_letter && k > start && is_print_letter(print[k - 1]));
+		has_other = has_other || (is_letter && !is_same_letter(print[k], print[i]));
+	}
+	if (!has_other) return parts > 1 && print[i] == 'I';
+	if (!has_word) return parts > 2;
+	if (end > i + 2 && stammered_letters(print, i + 2, count) == 1) return 1;
+	/* Drawn out: after the same letter, and before it or after another one alone, "we-e-ek" and "br-r-r", not "Option-N". */
+	return i > start + 1 && is_same_letter(print[i - 2], print[i]) &&
+			((end > i + 2 && is_same_letter(print[i + 2], print[i])) || i == start + 2 || print[i - 3] == '-');
+}
+
+/* Writes the letters `print[i..i + length)` of a stammer to `out`, "th" and the like in one cell. */
+static void
+put_stammer(const widechar *print, int i, int length, cell_list *out) {
+	static const char digraphs[] = "ch*gh<sh%st/th?wh:";
+	for (const char *digraph = digraphs; length > 1 && *digraph != '\0'; digraph += 3) {
+		if (!is_same_letter(print[i], (widechar)digraph[0]) || !is_same_letter(print[i + 1], (widechar)digraph[1])) continue;
+		put_cell(out, letter_cell(digraph[2]));
+		i += 2;
+		length -= 2;
+		break;
+	}
+	for (int k = 0; k < length; k++) put_cell(out, letter_cell((char)(print[i + k] | 0x20)));
+}
+
+/*
+ * Writes the word `word` after its stammer of `length` letters to `out`: those letters, and the rest as `table`
+ * writes it inside a word, after an x. Returns 0 when memory runs out.
+ */
+static int
+put_stammered_word(const char *table, const widechar *print, print_piece word, int length, cell_list *out) {
+	int rest = word.next - word.i - length;
+	int first = 0;
+	widechar *inside = malloc(((size_t)rest + 1) * sizeof *inside);
+	translation t;
+	int ok;
+	if (inside == NULL) return 0;
+	inside[0] = 'x';
+	for (int k = 0; k < rest; k++) {
+		widechar c = print[word.i + length + k];
+		inside[k + 1] = is_print_capital(c) && c <= 'Z' ? c | 0x20 : c;
+	}
+	ok = translate(table, 1, inside, NULL, rest + 1, 0, &t);
+	free(inside);
+	if (!ok) return 0;
+	put_stammer(print, word.i, length, out);
+	/* Before the x is a letter sign when no more than a letter or a word sign follows it, "of" after "o". */
+	while (first < t.length && t.chars[first] != letter_cell('x')) first++;
+	for (int k = first + 1; k < t.length; k++) put_cell(out, t.chars[k]);
+	free_translation(&t);
+	return 1;
+}
+
+/*
+ * Whether the cells `cells[start..end)` that liblouis wrote for a word after its stammer
+ * stand as they are: they begin with the stammer's, `stammer[0..length)`, and are no
+ * whole-word sign, nor one with an ending, "can't" ⠉⠄⠞. A shortform may stand, "c-could".
+ */
+static int
+continues_stammer(const widechar *cells, int start, int end, const widechar *stammer, int length) {
+	return has_cells(cells, start, end, stammer, length) && start + length < end && cells[start + length] != CELL_3;
+}
+
+/* Whether `word` has typed letters and apostrophes alone, and its cells in `t` no sign of underlining, which has a blank. */
+static int
+is_plain_word(const widechar *print, const translation *t, print_piece word) {
+	for (int i = word.i; i < word.next; i++)
+		if (print[i] > 'z' || !(is_print_letter(print[i]) || print[i] == '\'')) return 0;
+	for (int k = word.start; k < word.end; k++)
+		if (t->chars[k] == CELL_BLANK) return 0;
+	return word.start < word.end;
+}
+
+/*
+ * Writes the stammered and the spelled words of `t`, which liblouis wrote from the print
+ * `print[0..count)` with `table`, as the comment above says; `t->input_pos` fits after
+ * it. Returns 1, or 0 when memory runs out, leaving `t` empty.
+ */
+static int
+mend_stammers(const char *table, int is_contracted, const widechar *print, int count, translation *t) {
+	cell_list out;
+	print_piece piece = {0, 0, 0, 0};
+	/* A word written anew (`is_plain_word`) has two cells at most for a letter, and a blank after it. */
+	size_t room = (size_t)t->length + 2 * (size_t)count + 1;
+	int ok = 1;
+	if (!begin_mending(&out, room, t)) return 0;
+	out.places = malloc(room * sizeof *out.places);
+	for (; ok && out.places != NULL && piece.i < count; piece.i = piece.next, piece.start = piece.end) {
+		int length = 0;
+		int is_stammer = 0;
+		piece.next = is_print_letter(print[piece.i]) ? word_end(print, piece.i, count) : piece.i + 1;
+		while (piece.end < t->length && t->input_pos[piece.end] < piece.next) piece.end++;
+		if (is_plain_word(print, t, piece)) {
+			int is_letter = piece.next == piece.i + 1;
+			int is_spoken = is_letter && is_spoken_letter(print, piece.i, count);
+			length = stammered_letters(print, piece.i, count);
+			is_stammer = is_spoken == is_letter && piece.next < count && stammered_letters(print, piece.next + 1, count) == piece.next - piece.i;
+			if (is_spoken && t->chars[piece.start] == CELL_56) piece.start++;
+		}
+		out.at = piece.i;
+		if (is_contracted && (is_stammer || length > 0)) {
+			cell_list stammer = {.cells = (widechar[3]){0}};
+			while (piece.start < piece.end && t->chars[piece.start] == CELL_6) put_cell(&out, t->chars[piece.start++]);
+			put_stammer(print, piece.i, is_stammer ? piece.next - piece.i : length, &stammer);
+			if (is_stammer) {
+				for (int k = 0; k < stammer.count; k++) put_cell(&out, stammer.cells[k]);
+				piece.start = piece.end;
+			} else if (piece.next > piece.i + length && !continues_stammer(t->chars, piece.start, piece.end, stammer.cells, stammer.count)) {
+				ok = put_stammered_word(table, print, piece, length, &out);
+				piece.start = piece.end;
+				/* "to" and "into" had no blank after them. */
+				if (piece.next < count && is_print_blank(print[piece.next]) && (piece.end == t->length || t->input_pos[piece.end] > piece.next)) {
+					out.at = piece.next;
+					put_cell(&out, CELL_BLANK);
+				}
+			}
+		}
+		for (int k = piece.start; k < piece.end; k++) {
+			out.at = t->input_pos[k];
+			put_cell(&out, t->chars[k]);
+		}
+	}
+	if (!ok || out.places == NULL) {
+		free(out.cells);
+		free(out.places);
+		free_translation(t);
+		return 0;
+	}
+	for (int k = piece.start; k < t->length; k++) {
+		out.at = t->input_pos[k];
+		put_cell(&out, t->chars[k]);
+	}
+	free(t->input_pos);
+	t->input_pos = out.places;
+	end_mending(&out, t);
+	return 1;
 }
 
 /* MARK: - Writing UEB */
@@ -4787,11 +5216,11 @@ mend_ueb_cells(const widechar *print, int count, translation *t) {
 
 /* Mends `t`, written from `print[0..count)`, by the rules of its table: returns 1, or 0 when memory runs out. */
 static int
-mend(const table_emphasis *emphasis, const widechar *print, int count, translation *t) {
+mend(const char *table, const table_emphasis *emphasis, const widechar *print, int count, translation *t) {
 	switch (emphasis->rules) {
 	case RULES_OTHER: return 1;
 	case RULES_UEB: return mend_ueb_cells(print, count, t);
-	default: return mend_cells(emphasis, print, count, t);
+	default: return mend_stammers(table, emphasis->is_written_contracted, print, count, t) && mend_cells(emphasis, print, count, t);
 	}
 }
 
@@ -4800,6 +5229,18 @@ mend(const table_emphasis *emphasis, const widechar *print, int count, translati
 static int
 is_english(const char *table) {
 	return strncmp(table, "en-", 3) == 0 || strncmp(table, "en_", 3) == 0;
+}
+
+/* Whether `table` writes English in contracted braille: "the" ⠮. */
+static int
+writes_contractions(const char *table) {
+	static const widechar the[] = {'t', 'h', 'e'};
+	translation t;
+	int is_sign;
+	if (!translate(table, 1, the, NULL, 3, 0, &t)) return 0;
+	is_sign = t.length == 1 && t.chars[0] == CELL_THE;
+	free_translation(&t);
+	return is_sign;
 }
 
 /*
@@ -4941,6 +5382,7 @@ look_up_emphasis(const char *table, table_emphasis *emphasis) {
 	check_readable(table, emphasis);
 	emphasis->signs_numbers = uses_code(emphasis, CODE_EBAE) && reads_signed_numbers(table);
 	emphasis->rules = print_rules(table, emphasis);
+	emphasis->is_written_contracted = (emphasis->rules == RULES_AMERICAN || emphasis->rules == RULES_BRITISH) && writes_contractions(table);
 }
 
 /*
@@ -5005,7 +5447,7 @@ translate_record(const char *table, int forward, const table_emphasis *emphasis,
 		}
 	}
 	if (forward && emphasis->rules != RULES_OTHER) settle_quotes(emphasis->rules, chars, (int)count);
-	translated = forward ? translate(table, 1, chars, typeform, (int)count, 0, &out) && mend(emphasis, chars, (int)count, &out)
+	translated = forward ? translate(table, 1, chars, typeform, (int)count, 0, &out) && mend(table, emphasis, chars, (int)count, &out)
 						 : read_braille(table, emphasis, chars, (int)count, &out);
 	free(chars);
 	free(typeform);

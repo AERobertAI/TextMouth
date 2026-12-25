@@ -380,6 +380,24 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         try assertUnchanged([(",,ID,'S", "IDs"), ("! HAT'S BR9K", "the hat's brink")])
     }
 
+    // MARK: - Stammers
+
+    /// A stammer, a hesitation, and a spelled word have no letter signs (Rule II.13; the manual, 12.5), and liblouis read their
+    /// letters as words: "w-will" as "will-will" (B219).
+    func testStammeredAndSpelledWordsAreReadAsLetters() throws {
+        try assertFixed([
+            ("W-WILL Y", "w-will you"), ("8,W-WHAT IS X80", "\"W-what is it?\""), ("G-GO", "g-go"), ("S-S-S-SUP]", "s-s-s-super"), ("?-?ESE", "th-these"),
+            (",?-?E \"W", "Th-the work"), (":-:]E", "wh-where"), ("/-/-/OP", "st-st-stop"), ("C-CD", "c-could"), ("Y-Y\\'RE", "y-you're"),
+            ("S--W-WILL", "so -- w-will"), (",8N-NOT0'", "'n-not'"), ("7D-DO7", "(d-do)"), ("WE-E-EK", "we-e-ek"), ("BR-R-R", "br-r-r"), ("%-H-H6", "sh-h-h!"),
+            (",S-,T-,O-,P", "S-T-O-P"), ("C-H-E-E-S-E", "c-h-e-e-s-e"), ("A-B-C", "a-b-c"), ("0A-B-C", "by a-b-c"),
+        ])
+        // Compounds of words, and letters with their letter signs.
+        try assertUnchanged([
+            ("S-S", "so-so"), ("G-GETT]", "go-getter"), ("P-PL1S]", "people-pleaser"), ("D-X-YRF", "do-it-yourself"), ("Z-Y-L-X", "as-you-like-it"),
+            ("/-/&+", "still-standing"), ("TAKEN-F-FILES", "taken-from-files"), (";X-RAY", "x-ray"), ("N-?ELESS", "not-theless"),
+        ])
+    }
+
     // MARK: - Initials
 
     /// EBAE writes an initial without a letter sign (Rule II.12.b), so "M." and "More."
