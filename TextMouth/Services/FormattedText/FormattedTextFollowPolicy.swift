@@ -516,7 +516,7 @@ enum FormattedTextFollowPolicy {
 
     /// The same on a page that has just come in, where VoiceOver can't have
     /// been already. After a press of the page's button it is still busy with
-    /// the press: measured at 0.17 to 0.77.
+    /// the press: measured at 0.10 to 0.77, in 25 presses.
     static let landingOnNewPage: TimeInterval = 1.5
 
     /// How far, in points, a focused element's sides may stand outside the
