@@ -1247,9 +1247,12 @@ final class VoiceOverLandingTests: XCTestCase {
         return place
     }
 
-    /// Lets what the main queue has been given for the next `seconds` run.
+    /// Lets what the main queue has been given for the next `seconds` run. A trip of the run loop comes to the main queue last, and may be a
+    /// slow one: the first in a new program took up to 0.3 seconds (macOS 27.2). `aTurn` was over by then, and what was to run in it hadn't.
+    /// So the wait ends only once the main queue has done what it was given.
     private func letTheMainQueueRun(for seconds: TimeInterval) {
-        RunLoop.main.run(until: Date().addingTimeInterval(seconds))
+        spinMainRunLoop(for: seconds)
+        waitForMainQueueTurn()
     }
 
     /// Each coming of a marked control is counted, with VoiceOver on or off, and a window with no marked control has
