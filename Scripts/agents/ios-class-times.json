@@ -66,6 +66,7 @@
 "FlatODTReaderTests": 1.2,
 "FolderSafetyTests": 1.6,
 "FormattedTextPagesVoiceOverUITests": 1.0,
+"FormattedTextSkipsVoiceOverUITests": 1.0,
 "FormattedTextVoiceOverUITests": 2.0,
 "IWorkSampleTests": 0.5,
 "ImportEndUITests": 31.6,

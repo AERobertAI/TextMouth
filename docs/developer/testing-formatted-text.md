@@ -66,7 +66,7 @@ The classes of the area `formatted` that phase 2 added or grew:
 - `FormattedTextFollowTests` holds the rules, and `FormattedTextFollowingTests` the coordinator's: turns, the next chapter, a changed choice, a book read again, and where a skip lands.
   `PageNavigationTests` and `GoToPageTests` hold which commands take VoiceOver along, and `ReaderBookContentTests` that VoiceOver on a control isn't in the text.
 - `ReaderUITests` chooses Page on the iPhone and turns one; no test opens the Mac's Show Text By in a real menu bar.
-- `FormattedTextPagesVoiceOverUITests` turns VoiceOver on, so it runs only when sent by hand: whether VoiceOver stays put as speech turns pages, and whether it goes along with skips, Go to Page, Next page, and Previous page.
+- `FormattedTextPagesVoiceOverUITests` and, in the same file, `FormattedTextSkipsVoiceOverUITests` turn VoiceOver on, so they run only when sent by hand: whether VoiceOver stays put as speech turns pages, and whether it goes along with Go to Page, Next page, Previous page, and skips.
   The Mac has no such test.
   After each command the log has, with the seconds since its last press, VoiceOver's words and the app's own lines on where it sent VoiceOver and where that landed.
   The test holds them to each other: VoiceOver stands where the app sent it, landed there once, and said that paragraph and no other.
