@@ -142,7 +142,15 @@ extension ReaderViewModel {
     /// everything beside it where the reader goes there
     /// (`takeLaterSyncedPlace(of:)`), and otherwise the listener's marks
     /// alone (`takeSyncedMarks(of:)`), whether the book plays or not (B214).
+    ///
+    /// One that comes while a text book loads, as the sync at launch can,
+    /// waits for the text (`showLoadedContent`). Its numbers may be of another
+    /// version of the text, where they name other words and other headings.
     func takeSyncedReadingState(_ synced: SyncedReadingState) {
+        guard content != nil || isAudioBook else {
+            deviceSyncedWhileLoading = synced.device
+            return
+        }
         if !takeLaterSyncedPlace(of: synced) { takeSyncedMarks(of: synced.state) }
     }
 

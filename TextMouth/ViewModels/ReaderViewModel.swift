@@ -781,6 +781,9 @@ final class ReaderViewModel: ObservableObject {
     /// reader's own saves are the newest it knows, while its copy of the book
     /// keeps the place it opened with.
     private(set) var hasOpened = false
+    /// The device whose reading state a sync last brought into the book's row
+    /// while this text book was still loading (`takeSyncedReadingState(_:)`).
+    var deviceSyncedWhileLoading: String?
     /// Whether the cursor was published live (playback moving it) since the
     /// last durable save. It counts as a move even should the cursor have
     /// come back to the saved place. A publish while nothing plays and the
@@ -1917,6 +1920,13 @@ final class ReaderViewModel: ObservableObject {
         // saved before anchors take theirs from it now (T06).
         noteLoadedTextForAnchors(cacheFormatVersion: loaded.cacheFormatVersion)
         captureMissingAnchorsAtLoad()
+        // What a sync brought meanwhile is looked for in the text now that it
+        // is here, before the load saves the place it opened at. The row says
+        // it as it is now, with what the listener has changed since.
+        if let device = deviceSyncedWhileLoading, let row = libraryViewModel.bookByID(book.id) {
+            deviceSyncedWhileLoading = nil
+            takeSyncedReadingState(SyncedReadingState(bookID: book.id, state: row.readingState, device: device))
+        }
         // A book that played to its end was saved exactly there, and opens
         // finished, as it rested before TextMouth quit (TODO P07): its next
         // backward skip plays its end again, and Play does what Play does at

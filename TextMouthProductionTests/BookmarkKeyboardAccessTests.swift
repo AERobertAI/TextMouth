@@ -814,6 +814,8 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
             let bookmarks = makeBookmarks(count: count)
             let reader = makeReader(bookmarks: bookmarks)
             defer { reader.close() }
+            // A reader takes what a sync brings once its text is here.
+            reader.content = MillBook.loaded(MillBook.chapters)
 
             try withRenderedPanel(for: reader) { hostingView in
                 let opening = focusTriggers(in: hostingView).map(ObjectIdentifier.init)

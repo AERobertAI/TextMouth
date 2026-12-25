@@ -283,6 +283,51 @@ final class SyncReaderPlaceTests: XCTestCase {
         XCTAssertEqual(saved?.lastUpdated, state.readingPosition?.lastUpdated)
     }
 
+    /// A sync can bring the place, bookmarks and skipped headings while the
+    /// book still loads, as at launch. Nothing is taken by its numbers then:
+    /// once the text is here, each goes to its words. A bookmark the listener
+    /// deletes in between stays deleted.
+    func testWhatASyncBringsWhileTheBookLoadsGoesToItsWords() throws {
+        let here = MillBook.chapters, there = ["It had rained all February."] + here
+        let (reader, library, book) = makeReader(showing: here)
+        reader.content = nil
+        reader.isLoading = true
+        let later = try MillBook.heading(ofChapter: 2, in: there)
+        let skip = try SavedPlace.skip(of: later, in: there)
+        let place = try Phrase.place(of: "spirit level", inChapter: 1, of: there)
+        let deleted = Bookmark(number: 1, chapterIndex: 0, characterOffset: 4)
+
+        let early = mergeMarks(into: book, of: library) { row in
+            row.readingPosition = ReadingPosition(
+                chapterIndex: place.chapter, characterOffset: place.offset, anchor: try? SavedPlace.anchor(at: place, in: there)
+            )
+            row.readingPosition?.lastUpdated = Date(timeIntervalSince1970: 1_790_000_060)
+            row.setSkippedHeadings([skip])
+            row.bookmarks = [deleted]
+        }
+        reader.removeBookmark(deleted)
+        XCTAssertEqual(early, [])
+        XCTAssertEqual(reader.currentCharacterOffset, 10)
+
+        let content = MillBook.loaded(here)
+        let recorder = recordingAnnouncements {
+            reader.showLoadedContent(
+                ReaderViewModel.LoadedContent(
+                    content: content, index: content.contentIndex, audioFiles: nil, audioSegments: nil, audioTags: nil,
+                    shouldPersistContentIndex: false, cacheFormatVersion: nil
+                ),
+                readFrom: book.filePath
+            )
+        }
+        XCTAssertEqual(recorder.announcements.map(\.message), [SyncWording.announceMovedToPlace(from: "iPhone")])
+        XCTAssertEqual(reader.currentChapterIndex, 0)
+        XCTAssertEqual(reader.currentCharacterOffset, place.offset)
+        XCTAssertEqual(reader.skippedHeadingIDs, [try MillBook.heading(ofChapter: 1, in: here).id])
+        XCTAssertEqual(reader.book.bookmarks, [])
+        XCTAssertEqual(reader.bookmarks, [])
+        XCTAssertEqual(library.bookByID(book.id)?.readingPosition?.lastUpdated, Date(timeIntervalSince1970: 1_790_000_060))
+    }
+
     /// A place whose words aren't in the text this reader shows moves nothing
     /// and says nothing, since its numbers are other words here. The library
     /// keeps it as the other device saved it, and a close saves nothing over
