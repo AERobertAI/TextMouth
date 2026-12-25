@@ -1982,6 +1982,16 @@ final class ReaderViewModel: ObservableObject {
         if loadAgainAfterMove(ofFilesReadAt: filePath) {
             return
         }
+        // Nothing but its address brings back a book that reloads by itself.
+        if book.staysOffSyncBackup {
+            fetchFromWebAddress(insteadOf: error, readFrom: filePath)
+        } else {
+            endLoading(withFailure: error, readFrom: filePath)
+        }
+    }
+
+    /// Shows why the book, read at `filePath`, can't load.
+    func endLoading(withFailure error: Error, readFrom filePath: String) {
         errorMessage = loadFailureMessage(for: error, readFrom: filePath)
         isLoading = false
         loadHeldByTextEdit = error is BookTextEditPending
