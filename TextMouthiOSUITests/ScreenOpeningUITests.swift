@@ -382,6 +382,111 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         keepScreenshot(of: app, named: "Go Back in the reader's shortcuts")
     }
 
+    /// Command-Comma opens Settings from the Library, and does nothing behind
+    /// a sheet, whose list of shortcuts names it. Command-Period stops a search
+    /// of Search Library while its field is being typed in, and does nothing
+    /// behind the sheet of places (FR123).
+    func testCommandCommaOpensSettingsAndCommandPeriodStopsASearch() throws {
+        try requireSound("Typing a search")
+        let book = try writeFileToSend(named: "Three Ferries.md", data: Data(PhoneHeadingsVoiceOverUITests.text.utf8))
+        let app = try launchIntoTheReader(sendingBookAt: book, environment: ["TEXTMOUTH_UI_HELD_SEARCH": "1"])
+        let library = app.navigationBars["Library"], settings = app.navigationBars["Settings"]
+        let shortcuts = app.navigationBars["Shortcuts"]
+        /// Presses `key` with Command once the screen is still: a screen that comes or goes takes no key.
+        func press(_ key: String) throws {
+            try waitUntilStill(app)
+            typeCommandKey(key, in: app)
+        }
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(library.appears(within: Self.patience), "Back didn't reach the Library:\n\(app.debugDescription)")
+
+        try press("/")
+        assertStaysOpen(shortcuts, in: app)
+        let row = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH 'Settings' AND label CONTAINS 'Command + Comma'")).firstMatch
+        XCTAssertTrue(row.exists, "The Library's list has no Settings:\n\(app.debugDescription)")
+        try press(",")
+        assertStaysOpen(shortcuts, in: app)
+        shortcuts.buttons["Close"].tap()
+        XCTAssertTrue(shortcuts.waitForNonExistence(timeout: Self.patience), "Close left the list open")
+        XCTAssertTrue(library.exists, "Command-Comma opened Settings behind a sheet:\n\(app.debugDescription)")
+
+        try press(",")
+        assertStaysOpen(settings, in: app)
+        keepScreenshot(of: app, named: "Settings by its key")
+        settings.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(library.appears(within: Self.patience), "Back didn't leave Settings:\n\(app.debugDescription)")
+
+        tap(app.buttons["Search Library"], until: app.navigationBars["Search Library"], in: app, what: "Search Library")
+        try type("ferry", intoFieldLabeled: "Search the library", in: app)
+        let stop = app.buttons["Stop"]
+        XCTAssertTrue(stop.appears(within: Self.patience), "The search did not go on:\n\(app.debugDescription)")
+        let places = app.navigationBars["Search in"]
+        tap(app.buttons["Search in"], until: places, in: app, what: "Search in")
+        try press(".")
+        assertStaysOpen(places, in: app)
+        places.buttons["Cancel"].tap()
+        XCTAssertTrue(places.waitForNonExistence(timeout: Self.patience), "Cancel left the places open")
+        XCTAssertTrue(stop.exists, "Command-Period stopped the search behind a sheet:\n\(app.debugDescription)")
+
+        app.textFields["Search the library"].tap()
+        try press(".")
+        let stopped = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Stopped after 1 of 1 book'")).firstMatch
+        XCTAssertTrue(stopped.appears(within: Self.patience), "Command-Period did not stop the search:\n\(app.debugDescription)")
+        XCTAssertFalse(stop.exists, "Stop stayed after the search")
+        keepScreenshot(of: app, named: "A search stopped by its key")
+    }
+
+    /// Command-Return saves Book Information while a field is being typed in.
+    /// Behind a sheet, and while Save is dimmed for want of a title, it does
+    /// nothing (FR123).
+    func testCommandReturnSavesBookInformation() throws {
+        try requireSound("Typing a title")
+        let file = try writeFileToSend(named: "Harbour Notes.txt", data: Data("The ferry leaves the north pier at seven.\n".utf8))
+        let app = try launchIntoTheReader(sendingBookAt: file)
+        let sheet = app.navigationBars["Book Information"]
+        /// The title's field, a text view or a text field, edited by hand or not.
+        func title() -> XCUIElement {
+            let named = NSPredicate(format: "label BEGINSWITH 'Book title'")
+            let area = app.textViews.matching(named).firstMatch
+            return area.exists ? area : app.textFields.matching(named).firstMatch
+        }
+        /// Presses Command-Return once the screen is still.
+        func pressSave() throws {
+            try waitUntilStill(app)
+            app.typeKey("y", modifierFlags: .command)
+            app.typeKey(.return, modifierFlags: .command)
+        }
+
+        _ = try openReaderSheet("Book Info", titled: "Book Information", waitingFor: "Cancel", in: app)
+        let encoding = app.buttons["Text Encoding"], encodings = app.navigationBars["Text Encoding"]
+        try waitForValue("UTF-8", of: encoding, in: app)
+        tap(encoding, until: encodings, in: app, what: "the Text Encoding row")
+        try pressSave()
+        assertStaysOpen(encodings, in: app)
+        encodings.buttons["Cancel"].tap()
+        XCTAssertTrue(encodings.waitForNonExistence(timeout: Self.patience), "Cancel left the encodings open")
+        XCTAssertTrue(sheet.exists, "Command-Return saved behind a sheet:\n\(app.debugDescription)")
+
+        let field = title(), save = sheet.buttons["Save"]
+        field.tap()
+        dismissKeyboardIntroduction(in: app)
+        let isDimmed = Self.repeatUntil(!save.isEnabled, atMost: 5) {
+            app.typeKey("a", modifierFlags: .command)
+            field.typeText(XCUIKeyboardKey.delete.rawValue)
+        }
+        XCTAssertTrue(isDimmed, "Save takes a book without a title:\n\(app.debugDescription)")
+        try pressSave()
+        assertStaysOpen(sheet, in: app)
+        field.typeText("Pier Notes")
+        try pressSave()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Command-Return left the sheet open:\n\(app.debugDescription)")
+
+        _ = try openReaderSheet("Book Info", titled: "Book Information", waitingFor: "Cancel", in: app)
+        try waitForValue("Pier Notes", of: title(), in: app)
+        keepScreenshot(of: app, named: "A title saved by its key")
+    }
+
     /// Command-B asks before it removes a bookmark with a note, in a sheet as
     /// in the reader, and Cancel keeps it (FU89).
     func testCommandBInASheetAsksBeforeRemovingANote() throws {

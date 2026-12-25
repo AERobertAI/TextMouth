@@ -77,6 +77,20 @@ final class PhoneLaunchRequestTests: XCTestCase {
         XCTAssertEqual(keyboard.components(separatedBy: "PhoneLaunchRequest.hasAKeyboard(").count - 1, 1, "PhoneLaunchRequest is read outside #if DEBUG")
     }
 
+    /// A search goes on until it is stopped only for a launch that asked for a sandbox and set the variable to exactly "1"
+    /// (FR123), and only in the iPhone's debug build.
+    func testOnlyASandboxedLaunchHoldsItsSearches() throws {
+        let key = "TEXTMOUTH_UI_HELD_SEARCH"
+        XCTAssertTrue(PhoneLaunchRequest.holdsSearches(["TEXTMOUTH_UI_TEST": "1", key: "1"]))
+        XCTAssertFalse(PhoneLaunchRequest.holdsSearches([key: "1"]), "no sandbox")
+        for value in ["", "0", "true"] {
+            XCTAssertFalse(PhoneLaunchRequest.holdsSearches(["TEXTMOUTH_UI_TEST": "1", key: value]), value)
+        }
+        let search = try Self.source("Phone/PhoneLibrarySearch.swift")
+        let debug = try Self.text(from: "#if os(iOS) && DEBUG", upTo: "#endif", in: search)
+        XCTAssertTrue(debug.contains("PhoneLaunchRequest.holdsSearches(ProcessInfo.processInfo.environment)"))
+    }
+
     /// The formatted text's page is made longer only for a launch that asked for a sandbox and gave a length (FR95), and
     /// only by the iPhone's debug build.
     func testOnlyASandboxedLaunchShowsALongerFormattedPage() throws {

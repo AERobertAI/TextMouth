@@ -157,7 +157,7 @@ Part of [TextMouth's documentation](../../README.md).
   - The switches Match Case and Regular Expression.
   - The row "Search in", which opens its sheet of choices, and the switch Include feeds.
     When the sheet closes, VoiceOver returns to the row.
-  - While a search runs, "Search progress" and Stop.
+  - While a search runs, "Search progress" and Stop (Command-Period on a hardware keyboard).
   - Each book's heading, which the Headings rotor reaches, then its matches, each a button, then "Show all 212 matches in The Long Road" when the list shows fewer.
 - Searching begins when you stop typing for a second, as in the iPhone's Search in Book, so a count is never said between letters.
   VoiceOver says the status once when a search ends, after whatever it is saying, and nothing while results come in.

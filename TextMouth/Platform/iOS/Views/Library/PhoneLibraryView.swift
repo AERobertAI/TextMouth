@@ -1164,7 +1164,7 @@ struct PhoneLibraryView: View {
                sheet != nil || PhoneImportCopier.shared.addToLibraryFolder != nil
            }, inSheet: { _ in
                .overLibrary(library) { PhoneRoute.showsLibrary(at: rows.location.folderPath, on: model.path) }
-           }, handler: libraryHandler)
+           }, openSettings: { model.path.append(.settings) }, handler: libraryHandler)
     }
 
     /// Keep both reads inside the closure so launch can lay out the

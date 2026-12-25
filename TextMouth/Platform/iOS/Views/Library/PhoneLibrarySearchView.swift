@@ -75,6 +75,10 @@ struct PhoneLibrarySearchView: View {
             // Scrolling the results puts the keyboard away, so it never
             // covers the rows being read or touched.
             .scrollDismissesKeyboard(.immediately)
+            // Stop's key, the Mac's.
+            .phoneButtonKey(LibrarySearchWording.stopButton, .phoneCancelButton, isEnabled: model.status.isSearching) {
+                model.stopSearch()
+            }
             .modifier(LibrarySearchRotors(sections: sections))
             .voiceOverLands(on: model.query.isEmpty ? PhoneLibrarySearchElement.field : nil, $focus)
             .background(VoiceOverArrivalRunner {

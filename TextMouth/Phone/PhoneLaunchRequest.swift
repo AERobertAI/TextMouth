@@ -55,6 +55,9 @@ import TextMouthBase
 /// With `keyboardVariable`, the launch takes a hardware keyboard to be connected, so that its menus and VoiceOver actions
 /// name their keys (FR22). Without it, a sandboxed launch has none, whatever the simulator tells.
 ///
+/// With `heldSearchVariable`, Search Library's searches go on until they are stopped, so that a UI test has the time to
+/// stop one (FR123).
+///
 /// From a Mac's shell, `xcrun simctl launch` passes each variable with the
 /// prefix `SIMCTL_CHILD_`, as in `SIMCTL_CHILD_TEXTMOUTH_UI_TEST=1`.
 enum PhoneLaunchRequest {
@@ -130,6 +133,14 @@ enum PhoneLaunchRequest {
     /// Whether `environment` asks for a connected keyboard, in a sandbox alone.
     static func hasAKeyboard(_ environment: [String: String]) -> Bool {
         runsInSandbox(environment) && environment[keyboardVariable] == "1"
+    }
+
+    /// "1": a search of Search Library lists what it finds and goes on until it is stopped (FR123).
+    static let heldSearchVariable = "TEXTMOUTH_UI_HELD_SEARCH"
+
+    /// Whether `environment` asks for searches that go on, in a sandbox alone.
+    static func holdsSearches(_ environment: [String: String]) -> Bool {
+        runsInSandbox(environment) && environment[heldSearchVariable] == "1"
     }
 
     /// A whole number: the most of a chapter the formatted text shows at once, in place of a listener's 200,000 characters,
