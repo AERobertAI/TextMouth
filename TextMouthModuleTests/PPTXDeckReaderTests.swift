@@ -301,6 +301,72 @@ final class PPTXDeckReaderTests: XCTestCase {
         XCTAssertEqual(numbers, [5, 1, 2, 6, 1, nil, 5, 9, 1])
     }
 
+    /// PowerPoint shows no number for a paragraph without words. One that
+    /// would have one is passed over by the count, and one that would not ends
+    /// the list, as a plain line with words does; neither is read.
+    func testAnEmptyParagraphIsNotReadAndOnlyAPlainOneEndsTheList() throws {
+        let shape = pptxShape(
+            pptxParagraph("One", properties: count) + "<a:p><a:pPr>\(count)</a:pPr></a:p>" + pptxParagraph("Two", properties: count)
+                + "<a:p/>" + pptxParagraph("Anew", properties: count)
+        )
+        XCTAssertEqual(try blocks(of: shape, over: [:]), [
+            slideParagraph("One", list: .numbered, number: 1), slideParagraph("Two", list: .numbered, number: 2),
+            slideParagraph("Anew", list: .numbered, number: 1),
+        ])
+        // A shape of empty paragraphs has no words, so it is read by its description.
+        let wordless = pptxShape("<a:p/><a:p/>", attributes: " descr=\"An arrow to the quay\"")
+        XCTAssertEqual(try blocks(of: wordless, over: [:]), [.picture(description: "An arrow to the quay")])
+    }
+
+    /// A field, such as a date, may repeat a paragraph's properties
+    /// (ECMA-376 part 1, 21.1.2.2.4): the paragraph keeps its own level and bullet.
+    func testAFieldsPropertiesAreNotItsParagraphs() throws {
+        let field = "<a:fld id=\"{1}\" type=\"datetime1\"><a:rPr/><a:pPr>\(noBullet)</a:pPr><a:t>5 March</a:t></a:fld>"
+        let shape = pptxShape("<a:p><a:pPr lvl=\"2\">\(count)</a:pPr><a:r><a:t>Sails </a:t></a:r>\(field)</a:p>")
+        XCTAssertEqual(try blocks(of: shape, over: [:]), [slideParagraph("Sails 5 March", level: 2, list: .numbered, number: 1)])
+    }
+
+    /// A layout that names itself or its slide as its master ends the search
+    /// there: a slide has one layout, and a layout one master.
+    func testLayoutsThatNameOneAnotherAreReadOnce() throws {
+        let shapes = pptxShape(pptxParagraph("Dotted"), placeholder: "idx=\"1\"")
+        for master in ["../slideLayouts/slideLayout1.xml", "../slides/slide1.xml", "../slideLayouts/nowhere.xml"] {
+            var overrides = pptxInheritance(layout: pptxShape("", placeholder: "idx=\"1\"", listStyle: pptxListStyle([0: dot])))
+            overrides["ppt/slideLayouts/_rels/slideLayout1.xml.rels"] = pptxRelationshipsXML([(id: "rId1", kind: "slideMaster", target: master)])
+            XCTAssertEqual(try blocks(of: shapes, over: overrides), [slideParagraph("Dotted", list: .bulleted)], master)
+        }
+    }
+
+    /// A deck whose every slide has a layout and a master of its own, each of
+    /// many placeholders, is read in good time, and its layouts count against
+    /// the deck's budget as its slides do.
+    func testThousandsOfLayoutsAreReadInGoodTime() throws {
+        let placeholders = (1...40).map { pptxShape("", placeholder: "idx=\"\($0)\"", listStyle: pptxListStyle([0: count, 1: dot])) }.joined()
+        let one = pptxInheritance(layout: placeholders, master: placeholders)
+        var overrides: [String: String?] = [:]
+        let slides = (1...1_000).map { number in
+            // Slide 1's parts, under this slide's number.
+            for (path, part) in one {
+                overrides[path.replacingOccurrences(of: "1.xml", with: "\(number).xml")] = part?.replacingOccurrences(of: "1.xml", with: "\(number).xml")
+            }
+            return pptxSlideXML(pptxShape(pptxParagraph("Berth \(number)"), placeholder: "idx=\"40\""))
+        }
+        let package = try makePPTXPackage(slides: slides, overrides: overrides)
+        for (limit, fits) in [(Int64(100_000_000), true), (Int64(1_000_000), false)] {
+            let outcome = finishing(within: 60, "1,000 layouts in a budget of \(limit)") {
+                try DocumentByteLimit.$current.withValue(limit) { try SlideDeckReader.deck(at: package) }
+            }
+            switch try XCTUnwrap(outcome) {
+            case .success(let deck):
+                XCTAssertTrue(fits, "read within \(limit) bytes")
+                XCTAssertEqual(deck.slides.last?.blocks, [slideParagraph("Berth 1000", list: .numbered, number: 1)])
+            case .failure(let error):
+                XCTAssertFalse(fits, "refused within \(limit) bytes: \(error)")
+                XCTAssertEqual(error as? DocumentTooLargeError, DocumentTooLargeError(limit: limit))
+            }
+        }
+    }
+
     /// Notes take their bullets from the notes master.
     func testNotesTakeTheirBulletsFromTheNotesMaster() throws {
         let overrides = pptxInheritance(notesMaster: "", notesStyle: pptxListStyle([0: dot]))
@@ -311,13 +377,24 @@ final class PPTXDeckReaderTests: XCTestCase {
         XCTAssertEqual(slide?.notes, [slideParagraph("Say this", list: .bulleted)])
     }
 
-    /// A damaged layout or master costs the paragraphs what they would
-    /// inherit, and nothing else.
+    /// A damaged or missing layout or master costs the paragraphs what it
+    /// gave them, and nothing else: the other's bullets stay.
     func testADamagedLayoutLosesOnlyWhatItGave() throws {
-        var overrides = pptxInheritance(textStyles: "<p:bodyStyle>\(pptxListStyle([0: dot]))</p:bodyStyle>")
-        overrides["ppt/slideLayouts/slideLayout1.xml"] = "<p:sldLayout"
-        let shapes = pptxShape(pptxParagraph("Still here"), placeholder: "idx=\"1\"")
-        XCTAssertEqual(try blocks(of: shapes, over: overrides), [slideParagraph("Still here")])
+        let sound = pptxInheritance(
+            layout: pptxShape("", placeholder: "idx=\"1\"", listStyle: pptxListStyle([0: count])),
+            textStyles: "<p:bodyStyle>\(pptxListStyle([0: dot, 1: dot]))</p:bodyStyle>"
+        )
+        let shapes = pptxShape(pptxParagraph("First") + pptxParagraph("Under", level: 1), placeholder: "idx=\"1\"")
+        let first = slideParagraph("First", list: .numbered, number: 1), under = slideParagraph("Under", level: 1, list: .bulleted)
+        XCTAssertEqual(try blocks(of: shapes, over: sound), [first, under])
+        for damaged in ["<p:sldLayout", nil] {
+            var overrides = sound
+            overrides["ppt/slideLayouts/slideLayout1.xml"] = .some(damaged)
+            XCTAssertEqual(try blocks(of: shapes, over: overrides), [slideParagraph("First", list: .bulleted), under], "layout")
+            overrides = sound
+            overrides["ppt/slideMasters/slideMaster1.xml"] = .some(damaged)
+            XCTAssertEqual(try blocks(of: shapes, over: overrides), [first, slideParagraph("Under", level: 1)], "master")
+        }
     }
 
     /// Runs join without a space of their own, a line break is a space, a

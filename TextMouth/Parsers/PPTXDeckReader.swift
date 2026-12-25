@@ -453,6 +453,11 @@ package final class PPTXSlideReader: PPTXXMLReader {
     /// A paragraph as it was read, before its shape decides whether it is a
     /// list item.
     private struct ReadParagraph {
+        /// How deep its element is, which tells its own properties from those
+        /// a field inside it repeats.
+        let depth: Int
+        /// Its words; empty for a paragraph kept only because it may end a
+        /// numbered list (`PPTXListCounter`).
         var text = ""
         var level = 0
         /// What the paragraph itself says of its bullet; nil when it says nothing.
@@ -480,6 +485,8 @@ package final class PPTXSlideReader: PPTXXMLReader {
         var listStyle = PPTXListStyle()
         /// The paragraphs of its text.
         var paragraphs: [ReadParagraph] = []
+        /// The words of its paragraphs as one line, for a title.
+        var words: String { paragraphs.map(\.text).filter { !$0.isEmpty }.joined(separator: " ") }
         /// What it holds besides its text: its table or diagram, and a
         /// group's shapes.
         var items: [Item] = []
@@ -586,8 +593,13 @@ package final class PPTXSlideReader: PPTXXMLReader {
                 table.beginCell()
             }
         case "a:p":
-            paragraph = ReadParagraph()
+            paragraph = ReadParagraph(depth: depth)
         case "a:pPr" where paragraph != nil:
+            // Those of a field within the paragraph say nothing of its bullet.
+            guard paragraph?.depth == depth - 1 else {
+                skipSubtree()
+                return
+            }
             let level = Int(attributes["lvl"] ?? "") ?? 0
             paragraph?.level = min(max(level, 0), Self.deepestLevel)
         case "a:buNone" where paragraph != nil, "a:buChar" where paragraph != nil,
@@ -665,10 +677,10 @@ package final class PPTXSlideReader: PPTXXMLReader {
     private func closeParagraph() {
         guard var finished = paragraph else { return }
         paragraph = nil
-        // A cell takes its paragraphs' words as one run, and a paragraph of
-        // no words is no paragraph.
-        guard let words = table.shapeText(ofParagraph: finished.text), !shapes.isEmpty else { return }
-        finished.text = words
+        // A cell takes its paragraphs' words as one run.
+        let words = table.shapeText(ofParagraph: finished.text)
+        guard !shapes.isEmpty, words != nil || !table.isOpen else { return }
+        finished.text = words ?? ""
         // A paragraph kept is counted, however few its words.
         chargeDeck { try budget.spendBlock() }
         shapes[shapes.count - 1].paragraphs.append(finished)
@@ -696,8 +708,7 @@ package final class PPTXSlideReader: PPTXXMLReader {
         case .chart:
             // The title's lines are one paragraph. It is no picture's
             // description: the slide shows it, whatever the Pictures setting.
-            let title = shape.paragraphs.map(\.text).joined(separator: " ")
-            return title.isEmpty ? [] : [.block(.paragraph(SlideParagraph(text: title)))]
+            return shape.words.isEmpty ? [] : [.block(.paragraph(SlideParagraph(text: shape.words)))]
         case .notes:
             // The notes are the body placeholder's text; a group only holds shapes.
             if shape.element == "p:grpSp" { return shape.items }
@@ -723,9 +734,9 @@ package final class PPTXSlideReader: PPTXXMLReader {
         }
         if let placeholder = shape.placeholder {
             guard !Self.furniturePlaceholders.contains(placeholder) else { return [] }
-            if Self.titlePlaceholders.contains(placeholder), title.isEmpty, !shape.paragraphs.isEmpty {
+            if Self.titlePlaceholders.contains(placeholder), title.isEmpty, !shape.words.isEmpty {
                 // The first title is the slide's heading; a second is text.
-                title = shape.paragraphs.map(\.text).joined(separator: " ")
+                title = shape.words
                 return []
             }
         }
@@ -746,14 +757,18 @@ package final class PPTXSlideReader: PPTXXMLReader {
 
     /// The paragraphs of `shape` as blocks, each a list item as it says
     /// itself, or else as `otherwise` says at its level, its number counted
-    /// within the shape.
+    /// within the shape. A paragraph of no words gives none: PowerPoint shows
+    /// neither a bullet nor a number for it, and only one that has no number
+    /// ends the list it stands in.
     private func paragraphs(of shape: Shape, otherwise: (_ level: Int) -> PPTXBullet) -> [Item] {
         var counter = PPTXListCounter()
-        return shape.paragraphs.map { paragraph in
+        return shape.paragraphs.compactMap { paragraph in
             let bullet = paragraph.bullet ?? otherwise(paragraph.level)
+            if paragraph.text.isEmpty, bullet.listKind == .numbered { return nil }
+            let number = counter.number(of: bullet, atLevel: paragraph.level)
+            guard !paragraph.text.isEmpty else { return nil }
             return .block(.paragraph(SlideParagraph(
-                text: paragraph.text, level: paragraph.level, list: bullet.listKind,
-                number: counter.number(of: bullet, atLevel: paragraph.level)
+                text: paragraph.text, level: paragraph.level, list: bullet.listKind, number: number
             )))
         }
     }
