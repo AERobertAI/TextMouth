@@ -4,7 +4,8 @@ import XCTest
 
 /// Books already in the library whose tables, read with commas, lost the
 /// pictures that stand alone in their cells (B171), as TextMouth 0.6.9 and
-/// 0.6.10 read them, and DAISY 3 books, which lost more (B194, B201, B207).
+/// 0.6.10 read them, or have a row that ends at a picture above its caption
+/// (B195), and DAISY 3 books, which lost more (B194, B201, B207).
 /// The next launch reads such a book's file again and moves its saved places
 /// with their words. Real files, and the launch that both apps share.
 final class TableCellPictureRereadTests: XCTestCase {
@@ -86,31 +87,78 @@ final class TableCellPictureRereadTests: XCTestCase {
             "Moorings\n\n2. The ferry berths twice a day.\n\nA pier\n\nThe pier runs north.\n\n1. Cast off.\n\n2. Stow the red buoy.\n\n"
                 + "Tides\n\nThe flood runs north.\n\nSources\n\nAn old almanac."
         )
-        XCTAssertEqual(row.readingPosition.map { TextPlace(chapter: $0.chapterIndex, offset: $0.characterOffset) }, try place(of: "The flood", in: content))
-        XCTAssertEqual(row.bookmarks.map { TextPlace(chapter: $0.chapterIndex, offset: $0.characterOffset) }, [try place(of: "Stow", in: content)])
-        XCTAssertEqual(row.skippedHeadingIDs, [try heading("Sources", of: content).id])
+        try assertPlaces(of: row, position: "The flood", bookmark: "Stow", skipped: "Sources")
         XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .daisy))
         XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [])
     }
 
-    /// A book whose tables are read with spaces kept its pictures, so the
-    /// next launch leaves its text and its stamp alone.
+    /// A book whose tables are read with spaces kept its pictures and its
+    /// rows, so the next launch leaves its text and its stamp alone.
     func testABookReadWithSpacesIsNotReadAgain() throws {
-        let book = try makeBook(tables: nil, isDescribed: false)
+        var book = try makeBook(tables: nil, isDescribed: false)
+        for version in ["1.0.3", "1.0.4"] {
+            book.pageReaderVersion = version
+            XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([book], access: .live), [], version)
+        }
+    }
 
-        XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([book], access: .live), [])
+    /// A row that ended at a picture above its caption is whole again after
+    /// the next launch (B195), in an EPUB and in a DAISY 3 book. The place, the
+    /// bookmark, and the skipped heading are on their words, though the picture
+    /// is below the row now. No later launch reads the book.
+    @MainActor
+    func testTheNextLaunchMakesARowWholeThatEndedAtAPictureAndPlacesStay() async throws {
+        for (format, version) in [(BookFormat.epub, "1.0.4"), (.daisy, "1.0.2")] {
+            let (empty, text) = try makeBerthsBook(pictureInRow: true, format: format)
+            let whole = "Ferry, Berth 2, Daily\n\n![](<berth.png>)"
+            XCTAssertEqual(text.components(separatedBy: whole).count, 2, text)
+            let old = text.replacingOccurrences(of: whole, with: "Ferry, ![](<berth.png>)\n\nBerth 2, Daily")
+            let book = try reading(empty, as: old, byReader: version, position: "The red buoy", bookmark: "Berth 2", skipping: "Sources")
+            XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: book, access: .live), .readAgain, format.rawValue)
+
+            let row = try await launched(book)
+
+            XCTAssertEqual(try String(contentsOf: MarkdownCacheService.cacheURL(for: row), encoding: .utf8), text)
+            try assertPlaces(of: row, position: "The red buoy", bookmark: "Berth 2", skipped: "Sources")
+            XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: format))
+            XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [], format.rawValue)
+        }
+    }
+
+    /// A book with tables read with commas and no such row is not read again:
+    /// the next launch only raises its stamp, and touches neither its text nor
+    /// its places.
+    @MainActor
+    func testABookWithoutARowThatEndsAtAPictureIsOnlyStamped() async throws {
+        for (format, version) in [(BookFormat.epub, "1.0.4"), (.daisy, "1.0.2")] {
+            let (empty, text) = try makeBerthsBook(pictureInRow: false, format: format)
+            // A word of its own tells this text from what a second reading would write.
+            let old = text.replacingOccurrences(of: "runs north", with: "ran north")
+            XCTAssertNotEqual(old, text)
+            let book = try reading(empty, as: old, byReader: version, position: "The red buoy", bookmark: "Berth 2", skipping: "Sources")
+            XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: book, access: .live), .writtenWithPages, format.rawValue)
+
+            let row = try await launched(book)
+
+            XCTAssertEqual(try String(contentsOf: MarkdownCacheService.cacheURL(for: row), encoding: .utf8), old)
+            XCTAssertEqual(row.readingPosition, book.readingPosition)
+            XCTAssertEqual(row.bookmarks, book.bookmarks)
+            XCTAssertEqual(row.skippedHeadingIDs, book.skippedHeadingIDs)
+            XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: format))
+            XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [], format.rawValue)
+        }
     }
 
     // MARK: - The Versions
 
-    /// The page reader before the one that keeps these pictures is behind for
-    /// a book with tables read with commas alone, in every format whose text
-    /// changed in nothing else; an older one is for every book, and the
-    /// present one for none. A failure noted beside it is tried again by the
-    /// same rule. A DAISY book's text changed elsewhere too (B194), so every
-    /// one is behind.
+    /// The page readers since which only these pictures changed are behind for
+    /// a book with tables read with commas alone; an older one is for every
+    /// book, and the present one for none. A failure noted beside it is tried
+    /// again by the same rule.
     func testOnlyABookWithCommaTablesIsBehindForItsPictures() throws {
-        for (format, before) in [(BookFormat.epub, "1.0.3"), (.html, "1.0.5"), (.mobi, "1.1.2")] {
+        for (format, before) in [
+            (BookFormat.epub, "1.0.3"), (.epub, "1.0.4"), (.html, "1.0.5"), (.html, "1.0.6"), (.mobi, "1.1.2"), (.mobi, "1.1.3"), (.daisy, "1.0.2"),
+        ] {
             let now = try XCTUnwrap(PageReaderVersions.current(for: format))
             for (stamp, isBehindWithCommas, isBehindWithSpaces) in [
                 (before, true, false), (before + "+failed", true, false), (before + "+failed-once", true, true),
@@ -126,10 +174,6 @@ final class TableCellPictureRereadTests: XCTestCase {
             let refused = Book(title: "Moorings", format: format, filePath: "/Users/reader/Moorings", md5Hash: "", pageReaderVersion: before)
             XCTAssertEqual(PageReaderVersions.refusalStamp(for: refused), now + "+failed", format.rawValue)
         }
-        for tables in [TableReading.commas, nil] {
-            XCTAssertTrue(PageReaderVersions.isOutdated(format: .daisy, stored: "1.0.1", tables: tables))
-            XCTAssertFalse(PageReaderVersions.isOutdated(format: .daisy, stored: "1.0.2", tables: tables))
-        }
     }
 
     // MARK: - Helpers
@@ -143,6 +187,18 @@ final class TableCellPictureRereadTests: XCTestCase {
         "<table><tr><td><img src=\"plate.png\"/></td></tr></table>",
         "<h1>Tides</h1><p>The flood runs north.</p>",
     ]
+
+    /// The two chapters of B195's book, in elements that XHTML and a DTBook
+    /// share: a row with a picture above its caption in a later cell or, not
+    /// `pictureInRow`, that picture above the table.
+    private static func berths(pictureInRow: Bool) -> (moorings: String, tides: String) {
+        let picture = "<p><img src=\"berth.png\"/></p>"
+        return (
+            "<h1>Moorings</h1><p>The ferry berths twice a day.</p>\(pictureInRow ? "" : picture)<table><tr><td>Ferry</td>"
+                + "<td>\(pictureInRow ? picture : "")<p>Berth 2</p></td><td>Daily</td></tr></table><p>The red buoy marks the shoal.</p>",
+            "<h1>Tides</h1><p>The flood runs north.</p>"
+        )
+    }
 
     /// The files of those pictures, in order. The bytes of each are its name's.
     private static let pictures = ["berth.png", "plate.png"]
@@ -192,6 +248,46 @@ final class TableCellPictureRereadTests: XCTestCase {
             try PictureDescriptionStore.write(PictureDescriptionRecord(pictures: descriptions), into: book.tmbDirectory)
         }
         return book
+    }
+
+    /// A library book of `berths` in `format`, without its text yet, and the
+    /// text that the reader of now writes for its file.
+    private func makeBerthsBook(pictureInRow: Bool, format: BookFormat) throws -> (book: Book, text: String) {
+        let (moorings, tides) = Self.berths(pictureInRow: pictureInRow)
+        let sources = "<h2>Sources</h2><p>An old almanac.</p>"
+        let book = try makeEmptyBook(format: format, file: format == .daisy ? "moorings.xml" : "source.epub", tables: .commas)
+        if format == .daisy {
+            let dtbook = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <dtbook xmlns="http://www.daisy.org/z3986/2005/dtbook/" version="2005-3"><book><bodymatter>
+                <level1>\(moorings)</level1><level1>\(tides)<level2>\(sources)</level2></level1>
+                </bodymatter></book></dtbook>
+                """
+            try Data(dtbook.utf8).write(to: book.bookFileURL)
+        } else {
+            let file = try PictureBookFixtures.makeEPUB(
+                documents: [(path: "moorings.xhtml", body: moorings), (path: "tides.xhtml", body: tides + sources)],
+                files: [(path: "berth.png", data: Data("berth.png".utf8))],
+                addingWords: false
+            )
+            defer { try? FileManager.default.removeItem(at: file) }
+            try Data(contentsOf: file).write(to: book.bookFileURL)
+        }
+        let text = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: book, includesPages: true))
+        XCTAssertEqual(TableReading.recorded(in: text), .commas)
+        return (book, text)
+    }
+
+    /// Asserts that the saved places of `row` are at these words of its text.
+    private func assertPlaces(of row: Book, position: String, bookmark: String, skipped: String, line: UInt = #line) throws {
+        let content = try MarkdownCacheService.loadFromCache(for: row)
+        XCTAssertEqual(
+            row.readingPosition.map { TextPlace(chapter: $0.chapterIndex, offset: $0.characterOffset) }, try place(of: position, in: content), line: line
+        )
+        XCTAssertEqual(
+            row.bookmarks.map { TextPlace(chapter: $0.chapterIndex, offset: $0.characterOffset) }, [try place(of: bookmark, in: content)], line: line
+        )
+        XCTAssertEqual(row.skippedHeadingIDs, [try heading(skipped, of: content).id], line: line)
     }
 
     /// A library book that has no text yet and whose file, named `file`, is

@@ -90,6 +90,28 @@ final class TableCellPictureTests: XCTestCase {
         try assertReading(of: markdown, is: [.words("Ferry, Daily"), .picture("eye splice.png")], context: markdown)
     }
 
+    /// A stored text tells whether a row in it ended at a picture above its
+    /// caption, as rows did until B195, so that only such a book is read again
+    /// (`PageReaderVersions.changeToldByText(of:)`). No table read now does.
+    func testAStoredTextTellsWhetherARowEndsAtAPicture() throws {
+        let page = "<!-- page: 7 -->"
+        for broken in [
+            "Ferry, ![](<a.png>)\n\nBerth 2, Daily", "# Tides\n\nFerry, Daily, [![](<a, b.png>)](<large.xhtml>)\n\nBerth 2",
+            "Ferry, ![](<a.png>)![](<b.png>)\n\nBerth 2", "Ferry, \(page)![](<a.png>)\n\nBerth 2", "Ferry, ![](<a.png>)  \nBerth 2",
+        ] {
+            XCTAssertTrue(TableRowMarkdown.hasRowEndingAtPicture(in: broken), broken)
+        }
+        for whole in [
+            "", "Ferry, Berth 2, Daily\n\n![](<a.png>)", "Ferry, ![Pier](<a.png>)\n\nBerth 2", "Ferry, ![](<a.png>) Berth 2",
+            "The ferry ![](<a.png>)\n\nBerth 2", "![](<a.png>) At dusk,\n\nthe lamps", "Ferry, \(page)\n\nBerth 2",
+        ] {
+            XCTAssertFalse(TableRowMarkdown.hasRowEndingAtPicture(in: whole), whole)
+        }
+        for (rows, _) in Self.tables {
+            XCTAssertFalse(TableRowMarkdown.hasRowEndingAtPicture(in: try commaMarkdown("<table>\(rows)</table>")), rows)
+        }
+    }
+
     /// A picture that a link holds alone keeps its link, as one outside a
     /// table does.
     func testAPictureInALinkKeepsItsLink() throws {

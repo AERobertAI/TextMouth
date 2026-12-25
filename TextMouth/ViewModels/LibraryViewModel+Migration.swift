@@ -1444,9 +1444,9 @@ extension LibraryViewModel {
     ///   wrote, which read its pages (`PageReaderVersions.notesSuccess(_:)`),
     ///   when its record still describes it and the book's file (V05): a
     ///   build that records every edit wrote it. One changed since its
-    ///   record is looked at as below. When only its line breaks can differ
-    ///   (`PageReaderVersions.isBehindInLineBreaksAlone(_:)`), it is read again
-    ///   where two of its lines run together, and only stamped otherwise.
+    ///   record is looked at as below. When the text tells by itself whether
+    ///   it would differ (`PageReaderVersions.changeToldByText(of:)`), it is
+    ///   read again only then, and only stamped otherwise.
     /// - A content.md that is exactly the file's text with its pages is
     ///   TextMouth's own too (`writtenWithPages`): a batch wrote it, then
     ///   stopped before it committed the book's record, since a quit does
@@ -1506,11 +1506,12 @@ extension LibraryViewModel {
                 contentChanged = true
             }
         }
-        // Text whose page reader has changed only its line breaks since tells
-        // by itself whether the reader of now would give it other words (B159).
-        if contentAsRecorded, PageReaderVersions.isBehindInLineBreaksAlone(book) {
+        // Text whose page reader has changed only its line breaks (B159) or
+        // its rows with pictures (B195) since tells by itself whether the
+        // reader of now would give it other words.
+        if contentAsRecorded, let isChanged = PageReaderVersions.changeToldByText(of: book) {
             let markdown = String(decoding: try access.read(cacheURL) { try Data(contentsOf: cacheURL) }, as: UTF8.self)
-            return MarkdownTree.read(markdown) { $0.runsLinesTogether } ? .readAgain : .writtenWithPages
+            return isChanged(markdown) ? .readAgain : .writtenWithPages
         }
         // Text an earlier page reader wrote, which read its pages, as its
         // record describes it, is read again without the compare (V05): a
