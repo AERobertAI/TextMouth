@@ -1,4 +1,5 @@
 import SwiftUI
+import TextMouthBase
 
 /// Extension for folder CRUD operations — creating, removing (with content
 /// relocation or deletion), moving, renaming, and querying folder contents.
@@ -135,7 +136,16 @@ extension LibraryViewModel {
     /// there (kept rows, V03) stay: each package where it is, and every
     /// folder holding one, this one included, with its row (stable020
     /// review, finding 1).
-    func removeFolderAndEverything(_ folder: BookFolder) {
+    ///
+    /// On the Mac, whatever is left once the books have gone is no listed
+    /// book's: a package kept by Remove from Library, one whose row is lost,
+    /// or a file put there in Finder. The question counted none of it, so it
+    /// goes to the Trash even where the preference deletes for good (B253).
+    /// - Parameter trashItem: Moves an item to the Trash; a test gives its own.
+    func removeFolderAndEverything(
+        _ folder: BookFolder,
+        trashItem: @escaping (URL) throws -> Void = FileImportService.moveToTrash
+    ) {
         let path = folder.fullPath
         // Validate again at the destructive boundary: legacy/edited indexes
         // can contain names rejected by today's creation UI, and an open
@@ -194,7 +204,9 @@ extension LibraryViewModel {
                     folderPath: path,
                     keepingPackagesOf: library.keptRowPackages,
                     keptFolders: library.keptRowFolders(inFolderTree: path),
-                    removeItem: recentlyDeleted?.store.removeEmptyFolders
+                    removeItem: recentlyDeleted?.store.removeEmptyFolders ?? { item in
+                        if !FolderContents.removeIfEmpty(item) { try trashItem(item) }
+                    }
                 )
                 _ = library.removeFolderAndContents(id: folder.id, keepingFolders: stayed)
             } catch {

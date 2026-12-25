@@ -70,6 +70,32 @@ final class RemovalOutcomeTests: XCTestCase {
         }
     }
 
+    /// A folder can hold what no row names: a book that Remove from Library
+    /// left there, or a file from Finder. The question counts none of it, so
+    /// it goes to the Trash even where books are deleted for good. A folder
+    /// with nothing in it just goes (B253).
+    func testDeleteEverythingMovesWhatNoRowNamesToTheTrash() throws {
+        try withRemovalPreferences(confirmsFirst: true, movesToTrash: false) {
+            for holdsSomething in [true, false] {
+                let folder = BookFolder(name: "Shelf-\(UUID().uuidString)")
+                let place = TextMouthPaths.libraryDir.appendingPathComponent(folder.fullPath, isDirectory: true)
+                try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+                addTeardownBlock { try? FileManager.default.removeItem(at: place) }
+                if holdsSomething { try Data("The listener's own".utf8).write(to: place.appendingPathComponent("Notes.txt")) }
+                let model = LibraryViewModel(initializeServices: false)
+                model.library = Library(folders: [folder])
+                var trashed: [String] = []
+
+                // This Trash moves nothing, so what it is given is still there.
+                model.removeFolderAndEverything(folder) { trashed.append($0.lastPathComponent) }
+
+                XCTAssertEqual(trashed, holdsSomething ? [folder.name] : [])
+                XCTAssertEqual(FileManager.default.fileExists(atPath: place.path), holdsSomething)
+                XCTAssertTrue(model.library.folders.isEmpty)
+            }
+        }
+    }
+
     /// While books move between folders, as a sync moves them, the folder may
     /// be taking in packages whose rows still name another one. Delete
     /// Everything waits, rather than delete books its question never counted.
