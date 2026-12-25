@@ -456,6 +456,8 @@ struct LibraryBookInfoSheet: View {
                 + (cloudStates.syncIsOn ? 90 : 0) + (book.webSource != nil ? 200 : 0)
         )
         .navigationTitle(LibrarySheetWording.infoTitle(book.title))
+        // The dimmed Cancel keeps the sheet open at Escape in a field too.
+        .escapeInFieldsPressesCancel()
         .task {
             // What each pop-up shown needs, read off the main actor, so the
             // sheet never waits on a large file (`BookInfoRereadModel.load()`).
