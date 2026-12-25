@@ -93,8 +93,9 @@ extension TranscriptStore {
     /// Runs as storage work, which a data-directory move waits for, and
     /// blocks while it reads and writes; call it off the main thread.
     /// - Throws: `TranscriptionError.notAnAudiobook`; `TranscriptCleanupError`
-    ///   when the transcript can't be read, changed, or would not change,
-    ///   or the book's audio changed since it was transcribed;
+    ///   when the transcript, or the copy an earlier cleanup kept, can't be
+    ///   read, the transcript changed, or would not change, or the book's
+    ///   audio changed since it was transcribed;
     ///   and what installing it throws.
     @discardableResult
     static func cleanUp(
@@ -129,8 +130,9 @@ extension TranscriptStore {
 
             let copyURL = TextMouthPaths.transcriptBeforeCleanupPath(in: book.tmbDirectory)
             // The copy an earlier cleanup kept, to put back should this one
-            // fail before it replaces the transcript.
-            let earlierCopy = try? SavedFile.readWithoutDownloading(copyURL)
+            // fail before it replaces the transcript. One that can't be read
+            // now couldn't be put back, so nothing takes its place (B267).
+            let earlierCopy = try transcriptBeforeCleanup(at: copyURL)
             try bytes.write(to: copyURL, options: .atomic)
             let installation: TranscriptInstallation
             do {
@@ -189,20 +191,12 @@ extension TranscriptStore {
             }
             guard current == expected else { throw TranscriptCleanupError.transcriptChanged }
             let copyURL = TextMouthPaths.transcriptBeforeCleanupPath(in: book.tmbDirectory)
+            guard let bytes = try transcriptBeforeCleanup(at: copyURL) else { throw TranscriptCleanupError.nothingToUndo }
             let previous: Transcript
-            switch SavedFile.read(copyURL, using: SavedFile.readWithoutDownloading) {
-            case .missing:
-                throw TranscriptCleanupError.nothingToUndo
-            case .inCloud:
-                throw TranscriptCleanupError.previousInCloud
-            case .unreadable(let reason):
-                throw TranscriptCleanupError.previousUnusable(reason)
-            case .contents(let bytes):
-                do {
-                    previous = try decoded(bytes)
-                } catch {
-                    throw TranscriptCleanupError.previousUnusable(describe(error))
-                }
+            do {
+                previous = try decoded(bytes)
+            } catch {
+                throw TranscriptCleanupError.previousUnusable(describe(error))
             }
             if let reason = previous.validationFailure() {
                 throw TranscriptCleanupError.previousUnusable(reason)
@@ -228,6 +222,19 @@ extension TranscriptStore {
             }
             DiagnosticLog.event(.storage, "\(cleanupUndoneTag): \(book.title): the transcript from before the cleanup is back")
             return installation
+        }
+    }
+
+    /// The bytes of the transcript that a cleanup kept at `copyURL`, or nil
+    /// when there is none. Nothing is downloaded.
+    /// - Throws: `TranscriptCleanupError` when one is there and can't be
+    ///   read now.
+    private static func transcriptBeforeCleanup(at copyURL: URL) throws -> Data? {
+        switch SavedFile.read(copyURL, using: SavedFile.readWithoutDownloading) {
+        case .missing: return nil
+        case .contents(let bytes): return bytes
+        case .inCloud: throw TranscriptCleanupError.previousInCloud
+        case .unreadable(let reason): throw TranscriptCleanupError.previousUnusable(reason)
         }
     }
 
