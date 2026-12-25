@@ -577,8 +577,9 @@ final class StagedImportTests: XCTestCase {
 
     /// The name a source is staged under is its own, unless it is the text
     /// cache's in any case, when it is "content (book)" with the source's
-    /// own extension, spelled as the source spells it.
-    func testTheStagedNameStepsAsideOnlyForTheTextCachesName() {
+    /// own extension, spelled as the source spells it. A hidden source's
+    /// loses the periods it begins with, and is looked at only then (FU94).
+    func testTheStagedNameStepsAsideOnlyForTheTextCachesNameAndAHiddenOne() {
         let cases: [(source: String, staged: String)] = [
             ("content.md", "content (book).md"),
             ("Content.md", "content (book).md"),
@@ -587,10 +588,57 @@ final class StagedImportTests: XCTestCase {
             ("content.markdown", "content.markdown"),
             ("content.txt", "content.txt"),
             ("content (book).md", "content (book).md"),
+            (".notes.md", "notes.md"),
+            ("...notes.v2.md", "notes.v2.md"),
+            (".Content.md", "content (book).md"),
+            (".content.md.notes.txt", "book.txt"),
+            ("..md", "book.md"),
+            (".0E984725-C51C-4BF4-9960-E1C80E27ABA0.epub", "0E984725-C51C-4BF4-9960-E1C80E27ABA0.epub"),
         ]
         for (source, staged) in cases {
             let url = URL(fileURLWithPath: "/Books/\(source)", isDirectory: false)
             XCTAssertEqual(FileImportService.stagedFileName(for: url), staged, source)
+        }
+    }
+
+    // MARK: - A Hidden Book File
+
+    /// A hidden file, whose name begins with a period, gets a visible name in
+    /// its package, so a scan of the library and the sync take it for the
+    /// book's (FU94). The file it came from stays as it is.
+    func testAHiddenFileGetsAVisibleNameInItsPackage() throws {
+        let bytes = Data("# Notes\n\nCoil the line before stowing it.\n".utf8)
+        let source = try makeSource(named: ".notes.md", bytes: bytes)
+
+        let book = try FileImportService.importFileWithReport(from: source, toFolder: folderPath).book
+
+        XCTAssertEqual(book.filePath, book.tmbDirectory.appendingPathComponent("notes.md").path)
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), bytes)
+        XCTAssertEqual(StoreBackup.role(of: book.bookFileURL.lastPathComponent), "content")
+        XCTAssertEqual(try Data(contentsOf: source), bytes, "the listener's own file")
+    }
+
+    /// Rebuild Library finds a book whose file an older TextMouth left hidden
+    /// in its package, by the name in the book's record (FU94). Only that
+    /// name counts: another hidden file there is no book, with or without a
+    /// file that is.
+    func testRebuildFindsABookWhoseFileIsHiddenInItsPackage() throws {
+        for (recorded, found) in [(".notes.md", ".notes.md"), (".gone.md", nil), ("gone.md", nil)] as [(String, String?)] {
+            let source = try makeSource(named: "notes.md", bytes: Data("# Notes\n\nCoil the line before stowing it.\n".utf8))
+            var book = try FileImportService.importFileWithReport(from: source, toFolder: folderPath).book
+            let shelf = book.tmbDirectory.deletingLastPathComponent()
+            defer { try? FileManager.default.removeItem(at: book.tmbDirectory) }
+            let hidden = book.tmbDirectory.appendingPathComponent(".notes.md")
+            try FileManager.default.moveItem(at: book.bookFileURL, to: hidden)
+            book.filePath = book.tmbDirectory.appendingPathComponent(recorded).path
+            try book.saveBookInfoThrowing()
+
+            var rebuilt = Library()
+            FileImportService.adoptOrphanedTMBPackages(library: &rebuilt, libraryDirectory: shelf)
+
+            XCTAssertEqual(rebuilt.books.map(\.id), found == nil ? [] : [book.id], recorded)
+            XCTAssertEqual(rebuilt.books.first?.bookFileURL.lastPathComponent, found, recorded)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: hidden.path), "\(recorded): the file stays where it is")
         }
     }
 

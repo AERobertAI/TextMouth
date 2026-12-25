@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
@@ -29,12 +30,12 @@ final class LostWebBookTests: XCTestCase {
         OnePageServer.validators.value = []
     }
 
-    /// The page as its server has it, with the paragraph `news` before the others.
-    private static func page(news: String? = nil) -> OnePageServer.Page {
+    /// The page as its server has it, called `title`, with the paragraph `news` before the others.
+    private static func page(news: String? = nil, titled title: String = "The Harbour Ferry") -> OnePageServer.Page {
         let text = ([news].compactMap { $0 } + paragraphs).map { "<p>\($0)</p>" }.joined(separator: "\n")
         return OnePageServer.Page(type: "text/html; charset=utf-8", body: """
-        <!DOCTYPE html><html><head><title>The Harbour Ferry</title></head>
-        <body><main><article><h1>The Harbour Ferry</h1>
+        <!DOCTYPE html><html><head><title>\(title)</title></head>
+        <body><main><article><h1>\(title)</h1>
         \(text)
         </article></main></body></html>
         """)
@@ -64,6 +65,7 @@ final class LostWebBookTests: XCTestCase {
         var source = WebSource(address: Self.address)
         source.reloadHours = hours
         source.etag = OnePageServer.etag
+        source.lastChecked = Date(timeIntervalSince1970: 1_790_000_000)
         var book = try FileImportService.importFileWithReport(from: file, checksum: nil, toFolder: "Coast", web: WebImportOrigin(source: source)).book
         let content = try openedContent(of: book)
         let here = try place(of: "Gulls follow", in: content), bell = try place(of: "A bell on", in: content)
@@ -104,12 +106,15 @@ final class LostWebBookTests: XCTestCase {
     }
 
     /// Checks that `book` is here again, with `news` in its text, and that its place and its bookmark are at their words.
-    private func assertIsBack(_ book: Book, in model: LibraryViewModel, with news: String, line: UInt = #line) throws {
+    /// It is reloaded every `hours`, as before.
+    private func assertIsBack(
+        _ book: Book, in model: LibraryViewModel, with news: String, every hours: Int? = 6, line: UInt = #line
+    ) throws {
         let row = try row(book, in: model)
         XCTAssertEqual(model.library.books.count, 1, line: line)
         XCTAssertFalse(row.awaitsFirstWebLoad, line: line)
         XCTAssertNil(WebSourceWording.rowNote(for: row), line: line)
-        XCTAssertEqual(row.webSource?.reloadHours, 6, line: line)
+        XCTAssertEqual(row.webSource?.reloadHours, hours, line: line)
         XCTAssertEqual(row.folderPath, "Coast", line: line)
         let content = try openedContent(of: row)
         XCTAssertTrue(content.chapters.contains { $0.text.contains(news) }, "the page isn't the one the address has now", line: line)
@@ -225,6 +230,96 @@ final class LostWebBookTests: XCTestCase {
         XCTAssertEqual(try row(book, in: model).bookmarks.map(\.label), ["The bell"], "the page without its words lost the bookmark")
     }
 
+    /// The page at a lost book's address that has neither the book's title nor its text may be another page. It never comes
+    /// under the listener's place unasked, however many words it has, and whether or not the book's own words were counted
+    /// (FU111). TextMouth's own reload leaves it, and Book Information says why.
+    func testALostBookTakesNoOtherPageUnasked() async throws {
+        for words in [nil, 200] as [Int?] {
+            let model = try makeLibrary(), book = try addBook(to: model)
+            model.updateBook(id: book.id) { $0.totalWordCount = words }
+            try lose(book)
+            OnePageServer.page.value = Self.page(news: Self.news, titled: "Winter Timetable")
+
+            let scheduled = await model.reloadFromWeb(bookID: book.id, network: network, origin: .scheduled)
+            XCTAssertEqual(scheduled, .kept(WebSourceWording.mayBeAnotherPage))
+            XCTAssertEqual(try row(book, in: model).webSource?.lastProblem, WebSourceWording.mayBeAnotherPage)
+            let opened = await refusal(of: book, in: model)
+            XCTAssertEqual(opened, .webAddress("\(WebSourceWording.mayBeAnotherPage) \(WebSourceWording.askInBookInformation)"))
+            let waiting = try row(book, in: model)
+            XCTAssertTrue(waiting.awaitsFirstWebLoad)
+            XCTAssertEqual(waiting.readingPosition, book.readingPosition)
+            XCTAssertEqual(waiting.bookmarks, book.bookmarks)
+
+            guard case .asks(let question) = await model.reloadFromWeb(bookID: book.id, network: network) else {
+                return XCTFail("nothing was asked")
+            }
+            XCTAssertEqual(question.message, WebSourceWording.mayBeAnotherPage)
+            XCTAssertEqual(question.safeAnswer, "Cancel", "a book whose copy is gone has none to keep")
+            let taken = await model.finishReload(question, replacing: true)
+            XCTAssertEqual(taken, .updated(WebSourceWording.updated(bookTitle: book.title)))
+            try assertIsBack(book, in: model, with: "sails at six")
+        }
+    }
+
+    #if os(macOS)
+    /// Escape and Return both leave the book as it is when a page is asked about, and only Replace takes the page (FU111).
+    func testOnlyReplaceTakesAPageAskedAbout() throws {
+        let folder = try makeSandboxDirectory("asked-about-page")
+        let page = WebDownload(
+            file: folder.appendingPathComponent("page.html"), folder: folder, source: WebSource(address: Self.address), isPage: true, isArchive: false
+        )
+        let book = Book(title: "The Harbour Ferry", format: .html, filePath: "/Users/reader/f.html", md5Hash: "f")
+        // The library doesn't hold the book, so Replace ends in words at once, and the other answers in none.
+        let reload = WebReloadModel(book: book, library: try makeLibrary(), network: network, announce: { _ in })
+        let title = WebSourceWording.confirmTitle(bookTitle: book.title)
+
+        try withHostedView(Text("The page").modifier(WebReloadQuestionAlert(reload: reload)), until: { _ in true }) { hostingView in
+            try assertOnlyTheAnswerActs("Replace", to: title, over: hostingView, isDone: { reload.message != nil }) {
+                reload.question = WebReloadQuestion(
+                    bookID: book.id, download: page, title: title, message: WebSourceWording.confirmMessage, safeAnswer: WebSourceWording.keepButton
+                )
+            }
+        }
+        XCTAssertNil(reload.question)
+    }
+    #endif
+
+    /// A lost book that the listener gave a title of its own takes the page it had without a question.
+    func testALostBookOfAnotherTitleTakesThePageItHad() async throws {
+        let model = try makeLibrary(), book = try addBook(to: model)
+        // The page is fetched once, so that the row knows what its text was.
+        OnePageServer.page.value = Self.page(news: Self.news)
+        model.updateBook(id: book.id) { $0.webSource?.etag = nil }
+        _ = await model.reloadFromWeb(bookID: book.id, network: network)
+        model.updateBook(id: book.id) { $0.title = "Ferry times" }
+        try lose(try row(book, in: model))
+
+        let outcome = await model.reloadFromWeb(bookID: book.id, network: network)
+
+        XCTAssertEqual(outcome, .updated(WebSourceWording.updated(bookTitle: "Ferry times")))
+        try assertIsBack(book, in: model, with: "sails at six")
+    }
+
+    /// What tells a lost book's page from another: the title or the text its row recorded. A book whose files are here is
+    /// asked about only as before, and one never fetched here takes any page.
+    func testWhatTellsALostBooksPage() {
+        var book = Book(title: "The Harbour Ferry", format: .html, filePath: "/Users/reader/f.html", md5Hash: "f")
+        book.webSource = WebSource(address: Self.address)
+        book.webSource?.digest = "own"
+        func doubt(title: String?, digest: String) -> String? {
+            LibraryViewModel.doubt(about: WebPageText.Reading(title: title, wordCount: 400, digest: digest), replacing: book)
+        }
+        XCTAssertNil(doubt(title: "Winter Timetable", digest: "other"), "the book is here")
+        book.webSource?.awaitsFirstLoad = true
+        XCTAssertNil(doubt(title: "Winter Timetable", digest: "other"), "it was never here")
+        book.webSource?.lastChecked = Date(timeIntervalSince1970: 1_790_000_000)
+        XCTAssertEqual(doubt(title: "Winter Timetable", digest: "other"), WebSourceWording.mayBeAnotherPage)
+        XCTAssertEqual(doubt(title: nil, digest: "other"), WebSourceWording.mayBeAnotherPage)
+        XCTAssertNil(doubt(title: nil, digest: "own"))
+        XCTAssertNil(doubt(title: "The Harbour Ferry", digest: "other"))
+        XCTAssertEqual(LibraryViewModel.doubt(about: nil, replacing: book), WebSourceWording.mayBeAnotherPage, "a page that can't be read")
+    }
+
     /// A stop after the package was made and before the library was saved leaves a row that says the book is here. The next
     /// look puts that right.
     func testAStopBetweenThePackageAndTheRowIsMadeGood() async throws {
@@ -288,17 +383,33 @@ final class LostWebBookTests: XCTestCase {
         XCTAssertEqual(lost, .atItsAddress, "something else kept the book from being fetched again")
     }
 
-    /// A book that only the listener reloads isn't fetched unasked: its files are the sync's to bring back.
-    func testABookReloadedByHandIsNotFetchedUnasked() async throws {
-        let model = try makeLibrary()
+    /// The files of a book that only the listener reloads are the sync's to bring back, also at a launch where sync hasn't
+    /// begun yet. Where sync is off, only the address has them: the book comes from there, and stays one that the listener
+    /// alone reloads (FU111).
+    func testABookReloadedByHandIsFetchedOnlyWhereSyncIsOff() async throws {
+        let model = try makeLibrary(), preferences = TextMouthRuntime.current.preferences, wasOn = SyncActivity.isOn
         let book = try addBook(to: model, every: nil)
+        addTeardownBlock {
+            SyncActivity.set(wasOn)
+            SyncPreferences.storeID.write(nil, to: preferences)
+        }
         try lose(book)
+        OnePageServer.page.value = Self.page(news: Self.news)
 
-        let files = await model.lookForWebBook(book.id)
+        SyncActivity.set(false)
+        for (storeID, isOn) in [(UUID(), false), (nil, true)] as [(UUID?, Bool)] {
+            SyncPreferences.storeID.write(storeID, to: preferences)
+            SyncActivity.set(isOn)
+            let files = await model.lookForWebBook(book.id)
+            XCTAssertEqual(files, .here)
+            XCTAssertEqual(model.bookByID(book.id), book)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: book.tmbDirectory.path))
+        }
 
-        XCTAssertEqual(files, .here)
-        XCTAssertEqual(model.bookByID(book.id), book)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: book.tmbDirectory.path))
+        SyncActivity.set(false)
+        let refused = await refusal(of: book, in: model)
+        XCTAssertNil(refused)
+        try assertIsBack(book, in: model, with: "sails at six", every: nil)
     }
 
     // MARK: Readers

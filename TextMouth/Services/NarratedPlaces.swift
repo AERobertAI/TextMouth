@@ -40,16 +40,19 @@ enum NarratedPlaces {
         var putNear = PutNear()
     }
 
-    /// The places that went only to the words nearest to theirs, which can be in another chapter: the listener hears of them
-    /// once the recording is in the library, since nothing at such a place says that it isn't the one they marked.
+    /// The places that went only to the words nearest to theirs, which can be in another chapter, and the skipped headings
+    /// that wait since the recording has none like them (FU111): the listener hears of both once the recording is in the
+    /// library, since nothing there says that a place isn't the one they marked, or that a section may be read again.
     struct PutNear: Equatable, Sendable {
         /// Whether the reading position is one.
         var hasPosition = false
         /// The numbers of the bookmarks among them, in the bookmarks' order.
         var bookmarkNumbers: [Int] = []
+        /// The words of the skipped headings that wait, in the book's order.
+        var waitingHeadings: [String] = []
 
-        /// What the listener hears, or nil when every place is at its own words. Bookmarks are named by their numbers, as a
-        /// note may be long or empty.
+        /// What the listener hears, or nil when every place is at its own words and every skip has its heading. Bookmarks
+        /// are named by their numbers, as a note may be long or empty.
         var sentence: String? {
             var sentences: [String] = []
             if hasPosition {
@@ -60,6 +63,10 @@ enum NarratedPlaces {
                 let names = CountWording.firstNames(bookmarkNumbers.map(BookExportWording.untitledBookmark(number:)))
                 // Translators: Said after Replace Existing put an audiobook in place of a copy read aloud from text, when the audiobook's recording doesn't read the words at some of the listener's bookmarks. %1$lld is how many bookmarks; %2$@ lists them by number, such as "Bookmark 2 and Bookmark 5".
                 sentences.append(InterfaceText.line("narratedPlaces.bookmarksPutNear", "\(number: bookmarkNumbers.count) bookmarks are at the nearest words the recording reads, because it doesn't read their own: \(names)."))
+            }
+            if !waitingHeadings.isEmpty {
+                // Translators: Said after Replace Existing put an audiobook in place of a copy read aloud from text, when the listener had TextMouth skip sections of that copy whose headings the audiobook doesn't have. %@ lists those headings in quotation marks, one or more, such as "“Notes” and “Index”".
+                sentences.append(InterfaceText.line("narratedPlaces.cannotBeSkipped", "Can't be skipped in the recording, because it has no such heading: \(CountWording.quotedNames(waitingHeadings))."))
             }
             return sentences.isEmpty ? nil : SentenceWording.joined(sentences)
         }
@@ -144,16 +151,19 @@ enum NarratedPlaces {
             moved.position = position
         }
         moved.bookmarks = bookmarks(saved.bookmarks, at: found.marks.map(\.place), in: narration.recording)
+        var waiting: [String] = []
         for (skip, spot) in zip(saved.skippedHeadings, found.marks.dropFirst(saved.bookmarks.count)) {
             if let heading = headingNamed(by: skip, at: spot, in: narration.recording) {
                 if !moved.skippedHeadings.contains(where: { $0.id == heading.id }) { moved.skippedHeadings.append(heading) }
             } else {
                 moved.waitingSkippedHeadings.append(skip)
+                waiting.append(oneLine(skip.label))
             }
         }
         return Moved(places: moved, putNear: PutNear(
             hasPosition: found.position?.fit == .nearest,
-            bookmarkNumbers: zip(saved.bookmarks, found.marks).filter { $1.fit == .nearest }.map { $0.0.number }
+            bookmarkNumbers: zip(saved.bookmarks, found.marks).filter { $1.fit == .nearest }.map { $0.0.number },
+            waitingHeadings: waiting
         ))
     }
 

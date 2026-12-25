@@ -1424,14 +1424,19 @@ enum ImportAudioConverter {
     ///   removes its sources before its converted files take their final
     ///   names, and a removed file's path cannot be resolved. When nil, each
     ///   is read from the source, which must then still be there.
+    /// - Returns: False when the manifest can't be read as one, as midway
+    ///   through an edit, and so was left as it is.
+    @discardableResult
     static func renameTracks(
         of conversions: [Conversion],
         inManifestOf folder: URL,
         bookID: UUID?,
         sourceNames: [String]? = nil
-    ) throws {
-        guard !conversions.isEmpty, let location = AudioManifestLocation.find(in: folder) else { return }
+    ) throws -> Bool {
+        guard !conversions.isEmpty, let location = AudioManifestLocation.find(in: folder) else { return true }
+        var isRead = false
         try BookManifestFile.change(manifestAt: location, of: bookID) { object in
+            isRead = true
             for (index, conversion) in conversions.enumerated() {
                 let sourceName = sourceNames.flatMap { $0.indices.contains(index) ? $0[index] : nil }
                     ?? AudioBookParser.relativeName(of: conversion.source, in: folder)
@@ -1442,6 +1447,7 @@ enum ImportAudioConverter {
                 )
             }
         }
+        return isRead
     }
 
     /// Removes the files `conversions` were made from, once their converted
