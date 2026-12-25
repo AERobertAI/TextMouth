@@ -199,6 +199,40 @@ final class AudioEditSaveTests: XCTestCase {
         }
     }
 
+    /// While one track is still to be downloaded, no other can be edited, nor
+    /// can edits made before be saved: the save reads every track afresh, so
+    /// the missing one's chapter would go, and a bookmark in it would name
+    /// another chapter.
+    func testAnEditWaitsForATrackThatIsAway() async throws {
+        let (model, book, package) = try makeLibraryBookOfTracks(withManifest: false)
+        model.updateBook(id: book.id) { $0.bookmarks = [Bookmark(number: 1, chapterIndex: 1, characterOffset: 5)] }
+        let session = try await AudioEditSession.open(bookID: book.id, audioFile: "audio/1.wav", in: model)
+        try await session.perform(.trimEnd(at: 1))
+        let before = try XCTUnwrap(model.bookByID(book.id))
+        try book.writeSyncPointer(away: ["audio/2.flac"], here: ["audio/1.wav", "audio/3.wav"])
+        try FileManager.default.removeItem(at: package.appendingPathComponent("audio/2.flac"))
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+
+        do {
+            try await session.save()
+            XCTFail("a book without one of its tracks was saved")
+        } catch {
+            XCTAssertEqual(error as? AudioEditError, .audioInCloud)
+        }
+        session.close()
+        do {
+            try await AudioEditSession.open(bookID: book.id, audioFile: "audio/1.wav", in: model).close()
+            XCTFail("a book without one of its tracks was opened")
+        } catch {
+            XCTAssertEqual(error as? AudioEditError, .audioInCloud)
+        }
+
+        XCTAssertEqual(try AudioTestFixtures.floatSamples(of: package.appendingPathComponent("audio/1.wav")).count, 16_000)
+        XCTAssertEqual(model.bookByID(book.id), before)
+    }
+
     // MARK: - Helpers
 
     /// How a book's file is written.

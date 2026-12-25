@@ -129,7 +129,8 @@ extension LibraryViewModel {
     /// chapters as they lay over the file before the save and after it
     /// (`AudioEditPlaces`); without a route they stay where they are.
     /// - Throws: `AudioEditError.bookNotInLibrary`, `.bookIsOpen` for a book
-    ///   open in a reader, or the render's errors.
+    ///   open in a reader, `.audioInCloud` (`requireWholeAudio(of:)`), or the
+    ///   render's errors.
     func saveAudioEdits(
         ofBook bookID: UUID,
         audioFile: String? = nil,
@@ -228,6 +229,18 @@ extension LibraryViewModel {
         )
     }
 
+    /// Throws `AudioEditError.audioInCloud` while any audio file of `book` is
+    /// still to be downloaded, whichever track the edits are of. A save reads
+    /// every track afresh: one that isn't here would lose its chapter, and a
+    /// bookmark in it would name another. Lists the package, so call it off
+    /// the main thread.
+    nonisolated static func requireWholeAudio(of book: Book) throws {
+        let access = MaintenanceFileAccess.live
+        if let away = access.fileInCloud(of: book, reading: .content), access.canBeDownloaded(away) {
+            throw AudioEditError.audioInCloud
+        }
+    }
+
     /// Makes what renders the filters and gain changes of a book's edits on
     /// `engine`, or, when nil, on the one in force now: the installed ffmpeg
     /// when the setting allows and one is found, or TextMouth's own filters
@@ -268,6 +281,7 @@ extension LibraryViewModel {
         now: Date,
         progress: (@Sendable (Double) -> Void)?
     ) throws -> RenderedBook {
+        try requireWholeAudio(of: book)
         let previousLayout = readsLayout ? try? BookContentAnalysisService.load(book: book).index : nil
         let render = try AsyncBridge.waitForResult {
             try await AudioEditBookRender.run(request, now: now, progress: progress)
