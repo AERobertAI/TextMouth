@@ -119,6 +119,19 @@ final class UndescribedPictureTests: XCTestCase {
         XCTAssertEqual(try heard(described), "The file boat.png on a desk")
     }
 
+    /// An old Kindle book gives its pictures numbers and no address: the one it
+    /// shows time after time is an ornament there too.
+    func testAnOldKindleBooksOrnamentIsSilent() throws {
+        let scene = "<p>Words.</p><p><img recindex=\"00007\"></p>"
+        let html = "<html><body>" + scene + scene + scene + "<p>End.</p><p><img recindex=\"00008\"></p></body></html>"
+        let markdown = try HTMLToMarkdownConverter.convert(html)
+        XCTAssertEqual(PictureMarkdown.images(in: markdown).map(\.destination), Array(repeating: "recindex:00007", count: 3) + ["recindex:00008"])
+        XCTAssertEqual(try heard(markdown).components(separatedBy: Self.note).count, 2)
+        // The text the launch compares with an older one has no such address.
+        let plain = try HTMLToMarkdownConverter.convert(html, includesPages: false)
+        XCTAssertFalse(plain.contains("recindex"), plain)
+    }
+
     /// In a heading, a picture's file name is no word of its label, and the
     /// picture says below it that it has no description.
     func testAFileNameIsNoWordOfAHeading() throws {

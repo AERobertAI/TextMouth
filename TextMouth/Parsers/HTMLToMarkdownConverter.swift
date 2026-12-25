@@ -370,9 +370,9 @@ package enum HTMLToMarkdownConverter {
         // the direct reader reads it, rather than inside the brackets.
         case "img":
             let alt = HTMLReadingText.alternativeText(of: element)
-            let src = (try? element.attr("src")) ?? ""
+            let source = pictureSource(of: element, context: context)
             appendSpaced(alt ?? "", to: &result, context: context) { core, _ in
-                PictureMarkdown.image(core, source: src, isDecoration: alt != nil && core.allSatisfy(\.isWhitespace))
+                PictureMarkdown.image(core, source: source, isDecoration: alt != nil && core.allSatisfy(\.isWhitespace))
             }
 
         // Lists
@@ -440,9 +440,21 @@ package enum HTMLToMarkdownConverter {
             guard !context.readingFlow.excludes(child) else { return [] }
             guard child.tagName().lowercased() == "img" else { return undescribedPictures(in: child, context: context) }
             let words = HTMLReadingText.alternativeText(of: child)
-            guard (words ?? "").allSatisfy(\.isWhitespace), let source = try? child.attr("src"), !source.isEmpty else { return [] }
+            let source = pictureSource(of: child, context: context)
+            guard (words ?? "").allSatisfy(\.isWhitespace), !source.isEmpty else { return [] }
             return [PictureMarkdown.image("", source: source, isDecoration: words != nil)]
         }
+    }
+
+    /// The address of the picture `image` shows; empty when it has none. A
+    /// MOBI 6 book gives its pictures no address but a number, `recindex`,
+    /// which is what tells an ornament shown many times from other pictures
+    /// (`PictureMarkdown.ornamentCount`). A text without pages has none, as
+    /// before, since the launch compares it with the stored one.
+    private static func pictureSource(of image: Element, context: Context) -> String {
+        let source = (try? image.attr("src")) ?? ""
+        guard source.isEmpty, context.includesPages, let number = try? image.attr("recindex"), !number.isEmpty else { return source }
+        return "recindex:" + number // l10n: no (an address in the stored text)
     }
 
     /// Write one row of a table read with commas (B26). Each cell is
