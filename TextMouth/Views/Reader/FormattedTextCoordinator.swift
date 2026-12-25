@@ -834,8 +834,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     ///
     /// Previous page and Next page, one page at a time (FR95), do the same
     /// with the book's pages, and go on into the chapter before or after.
-    /// They move no focus: where VoiceOver goes by itself in the new page is
-    /// still to be heard, and where it should go is the user's to say.
+    /// Both put focus on the page's first paragraph, as the user chose.
     ///
     /// The view then holds the part as it holds the person's own scroll:
     /// while focus stays in it, and for a few seconds without
@@ -856,7 +855,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         } else {
             return
         }
-        if pages == nil { focus(direction == .next ? .first : .last) }
+        focus(direction == .next || pages != nil ? .first : .last)
     }
 
     /// The nearest chapter before or after chapter `index` that shows

@@ -395,9 +395,8 @@ final class FormattedTextFollowingTests: XCTestCase {
 
     /// Next page and Previous page go through the pages, over the chapters'
     /// ends and past a chapter without a word, and stand only where there is
-    /// a page to go to. They ask for no focus: where VoiceOver should go is
-    /// the user's to say.
-    func testNextPageAndPreviousPageGoThroughTheBookAndMoveNoFocus() async throws {
+    /// a page to go to. Both put VoiceOver on the page's first paragraph.
+    func testNextPageAndPreviousPageGoThroughTheBookToTheFirstParagraph() async throws {
         let host = pagedHost()
         defer { host.takeDown() }
         host.focusIsInView = true
@@ -413,6 +412,8 @@ final class FormattedTextFollowingTests: XCTestCase {
             XCTAssertTrue(loaded, "Next page loaded nothing")
             let words = await shownWords(in: host)
             XCTAssertEqual(words.last, expected)
+            let active = await focused(in: host)
+            XCTAssertEqual(active, "b0", "Next page")
         }
         buttons = await partButtons(in: host)
         XCTAssertEqual(buttons, [true, false], "the book's last page has a page after it")
@@ -422,10 +423,11 @@ final class FormattedTextFollowingTests: XCTestCase {
             XCTAssertTrue(loaded, "Previous page loaded nothing")
             let words = await shownWords(in: host)
             XCTAssertEqual(words.last, expected)
+            let active = await focused(in: host)
+            XCTAssertEqual(active, "b0", "Previous page")
         }
-        XCTAssertEqual(host.focusRequests, 0, "a page turned by its button moved VoiceOver")
-        let active = await focused(in: host)
-        XCTAssertEqual(active, "")
+        XCTAssertEqual(host.coordinator.chapter?.blocks.count, 2, "a page of one paragraph can't tell its first from its last")
+        XCTAssertEqual(host.focusRequests, 2 * onward.count)
         XCTAssertTrue(host.played.isEmpty, "turning a page moved speech")
     }
 
