@@ -275,6 +275,10 @@ So nothing is said of an EPUB that lost pictures and nothing else.
   On the iPhone, a shown password turns to dots when another app comes to the front.
   A locked book's row says "Locked".
   Opening it asks for the password, unless a remembered one fits; Remember this password keeps it in this device's Keychain, and Remove the password from this book rewrites the book's own file without it.
+  Remove Password…, in the Book menu on the Mac and in Book Info from the open book on the iPhone, does the same later, once the book is unlocked.
+  It asks first, since anyone who has the book's file can then read it, and Return and Escape press Cancel.
+  The original file you imported keeps its password.
+  If the file can't be rewritten, as on a full disk, VoiceOver says so, and the book stays as it was, with its password.
   While it is open nothing of its text is written to disk: no text cache, headings, search text, or saved words, and its sections cannot be skipped.
   A PDF that only restricts copying or printing is not locked and imports as usual.
 - A ZIP, RAR, or 7z archive whose files a password protects, when it holds several books or an audiobook's tracks, asks for its password once, in a panel headed Unlock and the archive's name, which says "This archive is protected by a password."
