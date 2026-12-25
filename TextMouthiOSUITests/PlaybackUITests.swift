@@ -434,6 +434,26 @@ final class PlaybackUITests: TextMouthUITestCase {
         XCTAssertTrue(whatNamesIt.waitForNonExistence(timeout: Self.patience), "The book is still there:\n\(app.debugDescription)")
     }
 
+    // MARK: - The Conversion Play Waits For (FR118)
+
+    /// Play of a book whose audio must be converted first shows how far that is, above the book, with Cancel. Cancel takes
+    /// both away and stops the book, and the next Play starts over.
+    func testCancelInTheReaderEndsTheConversionThatPlayStarted() throws {
+        try requireSound("Pressing Play")
+        let app = try launchIntoABookThatMustBeConverted()
+        let cancel = app.buttons["Cancel"]
+        for time in ["first", "second"] {
+            try pressPlay(in: app)
+            XCTAssertTrue(cancel.appears(within: Self.patience), "No Cancel after the \(time) Play:\n\(app.debugDescription)")
+            assertOrder(["Converting Audio", "Cancel", "Pause"], in: try elementsInOrder(of: app))
+            keepScreenshot(of: app, named: "Reader, its audio being converted, \(time)")
+
+            cancel.tap()
+            XCTAssertTrue(cancel.waitForNonExistence(timeout: Self.patience), "The strip stayed after Cancel:\n\(app.debugDescription)")
+            XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "The book still waits after Cancel:\n\(app.debugDescription)")
+        }
+    }
+
     // MARK: - Helpers
 
     /// Waits for the time left to fall below `first`, and fails when it stands still for 15 seconds. The value changes

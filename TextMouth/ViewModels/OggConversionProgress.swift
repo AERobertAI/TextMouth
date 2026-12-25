@@ -118,6 +118,9 @@ final class OggConversionProgress: ObservableObject {
         let bookID: UUID?
         /// Whether somebody asked for it, rather than the pass.
         let isAsked: Bool
+        /// Whether a reader's Play asked for it, rather than the audio editor
+        /// or a transcription.
+        let isByPlay: Bool
         /// The work, which waits for the conversions before it.
         var task: Task<Void, Never>?
         /// Whether its turn has come.
@@ -128,9 +131,10 @@ final class OggConversionProgress: ObservableObject {
         /// of its other files (`noteChange(of:)`).
         var hasChangedBook = false
 
-        init(bookID: UUID?, isAsked: Bool) {
+        init(bookID: UUID?, isAsked: Bool, isByPlay: Bool) {
             self.bookID = bookID
             self.isAsked = isAsked
+            self.isByPlay = isByPlay
         }
     }
 
@@ -158,6 +162,13 @@ final class OggConversionProgress: ObservableObject {
         line.contains { $0.isAsked && !$0.isCancelled && $0.bookID == bookID }
     }
 
+    /// Whether Play started the conversion of the book `bookID` that is in line
+    /// or under way, so that its Cancel in the reader takes VoiceOver to Play
+    /// (FR118). A Play that found it asked for already didn't.
+    func isStartedByPlay(_ bookID: UUID) -> Bool {
+        line.contains { $0.isByPlay && !$0.isCancelled && $0.bookID == bookID }
+    }
+
     /// How much of the book `bookID` is converted, from 0 to 99: 0 before its
     /// turn, and while a conversion of it that was cancelled clears up, since
     /// the next one starts over.
@@ -174,14 +185,16 @@ final class OggConversionProgress: ObservableObject {
     ///   - bookID: The book, which counts as converting from now until `work`
     ///     ends if somebody asked for it.
     ///   - asked: Whether somebody did, rather than the pass at launch.
+    ///   - byPlay: Whether that was a reader's Play (`isStartedByPlay(_:)`).
     @discardableResult
     func enqueue(
         bookID: UUID? = nil,
         asked: Bool = true,
+        byPlay: Bool = false,
         _ work: @escaping @MainActor () async -> OggBookConversionResult,
         then ended: @escaping @MainActor (OggBookConversionResult) -> Void = { _ in }
     ) -> Task<Void, Never> {
-        let job = Job(bookID: bookID, isAsked: asked)
+        let job = Job(bookID: bookID, isAsked: asked, isByPlay: byPlay)
         let previous = lastInLine
         let task = Task { @MainActor [weak self] in
             await previous?.value

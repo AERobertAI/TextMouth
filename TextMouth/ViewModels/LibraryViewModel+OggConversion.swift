@@ -269,9 +269,11 @@ extension LibraryViewModel {
     /// tells the listener why it can't. When none waits any more, the
     /// listener is told here: aloud once the book can be played, and in an
     /// alert when it can't.
-    func requestOggConversion(ofBook bookID: UUID, access: MaintenanceFileAccess = .live) {
+    /// - Parameter byPlay: Whether a reader's Play asks
+    ///   (`OggConversionProgress.isStartedByPlay(_:)`).
+    func requestOggConversion(ofBook bookID: UUID, byPlay: Bool = false, access: MaintenanceFileAccess = .live) {
         guard !oggConversion.isAskedFor(bookID) else { return }
-        oggConversion.enqueue(bookID: bookID) { [weak self] in
+        oggConversion.enqueue(bookID: bookID, byPlay: byPlay) { [weak self] in
             var result = OggBookConversionResult.waiting(.bookChanged)
             for _ in 1...2 where result == .waiting(.bookChanged) {
                 guard let self, !Task.isCancelled else { break }
@@ -336,10 +338,15 @@ extension LibraryViewModel {
     /// is finished instead, and says so as any other does, or that it failed,
     /// when only some of them are converted (FU107). The next Play converts
     /// what is left.
-    /// - Parameter words: What the listener hears, given the book's title.
+    /// - Parameters:
+    ///   - words: What the listener hears, given the book's title.
+    ///   - goingToPlay: Whether VoiceOver goes to Play meanwhile. The words
+    ///     then come a moment later, as after the feed downloads' Cancel, so
+    ///     that the move doesn't cut them off (REV13 item 3).
     func cancelConversion(
         ofBook bookID: UUID,
-        saying words: @escaping (_ title: String) -> String = OggConversionWording.cancelled(title:)
+        saying words: @escaping (_ title: String) -> String = OggConversionWording.cancelled(title:),
+        goingToPlay: Bool = false
     ) {
         // A book removed meanwhile is known by the conversion alone.
         let underWay = oggConversion.underWay.flatMap { $0.id == bookID ? $0.title : nil }
@@ -349,7 +356,8 @@ extension LibraryViewModel {
         Task {
             // Played again meanwhile, it is converted anew, as Play said.
             guard await isUnchanged.value, !oggConversion.isAskedFor(bookID) else { return }
-            VoiceOverAnnouncer.announceAfterReaderCloses(words(title), from: nil)
+            let say: @MainActor () -> Void = { VoiceOverAnnouncer.announceAfterReaderCloses(words(title), from: nil) }
+            if goingToPlay { VoiceOverAnnouncer.afterSheetCloses(say) } else { say() }
         }
     }
 
