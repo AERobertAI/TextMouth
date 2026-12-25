@@ -31,6 +31,44 @@ final class PhoneLongListTests: XCTestCase {
         XCTAssertLessThan(made, count / 2, "The list made \(made) rows as it opened, of its \(count)")
     }
 
+    /// The Library's rows are of five kinds and come in sections; a list still makes only those near the screen as it opens
+    /// (FU103), and a row far down is still reached by the identity that VoiceOver's returns and the rotors use.
+    func testTheLibrarysRowsAreMadeOnlyNearTheScreen() throws {
+        let count = 3_000, target = 2_000
+        let values = (0..<count).map { index in
+            let id: PhoneRowID = index % 3 == 0 ? .folder(UUID()) : (index % 3 == 1 ? .book(UUID()) : .feed(UUID()))
+            return PhoneRowValue(id: id, label: "Row \(index)", title: "Row \(index)", detail: nil, commands: [])
+        }
+        let sections = [
+            PhoneLibrarySection(id: "a", header: "A", indexLabel: "A", rows: Array(values.prefix(1_000))),
+            PhoneLibrarySection(id: "b", header: "B", indexLabel: "B", rows: Array(values.dropFirst(1_000)))
+        ]
+        var made = 0
+        /// The row of the kind's own view, counted.
+        @MainActor func row(_ value: PhoneRowValue) -> some View {
+            made += 1
+            return Group {
+                switch value.id {
+                case .book: PhoneBookRow(value: value, selected: nil, selectionCount: nil, open: {}, perform: { _ in }).equatable()
+                case .folder: PhoneFolderRow(value: value, editing: false, open: {}, perform: { _ in }).equatable()
+                default: PhoneNoteRow(value: value)
+                }
+            }
+        }
+        var scroller: ScrollViewProxy?
+        let list = ScrollViewReader { proxy in
+            List { PhoneLibraryRowSections(sections: sections, highlighted: nil) { row($0) } }
+                .onAppear { scroller = proxy }
+        }
+        let window = try phoneWindow(showing: list)
+        defer { window.isHidden = true }
+        XCTAssertTrue(eventually(within: Self.patience) { scroller != nil && made > 0 }, "The list never appeared")
+        XCTAssertLessThan(made, count / 2, "The list made \(made) rows as it opened, of its \(count)")
+        scroller?.scrollTo(values[target].focusID, anchor: .center)
+        let path = IndexPath(item: target - 1_000, section: 1)
+        XCTAssertTrue(eventually(within: Self.patience) { shows(path, in: window) }, "The list didn't reach the row by its identity")
+    }
+
     /// Among thousands of rows, Headings opens at the current heading and Bookmarks at the bookmark at the place being read. The
     /// row must be on screen when VoiceOver is asked for it, since VoiceOver can't be sent to one below it.
     func testHeadingsAndBookmarksOpenAtTheirPlace() throws {

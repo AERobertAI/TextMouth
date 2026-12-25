@@ -223,26 +223,10 @@ struct PhoneLibraryView: View {
                     Text(selectionCount)
                         .accessibilityAddTraits(.isHeader)
                 }
-                ForEach(rows.sections) { section in
-                    Section {
-                        ForEach(section.rows) { row in
-                            rowView(row, selectionCount: selectionCount)
-                                .accessibilityFocused($focus, equals: .row(row.id))
-                                .id(PhoneLibraryFocus.row(row.id))
-                                .accessibilityAddTraits(bar == nil && typedRow == row.id ? .isSelected : [])
-                                .listRowBackground(typedRow == row.id ? Color.accentColor.opacity(0.18) : nil)
-                        }
-                    } header: {
-                        if let header = section.header {
-                            // Full contrast (`PhoneTextColor`); the heading's
-                            // text style still scales.
-                            Text(header)
-                                .phoneSecondaryText()
-                                .accessibilityAddTraits(.isHeader)
-                        }
-                    }
-                    // iOS 26's section index, for touch: the letter sections'.
-                    .sectionIndexLabel(section.indexLabel)
+                PhoneLibraryRowSections(sections: rows.sections, highlighted: typedRow) { row in
+                    rowView(row, selectionCount: selectionCount)
+                        .accessibilityFocused($focus, equals: .row(row.id))
+                        .accessibilityAddTraits(bar == nil && typedRow == row.id ? .isSelected : [])
                 }
                 if !rows.isSearching, let summary = rows.summary {
                     // One static element, built with the rows.
