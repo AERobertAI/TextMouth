@@ -2319,6 +2319,7 @@ struct LibraryView: View {
                         return save.outcome
                     }
                 )
+                .countingPictures(of: book)
             }
         case .audio(let metadata, let isCloudOnly):
             VStack(spacing: 0) {

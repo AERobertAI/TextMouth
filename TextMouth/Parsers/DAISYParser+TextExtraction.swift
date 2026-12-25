@@ -388,7 +388,7 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         // Images
         case "img":
             beginPictureInGroup(id: attributes["id"], alt: attributes["alt"] ?? "")
-            writePicture(attributes["alt"] ?? "", source: attributes["src"] ?? "")
+            writePicture(attributes["alt"], source: attributes["src"] ?? "")
         case "imggroup":
             if includesPages { noteHolders.append(NoteHolder(level: markdownSetAside.count)) }
 
@@ -696,20 +696,28 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
     /// (`TableRowMarkdown`). A bracket in a description or a space in an
     /// address would end a plainer form early, and all of it was read (B194).
     /// White space at the description's ends is read around the picture.
-    private func writePicture(_ alt: String, source: String) {
+    ///
+    /// A book that gives a picture an empty `alt` calls it decoration. One
+    /// without any (nil) has no description, but for a picture in a group,
+    /// which a producer's note may describe (B207), and one in a heading,
+    /// whose label is words alone.
+    private func writePicture(_ given: String?, source: String) {
+        let alt = given ?? ""
+        let isFileName = PictureMarkdown.isPictureFileName(alt.trimmingCharacters(in: .whitespacesAndNewlines), at: source)
         // A picture's description is words of its cell; a picture with none
         // reads as nothing.
-        let isDescribed = Self.holdsWords(alt)
+        let isDescribed = Self.holdsWords(alt) && !(includesPages && isFileName)
         if isDescribed { noteWordsInCell() }
         guard includesPages else {
             markdown += "![" + alt + "](" + source + ")"
             return
         }
         noteStartOfItem()
-        let words = HTMLReadingText.collapsingWhitespace(alt)
+        let words = isFileName ? "" : HTMLReadingText.collapsingWhitespace(alt)
         if words.unicodeScalars.first == " " { separateWords() }
         let description = words.trimmingCharacters(in: HTMLToMarkdownConverter.writtenWhitespace)
-        markdown += PictureMarkdown.image(description, source: source)
+        let isDecoration = !isDescribed && ((given != nil && !isFileName) || indexOfNoteHolder != nil || headingDepth > 0)
+        markdown += PictureMarkdown.image(description, source: source, isDecoration: isDecoration)
         if isDescribed, words.unicodeScalars.last == " " { separateWords() }
     }
 

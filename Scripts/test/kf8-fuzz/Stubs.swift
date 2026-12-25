@@ -19,7 +19,7 @@ enum ContentChecksum {
 }
 
 enum KFXParser {
-    static func prepareBook(bytes: [UInt8], fallbackTitle: String, includesPages: Bool, near url: URL) throws -> MOBIParser.PreparedBook {
+    static func prepareBook(bytes: [UInt8], fallbackTitle: String, includesPages: Bool, notesPictures: Bool, near url: URL) throws -> MOBIParser.PreparedBook {
         throw FileImportError.noTextToRead
     }
     static func readMetadata(bytes: [UInt8], near url: URL) throws -> MOBIBook.Metadata {

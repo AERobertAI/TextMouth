@@ -95,6 +95,10 @@ package enum RTFHTMLWriter {
 
         /// The lists open now, outermost first. Each has an item open.
         private var openLists: [OpenList] = []
+        /// The pictures alone in their paragraphs since the last item, as
+        /// HTML. They are part of that item when another follows, so that the
+        /// numbers go on after them, and otherwise stand after the list.
+        private var picturesAfterItem = ""
 
         init(writesPages: Bool) {
             self.writesPages = writesPages
@@ -106,18 +110,33 @@ package enum RTFHTMLWriter {
                 writeListItem(paragraph, level: level, numbered: numbered, to: &output)
                 return
             }
+            if case .paragraph(let paragraph) = block {
+                write(paragraph, to: &output)
+                output += "\n"
+                return
+            }
             closeLists(in: &output)
             switch block {
-            case .paragraph(let paragraph):
-                output += "<p>\(inline(paragraph, emphasis: true))</p>\n"
             case .heading(let paragraph, let level):
                 // A heading is already emphasized: its words carry none.
                 let tag = "h\(min(max(level, 1), 6))"
                 output += "<\(tag)>\(inline(paragraph, emphasis: false))</\(tag)>\n"
             case .table(let table):
                 write(table, to: &output)
-            case .listItem:
+            case .paragraph, .listItem:
                 break
+            }
+        }
+
+        /// Writes a paragraph that is no item of a list, which ends the lists
+        /// open unless it holds pictures alone.
+        private mutating func write(_ paragraph: RTFParagraph, to output: inout String) {
+            let html = "<p>\(inline(paragraph, emphasis: true))</p>"
+            if !openLists.isEmpty, paragraph.isPicturesAlone {
+                picturesAfterItem += html
+            } else {
+                closeLists(in: &output)
+                output += html
             }
         }
 
@@ -127,6 +146,8 @@ package enum RTFHTMLWriter {
         /// begins at level 3 gets a list at level 0. A numbered item whose
         /// own number is not the next of the open list begins a new one.
         private mutating func writeListItem(_ paragraph: RTFParagraph, level: Int, numbered: Bool, to output: inout String) {
+            output += picturesAfterItem
+            picturesAfterItem = ""
             let depth = min(max(level, 0), openLists.count)
             // Close the lists deeper than the item's.
             while openLists.count > depth + 1 {
@@ -169,11 +190,13 @@ package enum RTFHTMLWriter {
             }
         }
 
-        /// Closes every list open.
+        /// Closes every list open, and writes the pictures that stand after it.
         mutating func closeLists(in output: inout String) {
             while let list = openLists.popLast() {
                 output += list.closing
             }
+            output += picturesAfterItem
+            picturesAfterItem = ""
         }
 
         /// Writes a table: a cell holds a paragraph for each of its own, and
@@ -201,8 +224,7 @@ package enum RTFHTMLWriter {
                 if let item = paragraph.listItem {
                     cellWriter.writeListItem(paragraph, level: item.level, numbered: item.numbered, to: &markup)
                 } else {
-                    cellWriter.closeLists(in: &markup)
-                    markup += "<p>\(inline(paragraph, emphasis: true))</p>"
+                    cellWriter.write(paragraph, to: &markup)
                 }
             }
             cellWriter.closeLists(in: &markup)
@@ -241,10 +263,12 @@ package enum RTFHTMLWriter {
                     last = nil
                     followsPicture = false
                 case .picture(let words):
-                    if let last, !last.properties.isWhitespace { html += " " }
+                    // The note at one without a description brings its own spaces.
+                    let isDescribed = !PictureMarkdown.isUnsaid(words)
+                    if isDescribed, let last, !last.properties.isWhitespace { html += " " }
                     html += PictureMarkdown.element(words)
-                    last = nil
-                    followsPicture = true
+                    if isDescribed { last = nil }
+                    followsPicture = isDescribed
                 case .pageBreak(let number):
                     if writesPages { html += RTFHTMLWriter.pageBreakSpan(number) }
                 }

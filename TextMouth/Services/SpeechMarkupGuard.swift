@@ -142,6 +142,10 @@ enum SpeechMarkupGuard {
     /// for the speech engine.
     private static let nulUnit: UInt16 = 0x0000
 
+    /// The mark before a picture's description as the single UTF-16 unit it
+    /// is.
+    private static let pictureMarkUnit = UInt16(PictureNoteMark.character.value)
+
     /// `nulReplacement` as the single UTF-16 unit it is.
     private static let nulReplacementUnit: UInt16 = 0x0020
 
@@ -156,12 +160,12 @@ enum SpeechMarkupGuard {
     }
 
     /// `text` with the brackets of every tag-shaped run replaced by the
-    /// angle quotation marks and every NUL character by a space, and nothing
-    /// else changed; `text` itself when it holds neither. The result has
-    /// exactly the UTF-16 length of `text`, so every offset into it is an
-    /// offset into `text`.
+    /// angle quotation marks and every NUL character and every mark before a
+    /// picture's description by a space, and nothing else changed; `text`
+    /// itself when it holds none of them. The result has exactly the UTF-16
+    /// length of `text`, so every offset into it is an offset into `text`.
     static func neutralized(_ text: String) -> String {
-        replacingNULs(in: neutralizingTags(in: text))
+        blankingUnspokenUnits(in: neutralizingTags(in: text))
     }
 
     /// `text` with the brackets of every tag-shaped run replaced by the
@@ -187,13 +191,15 @@ enum SpeechMarkupGuard {
         return guarded as String
     }
 
-    /// `text` with every NUL character (U+0000) replaced by a space, one
+    /// `text` with every NUL character (U+0000) and every mark before a
+    /// picture's description (`PictureNoteMark`) replaced by a space, one
     /// UTF-16 unit for one, and nothing else changed; `text` itself when it
-    /// holds none, as nearly every text does.
-    private static func replacingNULs(in text: String) -> String {
-        guard text.utf16.contains(nulUnit) else { return text }
-        let units = text.utf16.map { $0 == nulUnit ? nulReplacementUnit : $0 }
-        // A NUL and a space are single units outside the surrogate range,
+    /// holds neither, as nearly every text does.
+    private static func blankingUnspokenUnits(in text: String) -> String {
+        let isUnspoken = { (unit: UInt16) in unit == nulUnit || unit == pictureMarkUnit }
+        guard text.utf16.contains(where: isUnspoken) else { return text }
+        let units = text.utf16.map { isUnspoken($0) ? nulReplacementUnit : $0 }
+        // Each is a single unit outside the surrogate range, as a space is,
         // so replacing one never splits a character.
         return String(decoding: units, as: UTF16.self)
     }

@@ -216,7 +216,7 @@ final class BookExportPictures {
         }
         do {
             return try access.read(source.file) {
-                OpenBook(pictures: try openPictures(), undescribed: Self.undescribedPictures(in: source.package))
+                OpenBook(pictures: try openPictures(), undescribed: PictureDescriptionStore.wordlessPictures(in: source.package))
             }
         } catch where DatalessFiles.isDownloadRefusal(error) {
             bookLoss = .allInCloud
@@ -235,15 +235,6 @@ final class BookExportPictures {
         case .kindle:
             return .kindle(try KindlePictures(url: source.file))
         }
-    }
-
-    /// The digests of the pictures that Describe Pictures found nothing to say of, from the descriptions kept in the
-    /// book's package. None when they cannot be read: the export changes nothing in a package, so a damaged file is left
-    /// for the reader to deal with (`PictureDescriptionStore`).
-    private static func undescribedPictures(in package: URL) -> Set<String> {
-        guard let bytes = try? SavedFile.readWithoutDownloading(TextMouthPaths.pictureDescriptionsPath(in: package)),
-              let record = try? PictureDescriptionStore.decoded(bytes) else { return [] }
-        return Set(record.pictures.filter(\.text.isEmpty).map(\.digest))
     }
 
     /// The picture that `place` names in the book's file; nil when it holds no such picture, or it can't be told which of

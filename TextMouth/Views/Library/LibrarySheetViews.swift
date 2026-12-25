@@ -402,6 +402,7 @@ struct LibraryBookInfoSheet: View {
                         Text(words.interfaceFormatted())
                     }
                 }
+                BookPictureCountRow()
             }
 
             // Why the last choice of an encoding, or of braille file
@@ -449,12 +450,14 @@ struct LibraryBookInfoSheet: View {
         .padding()
         // Taller with either re-read pop-up, the Text Encoding or the Braille
         // File Characters one, and room for a refusal of a few lines below
-        // the form; and with a Narrator line.
+        // the form; and with a Narrator line, or room for Pictures.
         .frame(
             width: 400,
             height: (offersRereadChoice ? 530 : 410) + (detailsFields.showsNarrator ? 30 : 0)
                 + (cloudStates.syncIsOn ? 90 : 0) + (book.webSource != nil ? 200 : 0)
+                + (BookPictureCount.formats.contains(book.format) ? 30 : 0)
         )
+        .countingPictures(of: book, isReadingAgain: isReadingAgain)
         .navigationTitle(LibrarySheetWording.infoTitle(book.title))
         // The dimmed Cancel keeps the sheet open at Escape in a field too.
         .escapeInFieldsPressesCancel()

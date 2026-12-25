@@ -829,6 +829,7 @@ struct ReaderBookInfoSheet: View {
                     viewModel.saveEPUBMetadata(edited, openedAs: opened, writeToFile: writeToFile)
                 }
             )
+            .countingPictures(of: viewModel.book)
         } else if let audioMeta = viewModel.audioMetadata {
             MetadataEditorView(
                 audioMetadata: audioMeta,

@@ -129,6 +129,16 @@ enum PictureDescriptionStore {
         try decoder.decode(PictureDescriptionRecord.self, from: bytes)
     }
 
+    /// The digests of the pictures that Describe Pictures found nothing to
+    /// say of, from the descriptions kept in the package at `tmbDir`. None
+    /// when they can't be read: who asks changes nothing in a package, so a
+    /// damaged file is left for the reader to deal with (`read(from:using:)`).
+    static func wordlessPictures(in tmbDir: URL) -> Set<String> {
+        guard let bytes = try? SavedFile.readWithoutDownloading(TextMouthPaths.pictureDescriptionsPath(in: tmbDir)),
+              let record = try? decoded(bytes) else { return [] }
+        return Set(record.pictures.filter(\.text.isEmpty).map(\.digest))
+    }
+
     // MARK: Writing
 
     /// The bytes descriptions.json holds for `record`.

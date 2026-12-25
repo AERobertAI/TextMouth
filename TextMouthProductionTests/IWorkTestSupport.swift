@@ -153,8 +153,9 @@ enum IWorkFixture {
 
     /// What a document of `objects` reads as, each block on a line: "H2:
     /// text" for a heading, "P: text" for a paragraph (a line break shown
-    /// as " / "), "picture: words" for a picture, "slide 3: title" for a
-    /// slide's beginning, and "notes" for its notes'.
+    /// as " / "), "picture: words" for a picture, "picture without words" for
+    /// one its author didn't describe, "slide 3: title" for a slide's
+    /// beginning, and "notes" for its notes'.
     static func lines(_ objects: [IWorkFixtureObject], expecting kind: IWorkKind) throws -> [String] {
         var reader = IWorkContentReader(store: try store(objects), labels: labels)
         return lines(try reader.read(expecting: kind).blocks)
@@ -168,7 +169,7 @@ enum IWorkFixture {
             case .paragraph(let text): return "P: \(text.replacingOccurrences(of: "\n", with: " / "))"
             case .slide(let number, let title): return title.isEmpty ? "slide \(number)" : "slide \(number): \(title)"
             case .speakerNotes: return "notes"
-            case .picture(let words): return "picture: \(words)"
+            case .picture(let words): return PictureMarkdown.isUnsaid(words) ? "picture without words" : "picture: \(words)"
             }
         }
     }

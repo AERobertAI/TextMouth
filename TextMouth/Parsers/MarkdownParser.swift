@@ -132,13 +132,31 @@ package enum MarkdownDocParser {
                         characterOffset: max(0, heading.offset - trimmedPrefixLength))
             }
 
+        let textLength = plainText.utf16.count
+        // Pictures come from the same walk too. Each keeps its place in the
+        // trimmed text; one that the trimming left no words of is dropped.
+        let pictures: [PictureLine] = textExtractor.pictures.compactMap { picture in
+            let start = min(textLength, max(0, picture.start - trimmedPrefixLength))
+            let end = min(textLength, max(start, picture.end - trimmedPrefixLength))
+            guard end > start else { return nil }
+            return PictureLine(
+                characterOffset: start, length: end - start,
+                source: picture.marker?.readSource(ofText: picture.text) ?? .author,
+                digest: picture.marker?.digest
+            )
+        }
+
         // An anchor at an existing semantic heading must not create a duplicate
         // row. Keep semantic labels/levels, then merge other TOC destinations in
         // text order. Coordinates come from the same walk that produces speech.
-        var occupiedOffsets = Set(headings.map(\.characterOffset))
-        let textLength = plainText.utf16.count
+        // A note that a picture has no description (FR62) is TextMouth's own, and
+        // parts no anchor from a heading right below the picture.
+        let wordsAfterNotes = textExtractor.navigationHeadings.isEmpty ? [:] : Self.wordsAfterNotes(pictures, in: plainText)
+        let headingOffsets = Set(headings.map(\.characterOffset))
+        var occupiedOffsets = headingOffsets
         for heading in textExtractor.navigationHeadings {
             let offset = min(textLength, max(0, heading.offset - trimmedPrefixLength))
+            if let below = wordsAfterNotes[offset], headingOffsets.contains(below) { continue }
             if occupiedOffsets.insert(offset).inserted {
                 headings.append(Heading(level: heading.level, text: heading.text, characterOffset: offset))
             }
@@ -159,21 +177,15 @@ package enum MarkdownDocParser {
             )
         }
 
-        // Pictures come from the same walk too. Each keeps its place in the
-        // trimmed text; one that the trimming left no words of is dropped.
-        let pictures: [PictureLine] = textExtractor.pictures.compactMap { picture in
-            let start = min(textLength, max(0, picture.start - trimmedPrefixLength))
-            let end = min(textLength, max(start, picture.end - trimmedPrefixLength))
-            guard end > start else { return nil }
-            return PictureLine(
-                characterOffset: start, length: end - start,
-                source: picture.marker?.readSource(ofText: picture.text) ?? .author,
-                digest: picture.marker?.digest
-            )
-        }
-
         let chapter = Chapter(title: docTitle, text: plainText, headings: headings, pages: pages, pictures: pictures)
         return (chapter, trimmedPrefixLength)
+    }
+
+    /// Where the words after each note that a picture has no description (FR62)
+    /// begin in `text`, by where the note begins.
+    private static func wordsAfterNotes(_ pictures: [PictureLine], in text: String) -> [Int: Int] {
+        let places = pictures.noteRanges.map { ($0.lowerBound, max($0.upperBound, PageBreak.firstWordStart(in: text, at: $0.upperBound))) }
+        return Dictionary(places, uniquingKeysWith: max)
     }
 }
 

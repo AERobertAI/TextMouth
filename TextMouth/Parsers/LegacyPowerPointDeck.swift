@@ -44,8 +44,15 @@ package struct LegacyPowerPointDeck: Equatable, Sendable {
         /// A table: its rows from the top, each row's cells from the left.
         case table(rows: [[String]])
         /// The description (the alternative text) of a picture or of any
-        /// other shape that holds no words of its own.
+        /// other shape that holds no words of its own; for a picture without
+        /// one, what `PictureMarkdown.words` says of it then.
         case picture(description: String)
+
+        /// Whether this is a picture without a description (FR62).
+        var isUndescribedPicture: Bool {
+            if case .picture(let description) = self { return PictureMarkdown.isUnsaid(description) }
+            return false
+        }
     }
 
     /// One slide.
@@ -339,8 +346,10 @@ private struct PPTShapeReader {
     /// date, the slide number, the footer, and the header ([MS-PPT] 2.13.21).
     private static let furniturePlaceholders: Set<Int> = [0x07, 0x08, 0x09, 0x0A]
 
-    /// The shape properties read ([MS-ODRAW] 2.3): a shape's description,
-    /// whether a group is a table, and the flags that hide a shape.
+    /// The shape properties read ([MS-ODRAW] 2.3): the number of the picture
+    /// a shape shows (`pib`), a shape's description, whether a group is a
+    /// table, and the flags that hide a shape.
+    private static let pictureProperty = 0x0104
     private static let descriptionProperty = 0x0381
     private static let tableProperty = 0x039F
     private static let groupFlagsProperty = 0x03BF
@@ -383,8 +392,13 @@ private struct PPTShapeReader {
                 return table(of: children.dropFirst()).map { [$0] } ?? []
             }
             var elements: [LegacyPowerPointDeck.Element] = []
-            for child in children { elements += self.elements(in: child, depth: depth + 1) }
-            return elements
+            var isDescribed = false
+            for (index, child) in children.enumerated() {
+                elements += self.elements(in: child, depth: depth + 1)
+                // What the group's own shape says holds for the pictures in it.
+                if index == 0 { isDescribed = !elements.isEmpty }
+            }
+            return isDescribed ? elements.filter { !$0.isUndescribedPicture } : elements
         default:
             return []
         }
@@ -431,11 +445,13 @@ private struct PPTShapeReader {
     }
 
     /// What the shape record `record` holds: its text, or without words its
-    /// description, and where it is in its group.
+    /// description, or that it is a picture without one (FR62), and where it
+    /// is in its group.
     private mutating func shape(in record: PPTRecord) -> Shape {
         var shape = Shape()
         var text: PPTRawText?
         var description: String?
+        var picture: String?
         // A shape left out: a placeholder that repeats on every slide, or a
         // shape its author hid, which the .pptx reader leaves out too.
         var isLeftOut = false
@@ -448,6 +464,8 @@ private struct PPTShapeReader {
             case PPTRecordType.shapeProperties:
                 let properties = self.properties(of: child)
                 description = properties[Self.descriptionProperty]?.text ?? description
+                // The number tells an ornament that many slides show; 0 is no picture.
+                if let number = properties[Self.pictureProperty]?.value, number > 0 { picture = "blip\(number)" } // l10n: no (the name of a picture in the stored text)
                 if let flags = properties[Self.groupFlagsProperty]?.value, flags & Self.hiddenFlags == Self.hiddenFlags { isLeftOut = true }
             case PPTRecordType.clientData:
                 // A placeholder's atom: its position, then what it is for.
@@ -466,8 +484,8 @@ private struct PPTShapeReader {
         let paragraphs = text.map { PPTTextRecords.paragraphs(of: $0, in: stream) } ?? []
         if let text, !paragraphs.isEmpty {
             shape.element = .text(kind: text.kind, paragraphs: paragraphs)
-        } else if let description {
-            let words = PictureMarkdown.words(description: description)
+        } else {
+            let words = PictureMarkdown.words(description: description, picture: picture)
             if !words.isEmpty { shape.element = .picture(description: words) }
         }
         return shape

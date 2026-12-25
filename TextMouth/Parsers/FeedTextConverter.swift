@@ -68,7 +68,8 @@ package enum FeedTextConverter {
     /// `html` read as plain text and Markdown, or nil when it reads as
     /// nothing, as markup holding only an image without alt text does.
     package static func read(html: String) -> FeedText? {
-        let markdown = (try? HTMLToMarkdownConverter.convert(html)) ?? ""
+        // An item is no book, and gets no note at a picture without a description.
+        let markdown = PictureMarkdown.notingUndescribed((try? HTMLToMarkdownConverter.convert(html)) ?? "", words: nil).markdown
         let plainText = ((try? MarkdownDocParser.parseChapter(markdown: markdown))?.text ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !plainText.isEmpty else { return nil }

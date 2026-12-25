@@ -125,19 +125,28 @@ package enum PPTXDeckReader {
         for item in reader.items {
             // A diagram's words and a chart's title are in parts of their own.
             let linked: (relationshipID: String, mode: PPTXSlideReader.Mode)
+            var isDecorative = false
             switch item {
             case .block(let block):
                 slide.blocks.append(block)
                 continue
+            case .picture(let relationshipID):
+                // The file's own part tells an ornament that many slides show.
+                slide.blocks.append(.undescribedPicture(in: relationships.part(for: relationshipID) ?? ""))
+                continue
             case .diagram(let relationshipID):
                 linked = (relationshipID, .diagram)
-            case .chart(let relationshipID):
+            case .chart(let relationshipID, let isDecorativeChart):
                 linked = (relationshipID, .chart)
+                isDecorative = isDecorativeChart
             }
             guard linkedPartsRead < SlideDeckLimits.maximumLinkedPartsPerSlide,
                   let linkedPath = relationships.part(for: linked.relationshipID) else { continue }
             linkedPartsRead += 1
-            slide.blocks += try optionalBlocks(at: linkedPath, mode: linked.mode, in: package, budget: budget)
+            let read = try optionalBlocks(at: linkedPath, mode: linked.mode, in: package, budget: budget)
+            // A chart that shows no title is a picture without a description (FR62).
+            let isUntitledChart = linked.mode == .chart && read.isEmpty && !isDecorative
+            slide.blocks += isUntitledChart ? [.undescribedPicture(in: linkedPath)] : read
         }
         if let notesPath = relationships.firstPart(ofKind: RelationshipKind.notesSlide) {
             let master = try styles.notesMaster(ofNotesAt: notesPath)
@@ -404,6 +413,9 @@ package final class PPTXPresentationReader: PPTXXMLReader {
 /// - a picture, chart, connector, group, or wordless shape by its
 ///   alternative text (`descr`, or else `title`), unless it is marked
 ///   decorative;
+/// - a picture without alternative text by the relationship of its file, so
+///   that the book can say it is there (FR62), but not the still picture of
+///   a recording, nor one in a group that has a description or is decorative;
 /// - of the alternatives Office writes for newer features
 ///   (`mc:AlternateContent`), the choice, never the fallback, so nothing is
 ///   read twice.
@@ -428,10 +440,14 @@ package final class PPTXSlideReader: PPTXXMLReader {
     package enum Item: Equatable {
         /// Something read whole from this part.
         case block(SlideBlock)
+        /// A picture without a description, whose file is the part its
+        /// relationship names; an empty one when it names none.
+        case picture(relationshipID: String)
         /// A diagram whose words are in the part its relationship names.
         case diagram(relationshipID: String)
-        /// A chart whose title is in the part its relationship names.
-        case chart(relationshipID: String)
+        /// A chart whose title is in the part its relationship names, and
+        /// whether its author calls it decoration.
+        case chart(relationshipID: String, isDecorative: Bool)
     }
 
     /// Whether the slide is hidden from the show.
@@ -476,6 +492,10 @@ package final class PPTXSlideReader: PPTXXMLReader {
         var isDecorative = false
         /// Whether it is hidden on the slide.
         var isHidden = false
+        /// The relationship of the file a picture shows.
+        var picture = ""
+        /// Whether it is the still picture of a sound or a film.
+        var isRecording = false
         /// The kind of placeholder it is ("obj" for one that names none);
         /// nil for a shape that is no placeholder.
         var placeholder: String?
@@ -497,6 +517,10 @@ package final class PPTXSlideReader: PPTXXMLReader {
     /// The elements that hold a shape's name, description, and placeholder.
     private static let nonVisualElements: Set<String> = [
         "p:nvSpPr", "p:nvPicPr", "p:nvGraphicFramePr", "p:nvGrpSpPr", "p:nvCxnSpPr",
+    ]
+    /// The elements that say a picture stands for a sound or a film.
+    private static let recordingElements: Set<String> = [
+        "a:audioCd", "a:audioFile", "a:quickTimeFile", "a:videoFile", "a:wavAudioFile",
     ]
     /// The placeholders that repeat on every slide and are not read.
     private static let furniturePlaceholders: Set<String> = ["dt", "ftr", "hdr", "sldNum"]
@@ -555,7 +579,7 @@ package final class PPTXSlideReader: PPTXXMLReader {
         case "c:chart" where mode == .slide && shapes.last?.element == "p:graphicFrame":
             if let id = attributes["r:id"] {
                 chargeDeck { try budget.spendBlock() }
-                shapes[shapes.count - 1].items.append(.chart(relationshipID: id))
+                shapes[shapes.count - 1].items.append(.chart(relationshipID: id, isDecorative: shapes[shapes.count - 1].isDecorative))
             }
         case "dgm:pt" where mode == .diagram:
             guard !Self.layoutPointTypes.contains(attributes["type"] ?? "") else {
@@ -576,6 +600,11 @@ package final class PPTXSlideReader: PPTXXMLReader {
             shapes[shapes.count - 1].placeholderKey = PPTXPlaceholderKey(attributes)
         case "adec:decorative" where inNonVisualProperties && !shapes.isEmpty:
             shapes[shapes.count - 1].isDecorative = Self.isOn(attributes["val"])
+        case _ where Self.recordingElements.contains(name) && inNonVisualProperties && !shapes.isEmpty:
+            shapes[shapes.count - 1].isRecording = true
+        case "a:blip" where shapes.last?.element == "p:pic" && shapes.last?.picture == "":
+            // The first is the picture's own; a later one fills its frame.
+            shapes[shapes.count - 1].picture = attributes["r:embed"] ?? attributes["r:link"] ?? ""
         case "dgm:relIds" where shapes.last?.element == "p:graphicFrame":
             if let id = attributes["r:dm"] {
                 chargeDeck { try budget.spendBlock() }
@@ -721,14 +750,23 @@ package final class PPTXSlideReader: PPTXXMLReader {
 
     /// What `shape` gives to read on a slide.
     private func producedOnSlide(by shape: Shape) -> [Item] {
-        let picture: [Item] = shape.isDecorative || shape.description.isEmpty ? [] : [.block(.picture(description: shape.description))]
+        let isDescribed = !shape.isDecorative && !shape.description.isEmpty
+        var picture: [Item] = isDescribed ? [.block(.picture(description: shape.description))] : []
+        if shape.element == "p:pic", !isDescribed, !shape.isDecorative, !shape.isRecording {
+            chargeDeck { try budget.spendBlock() }
+            picture = [.picture(relationshipID: shape.picture)]
+        }
         guard shape.element == "p:sp" else {
             // A picture, frame, group, or connector: its description, then
             // the table, diagram, or shapes it holds. A chart its author
-            // described is read by that description, not by its title too.
-            let held = picture.isEmpty ? shape.items : shape.items.filter { item in
-                if case .chart = item { return false }
-                return true
+            // described is read by that description, not by its title too,
+            // and what is said of a group holds for the pictures in it.
+            let held = shape.items.filter { item in
+                switch item {
+                case .chart: return !isDescribed
+                case .picture: return !isDescribed && !shape.isDecorative
+                case .block, .diagram: return true
+                }
             }
             return picture + held
         }

@@ -43,6 +43,40 @@ final class PlaceRelocatorBookTests: XCTestCase {
 
     // MARK: - A Word Document Whose Pictures Are Read Now (DR35)
 
+    /// A book of pictures with a word or two between them, whose notes are
+    /// `note`; nil for the text from before the notes (FR62).
+    private func plates(note: String?) -> DocumentContent {
+        let chapters = ["Millrace", "Wheel", "Stones"].map { chapter in
+            let plates = (1...9).map { plate in "## Plate \(plate)\n\n![](<\(chapter)-\(plate).png>)\n\nThe mill\n\n![](<\(chapter)-\(plate)b.png>)" }
+            return ([ContentMarkdown.chapterMarker(title: chapter)] + plates).joined(separator: "\n\n")
+        }
+        let markdown = PictureMarkdown.notingUndescribed(chapters.joined(separator: "\n\n"), words: note.map { words in { _ in words } }).markdown
+        return ContentMarkdown.parseMultiChapterMarkdown(markdown, bookTitle: "Plates", bookAuthor: "The Mill Society", contentIndex: nil)
+    }
+
+    /// Every place stays on its own words when a book is read again and says
+    /// that its pictures have no description, in whatever language, though
+    /// each note is longer than the words between two pictures, and those are
+    /// the same all through the book. So it does when the notes go again.
+    func testPlacesStayOnTheirWordsWhenPicturesGainNotes() throws {
+        let texts = [nil, "Image, no description.", "画像、説明なし。", "Hình ảnh, không có mô tả."].map(plates(note:))
+        let noted = try XCTUnwrap(texts.last)
+        XCTAssertEqual(noted.chapters.first?.pictures.count, 18)
+        for (old, new) in texts.dropFirst().flatMap({ [(texts[0], $0), ($0, texts[0]), (noted, $0)] }) {
+            let oldTexts = old.chapters.map(\.text), headings = old.allHeadings
+            XCTAssertEqual(headings.count, 27)
+            let bookmarks = try headings.enumerated().map { number, heading in
+                let place = TextPlace(chapter: heading.chapterIndex, offset: heading.characterOffset)
+                return Bookmark(number: number, chapterIndex: place.chapter, characterOffset: place.offset, anchor: try SavedPlace.anchor(at: place, in: oldTexts))
+            }
+            let skips = try headings.map { try SavedPlace.skip(of: $0, in: oldTexts) }
+            let moved = PlaceRelocator.relocate(PlaceRelocator.Places(position: nil, bookmarks: bookmarks, skippedHeadings: skips), from: { old }, to: new).places
+            XCTAssertEqual(moved.bookmarks.map { TextPlace(chapter: $0.chapterIndex, offset: $0.characterOffset) },
+                           new.allHeadings.map { TextPlace(chapter: $0.chapterIndex, offset: $0.characterOffset) })
+            XCTAssertEqual(moved.skippedHeadings.map(\.id), new.allHeadings.map(\.id))
+        }
+    }
+
     /// The mill's report as read with its pictures' descriptions or, as before 0.6.13, without.
     private func millReport(describesPictures: Bool) throws -> DocumentContent {
         let markdown = try docxMarkdown(body: MillReport.body(describesPictures: describesPictures), includesPages: true)

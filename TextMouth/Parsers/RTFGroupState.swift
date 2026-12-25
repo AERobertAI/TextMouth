@@ -132,6 +132,8 @@ package struct RTFParagraphProperties: Equatable {
 package struct RTFGroupState: Equatable {
     /// Where the group's text goes.
     package var destination = RTFDestination.body
+    /// Whether the group is in what a field shows, `\fldrslt`.
+    package var isInFieldResult = false
     /// Bold, `\b`.
     package var isBold = false
     /// Italic, `\i`.

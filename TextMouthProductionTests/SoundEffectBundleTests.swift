@@ -32,12 +32,14 @@ final class SoundEffectBundleTests: XCTestCase {
         XCTAssertEqual(defaults, [
             .play: "tm-twoUp", .pause: "tm-twoDown", .skipForward: "tm-threeUp",
             .skipBackward: "tm-threeDown", .whereAmIStart: "tm-highUp", .whereAmIEnd: "tm-highDown",
+            .pictureDescription: "tm-highTone",
         ])
         XCTAssertNil(SoundEffectService.soundFile(named: "Tink"))
         #else
         XCTAssertEqual(defaults, [
             .play: "Pop", .pause: "Tink", .skipForward: "Tink",
             .skipBackward: "Tink", .whereAmIStart: "Glass", .whereAmIEnd: "Submarine",
+            .pictureDescription: "tm-highTone",
         ])
         #endif
         let root = Bundle.main.bundleURL.resolvingSymlinksInPath().path + "/"

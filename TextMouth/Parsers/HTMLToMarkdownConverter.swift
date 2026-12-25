@@ -44,13 +44,18 @@ package enum HTMLToMarkdownConverter {
 
     /// Convert an HTML string to Markdown, preserving headings, emphasis, links, and lists.
     /// `pages` says which elements begin the book's pages (see `HTMLPageTargets`);
-    /// it is used only while `includesPages` is true.
+    /// it is used only while `includesPages` is true. `notesPictures` says
+    /// whether the pictures without a description get their notes
+    /// (`PictureMarkdown.notingUndescribed`): nil for as `includesPages`, since a
+    /// text asked for without its pages is compared with a stored one. A book
+    /// that has no pages of its own says it.
     package static func convert(
         _ html: String,
         stripDuplicateNavigation: Bool = false,
         headingTargets: [String: MarkdownHeadingAnnotation] = [:],
         pages: HTMLPageTargets = HTMLPageTargets(),
-        includesPages: Bool = true
+        includesPages: Bool = true,
+        notesPictures: Bool? = nil
     ) throws -> String {
         try convert(
             document: MarkupGuard.parse(html),
@@ -58,12 +63,13 @@ package enum HTMLToMarkdownConverter {
             stripDuplicateNavigation: stripDuplicateNavigation,
             headingTargets: headingTargets,
             pages: pages,
-            includesPages: includesPages
+            includesPages: includesPages,
+            notesPictures: notesPictures
         )
     }
 
     /// Convert `document`, already parsed from markup whose reading-flow
-    /// rules are `readingFlow`, exactly as `convert(_:stripDuplicateNavigation:headingTargets:pages:includesPages:)`
+    /// rules are `readingFlow`, exactly as `convert(_:stripDuplicateNavigation:headingTargets:pages:includesPages:notesPictures:)`
     /// converts that markup, so a reader that has parsed a document for
     /// other reasons need not parse it again. Removing duplicate navigation
     /// changes `document`.
@@ -73,7 +79,8 @@ package enum HTMLToMarkdownConverter {
         stripDuplicateNavigation: Bool = false,
         headingTargets: [String: MarkdownHeadingAnnotation] = [:],
         pages: HTMLPageTargets = HTMLPageTargets(),
-        includesPages: Bool = true
+        includesPages: Bool = true,
+        notesPictures: Bool? = nil
     ) throws -> String {
         let body = document.body() ?? document
         if stripDuplicateNavigation {
@@ -83,7 +90,10 @@ package enum HTMLToMarkdownConverter {
         var result = ""
         convertNode(
             body, into: &result,
-            context: Context(headingTargets: headingTargets, readingFlow: readingFlow, pages: pages, includesPages: includesPages)
+            context: Context(
+                headingTargets: headingTargets, readingFlow: readingFlow, pages: pages, includesPages: includesPages,
+                notesPictures: notesPictures ?? includesPages
+            )
         )
         return result.trimmingCharacters(in: writtenWhitespace)
     }
@@ -225,6 +235,11 @@ package enum HTMLToMarkdownConverter {
         /// True skips a page-break element's text only when it is no more than
         /// its page's label (ST02).
         var includesPages: Bool
+        /// Whether the pictures without a description get their notes, so that
+        /// a picture says what it is. One in any other text is as before
+        /// 0.6.13, since the launch compares that text with the stored one, and
+        /// a web page's reload with the page it had.
+        let notesPictures: Bool
         /// The ids whose pages are written already (PG05).
         let writtenPageIDs = WrittenPageIDs()
         /// Where the page markers that end the buffer being written begin; a
@@ -326,8 +341,8 @@ package enum HTMLToMarkdownConverter {
             result += String(repeating: "#", count: level) + " " + MarkdownLiteral.escaped(label) + "\n\n"
             // The label holds words alone, so a picture without any keeps its
             // place, where its description is written later, after the heading.
-            for source in sourcesOfUndescribedPictures(in: element, context: context) {
-                result += PictureMarkdown.image("", source: source) + "\n\n"
+            for picture in undescribedPictures(in: element, context: context) {
+                result += picture + "\n\n"
             }
 
         // Line breaks
@@ -369,10 +384,10 @@ package enum HTMLToMarkdownConverter {
         // Whitespace at the ends of the alt text is read around the image, as
         // the direct reader reads it, rather than inside the brackets.
         case "img":
-            let alt = HTMLReadingText.collapsingWhitespace((try? element.attr("alt")) ?? "")
-            let src = (try? element.attr("src")) ?? ""
-            appendSpaced(alt, to: &result, context: context) { core, _ in
-                PictureMarkdown.image(core, source: src)
+            let alt = alternativeText(of: element, context: context)
+            let source = pictureSource(of: element, context: context)
+            appendSpaced(alt ?? "", to: &result, context: context) { core, _ in
+                PictureMarkdown.image(core, source: source, isDecoration: alt != nil && core.allSatisfy(\.isWhitespace))
             }
 
         // Lists
@@ -433,16 +448,36 @@ package enum HTMLToMarkdownConverter {
         separate(at: boundary, in: &result, context: context)
     }
 
-    /// The sources of the pictures inside `container` that the author gave
-    /// no description, in order.
-    private static func sourcesOfUndescribedPictures(in container: Element, context: Context) -> [String] {
+    /// The pictures inside `container` that the author gave no words, as
+    /// Markdown, in order. One without an address is among them only in a text
+    /// that `notesPictures`: nothing but a note is ever written there.
+    private static func undescribedPictures(in container: Element, context: Context) -> [String] {
         container.children().array().flatMap { child -> [String] in
             guard !context.readingFlow.excludes(child) else { return [] }
-            guard child.tagName().lowercased() == "img" else { return sourcesOfUndescribedPictures(in: child, context: context) }
-            let words = (try? child.attr("alt")) ?? ""
-            guard words.allSatisfy(\.isWhitespace), let source = try? child.attr("src"), !source.isEmpty else { return [] }
-            return [source]
+            guard child.tagName().lowercased() == "img" else { return undescribedPictures(in: child, context: context) }
+            let words = alternativeText(of: child, context: context)
+            let source = pictureSource(of: child, context: context)
+            guard (words ?? "").allSatisfy(\.isWhitespace), !source.isEmpty || context.notesPictures else { return [] }
+            return [PictureMarkdown.image("", source: source, isDecoration: words != nil)]
         }
+    }
+
+    /// `HTMLReadingText.alternativeText(of:)` of `image`, in a text that
+    /// `notesPictures`; in any other its alternative text as it stands.
+    private static func alternativeText(of image: Element, context: Context) -> String? {
+        guard !context.notesPictures else { return HTMLReadingText.alternativeText(of: image) }
+        let words = HTMLReadingText.collapsingWhitespace((try? image.attr("alt")) ?? "")
+        return words.allSatisfy(\.isWhitespace) ? nil : words
+    }
+
+    /// The address of the picture `image` shows; empty when it has none. A
+    /// MOBI 6 book gives its pictures no address but a number, `recindex`,
+    /// which is what tells an ornament shown many times from other pictures
+    /// (`PictureMarkdown.ornamentCount`), in a text that `notesPictures`.
+    private static func pictureSource(of image: Element, context: Context) -> String {
+        let source = (try? image.attr("src")) ?? ""
+        guard source.isEmpty, context.notesPictures, let number = try? image.attr("recindex"), !number.isEmpty else { return source }
+        return "recindex:" + number // l10n: no (an address in the stored text)
     }
 
     /// Write one row of a table read with commas (B26). Each cell is

@@ -292,6 +292,22 @@ final class MOBIBookStructureTests: XCTestCase {
         XCTAssertEqual(spaced(chapter.text), "Look: a chalk map of the pier and done.")
     }
 
+    /// A MOBI 6 book names no pages, and yet the flower it shows between its
+    /// scenes is known for an ornament by its number, and gets no note (FR62).
+    /// The text without pages, which the launch compares, has no such number.
+    func testAPictureIsKnownByItsNumberInABookWithoutPages() throws {
+        var fixture = MOBIFixture()
+        let scene = "<p>Words.</p><p><img recindex=\"00007\"></p>"
+        fixture.html = "<html><body>" + scene + scene + scene + "<p>End.</p></body></html>"
+        let url = try writeMOBI(fixture.data())
+        func pictures(includesPages: Bool) throws -> [String] {
+            let book = try MOBIParser.prepareBook(url: url, includesPages: includesPages)
+            return PictureMarkdown.images(in: try XCTUnwrap(book.chapters.first).markdown).map(\.destination)
+        }
+        XCTAssertEqual(try pictures(includesPages: true), Array(repeating: "recindex:00007", count: 3))
+        XCTAssertEqual(try pictures(includesPages: false), ["", "", ""])
+    }
+
     func testHeadingsFromTheMarkupBecomeHeadings() throws {
         var fixture = MOBIFixture()
         fixture.html = "<html><body><h1>The Book</h1><p>Words.</p><h2>A Part</h2><p>More words.</p></body></html>"

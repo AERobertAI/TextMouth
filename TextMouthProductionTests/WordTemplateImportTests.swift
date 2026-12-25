@@ -193,7 +193,8 @@ final class WordTemplateImportTests: XCTestCase {
     /// A Word document of the three forms and the plain .docx whose body
     /// holds only empty paragraphs and white space is refused with "This
     /// file has no text to read.", as a blank RTF or ODT is, instead of being
-    /// added as a silent, empty book.
+    /// added as a silent, empty book. So is one that holds a picture without a
+    /// description besides, such as a scan: the note about it is no text (FR62).
     func testAWordDocumentWithNoTextIsRefused() throws {
         let blankBody = """
         <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -205,8 +206,13 @@ final class WordTemplateImportTests: XCTestCase {
         for form in Self.forms {
             blankDocuments.append(try makeForm(form))
         }
+        let scan = try copyOfHeadingDocx(named: "scan.docx")
+        blankDocuments.append(scan)
+        let picture = "<w:p><w:r><w:pict><v:shape xmlns:v=\"urn:schemas-microsoft-com:vml\"><v:imagedata/></v:shape></w:pict></w:r></w:p>"
         for url in blankDocuments {
-            try replaceEntry("word/document.xml", in: url) { _ in blankBody }
+            try replaceEntry("word/document.xml", in: url) { _ in
+                url == scan ? blankBody.replacingOccurrences(of: "</w:body>", with: picture + "</w:body>") : blankBody
+            }
 
             XCTAssertThrowsError(try FileImportService.importFileWithReport(from: url), url.lastPathComponent) { error in
                 // The import wraps the refusal in a failure naming the file
