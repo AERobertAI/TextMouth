@@ -166,6 +166,9 @@ final class PhoneLibraryRows: ObservableObject {
 
     /// The library the rows come from.
     private let library: LibraryViewModel
+    /// The folder the screen lists, by the ID a rename keeps (FU71); nil at
+    /// the root, and until the library lists the folder.
+    private var folderID: UUID?
     /// Which folders hold feeds, and the feed engine the feeds' rows come from (FR53).
     private let feedFolders: LibraryFeedFolders
     /// The speed time left is counted at.
@@ -559,9 +562,23 @@ final class PhoneLibraryRows: ObservableObject {
         var folderCounts: [Int] = []
     }
 
+    /// Keeps a folder's screen on its folder when a sync or another screen
+    /// renames or moves it: the screen is told the folder's new path, and
+    /// its checks stay, since it is the same folder (FU71).
+    private func followRenamedFolder() {
+        guard !location.folderPath.isEmpty else { return }
+        let folders = library.library.folders
+        if let folderID, let folder = folders.first(where: { $0.id == folderID }) {
+            if folder.fullPath != location.folderPath { location.folderPath = folder.fullPath }
+        } else {
+            folderID = folders.first { $0.fullPath == location.folderPath }?.id
+        }
+    }
+
     /// What the list holds now: the search's results across the library, or
     /// the location's folders and books.
     private func gather() -> (contents: Contents, signature: Signature) {
+        followRenamedFolder()
         var contents = Contents(articles: library.leadingArticles)
         contents.inReadingList = Set(library.readingList.bookIDs)
         contents.places = library.playbackScopes.places
