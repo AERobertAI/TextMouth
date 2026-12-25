@@ -653,7 +653,7 @@ extension LibraryViewModel {
         }
         let keepsOriginal = originalsToKeep(of: book)
         do {
-            let text = try await OffMainWork.runThrowing {
+            let (text, failure) = try await OffMainWork.runThrowing {
                 try StorageBoundary.shared.perform(.audioEditing) { _ in
                     try Self.replaceSources(
                         of: conversions, in: base, book: book, unchangedSince: stamps, keepsOriginal: keepsOriginal
@@ -661,6 +661,7 @@ extension LibraryViewModel {
                 }
             }
             if let text { bookUpdates.transcriptReplaced(bookID: book.id, with: text) }
+            if let failure { throw failure }
             return .converted(tracks: conversions.count)
         } catch {
             ImportAudioConverter.discard(conversions)
@@ -678,26 +679,41 @@ extension LibraryViewModel {
     /// The storage work of `commitReplacements(_:of:in:unchangedSince:)`,
     /// whose parameters it takes.
     /// - Returns: The text of the book's transcript, saved again for the
-    ///   files as they are now; nil when it has none to keep.
-    /// - Throws: `SourceChanged`, with nothing replaced, or the file system's
-    ///   error.
+    ///   files as they are now; nil when it has none to keep. With it, the
+    ///   file system's error that kept a file, and those after it, from
+    ///   being replaced.
+    /// - Throws: `SourceChanged`, with nothing replaced.
     nonisolated private static func replaceSources(
         of conversions: [ImportAudioConverter.Conversion],
         in base: URL,
         book: Book,
         unchangedSince stamps: [URL: FileStamp],
         keepsOriginal: (ImportAudioConverter.Conversion) -> Bool
-    ) throws -> TranscriptText? {
+    ) throws -> (transcript: TranscriptText?, failure: Error?) {
         // Again: whatever held the storage until now may have changed one.
         guard areUnchanged(conversions.map(\.source), since: stamps) else { throw SourceChanged() }
         // What the transcript is to say of the new files is read while they
         // still wait, so that a kill can hardly come between a file that took
         // its place, which keeps its size and date, and its transcript.
-        let transcript = TranscriptStore.transcriptOfAudioAsItIs(of: book)?.following(conversions, in: base, renaming: false)
-        try ImportAudioConverter.replaceSources(
-            of: conversions, from: base, inPackage: book.tmbDirectory, keepsOriginal: keepsOriginal
-        )
-        return transcript.flatMap { TranscriptStore.install($0, forConvertedBook: book)?.text }
+        let transcript = TranscriptStore.transcriptOfAudioAsItIs(of: book)
+        var following = transcript?.following(conversions, in: base, renaming: false)
+        var failure: Error?
+        do {
+            try ImportAudioConverter.replaceSources(
+                of: conversions, from: base, inPackage: book.tmbDirectory, keepsOriginal: keepsOriginal
+            )
+        } catch {
+            // The files before the one that failed are converted, and the transcript follows those alone (FU107): one
+            // that fits only some of its files would be out of use for good.
+            failure = error
+            let placed = conversions.filter { !areUnchanged([$0.source], since: stamps) }.map { conversion in
+                var inPlace = conversion
+                inPlace.converted = conversion.source
+                return inPlace
+            }
+            following = placed.isEmpty ? nil : transcript?.following(placed, in: base, renaming: false)
+        }
+        return (following.flatMap { TranscriptStore.install($0, forConvertedBook: book)?.text }, failure)
     }
 
     /// The commit's block on the manifest sessions' queue: `conversions`,

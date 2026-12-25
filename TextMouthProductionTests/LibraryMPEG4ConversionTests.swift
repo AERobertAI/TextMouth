@@ -440,6 +440,37 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
         XCTAssertEqual(try Data(contentsOf: other), aac)
     }
 
+    /// Of two files that keep their names, the second can't be replaced, as
+    /// a file locked in the Finder can't: the first stays converted, the
+    /// second stays as it was, and the transcript goes on describing both.
+    /// Once the file is unlocked, the next conversion does the rest (FU107).
+    func testAFileThatCannotBeReplacedLeavesTheOnesBeforeItConverted() async throws {
+        let (world, aac) = try makeWorld("MPEG-4 Locked")
+        let (book, tracks) = try makeBookOfTracks(endingWith: "03.m4b", holding: Self.opus, in: world)
+        let paths = ["03.m4b", "02.m4a", "01.wav"], names = ["01.wav", "02.m4a", "03.m4b", "manifest.json"]
+        try installTranscript(of: paths.map { ($0, tracks.appendingPathComponent($0)) }, for: book)
+        let (first, locked) = (tracks.appendingPathComponent("02.m4a"), tracks.appendingPathComponent("03.m4b"))
+        XCTAssertEqual(lchflags(locked.path, UInt32(UF_IMMUTABLE)), 0)
+        // Or the sandbox's folder could not be removed.
+        defer { SavedFile.unlock(locked) }
+
+        let result = await convert(book, in: world)
+
+        guard case .waiting(.failed) = result else { return XCTFail("The conversion gave \(result)") }
+        XCTAssertEqual(OggTestFixtures.names(in: tracks), names)
+        XCTAssertEqual(try Data(contentsOf: first), aac)
+        XCTAssertEqual(try Data(contentsOf: locked), Self.opus)
+        try assertTranscriptIsShown(of: book, describing: paths)
+
+        SavedFile.unlock(locked)
+        let next = await convert(book, in: world)
+
+        XCTAssertEqual(next, .converted(tracks: 1))
+        XCTAssertEqual(OggTestFixtures.names(in: tracks), names)
+        XCTAssertEqual(try Data(contentsOf: locked), aac)
+        try assertTranscriptIsShown(of: book, describing: paths)
+    }
+
     // MARK: - A Stop During the Commit
 
     /// A conversion that ends leaves no note for the next launch, and a note
