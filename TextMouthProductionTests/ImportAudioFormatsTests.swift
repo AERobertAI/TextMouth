@@ -323,11 +323,13 @@ final class ImportAudioFormatsTests: XCTestCase {
     func testARawStreamIsNotTakenForShort() async throws {
         var tool = ImportAudioConverter.Tool.afconvert
         for (path, codec, sampleRate, lacksSound) in [
-            ("ac3/tones.ac3", "ac-3", 32_000, false), ("3gp/tones-aac.3gp", "aac ", 22_050, true),
+            ("ac3/tones.ac3", "ac-3", 32_000, false), ("eac3/tones.ec3", "ec-3", 32_000, false), ("amr/tones.amr", "samr", 8_000, false),
+            ("mp2/tones.mp2", ".mp2", 22_050, false), ("3gp/tones-aac.3gp", "aac ", 22_050, true),
         ] {
             tool.info = try .standIn(codec: codec, channels: 1, sampleRate: sampleRate, duration: 3.6, in: folder)
 
-            let conversion = try await ImportAudioConverter.convert(copySample(path), using: tool)
+            let copy = try copySample(path, into: folder.appendingPathComponent(UUID().uuidString))
+            let conversion = try await ImportAudioConverter.convert(copy, using: tool)
 
             XCTAssertEqual(conversion.duration, 3.6, path)
             XCTAssertEqual(conversion.partlyDecoded, lacksSound, path)
