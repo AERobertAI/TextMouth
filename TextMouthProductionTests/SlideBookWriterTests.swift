@@ -288,7 +288,8 @@ final class SlideBookWriterTests: XCTestCase {
             try MarkdownDocParser.parse(markdown: HTMLToMarkdownConverter.convert(html), title: "Deck")
         }
         let html = SlideBookWriter.html(of: deck, includesPages: true)
-        let bare = html.replacingOccurrences(of: "<h1>Slide [0-9]+: ", with: "<h1>", options: .regularExpression)
+        // A heading's page marker stands before its number.
+        let bare = html.replacingOccurrences(of: "Slide [0-9]+: (?=[^<]*</h1>)", with: "", options: .regularExpression)
         XCTAssertNotEqual(bare, html, "no heading gained its number")
         return (try book(bare), try book(html))
     }
@@ -351,6 +352,7 @@ final class SlideBookWriterTests: XCTestCase {
             headingLines(of: new),
             ["1: Slide 1: Moorings", "1: Slide 2", "1: Slide 3: Moorings", "1: 4. Ropes", "1: Slide 5: Moorings"]
         )
+        XCTAssertEqual(headingLines(of: old), ["1: Moorings", "1: Slide 2", "1: Moorings", "1: 4. Ropes", "1: Moorings"])
         let newTexts = new.chapters.map(\.text)
         // “Moorings” is slide 1's title and first words, then the titles of
         // slides 3 and 5.
