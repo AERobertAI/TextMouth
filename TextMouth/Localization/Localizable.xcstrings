@@ -705445,6 +705445,186 @@
         }
       }
     },
+    "scanReading.lessText.asksLater" : {
+      "comment" : "Said after Redo Text Extraction finished, when the listener has left Settings: some scanned books came back with less text on some pages, and keep their text until the listener chooses. %lld is how many books.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld book came back with less text on some pages, and keeps its text until you choose. TextMouth asks when you open it."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld books came back with less text on some pages, and keep their text until you choose. TextMouth asks when you open one."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "scanReading.lessText.betterPages" : {
+      "comment" : "Button of the question titled \"Some Pages Came Back With Less Text\": the book takes the new text, but the pages that have less of it keep their old text.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Better Pages"
+          }
+        }
+      }
+    },
+    "scanReading.lessText.books" : {
+      "comment" : "Second sentence of the question titled \"Some Pages Came Back With Less Text\". \"They\" are the pages. %1$lld is how many books, and %2$@ their titles in quotes, such as “A”, “B”, “C”, and 2 more.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "They are in %1$lld book: %2$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "They are in %1$lld books: %2$@."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "scanReading.lessText.choices" : {
+      "comment" : "Last sentences of the question titled \"Some Pages Came Back With Less Text\". They explain its three buttons, in their order: Use Better Pages, Use All New Text, and Change Nothing. \"Where there was more\" are the pages that came back with less text.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing has changed yet. You can take the new text but keep the old text where there was more, take all of the new text, or change nothing."
+          }
+        }
+      }
+    },
+    "scanReading.lessText.done" : {
+      "comment" : "Said after the question titled \"Some Pages Came Back With Less Text\", once the books have the text chosen. %lld is how many books.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld book now has the new text."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld books now have the new text."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "scanReading.lessText.nothing" : {
+      "comment" : "Button of the question titled \"Some Pages Came Back With Less Text\": the book keeps all of its old text.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change Nothing"
+          }
+        }
+      }
+    },
+    "scanReading.lessText.pages" : {
+      "comment" : "First sentence of the question titled \"Some Pages Came Back With Less Text\", about several books. %lld is how many pages. A sentence follows that says in which books.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld page came back with less text than before."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pages came back with less text than before."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "scanReading.lessText.pagesOfBook" : {
+      "comment" : "First sentence of the question titled \"Some Pages Came Back With Less Text\", about one book. %1$lld is how many pages; %2$@ is the book's title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld page of “%2$@” came back with less text than before."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld pages of “%2$@” came back with less text than before."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "scanReading.lessText.title" : {
+      "comment" : "Title of a question: scanned books were read again by text recognition, and some of their pages have less text than before.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some Pages Came Back With Less Text"
+          }
+        }
+      }
+    },
+    "scanReading.lessText.whole" : {
+      "comment" : "Button of the question titled \"Some Pages Came Back With Less Text\": the book takes the new text of every page, also of those that have less of it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use All New Text"
+          }
+        }
+      }
+    },
     "scene.bookReaderTitle" : {
       "comment" : "Title of a window in which a book is read, before the window shows its own book's title. Also the name of the window group.",
       "extractionState" : "manual",

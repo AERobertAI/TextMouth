@@ -28,8 +28,8 @@ enum ScanReadingWording {
                 InterfaceText.line("scanReading.lessText.books", "They are in \(number: question.scans.count) books: \(LibraryTransitionWording.quotedTitles(question.scans.map(\.title), shorteningLongTitles: true))."),
             ]
         }
-        // Translators: Last sentences of the question titled "Some Pages Came Back With Less Text". They explain its three buttons, in their order: Use Better Pages, Use All New Text, and Change Nothing. "Those pages" are the ones with less text.
-        sentences.append(InterfaceText.line("scanReading.lessText.choices", "Nothing has changed yet. You can take the new text but keep the old text of those pages, take all of the new text, or change nothing."))
+        // Translators: Last sentences of the question titled "Some Pages Came Back With Less Text". They explain its three buttons, in their order: Use Better Pages, Use All New Text, and Change Nothing. "Where there was more" are the pages that came back with less text.
+        sentences.append(InterfaceText.line("scanReading.lessText.choices", "Nothing has changed yet. You can take the new text but keep the old text where there was more, take all of the new text, or change nothing."))
         return SentenceWording.joined(sentences)
     }
 

@@ -2740,7 +2740,7 @@ enum PageUpgradeCheck: Equatable {
 /// PG16), counted from the batch's workers, each book once, for the one
 /// line the batch writes to the debug log at its end (`log()`), which no
 /// listener hears.
-private final class PageUpgradeTally: Sendable {
+final class PageUpgradeTally: Sendable {
     /// What became of a book chosen for its pages.
     enum Outcome {
         /// Read again with its pages, or found written with them already.
