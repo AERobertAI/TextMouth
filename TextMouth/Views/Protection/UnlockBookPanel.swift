@@ -202,6 +202,7 @@ struct UnlockBookPanel: View {
         }
         .focused($fieldFocused)
         .onSubmit(submit)
+        .escapeInFieldsPressesCancel()
         .accessibilityHint(ProtectionWording.passwordHint)
         .accessibilityIdentifier("unlock.password")
         #if os(iOS)

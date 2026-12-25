@@ -98,6 +98,8 @@ struct ImportDecisionSheet: View {
         .padding(20)
         .frame(width: 460)
         .clearingFailure($failureMessage, whenChanged: folderName)
+        // Only an answer lets the next question come.
+        .escapeInFieldsPressesCancel()
         .task { await presentQuestion() }
     }
 
