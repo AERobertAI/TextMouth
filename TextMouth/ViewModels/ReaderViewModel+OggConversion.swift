@@ -147,7 +147,12 @@ extension ReaderViewModel {
         guard isWaitingForConversion else { return }
         switch ending {
         case .ready(let notice):
-            startConvertedBook()
+            if windowStanding.forbidsStartingUnasked {
+                pause(playingPauseSound: false)
+                libraryViewModel.tellOfImport(OggConversionWording.ready(title: book.title))
+            } else {
+                startConvertedBook()
+            }
             // Sound that is missing is told as an import tells it: on the
             // iPhone, once the book pauses.
             if let notice { libraryViewModel.tellOfImport(notice) }

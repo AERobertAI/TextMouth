@@ -142,6 +142,40 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         }
     }
 
+    /// A sheet over the reader's window, a Go To field being typed in, and a
+    /// locked Mac each keep the book from talking: it is paused, and VoiceOver
+    /// hears that it can be played. A minimized window doesn't: the book was
+    /// asked for, and is heard without its window.
+    func testTheBookDoesNotStartOverASheetOrOnALockedMac() async throws {
+        var sheet = NextBookWindowStanding.onScreen, typing = sheet, locked = sheet, minimized = sheet
+        sheet.hasSheet = true
+        typing.fieldIsBeingEdited = true
+        locked.screenIsLocked = true
+        minimized.isVisible = false
+        minimized.isMiniaturized = true
+        for (name, standing, starts) in [
+            ("a sheet", sheet, false), ("typing", typing, false), ("locked", locked, false), ("minimized", minimized, true),
+        ] {
+            let scene = try await makeScene("Wait Covered")
+            scene.reader.play()
+            try await scene.waitUntilConverting()
+
+            scene.reader.windowStandingOverride = standing
+            try scene.finishConversion()
+            await waitForConversion(of: scene.book, in: scene.world)
+
+            XCTAssertEqual(scene.reader.audioPlaybackService.loadedURL != nil, starts, name)
+            XCTAssertEqual(scene.reader.isCurrentlyPaused, !starts, name)
+            XCTAssertFalse(scene.reader.isWaitingForConversion, name)
+            if !starts {
+                let isTold = await eventually(timeout: 10) { scene.heard().contains(Self.ready) }
+                XCTAssertTrue(isTold, name)
+            }
+            XCTAssertEqual(scene.heard(), starts ? [Self.starts] : [Self.starts, Self.ready], name)
+            scene.reader.stop()
+        }
+    }
+
     /// After half a minute in which TextMouth could not run, as on a Mac that
     /// slept, the book doesn't start by itself: the reader is paused,
     /// VoiceOver says why, and the conversion goes on.
