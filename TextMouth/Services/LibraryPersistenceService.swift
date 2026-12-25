@@ -566,12 +566,25 @@ enum LibraryPersistenceService {
     ) throws -> ContentFileIdentity? {
         let staged = file.deletingLastPathComponent().appendingPathComponent(".index-" + UUID().uuidString)
         try data.write(to: staged, options: .withoutOverwriting)
-        defer { try? FileManager.default.removeItem(at: staged) }
         let stagedIdentity = ContentFileIdentity(of: staged)
-        if !rebuilding {
-            try preserveChangedIndex(at: file, since: previous, replacingWith: data)
+        do {
+            if !rebuilding {
+                try preserveChangedIndex(at: file, since: previous, replacingWith: data)
+            }
+            try SavedFile.renameReplacing(staged, file)
+        } catch {
+            // Some providers refuse both a download-free read and a
+            // hard link. Leave the local snapshot beside the original
+            // if possible. Never declare that an index write succeeded.
+            let local = changedIndexCopies(of: file).local
+            do {
+                try SavedFile.renameReplacing(staged, local)
+                logIndexEvent("could not replace the index, kept \(local.lastPathComponent)")
+            } catch {
+                try? FileManager.default.removeItem(at: staged)
+            }
+            throw error
         }
-        try SavedFile.renameReplacing(staged, file)
         guard let written = ContentFileIdentity(of: file), written.inode == stagedIdentity?.inode else { return nil }
         return written
     }
@@ -580,14 +593,18 @@ enum LibraryPersistenceService {
     /// preserved by Rebuild Library Index because it could not be read.
     static let changedIndexMarker = ".changed-" // l10n: no (file name)
 
-    /// Reserve two names so two Macs taking turns cannot fill the disk.
+    /// Reserve two names for other versions so two Macs taking turns cannot fill the disk.
     /// The first conflict stays until the listener moves it. Only an index
     /// up to 8 MiB can take that place. The other holds one full index,
     /// however large, so size alone never costs a listener a save.
-    static func changedIndexCopies(of file: URL) -> (first: URL, latest: URL) {
+    static func changedIndexCopies(of file: URL) -> (first: URL, latest: URL, local: URL) {
         let folder = file.deletingLastPathComponent()
         let prefix = file.lastPathComponent + changedIndexMarker
-        return (folder.appendingPathComponent(prefix + "first"), folder.appendingPathComponent(prefix + "latest"))
+        return (
+            folder.appendingPathComponent(prefix + "first"),
+            folder.appendingPathComponent(prefix + "latest"),
+            folder.appendingPathComponent(prefix + "local")
+        )
     }
 
     /// Keep the bytes even when incomplete. Decoding them here can make
@@ -612,7 +629,10 @@ enum LibraryPersistenceService {
     private static func linkReplacement(at file: URL, current: ContentFileIdentity) throws -> ContentFileIdentity {
         let latest = changedIndexCopies(of: file).latest
         // A previous attempt may already have linked this exact inode.
-        if ContentFileIdentity(of: latest) == current { return current }
+        if ContentFileIdentity(of: latest) == current,
+           try FileManager.default.attributesOfItem(atPath: latest.path)[.type] as? FileAttributeType == .typeRegular {
+            return current
+        }
         let link = file.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
         try FileManager.default.linkItem(at: file, to: link)
         defer { try? FileManager.default.removeItem(at: link) }

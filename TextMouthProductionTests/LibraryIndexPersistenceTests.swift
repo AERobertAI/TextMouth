@@ -756,6 +756,35 @@ final class LibraryIndexPersistenceTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: file), try LibraryIndexSandbox.encoded(local))
     }
 
+    /// A provider that cannot preserve a replacement must not make
+    /// the only local copy vanish on quit. Still report failure so no
+    /// caller can discard packages and Retry can finish the save.
+    @MainActor
+    func testBlockedPreservationLeavesLocalBytesAndRetryAvailable() throws {
+        _ = try makeCurrentDataDirectory("Blocked Index Copy")
+        let center = cleanSharedFailureCenter()
+        let file = TextMouthPaths.libraryIndexFile
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(Library()))
+        let copies = LibraryPersistenceService.changedIndexCopies(of: file)
+        let earlier = Data("first".utf8)
+        try earlier.write(to: copies.first)
+        let blocked = try WriteObstruction.place(at: copies.latest)
+        defer { blocked.clear() }
+        let other = try LibraryIndexSandbox.encoded(LibraryIndexSandbox.sampleLibrary())
+        try other.write(to: file, options: .atomic)
+        let local = LibraryIndexSandbox.sampleLibrary()
+        XCTAssertFalse(LibraryPersistenceService.saveAndWait(local))
+        XCTAssertTrue(center.hasUnsavedChanges)
+        XCTAssertEqual(try Data(contentsOf: file), other)
+        XCTAssertEqual(try Data(contentsOf: copies.first), earlier)
+        XCTAssertEqual(try Data(contentsOf: copies.local), try LibraryIndexSandbox.encoded(local))
+        blocked.clear()
+        _ = recordingAnnouncements { center.retry(.libraryIndex) }
+        XCTAssertFalse(center.hasUnsavedChanges)
+        XCTAssertEqual(try Data(contentsOf: file), try LibraryIndexSandbox.encoded(local))
+        XCTAssertEqual(try Data(contentsOf: copies.latest), other)
+    }
+
     /// A synchronous caller may discard files on success. It must see
     /// failure if the other index cannot first be kept independently.
     @MainActor
@@ -768,14 +797,11 @@ final class LibraryIndexPersistenceTests: XCTestCase {
         let foreign = try LibraryIndexSandbox.encoded(LibraryIndexSandbox.sampleLibrary())
         try foreign.write(to: file, options: .atomic)
         let local = LibraryIndexSandbox.sampleLibrary()
-        let permissions = try FileManager.default.attributesOfItem(atPath: root.path)[.posixPermissions]
-        let mode = try XCTUnwrap(permissions as? NSNumber).uint16Value
-        defer { _ = chmod(root.path, mode_t(mode)) }
-        XCTAssertEqual(chmod(root.path, 0o555), 0)
+        let restore = makeReadOnly(root)
         XCTAssertFalse(LibraryPersistenceService.saveAndWait(local))
         XCTAssertTrue(center.hasUnsavedChanges)
         XCTAssertEqual(try Data(contentsOf: file), foreign)
-        XCTAssertEqual(chmod(root.path, mode_t(mode)), 0)
+        restore()
         XCTAssertTrue(LibraryPersistenceService.saveAndWait(local))
         XCTAssertFalse(center.hasUnsavedChanges)
         XCTAssertEqual(try changedIndexes(beside: file), [foreign])
