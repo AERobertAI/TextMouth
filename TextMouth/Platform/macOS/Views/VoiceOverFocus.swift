@@ -679,6 +679,10 @@ final class VoiceOverLanding: NSObject {
         // Only after a sheet that asked for it; the sheet is detached by now, so the window was noted while it was on.
         guard windowsToReturnTo.contains(window) else { return }
         windowsToReturnTo.remove(window)
+        // In Formatted Text AppKit names the window's zoom or close button as the element that VoiceOver landed on (29 of 29 in run
+        // 51685744115), so where it stood isn't known, and it must not be sent to that button. The web view has the keyboard, which
+        // macOS gives VoiceOver back to.
+        guard FormattedTextView.webView(holding: window.firstResponder) == nil else { return }
         begin(in: window) { window in
             if let element = remembered?.element, Self.window(of: element) === window { return element }
             return Self.markedElement(in: window)

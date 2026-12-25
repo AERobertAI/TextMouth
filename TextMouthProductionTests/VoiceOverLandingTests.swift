@@ -1,4 +1,5 @@
 import AppKit
+import WebKit
 import XCTest
 @testable import TextMouth
 
@@ -533,6 +534,32 @@ final class VoiceOverLandingTests: XCTestCase {
         VoiceOverLanding.shared.sheetEnded(over: place.window)
         VoiceOverLanding.shared.voiceOverLanded(on: third)
         XCTAssertEqual(moves, [place.marked], "VoiceOver was not sent to the marked control when its old place had gone")
+    }
+
+    /// A sheet closes, as after Escape, over a window where VoiceOver stood on `place.other`, and VoiceOver comes back elsewhere. Returns where
+    /// VoiceOver was sent.
+    private func movesAsASheetCloses(over place: Place) -> [NSView] {
+        let sheet = makeShortcutSheet(on: place.window)
+        moves = []
+        VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+        VoiceOverLanding.shared.sheetBegins(over: place.window)
+        VoiceOverLanding.shared.voiceOverReturns(afterSheet: sheet)
+        VoiceOverLanding.shared.sheetEnded(over: place.window)
+        VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+        return moves
+    }
+
+    /// While VoiceOver is in Formatted Text, AppKit names the window's zoom button as the element that it landed on. As a sheet closes there,
+    /// VoiceOver isn't sent to that button: the web view has the keyboard, and macOS gives VoiceOver back to it (FU102).
+    func testAfterASheetOverFormattedTextNothingIsAsked() {
+        let place = Place()
+        defer { place.window.close() }
+        let text = WKWebView(frame: NSRect(x: 0, y: 0, width: 50, height: 50))
+        place.window.contentView?.addSubview(text)
+        for hasKeyboard in [true, false] {
+            XCTAssertTrue(place.window.makeFirstResponder(hasKeyboard ? text : nil))
+            XCTAssertEqual(movesAsASheetCloses(over: place), hasKeyboard ? [] : [place.other], "The text has the keyboard: \(hasKeyboard)")
+        }
     }
 
     /// SwiftUI puts a text field's identifier on the field's cell alone, which is also what VoiceOver lands on. Until
