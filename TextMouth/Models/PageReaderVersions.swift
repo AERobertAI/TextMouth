@@ -218,7 +218,8 @@ enum PageReaderVersions {
             // shipped in 0.6.3, so every braille book is read again once more;
             // one with none of these reads byte for byte as before. At "1.4.0"
             // capitals hold over a hyphen and an apostrophe in American
-            // braille, "SELF-MADE" (B219). 1.3.0 shipped in 0.6.11, so every
+            // braille, "SELF-MADE", and "rock 'n' roll", "egg's", and "a.m.'s"
+            // are read right (B219). 1.3.0 shipped in 0.6.11, so every
             // braille book is read again once more; one with none of these
             // reads byte for byte as before.
             return "1.4.0"

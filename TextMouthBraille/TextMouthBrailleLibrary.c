@@ -155,8 +155,8 @@
 enum { CODE_NONE = 0, CODE_EBAE, CODE_UEB };
 
 /* Whose rules a table writes print by, where TextMouth mends what liblouis
-   wrote (`mend_cells`): American braille's (EBAE), British braille's, or any
-   other's, which stays as liblouis writes it. */
+   wrote (`mend_cells`): American braille's (EBAE), British braille's, those of
+   English UEB, or any other's, which stays as liblouis writes it. */
 enum { RULES_OTHER = 0, RULES_AMERICAN, RULES_BRITISH, RULES_UEB };
 
 /*
@@ -2898,6 +2898,9 @@ spell_inside_word(const widechar *cells, int start, int lead, int end, int has_l
 	/* Whether the word, or its part after a hyphen or a dash, begins at `cells[i]`,
 	   capital signs and marks before it aside. */
 	int begins = 0;
+	/* Whether a bracket ⠶ or ⠠⠶ stands before the word's letters. */
+	int has_bracket = 0;
+	for (int k = start; k < end && !is_upper_sign(cells[k]); k++) has_bracket = has_bracket || cells[k] == CELL_2356;
 	put_cells(out, cells, start, lead);
 	while (i < end) {
 		int next = i;
@@ -2916,6 +2919,20 @@ spell_inside_word(const widechar *cells, int start, int lead, int end, int has_l
 		if (next == i) next = spell_be_after_bracket(cells, start, i, end, out);
 		if (next > i) {
 			i = next;
+			continue;
+		}
+		/* "egg's" ⠑⠶⠄⠎ is no "e]s" with no bracket open: "gg" is spelled out. */
+		if (cells[i] == CELL_2356 && i > lead && is_upper_sign(cells[i - 1]) && spells(cells, i, i + 3 < end ? i + 3 : end, "7's") && !has_bracket) {
+			put_letters(out, "gg");
+			i++;
+		}
+		/* "a.m.'s" ⠲⠄⠎: after a mark ⠎ is the ending, and no "so". "IDs" ⠠⠠⠊⠙⠠⠄⠎ has the end of capitals. */
+		if (has_letter_sign && cells[i] == CELL_3 && i > lead && !is_upper_sign(cells[i - 1]) && cells[i - 1] != CELL_6 && i + 1 < end &&
+				cells[i + 1] == letter_cell('s') && only_trailing_marks(cells, i + 2, end)) {
+			put_cell(out, CELL_3);
+			put_cell(out, CELL_56);
+			put_cell(out, cells[i + 1]);
+			i += 2;
 			continue;
 		}
 		/* "coming-out" ⠤⠬⠤ begins with "com", which is a leading mark too. */
@@ -2959,6 +2976,14 @@ static void
 fix_ebae_word(const widechar *cells, int start, int end, int n, int has_letter_sign, cell_list *out) {
 	int lead = start;
 	int letter;
+	/* "rock 'n' roll" ⠄⠝⠄ (the manual, 3.2) read as "rock 'not' roll". */
+	if (has_letter_sign && start + 2 < end && cells[start] == CELL_3 && is_letter_cell(cells[start + 1]) && cells[start + 2] == CELL_3 &&
+			only_trailing_marks(cells, start + 2, end)) {
+		put_cell(out, CELL_3);
+		put_cell(out, CELL_56);
+		put_cells(out, cells, start + 1, end);
+		return;
+	}
 	while (lead < end && is_leading_mark(cells[lead])) lead++;
 	if (split_word_signs(cells, start, lead, end, out)) return;
 	letter = lead + joined_word(cells, lead, end);
@@ -3050,9 +3075,10 @@ is_lowercase_ending(const widechar *cells, int start, int letters, int i, int st
  * (Rule II.9.b), and liblouis read "SELF-MADE" ⠠⠠⠎⠑⠇⠋⠤⠍⠁⠙⠑ as "SELF-made" and
  * "O'CONNOR" as "O'connor" (B219). Another capital sign ends it, "NYU-Albany"
  * ⠠⠠⠝⠽⠥⠤⠠⠁⠇⠃⠁⠝⠽ (the manual, 13.2a), and so do ⠠⠄ (Rule II.11), a dash, a slash
- * (15.9), and a number. The ⠰ of "CD-ROM" ⠰⠠⠠⠉⠙⠤⠗⠕⠍ goes after ⠠⠠, for before it
- * liblouis read "Cd". The ⠠⠄ before a hyphen, "DO-ing" ⠠⠠⠙⠕⠠⠄⠤, is left out: liblouis's
- * capitals end at the hyphen, and it read no wordsign before ⠠⠄, "US-led" ⠠⠠⠥⠠⠄⠤ as "U-led".
+ * (15.9), a number, and a bracket before an apostrophe, "(UK)'s". The ⠰ of
+ * "CD-ROM" ⠰⠠⠠⠉⠙⠤⠗⠕⠍ goes after ⠠⠠, for before it liblouis read "Cd". The ⠠⠄ before
+ * a hyphen, "DO-ing" ⠠⠠⠙⠕⠠⠄⠤, is left out: liblouis's capitals end at the hyphen, and
+ * it read no wordsign before ⠠⠄, "US-led" ⠠⠠⠥⠠⠄⠤ as "U-led".
  */
 static void
 repeat_capitals(const widechar *cells, int start, int end, int n, int flag, cell_list *out) {
@@ -3083,6 +3109,7 @@ repeat_capitals(const widechar *cells, int start, int end, int n, int flag, cell
 			continue;
 		}
 		if (cells[i] == CELL_3456 || (cells[i] == CELL_456 && part < end && cells[part] == CELL_34)) letters = 0;
+		if (cells[i] == CELL_3 && i > start && cells[i - 1] == CELL_2356 && cells[start] == CELL_2356) letters = 0;
 		if (letters == 0 || i == letters || (cells[i] != CELL_36 && cells[i] != CELL_3)) continue;
 		if (part < end && cells[part] == CELL_56 && !is_in_capitals(cells, part + 1, end)) put_cell(out, cells[part++]);
 		i = part - 1;
@@ -3938,10 +3965,20 @@ read_braille(const char *table, const table_emphasis *emphasis, const widechar *
  * [a] capitalized portion of a word, the termination sign must be inserted
  * before the hyphen" (Rule II.11), "DO-ing" ⠠⠠⠙⠕⠠⠄⠤, but not where a capital sign
  * follows, "NYU-Albany" ⠠⠠⠝⠽⠥⠤⠠⠁⠇⠃⠁⠝⠽ (the manual, 13.2a).
+ *
+ * The apostrophe ⠄ and the single quotation marks ⠠⠦ and ⠴⠄ (`put_quote`): see
+ * `settle_quotes`, which tells them apart in the print. liblouis's British
+ * tables write ⠴⠄ for every ’, "'Twas" ⠴⠄⠠⠞⠺⠁⠎, and its American ones ⠄. A number's
+ * apostrophe goes after its sign, "'59" ⠼⠄⠑⠊ (Rule II.8, the manual, 3.2b;
+ * British 6.1.2).
  */
 
 /* "£" in print. */
 #define POUND_SIGN 0xA3
+
+/* The typeset single quotation marks, of which the closing one is the apostrophe too. */
+#define OPENING_QUOTE 0x2018
+#define CLOSING_QUOTE 0x2019
 
 /* A word of print, or one other character, `print[i..next)`, and the cells
    `chars[start..end)` that liblouis wrote for it. */
@@ -3967,7 +4004,7 @@ is_print_letter(widechar c) {
 /* Whether `c` is an apostrophe of print, typed or typeset. */
 static int
 is_apostrophe(widechar c) {
-	return c == '\'' || c == 0x2019;
+	return c == '\'' || c == CLOSING_QUOTE;
 }
 
 /* Whether `c` is a blank of print. */
@@ -4285,15 +4322,21 @@ holds_capitals(const cell_list *out, const capital_range *capitals) {
  * Writes the cells of `word` to `out`, with ⠠⠠ where `capitals` begin and no
  * capital sign after their apostrophes and hyphens. liblouis's letter sign
  * goes with the one after an apostrophe, but the letter of "PLAN-B" keeps both.
- * The ⠠ of ⠠⠄, the end of underlining, is no capital sign.
+ * The ⠠ of ⠠⠄, the end of underlining, is no capital sign. No letter right after
+ * an apostrophe has a letter sign, "fo'c's'le" (British ⠋⠕⠄⠰⠉⠄⠎⠄⠇⠑). With
+ * `needs_sign` the word's first letter has one, `is_letter_with_s`.
  */
 static void
-put_capitals(const widechar *print, const translation *t, print_piece word, capital_range *capitals, cell_list *out) {
+put_capitals(const widechar *print, const translation *t, print_piece word, capital_range *capitals, int needs_sign, cell_list *out) {
 	for (int k = word.start; k < word.end; k++) {
 		int i = t->input_pos[k];
 		int is_sign = t->chars[k] == CELL_56 || (t->chars[k] == CELL_6 && !(k + 1 < word.end && t->chars[k + 1] == CELL_3));
 		int is_later = is_sign && i > capitals->start && i < capitals->end && (is_apostrophe(print[i - 1]) || is_print_hyphen(print[i - 1])) &&
 				holds_capitals(out, capitals);
+		if (needs_sign && (is_sign || t->chars[k] == letter_cell((char)(print[i] | 0x20)))) {
+			if (t->chars[k] != CELL_56) put_cell(out, CELL_56);
+			needs_sign = 0;
+		}
 		if (is_later && t->chars[k] == CELL_56 && is_print_hyphen(print[i - 1])) {
 			put_cells(out, t->chars, k, word.end);
 			return;
@@ -4303,10 +4346,23 @@ put_capitals(const widechar *print, const translation *t, print_piece word, capi
 			if (k > word.start && t->chars[k - 1] == CELL_6) continue;
 			capitals->sign = out->count;
 			put_cells(out, (const widechar[]){CELL_6, CELL_6}, 0, 2);
-		} else if (!is_later) {
+		} else if (!is_later && !(t->chars[k] == CELL_56 && k > word.start && t->chars[k - 1] == CELL_3)) {
 			put_cell(out, t->chars[k]);
 		}
 	}
+}
+
+/*
+ * Whether `word` is a letter that means a letter and 's, "p's and q's" ⠰⠏⠄⠎ ⠯
+ * ⠰⠟⠄⠎ (Rule II.12.a(4); British 4.1.2). Not "I's", which is more often "I is",
+ * nor the end of "'e's", "S&Y's", "Mr/s's" (Rule II.12.b(1)), or "AIFF-C's", whose
+ * `capitals` hold on.
+ */
+static int
+is_letter_with_s(const widechar *print, print_piece word, const capital_range *capitals) {
+	widechar before = word.i > 0 ? print[word.i - 1] : ' ';
+	return word.next == word.i + 3 && !(capitals->start < word.i && word.i < capitals->end) && print[word.i] <= 'z' && print[word.i] != 'I' && print[word.i + 1] == '\'' &&
+			(print[word.i + 2] | 0x20) == 's' && before != '/' && (begins_word(before) || before == '"');
 }
 
 /*
@@ -4316,10 +4372,15 @@ put_capitals(const widechar *print, const translation *t, print_piece word, capi
 static void
 put_word(int rules, const widechar *print, int count, const translation *t, print_piece word, capital_range *capitals, cell_list *out) {
 	widechar after = cell_after_number(print, word.i, out);
-	if (after == CELL_BLANK) {
+	/* "The letter sign is not required when the letter is preceded and/or followed by the apostrophe, indicating omission of
+	   letters" (Rule II.12.b(4)), "rock 'n' roll" and "l'orange" in British braille (4.1.1). A number's sign ends there. */
+	int is_after_apostrophe = word.next == word.i + 1 && word.i > 0 && print[word.i - 1] == '\'';
+	if (is_after_apostrophe || (word.i + 1 < count && print[word.i + 1] == '\''))
+		if (word.start < word.end && t->chars[word.start] == CELL_56) word.start++;
+	if (after == CELL_BLANK || is_after_apostrophe) {
 		int next = word.next + 1;
 		find_capitals(rules, print, count, word, capitals);
-		put_capitals(print, t, word, capitals, out);
+		put_capitals(print, t, word, capitals, is_letter_with_s(print, word, capitals), out);
 		if (rules == RULES_AMERICAN && word.next == capitals->end && is_compound_hyphen(print, word.next, count) && next < count &&
 				is_print_letter(print[next]) && !is_print_capital(print[next]) && holds_capitals(out, capitals)) {
 			put_cell(out, CELL_6);
@@ -4421,6 +4482,38 @@ stand_apart(int rules, const widechar *print, int blank, int count, widechar sig
 }
 
 /*
+ * Writes the cells of `mark`, an apostrophe or a single quotation mark that is
+ * settled (`settle_quotes`), to `out`: its own cells in place of those that
+ * liblouis chose, beside any sign of emphasis. The number sign after an
+ * apostrophe goes before it; returns 1 when that was the next character's.
+ */
+static int
+put_quote(const widechar *print, const translation *t, print_piece mark, cell_list *out) {
+	static const widechar opening[] = {CELL_6, CELL_236};
+	static const widechar closing[] = {CELL_356, CELL_3};
+	const widechar *cells = t->chars;
+	int size = 0;
+	int k = mark.start;
+	int has_number;
+	for (; k < mark.end; k++) {
+		if (has_cells(cells, k, mark.end, opening, 2) || has_cells(cells, k, mark.end, closing, 2)) size = 2;
+		/* ⠠⠄ ends underlining. */
+		else if (cells[k] == CELL_236 || cells[k] == CELL_356 || (cells[k] == CELL_3 && !(k > mark.start && cells[k - 1] == CELL_6))) size = 1;
+		if (size > 0) break;
+	}
+	put_cells(out, cells, mark.start, k);
+	if (size == 0) return 0;
+	k += size;
+	has_number = print[mark.i] == '\'' && k < t->length && cells[k] == CELL_3456;
+	if (has_number) put_cell(out, cells[k++]);
+	if (print[mark.i] == OPENING_QUOTE) put_cells(out, opening, 0, 2);
+	else if (print[mark.i] == CLOSING_QUOTE) put_cells(out, closing, 0, 2);
+	else put_cell(out, CELL_3);
+	put_cells(out, cells, k, mark.end);
+	return k > mark.end;
+}
+
+/*
  * Begins the mending of `t` in `out`, with room for `room` cells. Returns 1,
  * or 0 when memory runs out, leaving `t` empty.
  */
@@ -4466,10 +4559,14 @@ mend_cells(const table_emphasis *emphasis, const widechar *print, int count, tra
 		while (piece.end < t->length && t->input_pos[piece.end] < piece.next) piece.end++;
 		if (piece.start == piece.end && written > 0 && is_print_blank(print[piece.i])) {
 			if (stand_apart(emphasis->rules, print, piece.i, count, out.cells[written - 1])) put_cell(&out, CELL_BLANK);
-		} else if (in_computer || (!is_word && !is_american))
+		} else if (in_computer)
 			put_cells(&out, t->chars, piece.start, piece.end);
 		else if (is_word)
 			put_word(emphasis->rules, print, count, t, piece, &capitals, &out);
+		else if (print[piece.i] == '\'' || print[piece.i] == OPENING_QUOTE || print[piece.i] == CLOSING_QUOTE)
+			piece.end += put_quote(print, t, piece, &out);
+		else if (!is_american)
+			put_cells(&out, t->chars, piece.start, piece.end);
 		else if (print[piece.i] == POUND_SIGN)
 			put_pound(print, t, piece, &out);
 		else
@@ -4481,6 +4578,154 @@ mend_cells(const table_emphasis *emphasis, const widechar *print, int count, tra
 	put_cells(&out, t->chars, piece.start, t->length);
 	end_mending(&out, t);
 	return 1;
+}
+
+/* MARK: - The apostrophe and the single quotation marks */
+
+/*
+ * English print has one character for the apostrophe and the closing single
+ * quotation mark, ’, and typed print has ' for the opening one too. Braille has
+ * ⠄ for the apostrophe, and marks of their own for quotations: ⠠⠦ and ⠴⠄ in
+ * American (Rule I.2 and I.4; the manual, lesson 3) and British braille (4.1 and
+ * 4.7), ⠠⠦ and ⠠⠴ in UEB (7.6). liblouis chooses by the cells beside the mark,
+ * so that "rock ’n’ roll" was "rock ‘n’ roll" in British braille and UEB (B219).
+ *
+ * `settle_quotes` tells them apart in the print before it is translated, much as
+ * UEB recommends for software: by "a dictionary ... listing the common words
+ * beginning or ending with an apostrophe" (7.6.14), and by the letters on either
+ * side of the mark (7.6.15). It leaves ' for each apostrophe, ‘ for each opening
+ * mark, and ’ for each closing one, which only the mending after liblouis reads.
+ */
+
+/* Whether `c` is a letter or a digit of print. */
+static int
+is_word_character(widechar c) {
+	return is_print_letter(c) || is_print_digit(c);
+}
+
+/* Whether `print[start..end)` is one of the lowercase words of `list`, which has a space before and after each. */
+static int
+is_listed(const widechar *print, int start, int end, const char *list) {
+	char word[12] = " ";
+	size_t length = 1;
+	if (end <= start || end - start > (int)sizeof word - 3) return 0;
+	for (int k = start; k < end; k++) {
+		if (print[k] > 'z') return 0;
+		word[length++] = (char)(print[k] | 0x20);
+	}
+	word[length] = ' ';
+	return strstr(list, word) != NULL;
+}
+
+/* Whether the typed ' at `print[i]`, where a word begins, is that word's apostrophe: "'twas", "'n'", or "'90s". */
+static int
+begins_with_apostrophe(const widechar *print, int i, int count) {
+	int end = i + 1;
+	if (i + 2 < count && is_print_digit(print[i + 1]) && is_print_digit(print[i + 2])) return i + 3 == count || !is_print_digit(print[i + 3]);
+	while (end < count && is_print_letter(print[end])) end++;
+	return is_listed(print, i + 1, end, " tis twas twere twill twould twixt tisn twasn em n til bout neath cos cuz nuff fraid ");
+}
+
+/* Whether the mark at `print[i]`, right after a letter, is likelier an apostrophe than the end of a quotation:
+   "dogs'", "goin'", or "o'". */
+static int
+ends_with_apostrophe(const widechar *print, int i) {
+	int start = i;
+	while (start > 0 && is_print_letter(print[start - 1])) start--;
+	if (i - start > 1 && (print[i - 1] | 0x20) == 's') return 1;
+	if (i - start > 3 && (print[i - 2] | 0x20) == 'i' && (print[i - 1] | 0x20) == 'n') return 1;
+	return is_listed(print, start, i, " an o th wi ol jus mos tho thro ");
+}
+
+/* Whether a word or a quotation begins after `print[i - 1]`. */
+static int
+begins_quotation(const widechar *print, int i) {
+	return i == 0 || begins_word(print[i - 1]) || print[i - 1] == '"';
+}
+
+/*
+ * The place of the mark that ends the quotation which `print[i]` opened, before
+ * the next one opens: the first after a mark or after a word that has no
+ * apostrophe at its end (`ends_with_apostrophe`), or else the last one after a
+ * word; -1 when there is none.
+ */
+static int
+closing_quote(const widechar *print, int i, int count) {
+	int last = -1;
+	for (int k = i + 1; k < count && print[k] != OPENING_QUOTE; k++) {
+		if (!is_apostrophe(print[k])) continue;
+		if (k + 1 < count && is_word_character(print[k + 1])) {
+			if (print[k] == '\'' && begins_quotation(print, k) && !begins_with_apostrophe(print, k, count)) break;
+			continue;
+		}
+		if (!is_word_character(print[k - 1]) || !ends_with_apostrophe(print, k)) return k;
+		last = k;
+	}
+	return last;
+}
+
+/*
+ * Whether `print[i]` is in a web address or a file name that liblouis's American
+ * and British tables write in computer braille, for one of these is in it
+ * (`compbrl`), up to 200 characters on either side.
+ */
+static int
+is_in_address(const widechar *print, int i, int count) {
+	static const char *const signs[] = {
+			"://", "www.", "::", "()", ".com", ".edu", ".gov", ".ini", ".mil", ".net", ".org", ".doc", ".xml", ".xsl", ".htm", ".tex",
+			".txt", ".gif", ".jpg", ".png", ".wav", ".tar", ".zip",
+	};
+	enum { REACH = 200 };
+	int start = i;
+	int end = i;
+	while (start > 0 && i - start < REACH && !is_print_blank(print[start - 1])) start--;
+	while (end < count && end - i < REACH && !is_print_blank(print[end])) end++;
+	for (int k = start; k < end; k++) {
+		for (size_t j = 0; j < sizeof signs / sizeof signs[0]; j++) {
+			int length = 0;
+			while (signs[j][length] != '\0' && k + length < end && (print[k + length] | 0x20) == (widechar)(signs[j][length] | 0x20)) length++;
+			if (signs[j][length] == '\0') return 1;
+		}
+	}
+	return 0;
+}
+
+/*
+ * Settles what each apostrophe and single quotation mark of the English print
+ * `print[0..count)` is, as the comment above says. UEB leaves the typed ones
+ * alone, which liblouis writes ⠄ there. A closing mark after another mark stays
+ * one with nothing open: its quotation may have begun a paragraph earlier.
+ * Those of an address stay, `is_in_address`.
+ */
+static void
+settle_quotes(int rules, widechar *print, int count) {
+	/* The mark that ends the quotation that is open. */
+	int end = -1;
+	for (int i = 0; i < count; i++) {
+		int is_typed = print[i] == '\'';
+		int is_after = i > 0 && is_word_character(print[i - 1]);
+		int is_before = i + 1 < count && is_word_character(print[i + 1]);
+		if (print[i] == OPENING_QUOTE) {
+			end = closing_quote(print, i, count);
+		} else if (!is_apostrophe(print[i]) || is_in_address(print, i, count)) {
+			continue;
+		} else if (i == end) {
+			print[i] = CLOSING_QUOTE;
+		} else if (is_typed && rules == RULES_UEB) {
+			continue;
+		} else if (is_after) {
+			print[i] = '\'';
+		} else if (is_before && begins_quotation(print, i)) {
+			int is_opening = is_typed && !begins_with_apostrophe(print, i, count);
+			if (is_opening) end = closing_quote(print, i, count);
+			print[i] = is_opening ? OPENING_QUOTE : '\'';
+		} else if (is_before) {
+			/* "a.m.'s" */
+			print[i] = '\'';
+		} else if (is_typed && i > 0 && !is_print_blank(print[i - 1]) && print[i - 1] != '\'') {
+			print[i] = CLOSING_QUOTE;
+		}
+	}
 }
 
 /* MARK: - Writing UEB */
@@ -4498,17 +4743,28 @@ begins_ueb_word(const widechar *print, int i) {
 	return i == 0 || is_print_gap(print[i - 1]);
 }
 
+/* Whether the cell `t->chars[k]` is the ⠄ that liblouis wrote for a closing mark after an s, both of which it takes
+   together; not the ⠄ that ends capitals ⠠⠄, or emphasis ⠨⠄, ⠘⠄, or ⠸⠄ (8.6 and 9.4). */
+static int
+is_closing_dot_3(const widechar *print, int count, const translation *t, int k) {
+	int i = t->input_pos[k];
+	widechar before = k > 0 ? t->chars[k - 1] : CELL_BLANK;
+	return t->chars[k] == CELL_3 && before != CELL_6 && before != CELL_46 && before != CELL_45 && before != CELL_456 && i + 1 < count &&
+			(print[i] | 0x20) == 's' && print[i + 1] == CLOSING_QUOTE;
+}
+
 /*
  * Mends `t`, which liblouis wrote from the print `print[0..count)` with a table
- * of contracted UEB. "Use the strong groupsign for "ing" ... except at the
- * beginning of a word" (10.4.3, "ingot" ⠔⠛⠕⠞): liblouis uses it there after a
- * bracket, a quotation mark, or an apostrophe, "(ingot)" ⠐⠣⠬⠕⠞⠐⠜ (B219). As in
- * `mend_cells`, the places in `t->input_pos` no longer fit then. Returns 1,
- * or 0 when memory runs out, leaving `t` empty.
+ * of UEB. "Use the strong groupsign for "ing" ... except at the beginning of a
+ * word" (10.4.3, "ingot" ⠔⠛⠕⠞): liblouis uses it there after a bracket, a
+ * quotation mark, or an apostrophe, "(ingot)" ⠐⠣⠬⠕⠞⠐⠜ (B219). And it takes each ’
+ * after an s for an apostrophe, "‘yes’" ⠠⠦⠽⠑⠎⠄, which `settle_quotes` left for
+ * closing marks alone. As in `mend_cells`, the places in `t->input_pos` no
+ * longer fit then. Returns 1, or 0 when memory runs out, leaving `t` empty.
  */
 static int
 mend_ueb_cells(const widechar *print, int count, translation *t) {
-	/* The sign and what replaces it: one cell more, for three characters. */
+	/* What replaces a sign has one cell more than it, for one character or three. */
 	cell_list out;
 	if (!begin_mending(&out, (size_t)t->length + (size_t)count, t)) return 0;
 	for (int k = 0; k < t->length; k++) {
@@ -4518,6 +4774,9 @@ mend_ueb_cells(const widechar *print, int count, translation *t) {
 		if (is_ing && begins_ueb_word(print, i)) {
 			put_cell(&out, CELL_35);
 			put_cell(&out, letter_cell('g'));
+		} else if (is_closing_dot_3(print, count, t, k)) {
+			put_cell(&out, CELL_6);
+			put_cell(&out, CELL_356);
 		} else {
 			put_cell(&out, t->chars[k]);
 		}
@@ -4536,15 +4795,23 @@ mend(const table_emphasis *emphasis, const widechar *print, int count, translati
 	}
 }
 
+/* Whether `table`, a bare file name (main.c), is one of English braille: "en-ueb-g1.ctb". liblouis's names begin with
+   the language, and the table's own comments, which name it too, are out of reach once it is loaded. */
+static int
+is_english(const char *table) {
+	return strncmp(table, "en-", 3) == 0 || strncmp(table, "en_", 3) == 0;
+}
+
 /*
- * Whose rules `table` writes print by. Contracted UEB is told by the signs it
- * writes (`detect_codes`), and the others by what they write for "1.1-1y":
- * in EBAE one number sign holds over the hyphen, ⠼⠁⠨⠁⠤⠁⠰⠽ (Rule VII.28.a),
- * and in British braille each number has its own, and the point is ⠂,
- * ⠼⠁⠂⠁⠤⠼⠁⠰⠽ (6.1.3 and 6.3). Of the 323 bundled tables and VoiceOver's, only
- * the American and the British ones write either, and Tamil's, which does not
- * read numbers as EBAE does (`signs_numbers`). Welsh, otherwise as British
- * braille is, has no ⠰ before "y", a word.
+ * Whose rules `table` writes print by. UEB is told by the signs it writes
+ * (`detect_codes`), which braille of other languages has too, and by its
+ * language, and the others by what they write for "1.1-1y": in EBAE one number
+ * sign holds over the hyphen, ⠼⠁⠨⠁⠤⠁⠰⠽ (Rule VII.28.a), and in British braille
+ * each number has its own, and the point is ⠂, ⠼⠁⠂⠁⠤⠼⠁⠰⠽ (6.1.3 and 6.3). Of the
+ * 323 bundled tables and VoiceOver's, only the American and the British ones
+ * write either, and Tamil's, which does not read numbers as EBAE does
+ * (`signs_numbers`). Welsh, otherwise as British braille is, has no ⠰ before
+ * "y", a word.
  */
 static int
 print_rules(const char *table, const table_emphasis *emphasis) {
@@ -4553,7 +4820,7 @@ print_rules(const char *table, const table_emphasis *emphasis) {
 	static const widechar british[] = {CELL_3456, CELL_A, CELL_2, CELL_A, CELL_36, CELL_3456, CELL_A, CELL_56};
 	int rules = RULES_OTHER;
 	translation t;
-	if (uses_code(emphasis, CODE_UEB) && emphasis->contracted) return RULES_UEB;
+	if (uses_code(emphasis, CODE_UEB)) return is_english(table) ? RULES_UEB : RULES_OTHER;
 	if (!translate(table, 1, print, NULL, (int)(sizeof print / sizeof print[0]), 0, &t)) return RULES_OTHER;
 	if (emphasis->signs_numbers && has_cells(t.chars, 0, t.length, american, (int)(sizeof american / sizeof american[0])))
 		rules = RULES_AMERICAN;
@@ -4737,6 +5004,7 @@ translate_record(const char *table, int forward, const table_emphasis *emphasis,
 			return status;
 		}
 	}
+	if (forward && emphasis->rules != RULES_OTHER) settle_quotes(emphasis->rules, chars, (int)count);
 	translated = forward ? translate(table, 1, chars, typeform, (int)count, 0, &out) && mend(emphasis, chars, (int)count, &out)
 						 : read_braille(table, emphasis, chars, (int)count, &out);
 	free(chars);

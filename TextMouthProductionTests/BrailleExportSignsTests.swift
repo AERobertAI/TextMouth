@@ -33,8 +33,14 @@ final class BrailleExportSignsTests: XCTestCase {
         try BrailleTranslator.translate(prints, table: table, direction: .printToBraille, workingIn: work).map(brailleASCII)
     }
 
+    /// `print` as braille reads back, with typed apostrophes and quotation marks.
+    private func typed(_ print: String) -> String {
+        [("\u{2018}", "'"), ("\u{2019}", "'"), ("\u{201C}", "\""), ("\u{201D}", "\"")]
+            .reduce(print) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
+    }
+
     /// Asserts that an export writes each sample's print as its braille with `table`, and that the braille reads back as
-    /// that print.
+    /// that print (`typed`).
     private func assertWrites(
         _ samples: [(print: String, braille: String)], _ table: String, file: StaticString = #filePath, line: UInt = #line
     ) throws {
@@ -44,7 +50,7 @@ final class BrailleExportSignsTests: XCTestCase {
         let read = try BrailleTranslator.translate(
             braille.map(brailleCells), table: table, direction: .brailleToPrint, workingIn: work
         )
-        XCTAssertEqual(read, prints, table, file: file, line: line)
+        XCTAssertEqual(read, prints.map(typed), table, file: file, line: line)
     }
 
     /// Skips a test on a Mac without VoiceOver's braille tables, where contracted British braille is.
@@ -199,7 +205,7 @@ final class BrailleExportSignsTests: XCTestCase {
             ("And of course you are right.", ",&( C\\RSE Y >E \"R4"), ("And, of course, you are right.", ",&1 ( C\\RSE1 Y >E \"R4"),
             ("Him we think of and love.", ",HM WE ?9K (& LOVE4"), ("GONE WITH THE WIND", ",,G\"O ,,) ,,! ,,W9D"),
             ("the a.m. train", "! A4M4 TRA9"), ("of a.m.", "( A4M4"), ("for a.k.a.", "= A4K4A4"), ("with a.c. power", ") A4C4 P[]"),
-            ("the a's", "! A'S"), ("the a-b", "! A-;B"), ("the a/b", "! A_/;B"), ("the a(n)", "! A7;N7"), ("the a1 road", "! A#A ROAD"),
+            ("the a's", "! ;A'S"), ("the a-b", "! A-;B"), ("the a/b", "! A_/;B"), ("the a(n)", "! A7;N7"), ("the a1 road", "! A#A ROAD"),
             ("into the a.m. of the day", "96! A4M4 (! \"D"), ("THE a.m.", ",,! A4M4"),
             // The word "a", whatever mark follows it, and "to" and "by", which join anything but a mark (Rule XIII.41.a).
             ("of a cat", "(A CAT"), ("with a!", ")A6"), ("What for a?", ",:AT =A8"), ("to a.m. and by a.m.", "6A4M4 & 0A4M4"),
@@ -214,9 +220,52 @@ final class BrailleExportSignsTests: XCTestCase {
         try skipWithoutBritishTables()
         try assertWrites([
             ("of- and for-organisations", "(- & =-ORGANIS,NS"), ("uncalled-for and out of order", "UNCALL$-= & \\ ( ORD]"),
-            ("the with-profits scheme", "! )-PR(ITS S*EME"), ("the a's", "! A'S"), ("the a-b", "! A-;B"),
+            ("the with-profits scheme", "! )-PR(ITS S*EME"), ("the a's", "! ;A'S"), ("the a-b", "! A-;B"),
             ("He is with the officer of the watch.", ",HE IS )! (FIC] (! WAT*4"), ("Him we think of and love.", ",HM WE ?9K (& LOVE4"),
         ], british)
+    }
+
+    // MARK: - Apostrophes and Single Quotation Marks
+
+    /// The apostrophe is ⠄ wherever it stands, and a single quotation mark has two cells, ⠠⠦ or ⠴⠄ (Rules I.2 and I.4; British
+    /// 4.1 and 4.7). Print has one character for the apostrophe and the closing mark. liblouis wrote British "1890’s" and
+    /// "’Twas" with a quotation mark, and typed "rock 'n' roll" in both codes, and American “‘Hello,’” with an apostrophe (B219).
+    func testApostrophesAndQuotationMarksAreToldApart() throws {
+        let samples = [
+            // The manual, 3.2 and 3.2a, and British Braille, 4.1.1 and 5.2.6.
+            ("rock 'n' roll", "ROCK 'N' ROLL"), ("rock ’n’ roll", "ROCK 'N' ROLL"), ("rock’n’roll", "ROCK'N'ROLL"), ("’Twas", "',TWAS"),
+            ("'Twas", "',TWAS"),
+            ("goin’ home", "GO9' HOME"), ("the dogs’ tails", "! DOGS' TAILS"), ("the dogs' tails", "! DOGS' TAILS"),
+            ("fo’c’s’le", "FO'C'S'LE"), ("will-o’-the-wisp", "W-O'-!-WISP"), ("D’Artagnan", ",D',>TAGNAN"), ("Y’all", ",Y'ALL"), ("o’clock", "O'C"),
+            // Marks of quotations, also around words that end like "dogs’" and "goin’", and after a mark.
+            ("‘Hello,’ he said.", ",8,HELLO10' HE SD4"), ("'Hello,' he said.", ",8,HELLO10' HE SD4"), ("he said ‘no’.", "HE SD ,8NO0'4"),
+            ("“She said ‘go.’”", "8,%E SD ,8G40'0"), ("a ‘new’ and ‘old’ world", "A ,8NEW0' & ,8OLD0' _W"), ("(‘yes’)", "7,8YES0'7"),
+            ("‘the dogs’ tails,’ he said", ",8! DOGS' TAILS10' HE SD"), ("“’Twas so,” he said", "8',TWAS S10 HE SD"),
+        ]
+        try assertWrites(samples, contracted)
+        // A number's sign goes before its apostrophe (the manual, 3.2b; British 6.1.2).
+        try assertWrites([("1990’s", "#AIIJ'S"), ("’59", "#'EI"), ("'59", "#'EI"), ("the ’90s", "! #'IJ;S")], contracted)
+        try assertWrites([("rock ’n’ roll", "ROCK 'N' ROLL"), ("I’LL", ",,I'LL"), ("o’clock", "O'CLOCK"), ("goin' home", "GOIN' HOME")], uncontracted)
+        try skipWithoutBritishTables()
+        // British braille has no "in" in "goin'".
+        try assertWrites(samples.map { ($0.0, $0.1.replacingOccurrences(of: "GO9'", with: "GOIN'")) }, british)
+        try assertWrites([("the ’45", "! #'DE"), ("1890’s", "#AHIJ'S"), ("1890's", "#AHIJ'S"), ("the ’90s", "! #'IJS")], british)
+    }
+
+    /// "The letter sign is required when a single letter which means a letter is followed by an apostrophe "s"" (Rule
+    /// II.12.a(4), whose own examples the first two are; the manual, 12.1d(2), the third; British 4.1.2). liblouis left it out
+    /// after a typed apostrophe, so that contracted "P'S" read back as "PEOPLE'S" (B219).
+    func testALetterWithSHasTheLetterSign() throws {
+        let samples = [
+            ("Mind your p's and q's.", ",M9D YR ;P'S & ;Q'S4"), ("3 C's.", "#C ;,C'S4"), ("w's for v's", ";W'S = ;V'S"), ("p’s and q’s", ";P'S & ;Q'S"),
+            ("P'S AND Q'S", ";,,P'S ,,& ;,,Q'S"), ("dot your i's", "DOT YR ;I'S"), ("“the o's”", "8! ;O'S0"),
+            // No letter: "I is", and what is no more than a word's end.
+            ("I's going", ",I'S GO+"), ("Will's hat", ",W'S HAT"), ("Mr/s's", ",MR_/S'S"),
+        ]
+        try assertWrites(samples, contracted)
+        try assertWrites([("p's and q's", ";P'S AND ;Q'S"), ("THE A'S", ",,THE ;,,A'S")], uncontracted)
+        try skipWithoutBritishTables()
+        try assertWrites(samples, british)
     }
 
     // MARK: - Capitals
@@ -266,6 +315,18 @@ final class BrailleExportSignsTests: XCTestCase {
 
     // MARK: - Emphasis
 
+    /// Each sample's three parts as one paragraph with the middle one underlined.
+    private func underlined(_ samples: [(before: String, inside: String, after: String)]) throws -> [EmphasizedText] {
+        try samples.map { before, inside, after in
+            try XCTUnwrap(EmphasizedText(
+                before + inside + after,
+                emphasis: Array(repeating: [], count: before.unicodeScalars.count)
+                    + Array(repeating: .underline, count: inside.unicodeScalars.count)
+                    + Array(repeating: [], count: after.unicodeScalars.count)
+            ))
+        }
+    }
+
     /// Underlining, the one emphasis these tables carry, keeps its signs beside what is mended, and every letter.
     func testUnderliningBesideWhatIsMended() throws {
         let whole = [
@@ -275,15 +336,7 @@ final class BrailleExportSignsTests: XCTestCase {
         // The signs stand between blanks, so a part of a word is a word of its own there, and contracted "m" is "more".
         let parts = [("5", "abc", ""), ("22", "B", " and"), ("£", "25", " a.m."), ("a.", "m", ".")]
         for (table, samples) in [(contracted, whole), (uncontracted, whole + parts)] {
-            let underlined = samples.compactMap { before, inside, after in
-                EmphasizedText(
-                    before + inside + after,
-                    emphasis: Array(repeating: [], count: before.unicodeScalars.count)
-                        + Array(repeating: .underline, count: inside.unicodeScalars.count)
-                        + Array(repeating: [], count: after.unicodeScalars.count)
-                )
-            }
-            XCTAssertEqual(underlined.count, samples.count, table)
+            let underlined = try underlined(samples)
             let braille = try BrailleTranslator.translate(underlined, table: table, direction: .printToBraille, workingIn: work)
             let read = try BrailleTranslator.translate(braille, table: table, direction: .brailleToPrint, workingIn: work)
             XCTAssertEqual(read.map { $0.text.filter { !$0.isWhitespace } }, underlined.map { $0.text.filter { !$0.isWhitespace } }, table)
@@ -303,6 +356,23 @@ final class BrailleExportSignsTests: XCTestCase {
             ("\"inging\"", "89G+0"), ("re/ingest", "RE_/+E/"),
         ], "en-ueb-g2.ctb")
         XCTAssertEqual(try written(["\u{201C}Ingrid\u{201D}", "\"Ingrid\""], "en-ueb-g1.ctb"), ["8,INGRID0", "8,INGRID0"])
+    }
+
+    /// "Use ⠄ for the apostrophe", and not the closing single quotation mark ⠠⠴ of the same print character: 7.6.6, whose own
+    /// examples the first six are. liblouis wrote ⠠⠴ but between letters, and ⠄ for any mark after an s (B219).
+    func testUEBApostrophesAndQuotationMarksAreToldApart() throws {
+        try assertWrites([
+            ("don’t", "DON'T"), ("Jones’", ",J\"OS'"), ("the ’90s", "! '#IJS"), ("rock ’n’ roll", "ROCK ';N' ROLL"), ("“’Tis late.”", "8',TIS LATE40"),
+            ("It's done.", ",X'S D\"O4"),
+            ("goin’ home", "GO9' HOME"), ("1890’s", "#AHIJ'S"), ("will-o’-the-wisp", "W-O'-!-WISP"),
+            ("‘Hello,’ he said.", ",8,HELLO1,0 HE SD4"), ("(‘yes’)", "\"<,8YES,0\">"), ("‘the dogs’ tails,’ he said", ",8! DOGS' TAILS1,0 HE SD"),
+        ], "en-ueb-g2.ctb")
+        // The end of underlining, ⠸⠄, is no apostrophe.
+        let braille = try BrailleTranslator.translate(
+            underlined([("a ‘", "yes", "’ he"), ("a ", "red yes", " he")]), table: "en-ueb-g2.ctb", direction: .printToBraille, workingIn: work
+        )
+        XCTAssertEqual(braille.map(\.text), [brailleCells("A ,8_1YES,0_' HE"), brailleCells("A _1R$ _1YES HE")])
+        try assertWrites([("the ’90s", "THE '#IJS"), ("rock ’n’ roll", "ROCK 'N' ROLL"), ("he said ‘yes’.", "HE SAID ,8YES,04")], "en-ueb-g1.ctb")
     }
 
     /// The rest of UEB stays as liblouis writes it, which is right: each sample's braille from before B169.

@@ -366,6 +366,20 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         XCTAssertEqual(try read("THE ,,GI'S HAT", uncontracted).text, "the GI's hat")
     }
 
+    /// A letter between two apostrophes is a letter, "rock 'n' roll" (the manual, 3.2), where liblouis read a word.
+    func testALetterBetweenApostrophesIsALetter() throws {
+        try assertFixed([("ROCK 'N' ROLL", "rock 'n' roll"), ("BR1D 'N' BUTT],", "bread 'n' butter")])
+        try assertUnchanged([("ROCK ';N' ROLL", "rock 'n' roll"), ("N '", "not '")])
+    }
+
+    /// 's after a mark is the ending, where liblouis read the word "so", and "egg's" has no bracket.
+    func testAnEndingAfterAMarkAndAfterDoubleG() throws {
+        try assertFixed([
+            ("! A4M4'S TRA9", "the a.m.'s train"), ("7,,UK7'S PLAN", "(UK)'s plan"), ("! E7'S %ELL", "the egg's shell"), (",GRE7'S CAT", "Gregg's cat"),
+        ])
+        try assertUnchanged([(",,ID,'S", "IDs"), ("! HAT'S BR9K", "the hat's brink")])
+    }
+
     // MARK: - Initials
 
     /// EBAE writes an initial without a letter sign (Rule II.12.b), so "M." and "More."
