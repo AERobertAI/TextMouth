@@ -1,3 +1,4 @@
+import os
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
@@ -606,6 +607,30 @@ final class FolderSafetyTests: XCTestCase {
 
         XCTAssertEqual(try Data(contentsOf: book), Data("arrived".utf8))
         XCTAssertFalse(FileManager.default.fileExists(atPath: empty.path), "the tidying still tidies")
+    }
+
+    /// A file that another thread writes into a folder at the very moment of its removal is there afterward, or its writer
+    /// was told that it failed. Listing the folder first and then deleting it lost such files in silence (B253).
+    func testNothingWrittenDuringARemovalIsLost() throws {
+        let place = try makeSandboxDirectory("meanwhile")
+        var lost = 0
+        for round in 0..<3000 {
+            let folder = place.appendingPathComponent("Shelf \(round)", isDirectory: true)
+            let book = folder.appendingPathComponent("Ferry Timetables.txt")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            let isWritten = OSAllocatedUnfairLock(initialState: false), writer = DispatchGroup()
+            DispatchQueue.global(qos: .userInitiated).async(group: writer) {
+                usleep(UInt32(round % 60))
+                let succeeded = (try? Data("The first boat leaves at six.".utf8).write(to: book)) != nil
+                isWritten.withLock { $0 = succeeded }
+            }
+
+            FolderContents.removeIfEmpty(folder)
+            writer.wait()
+
+            if isWritten.withLock({ $0 }), !FileManager.default.fileExists(atPath: book.path) { lost += 1 }
+        }
+        XCTAssertEqual(lost, 0, "files written into a folder went with it")
     }
 
     /// Only an empty folder goes: none that holds a hidden file or another folder, no file, and no link to a folder.
