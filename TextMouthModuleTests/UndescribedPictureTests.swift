@@ -3,7 +3,8 @@ import XCTest
 
 /// What a book says at a picture its author gave no description (FR62), and
 /// which pictures stay silent: decoration, ornaments, and those that a
-/// neighbour's note counts. Also what a web page's own marks make of a picture.
+/// neighbour's note counts. Also what a web page's own marks make of a
+/// picture, and that its file's name is no description (FU116).
 final class UndescribedPictureTests: XCTestCase {
     /// The words of a note for `count` pictures.
     private static func words(_ count: Int) -> String {
@@ -100,10 +101,12 @@ final class UndescribedPictureTests: XCTestCase {
     // MARK: - What a Web Page Says of a Picture
 
     /// An empty alternative text, a role of presentation, and a size of a
-    /// pixel say that a picture is decoration. No alternative text says nothing of it.
+    /// pixel say that a picture is decoration. No alternative text, or only
+    /// the name of the picture's file, says nothing of it. The direct reader
+    /// of a page says no file's name either.
     func testAWebPagesMarksDecideWhatIsDecoration() throws {
         for (attributes, isDecoration) in [
-            ("", false), ("width=\"300\" height=\"3\"", false),
+            ("", false), ("alt=\"boat.png\"", false), ("alt=\" images/Boat%201.JPG \"", false), ("width=\"300\" height=\"3\"", false),
             ("alt=\"\"", true), ("alt=\" \"", true), ("role=\"presentation\"", true), ("role=\"none\"", true),
             ("width=\"1\" height=\"1\"", true), ("height=\"1px\"", true),
         ] {
@@ -114,6 +117,15 @@ final class UndescribedPictureTests: XCTestCase {
         }
         let described = try HTMLToMarkdownConverter.convert("<p><img src=\"boat.png\" alt=\"The file boat.png on a desk\"></p>")
         XCTAssertEqual(try heard(described), "The file boat.png on a desk")
+    }
+
+    /// In a heading, a picture's file name is no word of its label, and the
+    /// picture says below it that it has no description.
+    func testAFileNameIsNoWordOfAHeading() throws {
+        let markdown = try HTMLToMarkdownConverter.convert("<h1>Moorings <img src=\"plan.png\" alt=\"plan.png\"></h1><p>Words.</p>")
+        let chapter = try MarkdownDocParser.parseChapter(markdown: noted(markdown), title: "", includeNavigationHeadings: true)
+        XCTAssertEqual(chapter.text, "Moorings\n\n\(Self.note)\n\nWords.")
+        XCTAssertEqual(chapter.headings.map(\.text), ["Moorings"])
     }
 
     // MARK: - An Office Document's Pictures
@@ -139,11 +151,11 @@ final class UndescribedPictureTests: XCTestCase {
     // MARK: - A Stored Text
 
     /// Which stored texts a newer reader gives other words, so that their
-    /// books are read again: those with a silent picture.
+    /// books are read again: those with a silent picture, or with a file's name.
     func testAStoredTextTellsWhetherItMayLackNotes() {
         for (markdown, mayLack) in [
             ("No pictures.", false), ("![Pier](<a.png>)", false), (noted("![](<a.png>)"), false),
-            ("Words ![](<a.png>)", true), ("![The file a\\.png on a desk](<a.png>)", false),
+            ("Words ![](<a.png>)", true), ("![a\\.png](<a.png>)", true), ("![The file a\\.png on a desk](<a.png>)", false),
         ] {
             XCTAssertEqual(PictureMarkdown.mayLackNotes(markdown), mayLack, markdown)
         }

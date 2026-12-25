@@ -6,7 +6,8 @@ import XCTest
 /// pictures that stand alone in their cells (B171), as TextMouth 0.6.9 and
 /// 0.6.10 read them, or have a row that ends at a picture above its caption
 /// (B195), and DAISY 3 books, which lost more (B194, B201, B207); and books
-/// whose text doesn't say that a picture has no description (FR62).
+/// whose text doesn't say that a picture has no description (FR62), or gives
+/// its file's name for one (FU116).
 /// The next launch reads such a book's file again and moves its saved places
 /// with their words. Real files, and the launch that both apps share.
 final class TableCellPictureRereadTests: XCTestCase {
@@ -103,14 +104,14 @@ final class TableCellPictureRereadTests: XCTestCase {
         }
     }
 
-    /// A text from before the notes gains them at the next launch, at a picture
-    /// without words.
+    /// A text from before the notes gains them at the next launch: at a picture
+    /// without words, and at one that had its file's name for a description.
     /// The place, the bookmark, and the skipped heading, all after the
     /// picture, are on their words. No later launch reads the book.
     @MainActor
     func testTheNextLaunchNotesAPictureWithoutADescriptionAndPlacesStay() async throws {
         for (format, version) in [(BookFormat.epub, "1.0.4"), (.epub, "1.0.3"), (.daisy, "1.0.2")] {
-            for before in ["![](<berth.png>)"] {
+            for before in ["![](<berth.png>)", "![berth\\.png](<berth.png>)"] {
                 let (empty, text) = try makeBerthsBook(pictureInRow: false, format: format)
                 XCTAssertEqual(text.components(separatedBy: Self.notedBerth).count, 2, text)
                 let old = text.replacingOccurrences(of: Self.notedBerth, with: before)

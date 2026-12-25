@@ -54,7 +54,7 @@ enum PageReaderVersions {
     /// brings it too. At "1.0.5" a picture above its caption no longer ends
     /// its row after the comma (B195), as at HTML's "1.0.7", MOBI's "1.1.4",
     /// and DAISY's "1.0.3". Those versions also say of a picture that it has no
-    /// description (FR62).
+    /// description (FR62), one described by its file's name alone too (FU116).
     /// Only a book whose stored text has such a row or such a picture is
     /// read again for them (`changeToldByText(of:)`).
     ///
@@ -359,8 +359,9 @@ enum PageReaderVersions {
     ]
 
     /// Whether the readers of `toldByText` would give `markdown`, a stored
-    /// text, other words at its pictures: a picture without words gets a note
-    /// unless it is decoration (FR62), and a row is whole at a picture above its caption (B195).
+    /// text, other words at its pictures: a picture without words, or with its
+    /// file's name for a description, gets a note unless it is decoration
+    /// (FR62, FU116), and a row is whole at a picture above its caption (B195).
     @Sendable private static func picturesChange(_ markdown: String) -> Bool {
         PictureMarkdown.mayLackNotes(markdown) || TableRowMarkdown.hasRowEndingAtPicture(in: markdown)
     }

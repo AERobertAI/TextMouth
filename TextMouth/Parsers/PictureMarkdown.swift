@@ -329,7 +329,8 @@ package enum PictureMarkdown {
     }
 
     /// Whether `words` are only a picture file's name or path, which Word 2007
-    /// to 2013 wrote as the description of each picture put in from a file.
+    /// to 2013 wrote as the description of each picture put in from a file, as
+    /// some programs do that make web pages and EPUBs (FU116).
     package static func isPictureFileName(_ words: String) -> Bool {
         guard let dot = words.lastIndex(of: "."), dot > words.startIndex else { return false }
         return pictureFileExtensions.contains(words[words.index(after: dot)...].lowercased())
@@ -459,9 +460,14 @@ package enum PictureMarkdown {
 
     /// Whether `markdown`, a book's stored text, has a picture that a text
     /// from before these notes leaves without one: a picture without words,
-    /// which may be decoration.
+    /// which may be decoration, or with its file's name for a description
+    /// (FU116).
     package static func mayLackNotes(_ markdown: String) -> Bool {
-        images(in: markdown).contains { !$0.hasAlternativeText }
+        images(in: markdown).contains { image in
+            !image.hasAlternativeText || isPictureFileName(
+                unescaped(Array(image.alternativeText.utf8)[...]).trimmingCharacters(in: .whitespacesAndNewlines)
+            )
+        }
     }
 
     /// What a book's stored text tells of its pictures.

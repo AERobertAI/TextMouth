@@ -760,7 +760,7 @@ final class OnDiskContractTests: XCTestCase {
         // of sentences of DAISY 2.02 (B201). Since December 24, 2026 a picture
         // above its caption leaves its row whole (B195): each of the four went
         // one version on, for books whose text has a row that ends at one, or
-        // a picture that doesn't say that it has no description (FR62).
+        // a picture that doesn't say that it has no description (FR62, FU116).
         XCTAssertEqual(
             versions,
             Dictionary(uniqueKeysWithValues: withPages.map { name -> (String, String) in

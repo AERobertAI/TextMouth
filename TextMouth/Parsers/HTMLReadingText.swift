@@ -47,7 +47,8 @@ package enum HTMLReadingBoundary: Equatable {
 ///   of its kind does. The converter leaves out, from a heading's label, the
 ///   page-break elements whose text is no more than their page's number,
 ///   which it leaves out of the body text too (PG05, ST02).
-/// - An image contributes its alt text, read like any other text.
+/// - An image contributes its alt text, read like any other text, unless that
+///   is only the name of the picture's file (`alternativeText(of:)`).
 /// - In the flowing layout each run of ASCII whitespace in text is read as
 ///   one space (`collapsingWhitespace`), and a space never follows
 ///   whitespace already read. Text inside an element that preserves
@@ -118,14 +119,17 @@ package struct HTMLReadingText {
     /// text, with whitespace collapsed. White space alone for a picture the
     /// author calls decoration: one whose alternative text is empty, whose
     /// role says so, or that is at most a pixel wide or high, as a spacer or a
-    /// tracker is. Nil for a picture without a description.
+    /// tracker is. Nil for a picture without a description, as one is whose
+    /// alternative text is only its file's name (FU116).
     package static func alternativeText(of image: Element) -> String? {
         /// The attribute `name`, without white space around it.
         func attribute(_ name: String) -> String {
             ((try? image.attr(name)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         }
         let words = collapsingWhitespace((try? image.attr("alt")) ?? "")
-        guard words.allSatisfy(\.isWhitespace) else { return words }
+        guard words.allSatisfy(\.isWhitespace) else {
+            return PictureMarkdown.isPictureFileName(words.trimmingCharacters(in: .whitespaces)) ? nil : words
+        }
         let isDecoration = image.hasAttr("alt") || ["presentation", "none"].contains(attribute("role").lowercased())
             || ["width", "height"].contains { ["0", "1", "0px", "1px"].contains(attribute($0).lowercased()) }
         return isDecoration ? words : nil
