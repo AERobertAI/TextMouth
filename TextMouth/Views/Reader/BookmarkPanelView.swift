@@ -151,9 +151,9 @@ struct BookmarkPanelView: View {
                 // Focus comes here when no bookmark is left to focus, and
                 // back here when an Add is cancelled.
                 .focused($addButtonFocused)
-                .modifier(RequestedVoiceOverFocus(
+                .modifier(InitialVoiceOverFocusModifier(
                     isTarget: focusRequest.target == .addButton,
-                    request: focusRequest,
+                    request: focusRequest.serial,
                     takesKeyboard: { if mode == .list { addButtonFocused = true } }
                 ))
 
@@ -748,34 +748,4 @@ private struct BookmarkPanelFocusRequest: Equatable {
     /// Numbers the requests, so that asking again for the control already
     /// asked for is still a new request.
     var serial = 0
-    /// Whether VoiceOver is asked for the control, and the keyboard follows
-    /// it: after each delete, add, or edit, though not on opening. What
-    /// VoiceOver was on, such as a Delete button or the note field, has just
-    /// gone then, and led by the keyboard it said the bookmark twice (B240).
-    var keyboardFollows: Bool { serial > 1 }
-}
-
-/// Points the panel's latest focus request at one control for VoiceOver.
-///
-/// `InitialVoiceOverFocusModifier` moves VoiceOver once, when its trigger
-/// view first enters the window. So the control a request targets takes the
-/// request's number as its identity, and a new request for the same control
-/// (the row below a deleted one, when that row was already the target, say)
-/// draws a fresh trigger that moves VoiceOver again. Every other control
-/// keeps one identity throughout.
-private struct RequestedVoiceOverFocus: ViewModifier {
-    /// Whether this control is the request's target.
-    let isTarget: Bool
-    /// The panel's latest request.
-    let request: BookmarkPanelFocusRequest
-    /// Gives the control the keyboard.
-    let takesKeyboard: @MainActor () -> Void
-
-    func body(content: Content) -> some View {
-        content
-            .modifier(InitialVoiceOverFocusModifier(
-                isTarget: isTarget, takesKeyboard: takesKeyboard, keyboardFollows: request.keyboardFollows
-            ))
-            .id(isTarget ? request.serial : 0)
-    }
 }

@@ -656,15 +656,13 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
 
     /// Deleting the middle row with its rendered Delete button moves the
     /// VoiceOver focus request to the next bookmark, which has moved up into
-    /// the second row. VoiceOver is asked there and the keyboard follows,
-    /// where it leads as the panel opens (B240).
+    /// the second row.
     func testDeletingTheMiddleRowMovesVoiceOverFocusToTheNextBookmark() throws {
         let reader = makeReader(bookmarks: makeBookmarks(count: 3))
         defer { reader.close() }
 
         try withRenderedPanel(for: reader) { hostingView in
             XCTAssertTrue(waitUntil { focusTargetRow(in: hostingView) == 0 })
-            XCTAssertEqual(focusTriggers(in: hostingView).map(\.keyboardFollows), [false])
 
             try press(.delete, row: 1, in: hostingView)
 
@@ -673,7 +671,6 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
                 return self.list(in: hostingView)?.elements.count == 2 && focusTargetRow(in: hostingView) == 1
             }
             XCTAssertTrue(moved, "\(String(describing: focusTargetRow(in: hostingView)))")
-            XCTAssertEqual(focusTriggers(in: hostingView).map(\.keyboardFollows), [true])
         }
     }
 
@@ -738,8 +735,7 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
     }
 
     /// Cancelling an Add returns VoiceOver focus to the Add Bookmark button,
-    /// and adding a bookmark sends it to the new row, the last. VoiceOver is
-    /// asked there too and the keyboard follows, as after a Delete (B240).
+    /// and adding a bookmark sends it to the new row, the last.
     func testCancelAndAddReturnVoiceOverFocusToTheButtonAndTheNewRow() throws {
         let reader = makeReader(
             bookmarks: makeBookmarks(count: 2),
@@ -901,8 +897,7 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
     /// Edits the note of the third of three bookmarks once for each of
     /// `ways`, ends the edit with `finish`, and checks that the panel asks
     /// VoiceOver for that bookmark's row, not for the first, which it opened
-    /// on. The keyboard follows there, as after a Delete: the note field that
-    /// VoiceOver was on has gone (B240).
+    /// on.
     private func assertFinishingAnEditTargetsItsRow<Way>(by ways: [Way], finish: (Way, NSView) throws -> Void) throws {
         let reader = makeReader(bookmarks: makeBookmarks(count: 3))
         defer { reader.close() }
@@ -934,8 +929,7 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
     }
 
     /// Waits until the panel's one request for VoiceOver focus lies on row
-    /// `row` (nil: outside the list), and checks that the keyboard follows
-    /// VoiceOver there (`VoiceOverLanding.keyboardFollows`).
+    /// `row`, or, with nil, on the Add Bookmark button.
     private func assertVoiceOverIsAskedFor(
         row: Int?, after way: Any, in hostingView: NSView, file: StaticString = #filePath, line: UInt = #line
     ) {
@@ -945,7 +939,6 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
             return row.map { focusTargetRow(in: hostingView) == $0 } ?? addButtonIsFocusTarget(in: hostingView)
         }
         XCTAssertTrue(isAsked, "After \(way): \(String(describing: focusTargetRow(in: hostingView)))", file: file, line: line)
-        XCTAssertEqual(focusTriggers(in: hostingView).map(\.keyboardFollows), [true], "After \(way)", file: file, line: line)
     }
 
     /// Whether row `row` (counted from zero at the top) lies wholly inside
