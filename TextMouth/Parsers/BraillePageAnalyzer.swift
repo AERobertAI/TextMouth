@@ -1677,7 +1677,10 @@ package enum BraillePageAnalyzer {
         ///   that begins with the number, or the bullet, after the last one's
         ///   in cell 1; and, once an item has run over as a list's does, one
         ///   that could have fitted on the row above, which no row of a
-        ///   paragraph could.
+        ///   paragraph could. Nor does a page's first row go on one that is
+        ///   only the last line of the page before, set in beside the page
+        ///   number, when it could have fitted there: BANA's own books have
+        ///   the number of a section at that place.
         /// - A row two cells further in than the paragraph's first row, or
         ///   four, six, or eight in a list with lists inside it, whose items
         ///   all run over right of the deepest (Braille Formats 2016,
@@ -1708,6 +1711,8 @@ package enum BraillePageAnalyzer {
             if row.indent == 0, row.endsEntry || stretch.entryLength != nil { return false }
             if row.indent == 0 {
                 guard (paragraph.runoverIndent ?? 0) == 0 else { return false }
+                let isFootLine = atPageTop && paragraph.runoverIndent == nil && lastRowRoom < width && paragraph.indent > BraillePageAnalyzer.cellSevenIndent
+                if isFootLine && !couldNotHaveFitted(row) { return false }
                 if let last = paragraph.indent == 0 ? paragraph.mark : stretch.lastTopMark,
                    BraillePageAnalyzer.itemMark(of: row, in: book.cells) == last.next { return false }
                 return !stretch.hasRunover || paragraph.mayFollowList || couldNotHaveFitted(row)

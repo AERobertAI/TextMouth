@@ -938,6 +938,21 @@ final class BraillePageAnalyzerTests: XCTestCase {
         XCTAssertEqual(structure.blocks, [paragraph(",S X 2GAN4"), paragraph(setInText)] + speeches.map(paragraph))
     }
 
+    /// The number of a section in the middle of a page's last line, as BANA's
+    /// own books have it, takes nothing from the next page, whose first row is
+    /// a title in cell 1. One that ends in full and goes on there still does.
+    func testALastLineSetInBesideThePageNumberTakesNoTitleFromTheNextPage() {
+        /// The blocks of a page whose last line has `foot` in it, and a page that begins with `top`.
+        func blocks(foot: String, top: String) -> [BrailleBlock] {
+            let first = setIn(setInText, first: 6, margin: 4) + [rightAligned("#AE", text: foot)]
+            let second = [row(0, top), row(2, ",USE ! PROSE PLAY =MAT4"), rightAligned("#AF")]
+            return BraillePageAnalyzer.structure(of: [first, second], formatted: true).blocks
+        }
+        let foot = "#AD4H4B", title = "#AD4I ,9T]VIEWS", blank = String(repeating: " ", count: 16), long = "! ROPES ( ! PI] &"
+        XCTAssertEqual(blocks(foot: blank + foot, top: title), [paragraph(setInText), paragraph(foot), paragraph(title), paragraph(",USE ! PROSE PLAY =MAT4")])
+        XCTAssertEqual(blocks(foot: blank + long, top: "LADD]S"), [paragraph(setInText), paragraph(long + " LADD]S"), paragraph(",USE ! PROSE PLAY =MAT4")])
+    }
+
     /// It goes on over a page, whose first row then goes on the paragraph.
     func testAParagraphSetInFromTheLeftGoesOnOverAPage() {
         let text = setInText + " " + setInText, rows = setIn(text, first: 4, margin: 4)
