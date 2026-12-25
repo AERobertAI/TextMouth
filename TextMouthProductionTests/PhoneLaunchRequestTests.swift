@@ -104,7 +104,16 @@ final class PhoneLaunchRequestTests: XCTestCase {
             XCTAssertTrue(debug.contains("PhoneLaunchRequest.scanText(ProcessInfo.processInfo.environment)"), file)
         }
 
-        let scan = try PDFFixtures.makePDF(for: self, pages: 2) { _, _ in }
+        // Two empty pages, drawn here: the iPhone's tests, which have this class too, are without `PDFFixtures`.
+        let scan = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).pdf")
+        addTeardownBlock { try FileManager.default.removeItem(at: scan) }
+        var page = CGRect(x: 0, y: 0, width: 300, height: 400)
+        let drawing = try XCTUnwrap(CGContext(scan as CFURL, mediaBox: &page, nil))
+        for _ in 1...2 {
+            drawing.beginPDFPage(nil)
+            drawing.endPDFPage()
+        }
+        drawing.closePDF()
         let recognizer = PhoneUITestRecognizer(words: "The ferry is late.")
         let texts = try (1...2).map { _ in PageImageText.pageTexts(in: try PDFTextParser.extract(from: scan, recognizer: recognizer).markdown) }
         XCTAssertEqual(texts, [["The ferry is late.", "The ferry is late."], ["The", "The"]])
