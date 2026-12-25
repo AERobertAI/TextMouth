@@ -144,6 +144,22 @@ final class SyncStampTests: XCTestCase {
         XCTAssertEqual(stamp(.null, over: bookmark(500), held: bookmark(500)), recorded)
     }
 
+    /// A person's change of an entry comes after a thousand moves of it that the device had not heard of, whichever device's
+    /// ID is the later (B278), and a move of the changed one comes after the change. So does the next person's change. It
+    /// does so whatever the entry's counter is, also right below a multiple of the gap.
+    func testAPersonsChangeComesAfterTheMovesOfTheSameEntry() {
+        for (mover, person, counter) in [("a", "b", 7), ("b", "a", 7), ("a", "b", 1_023), ("b", "a", 2_040)] as [(String, String, UInt32)] {
+            let made = SyncStamp(wall: 900_000, counter: counter, device: mover)
+            let moved = (1...1_000).reduce(made) { stamp, _ in stamp.next(by: mover) }
+            let changed = made.nextChoice(by: person)
+            XCTAssertGreaterThan(changed, moved)
+            XCTAssertEqual(changed.wall, made.wall, "a change is dated later than its clock")
+            XCTAssertGreaterThan(changed.next(by: mover), changed)
+            XCTAssertGreaterThan(changed.nextChoice(by: mover), changed.next(by: person))
+        }
+        XCTAssertEqual(SyncStamp(wall: 5, counter: .max, device: "z").nextChoice(by: "a"), SyncStamp(wall: 6, counter: 0, device: "a"))
+    }
+
     /// A hand edit outranks a later stamp; then the later stamp wins.
     func testEntriesOutrankByHandThenStamp() {
         let key = SyncKey.book(UUID(), .title)
@@ -167,9 +183,10 @@ final class SyncStampTests: XCTestCase {
         XCTAssertNotEqual(one.outranks(two), two.outranks(one))
     }
 
-    /// A change of what this device had from one whose clock is days ahead comes right after that, so that no merge undoes
+    /// A change of what this device had from one whose clock is days ahead comes after that, so that no merge undoes
     /// it: another choice, a removal, and a bookmark kept after a removal. A value that this device had not heard of still
-    /// loses to the later stamp, or wins over the earlier one.
+    /// loses to the later stamp, or wins over the earlier one. Only what can move by itself leaves room for moves: with room
+    /// after a title or an opening, a book removed elsewhere since would come back (B278).
     func testAChangeComesAfterWhatItChangesWhateverTheClocks() {
         let recorded = SyncStamp(wall: 90_000, counter: 0, device: "a")
         /// The stamp, at second 90, of a change of `held` to `value`, over the store's `stored` of `wall`.
@@ -183,8 +200,11 @@ final class SyncStampTests: XCTestCase {
         let title = SyncKey.book(UUID(), .title), mark = SyncKey.bookmark(book: UUID(), id: UUID())
         let sluice = SyncValueCoding.json(SyncBookmarkValue(Bookmark(number: 1, chapterIndex: 0, characterOffset: 5, label: "Sluice", dateCreated: date(10))))
         XCTAssertEqual(stamp(title, .string("Mill"), over: .string("The Mill"), held: .string("The Mill")), after)
-        XCTAssertEqual(stamp(mark, .null, over: sluice, held: sluice), after)
-        XCTAssertEqual(stamp(mark, sluice, over: .null, held: nil), after)
+        let opened = SyncValueCoding.json(date: date(20)), openedAgain = SyncValueCoding.json(date: date(90))
+        XCTAssertEqual(stamp(.book(UUID(), .lastOpened), openedAgain, over: opened, held: opened), after)
+        let afterMoves = SyncStamp(wall: 900_000, counter: SyncStamp.choiceGap, device: "a")
+        XCTAssertEqual(stamp(mark, .null, over: sluice, held: sluice), afterMoves)
+        XCTAssertEqual(stamp(mark, sluice, over: .null, held: nil), afterMoves)
 
         XCTAssertEqual(stamp(title, .string("Mill"), over: .string("A Mill"), held: .string("The Mill")), recorded)
         XCTAssertEqual(stamp(title, .string("Mill"), over: .string("The Mill"), held: .string("The Mill"), wall: 30_000), recorded)

@@ -197,6 +197,8 @@ enum SyncActivity {
     var library: Library { get }
     /// False while storage work is held, or the library is unavailable or recovering.
     var maySyncNow: Bool { get }
+    /// Whether the library is being moved to another place. Its end installs the sync again (`SyncCenter.install`).
+    var isLibraryMoving: Bool { get }
     /// Applies a merge, which was computed from `start`: the library as the center read it, recorded exactly as it
     /// was. The host applies field by field onto its library as it is now, keeping any field changed since `start`;
     /// returns the keys that landed. A key it left alone (a row it didn't touch, an open book's removal) is
@@ -261,6 +263,9 @@ enum SyncActivity {
 extension SyncLibraryHost {
     /// A stand-in host need not maintain a list index.
     func bookByID(_ id: UUID) -> Book? { library.books.first { $0.id == id } }
+
+    /// A host that can't move its library never does.
+    var isLibraryMoving: Bool { false }
 
     /// A host that doesn't say has every voice.
     var availableVoiceIDs: Set<String>? { nil }

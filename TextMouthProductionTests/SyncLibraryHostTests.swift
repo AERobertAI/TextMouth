@@ -429,6 +429,42 @@ final class SyncLibraryHostTests: XCTestCase {
         }
     }
 
+    /// A title that comes by sync stays though the audiobook's own manifest.json still holds the old one, as it does until the
+    /// other device's file is here, and so it does when a file with an old title comes. A title typed into the file here is
+    /// taken, though other files of the book came since (B280).
+    func testASyncedTitleIsNotTakenBackByTheAudiobooksManifest() async throws {
+        let world = try makeIntegrationWorld("Synced Title Host")
+        let book = try world.makeSilentAudioBook(title: "Harbour Pilots", trackDurations: [0.2], manifest: #"{"title": "Harbour Pilots"}"#)
+        let source = world.library.library
+        var merged = source
+        merged.books[try XCTUnwrap(merged.books.firstIndex { $0.id == book.id })].title = "Night Pilots"
+        let applied = await world.library.applySync(makeApplication(library: merged, keys: [.book(book.id, .title)]), from: source)
+        XCTAssertEqual(applied, [.book(book.id, .title)])
+
+        /// Looks at the manifest as the launch does, and gives the title the library then has.
+        func titleAfterALook() throws -> String? {
+            if case .adopted(let edit) = BookManifestEditSessions.shared.look(at: try XCTUnwrap(world.library.bookByID(book.id))) {
+                world.library.commitManifestEdit(edit)
+            }
+            return world.library.bookByID(book.id)?.title
+        }
+        XCTAssertEqual(try titleAfterALook(), "Night Pilots", "the old manifest took the title back")
+
+        /// Writes `title` into the manifest, and tells the library that the files at `paths` came from the other device.
+        func bring(_ paths: [String], withTitle title: String) throws {
+            try Data("{\"title\": \"\(title)\"}".utf8).write(to: book.bookFileURL.appendingPathComponent("manifest.json"))
+            world.library.syncDidUpdateContent(
+                bookID: book.id, content: makeNewBook("Harbour Pilots").content, outcome: StoreUpdateOutcome(changedPaths: paths)
+            )
+        }
+        try bring([book.bookFileURL.lastPathComponent + "/manifest.json"], withTitle: "The Pilots")
+        XCTAssertEqual(try titleAfterALook(), "Night Pilots", "a manifest that came took the title back")
+        world.library.syncDidFetch(bookID: book.id, contentPath: nil)
+        XCTAssertEqual(try titleAfterALook(), "Night Pilots", "a downloaded manifest took the title back")
+        try bring([TextMouthPaths.transcriptFileName], withTitle: "Dusk Pilots")
+        XCTAssertEqual(try titleAfterALook(), "Dusk Pilots", "a title typed into the file here was passed over")
+    }
+
     /// Another edition's file can have another ISBN, and each device reads
     /// that for itself. The old one goes with the old file: kept, it made the
     /// new edition a copy of any book with the old ISBN in Find Duplicate

@@ -94,6 +94,7 @@ With sync off the status line says "Sync is off." and the buttons are Set Up Syn
 
 When it works, VoiceOver hears "Syncing…", the Set Up and Join buttons become Sync Now and Stop Syncing…, and VoiceOver's focus moves to the status line, so the button you pressed leaving does not lose it.
 When the first sync ends, VoiceOver hears the status line.
+If your library is being moved to another place meanwhile, joining waits until the move ends, and then goes on.
 A refusal or failure is a red line of words under the status line, and VoiceOver hears it as well.
 
 ## What sync refuses
@@ -208,6 +209,8 @@ If the copy in iCloud Drive itself is damaged, opening the book says "Its copy i
 If another of your devices has the book, it may still open there."
 If a file hasn't arrived there, it says "Its copy in iCloud Drive isn't complete.
 A file is missing, or hasn't arrived there yet."
+If only the text that another device read from the book is damaged there, the book downloads all the same, and TextMouth reads it from the book's own file.
+Where that text held changes made with Edit Text in TextMouth 0.6.9 or earlier, you hear once that they may be missing here.
 A stalled download says "iCloud Drive stopped sending this book's files.", and on a cellular or hotspot connection adds "If iCloud Drive can't use cellular data, connect to Wi-Fi."
 If a copy in iCloud Drive was cut short, a device that has the book whole sends it again, soon after TextMouth opens there or when you choose Sync Now.
 

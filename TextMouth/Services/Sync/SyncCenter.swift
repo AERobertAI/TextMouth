@@ -140,6 +140,10 @@ struct SyncCenterEnvironment {
     private var runTask: Task<Void, Never>?
     /// The launch's check of R6 and of this store's files, which happens off the main actor.
     private var installTask: Task<Void, Never>?
+    /// How often the sync was installed, by which a join tells that it was meanwhile, and the joins that wait for a library
+    /// move, which ends with that.
+    private var installs = 0
+    private var joinsWaitingForMove: [CheckedContinuation<Void, Never>] = []
     /// Callers of `waitUntilIdle` asleep until a run ends.
     private var idleWaiters: [CheckedContinuation<Void, Never>] = []
     private var wakeTask: Task<Void, Never>?
@@ -236,8 +240,11 @@ struct SyncCenterEnvironment {
     ///
     /// It may be called again, as after Move Library Here: R6 is checked again, and sync is on only where
     /// this data directory's `Sync/` holds this store's files, so a library opened later, which has none,
-    /// never joins the store another library did.
+    /// never joins the store another library did. A join under way goes on for the library now in hand (B279).
     func install(host: any SyncLibraryHost, dataDirectory: URL) {
+        installs += 1
+        for join in joinsWaitingForMove { join.resume() }
+        joinsWaitingForMove = []
         self.host = host
         // A second install starts over for the library now in hand; the preferences stay as they are.
         if status.isOn { deactivate() }
@@ -412,11 +419,21 @@ struct SyncCenterEnvironment {
         let store = try await newAccess.withFolder { root in
             try await SyncFolder(root: root, access: newAccess).waitForStore(sleep: pause)
         }
-        stop()
-        SyncPreferences.bookmark.write(bookmark, to: environment.preferences)
-        SyncPreferences.storeID.write(store.storeID, to: environment.preferences)
-        guard activate(bookmark: bookmark, storeID: store.storeID) else { throw SyncProblem.folderMissing }
-        guard await readyEngine() != nil else {
+        // A library move copies the data directory and ends by installing the sync again, for the new place. What a join
+        // wrote meanwhile for the old place is no use there, so it waits for the move, and one that began or ended while the
+        // engine opened has it begin again (B279).
+        while true {
+            while host?.isLibraryMoving == true { await withCheckedContinuation { joinsWaitingForMove.append($0) } }
+            let installed = installs
+            try await requireLocalLibrary()
+            guard installs == installed, host?.isLibraryMoving != true else { continue }
+            stop()
+            SyncPreferences.bookmark.write(bookmark, to: environment.preferences)
+            SyncPreferences.storeID.write(store.storeID, to: environment.preferences)
+            guard activate(bookmark: bookmark, storeID: store.storeID) else { throw SyncProblem.folderMissing }
+            let isReady = await readyEngine() != nil
+            guard installs == installed, host?.isLibraryMoving != true else { continue }
+            if isReady { break }
             stop()
             throw SyncProblem.folderMissing
         }
@@ -1594,8 +1611,9 @@ struct SyncCenterEnvironment {
         }
     }
 
-    /// Fetches `package`'s missing files, telling `progress` after each.
-    private func fetchBook(_ package: BookPackage, progress: @escaping @Sendable (BookDownloadProgress) -> Void) async throws {
+    /// Fetches `package`'s missing files, telling `progress` after each. Changes made to its text by hand come with it, also
+    /// those that an older TextMouth sent in the text alone, and the listener hears of ones that couldn't be brought (B275).
+    func fetchBook(_ package: BookPackage, progress: @escaping @Sendable (BookDownloadProgress) -> Void) async throws {
         // A book to be fetched from its web address is the library's to fetch (FR69): the store holds no copy.
         if SyncPlaceholder.awaitsWebLoad(package.url) {
             guard let host else { throw SyncProblem.folderMissing }
@@ -1603,12 +1621,19 @@ struct SyncCenterEnvironment {
             return
         }
         guard let access, let storeID, let local else { throw SyncProblem.folderMissing }
-        let contentPath = try await access.withFolder { root -> String? in
+        let isNeverRead = host?.bookByID(package.bookID).map { !$0.format.isAudio && !$0.isPasswordProtected && $0.recordsNoReadingHere } ?? false
+        let fetched = try await access.withFolder { root -> (contentPath: String?, missesEdit: Bool) in
             let fetch = StoreFetch(folder: SyncFolder(root: root, access: access), storeID: storeID, staging: local.stagingFolder)
-            return try await fetch.fetch(package: package.url) { files, bytes, totalFiles, totalBytes in
+            let contentPath = try await fetch.fetch(package: package.url) { files, bytes, totalFiles, totalBytes in
                 progress(BookDownloadProgress(completedFiles: files, totalFiles: totalFiles, completedBytes: bytes, totalBytes: totalBytes))
             }
+            // The book is here, whatever these looks come to.
+            if isNeverRead { try? await fetch.bringEditInTextAlone(in: package.url) }
+            return (contentPath, (try? await fetch.missesEditedText(in: package.url)) ?? false)
         }
-        host?.syncDidFetch(bookID: package.bookID, contentPath: contentPath)
+        host?.syncDidFetch(bookID: package.bookID, contentPath: fetched.contentPath)
+        if fetched.missesEdit, let book = host?.bookByID(package.bookID) {
+            environment.announce(SyncWording.missesEditedText(bookTitle: book.title))
+        }
     }
 }

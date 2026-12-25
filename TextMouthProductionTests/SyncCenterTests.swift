@@ -7,6 +7,7 @@ import XCTest
 @MainActor private final class StubHost: SyncLibraryHost {
     var library = Library()
     var maySyncNow = true
+    var isLibraryMoving = false
     var appliedCount = 0
     var lastKept: Set<UUID>?
     /// The library the last merge was computed from, as the center handed it over.
@@ -128,11 +129,18 @@ final class SyncCenterTests: XCTestCase {
         }
     }
 
+    /// What a test does each time a center gets its access to a sync folder: a join gets one to read the folder with, and
+    /// then one to sync with, right before its engine opens.
+    @MainActor private final class Accesses {
+        var made = 0
+        var whenMade: ((_ number: Int) -> Void)?
+    }
+
     /// Makes a center whose library is at `library` and whose iCloud Drive folder is `drive`, by the answers of `locate`;
     /// its time stands still unless `clock` runs.
     private func makeWorld(
         library: StorageLocation = .local, folder: StorageLocation = .cloud(.iCloudDrive),
-        isPhone: Bool = false, clock: TimerClock = TimerClock(),
+        isPhone: Bool = false, clock: TimerClock = TimerClock(), accesses: Accesses? = nil,
         renewedBookmark: @escaping @Sendable (Data) -> Data? = { _ in nil }
     ) throws -> World {
         let sandbox = try makeSandboxDirectory("sync-center")
@@ -145,7 +153,11 @@ final class SyncCenterTests: XCTestCase {
         let dataPath = dataDirectory.standardizedFileURL.path
         let environment = SyncCenterEnvironment(
             preferences: preferences, deviceName: "Test Mac", platform: "macos", appVersion: "0.6.0", isPhone: isPhone,
-            makeAccess: { PlainSyncFolderAccess(bookmark: $0) },
+            makeAccess: { bookmark in
+                accesses?.made += 1
+                accesses?.whenMade?(accesses?.made ?? 0)
+                return PlainSyncFolderAccess(bookmark: bookmark)
+            },
             locate: { $0.standardizedFileURL.path.hasPrefix(dataPath) ? library : folder },
             makeBookmark: { DataDirectoryPreferences.makeBookmark(of: $0) },
             reachability: .online, now: { clock.now },
@@ -312,6 +324,86 @@ final class SyncCenterTests: XCTestCase {
         }
     }
     #endif
+
+    /// A library move ends by installing the sync again, for the library's new place. One that ends while a join reads the
+    /// folder, or in the very moment the join opens its engine, takes nothing from it: the folder stays, and the library
+    /// syncs from where it is now (B279).
+    func testALibraryMoveThatEndsDuringAJoinKeepsTheFolder() async throws {
+        for moment in [1, 2] {
+            let accesses = Accesses()
+            let world = try makeWorld(accesses: accesses)
+            let folder = try SyncFolder.create(in: world.parent, creator: "Another Mac", version: "0.6.0", now: Date()).folder
+            let moved = URL(fileURLWithPath: world.dataDirectory.path + " moved", isDirectory: true)
+            try FileManager.default.createDirectory(at: moved, withIntermediateDirectories: true)
+            world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+            accesses.whenMade = { number in
+                guard number == moment else { return }
+                Task { @MainActor in world.center.install(host: world.host, dataDirectory: moved) }
+            }
+            try await world.center.join(folder)
+            await world.center.waitUntilIdle()
+            try assertSyncs(world, from: moved, through: folder)
+        }
+    }
+
+    /// A library move that begins in the moment the join opens its engine may have copied the data directory before the
+    /// join wrote there: the join begins again at the new place (B279).
+    func testALibraryMoveThatBeginsDuringAJoinKeepsTheFolder() async throws {
+        let accesses = Accesses()
+        let world = try makeWorld(accesses: accesses)
+        let folder = try SyncFolder.create(in: world.parent, creator: "Another Mac", version: "0.6.0", now: Date()).folder
+        let moved = URL(fileURLWithPath: world.dataDirectory.path + " moved", isDirectory: true)
+        try FileManager.default.createDirectory(at: moved, withIntermediateDirectories: true)
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        accesses.whenMade = { number in
+            guard number == 2 else { return }
+            world.host.isLibraryMoving = true
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(200))
+                world.host.isLibraryMoving = false
+                world.center.install(host: world.host, dataDirectory: moved)
+            }
+        }
+        try await world.center.join(folder)
+        await world.center.waitUntilIdle()
+        XCTAssertFalse(world.host.isLibraryMoving, "joined before the move ended")
+        try assertSyncs(world, from: moved, through: folder)
+    }
+
+    /// A join chosen while the library is moving waits for the move, and writes nothing into the place that the library
+    /// leaves: the copy may have passed it (B279).
+    func testAJoinWaitsForALibraryMove() async throws {
+        let world = try makeWorld()
+        let folder = try SyncFolder.create(in: world.parent, creator: "Another Mac", version: "0.6.0", now: Date()).folder
+        let moved = URL(fileURLWithPath: world.dataDirectory.path + " moved", isDirectory: true)
+        try FileManager.default.createDirectory(at: moved, withIntermediateDirectories: true)
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        world.host.isLibraryMoving = true
+        let join = Task { try await world.center.join(folder) }
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertFalse(world.center.status.isOn, "joined from the place the library leaves")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: world.dataDirectory.path), [])
+
+        world.host.isLibraryMoving = false
+        world.center.install(host: world.host, dataDirectory: moved)
+        try await join.value
+        await world.center.waitUntilIdle()
+        try assertSyncs(world, from: moved, through: folder)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: world.dataDirectory.path), [])
+    }
+
+    /// Checks that `world` syncs its library at `dataDirectory` through `folder`, as one device, and still does once
+    /// TextMouth is launched again.
+    private func assertSyncs(_ world: World, from dataDirectory: URL, through folder: URL, line: UInt = #line) throws {
+        XCTAssertTrue(world.center.status.isOn, "sync is off", line: line)
+        XCTAssertNil(world.center.status.problem, line: line)
+        XCTAssertNotNil(SyncPreferences.bookmark.read(from: world.preferences), "the folder was forgotten", line: line)
+        let storeID = try XCTUnwrap(SyncPreferences.storeID.read(from: world.preferences), "the store was forgotten", line: line)
+        let device = SyncLocalFiles(dataDirectory: dataDirectory, storeID: storeID).deviceURL
+        XCTAssertTrue(FileManager.default.fileExists(atPath: device.path), "the next launch finds sync off", line: line)
+        let devices = try FileManager.default.contentsOfDirectory(atPath: folder.appendingPathComponent("Devices").path)
+        XCTAssertEqual(devices.count, 1, line: line)
+    }
 
     /// Joining a folder another device made uses its store; one with no store.json is not a sync folder.
     func testJoinNeedsAStore() async throws {

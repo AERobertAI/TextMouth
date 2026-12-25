@@ -618,6 +618,57 @@ final class StoreUpdateTests: XCTestCase {
         XCTAssertEqual(text(of: Name.index, in: world.second), "{\"index\":2,\"seconds\":61}")
     }
 
+    /// A new recording comes without its index or its text when their copies in the sync folder are damaged for good
+    /// (B275). The old index goes, since it tells of the old recording and nothing here would notice. The next opening
+    /// makes one of the new recording, and there is nothing to send, until this device's next change brings its own.
+    func testAnAudiobookUpdatesWithoutADamagedReading() async throws {
+        for damaged in [[Name.index], [Name.text], [Name.index, Name.text]] {
+            let world = try await makeWorld()
+            let next = try nextVersion(world) { package in
+                try self.write("The recording, trimmed in the audio editor.", as: Name.book, in: package)
+                try self.write("{\"index\":2,\"seconds\":61}", as: Name.index, in: package)
+                try self.write("The text of the trimmed recording.", as: Name.text, in: package)
+            }
+            for name in damaged {
+                let entry = try XCTUnwrap(next.manifest.files.first { $0.path == name })
+                try world.drive.write(Data("cut".utf8), to: world.backup.folder.bookFolder(bookID).appendingPathComponent(entry.blob), replacing: true)
+            }
+            let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: true)
+            XCTAssertTrue(outcome.changedContent, "\(damaged)")
+            XCTAssertEqual(text(of: Name.book, in: world.second), "The recording, trimmed in the audio editor.")
+            XCTAssertEqual(text(of: Name.index, in: world.second), damaged.contains(Name.index) ? nil : "{\"index\":2,\"seconds\":61}", "\(damaged)")
+            XCTAssertEqual(
+                text(of: Name.text, in: world.second),
+                damaged.contains(Name.text) ? "The second device's own, longer reading of the same book." : "The text of the trimmed recording.", "\(damaged)"
+            )
+            XCTAssertFalse(StoreFetch.isMissingFiles(world.second), "\(damaged)")
+            XCTAssertFalse(hasChange(world.second, world, recorded: next.manifestName, held: next.manifestName), "\(damaged)")
+            try write("{\"index\":2,\"read\":\"here\"}", as: Name.index, in: world.second)
+            XCTAssertFalse(hasChange(world.second, world, recorded: next.manifestName, held: next.manifestName), "\(damaged)")
+            // The next change brings this device's own, so the store has a whole version again.
+            try write("{\"pictures\":4,\"described\":\"a quay\"}", as: Name.descriptions, in: world.second)
+            let whole = try world.secondBackup.back(up: world.second, bookID: bookID)
+            for entry in whole.manifest.files {
+                let blob = world.backup.folder.bookFolder(bookID).appendingPathComponent(entry.blob)
+                XCTAssertEqual(try FileDigest.sha256(of: blob), entry.sha256, "\(entry.path), \(damaged)")
+            }
+        }
+    }
+
+    /// The recording itself is never left out: damaged, it leaves the book as it was.
+    func testADamagedRecordingUpdatesNothing() async throws {
+        let world = try await makeWorld()
+        let next = try nextVersion(world) { try self.write("The recording, trimmed in the audio editor.", as: Name.book, in: $0) }
+        let entry = try XCTUnwrap(next.manifest.files.first { $0.path == Name.book })
+        try world.drive.write(Data("cut".utf8), to: world.backup.folder.bookFolder(bookID).appendingPathComponent(entry.blob), replacing: true)
+        do {
+            _ = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: true)
+            XCTFail("a damaged recording was taken")
+        } catch SyncProblem.damaged {}
+        XCTAssertEqual(text(of: Name.book, in: world.second), "The book, as it was first imported.")
+        XCTAssertEqual(text(of: Name.index, in: world.second), "{\"index\":1}")
+    }
+
     /// Both devices changed the book, in different files: each change stands, and the second device then
     /// uploads the two together.
     func testBothChangedDifferentFiles() async throws {

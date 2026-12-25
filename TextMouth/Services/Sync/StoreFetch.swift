@@ -42,6 +42,9 @@ extension StoreManifest.File {
 
     /// A real source travels even if its path starts with content.md.
     var travels: Bool { reservedContent || cacheSourceMark == true || StoreBackup.travels(path) }
+
+    /// Whether this is the text or the index that a device read from the book's own files, and any other can read again.
+    var isReading: Bool { !travels && StoreBackup.isReadFromContent(path) }
 }
 
 extension StorePointer.File {
@@ -607,6 +610,10 @@ struct StoreFetch: Sendable {
     /// `.anotherStore` for a pointer of another store. A cancelled task stops between files;
     /// what was moved in stays, and the pointer says so, so the next fetch goes on from there.
     ///
+    /// A damaged text or index that was only read from the book's files keeps nothing back (B275): the pointer doesn't
+    /// list it, and the book is read here when it is opened. `missesEditedText(in:)` tells whether a person's edit went
+    /// with it.
+    ///
     /// Every file is written at its manifest `path`, so the book's content has the name it had where it was
     /// backed up. Returns the name that opens the book (`StoreManifest.nameToOpen`), which the host sets as the
     /// row's `filePath` (`SyncLibraryHost.syncDidFetch`). Returns nil when TextMouth has replaced that file here: the
@@ -685,7 +692,16 @@ struct StoreFetch: Sendable {
                     && StoreBackup.canBeRemnant(destination, size: file.size, modified: existing.map { pointer.files[$0].modified } ?? 0)
             }
             if try state.needsDownload || isDoubtful() {
-                let staged = try await stage(file, from: bookFolder)
+                guard let staged = try await stageUnlessDamagedReading(file, from: bookFolder) else {
+                    try Self.requirePackage(package, holding: pointer)
+                    try Self.removeIndex(damaged: [file], in: package)
+                    pointer.files.removeAll { $0.path == file.path }
+                    try Self.write(pointer, in: package)
+                    completedFiles += 1
+                    completedBytes += file.size
+                    progress(completedFiles, completedBytes, manifest.files.count, totalBytes)
+                    continue
+                }
                 defer { try? FileManager.default.removeItem(at: staged) }
                 // A download may have taken minutes. Recheck before replacing anything.
                 try Self.requirePackage(package, holding: pointer)
@@ -719,6 +735,49 @@ struct StoreFetch: Sendable {
         }
         Self.excludeFromBackup(package)
         return manifest.nameToOpen(in: package).flatMap { Self.isGone($0, in: package) ? nil : $0 }
+    }
+
+    /// What is known of changes a person made with Edit Text that a version of a book brings in its text alone.
+    private enum EditInTextAlone { case none, made(EditedText), unknown }
+
+    /// The changes that the version `pointer` names, of the book at `package`, brings in its text and in nothing else.
+    /// Since 0.6.10 they travel in a file of their own (`EditedTextTravel`), and an audiobook's are in its transcript.
+    ///
+    /// The record that went up with the text tells. Of one that can't be read, nothing is known.
+    private func editInTextAlone(of pointer: StorePointer, in package: URL) async throws -> EditInTextAlone {
+        let files = try await readManifest(named: pointer.manifest, for: pointer, in: package).manifest.files
+        let bringing = [EditedTextTravel.fileName, PackageFileNames.transcriptFileName]
+        guard files.contains(where: { $0.path == PackageFileNames.contentMarkdownFileName }),
+              !files.contains(where: { bringing.contains($0.path) }),
+              let record = files.first(where: { $0.path == TextMouthPaths.bookInfoFileName }) else { return .none }
+        guard let staged = try? await stage(record, from: folder.bookFolder(pointer.bookID)) else { return .unknown }
+        defer { try? FileManager.default.removeItem(at: staged) }
+        guard let info = try? BookInfo.decodeRecordFile(Data(contentsOf: staged)) else { return .unknown }
+        return info.state.editedText.map(EditInTextAlone.made) ?? .none
+    }
+
+    /// Whether the book at `package`, which `fetch` has just brought, came without its text (B275), and that text held, or
+    /// may have held, changes a person made that nothing else of the version brings.
+    func missesEditedText(in package: URL) async throws -> Bool {
+        guard let pointer = Self.pointer(in: package),
+              !pointer.files.contains(where: { $0.path == PackageFileNames.contentMarkdownFileName }) else { return false }
+        if case .none = try await editInTextAlone(of: pointer, in: package) { return false }
+        return true
+    }
+
+    /// Has the changes a person made to the text of the book at `package`, which `fetch` has just brought, travel in their
+    /// own file from here on, where a TextMouth before 0.6.10 sent them in the text alone. This device's first reading of
+    /// the book would otherwise put the text of the book's own file in their place, and send that with its next version.
+    /// Only for a book that this device has never read: the text of one it has may be its own.
+    func bringEditInTextAlone(in package: URL) async throws {
+        guard let pointer = Self.pointer(in: package),
+              pointer.files.contains(where: { $0.path == PackageFileNames.contentMarkdownFileName && $0.onThisDevice }),
+              case .made(let edit) = try await editInTextAlone(of: pointer, in: package) else { return }
+        let bytes = try Data(contentsOf: package.appendingPathComponent(PackageFileNames.contentMarkdownFileName))
+        // The other devices write the text as it is, so it must give the bytes of the digest it travels with.
+        guard FingerprintHasher.md5.digestOfData(bytes) == edit.cacheDigest, let text = ContentMarkdown.exactText(of: bytes) else { return }
+        try Self.requirePackage(package, holding: pointer)
+        try EditedTextTravel.write(EditedTextEnvelope(takenAt: edit.takenAt, digest: edit.cacheDigest, text: text), in: package)
     }
 
     // MARK: The steps a fetch and an update share
@@ -990,6 +1049,28 @@ struct StoreFetch: Sendable {
             throw SyncProblem.damaged(file: file.blob)
         }
         return staged
+    }
+
+    /// Fetches the blob of `file` as `stage` does, but returns nil for a text or an index read from the book's own files
+    /// (`isReading`) whose copy in the sync folder is damaged (B275). No device may have those bytes any more, since each
+    /// reads the book for itself, and the book must not stay away for them.
+    func stageUnlessDamagedReading(_ file: StoreManifest.File, from bookFolder: URL) async throws -> URL? {
+        do {
+            return try await stage(file, from: bookFolder)
+        } catch SyncProblem.damaged where file.isReading {
+            DiagnosticLog.event(.storage, "SYNC_RUN: \(file.path) of a book is damaged in the sync folder; the book is read here") // l10n: no (debug log text)
+            return nil
+        }
+    }
+
+    /// Removes the index of the book at `package` when `damaged`, the readings that didn't come, name it: an index still
+    /// here describes the files of an earlier version, which nothing checks in an audiobook. The next opening makes one.
+    /// An older text stays, since it holds the words that the places saved here are found by.
+    static func removeIndex(damaged: [StoreManifest.File], in package: URL) throws {
+        let index = package.appendingPathComponent(PackageFileNames.contentIndexFileName)
+        guard damaged.contains(where: { $0.path == PackageFileNames.contentIndexFileName }),
+              FileManager.default.fileExists(atPath: index.path) else { return }
+        try FileManager.default.removeItem(at: index)
     }
 
     /// Moves the checked file `staged` to `path` in `package`: over the old version in one step, so the book

@@ -270,6 +270,9 @@ extension LibraryViewModel: SyncLibraryHost {
             && dataDirectoryMove == nil
     }
 
+    /// Whether the data directory is being moved: a join waits for its end (B279).
+    var isLibraryMoving: Bool { dataDirectoryMove != nil }
+
     /// The subscriptions the sync records and merges (FR56): the feed engine's,
     /// once its records have loaded, and nil before.
     var syncFeeds: [Feed]? {
@@ -402,8 +405,13 @@ extension LibraryViewModel: SyncLibraryHost {
 
         // 3. The fields, onto the library as the move left it.
         let merge = SyncRowMerge.make(applying: application, start: start, current: library, added: added)
+        let rowsBefore = merge.changedBookIDs.compactMap(bookByID)
         if merge.library != library { library = merge.library }
         save()
+        // The manifest of an audiobook of tracks holds the old title until its new file comes, which is no edit (B280).
+        for before in rowsBefore where BookManifestEditing.mayHaveTrackFolder(before) {
+            if let after = bookByID(before.id) { BookManifestEditSessions.shared.noteSynced(before, after) }
+        }
 
         // 4. The records of the rows the merge changed or added carry the
         // merged place, whatever place the record already held.
@@ -634,8 +642,16 @@ extension LibraryViewModel: SyncLibraryHost {
             let path = book.tmbDirectory.appendingPathComponent(contentPath).path
             if book.filePath != path { updateBook(id: bookID) { $0.filePath = path } }
         }
+        noteArrivedManifest(of: bookID)
         // An edit made on another device comes before the first reading here (FU26).
         if let fetched = bookByID(bookID) { takeTravelingEditBeforeFirstReading(of: fetched) }
+    }
+
+    /// Tells the looks at the audiobooks' manifests that files of the book `bookID` came from another device: those at
+    /// `paths` in its package, or all of them. Their manifest may be older than the row (B280).
+    private func noteArrivedManifest(of bookID: UUID, at paths: [String]? = nil) {
+        guard let book = bookByID(bookID), BookManifestEditing.mayHaveTrackFolder(book) else { return }
+        BookManifestEditSessions.shared.noteArrived(book, at: paths)
     }
 
     /// Fetches the book `id`, which this device has yet to fetch from its web address (FR69), for
@@ -662,6 +678,8 @@ extension LibraryViewModel: SyncLibraryHost {
         if outcome.keptBothFiles {
             VoiceOverAnnouncer.announce(SyncWording.keptBothFiles(bookTitle: book.title, usesOwnFile: outcome.usesOwnFile))
         }
+        // Once the row names the folder that came.
+        defer { noteArrivedManifest(of: bookID, at: outcome.changedPaths) }
         let readsTextAgain = outcome.readsTextAgain(ofAudiobook: content.format.isAudio)
         guard outcome.changedContent || readsTextAgain else { return }
         let path = outcome.contentPath.map { book.tmbDirectory.appendingPathComponent($0).path }
