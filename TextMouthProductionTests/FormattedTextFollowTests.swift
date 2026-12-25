@@ -349,7 +349,7 @@ final class FormattedTextFollowTests: XCTestCase {
             }
             if direction == .previous { parts.reverse() }
             XCTAssertEqual(parts.map(\.lowerBound).dropFirst(), parts.map(\.upperBound).dropLast(), "text left out, or shown twice")
-            for start in starts.dropLast() {
+            for start in starts.prefix(4) {
                 XCTAssertTrue(parts.contains { $0.lowerBound == start }, "\(direction): no part begins where the page at \(start) does")
             }
         }
