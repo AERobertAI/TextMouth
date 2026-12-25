@@ -127,6 +127,8 @@ struct SyncCenterEnvironment {
     /// The bookmark of the sync folder in use, kept in `SyncPreferences`.
     private var bookmark: Data?
     private var local: SyncLocalFiles?
+    /// The store's files here while `installTask` looks whether this library may use them; nil before and after.
+    private var installing: SyncLocalFiles?
     private var scheduler = SyncScheduler()
     private var recorder: SyncRecorder?
     /// The run going now, and the moments that came during it, folded into one.
@@ -225,23 +227,31 @@ struct SyncCenterEnvironment {
         self.dataDirectory = dataDirectory
         let preferences = environment.preferences
         installTask?.cancel()
+        installing = nil
         guard let bookmark = SyncPreferences.bookmark.read(from: preferences),
               let storeID = SyncPreferences.storeID.read(from: preferences) else { return }
         let files = SyncLocalFiles(dataDirectory: dataDirectory, storeID: storeID)
+        installing = files
         // R6 and this store's files are looked at off the main actor (R2); sync is on once they are found.
         installTask = Task { [weak self] in
-            guard let self, await self.libraryIsLocal(dataDirectory) else { return }
-            let hasStoreFiles = await Task.detached { FileManager.default.fileExists(atPath: files.deviceURL.path) }.value
-            guard hasStoreFiles, !Task.isCancelled, self.dataDirectory == dataDirectory else { return }
-            guard self.activate(bookmark: bookmark, storeID: storeID) else { return }
+            guard let self else { return }
+            var mayStart = await self.libraryIsLocal(dataDirectory)
+            if mayStart { mayStart = await Task.detached { FileManager.default.fileExists(atPath: files.deviceURL.path) }.value }
+            // Whoever cancelled this look has said what comes after it.
+            guard !Task.isCancelled else { return }
+            self.installing = nil
+            guard mayStart, self.activate(bookmark: bookmark, storeID: storeID) else { return }
             self.moment(.launch)
         }
     }
 
     /// Only a local command writes a removal receipt. The sync applier uses
     /// the same package operations but already has the other device's mark.
+    ///
+    /// A launch's look at the store's files takes a moment, and a book removed before it ends gets its receipt too: the
+    /// engine that opens after it sends the removal (B228).
     func removing<T>(_ book: UUID, from source: any SyncLibraryHost, perform: () throws -> T) throws -> T {
-        guard host === source, let local else { return try perform() }
+        guard host === source, let local = local ?? installing else { return try perform() }
         return try local.removing(book, at: environment.now(), perform: perform)
     }
 
@@ -396,6 +406,7 @@ struct SyncCenterEnvironment {
     /// Forgets the folder; deletes nothing, on this device or in the cloud.
     func stop() {
         installTask?.cancel()
+        installing = nil
         // A batch held back was never confirmed. Joining again is then the way to have its books back here.
         local?.forgetHeldRemovals()
         deactivate()

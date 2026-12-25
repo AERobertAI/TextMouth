@@ -415,6 +415,46 @@ final class SyncCenterTests: XCTestCase {
         XCTAssertEqual(try presence(of: kept, in: world), .bool(true), "no stale request or inferred deletion")
     }
 
+    /// A book removed as the Library appears, while the launch still looks whether this library syncs, is removed on the
+    /// other devices like any other. It got no receipt, so they kept it, and offered it to this device again (B228).
+    func testARemovalRightAfterLaunchIsNoted() async throws {
+        let world = try makeWorld()
+        let gone = SyncTestFixtures.book(), kept = SyncTestFixtures.book()
+        world.host.library = library([gone, kept])
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        let files = SyncLocalFiles(dataDirectory: world.dataDirectory, storeID: try XCTUnwrap(world.center.storeID))
+
+        let second = laterLaunch(world)
+        second.install(host: world.host, dataDirectory: world.dataDirectory)
+        XCTAssertFalse(second.status.isOn, "nothing has had the main thread since the launch")
+        try second.removing(gone.id, from: world.host) { world.host.library = library([kept]) }
+        XCTAssertEqual(try files.removalIDs().count, 1)
+        await second.waitUntilIdle()
+        XCTAssertEqual(try presence(of: gone, in: world), .null)
+        XCTAssertEqual(try presence(of: kept, in: world), .bool(true))
+        XCTAssertTrue(try files.removalIDs().isEmpty)
+    }
+
+    /// A launch that finds the library in a cloud folder never syncs (R6), and notes no removal once it has found that.
+    func testARemovalInALibraryThatMayNotSyncIsNotNoted() async throws {
+        let world = try makeWorld()
+        let first = SyncTestFixtures.book()
+        world.host.library = library([first])
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        let files = SyncLocalFiles(dataDirectory: world.dataDirectory, storeID: try XCTUnwrap(world.center.storeID))
+
+        let second = laterLaunch(world, library: .cloud(.iCloudDrive))
+        second.install(host: world.host, dataDirectory: world.dataDirectory)
+        await second.waitUntilIdle()
+        XCTAssertFalse(second.status.isOn)
+        try second.removing(first.id, from: world.host) {}
+        XCTAssertTrue(try files.removalIDs().isEmpty)
+    }
+
     /// An offline launch (the folder lost), and more moments after it, never record a book missing at launch as removed (R7).
     func testAnOfflineLaunchNeverRemovesWhatWasMissing() async throws {
         let world = try makeWorld()
