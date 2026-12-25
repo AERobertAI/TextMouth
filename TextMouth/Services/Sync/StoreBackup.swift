@@ -511,6 +511,8 @@ struct StoreBackup: Sendable {
             entry.modified = time
             return entry
         }
+        // The book's file is that version's after all, so it wasn't made without it (FU104).
+        refreshed.madeWithout = refreshed.madeWithout(among: refreshed.madeFrom ?? [])
         if refreshed != pointer { try StoreFetch.write(refreshed, in: package) }
         let stored = refreshed.contents
         return StoreBackupResult(

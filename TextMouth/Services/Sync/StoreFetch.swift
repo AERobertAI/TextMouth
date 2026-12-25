@@ -179,7 +179,7 @@ extension StorePointer {
     var contents: StoreManifest {
         StoreManifest(
             formatVersion: SyncFormats.currentVersion, bookID: bookID, files: files.map(\.manifestEntry), madeFrom: madeFrom,
-            madeWithout: madeWithout(among: madeFrom ?? [])
+            madeWithout: madeWithout
         )
     }
 
@@ -188,8 +188,7 @@ extension StorePointer {
         Array(([manifest] + (madeFrom ?? [])).prefix(StoreManifest.mostVersionsNamed))
     }
 
-    /// Those of `versions`, which a version is made from, that its book's file was made without; nil for none. A version
-    /// that has the file of the one this pointer names after all, as it is unchanged, isn't among them.
+    /// Those of `versions`, which a version is made from, that its book's file was made without; nil for none.
     func madeWithout(among versions: [String]) -> [String]? {
         let named = madeWithout?.filter(versions.contains) ?? []
         return named.isEmpty ? nil : named
@@ -200,7 +199,7 @@ extension StorePointer {
     func versionsSetAside(taking version: StoreManifest, named name: String) -> [String] {
         let seen = Set(versionsSoFar), before = version.madeFrom ?? []
         let unseen = before.firstIndex(where: seen.contains).map { before[..<$0] } ?? []
-        return [name] + unseen + (madeWithout ?? [])
+        return Array(([name] + unseen + (madeWithout ?? [])).prefix(StoreManifest.mostVersionsNamed))
     }
 
     /// The name that opens the book, whose files are all here, where its row's, `source`, doesn't. TextMouth was stopped
@@ -651,7 +650,9 @@ struct StoreFetch: Sendable {
         pointer.files += unlisted
         // A placeholder made from a row alone doesn't know these yet.
         pointer.madeFrom = manifest.madeFrom
-        pointer.madeWithout = manifest.madeWithout
+        // A track changed here stays in use while the missing ones come, so the next version still says what it was made
+        // without (FU104).
+        if try pointer.madeWithout == nil || !Self.holdsOwnBookFile(pointer, in: package) { pointer.madeWithout = manifest.madeWithout }
         pointer.unheld = incoming.unheld
         pointer.formatVersion = SyncFormats.currentVersion
         // From here the package holds this version's files. Taken for the one recorded before a stop (`afterStop`), they
