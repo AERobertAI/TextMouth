@@ -79,7 +79,8 @@ extension LibraryViewModel {
     /// every row, since each of their edits has been recorded from the
     /// first. The number goes with its series: the file's is not put beside
     /// a series the person typed, and one the file doesn't name goes when
-    /// the series does.
+    /// the series does. "3" in the file is no better reading of a row's "03":
+    /// a converted audiobook's file holds only the number itself (FU121).
     nonisolated static func refreshedValues(of book: Book, from reading: MetadataReading) -> Book.MetadataValues {
         let typed = book.fieldsEditedByHand
         let keptSinceImport = book.handEdits?.sinceImport ?? false
@@ -95,6 +96,7 @@ extension LibraryViewModel {
         var values: Book.MetadataValues = [:]
         for field in Book.MetadataField.refreshable {
             guard let read = named[field], read != row[field], !typed.contains(field) else { continue }
+            if field == .seriesNumber, let number = Int(read), number == row[field].flatMap({ Int($0) }) { continue }
             let replaceable: Bool
             if Book.MetadataField.details.contains(field) {
                 replaceable = !book.hasUnreadableDetails

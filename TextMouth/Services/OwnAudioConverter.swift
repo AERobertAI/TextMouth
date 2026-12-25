@@ -284,8 +284,8 @@ enum OwnAudioConverter {
     /// The narrator, series, and number of `details` (FR110) under iTunes' names, which other apps read (FU121), and
     /// TextMouth's own reader too (`MPEG4Tags`): "©nrt", "©mvn", and "©mvi". Several narrators are one text, since a
     /// second "©nrt" item is not kept by the writer. "©mvi" holds a whole number only, so a number such as "2.5" is
-    /// left out, and the file names no number rather than a wrong one. TextMouth itself takes a series from "©mvn"
-    /// only of a file that says it is an audiobook, as one with a narrator does (`AudiobookTags`).
+    /// left out, and the file names no number rather than a wrong one. "stik" 2 says that the file is an audiobook,
+    /// without which a movement is a piece of music's, and its name no series (`AudiobookTags`).
     static func detailItems(for details: NamedDetails) -> [AVMetadataItem] {
         var fields: [(String, NSCopying & NSObjectProtocol)] = []
         if !details.narrator.isEmpty { fields.append(("©nrt", details.narrator as NSString)) }  // l10n: no (an MPEG-4 tag's name)
@@ -295,6 +295,7 @@ enum OwnAudioConverter {
                 fields.append(("©mvi", NSNumber(value: number)))  // l10n: no (an MPEG-4 tag's name)
             }
         }
+        if !fields.isEmpty { fields.append(("stik", NSNumber(value: Int8(2)))) }  // l10n: no (an MPEG-4 tag's name)
         return fields.compactMap { key, value in
             AVMetadataItem.identifier(forKey: key, keySpace: .iTunes).map { AudioEditRenderer.tag($0, value) }
         }

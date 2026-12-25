@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 @testable import TextMouth
 @testable import TextMouthArchives
@@ -498,7 +499,8 @@ final class OwnAudioImportTests: XCTestCase {
     }
 
     /// The narrator, series, and number a source names are written into the converted file (FU121), where the reader of
-    /// MPEG-4 tags finds them, and they stay when the chapter list is written into it.
+    /// MPEG-4 tags finds them, and they stay when the chapter list is written into it, and when the audio editor saves
+    /// it with a cut.
     func testAConvertedFileNamesItsSeriesNumberAndNarrator() async throws {
         let source = try writeFile(
             Self.id3v2([
@@ -514,14 +516,51 @@ final class OwnAudioImportTests: XCTestCase {
             [NeroChapterReader.Chapter(title: "One", start: 0), NeroChapterReader.Chapter(title: "Two", start: 0.1)],
             in: conversion.converted, lasting: conversion.duration, from: "Tagged.tta")
         XCTAssertEqual(MPEG4Tags(at: conversion.converted)?.tags.details, expected, "the chapter list keeps them")
+
+        let edited = folder.appendingPathComponent("Edited.m4a")
+        let base = try await AudioEditBase.load(conversion.converted, name: "Tagged.m4a")
+        var timeline = base.timeline
+        try timeline.applyRearranging(.cut(AudioTimeRange(start: 0.02, end: 0.05)))
+        _ = try await AudioEditRenderer.render(
+            timeline, sources: AudioEditComposition.Sources(base: base, package: folder, scratch: folder), to: edited,
+            format: .aacM4A, metadata: AudioRenderMetadata(title: "Harbour Nights", author: nil))
+        XCTAssertEqual(MPEG4Tags(at: edited)?.tags.details, expected, "an edit keeps them")
     }
 
     /// The number is written only where "©mvi" can hold it, and nothing is written for details that name nothing.
     func testOnlyAWholeNumberBecomesAMovementNumber() {
         XCTAssertTrue(OwnAudioConverter.detailItems(for: NamedDetails()).isEmpty)
-        for (number, count) in [("2", 2), ("2.5", 1), ("1-3", 1), ("0", 1), ("40000", 1), ("", 1)] {
+        for (number, isWritten) in [("2", true), ("03", true), ("2.5", false), ("1-3", false), ("0", false), ("40000", false), ("", false)] {
             let details = NamedDetails(series: "Harbour Tales", number: number)
-            XCTAssertEqual(OwnAudioConverter.detailItems(for: details).count, count, number)
+            XCTAssertEqual(
+                OwnAudioConverter.detailItems(for: details).compactMap(\.identifier),
+                ["©mvn", isWritten ? "©mvi" : nil, "stik"].compactMap { key in
+                    key.flatMap { AVMetadataItem.identifier(forKey: $0, keySpace: .iTunes) }
+                }, number)
+        }
+    }
+
+    /// A book that is converted loses nothing in the library: its row names the series, number, and narrator its source
+    /// does, whichever way the number is written, and reading the converted file again, as a later version may, leaves
+    /// them. The file itself names the series also where nobody is named as reading.
+    func testAConvertedBookKeepsItsDetailsInTheLibrary() throws {
+        for (number, inFile) in [("3", "3"), ("2.5", ""), ("1-3", ""), ("03", "3"), ("", "")] {
+            for narrator in ["Ilse Varga", ""] {
+                let tags = [
+                    ("TALB", ["Harbour Nights"]), ("TPE1", ["Odalys Brennecke"]), ("TXXX", ["SERIES", "Harbour Tales"]),
+                ] + (number.isEmpty ? [] : [("TXXX", ["SERIES-PART", number])]) + (narrator.isEmpty ? [] : [("TXXX", ["NARRATOR", narrator])])
+                let source = try writeFile(Self.id3v2(tags) + (try ownAudioSampleBytes("tta/mono16.tta")), named: "Tales.tta")
+                let book = try FileImportService.importFileWithReport(from: source).book
+                importedPackages.append(book.tmbDirectory)
+                XCTAssertEqual(
+                    book.details.over(NamedDetails()), NamedDetails(series: "Harbour Tales", number: number, narrators: [narrator]), number)
+
+                let file = URL(fileURLWithPath: book.filePath)
+                let read = ImportedFileMetadata.read(from: file, format: .audio)
+                XCTAssertEqual(read.details, NamedDetails(series: "Harbour Tales", number: inFile, narrators: [narrator]), number)
+                let refreshed = LibraryViewModel.refreshedValues(of: book, from: MetadataReading(bookID: book.id, read: read))
+                XCTAssertEqual(Set(refreshed.keys).intersection(Book.MetadataField.details), [], number)
+            }
         }
     }
 
