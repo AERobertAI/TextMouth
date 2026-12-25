@@ -1,9 +1,42 @@
 import TextMouthBase
 
-/// What TextMouth asks and says about scans whose pages it read again, alike
-/// in both apps: which text a book is to have when pages came back with less
-/// text than before (B225).
+/// What TextMouth asks and says about scans whose pages it read again, or
+/// could, alike in both apps: whether to read one again as it opens (FU98),
+/// and which text a book is to have when pages came back with less text than
+/// before (B225).
 enum ScanReadingWording {
+
+    // MARK: What a Reader Asks
+
+    /// The title of `question`.
+    static func title(of question: ScanQuestion) -> String {
+        switch question {
+        case .readAgain:
+            // Translators: Title of the question asked as a scanned book opens whose text an older TextMouth recognized.
+            InterfaceText.line("scanReading.readAgain.title", "Read This Book's Pages Again?")
+        case .lessText: lessTextTitle
+        }
+    }
+
+    /// The message of `question`, asked about the book titled `bookTitle`.
+    static func message(of question: ScanQuestion, bookTitle: String) -> String {
+        switch question {
+        case .readAgain:
+            // Translators: Message of the question titled "Read This Book's Pages Again?". %@ is the book's title. Its buttons are Read Again and Leave As It Is. "Play" is the reader's Play button.
+            InterfaceText.line("scanReading.readAgain.message", "TextMouth will read the scanned pages of “\(bookTitle)” again in the background, which can take several minutes. It reads scans better now than when it made this book's text. You can press Play at once. Your place and bookmarks are kept. Closing the book stops the reading and leaves the text as it is.")
+        case .lessText(let pages): lessTextMessage(pages)
+        }
+    }
+
+    static var readAgainButton: String {
+        // Translators: Button of the question titled "Read This Book's Pages Again?": text recognition reads the scanned pages again.
+        InterfaceText.line("scanReading.readAgain.read", "Read Again")
+    }
+
+    static var leaveButton: String {
+        // Translators: Button of the question titled "Read This Book's Pages Again?": the book keeps the text it has, and the question isn't asked again.
+        InterfaceText.line("scanReading.readAgain.leave", "Leave As It Is")
+    }
 
     // MARK: Pages With Less Text
 

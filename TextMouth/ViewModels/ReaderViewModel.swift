@@ -216,6 +216,8 @@ final class ReaderViewModel: ObservableObject {
     /// of its files, until they are here (FR115, `noteMissingFiles(_:)`).
     @Published var missingFiles: MissingBookFiles?
     @Published var errorMessage: String?
+    /// What the reader asks about its scan's pages, as an alert over it (`lookForScanQuestion()`).
+    @Published var scanQuestion: ScanQuestion?
     /// The panel that asks for the password of a protected book, shown in
     /// place of the book while it is locked (FR41); nil when the book needs
     /// none, or has been unlocked.
@@ -1930,7 +1932,8 @@ final class ReaderViewModel: ObservableObject {
         // The place the book opened at keeps its date until the cursor
         // moves, the load's own save below included (risk 2). A later load
         // keeps the place and date of this reader's last save.
-        if !hasOpened {
+        let opening = !hasOpened
+        if opening {
             noteOpenedPlace()
             hasOpened = true
         }
@@ -1987,6 +1990,9 @@ final class ReaderViewModel: ObservableObject {
         // Otherwise get the speech of the chapter the cursor is in ready
         // off the main thread, so Play finds it prepared.
         prepareOpenedChapterSpeech()
+        if opening {
+            lookForScanQuestion()
+        }
         // An edit of the book's text taken while it loaded replaces the
         // text it loaded (FR05), as does an audiobook's transcript text
         // saved or deleted meanwhile, and an audiobook's arrangement an
@@ -2711,6 +2717,8 @@ final class ReaderViewModel: ObservableObject {
         // the timer (W6).
         if !bookIsOpenCheck(book.id) {
             sleepTimers.cancelHeld(forBook: book.id)
+            // Nor are its pages read again for no one (FU98).
+            libraryViewModel.stopReadingScan(book.id)
         }
         // Last, once nothing above needs the book's text.
         releaseWhatGrowsWithTheBook()

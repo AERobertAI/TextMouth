@@ -705491,13 +705491,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "They are in %1$lld book: %2$@."
+                  "value" : "They are in %lld book: %@."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "They are in %1$lld books: %2$@."
+                  "value" : "They are in %lld books: %@."
                 }
               }
             }
@@ -705587,13 +705587,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld page of “%2$@” came back with less text than before."
+                  "value" : "%lld page of “%@” came back with less text than before."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld pages of “%2$@” came back with less text than before."
+                  "value" : "%lld pages of “%@” came back with less text than before."
                 }
               }
             }
@@ -705621,6 +705621,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Use All New Text"
+          }
+        }
+      }
+    },
+    "scanReading.readAgain.leave" : {
+      "comment" : "Button of the question titled \"Read This Book's Pages Again?\": the book keeps the text it has, and the question isn't asked again.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave As It Is"
+          }
+        }
+      }
+    },
+    "scanReading.readAgain.message" : {
+      "comment" : "Message of the question titled \"Read This Book's Pages Again?\". %@ is the book's title. Its buttons are Read Again and Leave As It Is. \"Play\" is the reader's Play button.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth will read the scanned pages of “%@” again in the background, which can take several minutes. It reads scans better now than when it made this book's text. You can press Play at once. Your place and bookmarks are kept. Closing the book stops the reading and leaves the text as it is."
+          }
+        }
+      }
+    },
+    "scanReading.readAgain.read" : {
+      "comment" : "Button of the question titled \"Read This Book's Pages Again?\": text recognition reads the scanned pages again.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read Again"
+          }
+        }
+      }
+    },
+    "scanReading.readAgain.title" : {
+      "comment" : "Title of the question asked as a scanned book opens whose text an older TextMouth recognized.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read This Book's Pages Again?"
           }
         }
       }

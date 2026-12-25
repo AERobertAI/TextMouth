@@ -95,6 +95,9 @@ struct PhoneReaderView: View {
                 reader: session.reader,
                 closed: errorAlertClosed
             ))
+            .modifier(PhoneScanQuestionAlert(
+                question: session.snapshot?.scanQuestion, reader: session.reader, closed: errorAlertClosed
+            ))
             .sheet(isPresented: speechRefusalShows, onDismiss: speechRefusalDismissed) {
                 if let reader = session.reader {
                     PhoneSpeechRefusalSheet(reader: reader)
@@ -475,7 +478,7 @@ struct PhoneReaderView: View {
     private var readerShortcuts: PhoneShortcuts {
         PhoneShortcuts(kind: .reader, actions: PhoneShortcuts.reader, available: {
             bookIsShown && sheet == nil && bookmarkToRemove == nil
-                && session.snapshot?.errorAlert == nil && !speechRefusalShows.wrappedValue
+                && session.snapshot?.errorAlert == nil && session.snapshot?.scanQuestion == nil && !speechRefusalShows.wrappedValue
                 && !session.library.showError && PhoneImportCopier.shared.question == nil
         }, target: { .reader(session.reader.map(ObjectIdentifier.init)) }, secondarySkip: { forward in
             guard let reader = session.reader else { return }
@@ -786,7 +789,7 @@ struct PhoneReaderView: View {
         }
     }
 
-    /// The error alert closed: focus returns to Play unless a retry that
+    /// The error alert, or the question about a scan, closed: focus returns to Play unless a retry that
     /// failed again has presented a fresh alert, which VoiceOver is on
     /// (`PhoneErrorAlertPlan.returnsFocusToPlay`).
     private func errorAlertClosed() {
@@ -805,7 +808,7 @@ struct PhoneReaderView: View {
                     hasReport: session.snapshot?.hasSpeechRefusalReport == true,
                     panelSheetShows: sheet != nil,
                     errorAlertShows: session.snapshot?.errorAlert != nil,
-                    otherAlertShows: bookmarkToRemove != nil
+                    otherAlertShows: bookmarkToRemove != nil || session.snapshot?.scanQuestion != nil
                 )
             },
             set: { shown in

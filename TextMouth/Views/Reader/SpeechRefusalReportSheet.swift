@@ -193,7 +193,7 @@ struct SpeechRefusalReportPresenter: ViewModifier {
                     keepingOne: viewModel.speechRefusalAlert.report != nil,
                     panels: panels,
                     transcriptionDialogShows: transcription.isShowingAny,
-                    errorAlertShows: viewModel.errorAlert != nil
+                    errorAlertShows: viewModel.errorAlert != nil || viewModel.scanQuestion != nil
                 )
             },
             set: { _ in }

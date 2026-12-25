@@ -38,6 +38,7 @@ struct ReaderView: View {
                 transcription: transcription
             ))
             .modifier(ReaderErrorAlert(viewModel: viewModel))
+            .modifier(ReaderScanQuestionAlert(viewModel: viewModel))
             .modifier(ReaderPanelSheets(viewModel: viewModel, panels: $panels))
             .modifier(ReaderPanelCommands(viewModel: viewModel, panels: $panels))
             // The report of a speech refusal, once nothing else shows over
@@ -717,6 +718,25 @@ struct ReaderErrorAlert: ViewModifier {
                 }
             }
         )
+    }
+}
+
+/// The question about a scan's pages as its book opens (B225, FU98). Return
+/// presses the first button, and Escape the one that changes nothing.
+struct ReaderScanQuestionAlert: ViewModifier {
+    /// The reader that asks, observed so the alert comes and goes with its question.
+    @ObservedObject var viewModel: ReaderViewModel
+
+    func body(content: Content) -> some View {
+        content.alert(
+            viewModel.scanQuestion.map(ScanReadingWording.title(of:)) ?? "",
+            isPresented: Binding(get: { viewModel.scanQuestion != nil }, set: { if !$0 { viewModel.scanQuestion = nil } }),
+            presenting: viewModel.scanQuestion
+        ) { question in
+            ScanQuestionButtons(question: question, reader: viewModel)
+        } message: { question in
+            Text(ScanReadingWording.message(of: question, bookTitle: viewModel.book.title))
+        }
     }
 }
 
