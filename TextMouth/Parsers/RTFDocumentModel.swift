@@ -35,6 +35,10 @@ package struct RTFParagraph: Equatable {
     /// `RTFBlock.listItem` and carries it there.) Nil for any other
     /// paragraph.
     package var listItem: RTFListPosition?
+    /// For a numbered item whose program counts its own way (a slide's,
+    /// `PPTXListCounter`): the number it shows. Nil, as in documents, for an
+    /// item counted after the one before.
+    package var listNumber: Int?
 
     /// The paragraph's words with no markup: what a listener hears of the
     /// document's own text. A picture's description is not of it, so it is

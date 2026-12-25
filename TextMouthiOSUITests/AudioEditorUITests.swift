@@ -145,8 +145,11 @@ final class AudioEditorUITests: TextMouthUITestCase {
     /// with the book's row (FU28). VoiceOver's focus on that row isn't read here. It types the folder's name.
     func testTheEditorShowsTheFolderOfABookOpenedFromContinue() throws {
         try requireSound("Typing a folder's name")
-        let book = try writeSilentWAV(named: "\(Self.audiobookTitle).wav", seconds: 6)
+        let book = try writeSilentWAV(named: "\(Self.audiobookTitle).wav", seconds: 60)
         let app = try launchIntoTheReader(sendingBookAt: book)
+        // A book that is opened and never used stays New, and Continue doesn't offer it.
+        try pressPlay(in: app)
+        try pressPause(in: app)
         let library = app.navigationBars["Library"]
         tap(app.navigationBars.buttons.element(boundBy: 0), until: library, in: app, what: "Back")
 

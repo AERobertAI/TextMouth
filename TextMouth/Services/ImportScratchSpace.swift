@@ -129,15 +129,21 @@ enum ImportScratchSpace {
     /// the file system keeps itself: a copied file has its original's date of
     /// modification. Nil when that can't be told.
     private static func lastChange(in url: URL) -> Date? {
-        let keys: [URLResourceKey] = [.attributeModificationDateKey]
+        let key = URLResourceKey.attributeModificationDateKey
         var isWhole = true
-        let below = FileManager.default.enumerator(at: url, includingPropertiesForKeys: keys, errorHandler: { _, _ in
-            isWhole = false
-            return false
-        })
+        var items = [url]
+        // Only a folder is looked into. The enumerator calls a plain file, such as a stopped conversion's, one that
+        // can't be read ("Not a directory"), and that file would then never count as abandoned.
+        if isFolder(url) {
+            let below = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [key], errorHandler: { _, _ in
+                isWhole = false
+                return false
+            })
+            items += below?.compactMap { $0 as? URL } ?? []
+        }
         var latest: Date?
-        for item in [url] + (below?.compactMap { $0 as? URL } ?? []) {
-            guard let changed = try? item.resourceValues(forKeys: Set(keys)).attributeModificationDate else { return nil }
+        for item in items {
+            guard let changed = try? item.resourceValues(forKeys: [key]).attributeModificationDate else { return nil }
             latest = max(latest ?? changed, changed)
         }
         return isWhole ? latest : nil
