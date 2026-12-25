@@ -768,14 +768,15 @@ final class AudioEditSession: ObservableObject {
 
     /// The checksum of the book's file, when `list`'s edits start from it, no
     /// original being kept; otherwise nil. It is read whole for it, which
-    /// takes about half a second for a gigabyte.
+    /// takes about half a second for a gigabyte, the first time only
+    /// (`AudioEditPackage.knownChecksum(of:in:)`).
     /// - Throws: `AudioEditError.editDoesNotFit` when it isn't the file the
     ///   list's edits were made in, or nobody can tell which of them it holds
     ///   (B260); `.unreadableAudio` when it can't be read.
     private static func checksumOfBase(of list: AudioEditList, place: AudioBookPlace) async throws -> String? {
         guard list.original == nil else { return nil }
         return try await OffMainWork.runThrowing {
-            guard let checksum = AudioEditPackage.checksum(of: list.audioFile, in: place.package) else {
+            guard let checksum = AudioEditPackage.knownChecksum(of: list.audioFile, in: place.package) else {
                 throw AudioEditError.unreadableAudio
             }
             guard list.continues(from: checksum) else { throw AudioEditError.anotherFile }

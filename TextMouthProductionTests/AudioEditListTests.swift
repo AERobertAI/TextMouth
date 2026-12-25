@@ -288,6 +288,33 @@ final class AudioEditListTests: XCTestCase {
         XCTAssertNil(history.list(for: "audio/2.flac"))
     }
 
+    /// The editor's checksum of a file is read once for as long as the file
+    /// keeps its size and date, however often it opens; what replaces or
+    /// deletes audio reads the file itself.
+    func testTheEditorReadsAFileForItsChecksumOnce() throws {
+        let package = try makePackage()
+        let file = package.appendingPathComponent("Ferry.wav")
+        /// Writes `text` as the file, last changed at `date`.
+        func write(_ text: String, at date: Date) throws {
+            try Data(text.utf8).write(to: file)
+            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
+        }
+        try write("one take", at: moment(0))
+        let first = AudioEditPackage.knownChecksum(of: "Ferry.wav", in: package)
+        XCTAssertNotNil(first)
+        XCTAssertEqual(first, AudioEditPackage.checksum(of: "Ferry.wav", in: package))
+
+        try write("two take", at: moment(0))
+        XCTAssertEqual(AudioEditPackage.knownChecksum(of: "Ferry.wav", in: package), first, "read again")
+        XCTAssertNotEqual(AudioEditPackage.checksum(of: "Ferry.wav", in: package), first)
+
+        try write("two take", at: moment(1))
+        let second = AudioEditPackage.checksum(of: "Ferry.wav", in: package)
+        XCTAssertEqual(AudioEditPackage.knownChecksum(of: "Ferry.wav", in: package), second)
+        try FileManager.default.removeItem(at: file)
+        XCTAssertNil(AudioEditPackage.knownChecksum(of: "Ferry.wav", in: package))
+    }
+
     /// A history with an unfinished save is written in a layout that an
     /// earlier TextMouth leaves alone, and once it is finished in the one it
     /// reads; both read back exactly. A list of an earlier TextMouth, which
@@ -296,7 +323,15 @@ final class AudioEditListTests: XCTestCase {
         let package = try makePackage()
         var list = AudioEditList(audioFile: "Ferry.m4b")
         let cut = list.record(.cut(AudioTimeRange(start: 1, end: 2)), at: moment(1), madeOn: "before")
-        list.beginSave(putting: AudioEditedFile(path: "Ferry.m4b", checksum: "after"), holding: [cut.id], over: "before", at: moment(2))
+        var route = AudioEditorTimeMap.Route()
+        route.make(AudioEditorTimeMap.Crossing(cut, before: 10, after: 9.0625))
+        var book = Book(title: "Ferry", format: .audio, filePath: "", md5Hash: "")
+        book.bookmarks = [Bookmark(number: 1, chapterIndex: 2, characterOffset: 30)]
+        book.readingPosition = ReadingPosition(chapterIndex: 1, characterOffset: 4)
+        list.beginSave(
+            putting: AudioEditedFile(path: "Ferry.m4b", checksum: "after"), holding: [cut.id], over: "before",
+            moving: AudioEditPlaces.Move(of: book, along: route), at: moment(2)
+        )
         var history = AudioEditHistory(files: [list])
         XCTAssertEqual(history.version, 2)
         try AudioEditHistoryStore.write(history, source: .noRecord, toPackage: package, bookFile: "Ferry.m4b")
