@@ -1075,15 +1075,9 @@ def check_dealt(cwd, source, listed):
 
 
 def held_parts(destination, listed):
-    """The names of the parts in `listed` that still hold a place in the current run (or the next one when none is pending):
-    every part that has not ended, plus every part the pending run was asked for or mailed, since a letter to it must keep them."""
+    """The names of the parts in `listed` that have not ended yet, and so still hold a place against MOST_PARTS."""
     done = shared_list.results(destination)
-    pending = read_record(Path(destination) / PENDING_FILE)
-    in_run = set()
-    if pending:
-        in_run = {entry["name"] for entry in pending.get("request", {}).get(shared_list.LIST_KEY, [])}
-        in_run.update(pending.get("mailed", []))
-    return [entry["name"] for entry in listed if entry["name"] in in_run or entry["name"] not in done]
+    return [entry["name"] for entry in listed if entry["name"] not in done]
 
 
 def add_parts(cwd, destination, entries, version=None, before=None):
@@ -1158,9 +1152,40 @@ class Collector:
     def __init__(self, cwd, destination, folder, message, mails, progress):
         """The list's folder is `destination`, and this run's results go to `folder`. Without `mails` nothing is mailed."""
         self.cwd, self.destination, self.folder, self.message, self.progress = cwd, destination, folder, message, progress
-        self.mails, self.mailed, self.seen, self.troubles = mails, [], None, set()
+        self.mails, self.mailed, self.seen, self.troubles, self.refusals = mails, [], None, set(), set()
         # What an earlier run brought isn't downloaded again.
         self.here = set(shared_list.results(destination))
+
+    def _check_mail_refusals(self, run_id, collected):
+        """Records and logs any mail refusal seen in `collected` parts, and clears refused parts once they end."""
+        done = shared_list.results(self.destination)
+        pending = read_record(self.destination / PENDING_FILE)
+        same_run = pending is not None and pending.get("run_id") == run_id
+        mailed = list(dict.fromkeys([*(pending.get("mailed", []) if same_run else []), *self.mailed]))
+        if same_run and isinstance(pending.get("mail_refused"), dict):
+            kept = [name for name in pending["mail_refused"].get("parts", []) if name not in done]
+            if kept != pending["mail_refused"].get("parts", []):
+                updated = {**pending}
+                if kept:
+                    updated["mail_refused"] = {**pending["mail_refused"], "parts": kept}
+                else:
+                    updated.pop("mail_refused", None)
+                write_record(self.destination / PENDING_FILE, updated)
+                pending = updated
+        for content in collected:
+            if not content.get("mail"):
+                continue
+            refused = [name for name in mailed if name not in done]
+            if not refused:
+                continue
+            reason = str(content["mail"]).removeprefix("mail not taken: ").rstrip(".")
+            key = (tuple(refused), reason)
+            if key not in self.refusals:
+                self.refusals.add(key)
+                self.progress(f"mail refused by Mac {content.get('job')} for {', '.join(refused)}: {reason}")
+            if same_run:
+                pending = {**pending, "mail_refused": {"parts": refused, "reason": reason, "job": content.get("job")}}
+                write_record(self.destination / PENDING_FILE, pending)
 
     def __call__(self, run, commit, going):
         """Collects what `run` has by now. While it is `going`, trouble is told and tried again at the next call; at the end it is
@@ -1168,9 +1193,13 @@ class Collector:
         try:
             listed = read_list(self.destination)["request"][shared_list.LIST_KEY]
             wanted = {entry["name"] for entry in listed} - self.here
+            collected = []
             for folder in download_parts(run["databaseId"], self.folder, wanted):
                 for content in shared_list.results(folder).values():
                     self.progress(shared_list.result_line(content))
+                    collected.append(content)
+            if collected:
+                self._check_mail_refusals(run["databaseId"], collected)
             if going and self.mails and listed != self.seen:
                 new = mail(self.cwd, run["databaseId"], commit, listed, shared_list.results(self.destination), self.message)
                 self.seen = listed
