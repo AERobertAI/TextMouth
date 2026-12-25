@@ -492,6 +492,9 @@ struct SyncApplication: Sendable {
     /// Places that a listener saved in the text of a book which is a recording here, by book (B250). Their numbers count
     /// letters, so the host finds them by their words (`SyncLibraryHost.syncPlacesInRecording`). No key is in `appliedKeys`.
     var placesInWords: [UUID: [SyncKey: JSONValue]] = [:]
+    /// The checksums by which another device's new book passed for one that this library has, and was left out. The one in a
+    /// row can be another file's, so the host looks at the files (B269, `LibraryViewModel.lookAtFiles(withChecksums:)`).
+    var checksumsHeldHere: Set<String> = []
 }
 
 /// What applying a merge does to the feeds (FR56), for the feed store to

@@ -177,17 +177,18 @@ final class DuplicateFinderTests: XCTestCase {
         let atRoot = Book(title: "Atlas", author: "Dorothy Vance", format: .pdf, filePath: "/tmp/b.pdf", md5Hash: "b", dateAdded: added)
         let date = added.formatted(date: .long, time: .omitted)
 
-        XCTAssertEqual(DuplicateFinderWording.bookLabel(filed), "Atlas, by Dorothy Vance, EPUB, in Travel, added \(date)")
-        XCTAssertEqual(DuplicateFinderWording.bookLabel(atRoot), "Atlas, by Dorothy Vance, PDF, in Library Root, added \(date)")
+        /// The row of `book`, which has no transcript.
+        func row(_ book: Book) -> String { DuplicateFinderWording.bookLabel(book, isTranscribed: false) }
+        XCTAssertEqual(row(filed), "Atlas, by Dorothy Vance, EPUB, in Travel, added \(date)")
+        XCTAssertEqual(row(atRoot), "Atlas, by Dorothy Vance, PDF, in Library Root, added \(date)")
         XCTAssertEqual(DuplicateFinderWording.libraryRoot, "Library Root")
 
         // The same file, and yet the only copy that holds the listener's work.
         var worked = filed
         worked.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 4)]
         worked.editedText = EditedText(cacheDigest: "edited", takenAt: added)
-        XCTAssertEqual(
-            DuplicateFinderWording.bookLabel(worked), "Atlas, by Dorothy Vance, EPUB, in Travel, added \(date), 1 bookmark, edited text"
-        )
+        XCTAssertEqual(row(worked), "Atlas, by Dorothy Vance, EPUB, in Travel, added \(date), 1 bookmark, edited text")
+        XCTAssertEqual(DuplicateFinderWording.bookLabel(worked, isTranscribed: true), row(worked) + ", Transcribed")
     }
 
     /// A duplicate's row on the iPhone also says which copy is the one being
@@ -205,8 +206,12 @@ final class DuplicateFinderTests: XCTestCase {
             )
         }
         let macRow = "Atlas, by Dorothy Vance, EPUB, in Library Root, added \(added.formatted(date: .long, time: .omitted))"
-        func phoneRow(_ book: Book, inList: Bool = false, open: Bool = false, cloud: BookCloudState? = nil) -> String {
-            DuplicateFinderWording.phoneBookLabel(book, isInReadingList: inList, isOpen: open, cloudState: cloud)
+        func phoneRow(
+            _ book: Book, transcribed: Bool = false, inList: Bool = false, open: Bool = false, cloud: BookCloudState? = nil
+        ) -> String {
+            DuplicateFinderWording.phoneBookLabel(
+                book, isTranscribed: transcribed, isInReadingList: inList, isOpen: open, cloudState: cloud
+            )
         }
 
         XCTAssertEqual(phoneRow(copy(opened: false, at: nil)), macRow + ", New")
@@ -214,7 +219,9 @@ final class DuplicateFinderTests: XCTestCase {
         XCTAssertEqual(
             phoneRow(copy(opened: true, at: 420), inList: true, open: true), macRow + ", In reading list, Now Reading, 42 percent"
         )
-        XCTAssertEqual(phoneRow(copy(opened: true, at: 420), cloud: .inCloud), macRow + ", In Cloud, 42 percent")
+        XCTAssertEqual(
+            phoneRow(copy(opened: true, at: 420), transcribed: true, cloud: .inCloud), macRow + ", Transcribed, In Cloud, 42 percent"
+        )
         XCTAssertEqual(phoneRow(copy(opened: true, at: 1_000)), macRow + ", Finished")
     }
 

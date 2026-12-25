@@ -430,6 +430,9 @@ final class LibraryViewModel: ObservableObject {
     /// The re-reads in another encoding under way, app-wide, which a quit
     /// waits for (`TextRereads`): the app's, unless a test gives its own.
     var textRereads: TextRereads = .shared
+    /// The checksums whose books' files were looked at in this launch, and the last such look (`lookAtFiles(withChecksums:)`).
+    var checksumsLookedAt: Set<String> = []
+    var checksumLook: Task<Void, Never>?
     /// Reloads, by itself, the books whose web record schedules it, and
     /// fetches the scheduled books another device added (FR69), on the feed
     /// engine's environment and rules; started with the feeds (`startFeeds()`).

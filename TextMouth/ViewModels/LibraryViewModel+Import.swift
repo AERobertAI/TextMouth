@@ -800,6 +800,7 @@ extension LibraryViewModel {
             guard let self, self.mayStart(url.lastPathComponent) else { return }
             let didAccess = url.startAccessingSecurityScopedResource()
             defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+            let request = request.importing(url)
             DispatchQueue.main.async { progress.showArchive(url.lastPathComponent) }
             do {
                 // A RAR archive is unpacked once, into the ZIP archive that
@@ -902,6 +903,7 @@ extension LibraryViewModel {
             let captions = TranscriptPairing.standaloneBooks(in: url)
             for source in captions.isEmpty ? [url] : captions {
                 guard self.mayStart(source.lastPathComponent) else { return }
+                let request = request.importing(source)
                 do {
                     let observer = progress.observeBook(source.lastPathComponent, then: queue.stepObserver)
                     let imported: ImportedBook
@@ -1042,6 +1044,7 @@ extension LibraryViewModel {
     /// (`ImportedBook.mayDeleteOriginal`): the folder holds files the import
     /// did not copy. Nor is an RTFD's original, a folder, the archive a
     /// DAISY book's audio was taken from, the only copy of the book's text,
+    /// an archive with another book beside the one imported (B261, B268),
     /// or an EPUB imported as its narration (FMT46), the only copy of its
     /// pictures and layout; when the preference would have deleted one of
     /// them or asked, the reader is told once that it was kept and why
@@ -1088,8 +1091,8 @@ extension LibraryViewModel {
     /// What an import of `imported` tells the reader once: its warning when
     /// it left part of the book out, or, when the "After Importing a Book"
     /// preference applies to `request` and would have deleted or asked about
-    /// an original that may not be deleted (an RTFD's, the archive a DAISY
-    /// book's audio was taken from, or a narrated EPUB), that the original
+    /// an original that may not be deleted (an RTFD's, an archive that holds
+    /// more than the book imported, or a narrated EPUB), that the original
     /// was kept and why (`ImportedBook.originalKeptNotice`). Nil when there
     /// is nothing to tell.
     private func importWarning(for imported: ImportedBook, request: ImportRequest) -> String? {

@@ -197,12 +197,15 @@ final class SyncApplyTests: XCTestCase {
         XCTAssertTrue(removed.booksToAdd.isEmpty)
     }
 
-    /// A book this library has under another ID (imported on both) stays one book.
+    /// A book this library has under another ID (imported on both) stays one book. The merge names its checksum, for the
+    /// library to look whether its own file really has it (B269).
     func testBookImportedOnBothStaysOne() {
         let mine = Fixtures.book(md5: "same")
         let theirs = Fixtures.book(md5: "same")
         let application = apply(Fixtures.presence(of: theirs, wall: 5), to: Fixtures.library(books: [mine]))
         XCTAssertTrue(application.booksToAdd.isEmpty)
+        XCTAssertEqual(application.checksumsHeldHere, ["same"])
+        XCTAssertFalse(application.appliedKeys.contains(.book(theirs.id, .presence)), "it is offered again")
     }
 
     /// New books are offered oldest first.
