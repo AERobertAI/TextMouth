@@ -56,14 +56,17 @@ enum ReaderControlsFocus {
     /// its view marks for VoiceOver's focus (`voiceOverFocusID`,
     /// `PlaybackControlsView`).
     ///
-    /// The window's text gives up the keyboard first: SwiftUI draws Play
+    /// A formatted text gives up the keyboard first: SwiftUI draws Play
     /// itself, so Play may be no view to hand the keyboard to, and a web
     /// view left as first responder would go on counting as holding focus
     /// (`FormattedTextView.holdsFocus`) and never follow the speech again.
     /// The reader's keys still work: the app's key monitor takes them
     /// whatever the first responder is.
+    ///
+    /// A plain text never has the keyboard, so Play, or another control that
+    /// has it, keeps it. From there VoiceOver has yet to follow (B249).
     static func place(in window: NSWindow) {
-        window.makeFirstResponder(nil)
+        if FormattedTextView.webView(holding: window.firstResponder) != nil { window.makeFirstResponder(nil) }
         VoiceOverLanding.shared.moveToMarkedElement(in: window, leavesText: true)
     }
 }
