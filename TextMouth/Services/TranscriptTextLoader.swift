@@ -644,40 +644,29 @@ enum TranscriptTextError: LocalizedError {
 /// or a move of the file costs that one reading too, and changes nothing
 /// else. A file that cannot be read is taken on trust, as before: only
 /// another digest says the transcript is stale, and nothing is deleted.
-final class TranscriptAudioSecondLook {
+struct TranscriptAudioSecondLook {
     /// What a reading of one file found: the file it read and its digest.
-    private struct Found: Codable, Equatable {
+    private struct Found: Codable {
         var identity: ContentFileIdentity
         var digest: String
     }
 
     /// When transcript.json was last written here, in nanoseconds since 1970.
-    private let transcriptWritten: Int64?
+    let transcriptWritten: Int64?
     /// Where this device keeps what it found of the book's files.
-    private let memory: URL
-    /// The digests read by this look, so that one load reads a file once.
-    private var digests: [URL: String] = [:]
-
-    /// A look for one load of one book.
-    init(transcriptWritten: Int64?, memory: URL) {
-        self.transcriptWritten = transcriptWritten
-        self.memory = memory
-    }
+    let memory: URL
 
     /// Whether the file at `url` is still `file`'s audio.
     func confirms(_ file: TranscriptAudioFile, at url: URL, hasher: FingerprintHasher) -> Bool {
         guard let identity = ContentFileIdentity(of: url) else { return true }
         if let transcriptWritten, identity.statusChangeTimeNanoseconds <= transcriptWritten { return true }
-        let recorded = Found(identity: identity, digest: file.fingerprint.digest)
         var found = (try? JSONDecoder().decode([String: Found].self, from: Data(contentsOf: memory))) ?? [:]
-        if found[file.path] == recorded { return true }
-        guard let digest = digests[url] ?? (try? hasher.digestOfFile(url)) else { return true }
-        digests[url] = digest
-        guard digest == file.fingerprint.digest else { return false }
-        found[file.path] = recorded
+        if let known = found[file.path], known.identity == identity { return known.digest == file.fingerprint.digest }
+        guard let digest = try? hasher.digestOfFile(url) else { return true }
+        found[file.path] = Found(identity: identity, digest: digest)
         // A memory that cannot be written costs only another reading.
         try? FileManager.default.createDirectory(at: memory.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? JSONEncoder().encode(found).write(to: memory, options: .atomic)
-        return true
+        return digest == file.fingerprint.digest
     }
 }

@@ -778,7 +778,8 @@ final class TranscriptTextTests: XCTestCase {
 
     /// An untouched book is opened without reading its audio; a file whose
     /// status changed, with the same bytes, is read once and then taken on
-    /// trust again (B118).
+    /// trust again, and one with other bytes is read once and then known to
+    /// be other audio (B118).
     func testOnlyAChangedFileIsReadAgainAndOnce() throws {
         let world = try makeIntegrationWorld("Transcript Looked")
         let book = try world.makeSilentAudioBook(title: "Harbor Notes", trackDurations: [9, 6])
@@ -803,6 +804,12 @@ final class TranscriptTextTests: XCTestCase {
         }
 
         XCTAssertEqual(read.withLock { $0 }.filter { $0.hasSuffix(".wav") }, ["01.wav"])
+
+        try rewriteKeepingSizeAndDate(track)
+        for _ in 0..<2 {
+            XCTAssertNil(TranscriptTextLoader.load(for: book, audioIndex: index, hasher: hasher).text)
+        }
+        XCTAssertEqual(read.withLock { $0 }.filter { $0.hasSuffix(".wav") }, ["01.wav", "01.wav"])
     }
 
     /// A transcript.json that cannot be used leaves the book without text,
