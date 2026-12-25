@@ -813,6 +813,60 @@ final class ReadingListReaderTests: XCTestCase {
         XCTAssertFalse(world.library.readingList.contains(first.id), "stayed after the last hold was released")
     }
 
+    /// Quitting with readers open takes the book that one of them has read to its end off the list, as closing its window
+    /// would, and no other: not one read to just before its end, nor any with the option off (B217). The books stay in the
+    /// library, with their places.
+    func testQuittingTakesOffOnlyTheBookReadToItsEnd() throws {
+        for removesFinished in [true, false] {
+            let world = try makeIntegrationWorld("ReadingListRemovesAtQuit\(removesFinished)")
+            let requests = ReadingListOpenRequests()
+            let first = try makeAudioBook("First Crossing", in: world)
+            let second = try makeTextBook("Second Crossing", in: world)
+            list([first, second], in: world, continuation: .stop, removesFinished: removesFinished)
+            world.library.observeFinishedBooks()
+            let center = NotificationCenter()
+            world.library.observeQuitting(on: center)
+            let finished = makeReaderFromList(for: first, in: world, requests: requests)
+            let nearItsEnd = makeReaderFromList(for: second, in: world, requests: requests)
+            nearItsEnd.currentCharacterOffset = max(0, (nearItsEnd.content?.chapters.last?.text.utf16.count ?? 0) - 1)
+            finished.handleEndOfBook()
+            spinMainRunLoop(for: 0.3)
+            XCTAssertEqual(world.library.readingList.bookIDs, [first.id, second.id], "left while its window was open")
+            let books = world.library.library.books
+
+            center.post(name: NSApplication.willTerminateNotification, object: nil)
+
+            XCTAssertEqual(world.library.readingList.bookIDs, removesFinished ? [second.id] : [first.id, second.id])
+            XCTAssertEqual(world.library.library.books, books, "a book or its place changed")
+        }
+    }
+
+    /// The library started as the app starts it hears the quit by itself, and the list without the book is in library.json
+    /// when it has been told, since nothing runs after it (B217). Deleting the observer's line from `startLibrary()`, or the
+    /// flush, fails this test. The quit is told on a center of the test's own, so that nothing else hears it.
+    func testAStartedLibrarySavesTheListAsItQuits() throws {
+        let fixture = try LibraryFixture(test: self, label: "ReadingListQuitWiring")
+        var environment = fixture.environment
+        let center = NotificationCenter()
+        environment.quitNotifications = center
+        let model = LibraryViewModel(dataDirectoryEnvironment: environment)
+        XCTAssertTrue(model.hasStartedLibrary, "the library did not start")
+        let first = cloudTestBook("First Crossing")
+        let second = cloudTestBook("Second Crossing")
+        model.library = Library(books: [first, second])
+        model.library.readingList = ReadingList(bookIDs: [first.id, second.id], removesFinished: true)
+        model.holdFinishedBookOnReadingList(first.id)
+        ReadingStatsService.shared.markBookFinished(bookID: first.id, title: first.title)
+        XCTAssertTrue(eventually { model.finishedBooksAwaitingRelease == [first.id] }, "the list never heard of the end")
+
+        center.post(name: NSApplication.willTerminateNotification, object: nil)
+
+        XCTAssertTrue(model.finishedBooksAwaitingRelease.isEmpty)
+        let saved = try fixture.index()
+        XCTAssertEqual(saved.readingList.bookIDs, [second.id])
+        XCTAssertEqual(Set(saved.books.map(\.id)), [first.id, second.id], "the book itself stays")
+    }
+
     /// A finished book taken off the list while a reader still holds it, and
     /// put back by the listener, stays as that reader lets go of it (B216).
     func testAFinishedBookPutBackOnTheListStaysOnIt() throws {

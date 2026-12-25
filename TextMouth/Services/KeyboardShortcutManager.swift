@@ -54,6 +54,15 @@ final class KeyboardShortcutManager: ObservableObject {
     private let clock: ShortcutPressDispatcher.Clock
     /// Starts the timer a waiting single press waits on, for the dispatcher.
     private let startTimer: ShortcutPressDispatcher.StartTimer
+#if os(macOS)
+    /// What the key of a press gives with Command held, and Shift when the
+    /// press has it, in the keyboard layout in force: the Latin letter that
+    /// layouts of other scripts have there (B242). A test stands in a
+    /// layout of its own.
+    var commandCharacters: (NSEvent) -> String? = { event in
+        event.characters(byApplyingModifiers: event.modifierFlags.intersection(.shift).union(.command))
+    }
+#endif
     /// Decides what each key press does, from the bindings in force: made
     /// on first use, since its closures reach back to the manager, and
     /// rebuilt whenever the bindings change (`take(_:)`).
@@ -706,14 +715,17 @@ final class KeyboardShortcutManager: ObservableObject {
         if stroke == KeyBinding(key: "return"), FormattedTextView.takesReturn(firstResponder) {
             return false
         }
+        // Only the shortcuts whose scopes reach the key window's kind
+        // match; in a panel, an alert, or a sheet over an audio editor
+        // none do, so its own controls take every key.
+        let kind = Self.windowKind(ofKeyWindow: keyWindow)
         return dispatcher.handle(ShortcutPressDispatcher.Press(
-            stroke: stroke,
+            // In a layout of another script, a key no shortcut has is tried
+            // as the Latin key beneath it (B242).
+            stroke: stroke.map { dispatcher.index.stroke(matching: $0, latin: { commandCharacters(event) }, in: kind) },
             time: event.timestamp,
             window: keyWindow,
-            // Only the shortcuts whose scopes reach the key window's kind
-            // match; in a panel, an alert, or a sheet over an audio editor
-            // none do, so its own controls take every key.
-            kind: Self.windowKind(ofKeyWindow: keyWindow),
+            kind: kind,
             // A field being edited keeps its typing and the keys it edits
             // with (`shouldHandle`).
             textInputIsFocused: Self.isTextInput(firstResponder),
@@ -758,21 +770,63 @@ final class KeyboardShortcutManager: ObservableObject {
     /// or on its own, whose keys are all its own (B170): Shift-Command-N
     /// makes a folder in the panel, and is not New Folder's there. AppKit
     /// makes an `NSAlert` the delegate of the window it shows, SwiftUI's
-    /// alerts included. TextMouth's own sheets are neither, so most shortcuts
-    /// of the window under a sheet work in it, and one that opened it closes
-    /// it again (`ShortcutAction.needsTheOpenBook` has those that wait).
+    /// alerts included. A window that shows another process's view is one too
+    /// (B209, `showsAnotherProcessView(_:)`). TextMouth's own sheets are none
+    /// of these, so most shortcuts of the window under a sheet work in it,
+    /// and one that opened it closes it again
+    /// (`ShortcutAction.needsTheOpenBook` has those that wait).
     static func isPanelOrAlert(_ window: NSWindow?) -> Bool {
-        window is NSSavePanel || window?.delegate is NSAlert
+        guard let window else { return false }
+        return window is NSSavePanel || window.delegate is NSAlert || showsAnotherProcessView(window)
+    }
+
+    /// The class AppKit shows another process's view with, as in the window
+    /// Share… opens for Messages or Mail. It is loaded only once something
+    /// uses it, so it is asked for each time. A test names a class of its own.
+    static var otherProcessViewClassName = "NSRemoteView" // l10n: no (a class's name)
+
+    /// Whether `window` shows another process's view: the view with the
+    /// keyboard is one or stands in one, or the window's content is one, at
+    /// its top or two views down. The text fields in such a view are not ours
+    /// to see (`isTextInput(_:)`), so a letter typed there must not start or
+    /// stop a book (B209). Deeper views are not looked for: a control that
+    /// borrows another process's view inside one of our own windows must not
+    /// take every shortcut from it.
+    ///
+    /// A reader's window counts as one only while such a view has the
+    /// keyboard: whatever macOS puts into it, it must never lose Space, J, K
+    /// and L. The formatted text's web view is no such view. Should Apple
+    /// rename the class, no window shows one, and only B209 is back; a test
+    /// asks macOS for the class (`SheetKeysTests`).
+    static func showsAnotherProcessView(_ window: NSWindow) -> Bool {
+        guard let remote: AnyClass = NSClassFromString(otherProcessViewClassName) else { return false }
+        var responderView = window.firstResponder as? NSView
+        while let view = responderView {
+            if view.isKind(of: remote) { return true }
+            responderView = view.superview
+        }
+        guard MenuVisibilityManager.detectWindowType(for: window) != .reader else { return false }
+        // The content view, its subviews, and theirs.
+        var level = [window.contentView].compactMap { $0 }
+        for _ in 0..<3 {
+            if level.contains(where: { $0.isKind(of: remote) }) { return true }
+            level = level.flatMap(\.subviews)
+        }
+        return false
     }
 
 #endif
     /// Posts the action `trigger` names, with the window it was pressed in,
-    /// so that only that window acts (`WindowCommandRouting`), and whether
-    /// Shift was held beyond the binding's own modifiers.
+    /// so that only that window acts (`WindowCommandRouting`), whether Shift
+    /// was held beyond the binding's own modifiers, and whether the key is
+    /// held down and repeats.
     private func post(_ trigger: ShortcutPressDispatcher.Trigger) {
         var userInfo: [String: Any] = ["action": trigger.action.rawValue]
         if trigger.shiftHeld {
             userInfo["shiftHeld"] = true
+        }
+        if trigger.isRepeat {
+            userInfo["isRepeat"] = true
         }
         if let window = trigger.window {
             userInfo["sourceWindow"] = window

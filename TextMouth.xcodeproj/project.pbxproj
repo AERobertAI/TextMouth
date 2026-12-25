@@ -1075,6 +1075,7 @@
 		392863C157A25686623754D3 /* RAR15Decoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 978754FCBD9E4E4DE62CD0A9 /* RAR15Decoder.swift */; };
 		3959757F6AEBDDA7640F1E6B /* PhoneBookManifestEditing.swift in Sources */ = {isa = PBXBuildFile; fileRef = D24DEE00BC729404E93A53E9 /* PhoneBookManifestEditing.swift */; };
 		3968067407E672B5C84284AD /* AudioFormatExtensions+Sniffing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F336F5A2AEBA285B8F63D57 /* AudioFormatExtensions+Sniffing.swift */; };
+		398E17146EF9FADBCAC5403D /* KeyLayoutShortcutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2A84A4387CE55B1923F12B4 /* KeyLayoutShortcutTests.swift */; };
 		39BE0255DBADFE7E33549D7F /* ShortcutMigrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59FF708095E0BC233169C4D6 /* ShortcutMigrationTests.swift */; };
 		39EE10C54A76517BA7D96E42 /* NewFromTextUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E86DB02568295967ACEF36D /* NewFromTextUITests.swift */; };
 		39F5BA07BD74EA8DC8BF62BA /* libbz2.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = E012C23B7C521A05D189E9F0 /* libbz2.tbd */; };
@@ -8092,6 +8093,7 @@
 		D24DEE00BC729404E93A53E9 /* PhoneBookManifestEditing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneBookManifestEditing.swift; sourceTree = "<group>"; };
 		D25FD7AC0C980264B867F1A4 /* FeedStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedStore.swift; sourceTree = "<group>"; };
 		D26B3C85F14EAD1CFE901933 /* PhoneSettingsWording.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneSettingsWording.swift; sourceTree = "<group>"; };
+		D2A84A4387CE55B1923F12B4 /* KeyLayoutShortcutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyLayoutShortcutTests.swift; sourceTree = "<group>"; };
 		D2B7652DDD9E3A809E0FB65B /* FinderMetadataFolder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinderMetadataFolder.swift; sourceTree = "<group>"; };
 		D2C35A246F96386B0396F596 /* FolderSettingsWording.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderSettingsWording.swift; sourceTree = "<group>"; };
 		D2DBB56EB2CAB66BCF662BBD /* SSMLReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SSMLReader.swift; sourceTree = "<group>"; };
@@ -11389,6 +11391,7 @@
 				F2D5EC1705C7CC4BAF1D4EA1 /* JumpToTimeTests.swift */,
 				113457F1D1F6D7F977399FC9 /* KeepOnThisMacTests.swift */,
 				D798DCAF9215F6BBFD707A30 /* KeyboardReachabilityTests.swift */,
+				D2A84A4387CE55B1923F12B4 /* KeyLayoutShortcutTests.swift */,
 				BCB94176E0F7CCE33AE8F023 /* KF8BookTests.swift */,
 				34BA8C91D634358CAA1A7685 /* KF8Fixture.swift */,
 				6F1277F87CEC2068182FAEF9 /* KF8RealBookTests.swift */,
@@ -14820,6 +14823,7 @@
 				01445A5018232A4FEA38302E /* KFXTestBook.swift in Sources */,
 				2FB890DBB509FAACDA99DFFF /* KFXWalkTests.swift in Sources */,
 				B6044620E2D0B1C22D11B2FC /* KeepOnThisMacTests.swift in Sources */,
+				398E17146EF9FADBCAC5403D /* KeyLayoutShortcutTests.swift in Sources */,
 				0B4B79B3DE7A7A5233B4A2E6 /* KeyboardReachabilityTests.swift in Sources */,
 				209C72D15DFDEF9A5358F65D /* KeyboardShortcutTests.swift in Sources */,
 				27E1C842E364B497AED1917B /* KindlePageFileTests.swift in Sources */,

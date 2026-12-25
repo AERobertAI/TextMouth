@@ -1415,8 +1415,8 @@ final class ReaderViewModel: ObservableObject {
         // person has Play start there (FR78).
         onTargetedCommand(.togglePlayback) { reader, _ in reader.togglePlayPauseFromVoiceOverPlace() }
         onTargetedCommand(.releaseMediaControls) { reader, _ in reader.releaseMediaControls() }
-        onTargetedCommand(.skipForward) { reader, note in reader.skipForward(useShiftUnit: note.shiftHeld) }
-        onTargetedCommand(.skipBackward) { reader, note in reader.skipBackward(useShiftUnit: note.shiftHeld) }
+        onTargetedCommand(.skipForward) { reader, note in reader.skipForward(useShiftUnit: note.shiftHeld, isRepeat: note.isRepeat) }
+        onTargetedCommand(.skipBackward) { reader, note in reader.skipBackward(useShiftUnit: note.shiftHeld, isRepeat: note.isRepeat) }
         onTargetedCommand(.cycleForwardNavigationUnit) { reader, _ in reader.cyclePlaybackSkipUnit(direction: .forward) }
         onTargetedCommand(.cycleBackwardNavigationUnit) { reader, _ in reader.cyclePlaybackSkipUnit(direction: .backward) }
         onTargetedCommand(.increaseSpeed) { reader, _ in reader.stepSpeed(forward: true) }
@@ -2758,5 +2758,11 @@ private extension Notification {
     /// (the skip commands then use their Shift unit).
     var shiftHeld: Bool {
         userInfo?["shiftHeld"] as? Bool ?? false // l10n: no (a user-info key)
+    }
+
+    /// Whether a key held down posted this command again, by its automatic
+    /// repeat.
+    var isRepeat: Bool {
+        userInfo?["isRepeat"] as? Bool ?? false // l10n: no (a user-info key)
     }
 }

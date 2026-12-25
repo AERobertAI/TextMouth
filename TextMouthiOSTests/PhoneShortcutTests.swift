@@ -701,6 +701,26 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertEqual(presentations, 1)
     }
 
+    /// In a layout of another script, a key no shortcut has is tried as the
+    /// Latin key at its place, and one of the listener's own goes first (B242).
+    func testAKeyOfAnotherScriptIsTriedAsTheLatinKeyAtItsPlace() throws {
+        XCTAssertEqual(KeyBinding.latinKey(at: .keyboardA), "a")
+        XCTAssertEqual(KeyBinding.latinKey(at: .keyboardJ), "j")
+        XCTAssertEqual(KeyBinding.latinKey(at: .keyboardZ), "z")
+        XCTAssertEqual(KeyBinding.latinKey(at: .keyboard1), "1")
+        XCTAssertEqual(KeyBinding.latinKey(at: .keyboard0), "0")
+        XCTAssertEqual(KeyBinding.latinKey(at: .keyboardComma), ",")
+        XCTAssertNil(KeyBinding.latinKey(at: .keyboardF1))
+
+        let russian = try XCTUnwrap(KeyBinding.phoneKey(.keyboardJ, characters: "о", flags: []))
+        var bindings = ShortcutAction.defaultBindings
+        let index = ShortcutPressDispatcher.Index(bindings)
+        XCTAssertEqual(index.stroke(matching: russian, latin: { "j" }, in: .reader), KeyBinding(key: "j"))
+        XCTAssertEqual(index.stroke(matching: KeyBinding(key: "h"), latin: { "j" }, in: .reader), KeyBinding(key: "h"))
+        bindings[.nextBookmark] = [russian]
+        XCTAssertEqual(ShortcutPressDispatcher.Index(bindings).stroke(matching: russian, latin: { "j" }, in: .reader), russian)
+    }
+
     /// The shifted character, not the physical US key position, gives
     /// Command-Plus its meaning. Shift alone must not invent a plus.
     func testShiftedPlusUsesReaderSpeedBinding() throws {

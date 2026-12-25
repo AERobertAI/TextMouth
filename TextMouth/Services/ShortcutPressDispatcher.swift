@@ -130,6 +130,8 @@ final class ShortcutPressDispatcher {
         /// The window the key was pressed in, where the action acts; nil
         /// when none was key.
         let window: PlatformWindow?
+        /// Whether a held key's automatic repeat triggered it, not a press.
+        var isRepeat = false
     }
 
     // MARK: State
@@ -247,7 +249,7 @@ final class ShortcutPressDispatcher {
             // A held key repeats its single action, unless the key has a
             // double action, whose presses its repeats would fake.
             if match.actions.double == nil, let single = match.actions.single {
-                trigger(single, binding: match.stroke, shiftHeld: match.shiftHeld, window: press.window)
+                trigger(single, binding: match.stroke, shiftHeld: match.shiftHeld, window: press.window, isRepeat: true)
             }
             return true
         }
@@ -362,9 +364,12 @@ final class ShortcutPressDispatcher {
         )
     }
 
-    /// Posts `action`, triggered by `binding` in `window`.
-    private func trigger(_ action: ShortcutAction, binding: KeyBinding, shiftHeld: Bool, window: PlatformWindow?) {
-        perform(Trigger(action: action, binding: binding, shiftHeld: shiftHeld, window: window))
+    /// Posts `action`, triggered by `binding` in `window`, by a held key's
+    /// repeat when `isRepeat`.
+    private func trigger(
+        _ action: ShortcutAction, binding: KeyBinding, shiftHeld: Bool, window: PlatformWindow?, isRepeat: Bool = false
+    ) {
+        perform(Trigger(action: action, binding: binding, shiftHeld: shiftHeld, window: window, isRepeat: isRepeat))
     }
 }
 
@@ -484,6 +489,33 @@ extension ShortcutPressDispatcher {
                     waitingKeys.append(WaitingKey(kind: kind, stroke: stroke, single: single, double: double))
                 }
             }
+        }
+
+        /// The stroke a press of `stroke` in a window of `kind` is matched
+        /// as (B242): `stroke` itself, the key in the listener's own layout,
+        /// wherever a shortcut has it there; otherwise, for a key written in
+        /// another script, the same press of the Latin key `latin` gives, so
+        /// that K works in a Russian layout too. One stroke is chosen before
+        /// matching, so one press never matches two commands. A letter alone
+        /// in a Library window stays the list's: the Latin key beneath it may
+        /// be a mark, as the comma is beneath the Russian "б", which a
+        /// shortcut could have there. `latin` is asked only for a key in
+        /// another script.
+        func stroke(matching stroke: KeyBinding, latin: () -> String?, in kind: ShortcutWindowKind?) -> KeyBinding {
+            guard let kind, stroke.isWrittenInAnotherScript, !(kind.navigatesByLetter && stroke.isLetterAlone),
+                  !claims(stroke, in: kind), let other = stroke.inLatin(latin()) else { return stroke }
+            return other
+        }
+
+        /// Whether a shortcut has the key `stroke` in a window of `kind`, as
+        /// `match(_:)` would find it: its own, a key equivalent's, or, with
+        /// Shift, one that takes Shift along.
+        private func claims(_ stroke: KeyBinding, in kind: ShortcutWindowKind) -> Bool {
+            if actions(for: stroke, in: kind) != nil || isKeyEquivalent(stroke, in: kind) { return true }
+            guard stroke.shift else { return false }
+            var unshifted = stroke
+            unshifted.shift = false
+            return actions(for: unshifted, in: kind)?.takingShiftAlong() != nil
         }
 
         /// The actions of the key `stroke`, pressed in a window of `kind`, or
