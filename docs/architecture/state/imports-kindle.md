@@ -242,8 +242,8 @@ FileImportService adopts the title and author through MOBIParser.readMetadata, w
 - `withoutOutdatedDeclaration` blanks an XML declaration that names another encoding when the bytes are valid UTF-8 with letters past ASCII, since a converted book may keep its old one.
 - A damaged or too deeply nested file (`PortableXMLDocument.maximumDepth`) is `FictionBookError.damaged`, with the parser's reason, and an unsafe one `EPUBParserError.unsafeFile`.
 - A damaged file is read once more with its closing tags put right (`FictionBookTags.mended`, FU84), logging `FB2_TAGS_MENDED`.
-  Only closing tags are added, exchanged, or taken out, so no word is lost or doubled.
-  A chapter, a note, and a fact of the description end where the next one begins, so a missing end takes in nothing else.
+  Only closing tags are added, exchanged, or taken out, and a lone `&` or `<` is read as itself where it can be nothing else (`XMLTagScanner.escapingLoneSigns(in:)`, FU111), so no word is lost or doubled.
+  A chapter, a note, an annotation, a date, a cover, and any other fact of the description end where the next one begins, so a missing end hides no language or cover and takes in nothing else.
   Where it isn't clear what a tag was meant to end, as in a file that breaks off, the book is refused with the reason.
 - The metadata read keeps the publisher, year, ISBN, language, and identifier as an EPUB's are (`EPUBMetadata`), and stops where the text begins.
 - Servers agree on no MIME type, so `WebContentType` takes any type that says FB2, but not FictionBook 3.
