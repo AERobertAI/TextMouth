@@ -481,7 +481,6 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
     /// Opening the panel gives the nearest bookmark's row keyboard focus, and
     /// Return or Space there goes to that bookmark.
     func testReturnOrSpaceGoesToTheFocusedBookmark() throws {
-
         for key in [KeyEquivalent.return, .space] {
             // Opens on bookmark 2, at unit 2, offset 10.
             let reader = try makeNavigableReader(position: ReadingPosition(chapterIndex: 1, characterOffset: 12))
