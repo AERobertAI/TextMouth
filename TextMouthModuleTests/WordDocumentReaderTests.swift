@@ -54,7 +54,8 @@ final class WordDocumentReaderTests: XCTestCase {
     /// The record of a shape `identifier` with the description `words`, hidden
     /// if asked.
     private func shape(_ identifier: Int, _ words: String, isHidden: Bool = false) -> [UInt8] {
-        let text = words.utf16.flatMap { WordDocumentBuilder.le16(Int($0)) } + [0, 0]
+        let units: [[UInt8]] = words.utf16.map { WordDocumentBuilder.le16(Int($0)) }
+        let text: [UInt8] = units.flatMap { $0 } + [0, 0]
         var table = WordDocumentBuilder.le16(0x8381) + WordDocumentBuilder.le32(text.count)
         var count = 1
         if isHidden {
@@ -128,15 +129,16 @@ final class WordDocumentReaderTests: XCTestCase {
     func testDamagedDrawingRecordsGiveNoWords() throws {
         var nest = shape(1027, "Deep")
         for _ in 0..<200 { nest = record(0xF003, nest, isContainer: true) }
-        for drawings in [[0xFF, 0xFF, 0xFF], record(0xF000, []) + [0] + record(0xF002, nest), Array(shape(1027, "Cut").dropLast(3))] {
+        let unfinished: [UInt8] = [0xFF, 0xFF, 0xFF]
+        let deep: [UInt8] = record(0xF000, []) + [0] + record(0xF002, nest)
+        let cut = Array(shape(1027, "Cut").dropLast(3))
+        for drawings in [unfinished, deep, cut] {
             var builder = WordDocumentBuilder()
             builder.paragraphs = [.init("A\u{8}.")]
-            builder.dataStream = drawings.map { UInt8($0) }
-            builder.extraStructures = [
-                .shapeAnchors: WordDocumentBuilder.le32(1) + WordDocumentBuilder.le32(9) + WordDocumentBuilder.le32(1027)
-                    + [UInt8](repeating: 0, count: 22),
-                .drawings: drawings.map { UInt8($0) },
-            ]
+            builder.dataStream = drawings
+            var anchors: [UInt8] = WordDocumentBuilder.le32(1) + WordDocumentBuilder.le32(9)
+            anchors += WordDocumentBuilder.le32(1027) + [UInt8](repeating: 0, count: 22)
+            builder.extraStructures = [.shapeAnchors: anchors, .drawings: drawings]
             XCTAssertEqual(try body(of: builder.build()), "<p>A.</p>\n")
         }
     }
