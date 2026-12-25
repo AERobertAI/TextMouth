@@ -45,6 +45,9 @@ TOOLS = {
         "SCRIPT": home / ".claude" / "skills" / "claude-usage-left" / "scripts" / "claude_usage.py"},
     "agents/wait-for-usage-reset.py": lambda main, home: {
         "SCRIPT": home / ".claude" / "skills" / "claude-usage-left" / "scripts" / "claude_usage.py"},
+    "agents/heavy_line.py": lambda main, home: {
+        "STATE": main / "build" / "orchestrator" / "line",
+        "OLD_LINE": main / "build" / "orchestrator" / "dec21" / "turns"},
     "ios/typecheck.py": lambda main, home: {
         "MAIN": main,
         "WORK_ROOT": main / "build" / "typecheck",
