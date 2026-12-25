@@ -575,6 +575,13 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         XCTAssertEqual(BrailleBookReader.markdownLine(of: try read(".MAN-8NO0 X", contracted)), #"*man\-\"no*\" it"#)
     }
 
+    /// A closing single quotation mark before a dash, after another mark or, uncontracted, after a letter: "to-day."' -- It".
+    func testASingleQuotationMarkBeforeADashCloses() throws {
+        try assertFixed([(",8,GO TO-\"D40'--,X IS", "'Go to-day.' -- It is"), (",8,Y80'--SO", "'You?' -- so")])
+        XCTAssertEqual(try read(",8:I/0'--A GAME", contracted).text, "'whist' -- a game")
+        XCTAssertEqual(try read(",8WHIST0'--A GAME", uncontracted).text, "'whist' -- a game")
+    }
+
     /// "to" and "by" never come before a mark (8.1c), so ⠖ and ⠴ between two others are
     /// marks: `mouse!")` read "mouse!by (".
     func testAMarkBetweenTwoMarksIsAMark() throws {
