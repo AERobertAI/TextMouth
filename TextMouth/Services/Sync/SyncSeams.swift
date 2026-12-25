@@ -21,8 +21,9 @@ protocol SyncFolderAccess: Sendable {
     func read(_ file: URL, within limit: Duration) async throws -> Data
     /// Writes `data` staged and coordinated.
     func write(_ data: Data, to file: URL, replacing: Bool) throws
-    /// Copies `local` in, as a clone where the volume allows.
-    func copyIn(_ local: URL, to file: URL) throws
+    /// Copies `local` in, as a clone where the volume allows. `replacing` puts it in the place of the file there in one
+    /// step: only for one whose bytes aren't those of its name (`StoreBackup.sendDamagedFilesAgain`, B259).
+    func copyIn(_ local: URL, to file: URL, replacing: Bool) throws
     /// Whether iCloud Drive has uploaded `file`.
     func uploadState(of file: URL) -> SyncUploadState
     /// Evicts the local copy; a refusal is a wait.
@@ -37,6 +38,9 @@ protocol SyncFolderAccess: Sendable {
 }
 
 extension SyncFolderAccess {
+    /// `copyIn` that never writes over a file: one that is there is `.exists` (R4).
+    func copyIn(_ local: URL, to file: URL) throws { try copyIn(local, to: file, replacing: false) }
+
     /// `copyIn`, run on a thread of its own at the task's QoS and awaited (`SyncFolderIO.awaitDetached`), so a stuck
     /// iCloud Drive call holds neither the engine actor nor a cooperative thread for the 30 seconds it may take (R2).
     func copyInOffActor(_ local: URL, to file: URL) async throws {

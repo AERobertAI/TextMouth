@@ -367,6 +367,117 @@ final class StoreBackupTests: XCTestCase {
         XCTAssertEqual(try backup.back(up: package, bookID: bookID).manifest.files.map(\.path), ["book.epub", "bookInfo.json"])
     }
 
+    // MARK: - A damaged copy (B259)
+
+    /// A book that went up from its package, with the folder it went to.
+    private struct SentBook {
+        var backup: StoreBackup
+        var drive: SyncTestDrive
+        var package: URL
+        /// Where the package has the book's own file, and where the sync folder does.
+        var own, blob: URL
+        /// What both hold.
+        var whole: Data
+        /// Asks for the look at the copy; a download may start where `mayFetch` is true.
+        func look(for bookID: UUID, mayFetch: Bool = true) async throws {
+            try await backup.sendDamagedFilesAgain(of: package, bookID: bookID) { _ in mayFetch }
+        }
+    }
+
+    /// Backs a book up into a fresh drive in the folder `name`, with the pointer of a book that has gone up.
+    private func sendBook(_ name: String) throws -> SentBook {
+        let sandbox = try makeSandboxDirectory(name), whole = PowerCut.whole
+        let (backup, drive) = makeBackup(sandbox)
+        let package = try makePackage(in: sandbox), own = package.appendingPathComponent("book.epub")
+        try whole.write(to: own)
+        let result = try backup.back(up: package, bookID: bookID)
+        try backup.markUploaded(package: package, bookID: bookID, result: result)
+        let blob = try XCTUnwrap(result.manifest.files.first { $0.path == "book.epub" }?.blob)
+        return SentBook(backup: backup, drive: drive, package: package, own: own,
+                        blob: backup.folder.bookFolder(bookID).appendingPathComponent(blob), whole: whole)
+    }
+
+    /// The device that has a book whole sends its file again where the copy in the folder is damaged: cut short, empty, or
+    /// longer, on this device or in iCloud Drive alone, where the copies are once they have gone up. Then another device
+    /// that holds nothing of the book can download it; and nothing goes up twice.
+    func testADamagedCopyIsSentAgain() async throws {
+        for (number, damage) in [PowerCut.whole.prefix(8_192), Data(), PowerCut.whole + Data("more".utf8)].enumerated() {
+            for isEvicted in [false, true] {
+                let book = try sendBook("damaged-copy-\(number)-\(isEvicted)")
+                let names = try FileManager.default.contentsOfDirectory(atPath: book.blob.deletingLastPathComponent().path).sorted()
+                try await book.look(for: bookID)
+                XCTAssertEqual(book.drive.readLimits.count, 0, "a whole copy is read for nothing")
+                try damage.write(to: book.blob)
+                book.drive.setArrivesWhenRead(true)
+                if isEvicted { book.drive.setNotDownloaded(book.blob.lastPathComponent) }
+
+                for _ in 0..<2 { try await book.look(for: bookID) }
+
+                XCTAssertEqual(try Data(contentsOf: book.blob), book.whole)
+                XCTAssertEqual(book.drive.copiedNames.filter { $0 == book.blob.lastPathComponent }.count, 2, "at first, and once again")
+                XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: book.blob.deletingLastPathComponent().path).sorted(), names)
+                XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: book.backup.staging.path), [], "left in staging")
+            }
+        }
+    }
+
+    /// A copy isn't damaged that has no size to go by, that is on its way up, that can't be read or may not be downloaded
+    /// now, or whose size in the listing was behind: each stays exactly the file it was, whatever it holds.
+    func testACopyThatIsntKnownToBeDamagedIsNeverWrittenOver() async throws {
+        let cutShort = PowerCut.whole.prefix(8_192)
+        /// What stands in the way, whether the look then ends with an error, and whether the copy is whole.
+        let cases: [(name: String, prepare: (SentBook, String) -> Void, throwsError: Bool, isWhole: Bool, mayFetch: Bool)] = [
+            ("no size", { $0.drive.setListedSize(nil, of: $1) }, false, false, true),
+            ("uploading", { $0.drive.setUpload(.uploading, forName: $1) }, false, false, true),
+            ("a stalled download", { $0.drive.setNotDownloaded($1) }, true, false, true),
+            ("offline", { $0.drive.setNotDownloaded($1); $0.drive.setOffline(true) }, true, false, true),
+            ("held busy", { $0.drive.setBusy($1) }, true, false, true),
+            ("a costly connection", { $0.drive.setNotDownloaded($1) }, false, false, false),
+            ("a listing that is behind", { $0.drive.setListedSize(3, of: $1) }, false, true, true),
+        ]
+        for (number, wanted) in cases.enumerated() {
+            let book = try sendBook("doubtful-copy-\(number)")
+            if !wanted.isWhole { try cutShort.write(to: book.blob) }
+            let before = try Data(contentsOf: book.blob)
+            wanted.prepare(book, book.blob.lastPathComponent)
+
+            var failure: Error?
+            do { try await book.look(for: bookID, mayFetch: wanted.mayFetch) } catch { failure = error }
+
+            XCTAssertEqual(failure != nil, wanted.throwsError, wanted.name)
+            XCTAssertEqual(try Data(contentsOf: book.blob), before, wanted.name)
+            XCTAssertEqual(book.drive.copiedNames.filter { $0 == book.blob.lastPathComponent }.count, 1, "\(wanted.name): sent again")
+        }
+    }
+
+    /// Only the bytes that a copy is named by take its place. This device's file, changed since, never does: neither one
+    /// whose size and time tell of the change, nor one that has kept both; nor the file of a book of another sync folder. One
+    /// that is gone here is no error, or every backup would look again.
+    func testAFileChangedHereNeverTakesTheDamagedCopysPlace() async throws {
+        for change in ["edited", "edited with its time kept", "gone", "another folder's"] {
+            let book = try sendBook("changed-here-\(change.count)")
+            let cutShort = book.whole.prefix(8_192)
+            try cutShort.write(to: book.blob)
+            var other = book
+            switch change {
+            case "edited":
+                try Data("A person's own edit.".utf8).write(to: book.own)
+            case "edited with its time kept":
+                let known = try XCTUnwrap(StoreFetch.pointer(in: book.package)?.files.first { $0.path == "book.epub" })
+                let date = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: book.own.path)[.modificationDate] as? Date)
+                try Data(book.whole.reversed()).write(to: book.own)
+                try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: book.own.path)
+                XCTAssertTrue(StoreBackup.isAsRecorded(book.own, by: known), "only the checksum tells")
+            case "gone":
+                try FileManager.default.removeItem(at: book.own)
+            default:
+                other.backup = StoreBackup(folder: book.backup.folder, storeID: UUID(), staging: book.backup.staging)
+            }
+            try await other.look(for: bookID)
+            XCTAssertEqual(try Data(contentsOf: book.blob), cutShort, change)
+        }
+    }
+
     /// The audio an edit was still writing beside a track when the app stopped is left out: it is as large as the book,
     /// and every device would have downloaded it.
     func testTheHalfWrittenAudioOfAStoppedEditIsLeftOut() {

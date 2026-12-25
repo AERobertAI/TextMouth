@@ -178,6 +178,9 @@ struct SyncCenterEnvironment {
     /// their files were (`StorePointer.replacementVersion`), while what else the sync folder has of them can't be read
     /// (B255), or here with a file that can't be compared with its good copy yet (FU94).
     private var waitingBooks: Set<UUID> = []
+    /// Whether the next backup looks for damaged copies of the books it has nothing new of (B259): the first after launch,
+    /// each after Sync Now, and the one after a look that couldn't end. Every look lists each book's folder.
+    private var looksForDamage = true
     /// Books the backup has scanned and not finished with: from the scan to the book's copy being recorded (or
     /// the book refused). A book here has no copy in the registers yet, so its files must stay (FR46).
     private var backupQueued: Set<UUID> = []
@@ -954,6 +957,7 @@ struct SyncCenterEnvironment {
         SyncActivity.setWasAsked(reason == .syncNow)
         host.syncDidApply(keptBookIDs: keptBookIDs, mayDownload: mayDownload(asked: reason == .syncNow))
         if status.problem == nil { status.lastSynced = environment.now() }
+        if reason == .syncNow { looksForDamage = true }
         // A feed check is not time granted for a book backup.
         if reason != .feedRefresh { startBackup() }
 
@@ -1125,6 +1129,14 @@ struct SyncCenterEnvironment {
                         await self.noteBackupDone(next.bookID)
                     }
                 }
+                for (bookID, package) in await self.takeLookForDamage() ? scan.unchanged : [:] {
+                    do {
+                        try Task.checkCancellation()
+                        try await backup.sendDamagedFilesAgain(of: package, bookID: bookID) {
+                            mayDownload && $0 <= free - StoreBackupBudget.reserve
+                        }
+                    } catch { await self.lookForDamageAgain() }
+                }
                 return filesWereAway
             }
         } catch let problem as SyncProblem {
@@ -1164,6 +1176,17 @@ struct SyncCenterEnvironment {
         awaitingUpload[id] = waiting
     }
 
+    /// Whether to look for damaged copies now. The next backup then doesn't, unless it is asked to (`looksForDamage`).
+    private func takeLookForDamage() -> Bool {
+        defer { looksForDamage = false }
+        return looksForDamage
+    }
+
+    /// Has the next backup look for damaged copies too.
+    private func lookForDamageAgain() {
+        looksForDamage = true
+    }
+
     /// Passes a book by for this launch.
     private func refuse(_ id: UUID) {
         refusedBackups.insert(id)
@@ -1188,11 +1211,13 @@ struct SyncCenterEnvironment {
     }
 
     /// What the backup's scan found: the books to back up, the books whose package holds another version
-    /// than the one recorded, which take that version (`StoreBackupLook.holdsAnotherVersion`), and the books
-    /// never copied whose files hold nothing (`StoreBackup.isEmptiedBook`), which stay off the backup (B174).
+    /// than the one recorded, which take that version (`StoreBackupLook.holdsAnotherVersion`), the packages of
+    /// the books with nothing new, and the books never copied whose files hold nothing
+    /// (`StoreBackup.isEmptiedBook`), which stay off the backup (B174).
     private struct BackupScan {
         var candidates: [BackupCandidate] = []
         var otherVersions: [SyncContentUpdate] = []
+        var unchanged: [UUID: URL] = [:]
         var emptied: Set<UUID> = []
     }
 
@@ -1222,10 +1247,9 @@ struct SyncCenterEnvironment {
                 changesKind: contents[book.id].map { $0.format.isAudio != book.format.isAudio } ?? false
             )
         }
-        let looked = await Task.detached { () -> (found: [(BackupRow, Int64, Bool)], otherVersions: [SyncContentUpdate], emptied: Set<UUID>) in
+        let looked = await Task.detached { () -> (found: [(BackupRow, Int64, Bool)], rest: BackupScan) in
             var found: [(BackupRow, Int64, Bool)] = []
-            var otherVersions: [SyncContentUpdate] = []
-            var emptied: Set<UUID> = []
+            var rest = BackupScan()
             for row in rows {
                 guard FileManager.default.fileExists(atPath: row.package.path) else { continue }
                 // Whether a first copy's package names this store's version of the book already.
@@ -1236,10 +1260,11 @@ struct SyncCenterEnvironment {
                         rowIsAudio: row.changesKind ? row.book.format.isAudio : nil
                     ) {
                     case .unchanged:
+                        rest.unchanged[row.bookID] = row.package
                         continue
                     case .holdsAnotherVersion:
                         if let content = contents[row.bookID] {
-                            otherVersions.append(SyncContentUpdate(bookID: row.bookID, content: content))
+                            rest.otherVersions.append(SyncContentUpdate(bookID: row.bookID, content: content))
                         }
                         continue
                     case .changed:
@@ -1251,34 +1276,35 @@ struct SyncCenterEnvironment {
                         // Even before this device has the register, its
                         // older pointer can name a revision it missed.
                         if pointer.needsSourceCheck(in: row.package, source: row.source) {
-                            otherVersions.append(SyncContentUpdate(bookID: row.bookID, content: SyncContent(manifest: pointer.manifest, of: row.book)))
+                            rest.otherVersions.append(SyncContentUpdate(bookID: row.bookID, content: SyncContent(manifest: pointer.manifest, of: row.book)))
                             continue
                         }
                         tracked = true
                     } else if StoreBackup.isEmptiedBook(row.package) {
                         // A power cut emptied it before its first copy. Recorded as the book's copy, it would keep
                         // another device's good one from ever going up (B174). The status names it (FU94).
-                        emptied.insert(row.bookID)
+                        rest.emptied.insert(row.bookID)
                         continue
                     }
                 }
                 found.append((row, StoreBackup.bytes(of: row.package, source: row.source), tracked))
             }
-            return (found, otherVersions, emptied)
+            return (found, rest)
         }.value
         let found = looked.found
+        var scan = looked.rest
         // The status counts books: a changed book's next version adds none.
         status.booksToBackUp = contents.count + found.filter { $0.0.recorded == nil }.count
         status.booksBackedUp = contents.count
         let ordered = StoreBackup.order(found.map { StoreBackupCandidate(bookID: $0.0.bookID, isText: !$0.0.book.format.isAudio, bytes: $0.1) })
         let byID = Dictionary(found.map { ($0.0.bookID, $0) }, uniquingKeysWith: { first, _ in first })
-        let candidates = ordered.compactMap { candidate -> BackupCandidate? in
+        scan.candidates = ordered.compactMap { candidate -> BackupCandidate? in
             guard let (row, bytes, tracked) = byID[candidate.bookID] else { return nil }
             return BackupCandidate(
                 bookID: row.bookID, package: row.package, bytes: bytes, recorded: row.recorded, tracked: tracked, changesKind: row.changesKind
             )
         }
-        return BackupScan(candidates: candidates, otherVersions: looked.otherVersions, emptied: looked.emptied)
+        return scan
     }
 
     /// Once the drive reports a book's blobs uploaded (or reports nothing), stamps its content, notes the

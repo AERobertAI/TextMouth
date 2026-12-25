@@ -611,6 +611,42 @@ final class SyncChangedContentTests: XCTestCase {
         XCTAssertEqual(world.phone.host.updates.last?.contentPath, edition)
     }
 
+    /// A book's file is damaged in the sync folder, and the Mac has the book whole. A new device can't download it until the
+    /// Mac has sent the file again, which TextMouth does once after launch and with Sync Now, and not at every sync, which
+    /// would list each book's folder (B259). The book's version stays the same, so no device has anything to take.
+    func testTheMacSendsADamagedCopyAgain() async throws {
+        let world = try await makeWorld(), drive = world.folder.deletingLastPathComponent()
+        let blob = try XCTUnwrap(StoreFetch.pointer(in: world.macPackage)?.files.first { $0.path == Name.book }).manifestEntry.blob
+        let copy = world.folder.appendingPathComponent("Books/\(world.bookID.uuidString.lowercased())/\(blob)")
+        let whole = try Data(contentsOf: copy)
+        let new = try makeDevice("New Mac", in: world.mac.dataDirectory.deletingLastPathComponent(), drive: drive)
+        try await new.center.join(world.folder)
+        await new.center.waitUntilIdle()
+
+        try whole.prefix(9).write(to: copy)
+        do {
+            _ = try await download(world.bookID, on: new, from: world.folder)
+            XCTFail("a damaged file was taken for the book's")
+        } catch { XCTAssertEqual(error as? SyncProblem, .damaged(file: blob)) }
+        await sync(world.mac)
+        XCTAssertEqual(try Data(contentsOf: copy), whole.prefix(9), "looked for at every sync")
+
+        world.mac.center.syncNow()
+        await world.mac.center.waitUntilIdle()
+        await world.mac.center.waitUntilBackupEnds()
+        XCTAssertEqual(try Data(contentsOf: copy), whole)
+        let package = try await download(world.bookID, on: new, from: world.folder)
+        XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(Name.book)), whole)
+
+        try whole.prefix(9).write(to: copy)
+        let (mac, _) = try restartMac(of: world)
+        await sync(mac)
+        XCTAssertEqual(try Data(contentsOf: copy), whole, "not looked for after launch")
+        await sync(world.phone)
+        XCTAssertEqual(manifests(world).count, 1)
+        XCTAssertTrue(world.phone.host.updates.isEmpty)
+    }
+
     /// Replace Existing on another Mac, which has the book only as a placeholder, while its sync is off. The new file reaches
     /// the Mac with the next syncs, and the Mac's descriptions stay in the book on both. While the sync folder's own list
     /// of its files can't be read, the status names the book instead (B255).

@@ -128,6 +128,23 @@ final class PlainSyncFolderAccessTests: XCTestCase {
         XCTAssertThrowsError(try access.copyIn(source, to: target)) {
             XCTAssertEqual($0 as? SyncProblem, .exists)
         }
+        // Only a damaged blob's place is taken, in one step (B259).
+        try Data("bl".utf8).write(to: target)
+        try access.copyIn(source, to: target, replacing: true)
+        XCTAssertEqual(try Data(contentsOf: target), Data("blob".utf8))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: target.deletingLastPathComponent().path), ["blob.bin"])
+    }
+
+    /// The hidden stand-in of a file that is in the cloud is listed by the file's name, and without a size: its own is not
+    /// the file's, which would pass for a damaged one (B259).
+    func testAStandInIsListedWithoutASize() throws {
+        let (access, folder) = try makeAccess()
+        try Data("a stand-in".utf8).write(to: folder.appendingPathComponent(".blob.bin.icloud"))
+        try Data("blob".utf8).write(to: folder.appendingPathComponent("here.bin"))
+        XCTAssertEqual(try access.list(folder).sorted { $0.name < $1.name }, [
+            SyncFolderItem(name: "blob.bin", size: nil, isOnThisDevice: false),
+            SyncFolderItem(name: "here.bin", size: 4, isOnThisDevice: true),
+        ])
     }
 
     /// A fetch copies a file out, leaving the original in place.
