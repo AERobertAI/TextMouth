@@ -615,6 +615,9 @@ struct StoreFetch: Sendable {
         // A placeholder made from a row alone doesn't know these yet.
         pointer.madeFrom = manifest.madeFrom
         pointer.unheld = incoming.unheld
+        // From here the package holds this version's files. Taken for the one recorded before a stop (`afterStop`), they
+        // would go up over that one's.
+        pointer.recording = nil
         try Self.write(pointer, in: package)
 
         let totalBytes = manifest.files.reduce(Int64(0)) { $0 + $1.size }

@@ -1341,6 +1341,25 @@ final class StoreUpdateTests: XCTestCase {
         }
     }
 
+    /// After the same stop the book's file is deleted in Finder and downloaded again before the next sync. The download
+    /// brings the version that the pointer names, the one before. It isn't taken for the recorded version changed again,
+    /// which would send the older file to every device: the recorded version's file comes back (B236).
+    func testADownloadAfterAStopIsNotTakenForTheRecordedVersion() async throws {
+        let world = try await makeWorld()
+        let own = StoreFetch(folder: world.fetch.folder, storeID: world.storeID, staging: world.backup.staging)
+        let newest = "The book, second edition."
+        try write(newest, as: Name.book, in: world.first)
+        let recorded = try world.backup.back(up: world.first, bookID: bookID)
+        try StoreFetch.noteRecording(recorded.manifestName, in: world.first)
+        try FileManager.default.removeItem(at: world.first.appendingPathComponent(Name.book))
+        try await own.fetch(package: world.first)
+        XCTAssertEqual(text(of: Name.book, in: world.first), "The book, as it was first imported.")
+
+        _ = try await own.update(package: world.first, to: recorded.manifestName, takesDerivedText: false)
+        XCTAssertEqual(text(of: Name.book, in: world.first), newest)
+        XCTAssertFalse(hasChange(world.first, world, recorded: recorded.manifestName, held: recorded.manifestName))
+    }
+
     /// Replace Existing after such a stop: the file that it replaced doesn't come back beside the new one (B236).
     func testAReplacementAfterAStopStays() async throws {
         let world = try await makeWorld()
