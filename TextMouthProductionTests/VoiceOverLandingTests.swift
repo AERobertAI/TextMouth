@@ -109,15 +109,22 @@ final class VoiceOverLandingTests: XCTestCase {
     }
 
     /// The marked control goes while VoiceOver is on it, and another gets the mark, as when a bookmark is deleted from VoiceOver's Actions menu.
-    /// The old one, still marked, isn't taken for the new one: VoiceOver is asked at once, and comes there wherever it lands meanwhile.
+    /// The old one, still marked, isn't taken for the new one: VoiceOver is brought there at once, and comes there wherever it lands meanwhile.
+    /// The keyboard brings it to a control that takes the keyboard, as the next bookmark does. For any other it is asked.
     func testAMarkedControlThatWentIsNotTakenForTheNewOne() {
-        let place = Place(takesKeyboard: false)
-        defer { place.window.close() }
-        VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
-        place.marked.removeFromSuperview()
-        place.other.setAccessibilityIdentifier(voiceOverFocusID)
-        VoiceOverLanding.shared.markedElementAppeared(in: place.window)
-        XCTAssertEqual(moves, [place.other], "VoiceOver was taken to be on the new control")
+        for takesKeyboard in [true, false] {
+            (moves, keyboardMoves) = ([], [])
+            let place = Place(takesKeyboard: false)
+            defer { place.window.close() }
+            VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+            place.marked.removeFromSuperview()
+            place.other.refusesFirstResponder = !takesKeyboard
+            place.other.setAccessibilityIdentifier(voiceOverFocusID)
+            VoiceOverLanding.shared.markedElementAppeared(in: place.window)
+            let way = takesKeyboard ? "The new control takes the keyboard" : "The new control can't have the keyboard"
+            XCTAssertEqual(keyboardMoves, takesKeyboard ? [place.other] : [], way)
+            XCTAssertEqual(moves, takesKeyboard ? [] : [place.other], way)
+        }
     }
 
     /// The keyboard goes to Play first, and VoiceOver follows it there, so that the window remembers Play. After a request it
