@@ -162,7 +162,17 @@ extension Book {
     /// Takes what `content`, the book's files as a sync has them, says of them: the format, the checksum, and the counts
     /// it gives. Another book of the library may have that checksum, as Keep Both allows: with its old file's, this one
     /// passed in Find Duplicate Books for a copy of a book that holds the old file, perhaps the last one (B218).
+    ///
+    /// Where a text turns into a recording or back, the voice, speed, and pitch go, which mean something else there, and so
+    /// does a reading position without words, which counted the other's letters or time (B250). The merge that follows
+    /// gives the row the other devices' (`SyncEngine.didTurn`).
     mutating func takeFiles(of content: SyncContent) {
+        if format.isAudio != content.format.isAudio {
+            localVoiceID = nil
+            localWPM = nil
+            localPitch = nil
+            if readingPosition?.anchor == nil { readingPosition = nil }
+        }
         format = content.format
         // Read from another file, the ISBN would make another edition a copy in Find Duplicate Books, which reads the new
         // file's once the row has none.

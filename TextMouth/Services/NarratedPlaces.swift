@@ -157,6 +157,48 @@ enum NarratedPlaces {
         ))
     }
 
+    /// `places`, which the sync holds as a listener saved them in the text of the book, as its `recording` has them (B250).
+    /// Each is found by its words, as Replace Existing finds those of a copy here. A skipped heading saved without words
+    /// waits, and a value this TextMouth can't read is left out, as all are when the recording's chapters can't be read.
+    static func found(_ places: [SyncKey: JSONValue], in recording: Book) -> [SyncKey: JSONValue] {
+        // The book as the text it was, with these places alone.
+        var text = Book(
+            id: recording.id, title: recording.title, author: recording.author, format: .epub, filePath: "", md5Hash: ""
+        )
+        var known: [SyncKey] = []
+        for (key, value) in places.sorted(byKey: \.key) {
+            switch key {
+            case .bookmark(_, let id):
+                guard let mark = SyncValueCoding.decode(SyncBookmarkValue.self, from: value)?
+                    .bookmark(id: id, number: text.bookmarks.count + 1) else { continue }
+                text.bookmarks.append(mark)
+            case .book(_, let field):
+                guard SyncBookValues.set(field, to: value, in: &text), SyncBookValues.canSync(field, in: text) else { continue }
+            default:
+                continue
+            }
+            known.append(key)
+        }
+        let skips = Dictionary(grouping: text.skippedHeadings ?? []) { $0.anchor != nil }
+        text.setSkippedHeadings(skips[true])
+        guard let moved = try? Self.moved(placesOf: text, to: { try narration(of: recording) }, oldText: nil, oldIndex: nil).places else {
+            return [:]
+        }
+        text.readingPosition = moved.position
+        text.setSkippedHeadings(moved.skippedHeadings)
+        text.waitingSkippedHeadings = SkippedHeading.stored(moved.waitingSkippedHeadings + (skips[false] ?? []))
+        let marks = Dictionary(moved.bookmarks.map { ($0.id, $0) }) { first, _ in first }
+        let values = known.compactMap { key -> (SyncKey, JSONValue)? in
+            switch key {
+            case .bookmark(_, let id): marks[id].map { (key, SyncValueCoding.json(SyncBookmarkValue($0))) }
+            case .book(_, let field): SyncBookValues.value(of: field, in: text).map { (key, $0) }
+            default: nil
+            }
+        }
+        // A null would take the place away.
+        return Dictionary(uniqueKeysWithValues: values).filter { $0.value != .null }
+    }
+
     /// `bookmarks` at `places`, which may hold more, in their order. No two share a moment, and none rests at a chapter's
     /// very end, where a reader never does.
     private static func bookmarks(_ bookmarks: [Bookmark], at places: [PlaceClock.Place], in recording: BookContentIndex) -> [Bookmark] {
