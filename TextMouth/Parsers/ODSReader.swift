@@ -12,8 +12,9 @@ import TextMouthBase
 ///   whose style hides them (`table:display="false"`);
 /// - each row's cells: a string by its paragraphs, a date by its
 ///   `office:date-value` (written as `SheetCellFormatter` writes a date, in
-///   the listener's language, not in the digits the cell shows), and a
-///   number, percentage, currency, time, or boolean by the text the
+///   the listener's language, not in the digits the cell shows), a boolean
+///   by its `office:boolean-value` in the words for true and false, and a
+///   number, percentage, currency, or time by the text the
 ///   spreadsheet shows for it, or by its stored value when the file gives
 ///   no text. A formula is read by that same cached value, never computed;
 /// - without the hidden and filtered rows and columns, and with a merged
@@ -312,6 +313,11 @@ package final class ODSContentReader: ODTXMLReader {
             // when the value cannot be read.
             guard let date = attributes["office:date-value"].flatMap(SheetISODate.init) else { return shown }
             return formatter.dateText(date.date, showing: date.parts)
+        case "boolean":
+            // The stored value, in the words every spreadsheet says (FU13):
+            // the text shown is "TRUE" in the language of whoever saved it.
+            guard let value = attributes["office:boolean-value"] else { return shown }
+            return formatter.text(of: .boolean(value == "true"))
         case _ where !shown.isEmpty:
             return shown
         case "float":
@@ -321,8 +327,6 @@ package final class ODSContentReader: ODTXMLReader {
         case "currency":
             let amount = attributes["office:value"].flatMap { Double($0) }.map(formatter.general) ?? ""
             return [amount, attributes["office:currency"] ?? ""].filter { !$0.isEmpty }.joined(separator: " ")
-        case "boolean":
-            return attributes["office:boolean-value"].map { formatter.text(of: .boolean($0 == "true")) } ?? ""
         case "time":
             return attributes["office:time-value"].flatMap(Self.clockText(ofDuration:)) ?? ""
         default:

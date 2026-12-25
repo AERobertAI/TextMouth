@@ -434,8 +434,10 @@ final class IWorkSampleTests: XCTestCase {
         XCTAssertEqual(IWorkWording.notes("Begin slowly."), "Notes: Begin slowly.")
         XCTAssertEqual(IWorkWording.picture("A quay."), "Picture: A quay.")
         XCTAssertEqual(IWorkWording.tableContinues, "The table continues; this reading stops here.")
-        XCTAssertEqual(IWorkWording.trueValue, "true")
-        XCTAssertEqual(IWorkWording.falseValue, "false")
+        XCTAssertEqual(SheetBookWording.trueValue, "true")
+        XCTAssertEqual(SheetBookWording.falseValue, "false")
+        XCTAssertEqual(IWorkWording.labels.trueValue, SheetBookWording.trueValue, "the words every spreadsheet says (FU13)")
+        XCTAssertEqual(IWorkWording.labels.falseValue, SheetBookWording.falseValue)
         XCTAssertEqual(IWorkWording.unreadable, "TextMouth could not read the text of this document.")
         let labels = IWorkWording.labels
         XCTAssertEqual(labels.slideHeading(2, ""), "Slide 2")

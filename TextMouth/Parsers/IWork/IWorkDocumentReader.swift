@@ -215,18 +215,6 @@ package enum IWorkWording {
         InterfaceText.line("iWork.tableContinues", "The table continues; this reading stops here.")
     }
 
-    /// A checkbox cell that is ticked.
-    package static var trueValue: String {
-        // Translators: What a ticked checkbox cell of a Numbers table is read as, among the other cells of its row.
-        InterfaceText.line("iWork.trueValue", "true")
-    }
-
-    /// A checkbox cell that is not ticked.
-    package static var falseValue: String {
-        // Translators: What an unticked checkbox cell of a Numbers table is read as, among the other cells of its row.
-        InterfaceText.line("iWork.falseValue", "false")
-    }
-
     /// The first sentence of the refusal of a document that cannot be read.
     package static var unreadable: String {
         // Translators: Why a Pages, Keynote, or Numbers file was refused at import: TextMouth could not read its text. Advice on exporting it from its app follows.
@@ -253,8 +241,9 @@ package enum IWorkWording {
             tableContinues: tableContinues,
             // The sentence every spreadsheet reader ends a cut sheet with.
             sheetContinues: { SheetBookWording.rowLimitNotice(rows: $0) },
-            trueValue: trueValue,
-            falseValue: falseValue,
+            // The words every spreadsheet reader says (FU13).
+            trueValue: SheetBookWording.trueValue,
+            falseValue: SheetBookWording.falseValue,
             locale: InterfaceLanguage.current.locale
         )
     }

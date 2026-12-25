@@ -43,3 +43,5 @@ iosUnavailable.editingInAnotherApp
 phoneRow.removalMessage.synced.one
 phoneRow.removalMessage.synced.several
 iWork.slide
+iWork.falseValue
+iWork.trueValue
