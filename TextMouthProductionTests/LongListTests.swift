@@ -821,6 +821,8 @@ final class LongListTests: XCTestCase {
             try typeReplacingText("ferry", in: field, of: hostingView)
             XCTAssertTrue(waitUntil(timeout: 10) { former.index == nil && view.elements.count == matches })
             XCTAssertNil(view.place)
+            hostingView.layoutSubtreeIfNeeded()
+            XCTAssertTrue(isInView(0, of: view), "The first result is out of view")
 
             try typeReplacingText("boat", in: field, of: hostingView)
             XCTAssertTrue(waitUntil(timeout: 10) { result(300, of: view)?.hasSuffix("at 75.1 percent of book") == true })
@@ -975,6 +977,22 @@ final class LongListTests: XCTestCase {
         XCTAssertEqual(placeShowing { _ in true }, "Page 1 of part 2")
         try XCTUnwrap(view.elements.last).voiceOverLanded()
         XCTAssertEqual(placeShowing { $0 != "Page 99 of part 3" }, "Page 98 of part 3")
+    }
+
+    /// Another search brings other rows alone. The list begins anew then: its first row is in view, and Tab comes in there, however far
+    /// down the list before had been scrolled.
+    func testAListOfOtherRowsBeginsAtItsFirst() throws {
+        let (window, view) = makeBareList()
+        defer { takeDown(window) }
+        view.show(bareContents((0..<300).map { "First \($0)" }))
+        window.contentView?.layoutSubtreeIfNeeded()
+        view.scrollToRow(200)
+        XCTAssertFalse(isInView(0, of: view))
+        view.show(bareContents((0..<300).map { "Second \($0)" }))
+        window.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertTrue(isInView(0, of: view), "The list stayed scrolled down")
+        XCTAssertTrue(window.makeFirstResponder(view))
+        XCTAssertEqual(view.keyboardIndex, 0)
     }
 
     /// VoiceOver can hold a row's element long after the list has closed. It keeps nothing of the list alive with it, such as the drawing,

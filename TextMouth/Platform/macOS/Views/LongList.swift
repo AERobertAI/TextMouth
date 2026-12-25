@@ -384,7 +384,7 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
         if let keyboardIndex, before.indices.contains(keyboardIndex), before[keyboardIndex].index == nil { keyboardStop = 0 }
         keyboardIndex = keyboardIndex.flatMap(moved)
         place = place.flatMap(moved)
-        heldRow = top.flatMap { top in moved(top.index).map { ($0, top.distance) } }
+        heldRow = top.flatMap { top in moved(top.index).map { ($0, top.distance) } } ?? (elements.isEmpty ? nil : (0, 0))
         placeRows()
     }
 
