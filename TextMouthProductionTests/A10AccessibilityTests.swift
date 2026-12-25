@@ -448,16 +448,17 @@ final class SaveAsDefaultsWordingTests: XCTestCase {
 
 // MARK: - Lists That Keep Their Rows
 
-/// Search in Book keeps every result row alive while its sheet is open, as
+/// Search in Book keeps every result's element alive while it is listed, as
 /// the headings and bookmarks panels do: a lazy stack recycled rows out of
 /// view, which can invalidate VoiceOver's current element and send its
-/// cursor back toward the top of a long list. The search's result limit,
-/// lowered to 500 for it, bounds what the rows cost.
+/// cursor back toward the top of a long list. Only the rows in view are
+/// drawn.
 @MainActor
 final class SearchResultRowsTests: XCTestCase {
-    /// A search with many more results than fit in the sheet draws every
-    /// row, where a lazy list drew those in view alone.
-    func testEverySearchResultRowIsDrawnNotOnlyThoseInView() throws {
+    /// A search with many more results than fit in the sheet has an element
+    /// for every one, which stays the same while VoiceOver goes to the last
+    /// and back, and draws no more than a few beside those in view.
+    func testEverySearchResultKeepsItsElementNotOnlyThoseInView() throws {
         let matches = 80
         let sheet = BookSearchView(
             chapterTexts: [String(repeating: "ferry boat ", count: matches)],
@@ -477,11 +478,19 @@ final class SearchResultRowsTests: XCTestCase {
 
         try typeReplacingText("boat", in: field, of: hosted.hostingView)
 
-        let drewEveryRow = waitUntil(timeout: 5) {
-            hosted.hostingView.layoutSubtreeIfNeeded()
-            return ViewBodyCounter.count(of: "SearchResultRow") - before >= matches
+        /// The list, once it has a result for every match.
+        @MainActor func list() -> LongListElementsView? {
+            descendants(of: hosted.hostingView, as: LongListElementsView.self).first { $0.elements.count == matches }
         }
-        XCTAssertTrue(drewEveryRow, "drew \(ViewBodyCounter.count(of: "SearchResultRow") - before) of \(matches) rows")
+        let isComplete = waitUntil(timeout: 5) {
+            hosted.hostingView.layoutSubtreeIfNeeded()
+            return list() != nil && ViewBodyCounter.count(of: "SearchResultRow") > before
+        }
+        XCTAssertTrue(isComplete, "The search never listed \(matches) results")
+        let results = try XCTUnwrap(list()), elements = results.elements
+        for element in [elements.last, elements.first] { try XCTUnwrap(element).voiceOverLanded() }
+        XCTAssertEqual(list()?.elements, elements)
+        XCTAssertLessThan(results.subviews.count, 30, "The results out of view are drawn")
     }
 }
 

@@ -5,7 +5,7 @@ import XCTest
 @testable import TextMouthParsers
 @testable import TextMouthSearch
 
-/// Headings and Bookmarks of a book that has hundreds or thousands of them (B221), and hundreds of search results (B222).
+/// The lists of a book's headings (B221), bookmarks and search results (B222), from one row to thousands (FU105).
 /// SwiftUI's own rows took over a minute to answer VoiceOver's first question about 2,912 headings. A `LongList` is read,
 /// pressed, clicked and typed in here as VoiceOver, the pointer and the keyboard do it, in windows that nobody sees. Where
 /// VoiceOver would land, the tests say that it did.
@@ -17,21 +17,17 @@ final class LongListTests: XCTestCase {
 
     // MARK: - Which Lists
 
-    /// A list's rows are all made at once up to 250 controls, counting each row's buttons.
-    func testAListIsLongByItsControls() {
-        XCTAssertFalse(LongListRule.applies(rows: 250, controlsInEach: 1))
-        XCTAssertTrue(LongListRule.applies(rows: 251, controlsInEach: 1))
-        XCTAssertFalse(LongListRule.applies(rows: 83, controlsInEach: 3))
-        XCTAssertTrue(LongListRule.applies(rows: 84, controlsInEach: 3))
-    }
-
-    /// The headings of a book with few of them stay in SwiftUI's own list.
-    func testAShortListIsNoLongList() {
-        let reader = makeLongBookReader(parts: 2)
+    /// Headings are a `LongList` from the first one on, and VoiceOver has every one.
+    func testOneHeadingIsALongListToo() throws {
+        let reader = makeLongBookReader(parts: 1)
         defer { reader.close() }
-        withSheet(HeadingNavigatorView(viewModel: reader)) { hostingView in
-            XCTAssertTrue(waitUntil { !clientElements(in: hostingView).filter { $0.role == "AXButton" }.isEmpty })
-            XCTAssertNil(listView(in: hostingView))
+        try withLongList(HeadingNavigatorView(viewModel: reader)) { hostingView, view in
+            let title = HeadingNavigatorView.filterChoiceTitle(maximumLevel: 1)
+            try XCTUnwrap(clientRadioButtons(in: hostingView).first { $0.label == title }, title).performClick(nil)
+            XCTAssertTrue(waitUntil(timeout: 10) { view.elements.count == 1 }, "\(view.elements.count) rows")
+            let (list, rows) = try readList(in: hostingView)
+            XCTAssertEqual(list.accessibilityLabel(), HeadingNavigatorView.listLabel(headingCount: 1))
+            XCTAssertEqual(rows.values.map(\.role), ["AXButton"])
         }
     }
 
@@ -271,7 +267,7 @@ final class LongListTests: XCTestCase {
         }
     }
 
-    /// The same in a short list, whose rows are SwiftUI's own.
+    /// The same in a book with a few headings, where the element VoiceOver was on stays the one it was.
     func testCurrentHeadingReturnsInAShortListToo() throws {
         let asked = askedElements()
         defer { asked.end() }
@@ -454,9 +450,9 @@ final class LongListTests: XCTestCase {
         body(window, view) { told }
     }
 
-    /// In Bookmarks VoiceOver is told of a row as it goes to the row's own button. A row's group and the buttons beside its own take no
-    /// keyboard, and it is told nothing there: told of the row, it could be taken off Delete (B240).
-    func testVoiceOverIsToldOnlyOfABookmarksOwnButton() throws {
+    /// In Bookmarks VoiceOver sets the keyboard to each button on its way there, Edit Note and Delete too, and is told of that very button: told
+    /// of the row, it could be taken off Delete (B240). A row's group takes no keyboard, and VoiceOver is told nothing there.
+    func testVoiceOverIsToldOfEachOfABookmarksButtons() throws {
         var told: [NSObject] = []
         let teller = VoiceOverLanding.keyboardTeller
         VoiceOverLanding.keyboardTeller = { told.append($0) }
@@ -468,19 +464,119 @@ final class LongListTests: XCTestCase {
             told = []
             let group = view.elements[501], buttons = try XCTUnwrap(group.accessibilityChildren() as? [LongListElement])
             XCTAssertEqual(buttons.count, BookmarkCommand.allCases.count)
-            for element in [group] + buttons.dropFirst() {
-                element.setAccessibilityFocused(true)
-                XCTAssertEqual(told, [], "Told at \(element.accessibilityLabel() ?? "nothing")")
-                XCTAssertEqual(view.keyboardIndex, 500)
+            group.setAccessibilityFocused(true)
+            XCTAssertEqual(told, [], "Told at the group")
+            XCTAssertEqual(view.keyboardIndex, 500)
+            for (stop, button) in buttons.enumerated() {
+                button.setAccessibilityFocused(true)
+                XCTAssertEqual(told.last, button, "Not told at \(button.accessibilityLabel() ?? "nothing")")
+                XCTAssertTrue(button.isAccessibilityFocused())
+                XCTAssertTrue(view.accessibilityFocusedUIElement as? NSObject === button)
+                XCTAssertEqual([view.keyboardIndex, view.keyboardStop], [501, stop])
             }
-            let own = try XCTUnwrap(buttons.first)
-            own.setAccessibilityFocused(true)
-            XCTAssertEqual(told, [own])
-            XCTAssertEqual(view.keyboardIndex, 501)
+            XCTAssertEqual(told, buttons)
         }
     }
 
-    /// The keyboard has the list as one stop. The keys go through every row, bring it into view, and press it.
+    /// From a bookmark the listener steps back to the Delete of the one before it and presses it. The next bookmark is the one they came
+    /// from, of which VoiceOver was told before. It is told of Delete in between, or it would come back late (B248).
+    func testAStepBackToDeleteLeavesVoiceOverFreeToReturn() throws {
+        var told: [NSObject] = []
+        let teller = VoiceOverLanding.keyboardTeller
+        VoiceOverLanding.keyboardTeller = { told.append($0) }
+        defer { VoiceOverLanding.keyboardTeller = teller }
+        let reader = makeLongBookReader(openAt: 3, bookmarks: 5)
+        defer { reader.close() }
+        try withLongList(BookmarkPanelView(viewModel: reader)) { hostingView, view in
+            XCTAssertTrue(waitUntil(timeout: 10) { hostingView.window?.firstResponder === view }, "The keyboard never came")
+            told = []
+            let next = view.elements[3].mainButton
+            let delete = try XCTUnwrap(view.elements[2].accessibilityChildren()?.last as? LongListElement)
+            for element in [next, delete] {
+                element.setAccessibilityFocused(true)
+                VoiceOverLanding.shared.voiceOverLanded(on: element)
+            }
+            XCTAssertTrue(delete.accessibilityPerformPress())
+            XCTAssertTrue(waitUntil(timeout: 10) { view.elements.count == 4 && told.last === next }, "VoiceOver wasn't told of the next bookmark")
+            XCTAssertEqual(told, [next, delete, next])
+            XCTAssertEqual([view.keyboardIndex, view.keyboardStop], [2, 0])
+        }
+    }
+
+    /// While Down Arrow is held, VoiceOver lands on rows that the keyboard has left again. The keyboard doesn't go back to them.
+    func testVoiceOverComingLateDoesntCallTheKeyboardBack() throws {
+        let (window, view) = makeBareList()
+        defer { takeDown(window) }
+        view.show(bareContents((0..<300).map { "Row \($0)" }))
+        XCTAssertTrue(window.makeFirstResponder(view))
+        let down = try XCTUnwrap(keyDown(.downArrow, in: window))
+        for _ in 0..<4 { window.sendEvent(down) }
+        VoiceOverLanding.shared.voiceOverLanded(on: view.elements[2])
+        XCTAssertEqual(view.keyboardIndex, 4)
+        VoiceOverLanding.shared.voiceOverLanded(on: view.elements[4])
+        // From here on VoiceOver goes its own way, and the keyboard with it.
+        VoiceOverLanding.shared.voiceOverLanded(on: view.elements[2])
+        XCTAssertEqual(view.keyboardIndex, 2)
+    }
+
+    // MARK: - The Keyboard
+
+    /// With Keyboard Navigation on, Tab goes from a bookmark to its Edit Note and its Delete, and Shift-Tab goes back, without VoiceOver too.
+    /// Return presses the one the keyboard is on. An arrow goes to the next bookmark itself, so that Return deletes nothing after it.
+    func testTabGoesToTheButtonsBesideABookmark() throws {
+        let goes = LongListElementsView.tabGoesToButtons
+        defer { LongListElementsView.tabGoesToButtons = goes }
+        let reader = makeLongBookReader(openAt: 3, bookmarks: 6)
+        defer { reader.close() }
+        try withLongList(BookmarkPanelView(viewModel: reader)) { hostingView, view in
+            let window = try XCTUnwrap(hostingView.window)
+            XCTAssertTrue(waitUntil(timeout: 10) { window.firstResponder === view }, "The keyboard never came")
+            @MainActor func press(_ key: KeyEquivalent, isShifted: Bool = false) throws {
+                window.sendEvent(try XCTUnwrap(keyDown(key, in: window, isShifted: isShifted)))
+            }
+            LongListElementsView.tabGoesToButtons = { true }
+            for stop in [1, 2] {
+                try press(.tab)
+                XCTAssertEqual([view.keyboardIndex, view.keyboardStop], [3, stop])
+            }
+            try press(.tab, isShifted: true)
+            XCTAssertEqual([view.keyboardIndex, view.keyboardStop], [3, 1])
+            try press(.tab)
+            let kept = reader.bookmarks.map(\.id).enumerated().filter { $0.offset != 3 }.map(\.element)
+            try press(.return)
+            XCTAssertTrue(waitUntil(timeout: 10) { reader.bookmarks.map(\.id) == kept && view.elements.count == 5 })
+            XCTAssertEqual(view.keyboardStop, 0, "Another Return would delete the next bookmark too")
+
+            try press(.tab)
+            try press(.downArrow)
+            XCTAssertEqual([view.keyboardIndex, view.keyboardStop], [4, 0])
+            XCTAssertEqual((window as? SilentTestWindow)?.keysNoViewTook, 0)
+        }
+    }
+
+    /// Without Keyboard Navigation, Tab leaves the list, whose menu has the row's commands, and so it does after a row's last button and
+    /// from a list whose rows have no other.
+    func testTabLeavesTheListAfterTheLastButton() throws {
+        let goes = LongListElementsView.tabGoesToButtons
+        defer { LongListElementsView.tabGoesToButtons = goes }
+        for (reaches, buttons, tabs) in [(false, 2, 0), (true, 2, 2), (true, 0, 0)] {
+            LongListElementsView.tabGoesToButtons = { reaches }
+            let (window, view) = makeBareList()
+            defer { takeDown(window) }
+            view.show(bareContents(["Row 0", "Row 1"], sideButtons: buttons))
+            XCTAssertTrue(window.makeFirstResponder(view))
+            let tab = try XCTUnwrap(keyDown(.tab, in: window))
+            for _ in 0..<tabs { window.sendEvent(tab) }
+            XCTAssertEqual([view.keyboardIndex, view.keyboardStop], [0, tabs])
+            let taken = KeyTaker()
+            view.nextResponder = taken
+            view.keyDown(with: tab)
+            XCTAssertEqual(taken.count, 1, "Tab stayed in the list, with \(buttons) buttons beside a row")
+            XCTAssertEqual([view.keyboardIndex, view.keyboardStop], [0, tabs])
+        }
+    }
+
+    /// The keys go through every row, bring it into view, and press it.
     func testTheKeysGoThroughEveryRow() throws {
         let reader = makeLongBookReader(openAt: 1_550)
         defer { reader.close() }
@@ -489,7 +585,9 @@ final class LongListTests: XCTestCase {
             XCTAssertTrue(window.makeFirstResponder(view))
             XCTAssertEqual(view.keyboardIndex, 1_550, "The keyboard begins where VoiceOver lands")
 
-            let page = Int(view.visibleRect.height / (view.contents?.rowHeight ?? 1)) - 1
+            // Down to the last row that is still wholly in view with the first one at the top.
+            let top = view.screenFrame(ofRow: 1_550).maxY
+            let page = try XCTUnwrap((1...100).last { top - view.screenFrame(ofRow: 1_550 + $0).minY <= view.visibleRect.height })
             let steps: [(key: KeyEquivalent, row: Int)] = [
                 (.downArrow, 1_551), (.upArrow, 1_550), (.pageDown, 1_550 + page), (.pageUp, 1_550),
                 (.home, 0), (.upArrow, 0), (.end, 2_999), (.downArrow, 2_999),
@@ -564,8 +662,8 @@ final class LongListTests: XCTestCase {
         }
     }
 
-    /// VoiceOver goes from one bookmark to the next on their groups, in a long list and a short one. A press there goes to the
-    /// bookmark, as one of its row's button does.
+    /// VoiceOver goes from one bookmark to the next on their groups. A press there goes to the bookmark, as one of its row's button
+    /// does.
     func testPressingABookmarksGroupGoesToTheBookmark() {
         for count in [1_000, 5] {
             let reader = makeLongBookReader(bookmarks: count)
@@ -605,20 +703,6 @@ final class LongListTests: XCTestCase {
             XCTAssertEqual(row.accessibilityChildren().first?.accessibilityIdentifier(), voiceOverFocusID)
             XCTAssertTrue(waitUntil(timeout: 10) { view.keyboardIndex == 500 })
             XCTAssertTrue(hostingView.window?.firstResponder === view)
-        }
-    }
-
-    /// Once the bookmarks are few enough for a short list, the list stays the one VoiceOver knows until the window closes.
-    func testDeletingBookmarksKeepsTheList() throws {
-        let reader = makeLongBookReader(parts: 1, bookmarks: 84)
-        defer { reader.close() }
-        try withLongList(BookmarkPanelView(viewModel: reader)) { hostingView, view in
-            for count in [83, 82] {
-                let delete = try XCTUnwrap(try row(0, in: hostingView).accessibilityChildren().last)
-                XCTAssertTrue(delete.perform(kAXPressAction))
-                XCTAssertTrue(waitUntil(timeout: 10) { view.elements.count == count })
-            }
-            XCTAssertTrue(listView(in: hostingView) === view)
         }
     }
 
@@ -692,17 +776,79 @@ final class LongListTests: XCTestCase {
         }
     }
 
-    /// A result's two lines of context and the line of its place have room in a long list's row.
-    func testASearchResultFitsItsRow() {
-        let result = BookSearchResult(
-            chapterIndex: 0, characterOffset: 0, matchedText: "boat",
-            contextSnippet: String(repeating: "The ferry boat waits. ", count: 12), globalOffset: 0, locationTitle: "Crossings"
+    // MARK: - Rows of Their Own Height
+
+    /// A row is as high as its words need, however many lines that is, and the rows lie one under another where VoiceOver has them. So it
+    /// is where the list opens, at both its ends, and after a scroll to anywhere.
+    func testEachRowIsAsHighAsItsWordsNeed() throws {
+        let (window, view) = makeBareList()
+        defer { takeDown(window) }
+        let long = String(repeating: "The ferry is late again. ", count: 12)
+        view.show(bareContents((0..<3_000).map { $0 % 5 == 0 ? "Row \($0). \(long)" : "Row \($0)" }, landingIndex: 1_500))
+        /// Checks the drawn rows, which must fill the view.
+        @MainActor func check(_ place: String) {
+            window.contentView?.layoutSubtreeIfNeeded()
+            let drawings = view.subviews.sorted { $0.frame.minY < $1.frame.minY }
+            for (upper, lower) in zip(drawings, drawings.dropFirst()) { XCTAssertEqual(upper.frame.maxY, lower.frame.minY, accuracy: 0.01, place) }
+            for drawing in drawings { XCTAssertEqual(drawing.frame.height, drawing.fittingSize.height, accuracy: 0.01, place) }
+            XCTAssertGreaterThan(Set(drawings.map(\.frame.height)).count, 1, "\(place): the long rows are cut")
+            XCTAssertLessThan(drawings.count, 60, place)
+            let shown = view.visibleRect
+            XCTAssertLessThanOrEqual(drawings.first?.frame.minY ?? .infinity, shown.minY, place)
+            XCTAssertGreaterThanOrEqual(drawings.last?.frame.maxY ?? 0, min(shown.maxY, view.frame.maxY), place)
+        }
+        check("The opening")
+        XCTAssertEqual(view.screenFrame(ofRow: 1_500).midY, window.convertToScreen(view.convert(view.visibleRect, to: nil)).midY, accuracy: 1)
+        for index in [0, 2_999, 700, 705, 3] {
+            view.scrollToRow(index)
+            check("Row \(index)")
+            XCTAssertTrue(isInView(index, of: view), "Row \(index) is out of view")
+        }
+        XCTAssertEqual(view.frame.height, view.frame.maxY)
+        view.scrollToRow(2_999)
+        XCTAssertEqual(view.visibleRect.maxY, view.frame.maxY, accuracy: 1, "The list goes on after its last row")
+        view.scrollToRow(0)
+        XCTAssertEqual(view.visibleRect.minY, 0, accuracy: 1)
+    }
+
+    /// Rows that prove higher than they were taken to be push nothing in view away: scrolled up from far down, each row that was in view
+    /// moves by as much as the list was scrolled.
+    func testRowsInViewStayWhileOthersAreMeasured() throws {
+        let (window, view) = makeBareList()
+        defer { takeDown(window) }
+        let long = String(repeating: "The ferry is late again. ", count: 12)
+        view.show(bareContents((0..<3_000).map { $0 < 1_490 ? "Row \($0). \(long)" : "Row \($0)" }, landingIndex: 1_500))
+        window.contentView?.layoutSubtreeIfNeeded()
+        let clipView = try XCTUnwrap(view.enclosingScrollView?.contentView)
+        for _ in 0..<20 {
+            let before = view.screenFrame(ofRow: 1_495).maxY
+            clipView.scroll(to: NSPoint(x: 0, y: clipView.bounds.minY - 20))
+            XCTAssertEqual(view.screenFrame(ofRow: 1_495).maxY, before - 20, accuracy: 0.6)
+        }
+    }
+
+    /// A long note wraps in Bookmarks, a long heading in Headings, and a search result has its two lines.
+    func testLongWordsWrapInEveryList() throws {
+        let long = String(repeating: "The ferry is late again. ", count: 12)
+        let heading = HeadingRow(heading: Heading(level: 3, text: long), isCurrent: false, infoText: "1:00")
+        let bookmark = BookmarkRow(bookmark: Bookmark(number: 1, chapterIndex: 0, characterOffset: 0, label: long), headingText: "Crossings")
+        let result = SearchResultRow(
+            result: BookSearchResult(
+                chapterIndex: 0, characterOffset: 0, matchedText: "ferry", contextSnippet: long, globalOffset: 0, locationTitle: "Crossings"
+            ),
+            displayMode: .percentage, totalCharacterCount: 10, totalWordCount: 2, currentWPM: 200
         )
-        let row = SearchResultRow(result: result, displayMode: .percentage, totalCharacterCount: 10, totalWordCount: 2, currentWPM: 200)
-        let height = NSHostingView(rootView: row.padding(.horizontal).frame(width: 480)).fittingSize.height
-        XCTAssertGreaterThan(height, 40, "The context has one line")
-        // The line under a row takes a point.
-        XCTAssertLessThan(height, BookSearchView.longListRowHeight - 1)
+        for (name, row, lowest) in [("Heading", AnyView(heading), 60.0), ("Bookmark", AnyView(bookmark), 90), ("Result", AnyView(result), 50)] {
+            let list = LongList(
+                items: [0], id: \.self, landing: LongListLanding(row: nil), rotorName: name, rotorLabel: { _ in name },
+                describe: { _ in LongListRow(label: name, hint: "") }, row: { _ in row }
+            )
+            try withLongList(list) { hostingView, view in
+                settle(hostingView, seconds: 0.1)
+                XCTAssertGreaterThan(view.screenFrame(ofRow: 0).height, lowest, name)
+                XCTAssertEqual(view.subviews.count, 1, name)
+            }
+        }
     }
 
     // MARK: - Rows That Come and Go
@@ -714,6 +860,7 @@ final class LongListTests: XCTestCase {
         defer { takeDown(window) }
         var (names, drawn) = ((0..<300).map { "Row \($0)" }, String?.none)
         view.show(bareContents(names, drawn: { drawn = $0 }))
+        window.contentView?.layoutSubtreeIfNeeded()
         XCTAssertTrue(window.makeFirstResponder(view))
         window.sendEvent(try XCTUnwrap(keyDown(.downArrow, in: window)))
         XCTAssertEqual(drawn, "Row 1")
@@ -721,7 +868,8 @@ final class LongListTests: XCTestCase {
         names.remove(at: 1)
         view.show(bareContents(names, drawn: { drawn = $0 }))
         XCTAssertEqual(view.keyboardIndex, 1)
-        XCTAssertTrue(waitUntil { drawn == "Row 2" }, "\(drawn ?? "No row") is drawn as having the keyboard")
+        window.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertEqual(drawn, "Row 2")
     }
 
     /// Where every row is a new one, as after another search, the keyboard is on none, and Return presses none. The next arrow
@@ -733,7 +881,9 @@ final class LongListTests: XCTestCase {
         view.show(bareContents((0..<300).map { "First \($0)" }))
         XCTAssertTrue(window.makeFirstResponder(view))
         view.show(bareContents((0..<300).map { "Second \($0)" }, pressed: { pressed.append($0) }, drawn: { drawn = $0 }))
+        window.contentView?.layoutSubtreeIfNeeded()
         XCTAssertNil(view.keyboardIndex)
+        XCTAssertNil(drawn)
         for key in [KeyEquivalent.return, .downArrow, .downArrow, .return] {
             window.sendEvent(try XCTUnwrap(keyDown(key, in: window)))
         }
@@ -863,6 +1013,19 @@ final class LongListTests: XCTestCase {
         }
     }
 
+    /// The menu shows each command's picture, as the button beside the row does, and Delete in red.
+    func testTheMenuHasPicturesAndARedDelete() throws {
+        let reader = makeLongBookReader(bookmarks: 3)
+        defer { reader.close() }
+        try withLongList(BookmarkPanelView(viewModel: reader)) { _, view in
+            let items = try XCTUnwrap(view.elements[1].menu).items
+            XCTAssertEqual(items.map(\.title), BookmarkCommand.allCases.map(\.title))
+            XCTAssertTrue(items.allSatisfy { $0.image != nil }, "An item has no picture")
+            let colours = items.map { $0.attributedTitle?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor }
+            XCTAssertEqual(colours, [nil, nil, .systemRed])
+        }
+    }
+
     /// The menu that VoiceOver opens on a row offers the row's commands and does the one chosen, and while it waits for the
     /// choice the app's other work goes on, such as speech.
     func testTheMenuVoiceOverOpensHoldsUpNothing() throws {
@@ -884,8 +1047,8 @@ final class LongListTests: XCTestCase {
         }
     }
 
-    /// The Mac's key for a context menu opens the one of the row the keyboard is on. Tab comes to no button beside a row, so
-    /// the keyboard alone deletes a bookmark by it.
+    /// The Mac's key for a context menu opens the one of the row the keyboard is on. Without Keyboard Navigation, Tab comes to no
+    /// button beside a row, and the keyboard alone deletes a bookmark by it.
     func testTheKeyForMenusOpensTheRowsOwn() throws {
         guard #available(macOS 15, *) else { throw XCTSkip("This macOS has no key for context menus") }
         let reader = makeLongBookReader(bookmarks: 400)
@@ -1048,21 +1211,33 @@ final class LongListTests: XCTestCase {
         let bounds = NSRect(x: 0, y: 0, width: 300, height: 300)
         let window = SilentTestWindow(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
-        let view = LongListElementsView(frame: NSRect(x: 0, y: 0, width: 300, height: 9_000)), scrollView = NSScrollView(frame: bounds)
-        scrollView.documentView = view
+        let scrollView = LongListScrollView()
+        scrollView.frame = bounds
         window.contentView = scrollView
-        return (window, view)
+        return (window, scrollView.list)
     }
 
-    /// What such a list tells its view of the rows `names`. `drawn` hears which row is drawn as having the keyboard, and
-    /// `pressed` which one is pressed.
+    /// What such a list tells its view of the rows `names`, with so many `sideButtons` beside each. `drawn` hears which row is drawn as
+    /// having the keyboard, and `pressed` which one is pressed.
     private func bareContents(
-        _ names: [String], landingIndex: Int? = nil, pressed: @escaping (String) -> Void = { _ in }, drawn: @escaping (String?) -> Void = { _ in }
+        _ names: [String], sideButtons: Int = 0, landingIndex: Int? = nil, pressed: @escaping (String) -> Void = { _ in },
+        drawn: @escaping (String?) -> Void = { _ in }
     ) -> LongListContents {
         LongListContents(
-            ids: names, sideButtonCount: 0, rowHeight: 30, landingIndex: landingIndex, landingRequest: 0, landingScrollsEachTime: false, rotorName: "Rows",
-            rotorLabel: { names[$0] }, describe: { index in LongListRow(label: names[index], hint: "", ownPress: { pressed(names[index]) }) },
-            actionName: { $0.name }, keyboardMoved: { drawn($0?.base as? String) }
+            ids: names, name: nil, sideButtonCount: sideButtons, landingIndex: landingIndex, landingRequest: 0, landingScrollsEachTime: false,
+            rotorName: "Rows", rotorLabel: { names[$0] },
+            describe: { index in
+                LongListRow(
+                    label: names[index], hint: "",
+                    sideButtons: (0..<sideButtons).map { .init(label: "Button \($0)", command: VoiceOverAction("Button \($0)") {}) },
+                    ownPress: { pressed(names[index]) }
+                )
+            },
+            draw: { index, _, keyboardStop in
+                if keyboardStop != nil { drawn(names[index]) }
+                return AnyView(Text(names[index]).fixedSize(horizontal: false, vertical: true))
+            },
+            actionName: { $0.name }
         )
     }
 
@@ -1114,6 +1289,13 @@ final class LongListTests: XCTestCase {
         guard let window = view.window else { return false }
         return window.convertToScreen(view.convert(view.visibleRect, to: nil)).insetBy(dx: -1, dy: -1).contains(view.screenFrame(ofRow: index))
     }
+}
+
+/// Counts the keys that a view passes on, in the window's place.
+private final class KeyTaker: NSResponder {
+    /// How many came.
+    private(set) var count = 0
+    override func keyDown(with event: NSEvent) { count += 1 }
 }
 
 /// The elements VoiceOver was asked to go to, in a test's own windows.

@@ -197,11 +197,12 @@ extension XCTestCase {
         return window.performKeyEquivalent(with: event)
     }
 
-    /// A key-down event for `key` in `window`, as the keyboard sends it; nil
-    /// for a key the tests never press.
+    /// A key-down event for `key` in `window`, with the Shift key when
+    /// `isShifted`, as the keyboard sends it; nil for a key the tests never
+    /// press.
     @MainActor
-    func keyDown(_ key: KeyEquivalent, in window: NSWindow) -> NSEvent? {
-        keyEvent(.keyDown, for: key, in: window)
+    func keyDown(_ key: KeyEquivalent, in window: NSWindow, isShifted: Bool = false) -> NSEvent? {
+        keyEvent(.keyDown, for: key, in: window, isShifted: isShifted)
     }
 
     /// The key-up event that ends a press of `key` in `window`, as the
@@ -217,12 +218,15 @@ extension XCTestCase {
     /// A key event of `type` (key-down or key-up) for `key` in `window`, as
     /// the keyboard sends it; nil for a key the tests never press.
     @MainActor
-    private func keyEvent(_ type: NSEvent.EventType, for key: KeyEquivalent, in window: NSWindow) -> NSEvent? {
+    private func keyEvent(
+        _ type: NSEvent.EventType, for key: KeyEquivalent, in window: NSWindow, isShifted: Bool = false
+    ) -> NSEvent? {
         // Virtual key codes of the keys the tests press.
         let keyCodes: [Character: UInt16] = [
             KeyEquivalent.return.character: 36,
             KeyEquivalent.escape.character: 53,
             KeyEquivalent.space.character: 49,
+            KeyEquivalent.tab.character: 48,
             KeyEquivalent.upArrow.character: 126,
             KeyEquivalent.downArrow.character: 125,
             KeyEquivalent.home.character: 115,
@@ -231,13 +235,15 @@ extension XCTestCase {
             KeyEquivalent.pageDown.character: 121,
         ]
         guard let keyCode = keyCodes[key.character] else { return nil }
-        let characters = String(key.character)
+        // Shift-Tab has a character of its own.
+        let characters = key == .tab && isShifted ? "\u{19}" : String(key.character)
         // The keyboard flags the arrows and the paging keys as function keys, and the arrows as on the numeric pad too.
-        let flags: NSEvent.ModifierFlags = switch key {
+        var flags: NSEvent.ModifierFlags = switch key {
         case .upArrow, .downArrow: [.function, .numericPad]
         case .home, .end, .pageUp, .pageDown: .function
         default: []
         }
+        if isShifted { flags.insert(.shift) }
         return NSEvent.keyEvent(
             with: type,
             location: .zero,

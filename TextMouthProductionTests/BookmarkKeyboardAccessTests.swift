@@ -6,13 +6,12 @@ import XCTest
 
 /// Keyboard- and VoiceOver-operable bookmarks (TODO A04): the reader
 /// operations the bookmarks panel builds on, where the panel sends focus
-/// after each operation, its commands, and the panel as AppKit draws it.
+/// after each operation, its commands, and the panel as it is drawn.
 ///
 /// The rendered tests read each row's buttons and actions as an
-/// accessibility client reads them, and the trigger view behind the one
-/// control the panel has asked VoiceOver to move to. Where keyboard
-/// navigation is on (buttons take keyboard focus only then), they also press
-/// keys in the offscreen panel and check where the reader went.
+/// accessibility client reads them, press them as VoiceOver does, and find
+/// the one control the panel has asked VoiceOver to move to by its mark. They
+/// also press keys in the offscreen panel and check where the reader went.
 @MainActor
 final class BookmarkKeyboardAccessTests: XCTestCase {
     // MARK: - Reader operations
@@ -307,7 +306,7 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
                 command.title
             )
         }
-        XCTAssertEqual(BookmarkCommand.allCases.map(\.role), [nil, nil, .destructive])
+        XCTAssertEqual(BookmarkCommand.allCases.map(\.isDestructive), [false, false, true])
         XCTAssertEqual(BookmarkCommand.rowButtons, [.editNote, .delete])
     }
 
@@ -352,22 +351,21 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
         }
     }
 
-    /// Every row draws its Edit Note and Delete buttons, the rows out of
-    /// view too: the list keeps every row alive, so each can take focus.
-    func testEveryRowDrawsItsButtonsEvenOutOfView() throws {
-        // Far more rows than the panel shows at once. A lazy list draws only
-        // the rows near the visible ones (two dozen of these, offscreen),
-        // so a shorter list could not tell the two apart.
+    /// Every row has its Edit Note and Delete buttons, the rows out of view
+    /// too, which are not drawn: so each can take focus.
+    func testEveryRowHasItsButtonsEvenOutOfView() throws {
+        // Far more rows than the panel shows at once.
         let count = 60
         let reader = makeReader(bookmarks: makeBookmarks(count: count))
         defer { reader.close() }
 
         try withRenderedPanel(for: reader) { hostingView in
-            XCTAssertTrue(waitUntil { renderedRowButtons(in: hostingView).count == count })
+            let list = try XCTUnwrap(self.list(in: hostingView))
             XCTAssertEqual(
-                renderedRowButtons(in: hostingView).map(\.count),
-                Array(repeating: BookmarkCommand.rowButtons.count, count: count)
+                list.elements.map { $0.accessibilityChildren()?.count },
+                Array(repeating: BookmarkCommand.allCases.count, count: count)
             )
+            XCTAssertLessThan(list.subviews.count, count, "The rows out of view are drawn")
         }
     }
 
@@ -379,11 +377,8 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
         defer { reader.close() }
 
         try withRenderedPanel(for: reader) { hostingView in
-            let delete = try XCTUnwrap(renderedButton(.delete, row: 1, in: hostingView))
-            delete.performClick(nil)
+            try press(.delete, row: 1, in: hostingView)
 
-            // SwiftUI may deliver the button's action on a later turn of the
-            // run loop.
             XCTAssertTrue(waitUntil { reader.bookmarks.count == 2 })
             XCTAssertEqual(reader.bookmarks.map(\.id), [bookmarks[0].id, bookmarks[2].id])
             XCTAssertEqual(reader.bookmarks.map(\.number), [1, 2])
@@ -402,8 +397,7 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
         defer { reader.close() }
 
         try withRenderedPanel(for: reader) { hostingView in
-            let editNote = try XCTUnwrap(renderedButton(.editNote, row: 1, in: hostingView))
-            editNote.performClick(nil)
+            try press(.editNote, row: 1, in: hostingView)
 
             let opened = waitUntil {
                 hostingView.layoutSubtreeIfNeeded()
@@ -487,7 +481,6 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
     /// Opening the panel gives the nearest bookmark's row keyboard focus, and
     /// Return or Space there goes to that bookmark.
     func testReturnOrSpaceGoesToTheFocusedBookmark() throws {
-        try XCTSkipUnless(NSApp.isFullKeyboardAccessEnabled, Self.keyboardNavigationOff)
 
         for key in [KeyEquivalent.return, .space] {
             // Opens on bookmark 2, at unit 2, offset 10.
@@ -509,7 +502,6 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
     /// Up and Down Arrow move keyboard focus to the rows above and below,
     /// and at either end of the list focus stays put.
     func testArrowKeysMoveKeyboardFocusBetweenRows() throws {
-        try XCTSkipUnless(NSApp.isFullKeyboardAccessEnabled, Self.keyboardNavigationOff)
         // The content unit the panel opens in (and so the row it opens on),
         // the arrows pressed, and the unit whose bookmark Return then goes to.
         let cases: [(opensIn: Int, arrows: [KeyEquivalent], arrivesIn: Int)] = [
@@ -529,9 +521,6 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
                 guard waitForKeyboardFocus(in: hostingView) else { return }
                 for arrow in step.arrows {
                     press(arrow, in: hostingView)
-                    // SwiftUI moves focus on a later turn of the run loop,
-                    // as it would between two real key presses.
-                    waitForPanelToSettle(in: hostingView)
                 }
                 press(.return, in: hostingView)
 
@@ -551,7 +540,6 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
     /// leaves keyboard focus in the note field, not on a row that is no
     /// longer shown.
     func testAWaitingFocusRequestLeavesTheNoteFieldAlone() throws {
-        try XCTSkipUnless(NSApp.isFullKeyboardAccessEnabled, Self.keyboardNavigationOff)
         let reader = try makeNavigableReader()
         defer { reader.close() }
 
@@ -561,8 +549,8 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
             guard waitForKeyboardFocus(in: hostingView) else { return }
             // Delete asks for focus on the next row; Edit Note follows at
             // once, before that request has moved keyboard focus.
-            try XCTUnwrap(renderedButton(.delete, row: 1, in: hostingView)).performClick(nil)
-            try XCTUnwrap(renderedButton(.editNote, row: 0, in: hostingView)).performClick(nil)
+            try press(.delete, row: 1, in: hostingView)
+            try press(.editNote, row: 0, in: hostingView)
 
             // Drawing the field may take long on a busy Mac. That Edit Note
             // draws one is checked where it is pressed alone
@@ -580,10 +568,10 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
                 return noteFields(in: hostingView).first?.currentEditor() != nil
             }
             try XCTSkipUnless(editing, "The offscreen note field never took keyboard focus")
-            // Delete's request moves focus `BookmarkPanelView.keyboardFocusDelay`
-            // after it was made, unless the user has left the list: give it
-            // that time, and more, so a request that took focus from the
-            // field would have taken it by the check below.
+            // Delete's request moves focus 0.15 seconds after its control has
+            // come (`VoiceOverLanding.markedElementAppeared`): give it that
+            // time, and more, so a request that took focus from the field
+            // would have taken it by the check below.
             _ = waitUntil(timeout: 0.6) {
                 hostingView.layoutSubtreeIfNeeded()
                 return false
@@ -596,7 +584,6 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
     /// After the middle of three bookmarks is deleted, keyboard focus is on
     /// the next one: Return goes to it.
     func testAfterDeletingTheMiddleBookmarkReturnGoesToTheNextOne() throws {
-        try XCTSkipUnless(NSApp.isFullKeyboardAccessEnabled, Self.keyboardNavigationOff)
         let reader = try makeNavigableReader()
         defer { reader.close() }
 
@@ -609,7 +596,7 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
             let window = try XCTUnwrap(hostingView.window)
             XCTAssertTrue(window.makeFirstResponder(nil), "The panel would not give keyboard focus up")
 
-            try XCTUnwrap(renderedButton(.delete, row: 1, in: hostingView)).performClick(nil)
+            try press(.delete, row: 1, in: hostingView)
             XCTAssertTrue(waitUntil { reader.bookmarks.count == 2 })
             guard waitForKeyboardFocus(in: hostingView) else { return }
 
@@ -632,7 +619,7 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
         defer { reader.close() }
 
         try withRenderedPanel(for: reader) { hostingView in
-            XCTAssertTrue(waitUntil { focusTargetRows(in: hostingView) == [1] }, "\(focusTargetRows(in: hostingView))")
+            XCTAssertTrue(waitUntil { focusTargetRow(in: hostingView) == 1 }, "\(String(describing: focusTargetRow(in: hostingView)))")
         }
     }
 
@@ -647,7 +634,7 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
         defer { reader.close() }
 
         try withRenderedPanel(for: reader) { hostingView in
-            XCTAssertTrue(waitUntil { focusTargetRows(in: hostingView) == [30] }, "\(focusTargetRows(in: hostingView))")
+            XCTAssertTrue(waitUntil { focusTargetRow(in: hostingView) == 30 }, "\(String(describing: focusTargetRow(in: hostingView)))")
             let shown = waitUntil {
                 hostingView.layoutSubtreeIfNeeded()
                 return isRowInView(30, in: hostingView)
@@ -657,14 +644,13 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
     }
 
     /// A rendered panel without bookmarks opens with VoiceOver focus
-    /// requested outside the list: on the Add button, the only control
-    /// besides the rows that asks for it.
+    /// requested on the Add button.
     func testRenderedPanelWithoutBookmarksOpensOnTheAddButton() throws {
         let reader = makeReader()
         defer { reader.close() }
 
         try withRenderedPanel(for: reader) { hostingView in
-            XCTAssertEqual(focusTargetRows(in: hostingView), [nil])
+            XCTAssertTrue(waitUntil { self.addButtonIsFocusTarget(in: hostingView) })
         }
     }
 
@@ -676,15 +662,15 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
         defer { reader.close() }
 
         try withRenderedPanel(for: reader) { hostingView in
-            XCTAssertEqual(focusTargetRows(in: hostingView), [0])
+            XCTAssertTrue(waitUntil { focusTargetRow(in: hostingView) == 0 })
 
-            try XCTUnwrap(renderedButton(.delete, row: 1, in: hostingView)).performClick(nil)
+            try press(.delete, row: 1, in: hostingView)
 
             let moved = waitUntil {
                 hostingView.layoutSubtreeIfNeeded()
-                return renderedRowButtons(in: hostingView).count == 2 && focusTargetRows(in: hostingView) == [1]
+                return self.list(in: hostingView)?.elements.count == 2 && focusTargetRow(in: hostingView) == 1
             }
-            XCTAssertTrue(moved, "\(focusTargetRows(in: hostingView))")
+            XCTAssertTrue(moved, "\(String(describing: focusTargetRow(in: hostingView)))")
         }
     }
 
@@ -699,16 +685,16 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
         defer { reader.close() }
 
         try withRenderedPanel(for: reader) { hostingView in
-            XCTAssertTrue(waitUntil { focusTargetRows(in: hostingView) == [1] })
+            XCTAssertTrue(waitUntil { focusTargetRow(in: hostingView) == 1 })
             let opening = focusTriggers(in: hostingView).map(ObjectIdentifier.init)
 
-            try XCTUnwrap(renderedButton(.delete, row: 0, in: hostingView)).performClick(nil)
+            try press(.delete, row: 0, in: hostingView)
 
             let moved = waitUntil {
                 hostingView.layoutSubtreeIfNeeded()
-                return renderedRowButtons(in: hostingView).count == 2 && focusTargetRows(in: hostingView) == [0]
+                return self.list(in: hostingView)?.elements.count == 2 && focusTargetRow(in: hostingView) == 0
             }
-            XCTAssertTrue(moved, "\(focusTargetRows(in: hostingView))")
+            XCTAssertTrue(moved, "\(String(describing: focusTargetRow(in: hostingView)))")
             XCTAssertNotEqual(focusTriggers(in: hostingView).map(ObjectIdentifier.init), opening)
         }
     }
@@ -720,13 +706,13 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
         defer { reader.close() }
 
         try withRenderedPanel(for: reader) { hostingView in
-            try XCTUnwrap(renderedButton(.delete, row: 0, in: hostingView)).performClick(nil)
+            try press(.delete, row: 0, in: hostingView)
 
             let moved = waitUntil {
                 hostingView.layoutSubtreeIfNeeded()
-                return reader.bookmarks.isEmpty && focusTargetRows(in: hostingView) == [nil]
+                return reader.bookmarks.isEmpty && self.addButtonIsFocusTarget(in: hostingView)
             }
-            XCTAssertTrue(moved, "\(focusTargetRows(in: hostingView))")
+            XCTAssertTrue(moved, "\(VoiceOverFocusDiagnostics.describe(markedElement(in: hostingView) ?? "nothing"))")
         }
     }
 
@@ -740,7 +726,7 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
 
         try withRenderedPanel(for: reader) { hostingView in
             for key in [KeyEquivalent.escape, .return] {
-                try XCTUnwrap(renderedButton(.editNote, row: 2, in: hostingView)).performClick(nil)
+                try press(.editNote, row: 2, in: hostingView)
                 XCTAssertTrue(waitUntil {
                     hostingView.layoutSubtreeIfNeeded()
                     return noteFields(in: hostingView).count == 1
@@ -752,9 +738,10 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
 
                 let returned = waitUntil {
                     hostingView.layoutSubtreeIfNeeded()
-                    return focusTargetRows(in: hostingView) == [2]
+                    return focusTargetRow(in: hostingView) == 2
                 }
-                XCTAssertTrue(returned, "After \(key == .escape ? "Cancel" : "Save"): \(focusTargetRows(in: hostingView))")
+                let row = String(describing: focusTargetRow(in: hostingView))
+                XCTAssertTrue(returned, "After \(key == .escape ? "Cancel" : "Save"): \(row)")
             }
         }
     }
@@ -770,6 +757,7 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
 
         try withRenderedPanel(for: reader) { hostingView in
             let opening = focusTriggers(in: hostingView).map(ObjectIdentifier.init)
+            let rows = try XCTUnwrap(self.list(in: hostingView)).elements
 
             reader.updateBookmarkLabel(bookmarks[2], label: "Revised")
             reader.currentChapterIndex = 2
@@ -786,6 +774,8 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
 
             XCTAssertEqual(reader.bookmarks.map(\.label), ["", "", "Revised"])
             XCTAssertEqual(focusTriggers(in: hostingView).map(ObjectIdentifier.init), opening)
+            XCTAssertEqual(self.list(in: hostingView)?.elements, rows)
+            XCTAssertTrue(rows.last?.accessibilityLabel()?.contains("Revised") == true, "The row still says the old note")
         }
     }
 
@@ -859,64 +849,46 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
         descendants(of: hostingView, as: VoiceOverFocusTriggerView.self)
     }
 
-    /// The buttons AppKit drew beside each row of the list, row by row from
-    /// the top and left to right within a row; empty while there is no list.
-    ///
-    /// SwiftUI draws the borderless Edit Note and Delete buttons with AppKit
-    /// buttons and the row's own button itself, so these are the only AppKit
-    /// buttons in the list. A row's buttons share a vertical center.
-    private func renderedRowButtons(in hostingView: NSView) -> [[NSButton]] {
-        guard let list = descendants(of: hostingView, as: NSScrollView.self).first?.documentView else {
-            return []
-        }
-        // Window coordinates, in which y grows upward.
-        func frame(_ button: NSButton) -> NSRect {
-            button.convert(button.bounds, to: nil)
-        }
-        let rows = Dictionary(grouping: descendants(of: list, as: NSButton.self)) { frame($0).midY.rounded() }
-        return rows.keys.sorted(by: >).map { center in
-            (rows[center] ?? []).sorted { frame($0).minX < frame($1).minX }
-        }
+    /// The view of the panel's list; nil while it shows none.
+    private func list(in hostingView: NSView) -> LongListElementsView? {
+        descendants(of: hostingView, as: LongListElementsView.self).first
     }
 
-    /// The rendered button for `command` beside row `row` (counted from zero
-    /// at the top), or nil when the list has no such row or button.
-    private func renderedButton(_ command: BookmarkCommand, row: Int, in hostingView: NSView) -> NSButton? {
-        let rows = renderedRowButtons(in: hostingView)
-        guard rows.indices.contains(row),
-              let index = BookmarkCommand.rowButtons.firstIndex(of: command),
-              rows[row].indices.contains(index) else { return nil }
-        return rows[row][index]
+    /// Presses the button for `command` beside row `row` (counted from zero
+    /// at the top), as VoiceOver does. The press comes a turn later.
+    private func press(_ command: BookmarkCommand, row: Int, in hostingView: NSView) throws {
+        let list = try XCTUnwrap(self.list(in: hostingView), "The panel shows no list")
+        let buttons = try XCTUnwrap(list.elements.dropFirst(row).first?.accessibilityChildren() as? [LongListElement], "There is no row \(row)")
+        let number = try XCTUnwrap(BookmarkCommand.rowButtons.firstIndex(of: command))
+        // The row's own button is the first.
+        let button = try XCTUnwrap(buttons.dropFirst(1 + number).first)
+        XCTAssertEqual(button.accessibilityLabel(), command.buttonLabel(forBookmarkNumber: row + 1))
+        XCTAssertTrue(button.accessibilityPerformPress())
     }
 
-    /// For each VoiceOver focus request in the panel, the row (counted from
-    /// zero at the top) it lies behind, or nil for a request outside the
-    /// list. The trigger view lies behind the row's own button, level with
-    /// the buttons beside it.
-    private func focusTargetRows(in hostingView: NSView) -> [Int?] {
-        let rows = renderedRowButtons(in: hostingView)
-        return focusTriggers(in: hostingView).map { trigger in
-            let area = trigger.convert(trigger.bounds, to: nil)
-            return rows.firstIndex { buttons in
-                buttons.contains { button in
-                    let center = button.convert(button.bounds, to: nil).midY
-                    return area.minY <= center && center <= area.maxY
-                }
-            }
-        }
+    /// The control the panel has asked VoiceOver to move to.
+    private func markedElement(in hostingView: NSView) -> Any? {
+        // SwiftUI makes its elements at a client's question.
+        _ = clientElements(in: hostingView)
+        return hostingView.window.flatMap { VoiceOverLanding.markedElement(in: $0) }
+    }
+
+    /// The row that control belongs to, counted from zero at the top; nil
+    /// when it is none of the list's.
+    private func focusTargetRow(in hostingView: NSView) -> Int? {
+        (markedElement(in: hostingView) as? LongListElement)?.index
+    }
+
+    /// Whether that control is the Add Bookmark button.
+    private func addButtonIsFocusTarget(in hostingView: NSView) -> Bool {
+        (markedElement(in: hostingView) as AnyObject).accessibilityLabel?() == BookmarkPanelView.addBookmarkTitle
     }
 
     /// Whether row `row` (counted from zero at the top) lies wholly inside
     /// the part of the list scrolled into view.
     private func isRowInView(_ row: Int, in hostingView: NSView) -> Bool {
-        let rows = renderedRowButtons(in: hostingView)
-        guard rows.indices.contains(row),
-              let scrollView = descendants(of: hostingView, as: NSScrollView.self).first,
-              let list = scrollView.documentView else { return false }
-        let visible = scrollView.documentVisibleRect
-        return rows[row].allSatisfy { button in
-            visible.contains(button.convert(button.bounds, to: list))
-        }
+        guard let list = list(in: hostingView), let window = list.window else { return false }
+        return window.convertToScreen(list.convert(list.visibleRect, to: nil)).contains(list.screenFrame(ofRow: row))
     }
 
     /// Press `key` in the panel's window, which hands it to the control
@@ -929,25 +901,23 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
         window.sendEvent(up)
     }
 
-    /// Waits until keyboard focus is on a control of the panel, as a focus
-    /// request puts it there `BookmarkPanelView.keyboardFocusDelay` after it
-    /// is made, so the keys pressed next reach that control. Until then the
-    /// window itself is its first responder, and keys reach nothing; then
-    /// SwiftUI makes the panel's hosting view the first responder, and the
-    /// panel settles (`waitForPanelToSettle`). Fails, at the caller's line,
-    /// when no control has taken focus in thirty seconds.
+    /// Waits until the panel's list has the keyboard, as a focus request
+    /// gives it to the list, so the keys pressed next reach it, and until the
+    /// panel settles (`waitForPanelToSettle`). Until then the window itself is
+    /// its first responder, and keys reach nothing. Fails, at the caller's
+    /// line, when the list has not taken focus in thirty seconds.
     ///
-    /// - Returns: Whether a control took focus. When none did, the caller
+    /// - Returns: Whether the list took focus. When it did not, the caller
     ///   goes no further: a key that reaches no control makes the Mac beep,
     ///   and no test may make a sound.
     private func waitForKeyboardFocus(in hostingView: NSView, file: StaticString = #filePath, line: UInt = #line) -> Bool {
         let focused = waitUntil(timeout: 30) {
             hostingView.layoutSubtreeIfNeeded()
-            return hostingView.window?.firstResponder === hostingView
+            return hostingView.window?.firstResponder is LongListElementsView
         }
         XCTAssertTrue(
             focused,
-            "No control of the panel took keyboard focus: \(String(describing: hostingView.window?.firstResponder)) has it",
+            "The panel's list never took keyboard focus: \(String(describing: hostingView.window?.firstResponder)) has it",
             file: file,
             line: line
         )
@@ -958,13 +928,10 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
 
     /// Waits until SwiftUI has applied every update the panel has waiting:
     /// until two turns of the main queue in a row, each with a layout pass,
-    /// draw the panel no more (`ViewBodyCounter`). A key press moves
-    /// keyboard focus in an update on a later turn of the run loop, which
-    /// draws the panel again, since the control with focus is part of its
-    /// state; an arrow at either end of the list moves nothing, and draws
-    /// nothing. A focus request's delay is a timer, which this does not wait
-    /// for (`waitForKeyboardFocus` does). Fails, at the caller's line, when
-    /// the panel is still being drawn after thirty seconds.
+    /// draw the panel no more (`ViewBodyCounter`). A focus request's delay is
+    /// a timer, which this does not wait for (`waitForKeyboardFocus` does).
+    /// Fails, at the caller's line, when the panel is still being drawn after
+    /// thirty seconds.
     private func waitForPanelToSettle(in hostingView: NSView, file: StaticString = #filePath, line: UInt = #line) {
         let deadline = Date().addingTimeInterval(30)
         var quietTurns = 0
@@ -987,10 +954,6 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
     /// focus it asks for as it appears, on this Mac; a slower machine gets
     /// more (`TestMachine.allowed`).
     private static let noteFieldFocusLimit: TimeInterval = 5
-
-    /// Why the keyboard tests skip on a Mac with keyboard navigation off.
-    private static let keyboardNavigationOff =
-        "Buttons take keyboard focus only with Keyboard navigation on in System Settings"
 
     /// A reader at `position` holding three bookmarks, one in each of its
     /// three content units at offset 10, with that content loaded so the
