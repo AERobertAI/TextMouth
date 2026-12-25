@@ -225,7 +225,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 
 - A focus message names a block only from a page that is ready (`noteFocus`): until then the view may still show the page a load replaces, whose blocks number another text, and Play from VoiceOver's place and Control-Tab would go to a paragraph the person never visited.
   Two old-page messages are still taken: "activate", in the short window before WebKit commits the new page (dropped while the structure is read), and "part", which moves the new chapter's window; gating "part" would drop a quick second Next part.
-- The coordinator moves focus only for a command of the person's: `focusSpokenBlock` (a switch that came from VoiceOver in the plain text), `focusLastOrSpokenBlock` (Control-Tab into the page), `goToSpokenPassage`, and Previous part and Next part.
+- The coordinator moves focus only for a command of the person's: `focusLastOrSpokenBlock` (Control-Tab into the page, falling back to `focusSpokenBlock`), `goToSpokenPassage`, and Previous part and Next part.
   With Move VoiceOver on, it also moves focus to the block speech reaches.
   A focused block is a block with `tabindex` that the script's `focusBlock` focuses; on the Mac, VoiceOver's cursor follows keyboard focus while VoiceOver Utility's "Synchronize keyboard focus and VoiceOver cursor" is on, as it is by default.
 - On the Mac, "in the view" is the window's first responder being the web view or a view inside it (`FormattedTextView.holdsFocus`).
@@ -255,4 +255,6 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   - that VoiceOver lands on the new part when a part is shown, and the swipes from the text to Play in a long chapter.
 - On the Mac the view knows only where the keyboard is, so with "Synchronize keyboard focus and VoiceOver cursor" off it may scroll under VoiceOver, and Control-Tab after VoiceOver was moved to Play by hand goes to Play again, since the web view keeps the keyboard.
   So may Move VoiceOver pull VoiceOver back into the text, and Play from VoiceOver's place play from a paragraph VoiceOver has left; none of these is checked by hand.
-- Control-Tab into the plain text moves VoiceOver only (`@AccessibilityFocusState`); with VoiceOver off it does nothing there, since the plain text is no Tab stop.
+- Control-Tab into the plain text moves VoiceOver only (`VoiceOverLanding.move(toElement:in:)`); its last landing tells whether it is there (`isInside`).
+  With VoiceOver off it does nothing.
+  Switching from Formatted to Plain Text takes VoiceOver along only if it was in the text, and hiding Formatted Text puts it on Play; from Plain Text macOS decides.

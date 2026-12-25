@@ -47,3 +47,29 @@ class TicketTests(unittest.TestCase):
             self.assertEqual(list(lock_tickets.line(self.folder, 1)), [(path, {"name": "process 123 pushing abcdef12"})])
         self.assertEqual(list(lock_tickets.line(self.folder, 1)), [])
         self.assertFalse(path.exists())
+
+    def test_orphan_tmp_files_from_a_killed_maker_are_swept_once_aged_and_unlocked(self):
+        """A process killed between NamedTemporaryFile and rename leaves a tmp* file; line(clean=True) sweeps it
+        once unlocked and past the grace window, while leaving fresh, locked, or clean=False files alone (TL80)."""
+        orphan = self.folder / "tmporphan1"
+        orphan.write_text("")
+        old_time = lock_tickets.time.time() - lock_tickets.TMP_GRACE_SECONDS - 10
+        os.utime(orphan, (old_time, old_time))
+
+        fresh = self.folder / "tmpfresh2"
+        fresh.write_text("")
+
+        locked_tmp = self.folder / "tmplocked3"
+        with locked_tmp.open("w") as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            os.utime(locked_tmp, (old_time, old_time))
+
+            # Status display (clean=False) touches nothing.
+            self.assertEqual(list(lock_tickets.line(self.folder, 1, clean=False)), [])
+            self.assertTrue(orphan.exists())
+
+            # clean=True removes only the aged, unlocked orphan.
+            self.assertEqual(list(lock_tickets.line(self.folder, 1, clean=True)), [])
+            self.assertFalse(orphan.exists(), "aged unlocked orphan tmp file was left behind")
+            self.assertTrue(fresh.exists(), "fresh tmp file within grace window was removed")
+            self.assertTrue(locked_tmp.exists(), "locked tmp file was removed")

@@ -45,7 +45,7 @@ The choice is kept on this Mac, and config.json doesn't carry it.
 
 - Option-Command-R, the action Switch Formatted and Plain Text, changes between Formatted Text and Plain Text, and from Hidden shows Formatted Text.
   VoiceOver says the new name, "Formatted text" or "Plain text".
-- VoiceOver stays in the text only if it was in the old one: switching with VoiceOver elsewhere moves nothing, and hiding the text from under VoiceOver puts it on Play.
+- Switching from Formatted to Plain Text takes VoiceOver along only if it was in the text, and hiding Formatted Text from under VoiceOver puts it on Play; from Plain Text, macOS decides where VoiceOver goes.
 - An audiobook has no text to format: its Book content stays plain, Show Text As is disabled, and Option-Command-R says "Plain text".
 - Control-Tab and Control-Shift-Tab, the action Move Between Book Content and Playback Controls, move the keyboard and VoiceOver between the text and Play, as a browser's move between its tabs; with only two places to go, both do the same.
   From the text, formatted or plain, they go to Play; from anywhere else, into the text, and in formatted text to the paragraph you were last on there, or the one being spoken.
@@ -214,8 +214,8 @@ A skip out of the section says the heading there, or "Next section" or "Previous
   A period before a space does, even after "Mr.".
 - A blank line ends one too, as after a heading, a list's item, or a verse; a line break alone doesn't.
 - Thai marks no sentence's end, so each paragraph counts as one sentence there.
-- Known wrong (B160): the Mac offers both units for an audiobook too, which has no words to go by.
-  Skip Forward then does nothing and says nothing, and Skip Backward goes to the chapter's start, or to the chapter before.
+- On the Mac, the pickers still offer both units for an audiobook, which has no words to go by (B160).
+  Skipping by either says "Sentence and paragraph skips aren't available in audiobooks." and moves nothing.
 - A number of seconds passes about the words the voice reads in that time, at the book's speed.
   Chinese, Japanese, Thai, Lao, Khmer, and Burmese write no spaces between words, so TextMouth reckons theirs from the average length of a word, for reading times too.
 

@@ -604,6 +604,25 @@ class MakeRoomTests(HeavyLockTestCase):
         self.assertLess(len(calls), 100, "it called make_room again at once, never sleeping or looking at its deadline")
         self.assertFalse(heavy_lock.LOCK.exists(), "a refused caller kept the lock")
 
+    def test_holder_without_make_room_frees_unused_typecheck_work_folders_by_default(self):
+        """A holder such as run_locked or run_suite that passes no make_room still frees unused typecheck work
+        folders through DEFAULT_MAKE_ROOM instead of stalling the line on a short disk (TL73)."""
+        work_root = self.folder / "typecheck-work"
+        unused = work_root / "ios"
+        unused.mkdir(parents=True)
+        (unused / "junk").write_bytes(b"x" * 1024)
+        ios_dir = str(AGENTS.parent / "ios")
+        if ios_dir not in sys.path:
+            sys.path.insert(0, ios_dir)
+        import typecheck as tc_mod
+        readings = lambda: {"disk": (15 if not unused.exists() else 8) * GIB, "memory": 60, "swap": 0}
+        with mock.patch.object(resource_guard, "readings", side_effect=readings), \
+             mock.patch.object(heavy_lock, "DEFAULT_MAKE_ROOM", heavy_lock.default_make_room), \
+             mock.patch.object(tc_mod, "WORK_ROOT", work_root):
+            with heavy_lock.held("run_suite", 0.3) as taken:
+                self.assertTrue(taken, "holder without make_room stalled instead of freeing unused work folder")
+                self.assertFalse(unused.exists())
+
 
 class RunningGuardTests(HeavyLockTestCase):
     """guard_process stops a child's whole group when a stop line is crossed."""
