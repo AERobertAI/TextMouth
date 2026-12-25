@@ -139,6 +139,7 @@ Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents fo
 - In Word (.docx, Word 97-2003, and Word 2003 XML) and rich text documents, a picture is read as its description, as in an EPUB book or a web page, and the Pictures read setting applies to it.
   One in the line of text is read where it stands, and a floating one right after its paragraph.
   Nothing is read for a picture with no description, one marked decorative or hidden, or a shape whose own words are read.
+  A description that is only a picture file's name, which older versions of Word wrote by themselves, counts as none, and Word's labels "Title:" and "Description:" are left out.
   In OpenDocument text, a picture, formula, or chart is read as its description (its title, if it has no description), as a paragraph right after the paragraph that holds it, and nothing if it has neither.
 - The marks that show bold, italic, and strikethrough are never spoken.
 
