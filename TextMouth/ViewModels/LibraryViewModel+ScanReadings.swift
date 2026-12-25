@@ -32,14 +32,15 @@ extension LibraryViewModel {
         return isScan == true ? .readAgain : nil
     }
 
-    /// Whether `book`'s file and content.md are on this device, and content.md
-    /// is still the reading its record tells of, which no one has edited.
+    /// Whether `book`'s file and content.md are on this device and as its
+    /// record tells of them, and no one has edited the text. A file that was
+    /// replaced has to be read by the next launch, so its book is never
+    /// recorded as one that keeps its text.
     nonisolated private static func holdsItsReading(_ book: Book, access: MaintenanceFileAccess) -> Bool {
-        let cache = MarkdownCacheService.cacheURL(for: book)
         guard !book.isPasswordProtected, access.fileInCloud(of: book, reading: .all) == nil,
               !BookTextEditSessions.shared.isEditing(book.id), !BookTextEditSessions.holdsTakenEdit(book, access: access),
-              let recorded = BookTextEditSessions.recordedTextCacheFingerprint(of: book, access: access) else { return false }
-        return (try? access.read(cache) { try access.hasher.digestOfFile(cache) }) == recorded.cache.digest
+              case .current? = try? BookTextEditSessions.textCacheVerification(of: book, access: access) else { return false }
+        return true
     }
 
     /// Leaves the scan `bookID` its text, and doesn't ask about it again until
@@ -86,20 +87,20 @@ extension LibraryViewModel {
         guard !stop.isCancelled else { return .stopped }
         do {
             let (reading, report) = try made.get()
-            if report.pdf?.leavesTextsToChoose == true {
-                try HeldTextReadings.keep(reading)
-                return .lessText(PoorerPagesQuestion(scans: [
-                    PoorerPagesQuestion.Scan(bookID: bookID, title: book.title, pagesWithLess: reading.pagesWithLess),
-                ]))
-            }
             guard let book = await beginReadingScan(bookID) else { return .stopped }
             defer { textRereads.end(bookID) }
-            // Redo Text Extraction may have read it meanwhile.
-            guard PageReaderVersions.offersBetterReading(of: book) else { return .stopped }
-            let left = await write(.betterPages, of: reading, report: report, into: book, access: access)
-            return .ended(left.isEmpty
-                ? TextEncodingWording.readAgainAnnouncement(bookTitle: book.title, readingDescription: nil, keptCopy: nil)
-                : TextEncodingWording.failedRefusal(bookTitle: book.title, reason: nil))
+            // It may have been closed while other work ended, and Redo Text Extraction may have read it.
+            guard !stop.isCancelled, PageReaderVersions.offersBetterReading(of: book) else { return .stopped }
+            if report.pdf?.leavesTextsToChoose == true {
+                try await OffMainWork.run { Result { try HeldTextReadings.keep(reading) } }.get()
+                // None is asked when the text was edited meanwhile.
+                if let question = await poorerPagesQuestion(about: bookID, access: access) { return .lessText(question) }
+            } else if await write(.betterPages, of: reading, report: report, into: book, access: access).isEmpty {
+                return .ended(TextEncodingWording.readAgainAnnouncement(bookTitle: book.title, readingDescription: nil, keptCopy: nil))
+            }
+            return .ended(TextEncodingWording.failedRefusal(bookTitle: book.title, reason: nil))
+        } catch is HeldTextReading.Outdated {
+            return .ended(TextEncodingWording.failedRefusal(bookTitle: book.title, reason: nil))
         } catch {
             MarkdownCacheService.logGenerationFailure(error, for: book)
             // A file that is refused today as it is would be refused at every opening.

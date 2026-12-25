@@ -79,16 +79,37 @@ enum HeldTextReadings {
         try? FileManager.default.removeItem(at: file(of: bookID))
     }
 
+    /// Forgets the readings of books that aren't among `books`, the whole
+    /// library: one taken out of it with its package kept, or as its reading
+    /// was being written, left its own behind.
+    static func removeAll(but books: [Book]) {
+        for name in names.subtracting(books.map { file(of: $0.id).lastPathComponent }) {
+            try? FileManager.default.removeItem(at: MachineLocalPaths.heldTextReadings.appendingPathComponent(name, isDirectory: false))
+        }
+    }
+
+    /// The names of the files kept; none before the first is.
+    private static var names: Set<String> {
+        Set((try? FileManager.default.contentsOfDirectory(atPath: MachineLocalPaths.heldTextReadings.path)) ?? [])
+    }
+
+    /// Whether `reading` is of the file, and was made beside the text, that
+    /// `book` has now. A book whose files can't be checked is taken to be as
+    /// it was: the answer is written only over that very text.
+    private static func isStillToChoose(_ reading: HeldTextReading, for book: Book, access: MaintenanceFileAccess) -> Bool {
+        guard let found = try? BookTextEditSessions.textCacheVerification(of: book, access: access) else { return true }
+        guard case .current(let files) = found else { return false }
+        return files.source.digest == reading.sourceDigest && files.cache.digest == reading.textDigest
+    }
+
     /// What to ask about those of `books` a reading waits for; nil when none
-    /// does. A reading of another file, or made beside another text, than its
-    /// book's record tells of is removed: there is nothing left to choose.
+    /// does. A reading with nothing left to choose is removed.
     static func question(about books: [Book], access: MaintenanceFileAccess) -> PoorerPagesQuestion? {
-        let names = Set((try? FileManager.default.contentsOfDirectory(atPath: MachineLocalPaths.heldTextReadings.path)) ?? [])
+        let names = names
         guard !names.isEmpty else { return nil }
         let asked = books.compactMap { book -> PoorerPagesQuestion.Scan? in
             guard names.contains(file(of: book.id).lastPathComponent), let reading = reading(of: book.id) else { return nil }
-            if let recorded = BookTextEditSessions.recordedTextCacheFingerprint(of: book, access: access),
-               recorded.source.digest != reading.sourceDigest || recorded.cache.digest != reading.textDigest {
+            guard isStillToChoose(reading, for: book, access: access) else {
                 remove(book.id)
                 return nil
             }

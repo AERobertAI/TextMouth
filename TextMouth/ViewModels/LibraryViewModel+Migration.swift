@@ -838,9 +838,10 @@ extension LibraryViewModel {
                     // old text that a quit left, for a book with nothing
                     // saved since, is no use, except one whose book's
                     // content.md is only in the cloud, which a later launch
-                    // still checks with. `completion` hears of it only once
-                    // the others are gone.
-                    Self.sweepLeftoverEditTexts(of: books, access: access) {
+                    // still checks with. A new reading of a book that has left
+                    // the library is no use either. `completion` hears of it
+                    // only once the others are gone.
+                    Self.sweepLeftoverTexts(of: books, access: access) {
                         completion?()
                     }
                 }
@@ -1574,33 +1575,22 @@ extension LibraryViewModel {
         // costs one lock.
         let book = StorageBoundary.shared.rebasedToCurrent(book)
         let cacheURL = MarkdownCacheService.cacheURL(for: book)
-        let sourceURL = book.bookFileURL
         guard FileStamp(of: cacheURL) != nil else { return .readAgain }
-        let sourceStamp = FileStamp(of: sourceURL)
+        let sourceStamp = FileStamp(of: book.bookFileURL)
         // Whether content.md holds other bytes than its record describes.
         var contentChanged = false
         // Whether the record's fingerprints say content.md and the book's
         // file are both as TextMouth last wrote or took them.
         var contentAsRecorded = false
-        if let recorded = BookTextEditSessions.recordedTextCacheFingerprint(of: book, access: access) {
-            let hasher = access.hasher
-            let verification = try recorded.verify(
-                sourceURL: sourceURL,
-                sourceStamp: sourceStamp,
-                cacheStamp: FileStamp(of: cacheURL),
-                cacheDigest: { try hasher.digestOfFile(cacheURL) },
-                hasher: hasher,
-                sourceIsDataless: access.isDataless(sourceURL),
-                cacheIsDataless: access.isDataless(cacheURL)
-            )
-            switch verification {
-            case .current:
-                contentAsRecorded = true
-            case .stale(.sourceChanged):
-                return .stale
-            case .stale(.cacheChanged):
-                contentChanged = true
-            }
+        switch try BookTextEditSessions.textCacheVerification(of: book, access: access) {
+        case .current:
+            contentAsRecorded = true
+        case .stale(.sourceChanged):
+            return .stale
+        case .stale(.cacheChanged):
+            contentChanged = true
+        case nil:
+            break
         }
         // Text whose page reader has since changed only its pictures, their
         // rows, and its numbered lists (FR62, B195, FU113) tells by itself
@@ -1734,7 +1724,8 @@ extension LibraryViewModel {
         .map { ContentAnalysisSummary(committed: $0) }
     }
 
-    /// Deletes the copies of an edit's old text that no session of this run
+    /// Deletes the new readings that wait for books no longer among `books`
+    /// (`HeldTextReadings`), and the copies of an edit's old text that no session of this run
     /// uses (`PlaceSnapshot.leftovers(in:)` over `editTextSnapshots`), the
     /// ones a quit left, on a utility queue, then calls `completion` on the
     /// main actor, so a caller that waits for the cache pass finds them
@@ -1751,12 +1742,13 @@ extension LibraryViewModel {
     /// - Parameters:
     ///   - books: The rows the pass began with.
     ///   - access: How the pass reaches the books' files.
-    nonisolated private static func sweepLeftoverEditTexts(
+    nonisolated private static func sweepLeftoverTexts(
         of books: [Book],
         access: MaintenanceFileAccess,
         then completion: @escaping @MainActor @Sendable () -> Void
     ) {
         DispatchQueue.global(qos: .utility).async {
+            HeldTextReadings.removeAll(but: books)
             let boundary = StorageBoundary.shared
             let rows = Dictionary(books.map { ($0.id, $0) }) { first, _ in first }
             for copy in PlaceSnapshot.leftovers(in: MachineLocalPaths.editTextSnapshots) {

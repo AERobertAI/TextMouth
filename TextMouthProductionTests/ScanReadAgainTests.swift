@@ -200,7 +200,61 @@ final class ScanReadAgainTests: ScanReadingTestCase {
         XCTAssertEqual(again, .readAgain)
     }
 
+    /// A book whose file is another by the time the listener answers isn't
+    /// read, nor recorded as one that keeps its text: the next launch has to
+    /// read the new file. What is said holds no error's number.
+    func testABookWhoseFileWasReplacedIsLeftForTheNextLaunch() async throws {
+        let (model, reader, book) = try await openScan()
+        _ = await question(of: reader)
+        let file = try XCTUnwrap(contents(of: book.bookFileURL))
+        try (file + Data("\n% Another edition.\n".utf8)).write(to: book.bookFileURL, options: .atomic)
+        recognize(Self.improved)
+
+        await reader.readScanAgain().value
+        XCTAssertEqual(reader.lastAnnouncement, "TextMouth couldn't read “\(book.title)” again, so it left the book as it was.")
+        await reader.leaveScan().value
+
+        let saved = try recordedBook(like: book)
+        XCTAssertEqual(saved.pageReaderVersion, Self.older)
+        XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([saved], access: .live).map(\.id), [book.id])
+        let again = await model.scanQuestion(about: book.id)
+        XCTAssertNil(again, "nothing is asked about a text that is no longer the file's")
+    }
+
     // MARK: Pages With Less Text
+
+    /// Nothing is asked, and no reading is left behind, when the text was
+    /// edited, or the book taken out of the library, while its pages were read.
+    func testPoorerPagesOfAnotherTextOrOfNoBookAreNotAskedAbout() async throws {
+        let edited = try makeScan(stamped: Self.older), gone = try makeScan("Quay", stamped: Self.older)
+        let model = makeModel(with: [edited, gone])
+        let cache = MarkdownCacheService.cacheURL(for: edited)
+        let own = Data((markdown(Self.words) + "\n\nA line of my own.").utf8)
+        recognize(Self.poorer) { page in
+            if page == 4 { XCTAssertNoThrow(try own.write(to: cache, options: .atomic)) }
+        }
+
+        let ofEdited = await model.readScanAgain(edited.id)
+
+        XCTAssertEqual(ofEdited, .ended("TextMouth couldn't read “\(edited.title)” again, so it left the book as it was."))
+        XCTAssertEqual(contents(of: cache), own)
+
+        let lastPage = expectation(description: "the last page is being read")
+        let goOn = DispatchSemaphore(value: 0)
+        recognize(Self.poorer) { page in
+            guard page == 4 else { return }
+            lastPage.fulfill()
+            _ = goOn.wait(timeout: .now() + 20)
+        }
+        async let ofGone = model.readScanAgain(gone.id)
+        await fulfillment(of: [lastPage], timeout: 20)
+        model.removeDeletedBook(gone)
+        goOn.signal()
+        let ending = await ofGone
+
+        XCTAssertEqual(ending, .stopped)
+        for book in [edited, gone] { XCTAssertNil(HeldTextReadings.reading(of: book.id), book.title) }
+    }
 
     /// Poorer pages are asked about in the reader, with nothing changed until
     /// then. Change Nothing is an answer to the first question too.

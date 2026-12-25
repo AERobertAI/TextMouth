@@ -131,7 +131,7 @@ Which of two Macs' places stands is decided at the record's write and at the ope
 - Edit Text's copy: BookTextEditSessions.Session.oldText is the session's copy of the text as TextMouth last took or wrote it, with the book's places, in MachineLocalPaths.editTextSnapshots, a folder of its own because the recovery of placeSnapshots deletes any folder it cannot read.
   It is kept by keepOldText(of:) and replaced at each take through BookTextEdit.textAside; textRebuilt replaces it too, and end deletes it.
   The static check(…placesFrom:) moves the places when the copy's digest matches the baseline's cache digest, that is, when the copy's bytes are the text the places were saved in, and commits them with the analysis.
-  A copy that does not match is not used, and nothing is copied for an audiobook. sweepLeftoverEditTexts(of:access:then:) keeps a copy whose book's content.md is only in the cloud (REV16 S1).
+  A copy that does not match is not used, and nothing is copied for an audiobook. sweepLeftoverTexts(of:access:then:) keeps a copy whose book's content.md is only in the cloud (REV16 S1).
 - Where the moves go: BookTextEdit.movedPlaces reaches the row, through ContentAnalysisSummary, and the readers, through LibraryBookUpdates.textReplaced(…movedPlaces:) and showEditedText(_:movedPlaces:).
   BookTextEditSettlement.readTaken carries the whole BookTextEdit.
   For an edit saved while TextMouth was closed, settleEditSavedWhileClosed uses the newest copy a quit left, and extractMissingContentCaches sweeps the rest.

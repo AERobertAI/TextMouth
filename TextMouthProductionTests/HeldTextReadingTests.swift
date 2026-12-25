@@ -214,6 +214,21 @@ final class HeldTextReadingTests: ScanReadingTestCase {
         XCTAssertNil(question)
     }
 
+    /// The launch forgets the readings of books that left the library with
+    /// their packages kept, and no others.
+    func testTheLaunchForgetsTheReadingsOfBooksThatAreGone() async throws {
+        let book = try makeScan(), gone = try makeScan("Quay")
+        _ = await redone([book, gone])
+        let looked = expectation(description: "the launch's pass")
+
+        let next = makeModel(with: [try recordedBook(like: book)])
+        next.extractMissingContentCaches { looked.fulfill() }
+        await fulfillment(of: [looked], timeout: 20)
+
+        XCTAssertNotNil(HeldTextReadings.reading(of: book.id))
+        XCTAssertNil(HeldTextReadings.reading(of: gone.id))
+    }
+
     /// A reading that waits goes once a later redo reads every page as well
     /// as before, and with its book.
     func testAReadingIsForgottenWithItsTextOrItsBook() async throws {
