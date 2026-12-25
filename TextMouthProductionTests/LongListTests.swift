@@ -663,6 +663,36 @@ final class LongListTests: XCTestCase {
         }
     }
 
+    /// VoiceOver stays inside a group, at its last button too, until the listener leaves it (VO-Shift-Up Arrow), and then goes from group to
+    /// group. So each bookmark's group lies in the list itself, right above the next one's, and its buttons in it from the first to the last:
+    /// with a gap in that, a listener would be stuck in one bookmark (FU105).
+    func testVoiceOverHasAWayFromEachBookmarkToTheNext() throws {
+        let reader = makeLongBookReader(openAt: 3, bookmarks: 5)
+        defer { reader.close() }
+        try withLongList(BookmarkPanelView(viewModel: reader)) { _, view in
+            let list = try XCTUnwrap(view.enclosingScrollView), groups = givenElements(of: view)
+            XCTAssertEqual(groups, view.elements)
+            XCTAssertEqual(list.accessibilityChildren()?.compactMap { $0 as? LongListElement }, groups)
+            for (group, next) in zip(groups, groups.dropFirst()) {
+                XCTAssertEqual(group.accessibilityFrame().minY, next.accessibilityFrame().maxY, accuracy: 0.01)
+            }
+            for group in groups {
+                let name = group.accessibilityLabel() ?? "nothing"
+                XCTAssertTrue(group.accessibilityParent() as? NSObject === list, name)
+                let buttons = try XCTUnwrap(group.accessibilityChildren() as? [LongListElement], name)
+                XCTAssertEqual(buttons.map { $0.accessibilityRole() }, Array(repeating: .button, count: BookmarkCommand.allCases.count), name)
+                for (button, next) in zip(buttons, buttons.dropFirst()) {
+                    XCTAssertEqual(button.accessibilityFrame().maxX, next.accessibilityFrame().minX, accuracy: 0.01, name)
+                }
+                for button in buttons {
+                    XCTAssertTrue(button.accessibilityParent() as? NSObject === group, name)
+                    XCTAssertEqual(button.accessibilityChildren()?.count, 0, name)
+                    XCTAssertTrue(group.accessibilityFrame().contains(button.accessibilityFrame()), name)
+                }
+            }
+        }
+    }
+
     /// VoiceOver goes from one bookmark to the next on their groups. A press there goes to the bookmark, as one of its row's button
     /// does.
     func testPressingABookmarksGroupGoesToTheBookmark() {
