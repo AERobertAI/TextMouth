@@ -151,6 +151,7 @@ struct PhoneRecordSheet: View {
             }
         } header: {
             Text(RecordingWording.recoveredHeading)
+                .phoneSecondaryText()
                 .accessibilityAddTraits(.isHeader)
         }
     }

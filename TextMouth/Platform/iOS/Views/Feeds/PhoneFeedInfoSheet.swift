@@ -183,6 +183,7 @@ struct PhoneFeedInfoSheet: View {
                     .frame(minHeight: 160)
             } header: {
                 Text(FeedWording.descriptionLabel)
+                    .phoneSecondaryText()
                     .accessibilityAddTraits(.isHeader)
             }
         }
@@ -251,6 +252,7 @@ struct PhoneFeedInfoSheet: View {
             )
         } header: {
             Text(FeedWording.ownSettingsHeading)
+                .phoneSecondaryText()
                 .accessibilityAddTraits(.isHeader)
         }
     }
