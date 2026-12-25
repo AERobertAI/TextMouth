@@ -14,7 +14,6 @@
     "TextMouth/Parsers/ArchiveEntryOverflow",
     "TextMouth/Parsers/ArchiveFileProvider.WriteFailure",
     "TextMouth/Parsers/AudioManifestProblem",
-    "TextMouth/Parsers/AudioParseError",
     "TextMouth/Parsers/AudioPlaybackFailure",
     "TextMouth/Parsers/BrailleFileError",
     "TextMouth/Parsers/BrailleTranslation.Failure",

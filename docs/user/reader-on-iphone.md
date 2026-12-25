@@ -22,7 +22,7 @@ If you start at Back and swipe past the title, VoiceOver passes these, one swipe
 - Go To, Return, and Book Actions.
 - Previous in Folder and Next in Folder.
 - Previous in Reading List and Next in Reading List, only for a book opened from the Reading List.
-- Show text as, the last button.
+- Show text as, and after it Show text by while formatted text shows a book with page numbers.
 - Only while the file of the book isn't on this iPhone: "This book's file isn't on this iPhone" and what follows from it (see [A text book without its file](syncing-your-library.md#a-text-book-without-its-file)).
 
 Swipe up on Play for Skip forward or down for Skip backward.
@@ -156,11 +156,12 @@ When the editor closes, VoiceOver's focus returns to where you opened it: Book A
   The iPhone has one editor, so there is nothing to choose.
 
 ## Show text as
-<!-- id: iphone-reader-show-text-as; keys: Formatted text, Plain text, Hidden, web view, paragraph, Go to Spoken Passage, page language; src: TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Models/BookContentWording.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift; status: planned; issues: FR95 -->
+<!-- id: iphone-reader-show-text-as; keys: Formatted text, Plain text, Hidden, web view, paragraph, Go to Spoken Passage, page language; src: TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Models/BookContentWording.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift -->
 
-Show text as is the last button on the screen, after the buttons that move to another book.
+Show text as is after the buttons that move to another book, and is the last button on the screen unless Show text by follows it.
 VoiceOver reads it as "Show text as, Plain text, button", and each double tap changes the value to the next of three: Plain text, Formatted text, Hidden, and back to Plain text.
 Its choice is kept on this iPhone, not synced, and it is the same for every book.
+Show text by, after it, has formatted text show one page of a book at a time (see [One page at a time](reader-pages.md#one-page-at-a-time-in-formatted-text)).
 Plain text, until you choose, is the text described under Book content above.
 
 - Formatted text takes Book content's place, at the same height.

@@ -91,3 +91,36 @@ enum BookContentMode: String, CaseIterable, Sendable {
         }
     }
 }
+
+// MARK: - Show Text By
+
+/// How much of a book's formatted text shows at once (FR95). The listener
+/// chooses it for each book with Show Text By, beside Show Text As, and it
+/// is kept with the book as its other choices are, so it goes to their other
+/// devices too (`Book.formattedTextScope`, `BookSharedValues.formattedTextScope`).
+///
+/// The whole book is no choice: `docs/architecture/formatted-text.md`, "One
+/// page at a time", says why.
+enum FormattedTextScope: String, CaseIterable, Sendable {
+    /// The chapter speech is in, or a part of one too long to show at once:
+    /// how every book shows until its listener chooses.
+    case chapter
+    /// One page at a time, as the book numbers its pages, for a book that
+    /// has more than one (`ReaderViewModel.hasSeveralPages`).
+    case page
+
+    /// The scope a book's row keeps as `kept`. None kept, or one that only a
+    /// later TextMouth knows, shows a chapter, and the row keeps its value.
+    init(kept: String?) {
+        self = kept.flatMap(Self.init(rawValue:)) ?? .chapter
+    }
+
+    /// The scope the iPhone's Show text by button makes from this one.
+    var next: FormattedTextScope {
+        self == .chapter ? .page : .chapter
+    }
+
+    /// The key a `Notification.Name.showBookContentBy` notification carries
+    /// its scope's raw value under.
+    static let userInfoKey = "formattedTextScope" // l10n: no (a user-info key)
+}

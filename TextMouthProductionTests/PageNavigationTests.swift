@@ -56,6 +56,39 @@ final class PageNavigationTests: XCTestCase {
         }
     }
 
+    // MARK: - The Formatted Text by Pages (FR95)
+
+    /// A book with pages shows its formatted text by the chapter until the
+    /// listener chooses the page, which is kept with that book in the library;
+    /// a value this version does not know shows the chapter and stays as it is
+    /// until they choose. A book without pages offers no choice and takes none.
+    func testTheFormattedTextsScopeIsTheBooksOwn() {
+        let reader = makePagedReader(pages: Self.fivePages)
+        defer { reader.close() }
+        /// The book's choice as the library keeps it.
+        func kept(_ reader: ReaderViewModel) -> String? {
+            reader.libraryViewModel.library.books.first { $0.id == reader.book.id }?.formattedTextScope
+        }
+        XCTAssertEqual(reader.formattedTextScope, .chapter)
+        reader.showFormattedText(by: .chapter)
+        XCTAssertNil(reader.book.formattedTextScope, "choosing what is in force wrote a choice")
+        reader.showFormattedText(by: .page)
+        XCTAssertEqual(reader.formattedTextScope, .page)
+        XCTAssertEqual(reader.book.formattedTextScope, "page")
+        XCTAssertEqual(kept(reader), "page")
+
+        reader.book.formattedTextScope = "a later version's"
+        XCTAssertEqual(reader.formattedTextScope, .chapter)
+        XCTAssertEqual(reader.book.formattedTextScope, "a later version's")
+
+        let plain = makePagedReader(pages: [])
+        defer { plain.close() }
+        XCTAssertNil(plain.formattedTextScope)
+        plain.showFormattedText(by: .page)
+        XCTAssertNil(plain.book.formattedTextScope)
+        XCTAssertNil(kept(plain))
+    }
+
     // MARK: - The Playback Bar's Pickers
 
     /// A picker for one book offers every unit, in the one order, when the

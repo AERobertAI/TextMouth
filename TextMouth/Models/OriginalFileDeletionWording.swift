@@ -125,3 +125,13 @@ struct OriginalFileDeletionWording: Equatable {
         }
     }
 }
+
+/// Why an original file stays although "After Importing a Book" would delete
+/// it: another file may lie at its path now (B265).
+struct OriginalFileChanged: LocalizedError {
+    /// The reason in `OriginalFileDeletionWording.failureSentence(reason:)`.
+    var errorDescription: String? {
+        // Translators: Why the original file of an imported book was not deleted or moved to the Trash. The sentence follows one such as "The original file “Notes.epub” could not be deleted:". "It" is that file.
+        InterfaceText.line("originalFileDeletion.changedSinceImport", "It changed after TextMouth began to import it.")
+    }
+}

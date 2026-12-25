@@ -701,6 +701,12 @@ final class PagesUpgradeTests: XCTestCase {
             pptxTitle("The Mole") + pptxShape(pptxParagraph("Mind the steps")) + pptxPicture(description: "mole.png")
                 + pptxShape(pptxParagraph("Berth nine is dry.")),
         ].map { pptxSlideXML($0) }
+        /// The document under a name an import takes for one: it goes by the extension, and `makeODT` names its packages as archives.
+        func makeNamedDocument() throws -> URL {
+            let file = try makeSandboxDirectory("Marked Pictures").appendingPathComponent("Quay.odt")
+            try FileManager.default.moveItem(at: makeODT(body: document), to: file)
+            return file
+        }
         // What the readers wrote before: each description a plain paragraph, a file's name too.
         let unmarked: @Sendable (String) -> String = {
             $0.replacingOccurrences(of: "!\\[([^\\]]*)\\]\\(<>\\)", with: "$1", options: .regularExpression)
@@ -712,7 +718,7 @@ final class PagesUpgradeTests: XCTestCase {
                 let what = "\(format), edited: \(isEdited)"
                 let world = try makeIntegrationWorld("Pages Upgrade Marked Pictures \(format) \(isEdited)")
                 let fixture = try makeBookBeforePages(
-                    file: format == .odt ? makeODT(body: document) : makePPTXPackage(slides: slides), places: places,
+                    file: format == .odt ? makeNamedDocument() : makePPTXPackage(slides: slides), places: places,
                     withPages: true, changingText: unmarked, recordingEdit: isEdited, stamp: earlier, in: world
                 )
                 XCTAssertEqual(fixture.book.format, format)

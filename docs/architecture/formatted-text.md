@@ -23,6 +23,11 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   While the text is hidden, `PhoneReaderControl.screen(timerRuns:textHidden:)` leaves Book content out and the button stays.
 - A switch moves VoiceOver into the new text only if it was in the old one, and focus in a text that is hidden goes to Play, so focus never stays on a view that has gone.
 - Speech never waits for the page: the reader tells the coordinator its place on `ReaderViewModel.spokenPlace` at each refresh.
+- How much shows at once is `FormattedTextScope` (chapter or page), a book's own choice (FR95).
+  `Book.formattedTextScope` is the text its row and its package's record keep, so a later version's value stays as it is and shows a chapter (`FormattedTextScope(kept:)`).
+  It syncs as one of `BookSharedValues.rowValues`, for which `SyncApplier.applyRowValues` reads no file again.
+  `ReaderViewModel.formattedTextScope` is nil for a book without several pages, which offers no choice.
+  The Mac's Show Text By posts `showBookContentBy`, and the iPhone's button calls `PhoneReaderModel.showTextByTheNextScope()`; both end in `ReaderViewModel.showFormattedText(by:)`.
 
 ## The writer and its map
 <!-- id: formatted-text-writer; keys: FormattedChapterWriter, FormattedChapter, FormattedBlock, blockID, lengthKeepingHTML, pre-wrap, page break, lang; src: TextMouth/Services/FormattedText/FormattedChapterWriter.swift, TextMouth/Base/XMLEscaping.swift, TextMouthProductionTests/FormattedChapterWriterTests.swift -->
@@ -135,7 +140,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   The rules are fixed text, so a failure is a bug, which a page loaded without them would hide.
 
 ## Following the speech
-<!-- id: formatted-text-follow; keys: FormattedTextFollowPolicy, SpokenSentencePolicy, aria-current, CSS Custom Highlight, tm-sentence, maximumWindowLength, scroll, Current location; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Base/WordRange.swift, TextMouth/Services/SpokenSentencePolicy.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouthProductionTests/FormattedTextFollowTests.swift; status: incomplete; issues: FR95 -->
+<!-- id: formatted-text-follow; keys: FormattedTextFollowPolicy, SpokenSentencePolicy, aria-current, CSS Custom Highlight, tm-sentence, maximumWindowLength, scroll, Current location; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Base/WordRange.swift, TextMouth/Services/SpokenSentencePolicy.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouthProductionTests/FormattedTextFollowTests.swift -->
 
 - The rule under all of them: nothing moves the text under VoiceOver.
   While focus is in the view it neither scrolls nor loads another chapter or window; the highlights still move, since they change nothing VoiceOver reads.
@@ -165,7 +170,6 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   The size is an estimate from the design's probe; phase 0's measurements on GitHub (`FORMATTED_MEASURE`) loaded 1,000,000 units in about 170 ms with 49 MB in the web process, and 3,400,000 in about 520 ms with 131 MB.
   VoiceOver's speed on a page that large is unmeasured, so the window stays at 200,000.
 - If the script finds a block whose text is not as long as the map says, the coordinator logs `FORMATTED_MAP_MISMATCH`: the highlights stop rather than paint the wrong words, and the view says "Formatted text can't follow the speech in this chapter."
-- Planned (FR95): a setting for how much of the book the page shows.
 
 ## The three settings and Play from VoiceOver's place
 <!-- id: formatted-text-following-settings; keys: Following, movesVoiceOverPreference, carriedKey, playStart, movesVoiceOver, playFromVoiceOverPlace, performMagicTap, highlightsEachWord; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift, TextMouth/Services/ConfigService.swift, TextMouth/Phone/PhoneSession.swift, TextMouthProductionTests/FormattedTextFollowingTests.swift -->
@@ -205,6 +209,25 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   It holds while `partButtonHasFocus` or `linkHasFocus` (a web link has focus, which Return presses; see [Web links](formatted-text-links.md#web-links)).
   Space is Play / Pause everywhere in the reader, so a keyboard-only person presses a part button with Return or VO-Space.
   A Return with no part button focused still opens the selected book.
+
+## One page at a time
+<!-- id: formatted-text-one-page; keys: FormattedTextScope, scopeChanged, shownPages, neighbor, breaks, Next page, Previous page, whole book; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Services/FormattedText/FormattedTextAlignment.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Models/BookContentMode.swift, TextMouthProductionTests/FormattedTextFollowTests.swift, TextMouthProductionTests/FormattedMarkdownWriterTests.swift -->
+
+- `FormattedTextCoordinator.Reader.pages` gives the book's page breaks while the listener has pages shown one at a time, and nil otherwise.
+  With nil, every rule is the chapter's.
+  With breaks, `FormattedTextFollowPolicy.window`, `part`, and `step` run on the page in place of the chapter, and a page longer than `maximumWindowLength` has parts that end where it does.
+- A page is a stretch of the reading text from its break to the next, never past its chapter.
+  The chapter's structure is read once and kept (`readStructure`), and the writers cut a paragraph, a list, or a table at the window's edge as they do for a part.
+  Writing a page takes 0.3 ms in a chapter of 200,000 characters and 1.6 ms in one of 3.4 million, on a Mac.
+  `FormattedTextFollowPolicy.breaks(of:inChapter:writtenIn:ofLength:)` keeps the next page's number off this one.
+- `showPart` serves Previous page and Next page, which are the part buttons with other words, and goes on into the nearest chapter that shows anything (`neighbor`).
+  Unlike Next part, it asks for no focus: where VoiceOver should go is the user's to say.
+- `scopeChanged()` shows the new amount around the paragraph focus is on, or around the spoken place, and moves no focus.
+- `contentChanged()` shows a book's new pages when it was read again (`shownPages`), by the rules speech turns pages by.
+- [A book's own document](formatted-text-own.md#one-page-of-a-document) is loaded whole for each page, and the script hides what is not on it.
+- The whole book is not offered.
+  A book's own documents have style sheets and ids of their own, so they can't be one page.
+  A book that TextMouth writes itself could be one, and the tests that measure what that costs are in [its tests](../developer/testing-formatted-text.md#tests-of-one-page-at-a-time).
 
 ## Reloads and failures
 <!-- id: formatted-text-reloads; keys: webViewWebContentProcessDidTerminate, FORMATTED_LOAD_FAILED, FORMATTED_SCRIPT_FAILED, dropPage, isLatest, web process, background; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouthProductionTests/FormattedTextScriptTests.swift -->
