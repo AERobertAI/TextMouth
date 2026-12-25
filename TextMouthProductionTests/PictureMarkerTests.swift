@@ -317,13 +317,14 @@ final class PictureMarkerTests: XCTestCase {
         let markdown = try HTMLToMarkdownConverter.convert(html)
 
         XCTAssertEqual(PictureMarkdown.images(in: markdown).map(\.destination), ["plan.png", "tides.png"], markdown)
-        let plain = "Moorings and quays\n\nThe ferry berths here.\n\nThe flood runs north."
+        // A heading without words is an empty paragraph, as it was before.
+        let plain = "Moorings and quays\n\nThe ferry berths here.\n\n\n\nThe flood runs north."
         XCTAssertEqual(try chapter(markdown).text, plain)
         let description = PictureFixtures.machine("3fa9c1d2e4b60718", "A chart.")
         let read = try chapter(PictureMarkdown.weaving(markdown) { _ in description })
         XCTAssertEqual(
             read.text,
-            "Moorings and quays\n\n\(description.line)\n\nThe ferry berths here.\n\n\(description.line)\n\nThe flood runs north."
+            "Moorings and quays\n\n\(description.line)\n\nThe ferry berths here.\n\n\n\n\(description.line)\n\nThe flood runs north."
         )
         XCTAssertEqual(read.headings.map(\.text), try chapter(markdown).headings.map(\.text), "a description names no section")
     }
