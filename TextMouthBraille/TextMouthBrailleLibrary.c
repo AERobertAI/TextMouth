@@ -2088,6 +2088,27 @@ is_misread_at_end(const widechar *cells, int start, int i, int end, int n, int c
 }
 
 /*
+ * Whether the ⠒ or ⠦ at `cells[i]`, in the word `cells[start..end)` of contracted EBAE, is the mark of
+ * two words with no space between, "yes:no" and "yes?no", which liblouis read as "yesccno" and
+ * "yes8no": "cc" comes after a vowel alone, and ⠦ is no contraction. Nothing but letters, "ea",
+ * "bb", "cc", and "dd" is on either side, and marks around the whole, but no ⠴ that would end a
+ * quotation which ⠦ began.
+ */
+static int
+is_mark_between_words(const widechar *cells, int start, int i, int end) {
+	int k = i - 1;
+	if (cells[i] != CELL_236 && (cells[i] != CELL_25 || is_one_of(cells[k], "aeiou"))) return 0;
+	while (k >= start && (is_upper_sign(cells[k]) || cells[k] == CELL_6)) k--;
+	while (k >= start && is_leading_mark(cells[k])) k--;
+	if (k >= start) return 0;
+	for (k = i + 1; k < end; k++)
+		if (cells[i] == CELL_236 && cells[k] == CELL_356) return 0;
+	for (k = i + 1; k < end && !only_trailing_marks(cells, k, end); k++)
+		if (!is_upper_sign(cells[k]) && cells[k] != CELL_6 && !is_one_of(cells[k], "1234")) return 0;
+	return 1;
+}
+
+/*
  * The mark at `cells[i]`, inside the word `cells[start..end)` of `cells[0..n)`,
  * as a cell of TextMouth's own, where liblouis would read the digit or the
  * letters that the mark's cell also is; 0 for any other cell. `part` holds the
@@ -2098,7 +2119,10 @@ is_misread_at_end(const widechar *cells, int start, int i, int end, int n, int c
  * - A mark between letters, the same, in uncontracted EBAE and after a letter
  *   sign, where nothing is contracted: "x,y" ⠰⠭⠂⠽, "5a.m." ⠼⠑⠰⠁⠲⠍⠲ (13.2).
  *   Elsewhere it is "ea", "bb", "cc", or "ff", but for those before a hyphen,
- *   ""yes"-man", and the full stop: "p.12" (17.5a), and `is_full_stop`.
+ *   ""yes"-man", the full stop: "p.12" (17.5a), and `is_full_stop`, and
+ *   `is_mark_between_words`.
+ * - A full stop that begins a word, before a capital sign, ".NET" ⠲⠠⠠⠝⠑⠞, which
+ *   liblouis read as "dis", and in uncontracted EBAE as "$".
  * - A semicolon after a round bracket (`is_semicolon_after_bracket`).
  * - A round bracket ⠶, a 7 or "gg", beside a number, as in "47(1)" ⠼⠙⠛⠶⠼⠁⠶ and
  *   "H(2)O" (the manual, 14.6 and 17.5a), and beside letters, "word(s)", in
@@ -2165,6 +2189,8 @@ mark_inside_word(const widechar *cells, int start, int i, int end, int n, const 
 		return is_beside ? (open ? CELL_WITH : CELL_OF) | OWN_DOTS : 0;
 	}
 	if (mark == CELL_36) {
+		/* "-.NET" ⠤⠲⠠⠠⠝⠑⠞ */
+		int is_before_stop = opens_word(cells, start, i) && next == CELL_256 && i + 2 < end && cells[i + 2] == CELL_6;
 		/* "com" never comes before "gg", so ⠤⠶ begins "-(e)s". */
 		int is_before_bracket = next == CELL_2356 && i + 2 < end;
 		/* Letters with a full stop are initials, "J.-P.", and in a word with a number they are
@@ -2172,16 +2198,17 @@ mark_inside_word(const widechar *cells, int start, int i, int end, int n, const 
 		int is_read_right = is_after && before != CELL_256 && numbers->number_end < 0;
 		int follows_mark = contracted && is_trailing_mark(before) && !is_read_right &&
 				!opens_word(cells, start, i) && is_before_hyphen(cells, i, end);
-		return before != mark && (follows_mark || ((is_before || is_before_bracket) && !is_after && !letters)) ? mark | OWN_DOTS : 0;
+		return before != mark && (follows_mark || is_before_stop || ((is_before || is_before_bracket) && !is_after && !letters)) ? mark | OWN_DOTS : 0;
 	}
 	if (mark == CELL_256 && is_before && (before == CELL_36 || (before == CELL_2356 && numbers->bracket == 2)))
 		return CELL(D1 | D2 | D4 | D6) | OWN_DOTS;
 	if (is_semicolon_after_bracket(cells, start, i)) return mark | OWN_DOTS;
+	if (mark == CELL_256 && next == CELL_6 && before != CELL_4 && before != CELL_456 && (opens_word(cells, start, i) || (i > start + 1 && joint_length(cells, i - 2, i) == 2))) return mark | OWN_DOTS;
 	if (!is_trailing_mark(mark) || mark == CELL_3 || is_last) return 0;
 	/* The dollar sign after letters is ⠈⠲ ("US$5", 13.1e), and after another
 	   mark it is ⠲ ("fee[$5]"). */
 	if (letters && before != CELL_4 && !is_trailing_mark(before))
-		is_after = is_spelled || is_before_hyphen(cells, i, end) ||
+		is_after = is_spelled || is_before_hyphen(cells, i, end) || is_mark_between_words(cells, start, i, end) ||
 				(mark == CELL_256 && (is_before || is_full_stop(part, cells, start, i, end, numbers->marks_end)));
 	return is_after ? mark | OWN_DOTS : 0;
 }
@@ -4895,14 +4922,17 @@ mark_cell(widechar mark) {
 /*
  * Writes the cells of `mark`, a character that is no letter, to `out`: where
  * it is inside a word (`is_inside`) and one of the marks . , ; : ! ?, its own
- * cell. A mark that begins a word stays as liblouis wrote it, ".NET" and
- * "C/.NET", for its own cell would read as "dis" there, and ⠆ as "be".
+ * cell. So has a full stop that begins a word in capitals, ".NET" ⠲⠠⠠⠝⠑⠞, for
+ * liblouis's ⠨ there is the italic sign, and "dis" never comes before a capital
+ * sign. Any other mark that begins a word stays as liblouis wrote it, ".com" and
+ * "C/.net", for its own cell would read as "dis" there, and ⠆ as "be".
  */
 static void
 put_mark(const widechar *print, int count, int contracted, int is_inside, const translation *t, print_piece mark, cell_list *out) {
 	const widechar *cells = t->chars + mark.start;
 	int length = mark.end - mark.start;
-	widechar cell = is_inside && length > 0 && mark.next < count ? mark_cell(print[mark.i]) : 0;
+	int is_first_stop = print[mark.i] == '.' && mark.next < count && is_print_capital(print[mark.next]) && begins_quotation(print, mark.i);
+	widechar cell = (is_inside || is_first_stop) && length > 0 && mark.next < count ? mark_cell(print[mark.i]) : 0;
 	/* "...the ellipsis should be ... punctuated as a word" (Rule I.7), ⠄⠄⠄⠂, not ⠄⠄⠄⠈⠂. */
 	if (length == 2 && cells[0] == CELL_4 && mark.i > 0 && (print[mark.i - 1] == ELLIPSIS || (print[mark.i - 1] == '.' && mark.i > 1 && print[mark.i - 2] == ELLIPSIS))) {
 		put_cell(out, cells[1]);
@@ -4916,7 +4946,7 @@ put_mark(const widechar *print, int count, int contracted, int is_inside, const 
 				(length > 1 || (contracted && cell == CELL_23 && word_end(print, mark.next, count) == mark.next + 1));
 		put_cell(out, cell);
 		if (is_signed) put_cell(out, CELL_56);
-	} else if (cell == CELL_256 && is_print_letter(print[mark.i - 1]) && length == 2 && cells[0] == CELL_3456 && cells[1] == CELL_46) {
+	} else if (cell == CELL_256 && mark.i > 0 && is_print_letter(print[mark.i - 1]) && length == 2 && cells[0] == CELL_3456 && cells[1] == CELL_46) {
 		put_cell(out, cell);
 		put_cell(out, CELL_3456);
 	} else {

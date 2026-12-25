@@ -411,6 +411,15 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         ])
     }
 
+    /// A mark of two words with no space between, and a full stop before capitals: "yesccno", "yes8no", and "disNET" (B219).
+    func testAColonAndAQuestionMarkBetweenWords() throws {
+        try assertFixed([
+            ("YES3NO", "yes:no"), ("8YES3NO0", "\"yes:no\""), ("YES8,NO4", "yes?No."), ("DC3CR1TOR1", "dc:creator,"), ("4,,NET", ".NET"), ("74,,NET7", "(.NET)"),
+            ("-4,,NET", "-.NET"), ("_/4,,NET", "/.NET"),
+        ])
+        try assertUnchanged([("A3\\NT", "account"), ("SO3]", "soccer"), ("SU3E/", "succest"), ("4COV]", "discover"), ("@4,,TMP", "$TMP")])
+    }
+
     // MARK: - Initials
 
     /// EBAE writes an initial without a letter sign (Rule II.12.b), so "M." and "More."
