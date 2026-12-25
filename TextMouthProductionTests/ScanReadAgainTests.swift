@@ -129,7 +129,7 @@ final class ScanReadAgainTests: ScanReadingTestCase {
 
         XCTAssertEqual(try text(of: book), markdown(Self.words))
         XCTAssertFalse(model.textRereads.quitWork().isRunning())
-        XCTAssertNil(model.readingAgainRefusal(of: [book]), "the book can be used")
+        XCTAssertNil(model.readingAgainRefusal(of: book.id), "the book can be used")
         // The listener has gone on to the third page, and marks a place there.
         let shown = try XCTUnwrap(reader.content)
         reader.navigateTo(chapterIndex: 0, characterOffset: try offset(of: "beside", in: shown))
