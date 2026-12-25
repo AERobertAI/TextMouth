@@ -465,3 +465,133 @@ class ReadViewTests(ReadingTestCase):
         self.ok("team", "create", "beta", "board", "--purpose", "p")
         self.ok("register", "alpha", "--team", "board")
         self.assertIn("bbs.py read --team board --routine --since 1\n", self.ok("read", "--team", "board"))
+
+
+class QuestionTests(ReadingTestCase):
+    """`questions`: what a name still has to answer, and what it still waits for."""
+
+    def ask(self, sender: str, to: str, topic: str, *args: str) -> int:
+        """Post a question and return its id."""
+        return self.post(sender, topic, "--to", to, "--tag", "question", *args)
+
+    def open(self, name: str) -> dict:
+        """Ids of the open questions to and from a name."""
+        found = self.ok_json("questions", name)
+        return {side: [post["id"] for post in found[side]] for side in ("to", "from")}
+
+    def test_the_open_questions_to_and_from_a_name(self) -> None:
+        to_alpha = self.ask("beta", "alpha", "Which limit?", "--body", text_of(200))
+        from_alpha = self.ask("alpha", "gamma", "Whose file is it?")
+        self.ask("beta", "gamma", "Not alpha's")
+        self.assertEqual(self.open("alpha"), {"to": [to_alpha], "from": [from_alpha]})
+        text = self.ok("questions", "alpha")
+        self.assertIn("1 open question to alpha:", text)
+        self.assertIn("w200", text, "what alpha has to answer is whole")
+        self.assertIn("1 open question from alpha:", text)
+        self.assertEqual(self.ok("questions", "orchestrator"), "No open questions to or from orchestrator.\n")
+
+    def test_a_reply_or_a_public_post_naming_it_by_its_addressee_answers_a_question(self) -> None:
+        by_reply = self.ask("beta", "alpha", "One?")
+        in_public = self.ask("beta", "alpha", "Two?")
+        unanswered = self.ask("beta", "alpha", "Three?")
+        self.post("alpha", "Yes", "--reply-to", str(by_reply))
+        self.post("alpha", "Both merge", "--body", f"(answer to #{in_public})")
+        self.post("gamma", f"I wonder about #{unanswered} too")
+        self.post("beta", f"#{unanswered} is still open")
+        self.assertEqual(self.open("alpha")["to"], [unanswered])
+        self.assertEqual(self.open("beta")["from"], [unanswered])
+
+    def test_anyone_else_may_answer_a_question_to_all(self) -> None:
+        question = self.ask("beta", "all", "Does anyone hold the lane?")
+        self.post("beta", "More on it", "--reply-to", str(question))
+        self.assertEqual(self.open("beta")["from"], [question])
+        self.post("gamma", "I do", "--reply-to", str(question))
+        self.assertEqual(self.open("beta")["from"], [])
+
+    def test_a_question_to_all_that_names_an_agent_is_one_to_it(self) -> None:
+        question = self.ask("beta", "all", "To alpha: may I have the parser?")
+        self.assertEqual(self.open("alpha")["to"], [question])
+        self.assertEqual(self.open("gamma")["to"], [])
+        # An answer by someone else leaves it open: alpha was asked.
+        self.post("gamma", "Not my file", "--reply-to", str(question))
+        self.assertEqual(self.open("alpha")["to"], [question])
+        self.post("alpha", "Take it", "--reply-to", str(question))
+        self.assertEqual(self.open("alpha")["to"], [])
+
+    def test_a_corrected_question_is_closed(self) -> None:
+        question = self.ask("beta", "alpha", "May I change the parser?")
+        self.post("beta", "I found another way", "--corrects", str(question))
+        self.assertEqual(self.open("alpha")["to"], [])
+
+    def test_since_leaves_out_the_older_ones(self) -> None:
+        first, second = self.ask("beta", "alpha", "One?"), self.ask("beta", "alpha", "Two?")
+        found = self.ok_json("questions", "alpha", "--since", str(first))
+        self.assertEqual([post["id"] for post in found["to"]], [second])
+        self.assertIn("unknown agent", self.fails("questions", "nobody"))
+
+
+class AbsenceTests(ReadingTestCase):
+    """What `post` says of an addressee who won't read it, and of who claims the files."""
+
+    def say(self, *args: str) -> str:
+        """Beta's post with a stock topic, as its answer reads."""
+        return self.ok("post", "beta", "--topic", "news", *args)
+
+    def test_no_word_about_an_agent_at_work(self) -> None:
+        with self.clock(NOON):
+            self.ok("heartbeat", "alpha")
+            self.assertEqual(self.say("--to", "alpha"), "Posted #1 (notice) to alpha.\n")
+            self.assertEqual(self.ok_json("post", "beta", "--topic", "x", "--to", "alpha")["warning"], "")
+
+    def test_an_agent_that_said_it_was_done(self) -> None:
+        with self.clock(NOON):
+            done = self.post("alpha", "done: feature/alpha")
+            label = bbs.local_label(bbs.to_utc_text(NOON))
+            self.assertIn(f"alpha said that it was done (#{done}, {label}).", self.say("--to", "alpha"))
+            self.assertNotIn("done", self.say(), "a post to all has no addressee to warn of")
+        with self.clock(NOON + dt.timedelta(minutes=30)):
+            self.ok("inbox", "alpha")  # it goes on after all
+            self.assertNotIn("done", self.say("--to", "alpha"))
+
+    def test_an_agent_without_life_for_hours(self) -> None:
+        with self.clock(NOON):
+            self.ok("heartbeat", "alpha")
+        with self.clock(NOON + dt.timedelta(hours=bbs.ABSENT_AFTER_HOURS, minutes=1)):
+            self.assertIn("alpha was last seen 3 hours ago.", self.say("--to", "alpha"))
+
+    def test_an_agent_that_lives_but_does_not_read(self) -> None:
+        with self.clock(NOON):
+            self.say("--to", "orchestrator")
+            self.ok("inbox", "orchestrator")
+            self.say("--to", "orchestrator")
+        with self.clock(NOON + dt.timedelta(hours=1)):
+            self.post("orchestrator", "I am at work")
+            self.assertNotIn("hasn't read", self.say("--to", "orchestrator"))
+        with self.clock(NOON + dt.timedelta(hours=4)):
+            self.post("orchestrator", "I am still at work")
+            label = bbs.local_label(bbs.to_utc_text(NOON))
+            text = self.say("--to", "orchestrator")
+            self.assertIn(f"orchestrator hasn't read any of the last 2 posts to it, the oldest from {label}.", text)
+            self.assertIn("Don't wait for an answer here", text)
+            self.ok("inbox", "orchestrator")
+            self.assertNotIn("hasn't read", self.say("--to", "orchestrator"))
+
+    def test_the_claims_of_agents_that_are_gone_are_told_apart(self) -> None:
+        file = ["--file", "TextMouth/Services/Zip.swift"]
+        with self.clock(NOON):
+            self.ok("claim", "gamma", "TextMouth/Services/Zip.swift")
+            self.ok("heartbeat", "alpha")
+            self.post("alpha", "done: feature/alpha")
+            text = self.say("--to", "alpha", *file)
+            self.assertIn("Claimed by: gamma (TextMouth/Services/Zip.swift).", text)
+            self.assertIn("Claimed by agents no longer at work: alpha (TextMouth/Services/).", text)
+            self.post("gamma", "done: feature/gamma")
+            text = self.say(*file)
+            self.assertIn("No other agent at work claims these files.", text)
+            self.assertIn("no longer at work: alpha (TextMouth/Services/), gamma", text)
+
+    def test_questions_say_who_will_not_answer(self) -> None:
+        with self.clock(NOON):
+            self.say("--to", "alpha", "--tag", "question")
+            self.post("alpha", "done: feature/alpha")
+            self.assertIn("alpha said that it was done", self.ok("questions", "beta"))

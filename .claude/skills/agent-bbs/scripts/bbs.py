@@ -150,6 +150,17 @@ TEAM_LINE = re.compile(r"(Added|Assigned|Moved) task \d|Joined team |Added .+ to
 #: How much a post concerns a reader (``concern``).
 NOT_YOURS, TOUCHES, FOR_YOU = range(3)
 
+#: Hours after which an agent that did nothing on the board counts as gone, and
+#: one that reads none of its posts as not reading. Between two posts of one
+#: agent, 98 in 100 pauses are shorter.
+ABSENT_AFTER_HOURS = 3
+
+#: The topic by which an agent says that its work is over, and the minutes it
+#: may still spend on the board then (a last inbox, a release) without having
+#: gone on.
+DONE_TOPIC = re.compile(r"done\b", re.IGNORECASE)
+DONE_WITHIN_MINUTES = 10
+
 #: How many messages `read` shows when neither --last nor --since is given.
 DEFAULT_READ_COUNT = 20
 
@@ -1191,6 +1202,45 @@ def describe_agent(agent: dict) -> str:
     )
 
 
+def departure(conn: sqlite3.Connection, name: str) -> str:
+    """Say in a sentence why an agent counts as gone, or "" while it is at work.
+
+    Its newest post said that it was done and it did nothing since, or it has
+    shown no life for ABSENT_AFTER_HOURS.
+    """
+    last_seen = from_utc_text(conn.execute("SELECT last_seen FROM agents WHERE name = ?", (name,)).fetchone()[0])
+    newest = conn.execute(
+        "SELECT id, posted_at, topic FROM messages WHERE sender = ? ORDER BY id DESC LIMIT 1", (name,)
+    ).fetchone()
+    if newest is not None and DONE_TOPIC.match(newest["topic"]):
+        if last_seen - from_utc_text(newest["posted_at"]) <= dt.timedelta(minutes=DONE_WITHIN_MINUTES):
+            return f"{name} said that it was done (#{newest['id']}, {local_label(newest['posted_at'])})."
+    if utc_now() - last_seen > dt.timedelta(hours=ABSENT_AFTER_HOURS):
+        return f"{name} was last seen {ago_label(to_utc_text(last_seen))}."
+    return ""
+
+
+def unlikely_reader(conn: sqlite3.Connection, name: str) -> str:
+    """Say in a sentence why an agent won't read a new post, or "" when nothing speaks for that.
+
+    It is gone, or it is at work but has read nothing that was sent to it by
+    name for ABSENT_AFTER_HOURS, as one that follows the others another way.
+    """
+    unread = conn.execute(
+        "SELECT COUNT(*) AS number, MIN(posted_at) AS oldest FROM messages WHERE recipient = :name AND id >"
+        " (SELECT COALESCE(MAX(r.message_id), 0) FROM reads r JOIN messages m ON m.id = r.message_id"
+        "  WHERE r.agent = :name AND m.recipient = :name)",
+        {"name": name},
+    ).fetchone()
+    reason = departure(conn, name)
+    if not reason and unread["number"]:
+        if utc_now() - from_utc_text(unread["oldest"]) > dt.timedelta(hours=ABSENT_AFTER_HOURS):
+            number = unread["number"]
+            posts = "the last post to it," if number == 1 else f"any of the last {number} posts to it, the oldest"
+            reason = f"{name} hasn't read {posts} from {local_label(unread['oldest'])}."
+    return reason
+
+
 def cmd_register(args: argparse.Namespace, conn: sqlite3.Connection) -> Outcome:
     """Create an agent, or update an existing one's role and branch.
 
@@ -1857,6 +1907,7 @@ def cmd_post(args: argparse.Namespace, conn: sqlite3.Connection) -> Outcome:
                 raise UserError("post needs --topic (only a reply may leave it out)")
             topic = reply_topic(parent["topic"])
         check_rule(conn, args, sender, recipient)
+        warning = "" if is_to_many(recipient) else unlikely_reader(conn, recipient)
         message_id = insert_message(
             conn, sender, recipient, args.tag, topic, body,
             reply_to=reply_to, files=files, corrects=args.corrects, replaces=args.replaces, until=args.until,
@@ -1867,13 +1918,20 @@ def cmd_post(args: argparse.Namespace, conn: sqlite3.Connection) -> Outcome:
             for claim in load_claims(conn)
             if claim["agent"] != sender and any(patterns_overlap(claim["pattern"], path) for path in files)
         ]
+        gone = {holder["agent"] for holder in holders if departure(conn, holder["agent"])}
     replying = f", {'correcting' if args.corrects else 'in reply to'} #{parent['id']}" if parent else ""
     lines = [f"Posted #{message['id']} ({message['tag']}{describe_standing(message)}) to {recipient}{replying}."]
-    if holders:
-        lines.append("Claimed by: " + ", ".join(f"{h['agent']} ({h['pattern']})" for h in holders) + ".")
+    if warning:
+        lines.append(f"{warning} Don't wait for an answer here; say it in your report too.")
+    at_work = [f"{h['agent']} ({h['pattern']})" for h in holders if h["agent"] not in gone]
+    left = [f"{h['agent']} ({h['pattern']})" for h in holders if h["agent"] in gone]
+    if at_work:
+        lines.append(f"Claimed by: {', '.join(at_work)}.")
     elif files:
-        lines.append("No other agent claims these files.")
-    return Outcome({**message, "claimed_by": holders}, "\n".join(lines))
+        lines.append("No other agent at work claims these files.")
+    if left:
+        lines.append(f"Claimed by agents no longer at work: {', '.join(left)}.")
+    return Outcome({**message, "claimed_by": holders, "warning": warning}, "\n".join(lines))
 
 
 def cmd_read(args: argparse.Namespace, conn: sqlite3.Connection) -> Outcome:
@@ -2056,9 +2114,14 @@ def concern(message: dict, reader: Optional[Reader]) -> int:
     return TOUCHES if touches else NOT_YOURS
 
 
+def is_to_many(recipient: str) -> bool:
+    """Whether a recipient is everyone or a team's channel, not one agent."""
+    return recipient == EVERYONE or team_from_address(recipient) is not None
+
+
 def is_routine_line(message: dict) -> bool:
     """Whether a post to many is only a line that its kind always has: a commit's, or the board's own on a team."""
-    if message["body"] or not (message["to"] == EVERYONE or message["to"].startswith(TEAM_PREFIX)):
+    if message["body"] or not is_to_many(message["to"]):
         return False
     return (COMMIT_LINE if message["tag"] == "commit" else TEAM_LINE).match(message["topic"]) is not None
 
@@ -2230,6 +2293,53 @@ def cmd_inbox(args: argparse.Namespace, conn: sqlite3.Connection) -> Outcome:
             reader=reader, grouped=not (args.routine or args.tag), mark_unread=not args.unread,
         )
     return Outcome(messages, text)
+
+
+def cmd_questions(args: argparse.Namespace, conn: sqlite3.Connection) -> Outcome:
+    """List the open questions to an agent, whole, and from it, by topic, oldest first.
+
+    A question to many is one to each agent it names. The agent asked answers
+    it with a reply or with any post that names it as #ID; a question to many
+    counts as answered for its author once anyone else did that. A corrected
+    question is closed.
+    """
+    name = require_agent(conn, args.name, touch=False)
+    reader, answers = load_reader(conn, name), load_answers(conn)
+    where, params = ["m.tag = 'question'"], []
+    if args.since is not None:
+        condition, value = args.since.condition()
+        where.append(condition)
+        params.append(value)
+    questions = [post for post in query_messages(conn, where=where, params=params) if "corrected_by" not in post]
+    senders = {row["id"]: row["sender"] for row in conn.execute("SELECT id, sender FROM messages")}
+
+    def answerers(question: dict) -> FrozenSet[str]:
+        """Return everyone but its author who answered a question."""
+        return frozenset(senders[post] for post in answers.get(question["id"], [])) - {question["from"]}
+
+    asked = [
+        post
+        for post in questions
+        if (post["to"] == name or (post["from"] != name and is_to_many(post["to"]) and reader.named.search(
+            f"{post['topic']}\n{post['body']}")))
+        and name not in answerers(post)
+    ]
+    waiting = [
+        post
+        for post in questions
+        if post["from"] == name and not (answerers(post) if is_to_many(post["to"]) else post["to"] in answerers(post))
+    ]
+    parts = []
+    if asked:
+        parts.append(describe_messages(f"{plural(len(asked), 'open question')} to {name}:", asked))
+    if waiting:
+        lines = [f"{plural(len(waiting), 'open question')} from {name}:"]
+        for post in waiting:
+            reason = "" if is_to_many(post["to"]) else unlikely_reader(conn, post["to"])
+            lines.append(describe_at(NOT_YOURS, post) + (f"\n  {reason}" if reason else ""))
+        parts.append("\n".join(lines))
+    text = "\n\n".join(parts) or f"No open questions to or from {name}."
+    return Outcome({"to": asked, "from": waiting}, text)
 
 
 def take_unread(
@@ -3159,6 +3269,10 @@ def build_parser() -> BoardArgumentParser:
     inbox.add_argument("--peek", action="store_true", help="leave the messages shown unread")
     inbox.add_argument("--team", metavar="TEAM", help=team_help)
     view_options(inbox)
+
+    questions = command("questions", cmd_questions, "list the open questions to and from an agent")
+    questions.add_argument("name", metavar="NAME", help="an agent name")
+    questions.add_argument("--since", type=parse_since, metavar="ID_OR_TIME", help=since_help)
 
     watch = command("watch", cmd_watch, "print your unread messages, then new ones as they arrive")
     watch.add_argument("name", help="your agent name")
