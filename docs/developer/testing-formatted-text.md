@@ -32,7 +32,7 @@ The formatted Book content (FR78) is described in [The formatted Book content](.
   The tree is tested on no machine until FU42 reads it in a Mac UI test.
 - The first responder test for Control-Tab in `FormattedTextCommandsTests` runs only on GitHub because it can move VoiceOver.
 - `FormattedTextVoiceOverUITests` turns VoiceOver on, so no train or suite runs it: [VoiceOver tests on GitHub](testing-voiceover.md#the-formatted-text-tests) says how it is run by hand.
-- `FORMATTED_FOCUS` on the iPhone is logged by no test: the hand test reads it.
+- `FORMATTED_FOCUS` on the iPhone is read by the VoiceOver tests alone.
 - The log lines the app writes (`FORMATTED_RULES_FAILED` and the rest) are in [Logs](../architecture/state/logs.md#log-tags-the-formatted-book-content).
 
 ## Tests of the following settings, parts, and B57
@@ -68,8 +68,11 @@ The classes of the area `formatted` that phase 2 added or grew:
 - `ReaderUITests` chooses Page on the iPhone and turns one; no test opens the Mac's Show Text By in a real menu bar.
 - `FormattedTextPagesVoiceOverUITests` turns VoiceOver on, so it runs only when sent by hand: whether VoiceOver stays put as speech turns pages, and whether it goes along with skips, Go to Page, Next page, and Previous page.
   The Mac has no such test.
-  A listener must hear the new paragraph once.
-  So after each command the log has, with the seconds since its last press, VoiceOver's words and the app's own lines on where the page's focus and VoiceOver landed, and the test fails when VoiceOver landed on a paragraph twice.
+  After each command the log has, with the seconds since its last press, VoiceOver's words and the app's own lines on where it sent VoiceOver and where that landed.
+  The test holds them to each other: VoiceOver stands where the app sent it, landed there once, and said that paragraph and no other.
+  Where VoiceOver was there already it lands nowhere, and a paused skip says the sentence.
+  With Play from VoiceOver's place on, each swipe must tell the app its paragraph; the two-finger double tap itself is a hand check.
+  After a wrong try the next ones are still judged by where the speech is, so each failure in the list is one of its own.
 - What a whole book in one page would cost is measured by two tests:
   - `FormattedTextMeasurementTests` (`FORMATTED_MEASURE`, above), in time and memory;
   - `FormattedTextVoiceOverUITests` (`VOPROBE formatted-size`), in VoiceOver's moves through 20,000, 200,000, and 1,000,000 characters.

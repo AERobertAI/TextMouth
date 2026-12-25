@@ -260,11 +260,13 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 - `ReaderControlsFocus.place` gives the keyboard up first (AppKit's makeFirstResponder with no view), then focuses Play: SwiftUI draws Play, and a web view left as first responder would count as holding focus and never follow again.
   The reader's keys still work, since the app's key monitor takes them whatever the first responder is.
   Control-Tab and Control-Shift-Tab are `KeyBinding.dialogKeys`, so a sheet keeps them.
-- Go to Spoken Passage (`ReaderViewModel.goToSpokenPassage`) moves the view even with focus in it, since the command is the person's own, and in plain text or hidden says where it works.
-- The iPhone's VoiceOver moves no keyboard focus.
-  `PhoneFormattedFocusWatcher` reads where VoiceOver is from the frame of the element it focused, and from the page's own `focusin`.
-  There are three answers: in the text, outside it (also while a sheet covers the reader), and unknown, in which the view holds still.
-  `FORMATTED_FOCUS` logs the block, with `by=point` when it was read from a frame.
+- Go to Spoken Passage (`ReaderViewModel.goToSpokenPassage`) moves the view even with focus in it, and in plain text or hidden says where it works.
+- The iPhone's VoiceOver moves no keyboard focus, and UIKit names one element for every paragraph of a page.
+  So `PhoneFormattedFocusWatcher` reads from its frame only whether VoiceOver is in the text, outside it (also under a sheet), or unknown, in which the view holds still.
+  The paragraph is told by the page's `focusin` just before VoiceOver lands (`landingAfterFocus`): where the app sent it, on a page's button, and at a swipe onto a paragraph that `tellOfSwipes` made one element.
+  It does so only with Play from VoiceOver's place on, since the paragraph's texts become one item, and never where a link would be lost.
+  Any other landing makes the paragraph unknown (`voiceOverMovedInText()`), and a skip then asks VoiceOver there.
+  When no landing follows, VoiceOver was there, and a paused skip's sentence is announced (`sayIfVoiceOverStays`).
   [Go to Spoken Passage](platforms-phone-reader.md#book-content-and-the-magic-tap) lets Book Actions finish closing before it moves the page.
 - Pressing a paragraph while the book is paused plays from its start: on the Mac a double click or VoiceOver's press, on the iPhone every click with VoiceOver on and a second tap within 0.4 seconds (an estimate) without it.
   On the iPhone it plays through `PhoneReaderModel.listen`, Listen from Here's way in, so the book counts as opened.
@@ -274,14 +276,12 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   Control-Tab to the controls (`ReaderBookContent.moveFocusToControls`) drops it by `focusWentElsewhere()`, and so does VoiceOver's landing outside the text on the iPhone, which has no keyboard holder, but for the system's own as the old page goes or a sheet closes (`voiceOverLandedOutside()`).
   `owesFocus` counts a waiting focus as focus in the text, so Control-Tab pressed twice during a load goes in and out.
 - On the Mac, the keyboard check cannot see a move between SwiftUI controls that share a hosting view.
-- Each iPhone reader has its own view and coordinator (`.id` of the reader), so a book that takes the screen's place never gets the last book's page.
-- `FormattedTextVoiceOverUITests` ran on GitHub's iPhone simulator with Xcode's VoiceOver service (see [Testing VoiceOver](../developer/testing-voiceover.md#the-formatted-text-tests)).
-  VoiceOver stayed on its paragraph for 10 seconds of playing, and its moves into and out of the text reached the app, so the view followed and then stopped.
-  The service cannot press a paragraph or a part button or make the two-finger double tap, so these are unverified on a real iPhone with VoiceOver, and left to hand checks:
-  - a double tap on a paragraph and on Next part, and the two-finger double tap in the text with Play from VoiceOver's place on;
+- Each iPhone reader has its own view and coordinator (`.id` of the reader), so no book gets the last one's page.
+- Xcode's VoiceOver service (see [Testing VoiceOver](../developer/testing-voiceover.md#the-formatted-text-tests)) cannot press a paragraph or a part button or make the two-finger double tap, so these are left to hand checks:
+  - a double tap on a paragraph and on Next part, and the two-finger double tap with Play from VoiceOver's place on;
   - that VoiceOver lands on the new part when a part is shown, and the swipes from the text to Play in a long chapter.
 - On the Mac the view knows only where the keyboard is, so with "Synchronize keyboard focus and VoiceOver cursor" off it may scroll under VoiceOver, and Control-Tab after VoiceOver was moved to Play by hand goes to Play again, since the web view keeps the keyboard.
-  So may Move VoiceOver pull VoiceOver back into the text, and Play from VoiceOver's place play from a paragraph VoiceOver has left; none of these is checked by hand.
+  So may Move VoiceOver pull VoiceOver back into the text, and Play from VoiceOver's place play from a paragraph VoiceOver has left; none is checked.
 - Control-Tab into the plain text moves VoiceOver only (`VoiceOverLanding.move(toElement:in:)`); its last landing tells whether it is there (`isInside`).
   With VoiceOver off it does nothing.
-  Switching from Formatted to Plain Text takes VoiceOver along only if it was in the text, and hiding Formatted Text puts it on Play; from Plain Text macOS decides.
+  Switching between Formatted and Plain Text takes VoiceOver along only if it was in the text, and hiding either puts it on Play.
