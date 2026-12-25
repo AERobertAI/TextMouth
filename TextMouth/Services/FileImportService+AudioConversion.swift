@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import TextMouthBase
 import TextMouthParsers
@@ -55,6 +56,11 @@ extension FileImportService {
         let bookURL = URL(fileURLWithPath: book.filePath)
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: bookURL.path, isDirectory: &isDirectory) else { return nil }
+        // MPEG audio that an MPEG-4 file names by number is renamed first
+        // (B233), so that the conversion below and the reader see it.
+        try nameNumberedMPEGAudioAsApplesReadersDo(
+            in: isDirectory.boolValue ? (try? AudioBookParser.audioFiles(in: bookURL, scan: .importing)) ?? [] : [bookURL]
+        )
         if isDirectory.boolValue {
             let found = try conversionSources(at: bookURL, folder: true)
             guard !found.isEmpty else { return nil }
@@ -98,6 +104,126 @@ extension FileImportService {
             book.filePath = converted.path
             return conversionNotice(of: conversions)
         }
+    }
+
+    // MARK: MPEG Audio Named by Number (B233)
+
+    /// Rewrites each of `files`, staged tracks, whose MPEG-4 sound description
+    /// names MP3 (or, on the Mac, MP2 or MP1) by MPEG-4's own number, under
+    /// which Apple's readers find no sound, as a QuickTime file that names it
+    /// by QuickTime's code, under its own name. The sound is copied by Apple's
+    /// passthrough export, never decoded or encoded again; only the four
+    /// bytes of the code are changed first. The source that was imported from
+    /// is not touched. A file the export fails on stays as it is, with a line
+    /// in the debug log, and the reading refuses it as it did.
+    /// - Throws: `ImportCancelled`, or the file system's error when a staged
+    ///   file can't be replaced.
+    private static func nameNumberedMPEGAudioAsApplesReadersDo(in files: [URL]) throws {
+        for file in files {
+            // Never open with Apple's readers a file that no reader may decode
+            // (Ogg, and Opus or Vorbis in MPEG-4, B06, B88).
+            guard !ImportAudioConverter.isNeverDecodedInApp(file), let bytes = OwnAudioBytes(path: file.path) else { continue }
+            var named = MPEG4SoundTracks.mpegAudioNamedByNumber(in: bytes)
+            #if os(iOS)
+            // The iPhone's FFmpeg converts MP1 and MP2 as they are (B204).
+            named = named.filter { $0.code == ".mp3" }
+            #endif
+            guard !named.isEmpty else { continue }
+            do {
+                try AsyncBridge.waitForResult(cancelledBy: ImportCancellation.current) {
+                    try await rewriteAsQuickTime(file, naming: named)
+                }
+            } catch is CancellationError where ImportCancellation.current?.isCancelled == true {
+                throw ImportCancelled()
+            } catch {
+                let failure = error as NSError
+                DiagnosticLog.event(
+                    .import,
+                    "MPEG_AUDIO_NOT_RENAMED: \(file.lastPathComponent): error \(failure.code) in \(failure.domain)"
+                )
+            }
+        }
+    }
+
+    /// Replaces `file` with a QuickTime copy of it in which each description
+    /// of `named` has its QuickTime code. The copy is patched and then
+    /// exported, each step under a hidden name beside `file`, which a
+    /// leftover sweep knows; a Nero chapter list, which the export drops, is
+    /// carried over.
+    private static func rewriteAsQuickTime(_ file: URL, naming named: [MPEG4SoundTracks.NumberedMPEGAudio]) async throws {
+        let patched = ImportAudioConverter.temporaryURL(beside: file)
+        let exported = ImportAudioConverter.temporaryURL(beside: file)
+        defer {
+            try? FileManager.default.removeItem(at: patched)
+            try? FileManager.default.removeItem(at: exported)
+        }
+        try FileManager.default.copyItem(at: file, to: patched)
+        SavedFile.prepareCopy(at: patched)
+        let handle = try FileHandle(forWritingTo: patched)
+        defer { try? handle.close() }
+        for entry in named {
+            try handle.seek(toOffset: UInt64(entry.codeOffset))
+            try handle.write(contentsOf: Data(entry.code.utf8))
+        }
+        try handle.close()
+
+        try await exportPassthrough(from: patched, toQuickTime: exported)
+        try copyNeroChapters(of: file, into: exported)
+        try SavedFile.renameReplacing(exported, file)
+    }
+
+    /// Writes `source`'s tracks, chapters, and tags to `destination` as a
+    /// QuickTime movie, the samples copied as they are.
+    private static func exportPassthrough(from source: URL, toQuickTime destination: URL) async throws {
+        guard let session = AVAssetExportSession(asset: AVURLAsset(url: source), presetName: AVAssetExportPresetPassthrough) else { // lint-ok: a copy of a file isNeverDecodedInApp let through
+            throw CocoaError(.fileReadUnsupportedScheme)
+        }
+        #if os(macOS)
+        if #unavailable(macOS 15) {
+            session.outputURL = destination
+            session.outputFileType = .mov
+            await session.export()
+            if let error = session.error { throw error }
+            return
+        }
+        #endif
+        try await session.export(to: destination, as: .mov)
+    }
+
+    /// Adds `source`'s Nero chapter list (`moov/udta/chpl`), when it has one,
+    /// to the movie just written at `destination`, whose `moov` is its last
+    /// box: the export keeps a QuickTime chapter track but drops this list.
+    private static func copyNeroChapters(of source: URL, into destination: URL) throws {
+        guard let original = OwnAudioBytes(path: source.path),
+              let list = MPEG4Boxes(original).first(["moov", "udta", "chpl"]), !list.isCut,
+              list.content.count <= NeroChapterReader.maxPayloadLength,
+              let written = OwnAudioBytes(path: destination.path) else { return }
+        let boxes = MPEG4Boxes(written)
+        // Boxes with an eight-byte header, as the list and the writer's are.
+        let chapters = original.readUpTo(at: list.content.lowerBound - 8, count: list.content.count + 8)
+        guard let movie = boxes.first(["moov"]), movie.content.upperBound == written.count, !movie.isCut else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let movieStart = movie.content.lowerBound - 8
+        var header = written.readUpTo(at: movieStart, count: written.count - movieStart)
+        /// Adds `count` to the four-byte size that starts `offset` into the movie box.
+        func grow(at offset: Int, by count: Int) {
+            let size = BigEndianBytes.uint32(header, at: offset) &+ UInt32(count)
+            for byte in 0..<4 { header[offset + byte] = UInt8(truncatingIfNeeded: size >> (8 * (3 - byte))) }
+        }
+        if let userData = boxes.first(["udta"], in: movie.content) {
+            header.insert(contentsOf: chapters, at: userData.content.upperBound - movieStart)
+            grow(at: userData.content.lowerBound - 8 - movieStart, by: chapters.count)
+            grow(at: 0, by: chapters.count)
+        } else {
+            let userData = Array(withUnsafeBytes(of: UInt32(chapters.count + 8).bigEndian, Array.init)) + Array("udta".utf8) + chapters
+            header += userData
+            grow(at: 0, by: userData.count)
+        }
+        let handle = try FileHandle(forWritingTo: destination)
+        defer { try? handle.close() }
+        try handle.seek(toOffset: UInt64(movieStart))
+        try handle.write(contentsOf: Data(header))
     }
 
     /// The files the import converts of the staged file or folder at

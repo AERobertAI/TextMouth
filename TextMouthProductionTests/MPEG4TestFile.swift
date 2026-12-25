@@ -269,6 +269,24 @@ enum MPEG4TestFile {
 
     // MARK: - MPEG Audio
 
+    /// Ten frames of `bytes`, an MPEG audio file, from `start` on, ten times
+    /// over in ten chunks, as a track of 22,050 Hz that `entry` describes.
+    /// Each takes `length` bytes, or one more where its header says so (its
+    /// padding bit), and lasts `samples`. Nil when the file runs out first.
+    static func mpegTrack(
+        _ entry: [UInt8], of bytes: [UInt8], from start: Int, frame length: Int, lasting samples: UInt32
+    ) -> SoundTrack? {
+        var place = start
+        var frames: [[UInt8]] = []
+        while frames.count < 10, place + length + 1 < bytes.count {
+            let end = place + length + Int(bytes[place + 2] >> 1 & 1)
+            frames.append(Array(bytes[place..<end]))
+            place = end
+        }
+        guard frames.count == 10 else { return nil }
+        return SoundTrack(entry: entry, rate: 22_050, frames: samples, chunks: Array(repeating: frames, count: 10))
+    }
+
     /// A frame of MPEG audio with no sound in it: its header, which says its
     /// `layer`, 1 to 3, and the version of MPEG (3 for 1, 2 for 2, and 0 for
     /// 2.5, as the header writes them), and then zeros.

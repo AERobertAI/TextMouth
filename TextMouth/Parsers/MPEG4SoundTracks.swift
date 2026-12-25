@@ -223,12 +223,53 @@ extension MPEG4SoundTracks {
     /// - Parameter file: The file these tracks were read from.
     package func firstCodec(in file: OwnAudioBytes) -> Codec? {
         guard let index = tracks.firstIndex(where: { !$0.isEmpty }), let codec = tracks[index].first else { return nil }
-        guard codec.formatID == ".mp3" else { return codec }
-        let layers = Set(Self.chunkStarts(ofSoundTrack: index, in: file).prefix(Self.mostChunksRead).compactMap {
+        guard codec.formatID == ".mp3", let layer = Self.layer(ofSoundTrack: index, in: file) else { return codec }
+        return Codec(formatID: ".mp\(layer)", bitsPerSample: nil)
+    }
+
+    /// The layer, 1 to 3, of the MPEG audio frames in the sound track that
+    /// `index` counts, when every frame read is of the same one; nil when they
+    /// differ or none can be read.
+    private static func layer(ofSoundTrack index: Int, in file: OwnAudioBytes) -> Int? {
+        let layers = Set(chunkStarts(ofSoundTrack: index, in: file).prefix(mostChunksRead).compactMap {
             AudioContentSniffer.mpegLayer(startingAt: file.readUpTo(at: $0, count: 4))
         })
-        guard layers.count == 1, let layer = layers.first else { return codec }
-        return Codec(formatID: ".mp\(layer)", bitsPerSample: nil)
+        return layers.count == 1 ? layers.first : nil
+    }
+
+    /// A sample description that names MPEG audio by MPEG-4's own number (an
+    /// `mp4a` whose object type is 0x69 or 0x6B), under which Apple's readers
+    /// find no sound (B233).
+    package struct NumberedMPEGAudio: Equatable, Sendable {
+        /// Where in the file the description's four-letter code, `mp4a`, lies.
+        package let codeOffset: Int
+        /// The QuickTime code for the same sound, under which Apple reads it:
+        /// ".mp1", ".mp2", or ".mp3".
+        package let code: String
+    }
+
+    /// The descriptions of `file`'s sound tracks that name MPEG audio by its
+    /// number, each with the QuickTime code of the layer its frames are of
+    /// (".mp3" when none can be read). Empty for a header this reader can't
+    /// patch: a compressed one.
+    package static func mpegAudioNamedByNumber(in file: OwnAudioBytes) -> [NumberedMPEGAudio] {
+        let boxes = MPEG4Boxes(file)
+        guard let movie = boxes.first(["moov"])?.content else { return [] }
+        let tracks = boxes.contents(["trak"], in: movie).filter { isSound($0, in: boxes) }
+        return tracks.enumerated().flatMap { index, track in
+            boxes.contents(["mdia", "minf", "stbl", "stsd"], in: track).flatMap { description in
+                // The version, the flags, and the number of entries come first.
+                let entries = min(description.lowerBound + 8, description.upperBound)..<description.upperBound
+                return boxes.boxes(in: entries).compactMap { entry -> NumberedMPEGAudio? in
+                    guard entry.type == "mp4a", entry.content.count <= mostDescriptionBytes,
+                          codec(entry.type, file.readUpTo(at: entry.content.lowerBound, count: entry.content.count))?.formatID == ".mp3"
+                    else { return nil }
+                    // The code is the four bytes before the content.
+                    let layer = layer(ofSoundTrack: index, in: file) ?? 3
+                    return NumberedMPEGAudio(codeOffset: entry.content.lowerBound - 4, code: ".mp\(layer)")
+                }
+            }
+        }
     }
 
     /// Where the first chunks of a sound track of `file` start, `index`

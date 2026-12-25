@@ -451,6 +451,72 @@ final class AudioContentTests: XCTestCase {
         XCTAssertFalse(ImportAudioConverter.isConvertedByItsHeader(folder.appendingPathComponent("missing.m4a")))
     }
 
+    /// An `mp4a` that names MPEG audio by MPEG-4's number is found, with the
+    /// place of its code and the QuickTime code of its frames' layer; one that
+    /// names it as QuickTime does, and AAC, are not (B233).
+    func testMPEGAudioNamedByNumberIsFound() throws {
+        typealias File = MPEG4TestFile
+        let track: (UInt8, [UInt8]) -> File.SoundTrack = { layer, entry in
+            File.SoundTrack(entry: entry, chunks: Array(repeating: [File.mpegFrame(layer: layer)], count: 2))
+        }
+        for object: UInt8 in [0x69, 0x6B] {
+            for layer: UInt8 in 1...3 {
+                let bytes = File.file([track(layer, File.mp4a(object: object))])
+                let url = folder.appendingPathComponent("\(object)-\(layer).mp4")
+                try Data(bytes).write(to: url)
+                let file = try XCTUnwrap(OwnAudioBytes(path: url.path))
+                let found = MPEG4SoundTracks.mpegAudioNamedByNumber(in: file)
+                XCTAssertEqual(found.map(\.code), [".mp\(layer)"], url.lastPathComponent)
+                XCTAssertEqual(found.map { String(decoding: bytes[$0.codeOffset..<($0.codeOffset + 4)], as: UTF8.self) }, ["mp4a"])
+            }
+        }
+        for entry in [File.sound(".mp3"), File.mp4a()] {
+            let url = folder.appendingPathComponent("other.mp4")
+            try Data(File.file([track(3, entry)])).write(to: url)
+            XCTAssertEqual(MPEG4SoundTracks.mpegAudioNamedByNumber(in: try XCTUnwrap(OwnAudioBytes(path: url.path))), [])
+        }
+    }
+
+    /// An MPEG-4 file that names MP3 or MP2 sound by MPEG-4's number, under
+    /// which Apple's readers find none, is added (B233): MP3 keeps its frames
+    /// under QuickTime's name, MP2 is converted, the title and a Nero chapter
+    /// list stay, and the file imported from is left as it was.
+    func testAnMPEG4FileNamingMPEGAudioByNumberIsAdded() throws {
+        typealias File = MPEG4TestFile
+        let samples: [(sample: String, start: Int, length: Int, lasting: UInt32, object: UInt8, mp3: Bool)] = [
+            ("format-samples/mp3-chapters/three-tones.mp3", 522, 104, 576, 0x69, true),
+            ("format-samples/mp3-chapters/three-tones.mp3", 522, 104, 576, 0x6B, true),
+            ("format-samples/mp2/tones.mp2", 0, 313, 1_152, 0x69, false),
+        ]
+        let rest = File.userData(chapters: [("Ebb", 0), ("Flood", 1)], File.quickTimeText("©nam", "Slipway"))
+        for (index, sample) in samples.enumerated() {
+            let frames = [UInt8](try Data(contentsOf: requireFile(sample.sample)))
+            let track = try XCTUnwrap(File.mpegTrack(
+                File.mp4a(object: sample.object, rate: 22_050), of: frames,
+                from: sample.start, frame: sample.length, lasting: sample.lasting
+            ))
+            let forms = [("indexed", File.file([track], rest: rest)), ("fragmented", File.fragmented(track, rest: rest))]
+            for (form, bytes) in forms {
+                let name = "\(form) \(index).m4a"
+                let source = folder.appendingPathComponent(name)
+                try Data(bytes).write(to: source)
+
+                let imported = try FileImportService.importFileWithReport(from: source)
+                importedPackages.append(imported.book.tmbDirectory)
+
+                let book = URL(fileURLWithPath: imported.book.filePath)
+                XCTAssertEqual(imported.book.title, "Slipway", name)
+                XCTAssertEqual(try Data(contentsOf: source), Data(bytes), name)
+                XCTAssertEqual(NeroChapterReader.read(at: book).map(\.title), ["Ebb", "Flood"], name)
+                let written = try XCTUnwrap(OwnAudioBytes(path: book.path))
+                XCTAssertEqual(MPEG4SoundTracks(written)?.tracks.first?.first?.formatID, sample.mp3 ? ".mp3" : "aac", name)
+                let length = try AsyncBridge.waitForResult { await AudioMediaProbe.duration(of: book) }.get()
+                // A hundred frames, at 22,050 Hz.
+                XCTAssertEqual(length, Double(100 * sample.lasting) / 22_050, accuracy: 0.15, name)
+            }
+        }
+    }
+
     /// The iPhone converts MP2 and MP1 in an MPEG-4 file, and leaves MP3, by
     /// the frames themselves, since the header has one name for the three
     /// (B204). A file whose frames can't be read stays as its header says, and
