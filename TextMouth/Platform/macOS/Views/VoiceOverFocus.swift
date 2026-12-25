@@ -914,7 +914,7 @@ final class VoiceOverLanding: NSObject {
     /// the two it stayed where it was meanwhile, and then followed the keyboard to Play, 10 of 10 (`final-lead-order`).
     ///
     /// Out of a text that never has the keyboard VoiceOver follows the keyboard to Play, 12 of 12. Where Play has the keyboard already it is asked, and
-    /// stayed on the text in each way to ask that was tried, 0 of 35. With the text hidden as it was asked, it was on Play in 0.3 seconds, 12 of 12
+    /// stayed on the text in each way to ask that was tried, 35 of 35. With the text hidden as it was asked, it was on Play in 0.3 seconds, 12 of 12
     /// (B249). `hidesText` hides such a text and shows it again: half a second after VoiceOver's landing, at once when something else comes in
     /// between, and after `longestHiding` at the latest.
     @discardableResult

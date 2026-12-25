@@ -282,6 +282,6 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   - that VoiceOver lands on the new part when a part is shown, and the swipes from the text to Play in a long chapter.
 - On the Mac the view knows only where the keyboard is, so with "Synchronize keyboard focus and VoiceOver cursor" off it may scroll under VoiceOver, and Control-Tab after VoiceOver was moved to Play by hand goes to Play again, since the web view keeps the keyboard.
   So may Move VoiceOver pull VoiceOver back into the text, and Play from VoiceOver's place play from a paragraph VoiceOver has left; none is checked.
-- Control-Tab into the plain text moves VoiceOver only (`VoiceOverLanding.move(toElement:in:)`); its last landing tells whether it is there (`isInside`).
+- Control-Tab into the plain text moves VoiceOver only (`VoiceOverLanding.move(toElement:in:)`), and hides the text from it on the way out; its last landing tells if it is there (`isInside`).
   With VoiceOver off it does nothing.
   Switching between Formatted and Plain Text takes VoiceOver along only if it was in the text, and hiding either puts it on Play.

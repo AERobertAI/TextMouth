@@ -104,10 +104,9 @@ Play doesn't wait as a book opens.
 Control-Tab out of the text does wait 0.5 seconds after the key.
 Where Play got the keyboard in the turn in which Formatted Text lost it, VoiceOver went to the book's title 0.02 to 0.06 seconds later, and followed no request 1.2 seconds after that, 12 of 12.
 With the wait it landed nowhere in between, and followed the keyboard to Play, 10 of 10 (both in `final-lead-order`).
-Out of Plain Text VoiceOver is asked for Play at once if Play has the keyboard; it stays on the text (B249), unless the text is being hidden.
 In that half second a click or Control-Tab again ends the way to Play, and another key doesn't, unless it takes the keyboard elsewhere (`keyGoesOn`).
-The listener counts as out of the text then (`isLeavingText`), so Control-Tab again goes back in, from Plain Text too, and a sheet that closes gives VoiceOver back to Play.
-Out of Plain Text this holds until VoiceOver lands or the arrival ends (`isInside`).
+The listener counts as out of the text then (`isLeavingText`), so Control-Tab again goes back in, and a sheet that closes gives VoiceOver back to Play.
+[Out of Plain Text](#out-of-plain-text-to-play) the same holds, until VoiceOver lands or the arrival ends (`isInside`).
 
 VoiceOver hears only of a keyboard that moves, so where the control has it already, the window takes it for one turn of the main queue.
 A key in that turn gives the control the keyboard first, and what it does there stands.
@@ -116,6 +115,17 @@ A LongList keeps it, since it tells of its rows itself: after a Delete VoiceOver
 A control that can't have the keyboard, such as a text, a progress bar or a dimmed button, is asked for in such a sheet after VoiceOver is told its window, as at every second request.
 That doesn't help yet: in 22 of 22 sheets that start on a text VoiceOver stayed on Close (run 51602777650).
 The window names the control as its focused element once the app has moved the keyboard there, so only a landing counts as VoiceOver's arrival then.
+
+## Out of Plain Text to Play
+<!-- id: voiceover-out-of-plain-text; keys: B249, hidesText, HiddenText, accessibilityHidden, longestHiding, Control-Tab, stays on the text; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouthProductionTests/VoiceOverLandingTests.swift, TextMouthProductionTests/ReaderBookContentTests.swift -->
+
+Plain Text never has the keyboard, so Play mostly has it already, and VoiceOver is asked for Play at once.
+While it could see the text it stayed there, 35 of 35 in three ways to ask, so the text is hidden from it (`accessibilityHidden`) as it is asked (`hidesText`, B249).
+With the text hidden for 1.5 seconds it was on Play after 0.3 and said it once, 12 of 12 (part `b249-ways`).
+The text is back 0.5 seconds after VoiceOver's landing on Play, sooner than was measured.
+It is back at once with a click, Control-Tab into it again, a sheet, another window or another book, and after 1.5 seconds at the latest, by a timer that nothing cancels (`HiddenText`).
+Each window hides its own text.
+Where the keyboard was on another control, VoiceOver follows it to Play, 12 of 12, and nothing is hidden.
 
 ## VoiceOver in a web page
 <!-- id: voiceover-in-web-page; keys: B287, VoiceOverPageLandings, pageTookFocus, leftInPage, wrong element, holdsListener, focusin, Skip Forward; src: TextMouth/Services/VoiceOverArrival.swift, TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouthProductionTests/VoiceOverLandingTests.swift -->
