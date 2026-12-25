@@ -2295,7 +2295,7 @@ mark_inside_word(const widechar *cells, int start, int i, int end, int n, const 
 			return CELL_WITH | OWN_DOTS;
 		}
 		/* Nor does it touch a second one, "(a + b)(2)". */
-		if (contracted && follows_letters && !open && next == mark && is_number_at(cells, i + 2, end)) return CELL_WITH | OWN_DOTS;
+		if (follows_letters && !open && next == mark && is_number_at(cells, i + 2, end)) return CELL_WITH | OWN_DOTS;
 		/* "gg" never touches a hyphen (8.2a), so this one closes: "(word)-word". */
 		if (contracted && follows_letters && is_before_hyphen(cells, i, end)) {
 			/* But for "x(-1)", where none is open. */
