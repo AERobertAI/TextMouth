@@ -92,6 +92,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         XCTAssertFalse(behind.isCurrentlyPlaying)
         XCTAssertTrue(scene.conversion.isConverting(scene.book.id))
         XCTAssertEqual(try Data(contentsOf: file), Self.opus)
+        await waitUntilHeard(OggConversionWording.cancelled(title: "Breakwater"), after: scene.mark)
         try scene.finishConversion()
         await waitForConversion(of: scene.book, in: scene.world)
     }
@@ -133,9 +134,8 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
             XCTAssertFalse(scene.reader.isWaitingForConversion, name)
             try scene.finishConversion()
             await waitForConversion(of: scene.book, in: scene.world)
-            let isTold = await eventually(timeout: 10) { scene.heard().contains(Self.ready) }
+            await waitUntilHeard(Self.ready, after: scene.mark, name)
 
-            XCTAssertTrue(isTold, "\(name): nobody said that the book can be played")
             XCTAssertNil(scene.reader.audioPlaybackService.loadedURL, "\(name): the book started unasked")
             XCTAssertEqual(scene.heard().filter { $0 == Self.ready }.count, 1, name)
             XCTAssertEqual(try Data(contentsOf: scene.file), scene.aac, name)
@@ -168,8 +168,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
             XCTAssertEqual(scene.reader.isCurrentlyPaused, !starts, name)
             XCTAssertFalse(scene.reader.isWaitingForConversion, name)
             if !starts {
-                let isTold = await eventually(timeout: 10) { scene.heard().contains(Self.ready) }
-                XCTAssertTrue(isTold, name)
+                await waitUntilHeard(Self.ready, after: scene.mark, name)
             }
             XCTAssertEqual(scene.heard(), starts ? [Self.starts] : [Self.starts, Self.ready], name)
             scene.reader.stop()
@@ -192,8 +191,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         let isPaused = await eventually(timeout: 10) { scene.reader.isCurrentlyPaused }
         XCTAssertTrue(isPaused, "The reader still waits")
         let words = OggConversionWording.stoodStill(title: "Slipway")
-        let isTold = await eventually(timeout: 10) { scene.heard().contains(words) }
-        XCTAssertTrue(isTold)
+        await waitUntilHeard(words, after: scene.mark)
         try scene.finishConversion()
         await waitForConversion(of: scene.book, in: scene.world)
         XCTAssertNil(scene.reader.audioPlaybackService.loadedURL, "The book started unasked")
@@ -214,8 +212,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         try scene.finishConversion()
         await waitForConversion(of: scene.book, in: scene.world)
 
-        let isTold = await eventually(timeout: 10) { scene.heard().contains(Self.ready) }
-        XCTAssertTrue(isTold)
+        await waitUntilHeard(Self.ready, after: scene.mark)
         XCTAssertEqual(scene.heard(), [Self.starts, Self.ready])
         XCTAssertTrue(scene.reader.isCurrentlyPaused)
         XCTAssertNil(scene.reader.audioPlaybackService.loadedURL, "The book started unasked")
@@ -233,8 +230,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         time = time.advanced(by: .seconds(30))
 
         let words = OggConversionWording.stoodStill(title: "Slipway")
-        let isTold = await eventually(timeout: 10) { scene.heard().contains(words) }
-        XCTAssertTrue(isTold, "Heard: \(scene.heard())")
+        await waitUntilHeard(words, after: scene.mark)
         XCTAssertTrue(scene.reader.isCurrentlyPaused)
         try scene.finishConversion()
         await waitForConversion(of: ahead, in: scene.world)
@@ -257,8 +253,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         XCTAssertFalse(scene.reader.isWaitingForConversion)
         XCTAssertFalse(scene.reader.isCurrentlyPlaying)
         await waitForConversion(of: scene.book, in: scene.world)
-        let isTold = await eventually(timeout: 10) { scene.heard().contains(Self.cancelled) }
-        XCTAssertTrue(isTold)
+        await waitUntilHeard(Self.cancelled, after: scene.mark)
         XCTAssertEqual(scene.heard(), [Self.starts, Self.cancelled])
         XCTAssertEqual(try Data(contentsOf: scene.file), Self.opus)
         XCTAssertEqual(hiddenFiles(beside: scene.file), [])
@@ -347,6 +342,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
     /// Cancel during the pass over the library at launch ends the pass and
     /// leaves it for the next launch, every book as it was.
     func testCancelEndsThePassAtLaunchUntilTheNext() async throws {
+        let mark = VoiceOverAnnouncer.recordedAnnouncements.count
         let (world, _) = try makeWorld("Wait Launch")
         let (_, first) = try makeBookOfTracks(endingWith: "03.ogg", holding: Self.ogg, in: world)
         let (_, second) = try makeBookOfTracks(endingWith: "03.ogg", holding: Self.ogg, in: world)
@@ -366,6 +362,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         for tracks in [first, second] {
             XCTAssertEqual(OggTestFixtures.names(in: tracks), ["01.wav", "02.m4a", "03.ogg", "manifest.json"])
         }
+        await waitUntilHeard(OggConversionWording.cancelled(title: "Harbor Dramas"), after: mark)
     }
 
     /// The iPhone's system task follows a conversion Play asked for from
@@ -394,8 +391,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         // The listener's Cancel on the lock screen ends the task this way too,
         // so the words name nobody (FU110).
         XCTAssertFalse(words.contains("iOS"))
-        let isTold = await eventually(timeout: 10) { scene.heard().contains(words) }
-        XCTAssertTrue(isTold)
+        await waitUntilHeard(words, after: scene.mark)
         XCTAssertFalse(scene.reader.isCurrentlyPlaying)
         XCTAssertEqual(system.endings, [false])
         XCTAssertEqual(try Data(contentsOf: scene.file), Self.opus)
@@ -447,6 +443,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         try XCTUnwrap(overlay.onCancel)()
         XCTAssertFalse(scene.conversion.isAskedFor(scene.book.id))
         await waitForConversion(of: scene.book, in: scene.world)
+        await waitUntilHeard(Self.cancelled, after: scene.mark)
     }
 
     /// The reader shows, above its controls, how far the conversion is, and
@@ -471,6 +468,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         }
         XCTAssertFalse(scene.conversion.isAskedFor(scene.book.id))
         await waitForConversion(of: scene.book, in: scene.world)
+        await waitUntilHeard(Self.cancelled, after: scene.mark)
     }
 
     /// Escape presses the strip's Cancel.
@@ -486,6 +484,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
             XCTAssertTrue(waitUntil { !scene.conversion.isAskedFor(scene.book.id) }, "Escape did not cancel")
         }
         await waitForConversion(of: scene.book, in: scene.world)
+        await waitUntilHeard(Self.cancelled, after: scene.mark)
     }
 
     /// With a Go To panel open in the reader, Escape closes the panel and
@@ -574,6 +573,18 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         let reader = world.openReader(for: book, nowPlaying: nowPlaying)
         await waitForReaderToLoadYielding(reader)
         return Scene(world: world, aac: aac, book: book, file: file, reader: reader, nowPlaying: nowPlaying, gate: gate)
+    }
+
+    /// Waits until VoiceOver has heard `words`, said after the first `mark`
+    /// announcements; `name` tells one case of a loop from the others. Every
+    /// test that has a conversion cancelled ends with this: what came of the
+    /// Cancel is said a moment after the conversion has gone, and would
+    /// otherwise be heard in the next test.
+    private func waitUntilHeard(_ words: String, after mark: Int, _ name: String = "", line: UInt = #line) async {
+        let isHeard = await eventually(timeout: 10) {
+            VoiceOverAnnouncer.recordedAnnouncements.dropFirst(mark).contains { $0.message == words }
+        }
+        XCTAssertTrue(isHeard, "VoiceOver never heard “\(words)” \(name)", line: line)
     }
 
     /// Puts "Breakwater" ahead of the scene's book: its conversion, which
