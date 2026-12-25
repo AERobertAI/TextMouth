@@ -79,7 +79,7 @@ class JobTests(unittest.TestCase):
                           (letter([*old, {**new, "kind": "sped"}]), "not one of"),
                           (letter([*old, {**new, "kind": []}]), "not one of"), (letter("abc"), "must hold"),
                           (letter([*old, {**new, "version": "--help"}]), "a commit's whole number"),
-                          (letter([practice(name) for name in NAMES[:21]]), "1 to 20 parts"), (letter([*old, new], run=7002), ""),
+                          (letter([practice(name) for name in NAMES[:24]]), "at most 20 unfinished parts"), (letter([*old, new], run=7002), ""),
                           ('{"list": []}', "")):
             with self.subTest(text=text), tempfile.TemporaryDirectory() as folder:
                 world = list_world.World(folder, {"list": old})
@@ -131,6 +131,37 @@ class JobTests(unittest.TestCase):
             world.at((number - 2) * 4 * MINUTE, lambda number=number: world.push(letter(listed[:number])))
         world.go()
         self.assertEqual(self.order(world), NAMES[:shared_list.MOST_PARTS])
+
+    def test_a_job_that_has_done_parts_accepts_a_letter_with_more_than_twenty_parts_in_all(self):
+        old = [practice(name, 2) for name in NAMES[:15]]
+        more = [practice(f"b{number:02}", 2) for number in range(1, 11)]
+        world = list_world.World(self.work, {"list": old})
+        job = world.add(1)
+        # After ~10 parts (~25 minutes), push a letter with 25 parts in all (15 unfinished <= 20).
+        world.at(26 * MINUTE, lambda: world.push(letter([*old, *more])))
+        world.go()
+        done = [name for name, *_ in world.done]
+        self.assertEqual(len(done), len(set(done)), "no finished part is done again")
+        self.assertEqual(set(done), {entry["name"] for entry in [*old, *more]})
+        self.assertIs(job.ended, True)
+        self.assertEqual(world.results()["b01"]["mail"], "")
+
+    def test_a_job_that_begins_under_a_letter_with_more_than_twenty_parts_skips_done_and_held_parts(self):
+        old = [practice(name, 5) for name in NAMES[:15]]
+        more = [practice(f"b{number:02}", 5) for number in range(1, 11)]
+        world = list_world.World(self.work, {"list": old})
+        job1 = world.add(1)
+        # Job 1 finishes ~10 parts by 55m, then letter arrives with 25 parts (15 unfinished),
+        # and job 2 starts at 57m while job 1 is holding a11 or a12.
+        world.at(56 * MINUTE, lambda: world.push(letter([*old, *more])))
+        job2 = world.add(2, starts=57 * MINUTE)
+        world.go()
+        done = [name for name, *_ in world.done]
+        self.assertEqual(len(done), len(set(done)), "no part is done twice or lost from another job")
+        self.assertEqual(set(done), {entry["name"] for entry in [*old, *more]})
+        self.assertTrue(any(job == 2 for _, job, _, _ in world.done), "the late job helped with the letter's parts")
+        self.assertEqual((job1.ended, job2.ended), (True, True))
+        self.assertEqual({name: res["mail"] for name, res in world.results().items() if res["mail"]}, {})
 
     def test_in_many_chance_runs_with_letters_each_part_is_done_once_and_all_that_were_mailed_in_time(self):
         """60 runs of 1 to 5 jobs, in which every letter adds up to 4 parts at any places."""
