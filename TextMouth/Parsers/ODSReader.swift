@@ -355,17 +355,24 @@ package final class ODSContentReader: ODTXMLReader {
         case _ where !shown.isEmpty:
             return shown
         case "float":
-            return attributes["office:value"].flatMap { Double($0) }.map(formatter.general) ?? ""
+            return number(in: attributes, formatCode: SheetNumberFormats.general)
         case "percentage":
-            return attributes["office:value"].flatMap { Double($0) }.map { formatter.text(of: $0, formatCode: "0.##%") } ?? ""
+            return number(in: attributes, formatCode: "0.##%")
         case "currency":
-            let amount = attributes["office:value"].flatMap { Double($0) }.map(formatter.general) ?? ""
-            return [amount, attributes["office:currency"] ?? ""].filter { !$0.isEmpty }.joined(separator: " ")
+            return [number(in: attributes, formatCode: SheetNumberFormats.general), attributes["office:currency"] ?? ""]
+                .filter { !$0.isEmpty }.joined(separator: " ")
         case "time":
             return attributes["office:time-value"].flatMap(Self.clockText(ofDuration:)) ?? ""
         default:
             return attributes["office:string-value"] ?? ""
         }
+    }
+
+    /// The number a cell with `attributes` stores, by the number format
+    /// `formatCode`; empty when it stores none.
+    private func number(in attributes: [String: String], formatCode: String) -> String {
+        guard let stored = attributes["office:value"], let value = Double(stored) else { return "" }
+        return formatter.text(of: value, exactly: SheetCellFormatter.exactWhole(stored), formatCode: formatCode)
     }
 
     /// Whether the cell style named `cellStyle` has a worded format; nil

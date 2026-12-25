@@ -33,7 +33,8 @@ final class ODSReaderTests: XCTestCase {
 
     /// A date is read from its stored value, in words; a number, a
     /// percentage, a currency, and a time by the text the sheet
-    /// shows, or by the stored value when the file gives no text. A boolean is
+    /// shows, or by the stored value when the file gives no text, with every
+    /// digit of a long number (FU16). A boolean is
     /// read by its value, not the word the file shows (FU13).
     func testValuesByTheirType() throws {
         let rows = odsRow(
@@ -53,6 +54,7 @@ final class ODSReaderTests: XCTestCase {
                 + odsCell(type: "float", "office:value=\"0.30000000000000004\"")
                 + odsCell(type: "float", "office:value=\"junk\"")
                 + odsCell(type: "float", "office:value=\"-18\"")
+                + odsCell(type: "float", "office:value=\"1234567890123456789\"")
         ) + odsRow(
             odsCell("09:00", type: "time", "office:time-value=\"PT09H00M00S\"")
                 + odsCell(type: "time", "office:time-value=\"PT26H15M30S\"")
@@ -73,7 +75,7 @@ final class ODSReaderTests: XCTestCase {
         XCTAssertTrue(lines[1].hasPrefix("March 5, 2024, March 7, 2024"), lines[1])
         XCTAssertTrue(lines[1].hasSuffix("1:30 PM, July 4, 1850, shown as typed"), lines[1])
         XCTAssertEqual(lines[2], "1.234,50 €, 1234.5 EUR, 12,5 %, 12.5%, 50%")
-        XCTAssertEqual(lines[3], "2.50, 2.5, 0.3, , -18")
+        XCTAssertEqual(lines[3], "2.50, 2.5, 0.3, , -18, 1234567890123456789")
         XCTAssertEqual(lines[4], "09:00, 26:15:30, 9:05, true, true, false")
         XCTAssertEqual(lines[5], "only an attribute, #DIV/0!, no type")
     }

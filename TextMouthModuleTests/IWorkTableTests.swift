@@ -119,40 +119,76 @@ final class IWorkTableTests: XCTestCase {
             ],
             columns: 7
         )
-        XCTAssertEqual(line, "0, 1234567890.12345, 0.3, 18446744073709600000, , , 300")
-        XCTAssertEqual(IWorkCellRecord.decimal(IWorkFixture.decimal128(42, exponent: -1)[...]), Decimal(string: "4.2"))
+        XCTAssertEqual(line, "0, 1234567890.12345, 0.3, 18446744073709551615, , , 300")
+        let read = IWorkCellRecord.decimal(IWorkFixture.decimal128(42, exponent: -1)[...])
+        XCTAssertEqual(read?.value, 4.2)
+        XCTAssertEqual(read?.exact, Decimal(string: "4.2"))
         XCTAssertNil(IWorkCellRecord.decimal([1, 2, 3][...]))
+        // A power of ten that `Decimal` can't hold still says how large the number is.
+        let googol = IWorkCellRecord.decimal(IWorkFixture.decimal128(1, exponent: 100)[...])
+        XCTAssertEqual(googol?.value, 1e100)
+        XCTAssertNil(googol?.exact)
     }
 
-    /// A currency format whose code is no currency's (not three letters)
-    /// writes its number plainly, and a table that names a different
-    /// currency in each of a thousand cells has a formatter made for the
-    /// first of them only, up to the limit on currencies; the numbers in
-    /// the rest are written plainly.
-    func testCurrencyCodesFromAFileAreCheckedAndFormattersAreFew() throws {
+    /// A telephone, order, or account number is read whole, never as an
+    /// exponent, and a decimal has every digit its author typed, which
+    /// Numbers keeps more of than a `Double` does; a number that was worked
+    /// out has ten significant digits (FU16).
+    func testLongNumbersKeepEveryDigit() throws {
         var formatter = IWorkCellFormatter(locale: Locale(identifier: "en_US"))
-        /// A currency format (257) of two decimal places with `code`.
-        func currency(_ code: String) -> IWorkMessage {
-            IWorkMessage(IWorkFixture.message([.int(1, 257), .int(2, 2), .string(3, code)])[...])
+        /// How Numbers' cell of the decimal `text` is read, in `format`.
+        func read(_ text: String, _ format: [IWorkField]? = nil) throws -> String {
+            let exact = try XCTUnwrap(Decimal(string: text))
+            return formatter.number(
+                NSDecimalNumber(decimal: exact).doubleValue, exactly: exact, format: format.map { IWorkMessage(IWorkFixture.message($0)[...]) }
+            )
+        }
+        for text in ["15551234567", "4111111111111111", "-9007199254740993", "1234567890123456789012345", "51.4778921234",
+                     "3.14159265358979323846"] {
+            XCTAssertEqual(try read(text), text)
+        }
+        XCTAssertEqual(try read("4111111111111111", [.int(1, 256), .int(2, 0), .int(5, 1)]), "4,111,111,111,111,111")
+        XCTAssertEqual(try read("0.3333333333333333333333333333333333"), "0.3333333333")
+        XCTAssertEqual(try read("1267650600228229401496703205376000000000000000000"), "1.2676506E+48")
+    }
+
+    /// A currency is read by its sign where the language has one, and by
+    /// its code otherwise, where the language puts it; a code that is no
+    /// currency's (not three letters) writes the number plainly, and a file
+    /// that names a thousand currencies reads each of them.
+    func testCurrenciesAreReadByTheirSigns() throws {
+        var formatter = IWorkCellFormatter(locale: Locale(identifier: "en_US"))
+        /// A currency format (257) with `code`, of `places` decimal places
+        /// (253 is automatic), its thousands grouped or not.
+        func currency(_ code: String, places: UInt64 = 2, grouped: Bool = false) -> IWorkMessage {
+            IWorkMessage(IWorkFixture.message(
+                [.int(1, 257), .int(2, places), .string(3, code), .int(5, grouped ? 1 : 0)]
+            )[...])
         }
         XCTAssertEqual(formatter.number(5, format: currency("EUR")), "€5.00")
+        XCTAssertEqual(formatter.number(1234.5, format: currency("gbp", grouped: true)), "£1,234.50")
+        XCTAssertEqual(formatter.number(-5, format: currency("USD")), "-$5.00")
+        // A currency's own count of places when the cell names none.
+        XCTAssertEqual(formatter.number(5, format: currency("JPY", places: 253)), "¥5")
+        XCTAssertEqual(formatter.number(5, format: currency("QQQ")), "QQQ 5.00")
         XCTAssertEqual(formatter.number(5, format: currency("Pieces of eight: ")), "5.00")
+        // A price of three letters with a space, as the system writes one.
+        XCTAssertEqual(formatter.number(5, format: currency("CHF")), "CHF 5.00")
         XCTAssertEqual(formatter.number(5, format: currency("E1")), "5.00")
         XCTAssertEqual(formatter.number(5, format: currency("€€€")), "5.00")
-        XCTAssertEqual(IWorkCellFormatter.currencyCode("gbp"), "gbp")
         XCTAssertNil(IWorkCellFormatter.currencyCode(nil))
+        var german = IWorkCellFormatter(locale: Locale(identifier: "de_DE"))
+        XCTAssertEqual(german.number(12.5, format: currency("EUR")), "12,50 €")
+        // Brazil's language puts a space after its sign too.
+        var brazilian = IWorkCellFormatter(locale: Locale(identifier: "pt_BR"))
+        XCTAssertEqual(brazilian.number(12.5, format: currency("BRL")), "R$ 12,50")
 
         // A thousand codes of three letters, each different.
         let letters = Array("ABCDEFGHIJ")
-        var plain = 0
         for number in 0..<1_000 {
             let code = String([letters[number / 100], letters[number / 10 % 10], letters[number % 10]])
-            if formatter.number(5, format: currency(code)) == "5.00" { plain += 1 }
+            XCTAssertTrue(formatter.number(5, format: currency(code)).hasSuffix("5.00"), code)
         }
-        // EUR was the first currency; 31 more had a formatter each, and one formatter writes the plain numbers.
-        XCTAssertEqual(formatter.formatterCount, IWorkCellFormatter.currencyLimit + 1)
-        XCTAssertEqual(plain, 1_000 - (IWorkCellFormatter.currencyLimit - 1))
-        // A currency met before the limit still reads as it did.
         XCTAssertEqual(formatter.number(5, format: currency("EUR")), "€5.00")
     }
 
@@ -171,13 +207,21 @@ final class IWorkTableTests: XCTestCase {
         XCTAssertEqual(formatter.date(secondsSince2001: -86_400), "December 31, 2000")
         XCTAssertEqual(formatter.date(secondsSince2001: 1e15), "")
         XCTAssertEqual(formatter.date(secondsSince2001: .nan), "")
+        // Each unit has its name, or an hour and a half would sound like a
+        // minute and a half.
         XCTAssertEqual(formatter.duration(seconds: 5_400), "1h 30m")
+        XCTAssertEqual(formatter.duration(seconds: 90), "1m 30s")
         XCTAssertEqual(formatter.duration(seconds: 90_061), "1d 1h 1m 1s")
+        XCTAssertEqual(formatter.duration(seconds: 62.35), "1m 2s 350ms")
+        XCTAssertEqual(formatter.duration(seconds: -5_400), "-1h 30m")
+        XCTAssertEqual(formatter.duration(seconds: 0), "0s")
         XCTAssertEqual(formatter.duration(seconds: .infinity), "")
+        // Hebrew says "an hour" for one hour, and the sign still stands before it.
+        XCTAssertEqual(IWorkCellFormatter(locale: Locale(identifier: "he_IL")).duration(seconds: -3_600), "-שעה")
         // Another language writes its own words.
         var german = IWorkCellFormatter(locale: Locale(identifier: "de_DE"))
         XCTAssertEqual(german.date(secondsSince2001: day), "9. Mai 2026")
-        XCTAssertEqual(german.number(Decimal(string: "12.5") ?? 0, format: nil), "12,5")
+        XCTAssertEqual(german.number(12.5, format: nil), "12,5")
     }
 
     /// A Numbers date reads as the spreadsheet reader writes an Excel or
