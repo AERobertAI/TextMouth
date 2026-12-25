@@ -762,6 +762,64 @@ final class BraillePageAnalyzerTests: XCTestCase {
         XCTAssertEqual(structure.pages.map(\.firstCellOffset), [0, 19])
     }
 
+    /// In Unified English Braille ⠐ at a row's end divides a word or a number
+    /// where the print has no space, and ⠐⠐ where it has one (Guidelines for
+    /// Technical Material 2014, 17.2): the sign goes, and the next row goes on
+    /// wherever it begins. In a number the space is the number's own, ⠐
+    /// (Rules of Unified English Braille 2024, §6.10, its own examples here).
+    func testARowThatEndsInAContinuationSignGoesOnInTheNext() {
+        func text(_ first: String, _ second: String, indent: Int = 4) -> [BrailleBlock] {
+            BraillePageAnalyzer.structure(of: [[row(2, first), row(indent, second)]], formatted: true, code: .unified).blocks
+        }
+        for (first, second, whole) in [
+            ("at http3_/_/www4iceb4org_/\"", "ueb4html4", "at http3_/_/www4iceb4org_/ueb4html4"),
+            ("c3_*program files_*abc\"\"", "corpora;n", "c3_*program files_*abc corpora;n"),
+            ("#ajj1jjj1jjj1\"", "jjj1jjj^j,c4", "#ajj1jjj1jjj1jjj1jjj^j,c4"),
+            ("#ajj\"jjj\"jjj\"\"", "jjj\"jjj^j,c4", "#ajj\"jjj\"jjj\"jjj\"jjj^j,c4"),
+            // A letter after the space ends the number, and so does a word before it.
+            ("add #aj\"\"", ";a", "add #aj ;a"), ("#ajk\"\"", "bad", "#ajk bad"),
+        ] {
+            for indent in [0, 2, 3, 4, 7] {
+                XCTAssertEqual(text(first.uppercased(), second.uppercased(), indent: indent), [paragraph(whole.uppercased())], "in cell \(indent + 1)")
+            }
+        }
+        // A sign alone, or shown as a sign (§3.14), divides nothing.
+        for shown in ["THE SIGN .=\"", "THE SIGN .=\"\"", "THE SIGN \"", "THE SIGN \"\""] {
+            XCTAssertEqual(text(shown, "IS A CELL", indent: 0), [paragraph(shown + " IS A CELL")])
+        }
+    }
+
+    /// In British braille ⠐ divides computer code where it has no space, and
+    /// marks a line of verse that runs over between two words, after the
+    /// hyphen of a divided one (British Braille 2004, 5.3.5, whose example
+    /// this is, and 9.7.6).
+    func testABritishContinuationSignDividesComputerCodeAndVerse() {
+        func structure(_ first: String, _ second: String, _ code: EnglishBrailleCode?) -> BrailleStructure {
+            BraillePageAnalyzer.structure(of: [[row(0, first), row(2, second)]], formatted: true, code: code)
+        }
+        let address = [",+HTTP3//WWW4W%4ORG/PUB/,WWW/TR/WD-", "XML-LANG-970331.HTML,+"]
+        XCTAssertEqual(structure(address[0] + "\"", address[1], .british).blocks, [paragraph(address.joined())])
+        XCTAssertEqual(structure("AND SO !Y SAIL$\"", "AWAY", .british).blocks, [paragraph("AND SO !Y SAIL$ AWAY")])
+        XCTAssertEqual(structure("SEE ,+A!B4UK,+ AND SAIL\"", "AWAY", .british).blocks, [paragraph("SEE ,+A!B4UK,+ AND SAIL AWAY")])
+        let divided = structure("AND SO !Y SAI-\"", "L$ AWAY", .british)
+        XCTAssertEqual(divided.blocks, [paragraph("AND SO !Y SAI- L$ AWAY")])
+        XCTAssertEqual(divided.divisions, [BrailleDivision(blockIndex: 0, cellOffset: 15)])
+        // The cell is another thing in American braille and in other languages, and stays.
+        for code in [EnglishBrailleCode.american, nil] {
+            XCTAssertEqual(structure("AND SO !Y SAIL$\"", "AWAY", code).blocks, [paragraph("AND SO !Y SAIL$\" AWAY")])
+        }
+    }
+
+    /// A page that begins in a word divided by a continuation sign begins at
+    /// the word, since no page begins inside one.
+    func testAPageThatBeginsAfterAContinuationSignBeginsAtTheWord() {
+        let structure = BraillePageAnalyzer.structure(
+            of: [[row(2, "AT WWW4\"")], [row(0, "ICEB4\"")], [row(0, "ORG NOW")], [row(0, "AND ON")]], formatted: true, code: .unified
+        )
+        XCTAssertEqual(structure.blocks, [paragraph("AT WWW4ICEB4ORG NOW AND ON")])
+        XCTAssertEqual(structure.pages.map(\.firstCellOffset), [0, 3, 3, 20])
+    }
+
     /// In a book of several volumes a division's block is counted from the
     /// book's first, not from its volume's.
     func testTheDivisionsOfALaterVolumeAreInTheBooksBlocks() throws {

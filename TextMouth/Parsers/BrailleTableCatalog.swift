@@ -107,6 +107,12 @@ package enum Contraction: String, Sendable, CaseIterable {
     }
 }
 
+/// The codes of English braille, whose books are laid out by rules of their own (`BraillePageAnalyzer`).
+package enum EnglishBrailleCode: Sendable {
+    /// Unified English Braille; English Braille, American Edition; and the British braille before Unified English Braille.
+    case unified, american, british
+}
+
 /// A braille table TextMouth offers (FMT21), as its own metadata says.
 package struct BrailleTable: Equatable, Hashable, Sendable, Identifiable {
     /// The table's stored value (`BrailleTableSource`): its file name, such
@@ -166,6 +172,18 @@ package struct BrailleTable: Equatable, Hashable, Sendable, Identifiable {
         self.region = region
         self.declaresSixDots = declaresSixDots
         self.isPrintOnly = isPrintOnly
+    }
+
+    /// The code of English braille the table is in; nil for another
+    /// language's table, and for computer braille.
+    package var englishCode: EnglishBrailleCode? {
+        guard language == "en" else { return nil }
+        switch system {
+        case "ueb", "ueb-nz": return .unified
+        case "ebae": return .american
+        case "bauk": return .british
+        default: return nil
+        }
     }
 
     /// Whether this is a table of contracted British braille, which is read

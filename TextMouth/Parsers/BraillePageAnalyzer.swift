@@ -163,6 +163,15 @@ package enum BraillePageAnalyzer {
     private static let capitalSign: UInt8 = 0x20
     /// The cells of the Roman numeral letters i, v, x, l, c, d, and m.
     private static let romanLetters: Set<UInt8> = [0x0A, 0x27, 0x2D, 0x07, 0x09, 0x19, 0x0D]
+    /// Dot 5 (U+2810), alone or twice at a row's end the sign that its text
+    /// goes on in the next row (`CellText.continuation`).
+    private static let dot5: UInt8 = 0x10
+    /// What a word begins with that shows a sign instead of using it: in
+    /// Unified English Braille ⠨⠿ (Rules of Unified English Braille 2024,
+    /// §3.14), and in British braille ⠿.
+    private static let shownSigns: [[UInt8]] = [[0x28, 0x3F], [0x3F]]
+    /// The sign round computer code in British braille, ⠠⠬ (British Braille 2004, 5.3).
+    private static let computerCode: [UInt8] = [0x20, 0x2C]
     /// The ten digit cells, a to j: ⠁⠃⠉⠙⠑⠋⠛⠓⠊⠚.
     private static let digits: Set<UInt8> = [0x01, 0x03, 0x09, 0x19, 0x11, 0x0B, 0x1B, 0x13, 0x0A, 0x1A]
     /// The bullet, ⠸⠲ (Braille Formats 2016, §8.6.2).
@@ -187,24 +196,30 @@ package enum BraillePageAnalyzer {
     /// The structure of the book whose pages are `pages`, each page a list of
     /// rows of Unicode braille: the compact form made of them, read as `pages(of:)`.
     ///
-    /// - Parameter formatted: false for an unformatted BRL, where every row
-    ///   that is not blank is a paragraph, there are no headings, and the
-    ///   book has one page with no numbers.
-    package static func structure(of pages: [[String]], formatted: Bool) -> BrailleStructure {
-        structure(of: BrailleFilePages(kind: formatted ? .brf : .brl, pages: pages))
+    /// - Parameters:
+    ///   - formatted: false for an unformatted BRL, where every row
+    ///     that is not blank is a paragraph, there are no headings, and the
+    ///     book has one page with no numbers.
+    ///   - code: the code of English braille the book is in, if any.
+    package static func structure(of pages: [[String]], formatted: Bool, code: EnglishBrailleCode? = nil) -> BrailleStructure {
+        structure(of: BrailleFilePages(kind: formatted ? .brf : .brl, pages: pages), code: code)
     }
 
     /// The structure of the book `file` holds. A BRL (`.brl`) is unformatted:
     /// every row that is not blank is a paragraph, there are no headings,
     /// and the book has one page with no numbers.
-    package static func structure(of file: BrailleFilePages) -> BrailleStructure {
+    ///
+    /// - Parameter code: the code of English braille the book is in, whose
+    ///   signs at the ends of the rows are then read (`CellText`); nil for a
+    ///   book in another language, where the same cells are something else.
+    package static func structure(of file: BrailleFilePages, code: EnglishBrailleCode? = nil) -> BrailleStructure {
         // A book of several volumes (FMT56) is laid out one volume at a
         // time, as each volume is a braille file of its own with its own
         // pages and running heads, so no paragraph runs over from a volume
         // into the next: the blocks and pages are joined, and each volume
         // that has text says where it begins.
         guard file.volumeStarts.count > 1 else {
-            var structure = structureOfOneFile(file)
+            var structure = structureOfOneFile(file, code: code)
             BraillePageNumbers.fillImpliedLabels(in: &structure.pages)
             return structure
         }
@@ -230,7 +245,7 @@ package enum BraillePageAnalyzer {
         }.countsThePages
         var joined = BrailleStructure(blocks: [], pages: [])
         for index in file.volumeStarts.indices {
-            let part = structureOfOneFile(volume(at: index), numbersTopLine: numbersTopLine)
+            let part = structureOfOneFile(volume(at: index), code: code, numbersTopLine: numbersTopLine)
             let blockBase = joined.blocks.count
             if !part.blocks.isEmpty {
                 joined.volumeStarts.append(BrailleVolumeStart(
@@ -277,10 +292,14 @@ package enum BraillePageAnalyzer {
     /// The structure of the book `file` holds, as one braille file
     /// (`structure(of:)`), each page with the numbers it writes.
     ///
-    /// - Parameter numbersTopLine: whether the book's braille page numbers
-    ///   stand on line 1 (`TopLineTally`), for a volume of a book that was
-    ///   judged whole; nil for a file judged by its own pages.
-    private static func structureOfOneFile(_ file: BrailleFilePages, numbersTopLine: Bool? = nil) -> BrailleStructure {
+    /// - Parameters:
+    ///   - code: the code of English braille the book is in, if any.
+    ///   - numbersTopLine: whether the book's braille page numbers
+    ///     stand on line 1 (`TopLineTally`), for a volume of a book that was
+    ///     judged whole; nil for a file judged by its own pages.
+    private static func structureOfOneFile(
+        _ file: BrailleFilePages, code: EnglishBrailleCode?, numbersTopLine: Bool? = nil
+    ) -> BrailleStructure {
         let book = Book(file: file)
         guard file.kind != .brl else { return book.unformattedStructure() }
 
@@ -297,7 +316,7 @@ package enum BraillePageAnalyzer {
         // the rows left, and read its rows into blocks.
         var pageNumbers: [BraillePageNumbers] = []
         pageNumbers.reserveCapacity(file.pageCount)
-        var reader = BlockReader(book: book, width: width, pageCount: file.pageCount)
+        var reader = BlockReader(book: book, code: code, width: width, pageCount: file.pageCount)
         for pageIndex in 0..<file.pageCount {
             let (numbers, kept) = book.extractNumbers(
                 fromPage: pageIndex, width: width, dropsTopBlankRows: measure.dropsPageTopBlankRows,
@@ -1072,45 +1091,129 @@ package enum BraillePageAnalyzer {
     /// The text of a block as it is read: the cells of each row with runs of
     /// blank cells made one, the rows joined by one blank cell, and no blank
     /// cell at either end. Built in one pass, so the cost is linear.
+    ///
+    /// In English braille a sign at a row's end can say that its last word or
+    /// number goes on in the next (FU88): the sign is left out, and the rows
+    /// joined as it says (`continuation`).
     private struct CellText {
+        /// The code of English braille the text is in, if any.
+        let code: EnglishBrailleCode?
         private var cells: [UInt8] = []
+        /// Where the text's last word begins.
+        private var wordStart = 0
         /// Whether a blank is owed before the next cell.
         private var pendingBlank = false
         /// The offset of the first cell of each row that follows a row ending
         /// in a word's hyphen (DR07), in order.
         private(set) var divisions: [Int] = []
 
+        init(code: EnglishBrailleCode? = nil) { self.code = code }
+
         var isEmpty: Bool { cells.isEmpty }
 
-        /// The offset at which the first cell of the next row appended will
-        /// stand (PG12): after the one blank cell a row break adds, or at 0 in
-        /// an empty text. A row is appended from its first cell that is not
-        /// blank (`Row.content`), so that cell is the one that stands there.
-        var nextRowOffset: Int { cells.isEmpty ? 0 : cells.count + 1 }
+        /// How a text goes on after a row that ends in a continuation sign.
+        private struct Continuation {
+            /// The cells of the sign.
+            let signLength: Int
+            /// Whether a blank parts the rows.
+            var hasBlank: Bool
+        }
+
+        /// The sign the last row ends in when its text goes on in the next row,
+        /// if it does (FU88).
+        ///
+        /// - In Unified English Braille ⠐ divides a word or a number where the
+        ///   print has no space, and ⠐⠐ where it has one (Guidelines for
+        ///   Technical Material 2014, 17.2: "whether the break in effect
+        ///   replaces a space in the original line […] (in which case use dots
+        ///   5, 5), or is simply introduced at an arbitrary point (in which
+        ///   case use dot 5)"; Rules of Unified English Braille 2024, §6.10).
+        /// - In British braille ⠐ divides computer code "unless a space is
+        ///   present at that point" (British Braille 2004, 5.3.5), and marks a
+        ///   line of verse that runs over between two words (9.7.6).
+        /// - English Braille, American Edition has no such sign but the one of
+        ///   its computer code, ⠸⠯, which stays.
+        ///
+        /// A sign that is alone, or shown as a sign, divides nothing.
+        private var continuation: Continuation? {
+            guard let code, code != .american, cells.last == dot5 else { return nil }
+            let word = cells[wordStart...]
+            let signLength = word.dropLast().last == dot5 ? 2 : 1
+            let before = word.dropLast(signLength)
+            guard let last = before.last, last != dot5,
+                  !shownSigns.contains(where: { before.starts(with: $0) }) else { return nil }
+            guard code == .british else { return Continuation(signLength: signLength, hasBlank: signLength == 2) }
+            guard signLength == 1 else { return nil }
+            return Continuation(signLength: 1, hasBlank: !Self.isInComputerCode(before.suffix(Self.longestLookBack)))
+        }
+
+        /// How far back in a word the look for a number sign or for computer
+        /// code goes: further than any address, and no work to speak of in a
+        /// file that is one word.
+        private static let longestLookBack = 2_000
+
+        /// Whether British computer code begins in `word` and doesn't end there.
+        private static func isInComputerCode(_ word: ArraySlice<UInt8>) -> Bool {
+            zip(word, word.dropFirst()).filter { [$0, $1] == computerCode }.count.isMultiple(of: 2) == false
+        }
+
+        /// Whether the cells so far end in a number's digits, with whatever
+        /// may stand among them: a comma, a period, or a numeric space.
+        private var endsInNumber: Bool {
+            let word = cells[wordStart...].suffix(Self.longestLookBack)
+            guard let last = word.last, digits.contains(last) else { return false }
+            return word.last { !digits.contains($0) && ![0x02, period, dot5].contains($0) } == numberSign
+        }
+
+        /// Whether the text ends in a continuation sign, so that the next row
+        /// belongs to it wherever it begins.
+        var isContinued: Bool { continuation != nil }
 
         /// Swaps this text's buffer for `other`, so that one buffer can serve
         /// block after block (see `BlockReader`); the text starts again.
         mutating func exchangeBuffer(with other: inout [UInt8]) {
             swap(&cells, &other)
+            wordStart = 0
             pendingBlank = false
             divisions = []
         }
 
         /// Adds the cells of a row (any blank cells in it are word breaks),
         /// which is not blank when it follows another.
-        mutating func append<Cells: Sequence>(row: Cells) where Cells.Element == UInt8 {
-            if BrailleCells.endsInWordHyphen(cells) { divisions.append(nextRowOffset) }
-            // A row break counts as a blank between words.
+        ///
+        /// - Returns: Where a page that begins with this row begins in the
+        ///   text (PG12): at the row's first cell, which is not blank
+        ///   (`Row.content`), or at the word that goes on there.
+        @discardableResult
+        mutating func append<Cells: Collection>(row: Cells) -> Int where Cells.Element == UInt8 {
+            // A row break counts as a blank between words, unless a sign says
+            // that the word goes on.
             pendingBlank = pendingBlank || !cells.isEmpty
+            if let continuation {
+                cells.removeLast(continuation.signLength)
+                pendingBlank = continuation.hasBlank
+                // Inside a number the space is the number's own (§6.10.4), and the
+                // digits after it have no number sign (§6.10.5).
+                if code == .unified, pendingBlank, endsInNumber, let first = row.first, digits.contains(first) {
+                    cells.append(dot5)
+                    pendingBlank = false
+                }
+            }
+            let start = pendingBlank ? cells.count + 1 : wordStart
+            if pendingBlank, BrailleCells.endsInWordHyphen(cells) { divisions.append(start) }
             for cell in row {
                 if cell == BraillePageAnalyzer.blank {
                     pendingBlank = !cells.isEmpty
                     continue
                 }
-                if pendingBlank { cells.append(BraillePageAnalyzer.blank) }
+                if pendingBlank {
+                    cells.append(BraillePageAnalyzer.blank)
+                    wordStart = cells.count
+                }
                 pendingBlank = false
                 cells.append(cell)
             }
+            return start
         }
 
         /// The braille text: the cells as Unicode patterns.
@@ -1305,6 +1408,8 @@ package enum BraillePageAnalyzer {
     /// break, a heading that does) carries to the next.
     private struct BlockReader {
         let book: Book
+        /// The code of English braille the book is in, if any.
+        let code: EnglishBrailleCode?
         let width: Int
         private(set) var blocks: [BrailleBlock] = []
         /// The divisions in the blocks' texts (DR07), in order.
@@ -1330,8 +1435,9 @@ package enum BraillePageAnalyzer {
         /// not used is never touched; the book's memory is not doubled by it.
         private var spareBuffer: [UInt8] = []
 
-        init(book: Book, width: Int, pageCount: Int) {
+        init(book: Book, code: EnglishBrailleCode?, width: Int, pageCount: Int) {
             self.book = book
+            self.code = code
             self.width = width
             self.firstPlaceOfPage = [PagePlace?](repeating: nil, count: pageCount)
             self.spareBuffer.reserveCapacity(book.cells.count)
@@ -1339,7 +1445,7 @@ package enum BraillePageAnalyzer {
 
         /// A text that builds in the spare buffer.
         private mutating func newText() -> CellText {
-            var text = CellText()
+            var text = CellText(code: code)
             text.exchangeBuffer(with: &spareBuffer)
             return text
         }
@@ -1392,14 +1498,20 @@ package enum BraillePageAnalyzer {
 
         /// Notes that a row of page `page` belongs to the block that will
         /// have index `blocks.count` once it closes, the open block or a new
-        /// one, and that its first cell stands at `cellOffset` of that block's
-        /// text: 0 in a new block, and the open block's `nextRowOffset` in a
-        /// block the row goes on. Called before the row is appended. Only a
-        /// page's first row is kept, as where the page begins (PG12).
+        /// one, and that a page that begins there begins at `cellOffset` of
+        /// that block's text: 0 in a new block, and what `CellText.append`
+        /// answers in a block the row goes on. Only a page's first row is
+        /// kept, as where the page begins (PG12).
         private mutating func noteRow(onPage page: Int, atCell cellOffset: Int) {
             if firstPlaceOfPage.indices.contains(page), firstPlaceOfPage[page] == nil {
                 firstPlaceOfPage[page] = PagePlace(blockIndex: blocks.count, cellOffset: cellOffset)
             }
+        }
+
+        /// Adds `row` of page `page` to the text of the open block.
+        private mutating func appendToOpenBlock(_ row: Row, onPage page: Int) {
+            guard let place = open?.text.append(row: book.cells[row.content.range]) else { return }
+            noteRow(onPage: page, atCell: place)
         }
 
         /// Notes `row` as the last row of the open paragraph.
@@ -1464,8 +1576,11 @@ package enum BraillePageAnalyzer {
         /// - A row that numbers the first part of the paragraph's own section,
         ///   "1.2.1" under "1.2", begins that part: the section's title fills
         ///   the row above it.
+        /// - A row after a continuation sign (`CellText.isContinued`) goes on
+        ///   wherever it begins (FU88).
         /// - A row of any other indent begins another block.
         private func goesOn(_ row: Row, _ paragraph: OpenBlock, atPageTop: Bool) -> Bool {
+            if paragraph.text.isContinued { return true }
             if row.indent == 0 {
                 guard (paragraph.runoverIndent ?? 0) == 0 else { return false }
                 if let last = paragraph.indent == 0 ? paragraph.mark : stretch.lastTopMark,
@@ -1537,8 +1652,7 @@ package enum BraillePageAnalyzer {
                 }
                 // A further row of the same indent belongs to a cell-5 or cell-7 heading.
                 if let heading = open, heading.headingLevel != nil, heading.indent == row.indent {
-                    noteRow(onPage: page, atCell: heading.text.nextRowOffset)
-                    open?.text.append(row: book.cells[row.content.range])
+                    appendToOpenBlock(row, onPage: page)
                     previousWasHeading = true
                     index += 1
                     continue
@@ -1548,9 +1662,8 @@ package enum BraillePageAnalyzer {
                 // a page's top, in the cell where a heading of level 2 or 3
                 // starts, is not read as one.
                 if let paragraph = open, paragraph.headingLevel == nil, goesOn(row, paragraph, atPageTop: index == 0) {
-                    noteRow(onPage: page, atCell: paragraph.text.nextRowOffset)
                     open?.runoverIndent = paragraph.runoverIndent ?? row.indent
-                    open?.text.append(row: book.cells[row.content.range])
+                    appendToOpenBlock(row, onPage: page)
                     noteLastRow(row)
                     index += 1
                     continue
