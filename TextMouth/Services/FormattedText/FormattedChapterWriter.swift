@@ -418,9 +418,7 @@ enum FormattedChapterWriter {
     /// Where the window's page breaks go: `inside[b]` are the pages (indexes
     /// into `Chapter.pages`) that begin after block `b`'s first character,
     /// and `before[b]` those that begin at it or in the blank lines before
-    /// it, `before[blocks.count]` being those after the last block. A page
-    /// that begins where the window ends belongs to the text after it, unless
-    /// the chapter ends there too.
+    /// it, `before[blocks.count]` being those after the last block.
     static func pageBreaks(
         of chapter: Chapter,
         in window: Range<Int>,
@@ -429,11 +427,10 @@ enum FormattedChapterWriter {
         var inside: [Int: [Int]] = [:]
         var before: [Int: [Int]] = [:]
         var block = 0
-        let endsChapter = window.upperBound >= chapter.text.utf16Length
         let pages = chapter.pages.indices.sorted { chapter.pages[$0].characterOffset < chapter.pages[$1].characterOffset }
         for page in pages {
             let offset = chapter.pages[page].characterOffset
-            guard offset >= window.lowerBound, offset < window.upperBound || (endsChapter && offset == window.upperBound) else { continue }
+            guard offset >= window.lowerBound, offset <= window.upperBound else { continue }
             // The first block that ends after the page's start.
             while block < blocks.count, blocks[block].range.upperBound <= offset { block += 1 }
             if block < blocks.count, blocks[block].range.lowerBound < offset {

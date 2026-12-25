@@ -204,6 +204,20 @@ enum FormattedTextFollowPolicy {
         return page.count > maximumLength ? whole : page
     }
 
+    /// The page breaks that `window`, a page of chapter `chapterIndex` whose
+    /// reading text is `length` units long, is written with (FR95): the
+    /// chapter's, but for the next page's, which begins where the window ends
+    /// and is announced there. They are the book's own (`DocumentContent.pages`),
+    /// in which a page that begins after a chapter's last word begins the next
+    /// chapter.
+    static func breaks(
+        of pages: BookPages, inChapter chapterIndex: Int, writtenIn window: Range<Int>, ofLength length: Int
+    ) -> [PageBreak] {
+        pages.breaks.filter {
+            $0.chapterIndex == chapterIndex && ($0.characterOffset < window.upperBound || window.upperBound == length)
+        }
+    }
+
     /// Which of a long chapter's parts, or of the book's pages, a part
     /// button asks for.
     enum PartDirection: Equatable, Sendable {

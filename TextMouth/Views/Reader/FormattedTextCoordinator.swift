@@ -1262,10 +1262,12 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     ) -> FormattedChapter {
         let labels = labels(forChapter: index)
         var chapter = chapter
-        // One page at a time, a page's number stands where the page begins:
-        // one that begins after a chapter's last word begins the next chapter
-        // (`DocumentContent.pages`).
-        if let pages = reader?.pages() { chapter.pages = pages.breaks.filter { $0.chapterIndex == index } }
+        // One page at a time, a page's number stands only where the page begins.
+        if let pages = reader?.pages() {
+            chapter.pages = FormattedTextFollowPolicy.breaks(
+                of: pages, inChapter: index, writtenIn: window, ofLength: chapter.text.utf16Length
+            )
+        }
         if let structure {
             if let formatted = FormattedMarkdownWriter.write(
                 chapter, structure: structure, range: window, language: reader?.language, labels: labels
