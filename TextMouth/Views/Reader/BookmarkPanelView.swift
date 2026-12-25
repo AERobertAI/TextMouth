@@ -117,7 +117,6 @@ struct BookmarkPanelView: View {
         .frame(width: 380, height: 400)
         .navigationTitle(viewModel.book.title)
         .onAppear {
-            rebuildRows()
             requestFocus(Self.openingFocusTarget(for: viewModel))
         }
         .onChange(of: shown.value.bookmarks) { _, _ in
@@ -246,8 +245,13 @@ struct BookmarkPanelView: View {
         }
     }
 
-    /// Ask for keyboard focus and the VoiceOver cursor to move to `target`.
+    /// Ask for keyboard focus and the VoiceOver cursor to move to `target`, in
+    /// the rows as the reader has them now. The panel's copy of the reader
+    /// (`shown`) comes a turn later: VoiceOver would be sent to a bookmark that
+    /// isn't listed yet, as after an Add, or be told of one by the number that
+    /// it had before a Delete.
     private func requestFocus(_ target: BookmarkPanelFocusTarget) {
+        rebuildRows()
         focusRequest = BookmarkPanelFocusRequest(target: target, serial: focusRequest.serial + 1)
     }
 

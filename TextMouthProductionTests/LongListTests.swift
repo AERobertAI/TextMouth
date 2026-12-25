@@ -504,6 +504,54 @@ final class LongListTests: XCTestCase {
         }
     }
 
+    /// As VoiceOver, which is in the sheet, is led to a bookmark by the keyboard, the bookmark is listed under the number that it has from then
+    /// on. The panel's copy of the reader comes a turn after the request (`ReaderSnapshot`): after a Delete the next bookmark still had its old
+    /// number then, and one just added wasn't listed, so VoiceOver was led nowhere and nothing asked it again.
+    func testVoiceOverIsLedToABookmarkAsItIsListedNow() throws {
+        let asked = askedElements(), mover = VoiceOverLanding.keyboardMover
+        var led: [String] = []
+        VoiceOverLanding.keyboardMover = { target, _ in led.append(((target as AnyObject).accessibilityLabel?() ?? nil) ?? "a control without a name") }
+        defer {
+            VoiceOverLanding.keyboardMover = mover
+            asked.end()
+        }
+        let reader = makeLongBookReader(openAt: 3, bookmarks: 5)
+        defer { reader.close() }
+        try recordingAnnouncements {
+            try withLongList(BookmarkPanelView(viewModel: reader)) { hostingView, view in
+                /// Waits until VoiceOver has been led somewhere, and checks that it was to bookmark `number` first.
+                @MainActor func expectToBeLed(toBookmark number: Int, after deed: String) {
+                    XCTAssertTrue(waitUntil(timeout: 10) {
+                        hostingView.layoutSubtreeIfNeeded()
+                        return !led.isEmpty
+                    }, "\(deed): VoiceOver was led nowhere")
+                    XCTAssertEqual(led.first?.hasPrefix("Bookmark \(number),"), true, "\(deed): \(led)")
+                }
+                // SwiftUI makes its elements at a client's question, as VoiceOver's.
+                _ = clientElements(in: hostingView)
+                let delete = try XCTUnwrap(view.elements.dropFirst().first?.accessibilityChildren()?.last as? LongListElement)
+                settle(hostingView, seconds: 0.3)
+                // On the marked row VoiceOver has come into the sheet, and the keyboard leads at once from then on.
+                VoiceOverLanding.shared.voiceOverLanded(on: view.elements[3].mainButton)
+                VoiceOverLanding.shared.voiceOverLanded(on: delete)
+                led = []
+                XCTAssertTrue(delete.accessibilityPerformPress())
+                expectToBeLed(toBookmark: 2, after: "Delete")
+
+                VoiceOverLanding.shared.voiceOverLanded(on: hostingView)
+                try pressButton(named: BookmarkPanelView.addBookmarkTitle, in: hostingView)
+                XCTAssertTrue(waitUntil(timeout: 10) {
+                    hostingView.layoutSubtreeIfNeeded()
+                    return self.listView(in: hostingView) == nil && !self.editableTextFields(in: hostingView).isEmpty
+                }, "The note's field never came")
+                VoiceOverLanding.shared.voiceOverLanded(on: hostingView)
+                led = []
+                try pressButton(named: BookmarkPanelView.addTitle, in: hostingView)
+                expectToBeLed(toBookmark: 5, after: "Add")
+            }
+        }
+    }
+
     /// While Down Arrow is held, VoiceOver lands on rows that the keyboard has left again. The keyboard doesn't go back to them.
     func testVoiceOverComingLateDoesntCallTheKeyboardBack() throws {
         let (window, view) = makeBareList()
