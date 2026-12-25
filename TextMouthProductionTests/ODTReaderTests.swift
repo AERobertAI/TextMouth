@@ -310,7 +310,7 @@ final class ODTReaderTests: XCTestCase {
             </text:p>
             """
         )
-        XCTAssertEqual(lines, ["<p>after inserted text</p>", "<p>alt words</p>"])
+        XCTAssertEqual(lines, ["<p>after inserted text</p>", odfPicture("alt words")])
     }
 
     /// A picture, formula, chart, or shape is read as its description
@@ -332,10 +332,16 @@ final class ODTReaderTests: XCTestCase {
             styles: gone
         )
         XCTAssertEqual(lines, [
-            "<p>One two.</p>", "<p>Described</p>", "<p>Three four.</p>", "<p>Only title</p>", "<p>Five six.</p>",
-            "<p>Seven eight.</p>", "<p>A shape</p>", "<p>Nine ten.</p>", "<p>A formula</p>", "<p>Hid end.</p>",
-            "<p>Anchored to the page</p>",
+            "<p>One two.</p>", odfPicture("Described"), "<p>Three four.</p>", odfPicture("Only title"), "<p>Five six.</p>",
+            "<p>Seven eight.</p>", odfPicture("A shape"), "<p>Nine ten.</p>", odfPicture("A formula"), "<p>Hid end.</p>",
+            odfPicture("Anchored to the page"),
         ])
+    }
+
+    /// The Pictures setting applies to a picture's description (B257).
+    func testThePicturesSettingAppliesToADescription() throws {
+        let url = try makeODT(body: "<text:p>Before <draw:frame><draw:image/><svg:desc>A crane</svg:desc></draw:frame></text:p>")
+        try assertPicturesSettingApplies(to: ODTDocumentReader.html(of: url, includesPages: false), words: "A crane")
     }
 
     /// A phonetic guide is not read, only the word it guides; the fields
@@ -906,16 +912,16 @@ final class ODTReaderTests: XCTestCase {
             + "<text:p text:style-name=\"Small\">Picture <draw:frame><draw:image/><svg:desc>Alt words here</svg:desc></draw:frame> end.</text:p>"
         XCTAssertEqual(try odfLines(body, styles: styles), [
             "<p>Body paragraph number 0 has a good many words in it.</p>", "<p>Body paragraph number 1 has a good many words in it.</p>",
-            "<p>Body paragraph number 2 has a good many words in it.</p>", "<p>Picture end.</p>", "<p>Alt words here</p>",
+            "<p>Body paragraph number 2 has a good many words in it.</p>", "<p>Picture end.</p>", odfPicture("Alt words here"),
         ])
         // A real large paragraph is a heading, and the description beside it is not.
         let withTitle = "<text:p text:style-name=\"Big\">Big title</text:p>" + body
         let lines = try odfLines(withTitle, styles: styles)
         XCTAssertEqual(lines.first, "<h1>Big title</h1>")
-        XCTAssertEqual(lines.last, "<p>Alt words here</p>")
+        XCTAssertEqual(lines.last, odfPicture("Alt words here"))
         // A document of descriptions alone: every one body text, none a heading.
         let alone = "<text:p><draw:frame><draw:image/><svg:desc>Only alt text</svg:desc></draw:frame></text:p>"
-        XCTAssertEqual(try odfLines(alone), ["<p>Only alt text</p>"])
+        XCTAssertEqual(try odfLines(alone), [odfPicture("Only alt text")])
     }
 
     /// A frame that holds a text box reads the box, and its description, which
@@ -931,10 +937,10 @@ final class ODTReaderTests: XCTestCase {
         ), ["<p>Before after.</p>", "<p>Shape words</p>"])
         XCTAssertEqual(try odfLines(
             "<text:p>Before <draw:frame><draw:image/><svg:desc>Alt words</svg:desc></draw:frame> after.</text:p>"
-        ), ["<p>Before after.</p>", "<p>Alt words</p>"])
+        ), ["<p>Before after.</p>", odfPicture("Alt words")])
         XCTAssertEqual(try odfLines(
             "<text:p>Before <draw:frame><draw:object/><svg:title>A formula</svg:title></draw:frame> after.</text:p>"
-        ), ["<p>Before after.</p>", "<p>A formula</p>"])
+        ), ["<p>Before after.</p>", odfPicture("A formula")])
     }
 
     /// The first page ends only at the main text's own words: the words of a

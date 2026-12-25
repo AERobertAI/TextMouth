@@ -40,7 +40,7 @@ final class PagesUpgradeTests: XCTestCase {
     /// with its table styles and document defaults, its symbols by font, and its
     /// line breaks as lines, B159, and pictures by their descriptions, DR35, and table styles' symbol fonts, DR20, since) at 1.5.0, Word 2003 XML (.wordml, read by its own
     /// reader since FMT53, with hidden row marks and symbols by font, and pictures by their descriptions and table styles' symbol fonts, since) at 1.4.0, OpenDocument
-    /// text (.odt) at 1.1.0, Kindle books (.mobi, .azw3) at 1.1.4 (a page file's pages preserve words, B73, and
+    /// text (.odt) at 1.2.0 and slide decks at 1.1.0 (pictures' descriptions marked, B257), Kindle books (.mobi, .azw3) at 1.1.4 (a page file's pages preserve words, B73, and
     /// begin at theirs in Chinese, Japanese, and Thai too, B81, and pictures in table cells, B171 and B195),
     /// DAISY at 1.0.3 (empty pages numbered through all of a book's files, the same pictures too, and DAISY 3's pictures, links, and text by their words, and its producer's notes, B194, B201, and B207, and DAISY 2.02's line breaks and numbers of sentences), braille at 1.3.0 (divided words, DR07, lists, DR08, EBAE's numbers, B147, and British books, B155; before it page numbers read where each layout puts them, B25, running heads, Roman change lines, Chapter rows that run into text, and stray long lines),
     /// pictures of pages and comic book archives at 1.1.0 (lines whose letters touch, B56, and a comic's words in the
@@ -53,11 +53,11 @@ final class PagesUpgradeTests: XCTestCase {
         case .rtf, .rtfd: return "1.3.0"
         case .doc, .wordml: return "1.4.0"
         case .docx: return "1.5.0"
-        case .odt: return "1.1.0"
+        case .odt: return "1.2.0"
         case .mobi: return "1.1.4"
         case .braille: return "1.3.0"
         case .daisy: return "1.0.3"
-        case .picture, .comic: return "1.1.0"
+        case .picture, .comic, .slides: return "1.1.0"
         default: return "1.0.0"
         }
     }
@@ -76,7 +76,7 @@ final class PagesUpgradeTests: XCTestCase {
         // Pictures of pages and comic book archives (FMT34) have their pages from their first reading.
         let withPages: Set<BookFormat> = [
             .epub, .html, .pdf, .docx, .daisy, .rtf, .rtfd, .doc, .odt, .wordml, .braille, .txt, .kfx, .mobi, .picture, .comic,
-            // A slide deck's slides are its pages from its first reading (FMT33, FMT36), at 1.0.0.
+            // A slide deck's slides are its pages from its first reading (FMT33, FMT36).
             .slides,
             // A Keynote presentation's slides are its pages, at 1.0.0; Pages and Numbers documents have none.
             .iworkKeynote,
