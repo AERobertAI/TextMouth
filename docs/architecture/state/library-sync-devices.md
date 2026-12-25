@@ -3,7 +3,7 @@
 
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
-What puts a synced book's files on a device or takes them off: a package deleted in Finder, a kept book, and Remove Download.
+What puts a synced book's files on a device or takes them off: a package deleted in Finder, Replace Existing over a book that is away, a kept book, and Remove Download.
 Last, how the iPhone stays awake for the sync that sends its changes.
 A book whose files are away is a placeholder ([Library sync: books and rules](library-sync-store.md#placeholders-and-the-pointer)).
 
@@ -31,6 +31,15 @@ A folder left empty, or with nothing but the book's record and Finder's own hidd
   One whose disk is away still stops the edit.
 - On a restored iPhone the row of a book that another device has removed since gets no placeholder.
   Its removal names its file anew first (`takePackage`), since such a row names the app's old folder.
+
+## A book replaced before its download
+<!-- id: library-sync-replaced-away; keys: B255, unheld, replacementVersion, learningFiles, listingFilesThatWaited, sync off; src: TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/DuplicateReplacement.swift, TextMouth/Models/Sync/SyncFormats.swift -->
+
+With sync off nothing can be fetched, so Replace Existing can meet a book whose files are in the cloud alone.
+The pointer it hands on then has the format `StorePointer.replacementVersion`, and in `unheld` the files it leaves there, such as a transcript.
+The next copy goes up as that book's next version and lists them, so no device loses them.
+Of a book never downloaded nobody here knows the files: `learningFiles(of:in:)` reads them from the manifest the pointer names.
+TextMouth 0.6.12 and earlier read such a pointer as none, and keep the new copy on that device.
 
 ## Keep on All Devices and the downloads after a sync
 <!-- id: library-sync-keep-downloads; keys: SyncBookField.keep, KeptBooks, keptBookIDs, setKeep, downloadEvictedKeptBooks, allowsDownloads, usesAnyConnection, Low Data Mode; src: TextMouth/Services/KeptBooks.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Feeds/NetworkReachability.swift -->
