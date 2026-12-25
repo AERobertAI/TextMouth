@@ -242,32 +242,11 @@ final class ReaderUITests: TextMouthUITestCase {
         keepScreenshot(of: app, named: "Reader without the book's file")
     }
 
-    /// Deletes the file named `name` from the package the app imported it
-    /// into. On a simulator the app's container lies beside this runner's,
-    /// and a test's launch keeps its library in a folder of its own in there,
-    /// "TextMouthTests-" and the process's number (`TextMouthRuntime`).
+    /// Deletes the file named `name` from the package the app imported it into.
     private static func deleteImportedFile(named name: String) throws {
-        #if targetEnvironment(simulator)
-        let files = FileManager.default
-        /// What `folder` holds, or nothing when it can't be read.
-        func contents(of folder: URL) -> [URL] {
-            (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        }
-        let launches = contents(of: URL(fileURLWithPath: NSHomeDirectory()).deletingLastPathComponent())
-            .flatMap { contents(of: $0.appendingPathComponent("tmp")) }
-            .filter { $0.lastPathComponent.hasPrefix("TextMouthTests-") }
-        var imported: [URL] = []
-        for launch in launches {
-            for case let file as URL in files.enumerator(at: launch, includingPropertiesForKeys: nil) ?? FileManager.DirectoryEnumerator()
-            where file.lastPathComponent == name && file.deletingLastPathComponent().pathExtension == "tmb" {
-                imported.append(file)
-            }
-        }
+        let imported = try importedFiles(named: name)
         XCTAssertEqual(imported.count, 1, "The book's file in the app's library: \(imported.map(\.path))")
-        for file in imported { try files.removeItem(at: file) }
-        #else
-        throw XCTSkip("Only on a simulator can a test reach the app's files")
-        #endif
+        for file in imported { try FileManager.default.removeItem(at: file) }
     }
 
     /// `text` with each run of white space made one space, and none at its

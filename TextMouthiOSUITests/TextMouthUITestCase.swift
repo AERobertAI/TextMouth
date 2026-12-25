@@ -175,18 +175,43 @@ class TextMouthUITestCase: XCTestCase {
     /// is written over with the start of an Ogg file. Another book's conversion, a stand-in, is under way until it is
     /// cancelled, so this book's waits its turn for as long as the test likes: nothing is converted, and nothing is heard.
     func launchIntoABookThatMustBeConverted() throws -> XCUIApplication {
-        let book = try writeSilentWAV(named: "\(Self.audiobookTitle).wav", seconds: 6)
-        let app = try launchIntoTheReader(sendingBookAt: book, environment: ["TEXTMOUTH_UI_CONVERSION": "Harbor Dramas"])
-        // On the simulator the apps' containers stand side by side, this test's own among them, which holds the file sent.
-        let own = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
-        let containers = own.deletingLastPathComponent()
-        let files = FileManager.default.enumerator(atPath: containers.path)?.compactMap { $0 as? String } ?? []
-        let books = files.filter { $0.hasSuffix(".wav") && !$0.hasPrefix(own.lastPathComponent) }
-        XCTAssertFalse(books.isEmpty, "No WAV file of the app's under \(containers.path)")
-        for path in books {
-            try (Data("OggS".utf8) + Data(count: 4_096)).write(to: containers.appendingPathComponent(path))
+        let name = "\(Self.audiobookTitle).wav"
+        let app = try launchIntoTheReader(
+            sendingBookAt: writeSilentWAV(named: name, seconds: 6), environment: ["TEXTMOUTH_UI_CONVERSION": "Harbor Dramas"]
+        )
+        let imported = try Self.importedFiles(named: name)
+        XCTAssertFalse(imported.isEmpty, "The book's file is not in the app's library")
+        for file in imported {
+            // A new file in its place, so that nothing the app has open grows short under it.
+            try (Data("OggS".utf8) + Data(count: 4_096)).write(to: file, options: .atomic)
         }
         return app
+    }
+
+    /// The files named `name` in the packages the app imported them into. On a simulator the app's container lies beside
+    /// this runner's, and a test's launch keeps its library in a folder of its own in there, "TextMouthTests-" and the
+    /// process's number (`TextMouthRuntime`). Skips the test anywhere else.
+    static func importedFiles(named name: String) throws -> [URL] {
+        #if targetEnvironment(simulator)
+        let files = FileManager.default
+        /// What `folder` holds, or nothing when it can't be read.
+        func contents(of folder: URL) -> [URL] {
+            (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        }
+        let launches = contents(of: URL(fileURLWithPath: NSHomeDirectory()).deletingLastPathComponent())
+            .flatMap { contents(of: $0.appendingPathComponent("tmp")) }
+            .filter { $0.lastPathComponent.hasPrefix("TextMouthTests-") }
+        var imported: [URL] = []
+        for launch in launches {
+            for case let file as URL in files.enumerator(at: launch, includingPropertiesForKeys: nil) ?? FileManager.DirectoryEnumerator()
+            where file.lastPathComponent == name && file.deletingLastPathComponent().pathExtension == "tmb" {
+                imported.append(file)
+            }
+        }
+        return imported
+        #else
+        throw XCTSkip("Only on a simulator can a test reach the app's files")
+        #endif
     }
 
     // MARK: - Show Text As (FR78)
