@@ -746,6 +746,25 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertEqual(PhoneShortcuts.repairScope(for: .newFromText, current: .reader), .library)
     }
 
+    /// A sheet over the reader takes the commands the Mac's sheets take
+    /// (FU89): none that plays the book, moves in it or leaves it for
+    /// another, whatever key the listener gives it. A sheet over the Library
+    /// takes the app's own commands alone.
+    func testASheetTakesTheMacsKeys() {
+        let sheet = PhoneShortcuts(kind: .readerSheet, actions: PhoneShortcuts.reader, available: { true }, handler: { _ in nil })
+        XCTAssertEqual(Set(sheet.entries(bindings: ShortcutAction.defaultBindings).map(\.0)), [
+            .increaseSpeed, .decreaseSpeed, .addBookmark, .whereAmI, .whereAmIFull, .speakInfo, .speakFullInfo,
+            .showBookmarkList, .showHeadingList, .showSleepTimer, .searchInBook, .showBookInfo,
+            .restartSleepTimer, .copyReadingPosition, .goToLibrary, .syncNow
+        ])
+        let chosen = [KeyBinding(key: "9", command: true)]
+        for action in PhoneShortcuts.reader {
+            XCTAssertEqual(sheet.entries(bindings: [action: chosen]).isEmpty, action.needsTheOpenBook, action.rawValue)
+        }
+        XCTAssertTrue(PhoneShortcuts.appWide.isDisjoint(with: ShortcutAction.allCases.filter(\.needsTheOpenBook)))
+        XCTAssertTrue(PhoneShortcuts.appWide.isSubset(of: PhoneShortcuts.library))
+    }
+
     /// Keep the reader's sheets on their own controls and the Library's
     /// selection commands on the row's rotor. Never dispatch through both.
     func testScreensAndControls() {

@@ -226,6 +226,41 @@ final class PhoneChoicesVoiceOverUITests: TextMouthUITestCase {
         )
     }
 
+    /// Space alone presses what VoiceOver is on in a sheet, as on the Mac (FU89), and never plays the book behind it: on
+    /// the empty list's words it does nothing, and on the bar's two buttons, one drawn by SwiftUI alone, it does what they do.
+    func testSpacePressesWhatVoiceOverIsOnInASheet() throws {
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        let (service, record) = try voiceOver(place: "sheet-space")
+        try requireSound("Pressing Space over a book")
+        let app = try launchIntoTheReader()
+        _ = try openReaderSheet("Bookmarks", titled: "Bookmarks", waitingFor: "Done", in: app)
+        let bookmarks = app.navigationBars["Bookmarks"]
+        let addSheet = app.navigationBars["Add Bookmark"]
+        try turnOn(service, record: record)
+        continueAfterFailure = true
+
+        /// Moves VoiceOver to `element` with a tap, presses Space, and fails unless `isDone` comes.
+        func space(on element: XCUIElement, called name: String, until isDone: () -> Bool) throws {
+            record.action("tap \(name)") { element.tap() }
+            record.speech("currentSpeech before Space on \(name)") { try service.currentSpeech() }
+            XCTAssertFalse(isDone(), "The tap alone pressed \(name)")
+            try pressHardwareKey(.keyboardSpacebar, called: "Space")
+            let end = Date().addingTimeInterval(10)
+            while !isDone(), Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
+            XCTAssertTrue(isDone(), "Space did nothing on \(name):\n\(record.lines.joined(separator: "\n"))")
+        }
+
+        // The words of an empty list can't be pressed, and the sheet stays.
+        let empty = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "No bookmarks yet.")).firstMatch
+        record.action("tap the empty list's words") { empty.tap() }
+        try pressHardwareKey(.keyboardSpacebar, called: "Space")
+        assertStaysOpen(bookmarks, in: app)
+        try space(on: bookmarks.buttons["Add Bookmark"], called: "Add Bookmark", until: { addSheet.exists })
+        try pressUnderVoiceOver(app.buttons["Cancel"], called: "Cancel", until: { !addSheet.exists }, service: service, record: record)
+        try space(on: bookmarks.buttons["Done"], called: "Done", until: { !bookmarks.exists })
+        XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "A Space in the sheet played the book:\n\(app.debugDescription)")
+    }
+
     /// Put Back asks first. Its question and the return from Cancel are
     /// measured, and no file is changed.
     func testMeasureKeptCopyCommands() throws {
