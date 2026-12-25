@@ -316,16 +316,19 @@ def active_runs():
 def wait_until_idle(limit_minutes=IDLE_WAIT_MINUTES, progress=None):
     """Waits until no run is queued or going on TestBuild, so that a push after it cuts off nobody's run. Asks
     every IDLE_POLL_SECONDS; past `limit_minutes` it raises RemoteFailure that names the run still going, and the
-    caller pushes nothing. `progress`, when given, is told once which run it is waiting for."""
+    caller pushes nothing. `progress`, when given, is told which run it is waiting for, and again whenever that
+    blocker changes (TL81)."""
     started = CLOCK()
-    told = False
+    told = None
     while True:
         busy = active_runs()
         if not busy:
             return
-        if not told and progress:
-            progress(f"waiting for {busy[0].get('url')} to end before pushing")
-            told = True
+        if progress:
+            message = f"waiting for {busy[0].get('url')} to end before pushing"
+            if message != told:
+                progress(message)
+                told = message
         if CLOCK() - started > limit_minutes * 60:
             raise RemoteFailure(f"not pushed: {busy[0].get('url')} was still {busy[0].get('status')} on {BRANCH} "
                                 f"after {limit_minutes} minutes, and a push would cancel it")
@@ -377,15 +380,15 @@ def push_lock(cwd, limit_seconds, progress=None, commit=None, description=None):
     (_push_ahead). The flock alone decides who pushes: a sender running a copy of this script from before the tickets
     takes none and polls the flock directly, so even the head of the line must take it. The ticket stays through the
     whole push, so later senders can name the holder. A waiter looks again every LOCK_POLL_SECONDS and raises
-    RemoteFailure after `limit_seconds`; `progress`, when given, is told once that it is waiting, and whom it waits
-    behind. A waiter past its deadline no longer counts, even if its process is frozen, and one whose ticket was
+    RemoteFailure after `limit_seconds`; `progress`, when given, is told what it waits for, and again whenever that
+    blocker changes (TL81). A waiter past its deadline no longer counts, even if its process is frozen, and one whose ticket was
     dropped so never takes its turn back (_take_turn). Expiring a ticket never releases the exclusive push lock. Both
     locks go when the block ends, including on interruption or failure.
     A process that ends any other way loses both locks with it, and the next sender removes the ticket it left."""
     lock = push_lock_path(cwd)
     deadline = CLOCK() + limit_seconds
     with _push_ticket(lock, commit, deadline, description) as ticket, lock.open("a") as handle:
-        told = False
+        told = None
         while True:
             ahead = _push_ahead(ticket)
             if ahead is None and _take_turn(handle, ticket, deadline):
@@ -395,12 +398,14 @@ def push_lock(cwd, limit_seconds, progress=None, commit=None, description=None):
                 if ahead is None:
                     break
                 fcntl.flock(handle, fcntl.LOCK_UN)
-            if not told and progress:
+            if progress:
                 if ahead:
-                    progress(f"waiting behind {ahead} before pushing to {BRANCH}")
+                    message = f"waiting behind {ahead} before pushing to {BRANCH}"
                 else:
-                    progress("waiting for another push from this Mac to be seen by GitHub before pushing")
-                told = True
+                    message = "waiting for another push from this Mac to be seen by GitHub before pushing"
+                if message != told:
+                    progress(message)
+                    told = message
             # Give up only after a look that found the way still blocked, as main's loop did: the last pause ends at the
             # limit, and the look after it still takes a lock let go during that pause.
             remaining = deadline - CLOCK()

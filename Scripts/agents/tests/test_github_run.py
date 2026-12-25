@@ -675,6 +675,16 @@ class WaitingForAnIdleBranchTests(RemoteTestCase):
         self.push_it(progress=messages.append)
         self.assertEqual(messages, ["waiting for https://github.example/runs/6001 to end before pushing"])
 
+    def test_the_wait_names_a_new_run_when_the_first_ends_and_another_starts(self):
+        """TL81: wait_until_idle updates progress when the blocking run changes, without repeating the same run."""
+        self.gh_state({"active": [[self.GOING], [self.GOING], [self.QUEUED], [self.QUEUED], []], "list": [[STARTED]]})
+        messages = []
+        self.push_it(progress=messages.append)
+        self.assertEqual(messages, [
+            "waiting for https://github.example/runs/6001 to end before pushing",
+            "waiting for https://github.example/runs/6002 to end before pushing",
+        ])
+
 
 class PushTicketTests(RemoteTestCase):
     """Each test's tickets live only under its temporary repository's .git folder."""
@@ -711,6 +721,43 @@ class PushTicketTests(RemoteTestCase):
         with self.assertRaisesRegex(github_run.RemoteFailure, "stop before transfer"):
             github_run.run_remotely(self.repo, self.head, REQUEST, self.folder, description)
         self.assertEqual(messages, [f"waiting behind {description} before pushing to TestBuild"])
+
+    def test_push_lock_reports_again_when_the_blocker_changes(self):
+        """TL81: push_lock updates progress as the blocker moves from sender A to sender B to the flock."""
+        import fcntl
+        lock = github_run.push_lock_path(self.repo)
+        messages = []
+        polls = []
+        original = github_run.SLEEP
+        first_cm = github_run._push_ticket(lock, None, self.now + 600, "first sender")
+        second_cm = github_run._push_ticket(lock, None, self.now + 600, "second sender")
+        first_cm.__enter__()
+        second_cm.__enter__()
+        holder = lock.open("a")
+        fcntl.flock(holder, fcntl.LOCK_EX)
+
+        def step(seconds):
+            """Advance through blockers: stay on first for 2 polls, then second for 2, then flock for 1, then free."""
+            polls.append(seconds)
+            if len(polls) == 2:
+                first_cm.__exit__(None, None, None)
+            elif len(polls) == 4:
+                second_cm.__exit__(None, None, None)
+            elif len(polls) == 5:
+                fcntl.flock(holder, fcntl.LOCK_UN)
+            original(seconds)
+
+        self.patch_github(SLEEP=step)
+        try:
+            with github_run.push_lock(self.repo, 600, messages.append):
+                pass
+        finally:
+            holder.close()
+        self.assertEqual(messages, [
+            "waiting behind first sender before pushing to TestBuild",
+            "waiting behind second sender before pushing to TestBuild",
+            "waiting for another push from this Mac to be seen by GitHub before pushing",
+        ])
 
     def test_a_frozen_sender_stops_counting_at_its_own_limit(self):
         """The older process and its ticket descriptor stay alive while a later caller proceeds."""
