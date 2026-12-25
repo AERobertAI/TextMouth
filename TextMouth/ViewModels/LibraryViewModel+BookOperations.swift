@@ -281,12 +281,14 @@ extension LibraryViewModel {
     /// model and out of the persistence queue: no write queued for it may
     /// chase the deleted package, and a failed write of its record no
     /// longer counts as unsaved (TODO S09). The reading text this Mac kept
-    /// for it goes too (`ReadingTextCache`). Every removal that deletes a
-    /// package ends here.
+    /// for it goes too (`ReadingTextCache`), and so does a new reading of it
+    /// that waits for an answer (`HeldTextReadings`). Every removal that
+    /// deletes a package ends here.
     func removeDeletedBook(_ book: Book) {
         library.removeBook(id: book.id)
         LibraryPersistenceService.forgetDeletedBook(book)
         ReadingTextCache.shared.remove(bookID: book.id)
+        HeldTextReadings.remove(book.id)
         // The password remembered for it goes too, unless a copy of the same
         // file is still in the library (FR41).
         if !library.books.contains(where: { $0.md5Hash == book.md5Hash }) {

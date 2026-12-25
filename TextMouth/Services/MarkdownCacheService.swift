@@ -48,6 +48,9 @@ enum MarkdownCacheService {
     /// `guessedEncoding`, by its identifier, for the book to record.
     private struct ExtractedCache {
         var markdown: String
+        /// This reading's own text of every page, when `markdown` keeps the
+        /// text the book had on some (B225); nil when the two are the same.
+        var wholeMarkdown: String? = nil
         var chapters: [Chapter]? = nil
         var report = ExtractionReport()
         var title: String? = nil
@@ -233,6 +236,9 @@ enum MarkdownCacheService {
     /// and moves them to the new text (T06's branch D, `PlaceSnapshot`),
     /// returned in `movedPlaces` for the caller to commit with the book's
     /// analysis; the copy stays until the record holds them.
+    /// `source` is what the text comes from: the book's file, or a reading of
+    /// it made before (`TextSource`, B225, FU98).
+    ///
     /// Every generation is storage work (TODO S04): a data-directory move
     /// waits for it, so its cache lands where it chose to write it, and one
     /// started during a move waits until the move has published. A book
@@ -267,7 +273,7 @@ enum MarkdownCacheService {
     /// code that stands between the row and the record
     /// (`Book.recordedBrailleFileCode()`).
     static func generateReportedCacheContent(
-        for book: Book, adoptingDocumentNames: Bool = false, replacingEditedText: Bool = false,
+        for book: Book, from source: TextSource = .file, adoptingDocumentNames: Bool = false, replacingEditedText: Bool = false,
         decidingEncoding: Bool = false, adoptingTableCommas: Bool = false, batch: BatchWrite? = nil
     ) throws -> GeneratedCache? {
         guard !book.format.isAudio, !book.tmbDirectoryName.isEmpty else { return nil }
@@ -279,11 +285,24 @@ enum MarkdownCacheService {
         return try boundary.perform(.textExtraction) { _ in
             try writeCache(
                 for: boundary.rebasedToCurrent(book),
+                from: source,
                 adoptingDocumentNames: adoptingDocumentNames,
                 replacingEditedText: replacingEditedText,
                 decidingEncoding: decidingEncoding, adoptingTableCommas: adoptingTableCommas, batch: batch
             )
         }
+    }
+
+    /// What a generation takes a book's text from.
+    enum TextSource: Sendable {
+        /// The book's file, a scan's poorer pages keeping the text they have.
+        case file
+        /// The book's file, for the listener's own Redo Text Extraction: a scan
+        /// some of whose pages have less text than before is not written, but
+        /// thrown for the listener to decide (`PagesCameBackWithLess`, B225).
+        case fileAskingFirst
+        /// One text of a reading made before, whose pages `report` tells of.
+        case reading(HeldTextReading, HeldTextReading.Text, report: ExtractionReport)
     }
 
     /// How a text file in `book` is read: for a read `decidingEncoding`, as
@@ -319,9 +338,11 @@ enum MarkdownCacheService {
     /// - Throws: `EditedTextKept` when `replacingEditedText` is false and
     ///   content.md holds the text of an edit the user made (B12); nothing
     ///   is read or written then. `PagesNotReadAgain` when the reading would
-    ///   take a page's words away; nothing is written then.
+    ///   take a page's words away, `PagesCameBackWithLess` when the listener is
+    ///   to say what becomes of it, and `HeldTextReading.Outdated` for a
+    ///   reading of another file or beside another text; nothing is written then.
     private static func writeCache(
-        for book: Book, adoptingDocumentNames: Bool, replacingEditedText: Bool, decidingEncoding: Bool,
+        for book: Book, from source: TextSource, adoptingDocumentNames: Bool, replacingEditedText: Bool, decidingEncoding: Bool,
         adoptingTableCommas: Bool, batch: BatchWrite?
     ) throws -> GeneratedCache {
         // An automatic re-read never replaces the user's finished edit.
@@ -334,20 +355,36 @@ enum MarkdownCacheService {
         let fileURL = URL(fileURLWithPath: book.filePath)
         let sourceFingerprint = FileFingerprint(of: fileURL, hasher: .md5)
 
-        let earlierText = earlierRecognizedText(of: book, readFrom: sourceFingerprint)
         let extracted: ExtractedCache
-        do {
-            extracted = try extractCache(
-                for: book, includesPages: true, decidingEncoding: decidingEncoding, adoptingTableCommas: adoptingTableCommas,
-                keeping: earlierText
+        if case .reading(let reading, let text, let report) = source {
+            // Only over the very text it was compared with, and for the file it was read from.
+            guard reading.sourceDigest == sourceFingerprint?.digest, reading.textDigest == presentText(of: book)?.digest else {
+                throw HeldTextReading.Outdated()
+            }
+            let markdown = reading.markdown(text)
+            extracted = ExtractedCache(
+                markdown: markdown, report: report, pageRunFailed: report.keepsEarlierPages,
+                tableReading: TableReading.recorded(in: markdown)
             )
-        } catch EPUBParserError.noReadableChapters(let report) {
-            // Nothing can be cached, but which chapters could not be read is
-            // still worth recording before the failure is passed on.
-            logIncompleteContent(report, of: book)
-            throw EPUBParserError.noReadableChapters(report)
+        } else {
+            let earlierText = earlierRecognizedText(of: book, readFrom: sourceFingerprint)
+            do {
+                extracted = try extractCache(
+                    for: book, includesPages: true, decidingEncoding: decidingEncoding, adoptingTableCommas: adoptingTableCommas,
+                    keeping: earlierText?.markdown
+                )
+            } catch EPUBParserError.noReadableChapters(let report) {
+                // Nothing can be cached, but which chapters could not be read is
+                // still worth recording before the failure is passed on.
+                logIncompleteContent(report, of: book)
+                throw EPUBParserError.noReadableChapters(report)
+            }
+            if case .fileAskingFirst = source, extracted.report.pdf?.leavesTextsToChoose == true,
+               let reading = heldReading(of: book, extracted, beside: earlierText, source: sourceFingerprint) {
+                throw PagesCameBackWithLess(reading: reading)
+            }
+            try requireWordsStay(in: book, read: extracted.report, keeping: earlierText?.markdown, isRedo: replacingEditedText)
         }
-        try requireWordsStay(in: book, read: extracted.report, keeping: earlierText, isRedo: replacingEditedText)
 
         // The names the content is read under: the document's own when this
         // import adopts them and it names them, otherwise the book's.
@@ -486,20 +523,22 @@ enum MarkdownCacheService {
                 earlierRecognizedText: earlierRecognizedText
             )
         }
-        // Each picture without a description says so (FR62). A Markdown book
-        // is written by hand, and read as it stands; an EPUB's chapters have
-        // their notes already (`extractFromEPUB`).
-        if book.format != .markdown, book.format != .epub {
-            let noted = PictureMarkdown.notingUndescribed(result.markdown, words: pictureNotes(includesPages: includesPages))
-            result.markdown = noted.markdown
-            // Then the chapters are read from the Markdown, as a later load reads them.
-            if noted.wroteAny { result.chapters = nil }
+        /// `markdown` as content.md holds it, and whether a picture's note was written into it.
+        func finished(_ markdown: String) -> (markdown: String, wroteNotes: Bool) {
+            // Each picture without a description says so (FR62). A Markdown book
+            // is written by hand, and read as it stands; an EPUB's chapters have
+            // their notes already (`extractFromEPUB`).
+            let noted = book.format == .markdown || book.format == .epub
+                ? (markdown: markdown, wroteAny: false)
+                : PictureMarkdown.notingUndescribed(markdown, words: pictureNotes(includesPages: includesPages))
+            let isTyped = book.format == .markdown || book.format == .docx
+            return (tables?.marked(noted.markdown, mayContainPipeTables: isTyped) ?? noted.markdown, noted.wroteAny)
         }
-        if let tables {
-            result.markdown = tables.marked(
-                result.markdown, mayContainPipeTables: book.format == .markdown || book.format == .docx
-            )
-        }
+        let text = finished(result.markdown)
+        result.markdown = text.markdown
+        // Then the chapters are read from the Markdown, as a later load reads them.
+        if text.wroteNotes { result.chapters = nil }
+        result.wholeMarkdown = result.wholeMarkdown.map { finished($0).markdown }
         result.tableReading = book.format.isSpreadsheet ? reading : TableReading.recorded(in: result.markdown)
         result.sheet = keepsRows ? tables : nil
         return result
@@ -512,13 +551,50 @@ enum MarkdownCacheService {
     /// is no reading of the file as it is now, `source`: one the user edited,
     /// whose Redo Text Extraction asks for the file's own text, or one made
     /// from another file. One only in the cloud is left there.
-    private static func earlierRecognizedText(of book: Book, readFrom source: FileFingerprint?) -> String? {
+    private static func earlierRecognizedText(of book: Book, readFrom source: FileFingerprint?) -> PresentText? {
         let access = BookTextEditSessions.shared.access
         guard [.pdf, .picture, .comic].contains(book.format), !BookTextEditSessions.holdsTakenEdit(book, access: access) else { return nil }
         if let recorded = BookTextEditSessions.recordedTextCacheFingerprint(of: book, access: access),
            recorded.source.digest != source?.digest { return nil }
+        return presentText(of: book)
+    }
+
+    /// The text a content.md holds, with the digest of those very bytes.
+    private struct PresentText {
+        var markdown: String
+        var digest: String
+    }
+
+    /// What the content.md of `book` holds now; nil when it can't be read, or is only in the cloud, where it is left.
+    private static func presentText(of book: Book) -> PresentText? {
         let url = cacheURL(for: book)
-        return DatalessFiles.withoutDownloading { try? cacheText(from: Data(contentsOf: url), at: url, tables: book.tableReading) }
+        return DatalessFiles.withoutDownloading {
+            guard let bytes = try? Data(contentsOf: url),
+                  let markdown = try? cacheText(from: bytes, at: url, tables: book.tableReading) else { return nil }
+            return PresentText(markdown: markdown, digest: FingerprintHasher.md5.digestOfData(bytes))
+        }
+    }
+
+    // MARK: - A Scan Read Beside Its Text (B225, FU98)
+
+    /// Why Redo Text Extraction left a scan as it was: every page was read, but
+    /// some have less text than before, so the listener says what becomes of `reading`.
+    struct PagesCameBackWithLess: Error {
+        let reading: HeldTextReading
+    }
+
+    /// What `extracted`, a reading of the scan `book` whose file was `source`,
+    /// is for the listener to choose from, `earlier` being the text it was
+    /// compared with; nil without one, when there is nothing to choose.
+    private static func heldReading(
+        of book: Book, _ extracted: ExtractedCache, beside earlier: PresentText?, source: FileFingerprint?
+    ) -> HeldTextReading? {
+        guard let earlier, let source, let pages = extracted.report.pdf else { return nil }
+        return HeldTextReading(
+            bookID: book.id, sourceDigest: source.digest, textDigest: earlier.digest,
+            pagesWithLess: pages.pagesWithLessText.count, pageCount: pages.pages.count,
+            whole: extracted.wholeMarkdown ?? extracted.markdown, better: extracted.markdown
+        )
     }
 
     /// The map to `content`, the text of the spreadsheet `book` here, from
@@ -737,6 +813,8 @@ enum MarkdownCacheService {
     /// With `replacingEditedText`, as Redo Text Extraction sets it, the book's
     /// file is read over the text of an edit the user made (B12), and `book`
     /// loses its record of that edit, since content.md is no longer it.
+    /// With another `source` than its file, the text is a reading made before
+    /// (`TextSource`).
     /// With `decidingEncoding`, as an import of a file the user chose and a
     /// re-read in another encoding set it, the file is read as `book`'s row
     /// says (`generateReportedCacheContent`), and a text file whose bytes
@@ -766,11 +844,11 @@ enum MarkdownCacheService {
     ///   `EditedTextKept` when content.md holds the user's edit and
     ///   `replacingEditedText` is false.
     static func generateReportedCacheAnalyzeAndStamp(
-        for book: inout Book, adoptingDocumentNames: Bool = false, replacingEditedText: Bool = false,
+        for book: inout Book, from source: TextSource = .file, adoptingDocumentNames: Bool = false, replacingEditedText: Bool = false,
         decidingEncoding: Bool = false, adoptingTableCommas: Bool = false, batch: BatchWrite? = nil
     ) throws -> GeneratedCache? {
         guard let generated = try generateReportedCacheContent(
-            for: book, adoptingDocumentNames: adoptingDocumentNames, replacingEditedText: replacingEditedText,
+            for: book, from: source, adoptingDocumentNames: adoptingDocumentNames, replacingEditedText: replacingEditedText,
             decidingEncoding: decidingEncoding, adoptingTableCommas: adoptingTableCommas, batch: batch
         ) else { return nil }
         book.cacheFormatVersion = currentCacheVersion
@@ -1046,7 +1124,7 @@ enum MarkdownCacheService {
             // whose pictures OCR could not read, so an import warns and
             // keeps the original, and every generation logs those pages.
             let pdf = try PDFTextParser.extract(from: url, includesPages: includesPages, keeping: earlierRecognizedText)
-            return ExtractedCache(markdown: pdf.markdown, report: pdf.report, pageRunFailed: pdf.report.keepsEarlierPages)
+            return ExtractedCache(markdown: pdf.markdown, wholeMarkdown: pdf.wholeMarkdown, report: pdf.report, pageRunFailed: pdf.report.keepsEarlierPages)
         case .spreadsheet:
             // A heading for each sheet and a paragraph for each row (FMT35,
             // FMT36); a spreadsheet has no pages.
@@ -1065,7 +1143,8 @@ enum MarkdownCacheService {
                 from: url, format: format, includesPages: includesPages, keeping: earlierRecognizedText
             )
             return ExtractedCache(
-                markdown: pictures.markdown, report: pictures.report, pageRunFailed: pictures.report.keepsEarlierPages
+                markdown: pictures.markdown, wholeMarkdown: pictures.wholeMarkdown, report: pictures.report,
+                pageRunFailed: pictures.report.keepsEarlierPages
             )
         case .slides:
             // A slide deck as a book of its slides (FMT33, FMT36).

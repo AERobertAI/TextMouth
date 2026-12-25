@@ -61,6 +61,14 @@ package enum MachineLocalPaths {
         root.appendingPathComponent("Reread Journals", isDirectory: true)
     }
 
+    /// New readings of scans some of whose pages came back with less text,
+    /// each kept until the listener says which text the book is to have
+    /// (`HeldTextReading`, B225): this device's own, never in the data
+    /// directory, and not a cache, since reading the pages again takes minutes.
+    package static var heldTextReadings: URL {
+        root.appendingPathComponent("Held Text Readings", isDirectory: true)
+    }
+
     /// What is noted of the conversion of a library book while its converted
     /// files lie beside the files they were made from
     /// (`AudioConversionJournal`, FU107): this device's own, never in the data

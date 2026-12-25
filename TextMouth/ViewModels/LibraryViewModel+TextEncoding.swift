@@ -130,6 +130,9 @@ enum TextRereadWork: Equatable, Sendable {
     /// devices (FU26, `LibraryViewModel.syncReconcileEditedTexts`), or
     /// writing its own edit to travel.
     case travelingEdit
+    /// A scan whose pages were read again, taking the text the listener chose
+    /// (`LibraryViewModel.settle(_:with:access:)`, B225).
+    case scannedPages
     /// A book's file being rewritten without its password (FU09,
     /// `LibraryViewModel.removePassword(of:)`).
     case passwordRemoval
@@ -154,8 +157,8 @@ enum TextRereadWork: Equatable, Sendable {
         case .brailleCode: return BrailleCodeWording.readingAgainRefusal(bookTitle: bookTitle)
         case .replacement: return DuplicateCopyWording.replacingRefusal(bookTitle: bookTitle)
         case .webPage: return HTMLReadingWording.readingAgainRefusal(bookTitle: bookTitle)
-        // The web page's sentence names no reading ("is reading “…” again"), so it says this too.
-        case .tableReading: return HTMLReadingWording.readingAgainRefusal(bookTitle: bookTitle)
+        // The web page's sentence names no reading ("is reading “…” again"), so it says these too.
+        case .tableReading, .scannedPages: return HTMLReadingWording.readingAgainRefusal(bookTitle: bookTitle)
         case .travelingEdit: return SyncWording.takingEditedTextRefusal(bookTitle: bookTitle)
         case .passwordRemoval: return ProtectionWording.removingRefusal(bookTitle: bookTitle)
         }
