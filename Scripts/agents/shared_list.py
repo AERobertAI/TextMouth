@@ -91,6 +91,8 @@ LONGEST_NAME = 40
 MARKS_PATTERN = "mark-*"
 # What a part's results folder says about it: its verdict, its minutes, and what ran before it.
 PART_FILE = "part.json"
+# The verdict when an iPhone part's simulator could not be made ready, so no test ran (TL103).
+NO_SIMULATOR = "NO SIMULATOR"
 # The runners a list's jobs ask for.
 MAC_RUNNER, PRACTICE_RUNNER = "xcode-27", "ubuntu-24.04"
 
@@ -327,7 +329,8 @@ def choose(listed, marks, now, minutes_left, job, attempt):
 
 def results(folder):
     """What the downloaded results under `folder` say, as {part's name: the content of its PART_FILE}. Of a part that was done
-    twice the first stays, by the folders' order, or the first that didn't pass: a pass must not hide a failure (TL39)."""
+    twice the first stays, by the folders' order, or the first that didn't pass (a pass must not hide a failure, TL39), except
+    that any result that actually ran tests supersedes NO_SIMULATOR and NO_SIMULATOR never hides PASSED (TL103)."""
     found = {}
     for path in sorted(Path(folder).rglob(PART_FILE)):
         try:
@@ -336,9 +339,26 @@ def results(folder):
             continue
         if isinstance(content, dict) and isinstance(content.get("name"), str):
             earlier = found.get(content["name"])
-            if earlier is None or (earlier.get("verdict") == "PASSED" and content.get("verdict") != "PASSED"):
+            if earlier is None or (
+                content.get("verdict") != NO_SIMULATOR
+                and earlier.get("verdict") in ("PASSED", NO_SIMULATOR)
+                and (earlier.get("verdict") == NO_SIMULATOR or content.get("verdict") != "PASSED")
+            ):
                 found[content["name"]] = content
     return found
+
+
+def no_simulator_retries(folder):
+    """The parts in `folder` whose only result so far is a single NO_SIMULATOR (tested nothing, and not yet tried again, TL103)."""
+    counts = {}
+    for path in sorted(Path(folder).rglob(PART_FILE)):
+        try:
+            content = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(content, dict) and isinstance(content.get("name"), str):
+            counts.setdefault(content["name"], []).append(content.get("verdict"))
+    return {name for name, verdicts in counts.items() if verdicts == [NO_SIMULATOR]}
 
 
 def result_line(content):

@@ -55,6 +55,9 @@ def setUpModule():
     patcher = mock.patch.object(uitests, "wait_for_report", lambda seconds: None)
     patcher.start()
     unittest.addModuleCleanup(patcher.stop)
+    patcher = mock.patch.object(uitests, "wait_for_boot_retry", lambda seconds: None)
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
     # Nor does any test ask a simulator, which this Mac has none of, to end the voice tests' host app (TL51).
     patcher = mock.patch.object(uitests, "hand_off", lambda udid, log: True)
     patcher.start()
@@ -1648,8 +1651,11 @@ class SettingUpTheSimulatorTests(unittest.TestCase):
             return {"devices": {self.RUNTIME["identifier"]: [{"name": "iPhone 17", "udid": "OLDUDID", "isAvailable": True}]}}
 
         log = io.StringIO()
-        with mock.patch.object(uitests, "simctl", fake_simctl), mock.patch.object(uitests, "simctl_json", fake_json):
+        waited = []
+        with mock.patch.object(uitests, "simctl", fake_simctl), mock.patch.object(uitests, "simctl_json", fake_json), \
+                mock.patch.object(uitests, "wait_for_boot_retry", waited.append):
             udid, sentence = uitests.ready_simulator(log, quiet=True)
+        self.assertEqual(waited, [], "a timed-out boot makes a new device instead of waiting to retry the same one")
         self.assertEqual(udid, "NEWUDID")
         self.assertIn("NEWUDID", sentence)
         self.assertEqual(log.getvalue().count("QUIET_SERVICES asked for: 14 idle services off from the boot on"), 2,
@@ -1744,6 +1750,76 @@ class SettingUpTheSimulatorTests(unittest.TestCase):
         self.assertIn("did not boot", str(failure))
         self.assertFalse(any(call[0] == "spawn" for call in calls))
         self.assertIn("bootstatus", log)
+
+    def test_a_boot_that_fails_once_shuts_down_waits_and_boots_again(self):
+        # TL103: SimAudioProcessorServices failed 2 seconds into set-up after coreaudiod restarted.
+        calls = []
+        waited = []
+        tries = 0
+
+        def fake_simctl(*args, timeout=0, tolerate_timeout=False):
+            nonlocal tries
+            calls.append((args, timeout))
+            if args[0] == "bootstatus":
+                tries += 1
+                if tries == 1:
+                    return mock.Mock(stdout="", stderr="SimAudioProcessorServices failed to create an audio route descriptor", returncode=5)
+                return mock.Mock(stdout="booted on try 2", stderr="", returncode=0)
+            return mock.Mock(stdout="", stderr="", returncode=0)
+
+        def fake_json(*args):
+            if args[0] == "runtimes":
+                return {"runtimes": [self.RUNTIME]}
+            return {"devices": {self.RUNTIME["identifier"]: [{"name": "iPhone 17", "udid": "OLDUDID", "isAvailable": True}]}}
+
+        log = io.StringIO()
+        with mock.patch.object(uitests, "simctl", fake_simctl), mock.patch.object(uitests, "simctl_json", fake_json), \
+                mock.patch.object(uitests, "wait_for_boot_retry", waited.append):
+            udid, sentence = uitests.ready_simulator(log)
+        self.assertEqual(udid, "OLDUDID")
+        self.assertIn("OLDUDID", sentence)
+        self.assertEqual(waited, [uitests.BOOT_RETRY_WAIT_SECONDS])
+        names = [args[0] for args, _ in calls]
+        self.assertEqual(names[names.index("bootstatus"):], ["bootstatus", "shutdown", "bootstatus"])
+        self.assertNotIn("create", names)
+        self.assertEqual([timeout for args, timeout in calls if args[0] == "bootstatus"],
+                         [uitests.FIRST_BOOT_SECONDS, uitests.BOOT_SECONDS])
+        text = log.getvalue()
+        self.assertIn("SimAudioProcessorServices", text)
+        self.assertIn("booted on try 2", text)
+        self.assertEqual(text.count("$ xcrun simctl bootstatus OLDUDID -b"), 2)
+
+    def test_a_boot_that_fails_twice_gives_up_after_one_second_try_and_logs_both(self):
+        # TL103: only one second try; if the second boot fails too, ready_simulator raises and both tries are in the log.
+        calls = []
+        waited = []
+        tries = 0
+
+        def fake_simctl(*args, timeout=0, tolerate_timeout=False):
+            nonlocal tries
+            calls.append(args)
+            if args[0] == "bootstatus":
+                tries += 1
+                return mock.Mock(stdout="", stderr=f"boot failure {tries}", returncode=5)
+            return mock.Mock(stdout="", stderr="", returncode=0)
+
+        def fake_json(*args):
+            if args[0] == "runtimes":
+                return {"runtimes": [self.RUNTIME]}
+            return {"devices": {self.RUNTIME["identifier"]: [{"name": "iPhone 17", "udid": "OLDUDID", "isAvailable": True}]}}
+
+        log = io.StringIO()
+        with mock.patch.object(uitests, "simctl", fake_simctl), mock.patch.object(uitests, "simctl_json", fake_json), \
+                mock.patch.object(uitests, "wait_for_boot_retry", waited.append):
+            with self.assertRaises(uitests.SimulatorFailure) as caught:
+                uitests.ready_simulator(log)
+        self.assertEqual(tries, 2)
+        self.assertEqual(waited, [uitests.BOOT_RETRY_WAIT_SECONDS])
+        self.assertIn("boot failure 2", str(caught.exception))
+        text = log.getvalue()
+        self.assertIn("boot failure 1", text)
+        self.assertIn("boot failure 2", text)
+        self.assertEqual(text.count("$ xcrun simctl bootstatus OLDUDID -b"), 2)
 
     def test_a_different_ios_version_than_the_wanted_one_is_said(self):
         other = {**self.RUNTIME, "identifier": "com.apple.CoreSimulator.SimRuntime.iOS-27-4", "version": "27.4"}
@@ -2168,7 +2244,8 @@ class RunningTheScriptTests(unittest.TestCase):
         status, summary, _ = self.run_main(ready=uitests.SimulatorFailure("the runner has no iOS simulator runtime"))
         self.assertEqual(status, 1)
         self.assertEqual(summary.splitlines()[0], "iOS UI tests: FAILED")
-        self.assertIn("Reason: the simulator could not be made ready: the runner has no iOS simulator runtime", summary)
+        self.assertEqual(summary.splitlines()[1],
+                         "Reason: the simulator could not be made ready: the runner has no iOS simulator runtime: no test was run")
         self.assertIn("simulator set-up failed", (self.out / "ios-ui.log").read_text())
 
     def test_tests_that_outlive_their_limit_are_stopped_and_fail(self):

@@ -287,6 +287,8 @@ Where Am I? on a playing book adds no mark, since the book plays on as the annou
   It never brings VoiceOver into the text from outside it, and once VoiceOver leaves the text nothing brings it back.
 - With Play from VoiceOver's place on, the book paused, and VoiceOver on a paragraph of the formatted text, VoiceOver's two-finger double tap plays from the start of that paragraph.
   On the paragraph where the speech stopped, it plays on from where it stopped.
+  So it does after a swipe to a heading, or to a paragraph with a link, picture, page number or line break in it: the iPhone doesn't tell TextMouth of those, but a double tap there plays from it.
+  With the setting on, a paragraph with words in italics or bold is one item for VoiceOver, not several.
   Anywhere else it plays or pauses as it always does, and while the book plays it pauses it.
   The Play button, the lock screen, and a headphone's button play as before, from where the speech stopped.
 
@@ -296,12 +298,11 @@ VoiceOver reads each as "Previous part, button", and a double tap shows the part
 After Next part, VoiceOver is on the new part's first paragraph.
 After Previous part, it is on the new part's last paragraph, so you read on backward.
 The text then holds still, as it does for your own scroll, while VoiceOver is in the part and for 5 seconds after, and goes back to the speech after that.
-A chapter just over the limit can end in a short last part.
 
 Today's limits:
-- The "Current location" at a pause was heard in a test in the simulator, not yet on a phone.
-  Moving the book to another paragraph while it is paused, with a skip or Go To, moves the mark too, and whether VoiceOver says it again then has not been heard.
-- Tried only in the simulator, with Xcode's VoiceOver service, which cannot press a paragraph or a part button or make the two-finger double tap, so these are still to be checked by hand on a phone:
+- The "Current location" at a pause was heard in the simulator, not yet on a phone.
+  A skip or Go To in a paused book moves the mark too; whether VoiceOver says it again then has not been heard.
+- A test in the simulator cannot press a paragraph or a part button or make the two-finger double tap, so these are still to be checked on a phone:
   - a double tap on a paragraph playing from it;
   - a two-finger double tap from inside the text with Play from VoiceOver's place on;
   - a double tap on Next part putting VoiceOver on the new part's first paragraph;

@@ -99,7 +99,11 @@ A file that reaches the iPhone by AirDrop or from another app stays there when i
   Each file is listed with its size.
   Double tap one for the same three buttons.
   The heading is there only while there are such files.
-- A ZIP archive stays too when a book in it failed or it held no book, and any file whose book came in without its sound or transcript.
+- A ZIP archive stays too when a book in it failed or it held no book, and any file whose book came in without its sound, its transcript, or its Kindle page numbers.
+- Of a [RAR archive in several volumes](reads-text-files.md#rar-archives), all volumes stay when the import fails.
+  When it succeeds, the volumes it was read from go, and a file that only looks like one of them stays.
+- A transcript sent with audio that the library already has stays when you choose Cancel in the question about the copy, with the audio, and when Replace Existing keeps the older copy's transcript.
+  VoiceOver says so.
 - If TextMouth closed during the import, the next launch says so and offers the file again.
 - After Cancel Import, or Cancel in a question about the file, it stays as well, and VoiceOver says so.
 - Once the library with the book is saved, TextMouth removes the sent file by itself.

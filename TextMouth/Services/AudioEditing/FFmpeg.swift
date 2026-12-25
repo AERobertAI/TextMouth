@@ -1,6 +1,7 @@
 import Foundation
 import os
 import TextMouthBase
+import TextMouthParsers
 
 /// An ffmpeg executable installed on this Mac (FR04), which the audio editor
 /// runs, when the user's setting allows ("Use ffmpeg for filters"), for every
@@ -125,6 +126,8 @@ struct FFmpeg: Equatable, Sendable {
         if let author = metadata.author {
             arguments += ["-metadata", "artist=\(author)"]
         }
+        // Names that ID3 has no frame for become its TXXX frames.
+        arguments += AudiobookTags.customTags(for: metadata.details).flatMap { ["-metadata", "\($0.name)=\($0.value)"] }
         arguments += ["-f", "mp3", output.path]
         try await run(arguments)
     }

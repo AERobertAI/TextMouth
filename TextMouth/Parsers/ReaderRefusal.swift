@@ -79,7 +79,7 @@ package enum ReaderRefusal {
             return true
         case PageImageError.notAPicture, PageImageError.unreadableKind, PageImageError.tooLarge,
              PageImageError.damagedPage, PageImageError.tooManyPages, PageImageError.tooManyPictures, PageImageError.notAnArchive,
-             PageImageError.noPictures, PageImageError.noText:
+             PageImageError.splitArchive, PageImageError.noPictures, PageImageError.noText:
             return true
         #if os(iOS)
         // The iPhone reads no Word older than Word 6, which the Mac leaves to textutil.

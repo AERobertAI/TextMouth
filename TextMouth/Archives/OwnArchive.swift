@@ -69,6 +69,10 @@ package protocol OwnArchive: AnyObject {
     /// Whether the archive's headers are encrypted, so that reading them
     /// has already proven the password.
     var headersAreEncrypted: Bool { get }
+    /// The files it goes on in after the one it was opened from, in order:
+    /// a RAR archive's later volumes. Whoever lets go of a file of it asks
+    /// here, since a name alone never shows that a file was read (B281).
+    var laterFiles: [URL] { get }
 
     /// Unpacks the member at `index`, passing its bytes to `sink` a piece
     /// at a time, and checks them against the archive's own record once all
@@ -108,6 +112,9 @@ package struct OwnArchiveProof: Equatable {
 }
 
 extension OwnArchive {
+    /// None: only a RAR archive's volumes are files that follow a first.
+    package var laterFiles: [URL] { [] }
+
     /// The index of the file a password is proven by (`cheapestProof`).
     package var quickestProof: Int? { cheapestProof?.index }
 
@@ -196,8 +203,23 @@ package enum OwnArchives {
         switch kind(ofFileAt: url) {
         case .sevenZip: return try SevenZipArchive(fileAt: url, password: password)
         case .tar: return try TarArchive(fileAt: url)
-        case .rar, nil: return try RARArchive(volumes: RARFileVolumes(first: url), password: password)
+        case .rar, nil:
+            let volumes = RARFileVolumes(first: url)
+            do {
+                return try RARArchive(volumes: volumes, password: password)
+            } catch RARError.missingVolume {
+                // Say which one, where the names tell.
+                throw volumes.missingName.map(RARError.missingVolumeNamed) ?? RARError.missingVolume
+            }
         }
+    }
+
+    /// Whether the file at `url` is an archive by itself, whatever its name
+    /// says: "Tales.part2.rar" may be the second of two archives, and not a
+    /// later volume of "Tales.part1.rar". False too for one whose encrypted
+    /// headers don't tell. Only its headers are read.
+    package static func standsAlone(at url: URL) -> Bool {
+        (try? open(at: url)) != nil
     }
 
     /// The refusal of the protected archive at `url` that no one can be
@@ -263,7 +285,7 @@ extension RARError: OwnArchiveError {
         case .wrongPasswordOrDamaged: return .wrongPasswordOrDamaged
         case .unsupported: return .unsupported
         case .tooLarge: return .tooLarge
-        case .missingVolume: return .missingVolume
+        case .missingVolume, .missingVolumeNamed: return .missingVolume
         }
     }
 

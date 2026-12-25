@@ -1,7 +1,9 @@
 import Foundation
+import TextMouthArchives
 import TextMouthBase
 import TextMouthFeeds
 import TextMouthParsers
+import UniformTypeIdentifiers
 
 // MARK: - The Plan
 
@@ -15,6 +17,13 @@ enum PhoneImportCopyPlan {
     /// scratch copy: `tmp/PhoneImport`. Swept at launch, and once nothing
     /// imports and no question waits.
     static let scratchFolderName = "PhoneImport"
+
+    /// The types of a RAR archive's later volumes of the older naming, ".r00" to ".s99": the picker must offer them, or
+    /// they can't be chosen with their first volume (B281). Asked for by extension, since another app may declare a type
+    /// of its own for them, which then goes before TextMouth's.
+    static let olderVolumeTypes: [UTType] = ["r", "s"].flatMap { letter in
+        (0..<100).compactMap { UTType(filenameExtension: letter + ($0 < 10 ? "0" : "") + String($0)) }
+    }
 
     /// How many times a book's size must be free before it is copied: once
     /// for the scratch copy, once for the library's own copy the shared
@@ -66,6 +75,7 @@ enum PhoneImportCopyPlan {
             }
         }
         var folders = Array(names.indices)
+        for (index, volume) in volumePlaces(forItemsNamed: names, source: source) { folders[index] = volume.first }
         for (pair, files) in companions {
             // Keep an unmatched caption beside selected audio too, under
             // its own name. The importer will explain Attach Transcript.
@@ -79,6 +89,19 @@ enum PhoneImportCopyPlan {
         return folders
     }
 
+    /// The later volumes among `names` that are copied beside the first volume of their archive (B281), by index: the
+    /// first's index, and the name the reader looks for, which is the volume's own save for letter case (an iPhone's
+    /// disk tells "Book.part2" from "book.part2"). The names are followed as the Mac's reader follows them
+    /// (`RARVolumeNames.laterVolumes(among:acrossFolders:folder:)`). A volume that no first takes keeps a folder of its
+    /// own, and its import says which volume is missing.
+    static func volumePlaces(
+        forItemsNamed names: [String], source: (Int) -> URL? = { _ in nil }
+    ) -> [Int: (first: Int, name: String)] {
+        RARVolumeNames.laterVolumes(among: names, acrossFolders: true) {
+            source($0)?.deletingLastPathComponent().standardizedFileURL.path
+        }
+    }
+
     /// Where each of the items named `names` is copied, in one pass: the item whose scratch
     /// folder it shares (`folderSharing(forItemsNamed:)`), and the name its copy takes. A copy
     /// keeps its item's own name (a book's title comes from it), except a matching caption or page
@@ -87,8 +110,10 @@ enum PhoneImportCopyPlan {
     /// tells case apart, so `harbour.APNX` picked with `Harbour.azw3` is copied as
     /// `Harbour.apnx`. A folder holds at most one companion per stem and extension.
     static func copyPlaces(forItemsNamed names: [String], source: (Int) -> URL? = { _ in nil }) -> [(folder: Int, name: String)] {
-        folderSharing(forItemsNamed: names, source: source).enumerated().map { index, folder in
+        let volumes = volumePlaces(forItemsNamed: names, source: source)
+        return folderSharing(forItemsNamed: names, source: source).enumerated().map { index, folder in
             guard folder != index else { return (folder, names[index]) }
+            if let volume = volumes[index] { return (folder, volume.name) }
             // Spelled as the book's import spells the page file beside the book's copy
             // (`CompanionFiles.file(beside:withExtension:)`), from the book's own name: a name,
             // not a path, so `isDirectory` spares a look at the disk.
@@ -164,6 +189,8 @@ enum PhoneImportCopyPlan {
         }
         // Match before removing tracks, so a listed WavPack track takes
         // its correction too. A lone correction stays for its own refusal.
+        // An archive's later volumes stay too: the library reads them from
+        // its first, and says of each whether it did (B281).
         let books = CompanionFiles.droppingCompanionsChosenWithTheirFiles(
             copies, isCompanion: { $0.pathExtension.lowercased() == OwnAudioFormat.wavPack.companionExtension },
             companionOf: OwnAudioConverter.companion(of:))

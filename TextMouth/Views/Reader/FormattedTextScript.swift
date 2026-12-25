@@ -186,11 +186,18 @@ enum FormattedTextScript {
     ///   mark. It answers the number of the block marked, or -1. Setting and
     ///   removing `aria-current`, only when the block marked changes, are
     ///   the only changes it makes to the document.
-    /// - `focusBlock(n)`: gives block `n` keyboard focus, which VoiceOver's
-    ///   cursor follows. It answers whether the block took it.
-    /// - `blockAtPoint(x, y)`: the number of the block at a point of the
-    ///   view, or -1: how the iPhone, whose VoiceOver moves no keyboard
-    ///   focus, learns which block VoiceOver is on.
+    /// - `focusBlock(n, anew)`: gives block `n` keyboard focus, which
+    ///   VoiceOver's cursor follows. With `anew` a block that has it gives it
+    ///   up first, so that VoiceOver comes back from where a swipe took it,
+    ///   which moves no focus on the iPhone. It answers whether the block
+    ///   took it.
+    /// - `tellOfSwipes(tells)`: with `tells`, gives each plain paragraph
+    ///   `role="text"`, and without it takes that role away again. WebKit
+    ///   shows the iPhone's VoiceOver a paragraph's texts, never the
+    ///   paragraph, and gives none of them focus; with that role VoiceOver is
+    ///   on the paragraph itself, which a swipe then gives focus. Its texts
+    ///   become one item, so a paragraph that holds a link, a picture, or
+    ///   anything else VoiceOver goes to or says by itself stays as it is.
     /// - `state(full)`: what the page holds, for tests and diagnosis: the
     ///   highlights' text, the blocks with `aria-current`, the live regions
     ///   (always none), and the count of document changes other than
@@ -943,12 +950,29 @@ enum FormattedTextScript {
         return current;
       }
 
-      function focusBlock(index) {
+      function focusBlock(index, anew) {
         const block = blocks[index];
         if (!block) { return false; }
         ownScroll = performance.now();
+        if (anew && document.activeElement === block.element) { block.element.blur(); }
         block.element.focus();
         return document.activeElement === block.element;
+      }
+
+      // What stays an item, a line, or a voice of its own to VoiceOver.
+      const apart = 'a,br,button,input,select,textarea,img,svg,math,audio,video,canvas,object,iframe,details,table,'
+        + 'ul,ol,dl,[role],[lang],[tabindex],[aria-label],[aria-labelledby],[aria-hidden]';
+      // The paragraphs this script gave their role.
+      const telling = new Set();
+      function tellOfSwipes(tells) {
+        telling.forEach((element) => element.removeAttribute('role'));
+        telling.clear();
+        for (const {element} of tells ? blocks : []) {
+          if (element.localName !== 'p' || element.hasAttribute('role') || element.querySelector(apart)) { continue; }
+          element.setAttribute('role', 'text');
+          telling.add(element);
+        }
+        return telling.size;
       }
 
       function state(full) {
@@ -992,10 +1016,6 @@ enum FormattedTextScript {
         return Number.isInteger(index) && blocks[index] && blocks[index].element === element ? index : -1;
       }
 
-      function blockAtPoint(x, y) {
-        return blockOf(document.elementFromPoint(x, y));
-      }
-
       // The link that holds a node of the page, or null.
       function linkOf(node) {
         return node instanceof Element ? node.closest('a[href]') : null;
@@ -1027,7 +1047,7 @@ enum FormattedTextScript {
       }, {passive: true});
 
       window.textmouth = {
-        setup: setup, show: show, focusBlock: focusBlock, blockAtPoint: blockAtPoint, state: state,
+        setup: setup, show: show, focusBlock: focusBlock, tellOfSwipes: tellOfSwipes, state: state,
         prepare: prepare, setupAligned: setupAligned, goToAnchor: goToAnchor, focusLink: focusLink
       };
     })();

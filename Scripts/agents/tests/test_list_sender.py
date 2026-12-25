@@ -103,6 +103,22 @@ class ListSenderTests(remote_case.RemoteTestCase):
         outcome = self.send()
         self.assertEqual((outcome["done"]["a"]["verdict"], len(self.asked)), ("FAILED", 1))
 
+    def test_a_no_simulator_part_is_sent_again_once_and_its_second_result_replaces_it(self):
+        # TL103: a part that ended NO SIMULATOR tested nothing, so the next run asks for it once more.
+        self.github(("failure", [job(1)], {**part("a", "NO SIMULATOR"), **part("b"), **part("c")}),
+                    ("success", [], part("a", "PASSED")))
+        outcome = self.send()
+        self.assertEqual(self.asked, [["a", "b", "c"], ["a"]])
+        self.assertEqual((outcome["done"]["a"]["verdict"], outcome["missing"], len(outcome["runs"])), ("PASSED", [], 2))
+
+    def test_a_part_that_meets_no_simulator_twice_stops_and_stays_no_simulator(self):
+        # TL103: a second NO SIMULATOR stays as it is, so nothing loops forever.
+        self.github(("failure", [job(1)], {**part("a", "NO SIMULATOR"), **part("b"), **part("c")}),
+                    ("failure", [job(1)], part("a", "NO SIMULATOR")))
+        outcome = self.send()
+        self.assertEqual(self.asked, [["a", "b", "c"], ["a"]])
+        self.assertEqual((outcome["done"]["a"]["verdict"], outcome["missing"], len(outcome["runs"])), ("NO SIMULATOR", [], 2))
+
     def test_as_long_as_no_mac_is_free_the_list_is_sent_again_up_to_its_limit(self):
         self.github(("failure", [job(1, lost=True), job(2, lost=True)], {}))
         outcome = self.send()

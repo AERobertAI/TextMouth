@@ -22,6 +22,13 @@ final class BrailleExportSignsTests: XCTestCase {
     private let uncontracted = "en-us-g1.ctb"
     private let british = "en_GB.tbl"
 
+    /// Arabic braille: VoiceOver's table on the Mac, and the pack's on the iPhone.
+    #if os(macOS)
+    private let arabic = "mac:ar-ar-g1.utb"
+    #else
+    private let arabic = "ar-ar-g1.utb"
+    #endif
+
     override func setUpWithError() throws {
         work = try makeSandboxDirectory("BrailleExportSigns")
     }
@@ -60,23 +67,40 @@ final class BrailleExportSignsTests: XCTestCase {
         #endif
     }
 
+    // MARK: - The Mac and the iPhone
+
+    /// The same words in the English codes and in Arabic, whose cells a rule settles: whichever platform runs this, with its
+    /// own tables, writes them so. The Mac's helper has a table by its name, and the iPhone's library by its path, in which
+    /// UEB and Arabic were not told by the name: the iPhone wrote "(ingot)" with the sign of "ing", ’ after an s as an
+    /// apostrophe, and the code of ٪ (B172, B219).
+    func testBothPlatformsWriteTheseWordsAlike() throws {
+        try skipWithoutBritishTables()
+        let prints = ["(ingot)", "the dogs\u{2019} tails", "a \u{2018}yes\u{2019} or two", "\u{201C}SELF-MADE\u{201D}"]
+        let records = [
+            ("en-ueb-g2.ctb", ["\"<9GOT\">", "! DOGS' TAILS", "A ,8YES,0 OR TWO", "8,,SELF-,,MADE0"]),
+            ("en-ueb-g1.ctb", ["\"<INGOT\">", "THE DOGS' TAILS", "A ,8YES,0 OR TWO", "8,,SELF-,,MADE0"]),
+            (contracted, ["79GOT7", "! DOGS' TAILS", "A ,8YES0' OR TWO", "8,,SELF-MADE0"]),
+            (uncontracted, ["7INGOT7", "THE DOGS' TAILS", "A ,8YES0' OR TWO", "8,,SELF-MADE0"]),
+            (british, ["79GOT7", "! DOGS' TAILS", "A ,8YES0' OR TWO", "8,,SELF-,,MADE0"]),
+            ("en-gb-g1.utb", ["7INGOT7", "THE DOGS' TAILS", "A ,8YES0' OR TWO", "8,,SELF-,,MADE0"]),
+        ]
+        for (table, braille) in records { XCTAssertEqual(try written(prints, table), braille, table) }
+        try XCTSkipIf(BrailleTableCatalog.table(withID: arabic) == nil, "No Arabic braille table here")
+        XCTAssertEqual(try written(["\u{665}\u{660}\u{66A}"], arabic), ["#EJ3P"])
+    }
+
     // MARK: - Other Languages
 
     /// The Arabic percent sign, decimal mark, and mark of thousands have the signs of % . and , (Mada's Unified Arabic Braille:
     /// ⠒⠏, ⠲, and ⠂), and the marks of direction beside them none. liblouis wrote the code of each, `'\x066a'` (B172).
     func testArabicNumbersHaveNoCodes() throws {
-        #if os(macOS)
-        let table = "mac:ar-ar-g1.utb"
-        #else
-        let table = "ar-ar-g1.utb"
-        #endif
-        try XCTSkipIf(BrailleTableCatalog.table(withID: table) == nil, "No Arabic braille table here")
+        try XCTSkipIf(BrailleTableCatalog.table(withID: arabic) == nil, "No Arabic braille table here")
         let samples = [
             ("\u{665}\u{660}\u{66A}\u{61C}", "50%"), ("50\u{200E}%\u{200E}", "50%"), ("\u{661}\u{66B}\u{662}\u{665}", "1.25"),
             ("\u{661}\u{662}\u{66C}\u{663}\u{664}\u{665}", "12,345"), ("31\u{200F}/12", "31/12"),
         ]
-        let written = try written(samples.map(\.0), table)
-        XCTAssertEqual(written, try self.written(samples.map(\.1), table))
+        let written = try written(samples.map(\.0), arabic)
+        XCTAssertEqual(written, try self.written(samples.map(\.1), arabic))
         XCTAssertEqual(written.prefix(4), ["#EJ3P", "#EJ3P", "#A4BE", "#AB1CDE"])
     }
 

@@ -552,6 +552,7 @@ extension LibraryViewModel {
             } catch {
                 return .failure(Self.discardFailureContext, error)
             }
+            tellCompanionsLeftOut(of: duplicate.book, withItsBook: true)
             importDecisions.settleCurrent()
             decision.request.authoredResult?(.failure(ImportCancelled()))
             return .success(nil)
@@ -559,6 +560,12 @@ extension LibraryViewModel {
             // A duplicate does not take these (`ImportDecisionAnswer.fits`).
             return .success(nil)
         }
+    }
+
+    /// Tells what `companionsLeftOut` is told of the file `copy` was made from.
+    private func tellCompanionsLeftOut(of copy: Book, withItsBook: Bool) {
+        guard let path = copy.sourceFilePath else { return }
+        companionsLeftOut?(URL(fileURLWithPath: path), withItsBook)
     }
 
     /// Keeps a duplicate's new copy as a book of its own, beside the copy
@@ -957,6 +964,7 @@ extension LibraryViewModel {
             // the old copy's transcript took the place of, as the question
             // said, is named with the way to use it after all (B1).
             tellOfImport(TranscriptionWording.broughtTranscriptNotUsed(fileName: unused.fileName))
+            tellCompanionsLeftOut(of: duplicate.book, withItsBook: false)
         }
         finishKeeping(preparation.book, from: duplicate, of: decision, offeringTranscription: !preparation.hasTranscript)
         return .success(nil)
@@ -1207,6 +1215,7 @@ extension LibraryViewModel {
         switch decision.kind {
         case .duplicate(let duplicate):
             discardCopy(duplicate.book)
+            tellCompanionsLeftOut(of: duplicate.book, withItsBook: true)
             decision.request.authoredResult?(.failure(ImportCancelled()))
         case .zipFolder(let batch):
             finishFolderQuestion(batch, for: decision)

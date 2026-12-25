@@ -144,7 +144,9 @@ The diagnostic logs.
     It holds the chapter's number and two lengths, `walked` (-1 when the file has no such chapter or the structure did not fit) and `expected`, never a word of the book.
     A book with a password, an audiobook, a chapter the reader refused, and a content.md that cannot be read take the same route with no line (see [the page](../formatted-text.md#reading-the-structure));
   - FORMATTED_LINK_NOT_OPENED, in the app category, for a web link that a test's process was asked to open and did not (`WebLinkOpener`, phase 4): fixed words, never the address (see [the page](../formatted-text-links.md#web-links));
-  - FORMATTED_FOCUS, in focus, for keyboard focus, or on the iPhone VoiceOver's, reaching a block, with its number, never its text, and `by=point` where it was read from VoiceOver's frame: the hand tests read it;
+  - FORMATTED_FOCUS, in focus, which the interface tests read: `block=` for the page's focus reaching a block, with its number, never its text, and `moved=` for a landing of the iPhone's VoiceOver in the text.
+    As traces, `asked=` tells where the app sent VoiceOver, `stays=` that it was there already, and `untold=` that no landing was told on a new page.
+    `outside` is a landing beside the text, `early` one in it while a page loads, and `unplaced` one whose element has no frame the app can read;
   - and FORMATTED_ALIGNMENT, in playback, for a chapter's own document (phase 5) lined up with its reading text: `chapter= aligned= words= span= pageWords= blocks= ms= good=`, counts of words and the time in milliseconds.
     When the chapter is shown as TextMouth writes it instead, a line `chapter=N generated=WHY` says why in one fixed word: `document`, `load`, `script`, `score`, `setup`, or `process` (see [A book's own document](../formatted-text-own.md#loading-a-chapters-own-document)).
 - Tests print other FORMATTED_ lines that are not log lines (see [Tests of the formatted Book content](../../developer/testing-formatted-text.md)).

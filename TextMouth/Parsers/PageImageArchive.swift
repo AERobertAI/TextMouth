@@ -64,7 +64,7 @@ package struct PageImageArchive: PageImageBook {
     /// - Parameter maximumPages: the most pictures it may hold (tests give a
     ///   smaller limit than the book's).
     /// - Throws: `PageImageError.notAnArchive` when it is no ZIP archive,
-    ///   `.tooManyPictures` when it holds more pictures than TextMouth reads
+    ///   `.splitArchive` for a comic in several RAR volumes, `.tooManyPictures` when it holds more pictures than TextMouth reads
     ///   in one book, `.noPictures` when it holds none,
     ///   `EncryptedArchiveError` when an entry is protected by a password,
     ///   `RARError` or `SevenZipError` for a comic kept in a RAR or 7z
@@ -76,7 +76,10 @@ package struct PageImageArchive: PageImageBook {
         // A password-protected archive is refused in words that say so (B27).
         try UnlockedSources.refuseIfLocked(at: url)
         // A comic kept in a RAR or 7z archive (.cbr, FMT58; .cb7, FMT60) says why it cannot be read.
-        let archive = try UnlockedSources.openArchive(at: url) { $0 is any OwnArchiveError ? $0 : PageImageError.notAnArchive }
+        let archive = try UnlockedSources.openArchive(at: url) { error in
+            guard let refused = error as? any OwnArchiveError else { return PageImageError.notAnArchive }
+            return refused.refusal == .missingVolume ? PageImageError.splitArchive : refused
+        }
         let contents = try Self.contents(of: archive, maximumPages: maximumPages)
         let comicInfo = try contents.comicInfo.flatMap { try Self.comicInfo(in: $0, of: archive) }
         let pages = contents.pictures.enumerated().compactMap { index, entry -> (entry: ArchiveEntry, listing: PageImageComicInfo.Page?)? in

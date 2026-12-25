@@ -1621,6 +1621,7 @@ targets:
       - TextMouthModuleTests/BrailleCellsTests.swift
       - TextMouthProductionTests/BrailleDamagedInputTests.swift
       - TextMouthProductionTests/BrailleDividedWordsTests.swift
+      - TextMouthProductionTests/BrailleDocumentWriterTests.swift
       - TextMouthProductionTests/BrailleEbaeFixesTests.swift
       - TextMouthProductionTests/BrailleEmphasisReadingTests.swift
       - TextMouthProductionTests/BrailleEmphasisRoundTripTests.swift
@@ -1629,6 +1630,7 @@ targets:
       - TextMouthProductionTests/BrailleFileCodeRecordTests.swift
       - TextMouthProductionTests/BrailleFileCodeTests.swift
       - TextMouthModuleTests/BrailleFileReaderTests.swift
+      - TextMouthProductionTests/BrailleFileWriterTests.swift
       - TextMouthProductionTests/BrailleImportTests.swift
       - TextMouthProductionTests/BrailleLayoutTests.swift
       - TextMouthProductionTests/BraillePageAnalyzerTests.swift
@@ -1872,6 +1874,7 @@ targets:
       - TextMouthProductionTests/PhoneRowValueTests.swift
       - TextMouthProductionTests/PhoneRowWordingTests.swift
       - TextMouthProductionTests/PhoneScreenHoldsTests.swift
+      - TextMouthProductionTests/PhoneSentFilesTests.swift
       - TextMouthProductionTests/PhoneSettingsDefaultsTests.swift
       - TextMouthProductionTests/PhoneSettingsVocabularyTests.swift
       - TextMouthProductionTests/PhoneSpeechModelDownloadTests.swift
@@ -1892,6 +1895,7 @@ targets:
       - TextMouthProductionTests/PlaybackFuzzOperationsTests.swift
       - TextMouthProductionTests/PreferenceStoreTests.swift
       - TextMouthProductionTests/PublicationFolderFixtures.swift
+      - TextMouthProductionTests/RARTestSupport.swift
       - TextMouthProductionTests/RTFExportWriterTests.swift
       - TextMouthProductionTests/ReadingListImportRuleTests.swift
       - TextMouthProductionTests/ReadingStatsDayAttributionTests.swift

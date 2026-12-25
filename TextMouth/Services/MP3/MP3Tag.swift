@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthParsers
 
 // MARK: - Gapless Playback
 
@@ -49,10 +50,12 @@ struct MP3GaplessInfo: Equatable, Sendable {
 
 /// The ID3 tag TextMouth writes at the start of every MP3 it encodes (FR04),
 /// in ID3 version 2.3, which Apple's players read and nearly every other
-/// player does too: the title (TIT2) and author (TPE1), each chapter marker
-/// as a chapter frame (CHAP) titled by its own TIT2, listed in order by a
-/// table of contents (CTOC), as the ID3v2 Chapter Frame Addendum lays them
-/// out, and the gapless numbers as iTunes's comment (COMM "iTunSMPB").
+/// player does too: the title (TIT2) and author (TPE1), the narrator, series,
+/// and number under the names audiobook programs give them (TXXX, FU121),
+/// each chapter marker as a chapter frame (CHAP) titled by its own TIT2,
+/// listed in order by a table of contents (CTOC), as the ID3v2 Chapter Frame
+/// Addendum lays them out, and the gapless numbers as iTunes's comment (COMM
+/// "iTunSMPB").
 ///
 /// AVFoundation reads the chapters a top-level table of contents lists, and
 /// no others: none without a table, and none of a table listed by another
@@ -68,6 +71,8 @@ struct MP3Tag: Equatable, Sendable {
     var title: String?
     /// The author, or nil for none.
     var artist: String?
+    /// The narrator, the series, and the number there, each empty for none.
+    var details = NamedDetails()
     /// The chapter markers, in order: where each starts and how long it
     /// lasts, in seconds, and its title.
     var chapters: [AudioRenderChapter] = []
@@ -86,6 +91,10 @@ struct MP3Tag: Equatable, Sendable {
         }
         if let artist, !artist.isEmpty {
             frames += Self.textFrame("TPE1", artist)
+        }
+        for tag in AudiobookTags.customTags(for: details) {
+            // TXXX: encoding 1, UTF-16, then the name, two zero bytes, and the value.
+            frames += Self.frame("TXXX", Data([1]) + Self.utf16(tag.name) + Data([0, 0]) + Self.utf16(tag.value))
         }
         frames += chapterFrames()
         if let gapless {

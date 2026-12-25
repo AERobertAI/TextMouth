@@ -319,6 +319,40 @@ final class CollectionImportTests: XCTestCase {
         XCTAssertEqual(batchTitles(try importing(collection, chosen: locked)), ["hello"])
     }
 
+    /// A protected set of volumes asks for its password once for all of them, says when it is wrong, and names the
+    /// volumes it was read from, also where the headers hide everything until then. Cancel at the question, and Cancel
+    /// while the volumes are unpacked, leave nothing behind.
+    func testAProtectedSetOfVolumesAsksOnce() throws {
+        let work = ArchiveExtractionDirectory.defaultParent
+        /// The working folders there are.
+        func folders() -> Set<String> { Set((try? FileManager.default.contentsOfDirectory(atPath: work.path)) ?? []) }
+        for set in ["encrypted_multivol", "header_encrypted_stored_multivol"] {
+            let names = (1...3).map { "\(set).part\($0).rar" }
+            for name in names { try FileManager.default.copyItem(at: RARSamples.url(name), to: folder.appendingPathComponent(name)) }
+            let first = folder.appendingPathComponent(names[0])
+            let questions = ScriptedCollectionQuestions(passwords: [typed("not it"), typed("password")])
+            let collection = try CollectionArchive(of: first, questions: questions, isCancelled: { false })
+            XCTAssertEqual(questions.failuresShown, [nil, ProtectionWording.wrongPassword], set)
+            XCTAssertEqual(questions.finishedCalls, [true], set)
+            XCTAssertEqual(collection.laterFiles.map(\.lastPathComponent), Array(names.dropFirst()), set)
+            collection.remove()
+
+            let before = folders()
+            let declined = ScriptedCollectionQuestions(passwords: [typed("not it"), nil])
+            XCTAssertThrowsError(try CollectionArchive(of: first, questions: declined, isCancelled: { false }), set) {
+                XCTAssertTrue($0 is CollectionImportDeclined, "\($0)")
+            }
+            let cancelled = ScriptedCollectionQuestions(passwords: [typed("password")])
+            let checks = OSAllocatedUnfairLock(initialState: 0)
+            XCTAssertThrowsError(try CollectionArchive(of: first, questions: cancelled, isCancelled: {
+                checks.withLock { $0 += 1; return $0 > 1 }
+            }), set) {
+                XCTAssertTrue($0 is ImportCancelled, "\($0)")
+            }
+            XCTAssertEqual(folders().subtracting(before), [], set)
+        }
+    }
+
     func testAPasswordIsProvenByTheFileQuickestToUnpackNotTheSmallest() {
         let salt = RAREncryption.rar3(salt: [UInt8](1...8))
         func file(_ size: Int64, solid: Bool = false, packed: Bool = true, encrypted: Bool = true) -> RARMember {

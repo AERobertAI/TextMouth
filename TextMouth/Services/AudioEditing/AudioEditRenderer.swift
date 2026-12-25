@@ -369,6 +369,15 @@ struct AudioRenderMetadata: Equatable, Sendable {
     var title: String
     /// The book's author, or nil to keep the file's own.
     var author: String?
+    /// The narrator, series, and number the file names, which every render
+    /// takes from its base itself (FU121).
+    fileprivate(set) var details = NamedDetails()
+
+    /// The tags of a book called `title`, by `author`.
+    init(title: String, author: String?) {
+        self.title = title
+        self.author = author
+    }
 }
 
 /// One chapter marker as a render writes it: where it starts and how long
@@ -536,6 +545,10 @@ enum AudioEditRenderer {
         ffmpeg: FFmpeg? = nil,
         progress: (@Sendable (Double) -> Void)? = nil
     ) async throws -> Outcome {
+        var metadata = metadata
+        if format.isMPEG4 || format == .mp3 {
+            metadata.details = await AudioPlaybackService.extractFullMetadata(from: sources.base.url).details
+        }
         if format == .mp3 {
             return try await renderMP3(
                 timeline,
@@ -700,7 +713,8 @@ enum AudioEditRenderer {
     }
 
     /// The tags of the file at `base`, as common metadata, with the title
-    /// and, when given, the author of `metadata` in place of its own.
+    /// and, when given, the author of `metadata` in place of its own, and the
+    /// narrator, series, and number, which have no common name (FU121).
     private static func metadataItems(from base: URL, overriding metadata: AudioRenderMetadata) async -> [AVMetadataItem] {
         var replaced: Set<AVMetadataKey> = [.commonKeyTitle]
         if metadata.author != nil { replaced.insert(.commonKeyArtist) }
@@ -715,7 +729,7 @@ enum AudioEditRenderer {
         if let author = metadata.author {
             items.append(tag(.commonIdentifierArtist, author as NSString))
         }
-        return items
+        return items + OwnAudioConverter.detailItems(for: metadata.details)
     }
 
     /// A common metadata item: `identifier` holding `value`.

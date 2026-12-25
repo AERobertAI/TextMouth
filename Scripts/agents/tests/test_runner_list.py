@@ -148,6 +148,51 @@ class ReadyTests(MacCase):
         world = self.work(self.SPEED, outcome=lambda command: (1, 0))
         self.assertEqual(world.results()["speed"]["ready"], ["VoiceOver was still on"])
 
+    def test_sound_ready_at_once_does_not_sleep_and_leaves_no_note(self):
+        # TL103: when the sound service answers with an output device on the first check, make_ready moves on at once.
+        world = self.work(self.SPEED)
+        check = " ".join(runner_list.AUDIO_OUTPUT_CHECK)
+        lines = self.commands(world)
+        self.assertEqual(lines.count(check), 1)
+        self.assertLess(lines.index("sudo killall coreaudiod"), lines.index(check))
+        self.assertEqual(self.commands(world, "sleep"), [])
+        self.assertEqual(world.results()["speed"]["ready"], [])
+
+    def test_sound_ready_after_some_tries_waits_and_leaves_no_note(self):
+        # TL103: when coreaudiod takes a few tries to report an output device, make_ready sleeps between them and goes on.
+        tries = 0
+        check = list(runner_list.AUDIO_OUTPUT_CHECK)
+
+        def outcome(command):
+            nonlocal tries
+            if command == check:
+                tries += 1
+                return 1, 0 if tries >= 3 else 1
+            if command[0] == "sleep":
+                return float(command[1]), 0
+            return 1, 1 if command[0] == "pgrep" else 0
+
+        world = self.work(self.SPEED, outcome=outcome)
+        self.assertEqual(tries, 3)
+        self.assertEqual(self.commands(world, "sleep"), [f"sleep {runner_list.AUDIO_POLL_SECONDS}"] * 2)
+        self.assertEqual(world.results()["speed"]["ready"], [])
+
+    def test_sound_never_ready_stops_after_the_limit_and_notes_it(self):
+        # TL103: if no output device appears within 60 s, make_ready notes the trouble and lets the part run.
+        check = list(runner_list.AUDIO_OUTPUT_CHECK)
+
+        def outcome(command):
+            if command == check:
+                return 1, 1
+            if command[0] == "sleep":
+                return float(command[1]), 0
+            return 1, 1 if command[0] == "pgrep" else 0
+
+        world = self.work(self.SPEED, outcome=outcome)
+        self.assertEqual(world.results()["speed"]["ready"], ["the sound service gave no output device in 60 s"])
+        self.assertEqual(world.results()["speed"]["verdict"], "PASSED")
+        self.assertGreater(len(self.commands(world, "sleep")), 1)
+
     def test_simulators_are_shut_down_only_after_a_part_that_had_one(self):
         phone = {"name": "phone", "kind": "iphone-tests", "request": {"ios_ui": True}}
         world = self.work(self.SPEED, self.OTHER, phone)
@@ -276,6 +321,90 @@ class ResultTests(MacCase):
         world = self.work({"name": "speed", "kind": "speed"}, outcome=lambda command: (1, 1 if command[0] == "swiftc" else 0))
         self.assertEqual([line for line in self.commands(world) if line.endswith("machine-speed 4")], [])
         self.assertEqual(world.results()["speed"]["verdict"], "FAILED")
+
+    def test_no_simulator_words_match_run_ios_ui_tests_and_give_no_simulator_verdict(self):
+        # TL103: runner_list.NO_SIMULATOR_WORDS and run-ios-ui-tests.py's SIMULATOR_NOT_READY stay pinned together.
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("ios_ui_for_words", runner_list.ROOT / "Scripts/agents/run-ios-ui-tests.py")
+        uitests = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(uitests)
+        self.assertEqual(runner_list.NO_SIMULATOR_WORDS, uitests.SIMULATOR_NOT_READY)
+        no_sim = f"iOS UI tests: FAILED\nReason: {uitests.SIMULATOR_NOT_READY}: SimAudioProcessorServices failed: no test was run\n"
+        phone = {"name": "phone", "kind": "iphone-tests", "request": {"ios_ui": True}}
+
+        def outcome(command):
+            if any("run-ios-ui-tests.py" in word for word in command):
+                return 60, 1
+            return 1, 1 if command[0] == "pgrep" else 0
+
+        world = self.work(phone, outcome=outcome, summary=no_sim)
+        result = world.results()["phone"]
+        self.assertEqual(result["verdict"], shared_list.NO_SIMULATOR)
+        self.assertIs(world.actors[0].ended, False, "NO SIMULATOR must never read as passed")
+        self.assertIn("phone: NO SIMULATOR in ", shared_list.result_line(result))
+
+    def test_a_mac_with_no_simulator_skips_further_iphone_parts_and_does_other_kinds(self):
+        # TL103: Mac 1 fails to boot a simulator on phone-1, skips phone-2 (left to Mac 2), and still runs speed.
+        no_sim = f"iOS UI tests: FAILED\nReason: {runner_list.NO_SIMULATOR_WORDS}: broken audio: no test was run\n"
+        passed = "iOS UI tests: PASSED\nExecuted 2 tests, with 0 tests skipped and 0 failures (0 unexpected) in 1.0 (1.0) seconds\n"
+        listed = [
+            {"name": "phone-1", "kind": "iphone-tests", "request": {"ios_ui": True}},
+            {"name": "phone-2", "kind": "iphone-tests", "request": {"ios_ui": True}},
+            {"name": "speed", "kind": "speed"},
+        ]
+        world = list_world.World(self.folder, {"list": listed}, MAC)
+        mac1 = world.add(1, starts=0)
+        mac2 = world.add(2, starts=200)
+        for actor in (mac1, mac2):
+            for place in runner_list.SETTINGS:
+                (actor.home / place).mkdir(parents=True)
+
+        def outcome(command):
+            if any("run-ios-ui-tests.py" in word for word in command):
+                folder = Path(command[command.index("--out") + 1])
+                broken = str(mac1.root) in str(folder)
+                (folder / "ios-ui-summary.txt").write_text(no_sim if broken else passed, encoding="utf-8")
+                return 60, 1 if broken else 0
+            return 1, 1 if command[0] == "pgrep" else 0
+
+        world.outcome = outcome
+        world.summary = None
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            world.go()
+        results = world.results()
+        self.assertEqual({name: res["verdict"] for name, res in results.items()},
+                         {"phone-1": shared_list.NO_SIMULATOR, "phone-2": "PASSED", "speed": "PASSED"})
+        self.assertEqual({name: res["job"] for name, res in results.items()}, {"phone-1": 1, "phone-2": 2, "speed": 1})
+        self.assertIn("This Mac could not boot a simulator, so it took no more iPhone parts.", output.getvalue())
+
+    def test_a_mac_with_no_simulator_ends_at_once_when_only_iphone_parts_remain(self):
+        # TL103: when only iphone-tests parts remain, a Mac with NO SIMULATOR ends immediately without looping.
+        no_sim = f"iOS UI tests: FAILED\nReason: {runner_list.NO_SIMULATOR_WORDS}: broken audio: no test was run\n"
+        listed = [
+            {"name": "phone-1", "kind": "iphone-tests", "request": {"ios_ui": True}},
+            {"name": "phone-2", "kind": "iphone-tests", "request": {"ios_ui": True}},
+        ]
+        world = list_world.World(self.folder, {"list": listed}, MAC)
+        mac1 = world.add(1)
+        for place in runner_list.SETTINGS:
+            (mac1.home / place).mkdir(parents=True)
+
+        def outcome(command):
+            if any("run-ios-ui-tests.py" in word for word in command):
+                return 60, 1
+            return 1, 1 if command[0] == "pgrep" else 0
+
+        world.outcome = outcome
+        world.summary = no_sim
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            world.go()
+        self.assertEqual(list(world.results()), ["phone-1"])
+        self.assertEqual(world.results()["phone-1"]["verdict"], shared_list.NO_SIMULATOR)
+        self.assertEqual(mac1.environment.get("LIST_OVER"), "true")
+        self.assertIs(mac1.ended, False)
+        self.assertIn("This Mac could not boot a simulator, so it took no more iPhone parts.", output.getvalue())
 
 
 class RefusalTests(unittest.TestCase):
