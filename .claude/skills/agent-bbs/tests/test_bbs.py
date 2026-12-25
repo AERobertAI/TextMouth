@@ -2119,6 +2119,7 @@ class SchemaTests(BoardTestCase):
     #: Every table and index that SCHEMA_ADDITIONS creates.
     ADDED = {
         "teams", "team_members", "team_members_by_agent", "tasks", "tasks_by_team", "task_files", "waiting_members",
+        "post_extras",
     }
 
     @classmethod

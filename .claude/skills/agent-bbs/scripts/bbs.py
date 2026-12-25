@@ -114,6 +114,12 @@ TASK_STATES = ("open", "assigned", "working", "review", "done", "dropped")
 #: The task states in which a task no longer touches its files.
 FINISHED_TASK_STATES = ("done", "dropped")
 
+#: A post's ID typed in a topic or a text, as in "#11045", but not in "issue#3", "&#39;" or "page.md#4".
+TYPED_ID = re.compile(r"(?<![\w#&/])#(\d+)\b")
+
+#: A topic that says itself which post it corrects, as in "Correction to #8599: ..." or "correction of my #7739".
+TYPED_CORRECTION = re.compile(r"\bcorrection (?:to|of) (?:my )?#(\d+)\b", re.IGNORECASE)
+
 #: Largest accepted message body, in bytes of UTF-8 (16 KB).
 MAX_BODY_BYTES = 16 * 1024
 
@@ -924,6 +930,17 @@ SCHEMA_ADDITIONS = (
         PRIMARY KEY (team, agent)
     )
     """,
+    # What only a few posts have: the older post each corrects, the rule it
+    # replaces, and, for a rule, its end (UTC text; NULL while it has none).
+    # Both ids are plain numbers, so a post outlives the purge of an older one.
+    """
+    CREATE TABLE IF NOT EXISTS post_extras (
+        message_id INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+        corrects   INTEGER,
+        replaces   INTEGER,
+        until      TEXT
+    )
+    """,
 )
 
 
@@ -1408,7 +1425,93 @@ def query_messages(
                 message["unread"] = bool(row["unread"])
         if row["file"] is not None:
             message["files"].append(row["file"])
+    add_corrections(conn, messages)
     return list(messages.values())
+
+
+def load_corrections(conn: sqlite3.Connection) -> Dict[int, int]:
+    """Map each post that corrects another onto the one it corrects.
+
+    `post --corrects` records it. A topic can say it too, as agents wrote it
+    before that option and as those with an older copy of this script still
+    do: it names the post ("Correction to #8599: ..."), or begins with
+    "Correction" and answers it.
+    """
+    corrects = {}
+    for row in conn.execute(
+        "SELECT m.id, m.topic, m.reply_to, e.corrects FROM messages m"
+        " LEFT JOIN post_extras e ON e.message_id = m.id"
+        " WHERE e.corrects IS NOT NULL OR m.topic LIKE '%correction%'"
+    ):
+        typed = TYPED_CORRECTION.search(row["topic"])
+        target = row["corrects"] or (int(typed[1]) if typed else None)
+        if target is None and row["topic"].lower().startswith("correction"):
+            target = row["reply_to"]
+        if target is not None and target < row["id"]:
+            corrects[row["id"]] = target
+    return corrects
+
+
+def add_corrections(conn: sqlite3.Connection, messages: Dict[int, dict]) -> None:
+    """Tell each corrected post its newest correction, and each correction what it corrects.
+
+    ``corrected_by`` is one post and ``corrects`` a list, newest first, since
+    a correction of a correction replaces both; each is given by its id,
+    sender, recipient and topic. A post without either gets no key.
+    """
+    corrects = load_corrections(conn)
+    newest: Dict[int, int] = {}  # each corrected post and its last correction
+    for post, target in sorted(corrects.items()):
+        newest[target] = post
+    links: Dict[int, Tuple[str, List[int]]] = {}
+    for message_id in messages:
+        if message_id in newest:
+            last = newest[message_id]
+            # Every step goes to a younger post, so the climb ends.
+            while last in newest:
+                last = newest[last]
+            links[message_id] = ("corrected_by", [last])
+        elif message_id in corrects:
+            older = [corrects[message_id]]
+            while older[-1] in corrects:
+                older.append(corrects[older[-1]])
+            links[message_id] = ("corrects", older)
+    wanted = {linked for _, ids in links.values() for linked in ids}
+    named = {
+        row["id"]: {"id": row["id"], "from": row["sender"], "to": row["recipient"], "topic": row["topic"]}
+        for row in conn.execute(
+            f"SELECT id, sender, recipient, topic FROM messages WHERE id IN ({', '.join('?' * len(wanted))})",
+            list(wanted),
+        )
+    }
+    for message_id, (key, ids) in links.items():
+        found = [named[linked] for linked in ids if linked in named]  # what was purged has no topic to show
+        if found:
+            messages[message_id][key] = found[0] if key == "corrected_by" else found
+
+
+def typed_ids(message: dict) -> FrozenSet[int]:
+    """Return the ids of older posts that a post's topic or text names as #ID."""
+    numbers = map(int, TYPED_ID.findall(f"{message['topic']}\n{message['body']}"))
+    return frozenset(number for number in numbers if number < message["id"])
+
+
+def load_answers(conn: sqlite3.Connection) -> Dict[int, List[int]]:
+    """Map each post onto the later ones that answer it: those that reply to it or name it as #ID."""
+    answers: Dict[int, List[int]] = {}
+    for row in conn.execute(
+        "SELECT id, topic, body, reply_to FROM messages"
+        " WHERE reply_to IS NOT NULL OR topic LIKE '%#%' OR body LIKE '%#%' ORDER BY id"
+    ):
+        for target in typed_ids(dict(row)) | {row["reply_to"]} - {None}:
+            answers.setdefault(target, []).append(row["id"])
+    return answers
+
+
+def messages_by_id(conn: sqlite3.Connection, ids: Iterable[int]) -> List[dict]:
+    """Return the messages with these ids, oldest first; an id without a message is passed over."""
+    ids = list(ids)
+    return query_messages(conn, where=[f"m.id IN ({', '.join('?' * len(ids))})"], params=ids)
 
 
 def require_message(conn: sqlite3.Connection, message_id: int) -> dict:
@@ -1441,16 +1544,23 @@ def message_filters(conn: sqlite3.Connection, args: argparse.Namespace) -> Tuple
 
 
 def describe_message(message: dict, *, mark_unread: bool = False) -> str:
-    """Describe one message: a header line, then reply, files, and body.
+    """Describe one message: a header line, then corrections, reply, files, and body.
 
-    With ``mark_unread`` the header of an unread message says so.
+    With ``mark_unread`` the header of an unread message says so. The header
+    of a corrected post says so before the topic, which is no longer true.
     """
     unread = " (unread)" if mark_unread and message.get("unread") else ""
+    correction = message.get("corrected_by")
+    corrected = f", corrected by #{correction['id']}" if correction else ""
     lines = [
         f"#{message['id']}{unread} {message['tag']} from {message['from']} to {message['to']}, "
-        f"{local_label(message['posted'])}: {message['topic']}"
+        f"{local_label(message['posted'])}{corrected}: {message['topic']}"
     ]
-    if message["reply_to"] is not None:
+    if correction:
+        lines.append(f"  #{correction['id']} says: {correction['topic']}")
+    corrects = {post["id"]: post["topic"] for post in message.get("corrects", [])}
+    lines += [f"  Corrects #{older}: {topic}" for older, topic in corrects.items()]
+    if message["reply_to"] not in (None, *corrects):
         lines.append(f"  In reply to #{message['reply_to']}.")
     if message["files"]:
         lines.append(f"  Files: {', '.join(message['files'])}")
@@ -1489,7 +1599,7 @@ def read_body(args: argparse.Namespace) -> str:
 
 
 def resolve_recipient(
-    conn: sqlite3.Connection, raw: Optional[str], sender: str, parent: Optional[dict]
+    conn: sqlite3.Connection, raw: Optional[str], sender: str, parent: Optional[dict], *, correcting: bool = False
 ) -> str:
     """Return who a new post is addressed to.
 
@@ -1497,6 +1607,8 @@ def resolve_recipient(
     channel (team:TEAM, which the sender may belong to). Without it a reply
     goes back to the author of the message it answers (or, when the sender
     wrote that message, to its recipient), and any other post goes to all.
+    With ``correcting``, the reply corrects its parent, so what went to all
+    is corrected for all.
 
     A reply to a team's message stays in that team's channel: --to may name
     that channel again but nothing else. Nor can a reply to a message
@@ -1521,7 +1633,7 @@ def resolve_recipient(
             )
         return address
     if raw is None:
-        if parent is None:
+        if parent is None or (correcting and parent["to"] == EVERYONE):
             return EVERYONE
         return parent["from"] if parent["from"] != sender else parent["to"]
     if raw.strip().lower() == EVERYONE:
@@ -1551,8 +1663,9 @@ def insert_message(
     *,
     reply_to: Optional[int] = None,
     files: Iterable[str] = (),
+    corrects: Optional[int] = None,
 ) -> int:
-    """Store one message with the files it is tied to, and return its id.
+    """Store one message with the files it is tied to and the post it corrects, and return its id.
 
     Runs inside the caller's write transaction. Everything is already
     validated; the caller owns the rules, this only writes the rows.
@@ -1566,24 +1679,31 @@ def insert_message(
         "INSERT INTO message_files (message_id, path) VALUES (?, ?)",
         [(cursor.lastrowid, path) for path in files],
     )
+    if corrects is not None:
+        conn.execute("INSERT INTO post_extras (message_id, corrects) VALUES (?, ?)", (cursor.lastrowid, corrects))
     return cursor.lastrowid
 
 
 def cmd_post(args: argparse.Namespace, conn: sqlite3.Connection) -> Outcome:
-    """Post a message to one agent, a team's channel, or all, optionally tied to files."""
+    """Post a message to one agent, a team's channel, or all, optionally tied to files.
+
+    A correction is stored as a reply to what it corrects too, so older
+    copies of this script show the two together in `thread`.
+    """
     topic = None if args.topic is None else one_line(args.topic, "topic")
     body = read_body(args)
     files = normalize_patterns(args.file)
+    reply_to = args.reply_to if args.corrects is None else args.corrects
     with write_transaction(conn):
         sender = require_agent(conn, args.sender)
-        parent = None if args.reply_to is None else require_message(conn, args.reply_to)
-        recipient = resolve_recipient(conn, args.to, sender, parent)
+        parent = None if reply_to is None else require_message(conn, reply_to)
+        recipient = resolve_recipient(conn, args.to, sender, parent, correcting=args.corrects is not None)
         if topic is None:
-            if parent is None:
+            if args.reply_to is None:
                 raise UserError("post needs --topic (only a reply may leave it out)")
             topic = reply_topic(parent["topic"])
         message_id = insert_message(
-            conn, sender, recipient, args.tag, topic, body, reply_to=args.reply_to, files=files
+            conn, sender, recipient, args.tag, topic, body, reply_to=reply_to, files=files, corrects=args.corrects
         )
         message = require_message(conn, message_id)
         holders = [
@@ -1591,7 +1711,7 @@ def cmd_post(args: argparse.Namespace, conn: sqlite3.Connection) -> Outcome:
             for claim in load_claims(conn)
             if claim["agent"] != sender and any(patterns_overlap(claim["pattern"], path) for path in files)
         ]
-    replying = f", in reply to #{parent['id']}" if parent else ""
+    replying = f", {'correcting' if args.corrects else 'in reply to'} #{parent['id']}" if parent else ""
     lines = [f"Posted #{message['id']} ({message['tag']}) to {recipient}{replying}."]
     if holders:
         lines.append("Claimed by: " + ", ".join(f"{h['agent']} ({h['pattern']})" for h in holders) + ".")
@@ -1626,8 +1746,26 @@ def cmd_read(args: argparse.Namespace, conn: sqlite3.Connection) -> Outcome:
     return Outcome(shown, text)
 
 
+def cmd_show(args: argparse.Namespace, conn: sqlite3.Connection) -> Outcome:
+    """Show posts whole, a corrected one after its newest correction."""
+    shown: Dict[int, dict] = {}
+    for message_id in args.ids:
+        message = require_message(conn, message_id)
+        if "corrected_by" in message:
+            newest = message["corrected_by"]["id"]
+            shown.setdefault(newest, require_message(conn, newest))
+        shown.setdefault(message_id, message)
+    messages = list(shown.values())
+    return Outcome(messages, "\n\n".join(describe_message(message) for message in messages))
+
+
 def cmd_thread(args: argparse.Namespace, conn: sqlite3.Connection) -> Outcome:
-    """Show a whole conversation: its first message and every reply under it."""
+    """Show a whole conversation: its first message and every reply under it.
+
+    The posts that name one of these as #ID, or that one of these names,
+    follow by their topics. They bring no others along: a chain of such
+    mentions can run through a hundred posts.
+    """
     root = require_message(conn, args.id)
     # Climb to the first message. Each reply's parent is an older message,
     # so the climb ends; it stops early where a parent has been purged.
@@ -1646,11 +1784,17 @@ def cmd_thread(args: argparse.Namespace, conn: sqlite3.Connection) -> Outcome:
         children = replies.get(pending.pop(), [])
         ids += children
         pending += children
-    placeholders = ", ".join("?" for _ in ids)
-    messages = query_messages(conn, where=[f"m.id IN ({placeholders})"], params=ids)
+    messages = messages_by_id(conn, ids)
+    answers = load_answers(conn)
+    linked = {other for message in messages for other in (*typed_ids(message), *answers.get(message["id"], []))}
+    joined = messages_by_id(conn, linked - set(ids))
     purged = "" if root["reply_to"] is None else f" (it answers #{root['reply_to']}, which was purged)"
-    heading = f"Thread #{root['id']}{purged}, {plural(len(messages), 'message')}:"
-    return Outcome(messages, describe_messages(heading, messages))
+    text = describe_messages(f"Thread #{root['id']}{purged}, {plural(len(messages), 'message')}:", messages)
+    if joined:
+        are = "post is" if len(joined) == 1 else "posts are"
+        lines = [f"{len(joined)} more {are} joined by a typed #ID:"]
+        text += "\n\n" + "\n".join(lines + [describe_message(message) for message in joined])
+    return Outcome(sorted(messages + joined, key=lambda message: message["id"]), text)
 
 
 # ---------------------------------------------------------------------------
@@ -2619,7 +2763,11 @@ def build_parser() -> BoardArgumentParser:
     body = post.add_mutually_exclusive_group()
     body.add_argument("--body", help="the message text (at most 16 KB)")
     body.add_argument("--body-file", metavar="FILE", help="read the text from FILE, or from standard input if FILE is -")
-    post.add_argument("--reply-to", type=positive_int, metavar="ID", help="the message this one answers")
+    link = post.add_mutually_exclusive_group()
+    link.add_argument("--reply-to", type=positive_int, metavar="ID", help="the message this one answers")
+    link.add_argument(
+        "--corrects", type=positive_int, metavar="ID", help="the message this one corrects; it is shown first from now on"
+    )
 
     read = command("read", cmd_read, "show the public log of messages")
     read.add_argument("--since", type=parse_since, metavar="ID_OR_TIME", help=since_help)
@@ -2633,7 +2781,10 @@ def build_parser() -> BoardArgumentParser:
         help=f"only the last N messages (default {DEFAULT_READ_COUNT} unless --since is given)",
     )
 
-    thread = command("thread", cmd_thread, "show a message with its replies")
+    show = command("show", cmd_show, "show posts whole, with what corrects them")
+    show.add_argument("ids", nargs="+", type=positive_int, metavar="ID", help="a post's number")
+
+    thread = command("thread", cmd_thread, "show a message with its replies and the posts joined to them by a typed #ID")
     thread.add_argument("id", type=positive_int, metavar="ID", help="any message in the conversation")
 
     inbox = command("inbox", cmd_inbox, "show messages to you, to all, or about files you claim")
