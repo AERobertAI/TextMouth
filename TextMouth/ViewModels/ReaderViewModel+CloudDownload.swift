@@ -745,8 +745,9 @@ extension ReaderViewModel {
     }
 
     /// The download failed with `error`, recorded for the library list. A
-    /// text book opens from its saved text, where it can (FR115); any other
-    /// opening shows why, with Try Again and Close; a chapter's download
+    /// text book opens from its saved text, where it can (FR115), and an
+    /// audiobook with the tracks that are here (B223); an opening that can't
+    /// shows why, with Try Again and Close; a chapter's download
     /// stops the reader at that chapter, with an alert offering Try Again.
     private func downloadDidFail(_ error: Error, purpose: ReaderDownloadPurpose) {
         endDownloadWork(cancelling: false)
@@ -761,7 +762,7 @@ extension ReaderViewModel {
         case .opening where !isAudioBook:
             openSavedText(insteadOf: cloudError)
         case .opening:
-            stopOpening(at: .failed(.download(cloudError)), announcing: explanation)
+            openTracksOnDevice(insteadOf: cloudError)
         case .chapter:
             cloudPhase = nil
             stopAtChapter(because: .download(cloudError), message: explanation)

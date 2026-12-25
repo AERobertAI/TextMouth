@@ -15,6 +15,9 @@ enum MissingBookFiles: Equatable, Sendable {
     case undownloadedFile
     /// Some of its files, which couldn't be downloaded; its own file is here.
     case part
+    /// Some of an audiobook's tracks, which couldn't be downloaded (B223):
+    /// the chapters that play from them, as `chapterList(_:)` writes them.
+    case chapters(String)
 }
 
 /// Why a text book whose file couldn't be downloaded can't be read from its
@@ -41,6 +44,9 @@ enum SavedTextWording {
     /// Shown while the reader does without `missing`, and spoken once as the
     /// book, titled `title`, opens.
     static func note(for missing: MissingBookFiles, title: String, isPhone: Bool = ThisDevice.isPhone) -> String {
+        if case .chapters(let numbers) = missing {
+            return chaptersAway(numbers, title: title, isPhone: isPhone)
+        }
         // Translators: Shown in a book's reader and spoken as the book opens, after the sentence that says the book's file isn't on this device: TextMouth reads the text it saved when the file was here.
         let reading = InterfaceText.line("savedText.reading", "TextMouth is reading the text it saved.")
         return SentenceWording.joined([lacking(missing, title: title, isPhone: isPhone), reading])
@@ -57,9 +63,31 @@ enum SavedTextWording {
                 ? InterfaceText.line("savedText.undownloadedFile.phone", "This book's file isn't on this iPhone and couldn't be downloaded.")
                 // Translators: Shown in a book's reader and spoken as the book opens. The file is the EPUB, PDF or other file the book was added from.
                 : InterfaceText.line("savedText.undownloadedFile.mac", "This book's file isn't on this Mac and couldn't be downloaded.")
-        case .part:
+        case .part, .chapters:
+            // An audiobook's chapters have a note of their own (`note`).
             return ReaderCloudWording.partNotOnThisMac(title: title, isPhone: isPhone)
         }
+    }
+
+    /// What an audiobook opened without some of its tracks says: which
+    /// chapters aren't here, and how to get them.
+    private static func chaptersAway(_ numbers: String, title: String, isPhone: Bool) -> String {
+        isPhone
+            // Translators: Shown in an audiobook's reader on an iPhone and spoken as the book opens. The first %@ is the book's title, the second the numbers of the chapters that are missing, such as "2, 5–7".
+            ? InterfaceText.line("savedText.chapters.phone", "Part of \(title) isn't on this iPhone and couldn't be downloaded. Chapters not here: \(numbers). Play one of them to try again.")
+            // Translators: Shown in an audiobook's reader and spoken as the book opens. The first %@ is the book's title, the second the numbers of the chapters that are missing, such as "2, 5–7".
+            : InterfaceText.line("savedText.chapters.mac", "Part of \(title) isn't on this Mac and couldn't be downloaded. Chapters not here: \(numbers). Play one of them to try again.")
+    }
+
+    /// The chapters at `indexes`, counted from 1, runs of them written as
+    /// ranges: "2, 5–7".
+    static func chapterList(_ indexes: IndexSet) -> String {
+        indexes.rangeView.map { run in
+            let first = run.lowerBound + 1
+            let last = run.upperBound
+            if first == last { return "\(first)" }
+            return last == first + 1 ? "\(first), \(last)" : "\(first)–\(last)"
+        }.joined(separator: ", ")
     }
 
     /// That the book's file isn't on this device, where nothing here could
@@ -114,6 +142,7 @@ extension ReaderViewModel {
     var savedTextNote: String? {
         guard let missingFiles else { return nil }
         let note = SavedTextWording.note(for: missingFiles, title: book.title)
+        if case .chapters = missingFiles { return note }
         guard missingFiles != .part, FormattedBookSource.kind(of: book.format) != nil else { return note }
         return SentenceWording.joined([note, SavedTextWording.picturesNeedTheFile])
     }
@@ -146,6 +175,65 @@ extension ReaderViewModel {
                 self?.finishOpeningSavedText(read, insteadOf: error, readFrom: bookCopy.filePath)
             }
         }
+    }
+
+    /// Opens an audiobook with the tracks that are on this device, its
+    /// download having failed with `error` (B223): playing a chapter whose
+    /// track is away tries the download again, as for any book. It opens only
+    /// from its saved index, so the chapters stay as they were and nothing
+    /// is analyzed or saved anew without the missing tracks; otherwise it
+    /// stays closed and says why.
+    func openTracksOnDevice(insteadOf error: BookCloudError) {
+        guard beginReadingForLoad() else {
+            cloudPhase = nil
+            return
+        }
+        let bookCopy = book
+        let isDataless = cloudServices.isDataless
+        let opening = !hasOpened
+        loadQueue.async { [weak self] in
+            let read = Result<LoadedContent?, Error> {
+                try DatalessFiles.withoutDownloading {
+                    guard let away = ReaderViewModel.chaptersAway(from: bookCopy, isDataless: isDataless) else { return nil }
+                    DispatchQueue.main.async { [weak self] in self?.cloudPhase = nil }
+                    var loaded = try ReaderViewModel.readContent(of: bookCopy, weighingRecordedState: opening)
+                    loaded.shouldPersistContentIndex = false
+                    loaded.missingFiles = away.isEmpty ? nil : .chapters(SavedTextWording.chapterList(away))
+                    return loaded
+                }
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !self.hasClosed else { return }
+                switch read {
+                case .success(let loaded?):
+                    self.showLoadedContent(loaded, readFrom: bookCopy.filePath)
+                case .success(nil):
+                    self.stopOpening(at: .failed(.download(error)), announcing: error.explanation(in: self.cloudProvider))
+                case .failure(let failure):
+                    self.showLoadFailure(failure, readFrom: bookCopy.filePath)
+                }
+            }
+        }
+    }
+
+    /// The chapters of `book`'s saved index that play from a file not on
+    /// this device; nil when the book can't open so: it has no index to
+    /// trust, its chapters name no files of their own, or none of them is
+    /// here.
+    nonisolated static func chaptersAway(from book: Book, isDataless: (URL) -> Bool) -> IndexSet? {
+        let audio = book.bookFileURL
+        guard let index = book.storedBookInfo()?.contentIndex,
+              index.validationFailure(for: book.format, audioBaseURL: audio) == nil,
+              index.audioLayout?.namesChapterFiles == true else { return nil }
+        var away = IndexSet()
+        for (position, chapter) in index.chapters.enumerated() {
+            let files = chapter.audio?.clips?.compactMap(\.audioFilePath) ?? [chapter.audioFilePath].compactMap { $0 }
+            let isHere = files.allSatisfy {
+                LocalBookFiles.availability(of: audio.appendingPathComponent($0), isDataless: isDataless) == .onThisMac
+            }
+            if !isHere { away.insert(position) }
+        }
+        return away.count < index.chapters.count ? away : nil
     }
 
     /// Shows the book once `openSavedText` has read its saved text, or why it

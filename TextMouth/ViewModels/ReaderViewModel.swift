@@ -1547,7 +1547,7 @@ final class ReaderViewModel: ObservableObject {
         let audioTags: AudioMetadata?
         /// Whether the index, or the version of the cache it was measured
         /// from, is new and must be saved with the book.
-        let shouldPersistContentIndex: Bool
+        var shouldPersistContentIndex: Bool
         /// The text cache format version the analysis vouches for.
         let cacheFormatVersion: String?
         /// The moves of the book's places for the reader to take, in order,
