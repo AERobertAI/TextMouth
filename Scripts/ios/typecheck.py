@@ -156,9 +156,9 @@ PACKAGES = [
     ("zipfoundation", "ZIPFoundation", "ZIPFoundation"),
 ]
 
-# One compiler diagnostic: an absolute path to a source file, its line and
-# column, the kind, and the message.
-DIAGNOSTIC = re.compile(r"^(/\S+\.(?:swift|c|h|m)):(\d+):(\d+): (error|warning): (.*)$")
+# One compiler diagnostic: an absolute path to a source file (including C/Obj-C/C++ and module maps), its line and
+# column, the kind (plain or fatal), and the message (TL74).
+DIAGNOSTIC = re.compile(r"^(/\S+\.(?:swift|c|h|m|mm|cpp|cc|hpp|modulemap)):(\d+):(\d+): (?:fatal )?(error|warning): (.*)$")
 # The terminal escapes in a compiler's colored output: color codes, and OSC 8 links. Xcode 27's
 # compiler writes them even into a log file, inside each diagnostic line, and links each
 # diagnostic to its documentation.
@@ -173,7 +173,7 @@ def without_terminal_escapes(text):
 # A diagnostic in the form Xcode 27.2's SwiftPM (its Swift Build system) writes for what it finds itself, before any compile:
 # the kind first, then the file, line and column, then the message ("error: /x/A.swift:3:8 unable to resolve module
 # dependency: 'AppKit'", an import no target of the build provides).
-BUILD_SYSTEM_DIAGNOSTIC = re.compile(r"^(error|warning): (/\S+\.(?:swift|c|h|m)):(\d+):(\d+) (.*)$", re.MULTILINE)
+BUILD_SYSTEM_DIAGNOSTIC = re.compile(r"^(?:fatal )?(error|warning): (/\S+\.(?:swift|c|h|m|mm|cpp|cc|hpp|modulemap)):(\d+):(\d+) (.*)$", re.MULTILINE)
 
 
 def readable_log(text):

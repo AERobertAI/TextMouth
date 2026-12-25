@@ -286,6 +286,19 @@ class ReadingErrorsTests(unittest.TestCase):
     def test_the_sentence_says_it_is_not_the_branchs_code(self):
         self.assertIn("not this branch's code", cache.STALE_SENTENCE)
 
+    # Clang's other wording for a stale precompiled module (TL74).
+    OUT_OF_DATE = ("/Users/runner/work/TextMouth/TextMouth/TextMouthBraille/TextMouthBrailleLibrary.c:12:10: "
+                   "fatal error: module file '/Users/runner/work/TextMouth/TextMouth/build/remote-DerivedData-ios/"
+                   "ModuleCache.noindex/1TV4X376J16CB/Darwin-FTUUUU4ZHFEK.pcm' is out of date and needs to be "
+                   "rebuilt: signature mismatch")
+
+    def test_an_out_of_date_module_file_is_named_as_the_caches_failure(self):
+        self.assertEqual(cache.cache_failure("CompileC ...\n" + self.OUT_OF_DATE + "\n"), cache.OUT_OF_DATE_MARKER)
+        self.assertTrue(cache.stale_cache_only([self.OUT_OF_DATE]))
+        self.assertFalse(cache.stale_cache_only([self.OUT_OF_DATE, "A.swift:1:2: error: cannot find 'x' in scope"]))
+        # A plain error mentioning "out of date" without a module file or .pcm is not a cache failure.
+        self.assertIsNone(cache.cache_failure("A.swift:1:2: error: schema is out of date and needs to be rebuilt"))
+
 
 if __name__ == "__main__":
     unittest.main()

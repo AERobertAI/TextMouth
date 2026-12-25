@@ -74,6 +74,7 @@ import ios_ui_tests  # noqa: E402
 import shard  # noqa: E402
 import swift_warnings  # noqa: E402
 import test_command  # noqa: E402
+import test_tries  # noqa: E402
 from runner_skips import (BadSkipLine, SKIPS_FILE, read_skips, selected_skips, skip_arguments)  # noqa: E402,F401
 sys.path.insert(0, str(AGENTS.parent / "test"))
 import testkit  # noqa: E402  (the Mac's test classes and the xcodebuild command)
@@ -445,9 +446,12 @@ def write_results(train, request, out, output, passed, seconds, left_out=0):
              f"- Failures and errors: {len(failed)}", *[f"  - {line}" for line in failed[:40]]]
     # A run that went twice because of a stale module cache says so (run_tests puts the note first in the output).
     lines += [f"- {line.strip()}" for line in output.splitlines() if line.startswith("Module caches:")]
-    # Tests that passed on a later try (test_tries.py): no failure, but listed so that they stay visible.
+    # Tests that passed or skipped on a later try (test_tries.py): no failure, but listed under separate headings (TL78).
     retried = [l.strip() for l in output.splitlines() if l.strip().startswith("RETRIED ")]
-    lines += [f"- Passed on a later try: {len(retried)}", *[f"  - {line}" for line in retried[:40]]]
+    passed_retry, skipped_retry = test_tries.split_retried(retried)
+    lines += [f"- Passed on a later try: {len(passed_retry)}", *[f"  - {line}" for line in passed_retry[:40]]]
+    if skipped_retry:
+        lines += [f"- Skipped on a later try: {len(skipped_retry)}", *[f"  - {line}" for line in skipped_retry[:40]]]
     # A run of iterations (a request's "test_iterations") says so, with its counts, as the merged page does (TL71).
     lines += [f"- {line.strip()}" for line in output.splitlines() if line.strip().startswith("ITERATIONS ")]
     # Why a run with no failed test failed (a host that restarted, a time limit, a Swift warning the gate allows none of),

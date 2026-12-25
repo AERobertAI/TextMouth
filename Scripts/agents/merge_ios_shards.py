@@ -130,10 +130,24 @@ def reasons_of(lines, number, expected, prefix):
     return [f"Reason: job {number} of {expected}: {reason}" for reason in reasons]
 
 
+# One located error line in ios-errors.txt: "<path>:<line>:<column>: error: <message>".
+LOCATED_ERROR_LINE = re.compile(r"^([^ :\n]+):\d+:\d+: error: ")
+
+
+def errors_by_file(errors):
+    """Count of errors in `errors` (the lines of ios-errors.txt) per file path; unlocated errors are grouped under None."""
+    counts = {}
+    for error in errors:
+        match = LOCATED_ERROR_LINE.match(error)
+        path = match.group(1) if match else None
+        counts[path] = counts.get(path, 0) + 1
+    return counts
+
+
 def join_build(summaries, errors_by_shard, expected):
     """The text of the joined ios-summary.txt and the joined errors. `summaries` is {job: lines or None}."""
     errors = list(dict.fromkeys(error for number in sorted(errors_by_shard) for error in errors_by_shard[number]))
-    files = sorted({error.split(":", 1)[0] for error in errors if re.match(r"^[^ ]+:\d+:\d+: error: ", error)})
+    files = sorted(path for path in errors_by_file(errors) if path is not None)
     verdicts = {number: verdict_of(summaries.get(number), "iOS build: ") for number in range(1, expected + 1)}
     words = set(verdicts.values())
     if "FAILED" in words:

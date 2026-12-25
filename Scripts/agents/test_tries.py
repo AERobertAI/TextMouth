@@ -220,6 +220,14 @@ def retried_line(outcome):
     return f"RETRIED {outcome.name} {outcome.result} on try {outcome.tries}{of}{note}"
 
 
+def split_retried(lines):
+    """Splits RETRIED summary lines into (passed_on_retry, skipped_on_retry) so each gets its own heading (TL78)."""
+    passed, skipped = [], []
+    for line in lines:
+        (skipped if " skipped on try " in line else passed).append(line)
+    return passed, skipped
+
+
 def iterated_line(found):
     """The one line that tells a summary's reader the run was a deliberate iteration run, not a retry run, or
     None when it was not: how many tests, the most iterations asked (or, where no STARTED line said, the most tries
