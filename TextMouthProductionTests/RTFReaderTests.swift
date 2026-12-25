@@ -505,11 +505,12 @@ final class RTFReaderTests: XCTestCase {
         func item(_ number: Int, _ words: String) -> String { "{\\pntext\\f0 \(number).\\tab}\(words)" }
         let list = item(1, "Open") + "\\par " + picture("") + "\\par " + item(2, "Press") + "\\par " + picture("A window")
         for words in ["{\\rtf1 \(list)\\par Done.\\par}", "{\\rtf1\\trowd\\cellx5000\\intbl \(list)\\par Done.\\cell\\row}"] {
-            let body = try rtfBody(try rtfHTML(words))
-            XCTAssertEqual(try body.select("ol").count, 1, try body.html())
-            XCTAssertEqual(try body.select("ol > li").array().map { try $0.text() }, ["Open", "Press"], try body.html())
-            XCTAssertEqual(try body.select("li:first-child img").count, 1, try body.html())
-            XCTAssertEqual(try body.select("ol + p > img").attr("alt"), "A window", try body.html())
+            let html = try rtfHTML(words)
+            let body = try rtfBody(html)
+            XCTAssertEqual(try body.select("ol").count, 1, html)
+            XCTAssertEqual(try body.select("ol > li").array().map { try $0.text() }, ["Open", "Press"], html)
+            XCTAssertEqual(try body.select("li:first-child img").count, 1, html)
+            XCTAssertEqual(try body.select("ol + p > img").attr("alt"), "A window", html)
         }
     }
 
