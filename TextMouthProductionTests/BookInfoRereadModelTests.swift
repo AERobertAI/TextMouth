@@ -924,7 +924,7 @@ final class BookInfoRereadModelTests: XCTestCase {
         XCTAssertEqual(copies.count, 1)
         let copy = try XCTUnwrap(copies.first)
         XCTAssertEqual(try Data(contentsOf: copy), earlier)
-        XCTAssertEqual(said, [SentenceWording.labelled(book.title, BookTextEditWording.earlierTextKept(copy))])
+        XCTAssertEqual(said, [SentenceWording.labelled(book.title, KeptCopyWording.kept)])
     }
 
     /// With no digest even the interrupted write might be a later save.

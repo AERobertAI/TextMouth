@@ -546,7 +546,7 @@ final class BrailleFileCodeBookInfoTests: CloudMaintenanceTestCase {
         let places = "Your place and bookmarks move with their words. "
             + "Where none of their words are left, each goes to about the same point in its chapter, "
             + "or to the nearest passage the two readings share."
-        let kept = "An edit of its text is kept beside the new reading, as a copy in the book's package."
+        let kept = "TextMouth saves the edited text in Book Information under Kept Copies. It won’t apply those edits to the new text."
         let stops = "Edit Text stops for this book; choose Edit Text again to edit the new reading."
         XCTAssertEqual(BrailleFileCodeWording.uncheckedNote, unchecked)
         XCTAssertEqual(BrailleFileCodeWording.placesNote, places)
@@ -584,7 +584,7 @@ final class BrailleFileCodeBookInfoTests: CloudMaintenanceTestCase {
         let places = "Your place and bookmarks move with their words. "
             + "Where none of their words are left, each goes to about the same point in its chapter, "
             + "or to the nearest passage the two readings share."
-        let kept = "An edit of its text is kept beside the new reading, as a copy in the book's package."
+        let kept = "TextMouth saves the edited text in Book Information under Kept Copies. It won’t apply those edits to the new text."
         let stops = "Edit Text stops for this book; choose Edit Text again to edit the new reading."
         XCTAssertEqual(BrailleFileCodeWording.checkedNote(codeName: "Unicode braille patterns"), toUnicode)
 

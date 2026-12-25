@@ -406,8 +406,8 @@ final class SyncChangedContentTests: XCTestCase {
     /// A listener's own edition can be named as such a copy is. Here it takes the book's place on the Mac, as Replace
     /// Existing does, while the old file is changed on the iPhone. The device that syncs second meets the other's file with
     /// its own change not sent yet, so its file stays the book (B161), and every device opens that one, one that downloads
-    /// the book later too. The other file is a kept copy on that device, which the iPhone's list shows, and which the
-    /// launch's sweep of such copies (B182) leaves alone, as it does the edition.
+    /// the book later too. The other file is a kept copy on both of the first two (FU104), which their lists show, and
+    /// which the launch's sweep of such copies (B182) leaves alone, as it does the edition.
     func testAnEditionNamedLikeSuchACopyIsStillOpened() async throws {
         for isMacFirst in [true, false] {
             let world = try await makeWorld(source: EditionName.old, content: epub(saying: "The first edition."))
@@ -433,12 +433,14 @@ final class SyncChangedContentTests: XCTestCase {
                     EPUBParser.removeLeftovers(among: names, ofSavesOf: package.appendingPathComponent(name), changedBefore: .distantFuture), [], order
                 )
             }
-            // No edition is lost: the one not in use is whole on the device that was asked to take it, which tells of it.
+            // No edition is lost: the one not in use is whole on the device that was asked to take it and on the one that
+            // made it, and each tells of it once.
             let copies = try devices.map { device, package in
                 try PhoneKeptCopy.list(in: package).filter { $0.kind == .download }.map { try Data(contentsOf: $0.id) }
             }
-            XCTAssertEqual(copies, isMacFirst ? [[], [edition], []] : [[mended], [], []], order)
-            XCTAssertEqual(devices.map { $0.0.host.updates.filter(\.keptBothFiles).count }, isMacFirst ? [0, 1, 0] : [1, 0, 0], order)
+            let lost = isMacFirst ? edition : mended
+            XCTAssertEqual(copies, [[lost], [lost], []], order)
+            XCTAssertEqual(devices.map { $0.0.host.updates.filter(\.keptBothFiles).map(\.usesOwnFile) }, isMacFirst ? [[false], [true], []] : [[true], [false], []], order)
         }
     }
 
@@ -1170,9 +1172,9 @@ final class SyncChangedContentTests: XCTestCase {
     }
 
     /// Both devices changed the book's own file before either had the other's change (B161), and the iPhone sent its change
-    /// before the drive brought it the Mac's, or after. Either way both end with one of the two files, the other is a kept
-    /// copy on the device that had made it or was asked to take it, that device tells of it once, and nothing goes on
-    /// being sent.
+    /// before the drive brought it the Mac's, or after. Either way both end with one of the two files, and the other is a
+    /// kept copy on the device that had made it, which tells of it once. Where the iPhone was asked to take the Mac's while
+    /// its own was in use, it has a copy as well, and tells of that (FU104). Nothing goes on being sent.
     func testBothDevicesChangedTheBooksFile() async throws {
         for isMacsChangeLate in [false, true] {
             let world = try await makeWorld()
@@ -1202,8 +1204,11 @@ final class SyncChangedContentTests: XCTestCase {
             let book = try XCTUnwrap(text(of: Name.book, in: world.macPackage))
             XCTAssertEqual(text(of: Name.book, in: world.phonePackage), book)
             XCTAssertTrue(changes.contains(book))
-            XCTAssertEqual(try packages.flatMap(keptFiles(in:)), changes.filter { $0 != book })
-            XCTAssertEqual([world.mac, world.phone].flatMap(\.host.updates).filter(\.keptBothFiles).count, 1)
+            let lost = changes.filter { $0 != book }
+            XCTAssertEqual(try packages.flatMap(keptFiles(in:)), isMacsChangeLate ? lost : lost + lost)
+            XCTAssertEqual(
+                [world.mac, world.phone].flatMap(\.host.updates).filter(\.keptBothFiles).map(\.usesOwnFile), isMacsChangeLate ? [false] : [false, true]
+            )
             XCTAssertEqual(manifests(world).count, 3, "the first copy and each device's version")
             await sync(world.mac)
             await sync(world.phone)

@@ -3,21 +3,68 @@ import TextMouthBase
 import TextMouthParsers
 import TextMouthSearch
 
-/// A snapshot of one regular file. No URL supplied by a caller can become
-/// a row, and a replacement at the same path isn't the file we offered.
+/// One row of Kept Copies, in both apps: a snapshot of one regular file, or
+/// of the several that one change took from the book, such as an audiobook's
+/// tracks. No URL supplied by a caller can become a row, and a replacement
+/// at the same path isn't the file we offered.
 struct PhoneKeptCopy: Identifiable, Sendable {
     enum Kind: Sendable {
         case text, transcript, details, index, download
     }
 
+    /// One file as the list found it.
+    private struct File: Sendable {
+        let url: URL
+        let kind: Kind
+        let date: Date
+        let identity: ContentFileIdentity
+        /// What an earlier file of the book was called (FU104). Nil for one kept by TextMouth 0.6.12 or earlier.
+        let note: KeptCopyNote?
+        /// Its old name, without the folder it lay in.
+        var oldName: String? { note.map { ($0.path as NSString).lastPathComponent } }
+    }
+
+    /// The first file's URL, which tells the row from the others.
     let id: URL
     let kind: Kind
+    /// When the copy was made.
     let date: Date
     /// Spoken and shown on the row and in its question, including the
     /// number when two copies would otherwise sound exactly alike.
     private(set) var label: String
-    private let identity: ContentFileIdentity
-    var bytes: Int64 { identity.byteCount }
+    /// The row's files, in the order of their old names.
+    private let files: [File]
+    /// The size of all of them. Logical bytes, even for sparse or cloned files.
+    let bytes: Int64
+
+    /// The row of `files`; nil for none.
+    private init?(_ files: [File]) {
+        let files = files.sorted { ($0.note?.path ?? "").localizedStandardCompare($1.note?.path ?? "") == .orderedAscending }
+        guard let first = files.first else { return nil }
+        self.files = files
+        id = first.url
+        kind = first.kind
+        date = files.map(\.date).max() ?? first.date
+        bytes = Self.sum(files.map(\.identity.byteCount))
+        label = KeptCopyWording.label(
+            name: KeptCopyWording.name(first.kind, oldName: first.oldName, count: files.count), date: date, bytes: bytes
+        )
+    }
+
+    /// The sum of `sizes`, or the largest number where it is larger still.
+    static func sum(_ sizes: [Int64]) -> Int64 {
+        sizes.reduce(0) { sum, size in
+            let (next, overflow) = sum.addingReportingOverflow(size)
+            return overflow ? .max : next
+        }
+    }
+
+    /// The copies kept of `book`, read off the main actor; none for a book without a package.
+    static func list(of book: Book) async -> [Self] {
+        guard !book.tmbDirectoryName.isEmpty else { return [] }
+        let package = book.tmbDirectory, source = book.bookFileURL
+        return await OffMainWork.run { (try? list(in: package, excluding: source)) ?? [] }
+    }
 
     /// Read just the top level, off the main actor. The timestamp in a
     /// kept name survives copying the package, even for a same-second retry.
@@ -26,7 +73,7 @@ struct PhoneKeptCopy: Identifiable, Sendable {
         formatter.formatOptions = [.withYear, .withMonth, .withDay, .withTime, .withTimeZone]
         let names = try FileManager.default.contentsOfDirectory(atPath: package.path)
         let original = sourceName(in: package, source: source)
-        var rows = names.compactMap { name -> Self? in
+        let files = names.compactMap { name -> File? in
             guard PackageFileNames.isKeptCopy(name, source: original) else { return nil }
             let url = package.appendingPathComponent(name, isDirectory: false)
             guard let identity = regularFile(url) else { return nil }
@@ -39,9 +86,10 @@ struct PhoneKeptCopy: Identifiable, Sendable {
             let stamp = name.components(separatedBy: PackageFileNames.keptTextCopyMarker).dropFirst().first
             let parsed = kind == .download ? nil : stamp.flatMap { formatter.date(from: String($0.prefix(16))) }
             let date = parsed ?? Date(timeIntervalSince1970: Double(identity.modificationTimeNanoseconds) / 1e9)
-            let label = KeptCopyWording.label(kind: kind, date: date, bytes: identity.byteCount)
-            return Self(id: url, kind: kind, date: date, label: label, identity: identity)
-        }.sorted {
+            return File(url: url, kind: kind, date: date, identity: identity, note: kind == .download ? KeptCopyNote(on: url) : nil)
+        }
+        // Files of one version went together, and are one row. Without a note, nothing tells that of two files.
+        var rows = Dictionary(grouping: files) { $0.note?.version ?? $0.url.path }.values.compactMap(Self.init).sorted {
             if $0.date != $1.date { return $0.date > $1.date }
             // Same-second retries have numeric suffixes, newest last on disk.
             return $0.id.lastPathComponent.compare($1.id.lastPathComponent, options: .numeric) == .orderedDescending
@@ -80,9 +128,11 @@ struct PhoneKeptCopy: Identifiable, Sendable {
 
     /// Check the package again too, since the book can move or be replaced.
     func check(in package: URL) throws {
-        let current = package.appendingPathComponent(id.lastPathComponent, isDirectory: false)
-        guard current.path == id.path, Self.regularFile(current) == identity else {
-            throw CocoaError(.fileNoSuchFile)
+        for file in files {
+            let current = package.appendingPathComponent(file.url.lastPathComponent, isDirectory: false)
+            guard current.path == file.url.path, Self.regularFile(current) == file.identity else {
+                throw CocoaError(.fileNoSuchFile)
+            }
         }
     }
 
@@ -116,39 +166,72 @@ struct PhoneKeptCopy: Identifiable, Sendable {
         return text
     }
 
-    /// Unlink just this name, never a directory tree or the active file.
+    /// Unlink just the row's files, never a directory tree or the active file.
     func delete(in package: URL, preserving source: URL) throws {
         let original = Self.sourceName(in: package, source: source)
-        guard !PackageFileNames.isSource(id.lastPathComponent, of: original) else { throw CocoaError(.fileWriteNoPermission) }
+        guard !files.contains(where: { PackageFileNames.isSource($0.url.lastPathComponent, of: original) }) else {
+            throw CocoaError(.fileWriteNoPermission)
+        }
         try check(in: package)
-        guard unlink(id.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        for file in files {
+            guard unlink(file.url.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        }
     }
 
-    /// Share an independent temporary file. FileManager can clone even a
+    /// Share independent temporary files. FileManager can clone even a
     /// large audiobook without bringing its bytes into the app's memory.
-    func share(in package: URL, named name: String, shares: KeptCopyShares = .current) throws -> URL {
+    func share(in package: URL, named name: String, shares: KeptCopyShares = .current) throws -> [URL] {
         try check(in: package)
-        let ext = try shareExtension()
         let folder = try shares.makeFolder()
-        let url = folder.appendingPathComponent(BookExportService.fileNameStem(for: name) + "." + ext)
         do {
-            try FileManager.default.copyItem(at: id, to: url)
+            let shared = try copyFiles(to: folder, named: name) { try FileManager.default.copyItem(at: $0, to: $1) }
             try check(in: package)
-            return url
+            return shared
         } catch {
             try? FileManager.default.removeItem(at: folder)
             throw error
         }
     }
 
-    /// A download's digest carries no original extension. Reuse the web
-    /// importer's signature check on just the header, never the whole file.
-    private func shareExtension() throws -> String {
-        switch kind {
+    /// Copies the row's files into `folder`, which the listener chose. What
+    /// is there stays: a file whose name is taken gets a number. The first
+    /// failure, such as a full disk, ends it.
+    func export(to folder: URL, from package: URL, named name: String) -> BookExportOutcome {
+        var outcome = BookExportOutcome(destination: folder)
+        do {
+            try check(in: package)
+            _ = try copyFiles(to: folder, named: name) { file, target in
+                try BookExportService.copyExclusively(file, to: target)
+                outcome.exported.append(target)
+            }
+        } catch {
+            outcome.failures = [BookExportFailure(name: label, reason: error.localizedDescription)]
+        }
+        return outcome
+    }
+
+    /// Has `copy` make a copy of each file in `folder`, under the name it had in the book, with the folder it lay in
+    /// before it, since two disks of an audiobook can each have a 1.mp3. One whose old name isn't known is called `name`.
+    private func copyFiles(to folder: URL, named name: String, by copy: (_ file: URL, _ target: URL) throws -> Void) throws -> [URL] {
+        var names = UniqueNames(fileExists: { FileManager.default.fileExists(atPath: $0.path) })
+        return try files.map { file in
+            let old = file.note.map { $0.path as NSString }, ext = try old?.pathExtension ?? Self.fileExtension(of: file)
+            let stem = BookExportService.fileNameStem(for: old?.deletingPathExtension ?? name)
+            let target = names.claim(ext.isEmpty ? stem : stem + "." + ext, in: folder)
+            try copy(file.url, target)
+            return target
+        }
+    }
+
+    /// The extension of a file without a note. A download's digest carries
+    /// none. Reuse the web importer's signature check on just the header,
+    /// never the whole file.
+    private static func fileExtension(of file: File) throws -> String {
+        switch file.kind {
         case .text: return "md"
         case .transcript, .details, .index: return "json"
         case .download:
-            let file = try FileHandle(forReadingFrom: id)
+            let file = try FileHandle(forReadingFrom: file.url)
             defer { try? file.close() }
             let header = try file.read(upToCount: 4096) ?? Data()
             if let ext = WebContentType.sniffedExtension(of: Array(header)) { return ext }
@@ -209,7 +292,7 @@ extension LibraryViewModel {
 /// Words shared by the list, its questions and the messages that lead here.
 enum KeptCopyWording {
     static var title: String {
-        // Translators: Row and list title in Book Information on iPhone. These are earlier versions retained on this device.
+        // Translators: Row and list title in Book Information. These are earlier versions retained on this device.
         InterfaceText.line("keptCopy.title", "Kept Copies")
     }
 
@@ -243,8 +326,12 @@ enum KeptCopyWording {
         InterfaceText.line("keptCopy.unavailable", "This copy is unavailable. Try again later.")
     }
 
-    /// Name the contents, never the internal file or its digest.
-    static func name(_ kind: PhoneKeptCopy.Kind) -> String {
+    /// What the list says while a copy is deleted, put back or handed out.
+    static var working: String { PhoneAppWording.loading }
+
+    /// Name the contents, never the internal file or its digest. Of the book's own files, `count` of them, `oldName` is
+    /// what the first was called, or nil where that isn't known.
+    static func name(_ kind: PhoneKeptCopy.Kind, oldName: String? = nil, count: Int = 1) -> String {
         switch kind {
         case .text: return PhoneFileEditorWording.textLabel
         case .transcript: return TranscriptionWording.bookInfoLabel
@@ -255,26 +342,27 @@ enum KeptCopyWording {
             // Translators: The saved index of the book's contents.
             return InterfaceText.line("keptCopy.index", "Book index")
         case .download:
-            // Translators: An earlier file saved when downloading the book.
-            return InterfaceText.line("keptCopy.download", "Earlier file from a download")
+            guard let oldName else {
+                // Translators: Row in Kept Copies: an earlier file of the book, kept by an older version of the app, which didn't note what it was called.
+                return InterfaceText.line("keptCopy.file.unnamed", "Earlier file, name not known")
+            }
+            return count > 1
+                // Translators: Row in Kept Copies: earlier files of one book that were replaced together, such as an audiobook's tracks. %1$lld is how many, always more than one, and %2$@ the first one's file name.
+                ? InterfaceText.line("keptCopy.files", "\(number: count) earlier files, the first is “\(oldName)”")
+                // Translators: Row in Kept Copies: an earlier file of the book. %@ is the name it had, such as alice.epub.
+                : InterfaceText.line("keptCopy.file.named", "Earlier file “\(oldName)”")
         }
     }
 
-    /// The row disappears with the final file. Count logical bytes just
-    /// as the individual rows do, even for sparse or cloned files.
+    /// The row disappears with the final file.
     static func summary(_ copies: [PhoneKeptCopy]) -> String? {
         guard !copies.isEmpty else { return nil }
-        let bytes = copies.reduce(Int64(0)) { sum, copy in
-            let (next, overflow) = sum.addingReportingOverflow(copy.bytes)
-            return overflow ? .max : next
-        }
-        return SentenceWording.commaJoined([copies.count.interfaceFormatted(), ImportProgressWording.size(bytes)])
+        return SentenceWording.commaJoined([copies.count.interfaceFormatted(), ImportProgressWording.size(PhoneKeptCopy.sum(copies.map(\.bytes)))])
     }
 
     /// The whole row, also spoken in the deletion question.
-    static func label(kind: PhoneKeptCopy.Kind, date: Date, bytes: Int64) -> String {
-        SentenceWording.commaJoined([name(kind), date.interfaceFormatted(date: .abbreviated, time: .standard),
-                                     ImportProgressWording.size(bytes)])
+    static func label(name: String, date: Date, bytes: Int64) -> String {
+        SentenceWording.commaJoined([name, date.interfaceFormatted(date: .abbreviated, time: .standard), ImportProgressWording.size(bytes)])
     }
 
     /// Name the same file the listener chose.

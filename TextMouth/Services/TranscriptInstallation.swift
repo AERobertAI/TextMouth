@@ -381,7 +381,7 @@ struct PackageFileBeforeInstall {
             // For a record or index the earlier text belongs to that file.
             let label = PackageFileNames.isKeptMetadataCopy(copy.lastPathComponent)
                 ? SentenceWording.commaJoined([title, name]) : title
-            VoiceOverAnnouncer.announce(SentenceWording.labelled(label, BookTextEditWording.earlierTextKept(copy)))
+            VoiceOverAnnouncer.announce(SentenceWording.labelled(label, KeptCopyWording.kept))
         }
     }
 

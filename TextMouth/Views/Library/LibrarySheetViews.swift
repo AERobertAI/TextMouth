@@ -261,6 +261,8 @@ struct LibraryBookInfoSheet: View {
     @ObservedObject private var cloudStates = BookCloudStates.shared
     /// The books kept on all devices, which the checkbox shows and changes.
     @ObservedObject private var keptBooks = KeptBooks.shared
+    /// The book's kept copies, whose row stands last (FU104).
+    @Environment(\.keptCopies) private var keptCopies
 
     init(book: Book, libraryViewModel: LibraryViewModel) {
         self.book = book
@@ -403,6 +405,8 @@ struct LibraryBookInfoSheet: View {
                     }
                 }
                 BookPictureCountRow()
+                KeptCopiesRow()
+                    .disabled(isReadingAgain)
             }
 
             // Why the last choice of an encoding, or of braille file
@@ -454,10 +458,14 @@ struct LibraryBookInfoSheet: View {
         .frame(
             width: 400,
             height: (offersRereadChoice ? 530 : 410) + (detailsFields.showsNarrator ? 30 : 0)
-                + (cloudStates.syncIsOn ? 90 : 0) + (book.webSource != nil ? 200 : 0)
+                + (cloudStates.syncIsOn ? 90 : 0) + (book.webSource != nil ? 200 : 0) + keptCopies.height
                 + (BookPictureCount.formats.contains(book.format) ? 30 : 0)
         )
         .countingPictures(of: book, isReadingAgain: isReadingAgain)
+        // Reading the book again can keep a copy of its text.
+        .onChange(of: isReadingAgain) { _, isReading in
+            if !isReading { keptCopies.refresh() }
+        }
         .navigationTitle(LibrarySheetWording.infoTitle(book.title))
         // The dimmed Cancel keeps the sheet open at Escape in a field too.
         .escapeInFieldsPressesCancel()

@@ -605,7 +605,7 @@ final class BookTextEditTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: takenCache, encoding: .utf8), extracted, "the text was not read again")
         let kept = try XCTUnwrap(keptCopies(of: taken).first, "the text taken was not kept")
         XCTAssertEqual(try String(contentsOf: kept, encoding: .utf8), Self.editedChapters)
-        let replaced = BookTextEditWording.replaced(bookTitle: taken.title, keptCopy: kept)
+        let replaced = BookTextEditWording.replaced(bookTitle: taken.title)
         let heard = await eventually(timeout: 5) { announcements.messages.contains(replaced) }
         XCTAssertTrue(heard, "VoiceOver was not told where the text was kept: \(announcements.messages)")
 

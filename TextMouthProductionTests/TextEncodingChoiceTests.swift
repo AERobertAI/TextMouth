@@ -213,12 +213,12 @@ final class TextEncodingChoiceTests: XCTestCase {
             TextEncodingWording.confirmMessage(option: .automatic, keepsText: true, stopsEditing: false),
             "TextMouth reads its file as it reads a file you add: in the encoding the file names, or else the one TextMouth finds. "
                 + "Its text is replaced by the new reading. " + places + " "
-                + "An edit of its text is kept beside the new reading, as a copy in the book's package."
+                + "TextMouth saves the edited text in Book Information under Kept Copies. It won’t apply those edits to the new text."
         )
         XCTAssertEqual(
             TextEncodingWording.confirmMessage(option: .encoding("cp932"), keepsText: true, stopsEditing: true),
             "Its text is replaced by the new reading. " + places + " "
-                + "An edit of its text is kept beside the new reading, as a copy in the book's package. "
+                + "TextMouth saves the edited text in Book Information under Kept Copies. It won’t apply those edits to the new text. "
                 + "Edit Text stops for this book; choose Edit Text again to edit the new reading."
         )
         XCTAssertEqual(TextEncodingWording.confirmButton, "Read Again")
@@ -256,18 +256,18 @@ final class TextEncodingChoiceTests: XCTestCase {
         XCTAssertEqual(
             TextEncodingWording.readAgainAnnouncement(bookTitle: "Ledger", reading: reading, keptCopy: copy),
             "“Ledger” is now read as Shift JIS (Japanese), chosen. "
-                + "Its earlier text was kept as content.md.edited-20261024T120000Z, in the book's package."
+                + "A copy of the text was saved in Book Information under Kept Copies."
         )
         XCTAssertEqual(
             TextEncodingWording.readAgainAnnouncement(bookTitle: "Ledger", reading: nil, keptCopy: copy, stoppedEditing: true),
             "“Ledger” was read again. "
-                + "Its earlier text was kept as content.md.edited-20261024T120000Z, in the book's package. "
+                + "A copy of the text was saved in Book Information under Kept Copies. "
                 + "Edit Text has stopped for Ledger, since its file was read again. Choose Edit Text again to edit the new text."
         )
         // Replace Existing says where its copy went in the same words.
         XCTAssertEqual(
-            DuplicateReplacement.keptTextAnnouncement(title: "Ledger", copy: copy),
-            "Replaced “Ledger”. Its earlier text was kept as content.md.edited-20261024T120000Z, in the book's package."
+            DuplicateReplacement.keptTextAnnouncement(title: "Ledger"),
+            "Replaced “Ledger”. A copy of the text was saved in Book Information under Kept Copies."
         )
     }
 }
