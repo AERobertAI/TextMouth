@@ -17,6 +17,17 @@ extension XCTestCase {
         return window
     }
 
+    /// Every view under `root`, `root` too, that `matches`, walked with a stack of its own.
+    func views(in root: UIView, where matches: (UIView) -> Bool) -> [UIView] {
+        var found: [UIView] = []
+        var pending: [UIView] = [root]
+        while let view = pending.popLast() {
+            pending.append(contentsOf: view.subviews)
+            if matches(view) { found.append(view) }
+        }
+        return found
+    }
+
     /// The view UIKit draws a list with, the first one in `view`'s tree.
     func collection(in view: UIView) -> UICollectionView? {
         view as? UICollectionView ?? view.subviews.lazy.compactMap { self.collection(in: $0) }.first

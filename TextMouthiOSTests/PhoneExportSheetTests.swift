@@ -83,13 +83,7 @@ final class PhoneExportSheetTests: XCTestCase {
 
     /// Every switch under `root`.
     private func switches(in root: UIView) -> [UISwitch] {
-        var found: [UISwitch] = []
-        var pending: [UIView] = [root]
-        while let view = pending.popLast() {
-            pending.append(contentsOf: view.subviews)
-            if let toggle = view as? UISwitch { found.append(toggle) }
-        }
-        return found
+        views(in: root) { $0 is UISwitch }.compactMap { $0 as? UISwitch }
     }
 
     /// Lets SwiftUI lay the sheet out and the model list the book, until

@@ -80,18 +80,6 @@ final class PhoneTextFieldScalingTests: XCTestCase {
         }
     }
 
-    /// Every view under `root`, `root` too, that `matches`, walked with a
-    /// stack of its own.
-    private func views(in root: UIView, where matches: (UIView) -> Bool) -> [UIView] {
-        var found: [UIView] = []
-        var pending: [UIView] = [root]
-        while let view = pending.popLast() {
-            pending.append(contentsOf: view.subviews)
-            if matches(view) { found.append(view) }
-        }
-        return found
-    }
-
     /// Recovery has long file names and a loss warning. The real sheet
     /// must scroll vertically at the largest size without inheriting the
     /// Mac window's fixed width or pushing any choice off the right edge.

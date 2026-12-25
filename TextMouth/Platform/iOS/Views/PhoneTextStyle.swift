@@ -1,4 +1,5 @@
 import SwiftUI
+import TextMouthBase
 
 /// The colors of the phone's words, in one place.
 ///
@@ -167,5 +168,12 @@ struct PhoneValueRow: View {
                 Text(name).phonePrimaryText()
             }
         }
+    }
+
+    /// The row read as one element, "Address, https://…". Where the value is said otherwise than it is shown (a
+    /// duration), `spokenValue` stands for it.
+    func readAsOneElement(spokenValue: String? = nil) -> some View {
+        accessibilityElement(children: .combine)
+            .accessibilityLabel(SentenceWording.commaJoined([name, spokenValue ?? value]))
     }
 }
