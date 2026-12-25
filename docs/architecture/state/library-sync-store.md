@@ -117,6 +117,7 @@ Which books go when, in `SyncCenter.backUpBooks`:
 - a blob that doesn't match is `.damaged`, and what came of it is deleted at once;
 - a damaged content.md or contentIndex.json that a device read from the book's own files is left out, and the book is read here (`stageUnlessDamagedReading`, B275);
 - changes that a TextMouth before 0.6.10 sent in content.md alone go into `.editedText.json` before the first reading here (`bringEditInTextAlone`);
+- what a sync just replaced in a book's row is remembered (`noteSynced`, `noteArrived`), so its older manifest.json here doesn't take the row back (B280);
 - a manifest path must be plain names, never `..` or absolute (`StoreFetch.isSafe`), never the pointer's own name, and a blob named `<digest>.<ext>`;
 - each blob has 60 seconds, counting only time stalled; a cancelled fetch stops between files and the pointer says what is here, so the next fetch goes on;
 - each file is written at its manifest path, and the host sets the row's `filePath` (`syncDidFetch`), unless TextMouth has replaced the file of that name here (B235); the device's own record is kept;
