@@ -759,8 +759,7 @@ final class PhoneAudioEditorHubTests: XCTestCase {
     /// Play, Pause, and Play/Pause from the lock screen, headphones, or
     /// AirPods are the editor's while it is open, over a paused book and with
     /// none open, and the reader's before it opens and once it has closed.
-    /// Play never pauses, and Pause never plays. The skips and the tracks stay
-    /// the reader's.
+    /// Play never pauses, and Pause never plays.
     func testPlayAndPauseFromTheLockScreenAreTheEditorsWhileItIsOpen() async throws {
         let harness = try await openRamp(seconds: 6)
         let model = harness.model
@@ -793,9 +792,6 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         XCTAssertFalse(model.isPlaying, "Play played under a sheet")
         model.sheet = nil
 
-        XCTAssertEqual(media.coordinator.acceptRemoteCommand(.nextTrack), .success)
-        XCTAssertEqual(media.reader, ["toggle", "forward"])
-
         // With no book open a Play opened the last one over the editor.
         let alone = MediaCommands(for: world, hasReader: false)
         XCTAssertEqual(alone.coordinator.acceptRemoteCommand(.play), .success)
@@ -803,13 +799,67 @@ final class PhoneAudioEditorHubTests: XCTestCase {
 
         world.hub.close()
         XCTAssertEqual(media.coordinator.acceptRemoteCommand(.play), .success)
-        XCTAssertEqual(media.reader, ["toggle", "forward", "play"], "the closed editor kept the book's Play")
+        XCTAssertEqual(media.reader, ["toggle", "play"], "the closed editor kept the book's Play")
     }
 
-    /// A book can play behind the open editor: a skip from its end starts it
-    /// again. Its commands are its own then: Pause stops what is heard, and
-    /// Play/Pause starts nothing over it. Once it has paused, they are the
-    /// editor's.
+    /// The skips and the tracks move ten seconds in the open editor's sound,
+    /// playing or paused, and never in the paused book behind it (the user's
+    /// answer of December 25, 2026). The lock screen offers those ten seconds,
+    /// and the book's own again once the editor has closed. At the start and
+    /// the end, under a sheet, and during a question there is no move.
+    func testSkipsAndTracksFromTheLockScreenMoveInTheEditorsSound() async throws {
+        let harness = try await openRamp(seconds: 25)
+        let model = harness.model
+        let world = try World(for: self)
+        let media = MediaCommands(for: world)
+        var changes = 0
+        world.hub.mediaCommandsChanged = { changes += 1 }
+        /// Sends each of `requests` in turn.
+        func send(_ requests: RemoteMediaCommandRequest...) {
+            for request in requests { XCTAssertEqual(media.coordinator.acceptRemoteCommand(request), .success, request.rawValue) }
+        }
+        XCTAssertNil(world.hub.mediaCommands, "with no editor open the lock screen shows the book's skips")
+
+        world.hub.present(model)
+        XCTAssertEqual(changes, 1)
+        let step = try XCTUnwrap(world.hub.mediaCommands?.skipForwardSeconds)
+        XCTAssertEqual(world.hub.mediaCommands?.skipBackwardSeconds, step)
+        XCTAssertEqual(step, 10)
+        send(.skipForward)
+        XCTAssertEqual(model.cursor, step, accuracy: 0.000_1)
+        send(.nextTrack)
+        XCTAssertEqual(model.cursor, 2 * step, accuracy: 0.000_1)
+        send(.skipBackward)
+        XCTAssertEqual(model.cursor, step, accuracy: 0.000_1)
+        send(.previousTrack, .previousTrack)
+        XCTAssertEqual(model.cursor, 0, "a move back from the start went elsewhere")
+
+        // It plays on from the new place.
+        send(.play, .nextTrack)
+        XCTAssertTrue(model.isPlaying, "a skip stopped the editor's audio")
+        XCTAssertEqual(model.cursor, step, accuracy: 0.000_1)
+        send(.pause)
+
+        // A sheet may be about the place, as Insert Silence is.
+        model.sheet = .prompt(.insertSilence)
+        send(.nextTrack)
+        model.sheet = nil
+        world.hub.isAskingAboutUnsavedEdits = true
+        send(.skipForward)
+        world.hub.isAskingAboutUnsavedEdits = false
+        XCTAssertEqual(model.cursor, step, accuracy: 0.000_1, "a skip moved under a sheet or a question")
+        XCTAssertEqual(media.reader, [], "the book behind the editor moved")
+
+        world.hub.close()
+        XCTAssertEqual(changes, 2)
+        XCTAssertNil(world.hub.mediaCommands)
+        send(.nextTrack)
+        XCTAssertEqual(media.reader, ["forward"], "the closed editor kept the book's skips")
+    }
+
+    /// A book can play behind the open editor. Its commands are its own then:
+    /// Pause stops what is heard, and Play/Pause starts nothing over it. Once
+    /// it has paused, they are the editor's.
     func testPauseFromTheLockScreenStopsABookThatPlaysBehindTheEditor() async throws {
         let harness = try await openRamp(seconds: 6)
         let world = try World(for: self)
@@ -828,8 +878,9 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         XCTAssertTrue(harness.model.isPlaying)
     }
 
-    /// During a punch-in Play changes nothing, and Pause ends the take and
-    /// keeps it, as the editor's own Play/Pause does.
+    /// During a punch-in Play and the skips change nothing and say nothing,
+    /// which the microphone could hear. Pause ends the take and keeps it, as
+    /// the editor's own Play/Pause does.
     func testPauseFromTheLockScreenEndsAPunchInKeepingItsTake() async throws {
         let harness = try await openRamp(seconds: 6)
         let model = harness.model
@@ -842,8 +893,12 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         XCTAssertTrue(recording)
         await harness.backend.record(seconds: 1.5)
 
-        XCTAssertEqual(media.coordinator.acceptRemoteCommand(.play), .success)
-        XCTAssertEqual(model.punchIn?.isRecording, true, "Play ended the punch-in")
+        let said = harness.announcements.sentences.count
+        for request in [RemoteMediaCommandRequest.play, .nextTrack, .previousTrack, .skipForward, .skipBackward] {
+            XCTAssertEqual(media.coordinator.acceptRemoteCommand(request), .success)
+            XCTAssertEqual(model.punchIn?.isRecording, true, "\(request.rawValue) ended the punch-in")
+        }
+        XCTAssertEqual(harness.announcements.sentences.count, said, "a command spoke into the microphone")
         XCTAssertEqual(media.coordinator.acceptRemoteCommand(.pause), .success)
         let kept = await eventually { model.punchIn == nil && !model.isWorking && abs(model.duration - 6.5) < 0.001 }
         XCTAssertTrue(kept, "Pause did not end the punch-in with its take kept")

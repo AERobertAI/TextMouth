@@ -291,5 +291,11 @@ Edits are in the book's history as they are made, so leaving the app loses none.
 <!-- id: audio-editor-iphone-playing; keys: lock screen, background, interruption, magic tap, two-finger double tap; src: TextMouth/Phone/PhoneAudioEditorHub.swift -->
 
 The magic tap, the two-finger double tap, plays or pauses the editor, and never the book; under a sheet or a question it does nothing.
-Audio the editor plays stops where it is when TextMouth leaves the foreground or a call interrupts it, since the editor has no controls on the Lock Screen.
+Audio the editor plays stops where it is when TextMouth leaves the foreground or a call interrupts it.
 A play the phone refuses, as during a call, ends at once with the cursor where it was.
+
+While the editor is open, the buttons of the Lock Screen, headphones and AirPods are for the edited audio and never move or play the paused book behind it:
+
+- Play and Pause play and pause it, and Pause ends a punch-in and keeps its take.
+- Next, Previous and the skip buttons move 10 seconds.
+  They do nothing during a punch-in, or while a sheet or a question is open.
