@@ -1,6 +1,7 @@
 import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
+@testable import TextMouthFeeds
 @testable import TextMouthParsers
 
 /// `PhoneImportCopyPlan`, `PhoneImportStallWatch`, `PhoneImportCopyItem`, and
@@ -153,6 +154,52 @@ final class PhoneImportCopyTests: XCTestCase {
         XCTAssertTrue(watch.hasStalled(at: start.addingTimeInterval(220)))
     }
 
+    /// B138: iCloud may show no bytes until a file is whole. While it says it
+    /// is fetching, the wait goes on past the limit; once it stops saying so,
+    /// the two minutes count from there.
+    func testAFileBeingFetchedIsNotStalled() {
+        let start = Date(timeIntervalSinceReferenceDate: 0)
+        var watch = PhoneImportStallWatch(startingAt: start)
+        let fetching = PhoneImportStallWatch.Marker(downloadedFiles: 0, localBytes: 0, isFetching: true)
+        for seconds in stride(from: 5.0, through: 600, by: 5) {
+            watch.note(fetching, at: start.addingTimeInterval(seconds))
+            XCTAssertFalse(watch.hasStalled(at: start.addingTimeInterval(seconds)))
+        }
+        let stopped = PhoneImportStallWatch.Marker(downloadedFiles: 0, localBytes: 0)
+        watch.note(stopped, at: start.addingTimeInterval(605))
+        watch.note(stopped, at: start.addingTimeInterval(724))
+        XCTAssertFalse(watch.hasStalled(at: start.addingTimeInterval(724)))
+        XCTAssertTrue(watch.hasStalled(at: start.addingTimeInterval(725)))
+    }
+
+    /// Only iCloud's "downloading", without an error and with a connection,
+    /// marks a file as being fetched.
+    func testTheMarkerAsksICloudWhetherItIsFetching() throws {
+        let file = try makeSandboxDirectory("fetching").appendingPathComponent("The Long Crossing.m4b")
+        try Data().write(to: file)
+        let item = try PhoneImportCopyItem.plan(for: file)
+
+        XCTAssertTrue(item.marker(cloud: cloudSaying(isDownloading: true)).isFetching)
+        XCTAssertFalse(item.marker(cloud: cloudSaying(isDownloading: true), isOnline: false).isFetching)
+        XCTAssertFalse(item.marker(cloud: cloudSaying(isDownloading: false)).isFetching)
+        XCTAssertFalse(item.marker(cloud: cloudSaying(isDownloading: true, error: "No room")).isFetching)
+    }
+
+    /// B138, through a whole run: a file that shows no new bytes for many
+    /// minutes while iCloud says it is fetching it is copied once it arrives.
+    func testARunWaitsForAFileICloudIsStillFetching() throws {
+        let outcome = try outcomeOfASlowDownload(cloud: cloudSaying(isDownloading: true), checksBeforeArrival: 10)
+        guard case .copied(let copies) = outcome else { return XCTFail("Not copied: \(String(describing: outcome))") }
+        XCTAssertEqual(copies.map(\.lastPathComponent), ["The Long Crossing.epub"])
+    }
+
+    /// A file that shows nothing and that iCloud isn't fetching is still
+    /// given up after the limit.
+    func testARunGivesUpAFileNobodyIsFetching() throws {
+        let outcome = try outcomeOfASlowDownload(cloud: cloudSaying(isDownloading: false), checksBeforeArrival: .max)
+        XCTAssertEqual(outcome, .stalled(name: "The Long Crossing"))
+    }
+
     // MARK: - Planning an Item
 
     /// A file is one item of one file, named as it is, with its size.
@@ -299,6 +346,58 @@ final class PhoneImportCopyTests: XCTestCase {
     /// The names the items named `names` are copied under, as a run plans them.
     private func copyNames(_ names: [String]) -> [String] {
         PhoneImportCopyPlan.copyPlaces(forItemsNamed: names).map(\.name)
+    }
+
+    /// A provider that says every file is an iCloud file still only in the
+    /// cloud, being downloaded or not, with `error` as its download error.
+    private func cloudSaying(isDownloading: Bool, error: String? = nil) -> UbiquitousItemStatusProvider {
+        UbiquitousItemStatusProvider(readMetadata: { _, _ in
+            var metadata = UbiquitousItemStatusProvider.Metadata()
+            metadata.isUbiquitousItem = true
+            metadata.isDownloading = isDownloading
+            metadata.downloadError = error
+            metadata.isDataless = true
+            return metadata
+        })
+    }
+
+    /// The outcome of a run over a file that is listed by an iCloud
+    /// placeholder, whose read is held back by a coordinated write, as a
+    /// download holds it. Each check of the stall limit counts as a minute;
+    /// after `checksBeforeArrival` of them the write ends.
+    private func outcomeOfASlowDownload(
+        cloud: UbiquitousItemStatusProvider, checksBeforeArrival: Int
+    ) throws -> PhoneImportCopyRun.Outcome? {
+        let sandbox = try makeSandboxDirectory("PhoneImportSlow")
+        let file = sandbox.appendingPathComponent("The Long Crossing.epub")
+        try Data("still coming".utf8).write(to: file)
+        let placeholder = sandbox.appendingPathComponent(".The Long Crossing.epub.icloud")
+        try Data().write(to: placeholder)
+
+        let writing = DispatchSemaphore(value: 0)
+        let arrived = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            var error: NSError?
+            NSFileCoordinator().coordinate(writingItemAt: file, options: .forReplacing, error: &error) { _ in
+                writing.signal()
+                // Limited, so a broken run can't hold the file for good.
+                _ = arrived.wait(timeout: .now() + 30)
+            }
+        }
+        defer { arrived.signal() }
+        XCTAssertEqual(writing.wait(timeout: .now() + 10), .success)
+
+        var minutes = 0
+        let run = PhoneImportCopyRun(
+            sources: [placeholder], temporaryDirectory: sandbox.appendingPathComponent("tmp", isDirectory: true),
+            availableBytes: { _ in .max },
+            now: {
+                minutes += 1
+                if minutes == checksBeforeArrival { arrived.signal() }
+                return Date(timeIntervalSinceReferenceDate: Double(minutes) * 60)
+            },
+            stallCheckInterval: 0.01, cloud: cloud, reachability: .online)
+        return waitForOutcome(of: run)
     }
 
     /// Starts `run`, cancelling it at once when asked, and waits up to the
