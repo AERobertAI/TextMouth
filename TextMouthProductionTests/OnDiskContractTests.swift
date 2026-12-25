@@ -758,10 +758,11 @@ final class OnDiskContractTests: XCTestCase {
                 // own readers at 1.1.0; Word 2003 XML is at 1.2.0 (a row marked hidden hides
                 // nothing of its own) and 1.3.0 (symbols by font). Pictures by their descriptions (DR35)
                 // and table styles' symbol fonts (DR20) took rich text to 1.3.0, DOCX to 1.5.0, and Word 6
-                // to Word 2003 and Word 2003 XML to 1.4.0.
+                // to Word 2003 and Word 2003 XML to 1.4.0; the same mark for OpenDocument text and
+                // slide decks (B257) took them to 1.2.0 and 1.1.0.
                 let raised = [
                     "epub": "1.0.5", "html": "1.0.7", "rtf": "1.3.0", "rtfd": "1.3.0", "doc": "1.4.0",
-                    "docx": "1.5.0", "odt": "1.1.0", "wordml": "1.4.0",
+                    "docx": "1.5.0", "odt": "1.2.0", "wordml": "1.4.0", "slides": "1.1.0",
                     // Plain text went to 1.0.1 with the text decoder's steps for unmarked Unicode, and to
                     // 1.1.0 (December 22, 2026) when a line in a script without capitals stopped being a
                     // heading (B198) and a text with a paragraph on each line got its paragraphs (B210).
@@ -790,6 +791,8 @@ final class OnDiskContractTests: XCTestCase {
                     // Pictures of pages and comics are read again once at 1.1.0, for the lines whose
                     // letters touch (B56) and for a comic's words in the story's order (DR14).
                     "picture": "1.1.0", "comic": "1.1.0",
+                    // A Keynote presentation's headings say their slides' numbers, as a deck's do (FR63).
+                    "iworkKeynote": "1.1.0",
                 ]
                 return (name, raised[name] ?? "1.0.0")
             }),

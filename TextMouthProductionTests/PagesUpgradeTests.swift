@@ -40,11 +40,11 @@ final class PagesUpgradeTests: XCTestCase {
     /// with its table styles and document defaults, its symbols by font, and its
     /// line breaks as lines, B159, and pictures by their descriptions, DR35, and table styles' symbol fonts, DR20, since) at 1.5.0, Word 2003 XML (.wordml, read by its own
     /// reader since FMT53, with hidden row marks and symbols by font, and pictures by their descriptions and table styles' symbol fonts, since) at 1.4.0, OpenDocument
-    /// text (.odt) at 1.1.0, Kindle books (.mobi, .azw3) at 1.1.4 (a page file's pages preserve words, B73, and
+    /// text (.odt) at 1.2.0 (pictures' descriptions marked, B257), Kindle books (.mobi, .azw3) at 1.1.4 (a page file's pages preserve words, B73, and
     /// begin at theirs in Chinese, Japanese, and Thai too, B81, and pictures in table cells, B171 and B195),
     /// DAISY at 1.0.3 (empty pages numbered through all of a book's files, the same pictures too, and DAISY 3's pictures, links, and text by their words, and its producer's notes, B194, B201, and B207, and DAISY 2.02's line breaks and numbers of sentences), braille at 1.3.0 (divided words, DR07, lists, DR08, EBAE's numbers, B147, and British books, B155; before it page numbers read where each layout puts them, B25, running heads, Roman change lines, Chapter rows that run into text, and stray long lines),
     /// pictures of pages and comic book archives at 1.1.0 (lines whose letters touch, B56, and a comic's words in the
-    /// story's order, DR14), slide decks and Keynote presentations at 1.1.0 (the slide's number before its title, FR63),
+    /// story's order, DR14), slide decks and Keynote presentations at 1.1.0 (the slide's number before its title, FR63, and a deck's pictures marked, B257),
     /// and the rest at 1.0.0.
     private static func expectedVersion(of format: BookFormat) -> String {
         switch format {
@@ -54,7 +54,7 @@ final class PagesUpgradeTests: XCTestCase {
         case .rtf, .rtfd: return "1.3.0"
         case .doc, .wordml: return "1.4.0"
         case .docx: return "1.5.0"
-        case .odt: return "1.1.0"
+        case .odt: return "1.2.0"
         case .mobi: return "1.1.4"
         case .braille: return "1.3.0"
         case .daisy: return "1.0.3"
@@ -680,6 +680,60 @@ final class PagesUpgradeTests: XCTestCase {
             } else {
                 XCTAssertEqual(content.pages.breaks.map(\.label), ["1", "2"])
                 XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .docx))
+            }
+        }
+    }
+
+    /// An OpenDocument text and a slide deck from before their pictures were
+    /// marked (B257) are read again at the next launch. The words, and so every
+    /// place and page, are what they were, but for a description that is only the
+    /// name of a picture's file, which is gone: a position within a description,
+    /// a bookmark after the file's name, and a skipped heading stay on their
+    /// words. A text the user edited stays as it is.
+    func testBooksWhosePicturesAreMarkedNowKeepTheirPlaces() async throws {
+        func picture(_ words: String) -> String { "<draw:frame><draw:image/><svg:desc>\(words)</svg:desc></draw:frame>" }
+        let document = "<text:h text:outline-level=\"1\">The Quay</text:h><text:p>Low water.\(picture("A crane over the quay"))</text:p>"
+            + "<text:h text:outline-level=\"1\">The Mole</text:h><text:p>Mind the steps\(picture("mole.png"))</text:p><text:p>Berth nine is dry.</text:p>"
+        let slides = [
+            pptxTitle("The Quay") + pptxShape(pptxParagraph("Low water.")) + pptxPicture(description: "A crane over the quay"),
+            pptxTitle("The Mole") + pptxShape(pptxParagraph("Mind the steps")) + pptxPicture(description: "mole.png")
+                + pptxShape(pptxParagraph("Berth nine is dry.")),
+        ].map { pptxSlideXML($0) }
+        // What the readers wrote before: each description a plain paragraph, a file's name too.
+        let unmarked: @Sendable (String) -> String = {
+            $0.replacingOccurrences(of: "!\\[([^\\]]*)\\]\\(<>\\)", with: "$1", options: .regularExpression)
+                .replacingOccurrences(of: "Mind the steps", with: "Mind the steps\n\nmole.png")
+        }
+        for (format, earlier, heading) in [(BookFormat.odt, "1.1.0", "The Mole"), (.slides, "1.0.0", "Slide 2: The Mole")] {
+            let places = FixturePlaces(position: "over the quay", bookmark: "nine is dry", skippedHeading: heading)
+            for isEdited in [false, true] {
+                let what = "\(format), edited: \(isEdited)"
+                let world = try makeIntegrationWorld("Pages Upgrade Marked Pictures \(format) \(isEdited)")
+                let fixture = try makeBookBeforePages(
+                    file: format == .odt ? makeODT(body: document) : makePPTXPackage(slides: slides), places: places,
+                    withPages: true, changingText: unmarked, recordingEdit: isEdited, stamp: earlier, in: world
+                )
+                XCTAssertEqual(fixture.book.format, format)
+                XCTAssertEqual(fixture.oldText.chapters.flatMap(\.pictures), [], what)
+                XCTAssertTrue(fixture.oldText.chapters.contains { $0.text.contains("steps\n\nmole.png\n\nBerth") }, what)
+
+                await runBatch(in: world)
+
+                let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+                let content = try MarkdownCacheService.loadFromCache(for: row)
+                assertPlaces(of: row, areAt: places, in: content)
+                XCTAssertEqual(keptCopies(of: row), [], what)
+                XCTAssertEqual(content.pages.breaks.map(\.label), fixture.oldText.pages.breaks.map(\.label), what)
+                if isEdited {
+                    XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), fixture.bytes, what)
+                } else {
+                    XCTAssertEqual(
+                        content.chapters.map(\.text),
+                        fixture.oldText.chapters.map { $0.text.replacingOccurrences(of: "mole.png\n\n", with: "") }, what
+                    )
+                    XCTAssertEqual(content.chapters.flatMap(\.pictures).count, 1, what)
+                    XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: format), what)
+                }
             }
         }
     }

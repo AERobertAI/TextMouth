@@ -169,8 +169,10 @@ enum PageReaderVersions {
             // "1.1.0": the document's own headings, the pages of its style
             // breaks, master pages, and soft page breaks, hidden text left
             // out, and notes after the text, so every such book is read again
-            // once.
-            return "1.1.0"
+            // once. At "1.2.0" a picture's description is marked as one, so
+            // that the Pictures setting applies to it (B257), and every such
+            // book is read again once more.
+            return "1.2.0"
         case .wordml:
             // Word 2003 XML (FMT53) is read by TextMouth's own reader from
             // "1.1.0", with the same policy for hidden text and notes. At
@@ -317,7 +319,8 @@ enum PageReaderVersions {
             // At "1.1.0" a slide's heading says its number before its title
             // (FR63, `SlideWording.heading(number:title:)`), and a deck that
             // begins at another number is numbered from it, so every such
-            // book is read again once.
+            // book is read again once. A picture's description is marked as
+            // one there too, so that the Pictures setting applies (B257).
             return "1.1.0"
         case .iworkKeynote:
             // A Keynote presentation's pages are its slides, from its first
