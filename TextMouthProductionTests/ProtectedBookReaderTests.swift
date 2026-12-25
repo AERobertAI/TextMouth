@@ -218,6 +218,67 @@ final class ProtectedBookReaderTests: XCTestCase {
         XCTAssertTrue(document.string?.contains("sluice gate") == true)
     }
 
+    /// The command for a book that opened with its remembered password, which
+    /// shows no panel (FU09): the file is rewritten as the panel's choice
+    /// rewrites it, the book on screen stays, and the command is then gone.
+    func testTheCommandRemovesThePasswordOfAnOpenBook() throws {
+        try prepare()
+        XCTAssertTrue(store.remember(Secret("secret"), forBook: book.md5Hash))
+        let reader = makeReader()
+        wait(for: reader, "the book") { $0.content != nil }
+        XCTAssertTrue(reader.canRemovePassword)
+        reader.removePassword()
+        XCTAssertFalse(reader.canRemovePassword, "not offered again while it runs")
+        wait(for: reader, "the removal") { !$0.isRemovingPassword }
+        XCTAssertNotNil(reader.content, "the book stays on screen")
+        XCTAssertFalse(reader.canRemovePassword)
+        XCTAssertFalse(book.isPasswordProtected)
+        XCTAssertEqual(try listing(), listingAtStart, "the same one file, and no copy")
+        XCTAssertNil(store.password(forBook: book.md5Hash))
+        XCTAssertEqual(reader.libraryViewModel.bookByID(book.id)?.md5Hash, try FileImportService.importHash(of: book.bookFileURL))
+        let spoken = VoiceOverAnnouncer.recordedAnnouncements.dropFirst(announcementsBefore).map(\.message)
+        XCTAssertTrue(spoken.contains(ProtectionWording.removed), "\(spoken)")
+    }
+
+    /// A rename that fails, here onto a file the system refuses to replace,
+    /// leaves the protected book as it was and no copy without its password.
+    func testARemovalThatCannotReplaceTheFileLeavesNoPlainCopy() throws {
+        try prepare()
+        XCTAssertTrue(store.remember(Secret("secret"), forBook: book.md5Hash))
+        let reader = makeReader()
+        wait(for: reader, "the book") { $0.content != nil }
+        let protected = try Data(contentsOf: book.bookFileURL)
+        let path = book.bookFileURL.path
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: path)
+        addTeardownBlock { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: path) }
+
+        reader.removePassword()
+        wait(for: reader, "the removal") { !$0.isRemovingPassword }
+        XCTAssertEqual(try listing(), listingAtStart, "no copy without its password")
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), protected, "the book as it was")
+        XCTAssertTrue(reader.canRemovePassword, "it can be tried again")
+        XCTAssertNotNil(store.password(forBook: book.md5Hash), "its password is still kept")
+        let spoken = VoiceOverAnnouncer.recordedAnnouncements.dropFirst(announcementsBefore).map(\.message)
+        XCTAssertTrue(spoken.contains(ProtectionWording.removeFailed), "\(spoken)")
+    }
+
+    /// A write that fails, here into a folder that takes no new file, changes nothing.
+    func testARemovalThatCannotWriteLeavesTheBookAsItWas() throws {
+        try prepare()
+        XCTAssertTrue(store.remember(Secret("secret"), forBook: book.md5Hash))
+        let reader = makeReader()
+        wait(for: reader, "the book") { $0.content != nil }
+        let protected = try Data(contentsOf: book.bookFileURL)
+        let path = folder.path
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: path)
+        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: path) }
+
+        reader.removePassword()
+        wait(for: reader, "the removal") { !$0.isRemovingPassword }
+        XCTAssertEqual(try listing(), listingAtStart)
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), protected)
+    }
+
     /// A section of a protected book cannot be skipped: a skipped heading is saved with its words.
     func testASectionOfAProtectedBookCannotBeSkipped() {
         XCTAssertNoThrow(try prepare())

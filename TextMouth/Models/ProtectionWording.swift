@@ -57,7 +57,14 @@ enum ProtectionWording {
         InterfaceText.line("protection.removePassword", "Remove the password from this book")
     }
 
-    /// Its hint.
+    /// The command, and the iPhone's button, that removes the password of a
+    /// book that is open (FU09).
+    static var removeCommand: String {
+        // Translators: A command in the Mac's Book menu, and a button in the iPhone's Book Information: take the password off the open book's file in the library. Title case in English.
+        InterfaceText.line("protection.removeCommand", "Remove Password")
+    }
+
+    /// Its hint, and the checkbox's.
     static var removePasswordHint: String {
         // Translators: Hint of the Remove Password checkbox: what it changes and what it leaves alone.
         InterfaceText.line("protection.removePasswordHint", "Rewrites the book's file in your library without its password. Your original is never changed.")

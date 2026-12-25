@@ -149,6 +149,10 @@ struct ReaderBookCommandsSupport: ViewModifier {
                 guard takesCommand(notification) else { return }
                 reloadFromWeb()
             }
+            .onReceive(NotificationCenter.default.publisher(for: .removeBookPassword)) { notification in
+                guard takesCommand(notification) else { return }
+                viewModel.removePassword()
+            }
             .onReceive(NotificationCenter.default.publisher(for: .closeReaderForAudioEditing)) { notification in
                 // The audio editor is opening on this reader's book.
                 guard notification.object as? UUID == viewModel.book.id else { return }
@@ -192,6 +196,7 @@ struct ReaderBookCommandsSupport: ViewModifier {
             .focusedSceneValue(\.canMoveBookToLibrary, viewModel.book.isFeedItem)
             // A book added from a web address reloads from it, here in place (FR69).
             .focusedSceneValue(\.canReloadBookFromWeb, viewModel.book.offersWebReload)
+            .focusedSceneValue(\.canRemoveBookPassword, viewModel.canRemovePassword)
     }
 
     /// Reloads the reader's book from the web address it was added from

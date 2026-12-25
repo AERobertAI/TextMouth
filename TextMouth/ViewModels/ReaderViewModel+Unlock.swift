@@ -129,29 +129,63 @@ extension ReaderViewModel {
         }
     }
 
-    /// Rewrites the book's file without its password, then loads the book as
-    /// any other. A write that fails leaves the file as it was and the book
-    /// unlocked for now, which loads as usual.
+    /// Whether Remove Password can be offered for the open book (FU09): it
+    /// is protected, this reader holds it unlocked, and it is not already
+    /// being removed.
+    var canRemovePassword: Bool {
+        holdsUnlockedBook && !isRemovingPassword && !hasClosed
+    }
+
+    /// The Book menu's Remove Password, and the iPhone's button in Book
+    /// Information: takes the password off the open book's file, exactly as
+    /// the unlock panel's checkbox does, and says what came of it. The book
+    /// on screen stays where it is.
+    func removePassword() {
+        guard canRemovePassword else { return }
+        takePasswordOff { [weak self] removed in
+            self?.announceRemoval(removed)
+        }
+    }
+
+    /// The unlock panel's removal: the password comes off, then the book is
+    /// loaded as any other. A write that fails leaves the file as it was and
+    /// the book unlocked for now, which loads as usual.
     private func removePasswordThenLoad(passwordWasKept: Bool) {
+        takePasswordOff { [weak self] removed in
+            self?.announceRemoval(removed)
+            self?.loadContent()
+        }
+    }
+
+    /// Says whether the password came off.
+    private func announceRemoval(_ removed: Bool) {
+        announceToVoiceOver(removed ? ProtectionWording.removed : ProtectionWording.removeFailed)
+    }
+
+    /// Rewrites the book's file without its password, off the main thread,
+    /// and tells the library. The library hears of a rewritten file even
+    /// when this reader has closed meanwhile, since the file is new either
+    /// way; `finished` is called only while the reader is open.
+    private func takePasswordOff(then finished: @escaping @MainActor (_ removed: Bool) -> Void) {
+        isRemovingPassword = true
         let book = self.book
+        let library = libraryViewModel
         loadQueue.async { [weak self] in
             let removed = (try? ProtectionRemoval.removePassword(fromFileAt: book.bookFileURL, format: book.format)) != nil
             // The book is a new file now: it is known by its new checksum.
             let newHash = removed ? try? FileImportService.importHash(of: book.bookFileURL) : nil
             DispatchQueue.main.async {
+                if removed { library.passwordWasRemoved(bookID: book.id, oldHash: book.md5Hash, newHash: newHash) }
                 guard let self, !self.hasClosed else { return }
                 if removed {
                     // An ordinary book now: nothing needs holding, and no
                     // password is kept for the file it was.
                     self.releaseUnlockedBook()
-                    self.libraryViewModel.passwordWasRemoved(bookID: book.id, oldHash: book.md5Hash, newHash: newHash)
                     if let newHash { self.book.md5Hash = newHash }
                     self.book.metadataReaderVersion = nil
-                    self.announceToVoiceOver(ProtectionWording.removed)
-                } else {
-                    self.announceToVoiceOver(ProtectionWording.removeFailed)
                 }
-                self.loadContent()
+                self.isRemovingPassword = false
+                finished(removed)
             }
         }
     }

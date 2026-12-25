@@ -220,6 +220,9 @@ final class ReaderViewModel: ObservableObject {
     /// Whether this reader holds one hold on its book's plain form
     /// (`UnlockedSources`), which it lets go of when it closes.
     var holdsUnlockedBook = false
+    /// Whether the book's password is being taken off its file; published,
+    /// so the command and the iPhone's button dim meanwhile (FU09).
+    @Published var isRemovingPassword = false
     /// The audio failure `errorMessage` reports, kept while the message is
     /// shown so its alert can offer Retry. Nil for every other error.
     @Published var audioPlaybackFailure: AudioPlaybackFailure?
