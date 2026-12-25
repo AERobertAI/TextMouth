@@ -45,7 +45,7 @@ Nothing is created or loaded until the check finds the library: then startLibrar
 Otherwise every Library window shows Library Not Available, and the Try Again that first finds the library runs startLibrary.
 
 ## Loading the library and feeds
-<!-- id: loading-library-feeds; keys: index repair, orphan, adopt packages, dataless, recovery, library.json; src: TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryViewModel+IndexRecovery.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel.swift -->
+<!-- id: loading-library-feeds; keys: index repair, orphan, adopt packages, dataless, recovery, library.json; src: TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryViewModel+IndexRecovery.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/ViewModels/LibraryViewModel.swift -->
 
 Loading reads library.json and every feed's own index, the feeds' rows onto the library's feed shelf (see [The reading list and feed items](state/library-index-reading-feeds.md)), and repairs the index against the disk (migrateOldBooksIfNeeded):
 - a library folder that a stop left hidden between the two steps of a respelling gets its name back (`TextMouthPaths.undoStoppedRespellings(in:)`, FU87): it is named `.textmouth-rename-` and its own name; where a folder of that name is there again, both stay;
@@ -54,12 +54,13 @@ Loading reads library.json and every feed's own index, the feeds' rows onto the 
 - the books the checkpoint journal names take the newer reading positions their records hold (adoptNewerRecordedPositions);
 - equivalent folder rows merge;
 - stale file paths are fixed;
-- legacy books move into packages;
-- packages that two books shared are separated;
+- a book's own file (`unlockFile(of:)`), and in the background every file in the packages of audiobooks, braille, DAISY, Kindle, and RTFD books (`unlockPackages(of:)`, FU97), that is locked in Finder is unlocked: only inside the library's own packages, never behind a symbolic link;
+- legacy books move into packages, and packages that two books shared are separated; a package that a stopped run left is found by its ending, the book's ID, whatever an older version made of the title (`TextMouthPaths.ownTMBName`, B84);
 - a package found after an interrupted folder move can supply its row's new location (`PACKAGE_FOLLOWED`);
 - misplaced packages move into their folders;
 - packages missing from the index are adopted;
   - one whose record names the ID of a book the library lists is left as it is, unadopted and unwritten, as the old copy Replace Existing sent to the Trash is once Finder puts it back, with one ORPHAN_ID_LISTED line (ST04, in [Imports: duplicates](state/imports-duplicates.md));
+  - a copy of a book that the library listed before the walk stays out, by its checksum (ORPHAN_COPY_LISTED), and two copies that the walk itself finds are both listed;
 - the feed items whose files are here join the books (joinFeedItems);
 - and the result is saved.
 
