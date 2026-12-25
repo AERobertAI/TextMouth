@@ -144,7 +144,7 @@ struct LongList<Item, ID: Hashable & Sendable, Row: View>: View {
             rotorName: rotorName,
             rotorLabel: { rotorLabel(items[$0]) },
             describe: { describe(items[$0]) },
-            draw: { AnyView(LongListDrawnRow(row: $1, keyboardStop: $2) { row(items[$0]) }) },
+            draw: { index, described, stop in AnyView(LongListDrawnRow(row: described, keyboardStop: stop) { row(items[index]) }) },
             actionName: { keys.title($0.name, naming: $0.shortcut) }
         )
     }
@@ -277,11 +277,16 @@ final class LongListScrollView: NSScrollView {
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError("Never made from a file") }
 
-    /// The element under a point of the screen, such as one VoiceOver's cursor follows the pointer to.
-    override func accessibilityHitTest(_ point: NSPoint) -> Any? {
-        guard let window else { return nil }
-        let place = contentView.convert(window.convertPoint(fromScreen: point), from: nil)
-        guard contentView.bounds.contains(place) else { return super.accessibilityHitTest(point) }
+    /// The element under a point of the screen, such as one VoiceOver's cursor follows the pointer to. AppKit asks on the main thread only, but
+    /// doesn't declare it.
+    nonisolated override func accessibilityHitTest(_ point: NSPoint) -> Any? {
+        let found = MainActor.assumeIsolated { MainThreadBound(value: element(under: point)) }.value
+        return found ?? super.accessibilityHitTest(point)
+    }
+
+    /// What lies under a point of the screen: a row's element, or the list itself where no row is; nil outside the rows' place.
+    private func element(under point: NSPoint) -> Any? {
+        guard let window, contentView.bounds.contains(contentView.convert(window.convertPoint(fromScreen: point), from: nil)) else { return nil }
         return list.element(atScreenPoint: point) ?? self
     }
 }
