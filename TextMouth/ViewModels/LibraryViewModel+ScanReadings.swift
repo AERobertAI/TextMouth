@@ -22,7 +22,7 @@ extension LibraryViewModel {
         guard textRereads.scansBeingRead[bookID] == nil, !textRereads.isReadingAgain(bookID), !isExtracting,
               let book = bookByID(bookID), PageReaderVersions.offersBetterReading(of: book) else { return nil }
         let isScan = await OffMainWork.run(on: .global(qos: .utility)) {
-            Self.holdsItsReading(book, access: access) ? access.read(book.bookFileURL) { PDFTextParser.isScan(at: book.bookFileURL) } : nil
+            Self.holdsItsReading(book, access: access) ? PDFTextParser.isScan(at: book.bookFileURL) : nil
         }
         if isScan == false { await leaveScan(bookID, access: access) }
         return isScan == true ? .readAgain : nil
@@ -76,7 +76,7 @@ extension LibraryViewModel {
         let stamp = FileStamp(of: book.bookFileURL)
         let made = await OffMainWork.run(on: .global(qos: .utility)) {
             ImportCancellation.$current.withValue(stop) {
-                access.read(book.bookFileURL) { Result { try MarkdownCacheService.newReading(of: book) } }
+                Result { try access.read(book.bookFileURL) { try MarkdownCacheService.newReading(of: book) } }
             }
         }
         guard !stop.isCancelled else { return .stopped }
