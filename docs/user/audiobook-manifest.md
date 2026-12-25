@@ -78,6 +78,13 @@ A manifest is one JSON object.
   Without it, Unknown.
 - A title or author that is empty or only spaces counts as none.
 
+### series, seriesNumber, and narrator
+<!-- id: manifest-key-series-narrator; keys: series, seriesNumber, narrator, book details; src: TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/AudioManifestCheck.swift -->
+- `series` and `narrator` are text in quotation marks; `seriesNumber` is text in quotation marks or a JSON number.
+- Left out (or `null`), the tracks' tags at import, or the book's own details when edited, stay as they are.
+- Empty (or only spaces), the book has none.
+- `seriesNumber` counts only beside a series: changing `series` without giving `seriesNumber` clears the old number, and a number without a series isn't taken.
+
 ### tracks
 <!-- id: manifest-tracks; keys: track object, group heading, pauseAfterMs, file, heading; src: TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/AudioManifestCheck.swift -->
 The book's order and titles, one entry per track or group heading.
@@ -157,7 +164,7 @@ The import checks:
 - To a ZIP you already have: in Terminal, in the folder holding both, run `zip -j "My Tracks.zip" manifest.json`.
   The -j stores the manifest at the ZIP's top level. zip writes the whole archive again, which for a large ZIP takes a minute or two and needs as much free space as the ZIP.
 - Or unzip the tracks into a folder, put manifest.json in that folder, and compress the folder with Finder.
-- TextMouth takes the title, author, order, titles, and headings when it imports the ZIP, and reads the pauses again each time the book opens.
+- TextMouth takes the title, author, series, number in series, narrator, order, titles, and headings when it imports the ZIP, and reads the pauses again each time the book opens.
   To change a book you have already imported, edit its manifest with Edit Manifest in Default Editor, or edit it in Finder (both below); there is no need to import it again.
 
 ## Editing an imported book's manifest
@@ -167,7 +174,7 @@ The import checks:
   To change its order, titles, groups, or pauses, choose Edit Manifest in Default Editor or Edit Manifest With… from its reader's Book menu, or from its row's context menu in the Library window.
 - The first time, TextMouth explains what will happen.
   The manifest opens in your default app for JSON, or in the app you choose.
-- A book imported without a manifest is given one first: its tracks in the order they play, each with its heading's title, its title and author, and "pauseBetweenTracksMs": 0, so it still plays straight on from track to track.
+- A book imported without a manifest is given one first: its tracks in the order they play, each with its heading's title, its title, author, series, number in series, and narrator (when it has them), and "pauseBetweenTracksMs": 0, so it still plays straight on from track to track.
 - Each time you save, TextMouth checks the manifest as an import does.
   A mistake changes nothing: VoiceOver says "Manifest not updated" and the mistake, in the import's words, and the book keeps its headings until you save again.
   A good manifest rearranges the book, and VoiceOver says "Manifest updated", or says it when you come back to TextMouth.
@@ -179,8 +186,8 @@ The import checks:
   The explanation stands above the manifest the first time, and there is no Edit Manifest With….
 - A book open in a reader shows its new headings at once.
   One that is playing plays on without a break, then goes on to the next track in the new order.
-- The manifest's title and author are the book's: an edited manifest's become the book's, and a title or author you change in Book Info is written into the manifest at once.
-- If the manifest can't take a title or author you change in Book Info right then, because it is only in the cloud or has a mistake you are midway through fixing, TextMouth keeps it, remembers it on this Mac after you quit, and writes it as soon as it can.
+- The manifest's title, author, series, number in series, and narrator are the book's: an edited manifest's become the book's, and any of them you change in Book Info is written into the manifest at once.
+- If the manifest can't take a field you change in Book Info right then, because it is only in the cloud or has a mistake you are midway through fixing, TextMouth keeps it, remembers it on this Mac after you quit, and writes it as soon as it can.
   Until then the manifest's older value never replaces yours.
   A field waiting like this wins over the same field edited in the manifest meanwhile.
   Only this Mac remembers it, so another Mac opening the same library does not know it is waiting.
@@ -193,7 +200,7 @@ The import checks:
   A book imported from a ZIP whose tracks were in one folder keeps its manifest inside that folder.
 - An edit made that way, in a library in the cloud on another Mac, or while TextMouth was closed, works as well as one made through Edit Manifest, with the same checks, the same announcements, and your place and bookmarks kept on their tracks.
   TextMouth notices it when the book opens, before it shows, so the book opens rearranged; when TextMouth becomes active while the book is open in a reader, including an edit of its pauses alone; and once at each launch.
-- TextMouth compares the manifest with the book, not its date, so a manifest that arranges the book as it shows, with its title and author, changes nothing.
+- TextMouth compares the manifest with the book, not its date, so a manifest that matches the book's details and arrangement changes nothing.
   A book whose files are only in the cloud is looked at once they are on this Mac.
   A manifest that can't be read at all is a mistake, which VoiceOver says once each time TextMouth runs.
   The manifest TextMouth writes for a book that had none changes nothing and is not announced.
