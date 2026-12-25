@@ -13,7 +13,7 @@ Also candidateName(stem:number:) drops whole characters from the end of the stem
 A file system that refuses RENAME_EXCL (exFAT answers ENOTSUP) is served by reserving the name with an exclusive create and renaming over the empty reservation.
 
 ## A library book's audio converted
-<!-- id: library-audio-conversion; keys: OggConversionProgress, requestOggConversion, AudioConversionNeeded, commitReplacements, Opus, first Play, PhoneConversionProgressCard, OGG_CONVERTED; src: TextMouth/ViewModels/LibraryViewModel+OggConversion.swift, TextMouth/ViewModels/ReaderViewModel+OggConversion.swift, TextMouth/ViewModels/OggConversionProgress.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/ViewModels/AudioEditSession.swift, TextMouth/ViewModels/TranscriptionJobCenter.swift, TextMouth/Platform/iOS/Views/Library/PhoneConversionProgressCard.swift, TextMouth/Phone/PhoneAppModel.swift, TextMouth/Views/Reader/ReaderConversionStrip.swift, TextMouth/Phone/PhoneConversionTask.swift -->
+<!-- id: library-audio-conversion; keys: OggConversionProgress, requestOggConversion, AudioConversionNeeded, commitReplacements, Opus, PhoneConversionProgressCard, OGG_CONVERTED, AudioConversionJournal; src: TextMouth/ViewModels/LibraryViewModel+OggConversion.swift, TextMouth/ViewModels/ReaderViewModel+OggConversion.swift, TextMouth/ViewModels/OggConversionProgress.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioConversionJournal.swift, TextMouth/ViewModels/AudioEditSession.swift, TextMouth/ViewModels/TranscriptionJobCenter.swift, TextMouth/Platform/iOS/Views/Library/PhoneConversionProgressCard.swift, TextMouth/Phone/PhoneAppModel.swift, TextMouth/Views/Reader/ReaderConversionStrip.swift, TextMouth/Phone/PhoneConversionTask.swift -->
 
 A book added before the import looked inside its files may hold sound that [no reader may open](imports-audio.md#which-files-apples-frameworks-may-open).
 `convertOggBookAudio(ofBook:holding:access:)` converts it in its package.
@@ -42,4 +42,9 @@ A book added before the import looked inside its files may hold sound that [no r
   Whoever asked hears how it ended, aloud when the book can play and in an alert when it can't.
 - **Progress** shows in the Mac's Library overlay, in the iPhone's `PhoneConversionProgressCard`, and in `ReaderConversionStrip`; `beginHold`, which PhoneAppModel makes the life cycle's background task, lets the iPhone go on for a moment off the screen.
 - **Logs:** OGG_CONVERTED, OGG_CONVERSION_WAITS with the reason, OGG_CONVERSION_CANCELLED, OGG_CONVERSION_STOOD_STILL, and READER_WAITS_FOR_CONVERSION.
+- **A stop in between** (FU107): `AudioConversionJournal` notes each converted file, by its size and its time to the nanosecond, before it goes beside its original; on a Mac the note is locked while the conversion goes on, so a second TextMouth leaves it alone.
+  `settleStoppedConversions(ofBook:access:)` reads the notes at launch before any other pass, and settles any note a launch had to leave before that book's next conversion.
+  While the book's record names the original, a noted converted file is removed and the book keeps its original; if the record names the converted file, the original moves to the kept originals.
+  What can't be read decides nothing and the note stays for the next launch; logs: CONVERSION_SETTLED, CONVERSION_NOT_SETTLED, CONVERSION_NOT_NOTED.
+- **Cancel** says that a book is unchanged only when none of its files was exchanged.
 - **Tests:** `LibraryMPEG4ConversionTests`, `OggLibraryConversionTests`, and `ReaderConversionWaitTests`, with stand-ins for the converter, and the card's in `LibraryUITests`.
