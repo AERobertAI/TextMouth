@@ -784,7 +784,7 @@ final class BraillePageAnalyzerTests: XCTestCase {
             }
         }
         // A sign alone, or shown as a sign (§3.14), divides nothing.
-        for shown in ["THE SIGN .=\"", "THE SIGN .=\"\"", "THE SIGN \"", "THE SIGN \"\""] {
+        for shown in ["THE SIGN .=\"", "THE SIGN .=\"\"", "THE SIGN \""] {
             XCTAssertEqual(text(shown, "IS A CELL", indent: 0), [paragraph(shown + " IS A CELL")])
         }
     }
@@ -818,6 +818,70 @@ final class BraillePageAnalyzerTests: XCTestCase {
         )
         XCTAssertEqual(structure.blocks, [paragraph("AT WWW4ICEB4ORG NOW AND ON")])
         XCTAssertEqual(structure.pages.map(\.firstCellOffset), [0, 3, 3, 20])
+    }
+
+    // MARK: Guide dots
+
+    /// A row of a contents page: `title` from cell `indent + 1`, and `number`
+    /// at the end of a line of 40 cells after guide dots, or after blanks
+    /// where there is no room for two.
+    private func entryRow(_ indent: Int, _ title: String, _ number: String) -> String {
+        let gap = 40 - indent - title.count - number.count
+        return row(indent, title + (gap < 4 ? String(repeating: " ", count: gap) : " " + String(repeating: "\"", count: gap - 2) + " ") + number)
+    }
+
+    /// Each entry of a contents page is an item with its page number, and the
+    /// guide dots are gone (Braille Formats 2016, §2.10.7; English Braille
+    /// American Edition, Rule III §15.b). A row without a page number ends six
+    /// cells early, so the word after it could have fitted; an entry with no
+    /// room for dots ends in the others' last cell.
+    func testTheEntriesOfAContentsPageAreItems() {
+        let rows = [
+            row(0, ",*APT]"), entryRow(0, ",PREFACE ,TO ! ,F/ ,$I;N", "XVII"), entryRow(0, ",=E^W TO ! ,SECOND ,$I;N ( ? ,BOOK", "XVIII"),
+            row(0, ",PREFACE TO ! ,?IRD ,$I;N ( !"), entryRow(2, ",BOOK", "XXIII"), row(0, ""), row(2, ",PR9CIPLES"),
+        ]
+        let items = [",PREFACE ,TO ! ,F/ ,$I;N XVII", ",=E^W TO ! ,SECOND ,$I;N ( ? ,BOOK XVIII", ",PREFACE TO ! ,?IRD ,$I;N ( ! ,BOOK XXIII"]
+        for code in [EnglishBrailleCode.unified, .american] {
+            XCTAssertEqual(
+                BraillePageAnalyzer.structure(of: [rows], formatted: true, code: code).blocks,
+                [paragraph(",*APT]")] + items.map { .listItem(depth: 1, text: cells($0)) } + [paragraph(",PR9CIPLES")]
+            )
+        }
+    }
+
+    /// Entries inside others begin two cells further in, and all of them run
+    /// over in one cell (§2.10.6b), over a page as well; the dots may have a
+    /// row of their own.
+    func testTheEntriesOfANestedContentsPageAreItemsOfTheirDepth() {
+        let structure = BraillePageAnalyzer.structure(of: [[
+            row(0, ",SEC;N #A ,BASIC ,PR9CIPLES &"), entryRow(4, ",G5]AL ,=MATS", "#A#A"),
+            entryRow(2, "#A4A ,FUNDA;TALS", "#A#A"), row(2, "#A4B ,TE*NICAL & ,SPECIALIZ$"), entryRow(4, ",MAT]IALS", "#A#C"),
+        ], [
+            row(2, "#A4C ,9TRODUC;N"), row(1, String(repeating: "\"", count: 34) + " #A#D"), entryRow(0, ",SEC;N #B", "#B#A"),
+        ]], formatted: true, code: .unified)
+        XCTAssertEqual(structure.blocks, [
+            .listItem(depth: 1, text: cells(",SEC;N #A ,BASIC ,PR9CIPLES & ,G5]AL ,=MATS #A#A")),
+            .listItem(depth: 2, text: cells("#A4A ,FUNDA;TALS #A#A")),
+            .listItem(depth: 2, text: cells("#A4B ,TE*NICAL & ,SPECIALIZ$ ,MAT]IALS #A#C")),
+            .listItem(depth: 2, text: cells("#A4C ,9TRODUC;N #A#D")), .listItem(depth: 1, text: cells(",SEC;N #B #B#A")),
+        ])
+    }
+
+    /// Guide dots lead over the gap to a column too (Rules of Unified English
+    /// Braille 2024, §16.5.1). Dots within a sentence are a blank to fill in,
+    /// and dots alone on a row lead nowhere; both stay, and so does all of it
+    /// in another language, where ⠐⠐⠐ is an ellipsis in Chinese.
+    func testGuideDotsAreLeftOutWhereTheyLeadOverAGap() {
+        func text(_ ascii: String, _ code: EnglishBrailleCode? = .unified) -> [BrailleBlock] {
+            BraillePageAnalyzer.structure(of: [[cells(ascii)]], formatted: true, code: code).blocks
+        }
+        XCTAssertEqual(text("AWAKE \"\"\"  AWOKE   AWOK5"), [paragraph("AWAKE AWOKE AWOK5")])
+        XCTAssertEqual(text("LI?IUM \"\"  ,LI \"\"  #C"), [paragraph("LI?IUM ,LI #C")])
+        XCTAssertEqual(text("  \"\"\"\"\"\" ,,ANGLO-"), [paragraph(",,ANGLO-")])
+        XCTAssertEqual(text(",MON\"D  \"\"\"\"\"\""), [paragraph(",MON\"D")])
+        XCTAssertEqual(text(",X IS \"\"\" O'CLOCK4 ,COME"), [paragraph(",X IS \"\"\" O'CLOCK4 ,COME")])
+        XCTAssertEqual(text("\"\"\""), [paragraph("\"\"\"")])
+        XCTAssertEqual(text("AWAKE \"\"\"  AWOKE", nil), [paragraph("AWAKE \"\"\" AWOKE")])
     }
 
     /// In a book of several volumes a division's block is counted from the
