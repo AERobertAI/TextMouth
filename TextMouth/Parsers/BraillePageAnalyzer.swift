@@ -190,6 +190,9 @@ package enum BraillePageAnalyzer {
     /// quotation mark). A word that ends in one of them, as "was" does,
     /// counts as well.
     private static let punctuation: Set<UInt8> = [0x02, 0x04, 0x06, 0x12, 0x16, 0x24, 0x26, 0x32, 0x34]
+    /// Those of them that end a sentence: ⠲ ⠖ ⠦ ⠴ (period, exclamation mark,
+    /// question mark, and closing quotation mark).
+    private static let sentenceEnds: Set<UInt8> = [period, 0x16, 0x26, 0x34]
 
     // MARK: Entry points
 
@@ -1241,6 +1244,8 @@ package enum BraillePageAnalyzer {
         /// until it has one: 0 for BANA's paragraph, and the first row's
         /// indent plus 2 for a list item (cell 3 for an item in cell 1).
         var runoverIndent: Int?
+        /// Whether a paragraph is set in from the left as a whole (FU88).
+        var isSetIn = false
         /// The mark a paragraph begins with, if its first word is one (DR08).
         var mark: ItemMark?
         /// The first word of a paragraph, which may number a section.
@@ -1376,6 +1381,20 @@ package enum BraillePageAnalyzer {
         let left = row.indent
         let right = width - row.indent - row.content.count
         return left >= minGap && right >= minGap && abs(left - right) <= 1
+    }
+
+    /// Whether `row` has columns: two blank cells in a row inside it, or a
+    /// word of three or more of one cell, which leads over the gap between two
+    /// (a British contents page has hyphens for that).
+    private static func hasColumns(_ row: Row, in cells: [UInt8]) -> Bool {
+        var length = 0, last: UInt8?
+        return cells[row.content.range].contains { cell in
+            // `length` counts the equal cells from a word's start; 0, once another cell came.
+            if cell == blank { defer { length = 0; last = cell }; return last == blank || length >= 3 }
+            length = last == nil || last == blank ? 1 : length > 0 && last == cell ? length + 1 : 0
+            last = cell
+            return false
+        }
     }
 
     /// Whether `row` is only a rule: at least `minRuleCells` of one cell that
@@ -1530,6 +1549,10 @@ package enum BraillePageAnalyzer {
             let text = finish(&block.text)
             if let level = block.headingLevel {
                 appendHeading(level: level, text: text)
+            } else if block.isSetIn {
+                // Text set off from the rest is no item of a list.
+                endStretch()
+                blocks.append(.paragraph(text: text))
             } else {
                 // At a page's top, a paragraph that is no item of the list
                 // comes after it, as after a blank row.
@@ -1587,6 +1610,18 @@ package enum BraillePageAnalyzer {
             noteRow(onPage: page, atCell: place)
         }
 
+        /// Ends the open block and begins a paragraph with `row` of page `page`.
+        private mutating func openParagraph(_ row: Row, onPage page: Int, atPageTop: Bool) {
+            closeOpenBlock()
+            open = OpenBlock(headingLevel: nil, indent: row.indent, text: newText())
+            open?.mark = BraillePageAnalyzer.itemMark(of: row, in: book.cells)
+            open?.firstWord = BraillePageAnalyzer.firstWord(of: row, in: book.cells)
+            open?.beginsPage = atPageTop
+            appendToOpenBlock(row, onPage: page)
+            noteLastRow(row)
+            previousWasHeading = false
+        }
+
         /// Notes `row` as the last row of the open paragraph.
         private mutating func noteLastRow(_ row: Row) {
             lastRowLength = row.length
@@ -1609,6 +1644,13 @@ package enum BraillePageAnalyzer {
         /// there. On a contents page "any line without a page number ends at
         /// least six cells before the right margin" (§2.10.7b).
         private func couldNotHaveFitted(_ row: Row) -> Bool {
+            let margin = row.endsEntry || stretch.entryLength != nil ? BraillePageAnalyzer.contentsMargin : 0
+            return couldNotHaveFitted(row, after: lastRowLength, room: lastRowRoom - margin, endingIn: lastCell)
+        }
+
+        /// The same, of a last row of the length `lastRowLength`, whose line
+        /// had room for `room` cells.
+        private func couldNotHaveFitted(_ row: Row, after lastRowLength: Int, room: Int, endingIn lastCell: UInt8) -> Bool {
             guard lastCell != BraillePageAnalyzer.hyphen else { return true }
             // The first word's length, counted no further than the line
             // (a row may be very long, and a longer word could not fit anyway).
@@ -1618,8 +1660,7 @@ package enum BraillePageAnalyzer {
                 wordLength += 1
                 cell += 1
             }
-            let margin = row.endsEntry || stretch.entryLength != nil ? BraillePageAnalyzer.contentsMargin : 0
-            return lastRowLength + 1 + wordLength > lastRowRoom - margin
+            return lastRowLength + 1 + wordLength > room
         }
 
         /// Whether `row`, which is not blank, goes on the open paragraph
@@ -1703,6 +1744,57 @@ package enum BraillePageAnalyzer {
                 return textRows >= 1 && textRows <= BraillePageAnalyzer.maxRunOnHeadingRows
             }
 
+            /// The index just past the paragraph set in from the left that
+            /// begins at row `start`; nil when none does, as far as its rows say
+            /// (FU88).
+            ///
+            /// Text set off from the rest has an "adjusted left margin", two
+            /// cells or more further in. "Blocked paragraphs are blocked at the
+            /// adjusted left margin; indented paragraphs begin 2 cells to the
+            /// right of" it (Braille Formats 2016, §9.2.2.d), as a longer
+            /// transcriber's note does, with "7-5 margins" (§3.1.4).
+            ///
+            /// Items, paragraphs of one row, and a heading in cell 5 or 7 are
+            /// rows of one indent too. So no row but the last may have had room
+            /// for the next one's first word, no other row of that indent may
+            /// follow, one row at least has to end within a sentence, and one
+            /// at least not to be centered. Two rows can still be so by chance:
+            /// they count between blank rows, or with a note's margins. And
+            /// three in the cells of a heading, which is followed by its text
+            /// (§4.3.9), count only before a blank row or the page's end, and
+            /// when they end a sentence there. A first row two cells further in
+            /// than a full row above may be the end of an item instead.
+            ///
+            /// No run is looked over twice: its first row, when it begins no
+            /// such paragraph, begins a heading that takes the others, or a
+            /// paragraph, after which no row of its indent is tried.
+            func setInParagraph(from start: Int) -> Int? {
+                guard start + 1 < rows.count else { return nil }
+                let margin = rows[start + 1].indent, isBlocked = rows[start].indent == margin
+                /// The last cell of row `index`.
+                func lastCell(_ index: Int) -> UInt8 { book.cells[rows[index].content.range.upperBound - 1] }
+                /// Whether row `index`, not blank, had no room for the first word of the row after it.
+                func isFull(_ index: Int) -> Bool {
+                    couldNotHaveFitted(rows[index + 1], after: rows[index].length, room: rows[index].room ?? width, endingIn: lastCell(index))
+                }
+                // Beside a page number stands a running head.
+                guard margin >= 2, rows[start].room == nil, isBlocked ? startsAfterBreak(start) || previousWasHeading : rows[start].indent == margin + 2,
+                      isBlocked || startsAfterBreak(start) || rows[start - 1].indent != margin || open?.isSetIn == true || !isFull(start - 1) else { return nil }
+                var end = start + 1
+                while end < rows.count, !rows[end].isBlank, rows[end].indent == margin, !rows[end - 1].endsEntry, isFull(end - 1) { end += 1 }
+                guard end > start + 1, end == rows.count || rows[end].isBlank || rows[end].indent != margin,
+                      (start..<(end - 1)).contains(where: { !BraillePageAnalyzer.sentenceEnds.contains(lastCell($0)) }),
+                      !rows[start..<end].allSatisfy({ isCentered($0, width: width) }),
+                      !rows[start..<end].contains(where: { hasColumns($0, in: book.cells) }) else { return nil }
+                let isLong = end - start >= 3
+                if isBlocked, isCellFiveOrSeven(rows[start]) {
+                    return isLong && endsRun(before: end)
+                        && (end == rows.count || BraillePageAnalyzer.sentenceEnds.contains(lastCell(end - 1))) ? end : nil
+                }
+                let isBetweenBlanks = start > 0 && rows[start - 1].isBlank && end < rows.count && rows[end].isBlank
+                return isLong || (isBlocked ? isBetweenBlanks : margin == cellFiveIndent) ? end : nil
+            }
+
             // Rows before this index cannot begin a centered run: a scan from one
             // of them already ran past the run's end without finding a blank
             // row. It keeps a long stretch of centered-looking rows linear.
@@ -1756,6 +1848,16 @@ package enum BraillePageAnalyzer {
                     index += 1
                     continue
                 }
+                // A paragraph set in from the left (`setInParagraph(from:)`).
+                if let end = setInParagraph(from: index) {
+                    openParagraph(row, onPage: page, atPageTop: index == 0)
+                    open?.runoverIndent = rows[index + 1].indent
+                    open?.isSetIn = true
+                    for row in rows[(index + 1)..<end] { appendToOpenBlock(row, onPage: page) }
+                    noteLastRow(rows[end - 1])
+                    index = end
+                    continue
+                }
                 // 3 and 4. A heading, at a row that may begin one: after a blank
                 // row, at the top of a page, or after another heading.
                 if startsAfterBreak(index) || previousWasHeading {
@@ -1801,16 +1903,7 @@ package enum BraillePageAnalyzer {
                 }
                 // 5. Any other row starts a paragraph (one that goes on the
                 // open paragraph was taken by rule 2).
-                closeOpenBlock()
-                noteRow(onPage: page, atCell: 0)
-                open = OpenBlock(headingLevel: nil, indent: row.indent, text: newText())
-                open?.mark = BraillePageAnalyzer.itemMark(of: row, in: book.cells)
-                open?.firstWord = BraillePageAnalyzer.firstWord(of: row, in: book.cells)
-                open?.beginsPage = index == 0
-                let cells = cells(of: row)
-                open?.text.append(row: cells)
-                noteLastRow(row)
-                previousWasHeading = false
+                openParagraph(row, onPage: page, atPageTop: index == 0)
                 index += 1
             }
         }

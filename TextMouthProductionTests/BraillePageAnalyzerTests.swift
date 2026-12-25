@@ -884,6 +884,113 @@ final class BraillePageAnalyzerTests: XCTestCase {
         XCTAssertEqual(text("AWAKE \"\"\"  AWOKE", nil), [paragraph("AWAKE \"\"\" AWOKE")])
     }
 
+    // MARK: Paragraphs set in from the left
+
+    /// Two sentences and a bit, whose rows are laid out by `setIn(_:first:margin:)`.
+    private let setInText = "! LETT] WAS LEFT TO ! BOYS1 :O KEPT X 9 ! BOX UNDER ! /AIRS UNTIL NOBODY EV] ASK$ = X4 ,X WAS N A GD YE>4"
+
+    /// `text` in rows as full as 40 cells let them be, its first row after
+    /// `first` blank cells and the others after `margin`.
+    private func setIn(_ text: String, first: Int, margin: Int) -> [String] {
+        var rows = [String(repeating: " ", count: first)]
+        for word in text.split(separator: " ") {
+            let isEmpty = rows[rows.count - 1].allSatisfy { $0 == " " }
+            if !isEmpty, rows[rows.count - 1].count + 1 + word.count > 40 { rows.append(String(repeating: " ", count: margin) + word); continue }
+            rows[rows.count - 1] += (isEmpty ? "" : " ") + word
+        }
+        return rows.map(cells)
+    }
+
+    /// A paragraph set in from the left is one paragraph: blocked at its
+    /// margin, or with its first row two cells further in (Braille Formats
+    /// 2016, §9.2.2.d), as a transcriber's note is, "7-5" (§3.1.4). It was a
+    /// paragraph for each row, or a heading in cells 5 and 7.
+    func testAParagraphSetInFromTheLeftIsOneParagraph() {
+        let before = row(2, ",! BOYS WROTE BACK AT ONCE4")
+        let after = [row(2, ",NOBODY ANSW]$4"), "", rightAligned("#A")]
+        let ends = [paragraph(",! BOYS WROTE BACK AT ONCE4"), paragraph(",NOBODY ANSW]$4")]
+        for margin in [2, 3, 4, 6, 8] {
+            for first in [margin, margin + 2] {
+                XCTAssertEqual(
+                    formattedStructure([before, ""] + setIn(setInText, first: first, margin: margin) + [""] + after).blocks,
+                    [ends[0], paragraph(setInText), ends[1]], "cells \(first + 1)-\(margin + 1)"
+                )
+            }
+        }
+        // A blank row of as many blanks as the margin is a blank row still, at a book's start too.
+        for blankRow in ["", cells("    ")] {
+            XCTAssertEqual(
+                formattedStructure([blankRow] + setIn(setInText, first: 6, margin: 4) + [""] + after).blocks, [paragraph(setInText), ends[1]]
+            )
+        }
+        // A note stands right between two paragraphs, and may have two rows.
+        let note = "@.<,! LETT] IS %[N ON ! NEXT PAGE 9 BRL4@.>"
+        XCTAssertEqual(setIn(note, first: 6, margin: 4).count, 2)
+        XCTAssertEqual(formattedStructure([before] + setIn(note, first: 6, margin: 4) + after).blocks, [ends[0], paragraph(note), ends[1]])
+    }
+
+    /// A transcriber's note between the speeches of a play leaves the speeches
+    /// apart: each is an item in cell 1 that runs over in cell 3.
+    func testASetInParagraphIsNoItemOfTheListAroundIt() {
+        let speeches = [",WOMAN ,MY P>5TS GET 9TO T[N NEXT WEEK1 S ,I NE$ YR HELP", ",E?AN ,SUP]B4", ",WOMAN ,GD4"]
+        let rows = setIn(speeches[0], first: 0, margin: 2) + speeches.dropFirst().map(cells)
+        let structure = formattedStructure([row(2, ",S X 2GAN4")] + setIn(setInText, first: 6, margin: 4) + rows + ["", rightAligned("#A")])
+        XCTAssertEqual(structure.blocks, [paragraph(",S X 2GAN4"), paragraph(setInText)] + speeches.map(paragraph))
+    }
+
+    /// It goes on over a page, whose first row then goes on the paragraph.
+    func testAParagraphSetInFromTheLeftGoesOnOverAPage() {
+        let text = setInText + " " + setInText, rows = setIn(text, first: 4, margin: 4)
+        for cut in 3..<rows.count {
+            let structure = BraillePageAnalyzer.structure(
+                of: [[row(2, ",! BOYS WROTE BACK4"), ""] + rows.prefix(cut), rows.suffix(from: cut) + ["", row(2, ",S4")]], formatted: true
+            )
+            XCTAssertEqual(structure.blocks, [paragraph(",! BOYS WROTE BACK4"), paragraph(text), paragraph(",S4")], "after \(cut) rows")
+            XCTAssertEqual(structure.pages.last?.firstBlockIndex, 1)
+        }
+    }
+
+    /// Rows of one indent that are not one paragraph stay what they were:
+    /// paragraphs of one row that each end a sentence, as talk does, though
+    /// each is full; rows with room for the next one's first word; and a long
+    /// heading in cell 5, with its text below it. So do an index's items with
+    /// smaller ones, rows with columns, and a page's running head. Rows
+    /// without end that are none are looked over once, not once for each.
+    func testRowsOfOneIndentThatAreNoParagraphStayApart() {
+        let talk = ["8,WE LEFT ! ROPES ON ! PI] LA/ NI<T40", "8,!N :O TOOK !M1 AND :]E >E !Y N[80", "8,ASK ! BOYS40"]
+        XCTAssertEqual(formattedStructure([row(0, ",S X 2GAN4"), ""] + talk.map { row(2, $0) }).blocks, [paragraph(",S X 2GAN4")] + talk.map(paragraph))
+        let short = ["! LI<T", "! KEY ( ! DOOR 2L ! LAMP ROOM /AIR", "! ROPES"]
+        XCTAssertEqual(formattedStructure([row(0, ",S X 2GAN4"), ""] + short.map { row(2, $0) }).blocks, [paragraph(",S X 2GAN4")] + short.map(paragraph))
+        // Two full rows, a short one, and another of their indent.
+        let run = setIn(setInText, first: 2, margin: 2) + [row(2, "! ROPES")]
+        XCTAssertEqual(formattedStructure([row(0, ",S X 2GAN4"), ""] + run + ["", rightAligned("#A")]).blocks.count, 1 + run.count)
+        let heading = setIn(setInText, first: 4, margin: 4)
+        XCTAssertEqual(
+            formattedStructure([row(0, ",S X 2GAN4"), ""] + heading + [row(2, ",NOBODY ANSW]$4")]).blocks,
+            [paragraph(",S X 2GAN4"), .heading(level: 2, text: cells(setInText)), paragraph(",NOBODY ANSW]$4")]
+        )
+        /// The text of each block of a page with `rows` between blank rows.
+        func texts(_ rows: [String]) -> [String] {
+            formattedStructure([row(0, ",S X 2GAN4"), ""] + rows + ["", rightAligned("#A")]).blocks.map(\.text)
+        }
+        let item = "SEQU;E (1 #H1D1A1 & SIGNS1 #C1C1 9", end = "CAPITAL LRS1 #H1D1B1 & SIGNS"
+        XCTAssertEqual(texts([row(4, item), row(6, end), row(4, item), row(6, end)]).filter { $0.contains(cells(end + " " + item)) }, [])
+        for fill in ["          ", " -------- "] {
+            let entry = "SIGNS ( ! /&>D BRL CODE" + fill + "#AI"
+            XCTAssertFalse(texts([row(2, entry), row(2, entry), row(2, entry)]).contains { $0.contains(cells(entry + " " + entry)) }, fill)
+        }
+        let runningHead = "#AB1F4 ,MISCELLANE\\S NOT,N"
+        let pages = [
+            [row(2, ",S X 2GAN4"), rightAligned("#A")],
+            [rightAligned("#GA", text: "      " + runningHead), row(4, "SEQU;ES 9 A TABLE"), "", rightAligned("#B")],
+        ]
+        XCTAssertEqual(BraillePageAnalyzer.structure(of: pages, formatted: true).blocks, [
+            paragraph(",S X 2GAN4"), .heading(level: 3, text: cells(runningHead)), .heading(level: 2, text: cells("SEQU;ES 9 A TABLE")),
+        ])
+        let stretch = Array(repeating: row(4, word(36)), count: 40_000)
+        XCTAssertEqual(formattedStructure([row(0, ",S X 2GAN4"), ""] + stretch + [row(4, "END1"), row(4, "END1")]).blocks.first, paragraph(",S X 2GAN4"))
+    }
+
     /// In a book of several volumes a division's block is counted from the
     /// book's first, not from its volume's.
     func testTheDivisionsOfALaterVolumeAreInTheBooksBlocks() throws {
