@@ -187,6 +187,18 @@ extension XCTestCase {
         return clientElements(in: view).filter { $0.accessibilityIdentifier() == identifier }
     }
 
+    /// Presses the button of `hostingView`'s window called `name` as
+    /// VoiceOver does, through accessibility. What follows can differ from a
+    /// click's (`NSButton.performClick`): a field that the press draws loses
+    /// the keyboard it asks for in `onAppear`, `task` or `onChange`, which a
+    /// click never showed (B251).
+    @MainActor
+    func pressButton(named name: String, in hostingView: NSView, file: StaticString = #filePath, line: UInt = #line) throws {
+        let named = accessibilityElements(labelled: name, in: hostingView).first { $0.accessibilityRole() == .button }
+        let button = try XCTUnwrap(named, "No button is called \(name)", file: file, line: line)
+        XCTAssertTrue(button.accessibilityPerformPress(), "\(name) can't be pressed", file: file, line: line)
+    }
+
     /// Offer `key` to the window hosting `hostingView` as a key equivalent,
     /// as AppKit does with a key pressed in a window, so that the button
     /// with that keyboard shortcut can take it. Returns whether anything

@@ -255,8 +255,9 @@ struct BookmarkPanelView: View {
 
     /// The field for a bookmark's note, with `prompt` as its placeholder. It
     /// takes the keyboard and VoiceOver as it comes in the list's place.
-    /// While it asked for the keyboard in `onAppear`, that went to another
-    /// bookmark's button after Edit Note, and VoiceOver landed nowhere (B251).
+    /// `onAppear` is too early to ask for the keyboard where VoiceOver pressed
+    /// the button: the keyboard went to another bookmark's button instead, and
+    /// VoiceOver landed nowhere (B251). After a click it did come.
     private func noteField(_ prompt: String) -> some View {
         TextField(prompt, text: $noteText)
             .textFieldStyle(.roundedBorder)
