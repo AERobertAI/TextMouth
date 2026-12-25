@@ -621,6 +621,21 @@ final class KindlePageFileTests: XCTestCase {
         XCTAssertNil(KindlePageFile.companion(of: copy))
     }
 
+    /// A book whose page file does not read comes in without its pages, and the listener is told so: the file counts as
+    /// not taken in, so one another app sent the iPhone stays there (B281). One that reads is told of by nothing.
+    func testAPageFileThatDoesNotReadIsToldOf() throws {
+        let book = try harbourBook().data()
+        for (name, pages, isLeftOut) in [("Quay", [0, 1, 0, 1, 9], true), ("Harbour", try harbourPages(), false)] {
+            let source = try write(book: book, named: name + ".azw3", pageFile: pages)
+            let imported = try FileImportService.importFileWithReport(from: source)
+            addTeardownBlock { try? FileManager.default.removeItem(at: imported.book.tmbDirectory) }
+            XCTAssertEqual(imported.notice, isLeftOut ? KindlePageFileWording.leftOut(fileName: name + ".apnx") : nil)
+            XCTAssertEqual(imported.leftOutCompanion, isLeftOut, name)
+            XCTAssertEqual(imported.holdsAllOfOriginal, !isLeftOut, name)
+            XCTAssertEqual(KindlePageFile.companion(of: imported.book.bookFileURL) == nil, isLeftOut, name)
+        }
+    }
+
     /// A page file that is a link is kept as the file it points to, never as a link out of the package.
     func testAPageFileThatIsALinkIsKeptAsTheFileItPointsTo() throws {
         let elsewhere = try makeSandboxDirectory("KindleElsewhere").appendingPathComponent("pages.apnx")

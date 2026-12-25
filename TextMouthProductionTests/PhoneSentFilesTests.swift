@@ -283,7 +283,7 @@ final class PhoneSentFilesTests: XCTestCase {
         XCTAssertFalse(model.showError)
         let partial: [(String, (inout ImportedBook) -> Void)] = [
             ("Short", { $0.lacksSound = true }),
-            ("Uncaptioned", { $0.leftOutTranscript = true; $0.notice = "The transcript wasn't attached." }),
+            ("Uncaptioned", { $0.leftOutCompanion = true; $0.notice = "The transcript wasn't attached." }),
             ("Neighbour", { $0.tookOnlyPartOfOriginal = true; $0.archiveLeftovers = beside }),
         ]
         for (title, change) in partial {

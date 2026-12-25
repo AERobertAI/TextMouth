@@ -97,11 +97,12 @@ struct ImportedBook {
     /// left out of the book. Such an original is never deleted or offered
     /// for deletion.
     var lacksSound = false
-    /// Whether a transcript file found beside the audio wasn't attached,
-    /// which `notice` tells of. An archive that holds the file is then the
-    /// only copy of it, and is kept (B268); a file chosen by itself isn't
-    /// what holds it.
-    var leftOutTranscript = false
+    /// Whether a file found beside the book's own, an audio file's transcript
+    /// or a Kindle book's page file, wasn't taken in, which `notice` tells
+    /// of. An archive that holds the file is then the only copy of it, and is
+    /// kept (B268), as is one another app sent the iPhone (B281); a file
+    /// chosen by itself isn't what holds it.
+    var leftOutCompanion = false
     /// Whether the book's file was fetched from a web address (FR67): its
     /// "original" is then a working file of TextMouth's own, which is
     /// neither deleted by the "After Importing a Book" preference nor
@@ -144,7 +145,7 @@ struct ImportedBook {
     /// the text beside a talking book's audio, a narrated EPUB's pictures and
     /// a folder's other files don't keep it.
     var holdsAllOfOriginal: Bool {
-        !keepsOriginal && !lacksSound && !leftOutTranscript && archiveLeftovers?.otherBooks.isEmpty != false
+        !keepsOriginal && !lacksSound && !leftOutCompanion && archiveLeftovers?.otherBooks.isEmpty != false
     }
 
     /// What the reader is told when "After Importing a Book" would have
@@ -763,7 +764,7 @@ struct ZipImportResult {
     var notices: [ImportedBookNotice] = []
     /// Whether a book lacks sound that only the ZIP still holds
     /// (`ImportedBook.lacksSound`, B165), or a transcript
-    /// (`ImportedBook.leftOutTranscript`, B268), which keeps the ZIP.
+    /// (`ImportedBook.leftOutCompanion`, B268), which keeps the ZIP.
     var lacksSound = false
     /// Books that were imported without all they hold (`Missing`), by file,
     /// each with its extraction report's sentences. They keep the ZIP.
@@ -1531,6 +1532,8 @@ enum FileImportService {
 
             try run.begin(.copying, in: staging.directory)
             let stagedFile = try stageContent(of: sourceURL, format: format, package: package, in: staging.directory)
+            // Asked now: the staged copy moves as the book is published.
+            let pageFileNotice = format == .mobi ? KindlePageFile.noticeOfOneLeftOut(beside: sourceURL, copy: stagedFile) : nil
 
             // A braille book's table, read from the setting once, so the
             // version recorded with it is that table's (review R2).
@@ -1620,6 +1623,10 @@ enum FileImportService {
             }
             imported.isFromWeb = web != nil
             imported.notice = joinedNotices(narrationNotice, imported.notice)
+            if let pageFileNotice {
+                imported.notice = joinedNotices(pageFileNotice, imported.notice)
+                imported.leftOutCompanion = true
+            }
             return imported
         }
     }
@@ -2509,7 +2516,7 @@ enum FileImportService {
         // the transcripts not attached, as one message.
         return ImportedBook(
             book: book, report: content.report, notice: joinedNotices(run.audioNotice, transcriptNotice), lacksSound: run.lacksSound,
-            leftOutTranscript: transcriptNotice != nil
+            leftOutCompanion: transcriptNotice != nil
         )
     }
 
@@ -3230,7 +3237,7 @@ enum FileImportService {
                         )
                     )
                 }
-                lacksSound = lacksSound || imported.lacksSound || imported.leftOutTranscript
+                lacksSound = lacksSound || imported.lacksSound || imported.leftOutCompanion
             } catch is ImportCancelled {
                 // The reader cancelled while this book converted (a textutil
                 // child was killed): the batch stops here as it does between
@@ -3906,7 +3913,7 @@ enum FileImportService {
                 pairingIn: audioDirectory,
                 run: &run
             )
-            imported.tookOnlyPartOfOriginal = !others.isEmpty || imported.leftOutTranscript
+            imported.tookOnlyPartOfOriginal = !others.isEmpty || imported.leftOutCompanion
             imported.archiveLeftovers = ArchiveLeftovers(archiveName: shown.lastPathComponent, isOfDAISYBook: false, otherBooks: others)
             return imported
         }
