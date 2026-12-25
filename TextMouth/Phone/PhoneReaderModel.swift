@@ -413,10 +413,11 @@ final class PhoneReaderModel {
         }
         // The restart gesture's words come before its book, as a shake's do.
         // VoiceOver says nothing for an app that isn't in front, so with the
-        // iPhone locked the book plays at once.
+        // iPhone locked the book's own voice says them.
         reader.phoneHooks.restartSleepTimer = { [weak self, weak reader] in
             guard let self, let reader else { return }
-            guard PlatformApplication.isActive, let words = self.restartEndedSleepTimer(in: reader) else {
+            guard PlatformApplication.isActive else { return self.restartSleepTimerAloud(in: reader) }
+            guard let words = self.restartEndedSleepTimer(in: reader) else {
                 return reader.restartOrStartLastSleepTimer()
             }
             PhoneSheetFarewell.say([words], thenRun: { [weak self, weak reader] in
@@ -614,6 +615,27 @@ final class PhoneReaderModel {
               !reader.isPlaybackUnderWay, !reader.isYetToLoad,
               let last = timer.lastUsedDuration else { return nil }
         return PhoneAnnouncer.joined(startAgain(last, in: reader).map(\.message))
+    }
+
+    /// The restart gesture in `reader`'s book while the iPhone is locked, or
+    /// another app is in front, where VoiceOver says nothing for TextMouth: the
+    /// timer, still running or not, starts again at its full length, the
+    /// book's voice says "Timer restarted: 30 minutes.", and the book plays on
+    /// or starts (B131, the user's answer of December 25, 2026). The reader's
+    /// own command answers, unheard, where there is no voice or no timer to
+    /// name: the book has still to load, or none was ever set.
+    func restartSleepTimerAloud(in reader: ReaderViewModel) {
+        let timer = reader.sleepTimerService
+        let running = timer.isActive ? timer : reader.sleepTimerComingHere
+        guard !reader.isYetToLoad, let duration = running?.duration ?? timer.lastUsedDuration else {
+            return reader.restartOrStartLastSleepTimer()
+        }
+        let said = running == nil ? startAgain(duration, in: reader).map(\.message)
+            : [ReaderViewModel.sleepTimerRestartedAnnouncement(duration)]
+                + collect { reader.restartSleepTimer(startPlaybackIfNeeded: false) }.map(\.message)
+        invalidate()
+        guard let words = PhoneAnnouncer.joined(said) else { return }
+        reader.sayInTheBooksVoiceThenPlay(words)
     }
 
     /// Plays `heard`'s book, on the screen or behind it, once the words of its

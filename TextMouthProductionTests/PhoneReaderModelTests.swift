@@ -514,6 +514,38 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertNil(model.restartEndedSleepTimer(in: reader), "A running timer is reset, not restarted")
     }
 
+    /// With the iPhone locked the book's voice says that the timer has started
+    /// again, one that had ended and one still running, and VoiceOver is given
+    /// nothing (B131). With none ever set, or the book still to load, the
+    /// reader's own command answers and no voice speaks.
+    func testTheRestartGestureOfALockedPhoneSpeaksInTheBooksVoice() throws {
+        preserveSleepTimers()
+        let (model, reader) = makeModel()
+        reader.sleepTimerService._resetForTesting()
+        var spoken: [String] = []
+        reader._whereAmIUtteranceRecorderForTesting = { spoken.append($0.speechString) }
+        defer {
+            reader.sleepTimerService.stop()
+            reader.stop()
+        }
+
+        model.restartSleepTimerAloud(in: reader)
+        XCTAssertEqual(spoken, [], "No timer was ever set")
+        _ = try endHeadingTimer(of: reader)
+
+        model.restartSleepTimerAloud(in: reader)
+        XCTAssertEqual(spoken, ["Timer restarted: End of heading."])
+        XCTAssertEqual(reader.sleepTimerService.duration, .endOfHeading)
+        XCTAssertTrue(reader.sleepTimerService.isActive)
+        XCTAssertTrue(reader.whereAmIWillPlayBook, "The book does not follow the words")
+
+        reader.startSleepTimer(duration: .minutes(30))
+        model.restartSleepTimerAloud(in: reader)
+        XCTAssertEqual(spoken.last, "Timer restarted: 30 minutes.")
+        XCTAssertEqual(reader.sleepTimerService.duration, .minutes(30))
+        XCTAssertEqual(posted, [], "VoiceOver was given the words too")
+    }
+
     /// The Sleep Timer sheet's play, which comes once its words have been
     /// said, starts the book the sheet was over and no other: another book may
     /// have taken the screen by then (B148).

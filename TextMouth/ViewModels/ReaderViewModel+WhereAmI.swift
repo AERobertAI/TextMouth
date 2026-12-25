@@ -59,6 +59,24 @@ extension ReaderViewModel {
         }
     }
 
+    /// Says `words` as Where Am I? says a summary, in the book's voice and
+    /// between the same two sounds, then plays the book, whether or not it
+    /// played before (B131). They take the place of a summary being spoken.
+    /// Whatever ends a summary ends them: Pause leaves the book paused, and a
+    /// skip or a press of Where Am I? plays it at once.
+    func sayInTheBooksVoiceThenPlay(_ words: String) {
+        if isWhereAmISpeaking {
+            replaceWhereAmISynthesizer()
+        } else {
+            #if os(iOS)
+            guard phoneHooks.audioMayStart() else { return }
+            #endif
+            pauseBookForWhereAmI()
+        }
+        speakWhereAmI(words)
+        holdPlayForWhereAmI()
+    }
+
     /// Begins an announcement: records whether the book plays, plays the
     /// start sound, and pauses the book if it plays.
     ///
