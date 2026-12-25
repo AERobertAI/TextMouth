@@ -806,8 +806,13 @@ final class OnDiskContractTests: XCTestCase {
                     // 1.3.0 (December 21, 2026) divided words are whole (DR07),
                     // lists are lists (DR08), EBAE's numbers keep their digits
                     // (B147), and British books are read with EBAE's table
-                    // (B155).
-                    "braille": "1.3.0",
+                    // (B155). At 1.4.0 (December 24, 2026) divided words in
+                    // doubt keep no space (FU85), lines continued by a sign,
+                    // contents pages, and paragraphs set in are whole (FU88),
+                    // and more of UEB's and EBAE's signs are read right
+                    // (B219, B226, FU99). 1.3.0 shipped in 0.6.11 and 0.6.12,
+                    // so 0.6.13 reads each braille book again once.
+                    "braille": "1.4.0",
                     // B73 rebuilds Kindle text changed by a page file. At 1.1.2 such a
                     // page begins at its word in Chinese, Japanese, and Thai too (B81).
                     "mobi": "1.1.4",
