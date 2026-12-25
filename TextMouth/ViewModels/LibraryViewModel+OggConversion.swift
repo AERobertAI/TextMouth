@@ -743,7 +743,7 @@ extension LibraryViewModel {
             try ImportAudioConverter.renameTracks(of: named, inManifestOf: folder, bookID: book.id)
             let index = current.renamingAudioFiles(renames)
             guard let committed = try LibraryPersistenceService.saveContentAnalysis(for: book, index: index, cacheFormatVersion: nil) else {
-                try? ImportAudioConverter.renameTracks(of: named.map(\.reversed), inManifestOf: folder, bookID: book.id)
+                _ = try? ImportAudioConverter.renameTracks(of: named.map(\.reversed), inManifestOf: folder, bookID: book.id)
                 ImportAudioConverter.discard(named)
                 return nil
             }
@@ -758,7 +758,7 @@ extension LibraryViewModel {
             )
             return (edit, named)
         } catch {
-            try? ImportAudioConverter.renameTracks(of: named.map(\.reversed), inManifestOf: folder, bookID: book.id)
+            _ = try? ImportAudioConverter.renameTracks(of: named.map(\.reversed), inManifestOf: folder, bookID: book.id)
             ImportAudioConverter.discard(named)
             throw error
         }
