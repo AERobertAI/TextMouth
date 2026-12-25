@@ -89,3 +89,95 @@ extension Book {
             && pageReaderVersion == refusedReadingNote(stampedBefore: FileStamp(of: bookFileURL))
     }
 }
+
+// MARK: - An Audiobook Whose Analysis Fails (B105)
+
+/// What this device remembers of an audiobook it could not analyze, so that
+/// each launch doesn't try it again: the analysis fails on the same files
+/// until they, or TextMouth, change. Opening the book always tries. The
+/// memory is this device's own, in its Caches folder, since another device's
+/// decoders may read what these can't.
+///
+/// Only what the analyzer says of the files is remembered
+/// (`AudioParseError`), and for a file it can't play only after that file has
+/// been read to its end, since a disk that fails can look like damage. Every
+/// other failure may pass by itself and is tried at the next launch.
+enum AudioAnalysisFailures {
+    /// What a failure was, and what it was a failure of.
+    private struct Memory: Codable, Equatable {
+        /// The TextMouth and index that analyzed (`ReadingTextCache.currentProducer`).
+        var analyzer: String
+        /// The digest of the files' names, sizes, and dates.
+        var files: String
+        /// The analyzer's words, for the log and for anyone reading the file.
+        var cause: String
+    }
+
+    /// The tag of the debug log's line.
+    private static let tag = "AUDIO_ANALYSIS_FAILED"
+
+    /// Whether `book`'s last analysis on this device failed, and its files
+    /// and TextMouth are as they were then.
+    static func stillStands(for book: Book, in folder: URL = MachineLocalPaths.audioAnalysisFailures) -> Bool {
+        guard let data = try? Data(contentsOf: memory(of: book, in: folder)),
+              let kept = try? JSONDecoder().decode(Memory.self, from: data),
+              kept.analyzer == ReadingTextCache.currentProducer else { return false }
+        return kept.files == signature(of: book)
+    }
+
+    /// Notes that `book`'s analysis threw `error`, with one line in the debug
+    /// log saying why and what comes next.
+    static func note(
+        _ error: any Error, of book: Book, access: MaintenanceFileAccess,
+        in folder: URL = MachineLocalPaths.audioAnalysisFailures
+    ) {
+        // The analyzer's own errors name a file by its path inside the book;
+        // any other error could name one by its absolute path.
+        let failure = error as NSError
+        let parsing = error as? AudioParseError
+        let cause = parsing.map { String(describing: $0) } ?? "error \(failure.code) in \(failure.domain)" // l10n: no (debug log text)
+        var remembered = false
+        if let parsing, fileNamed(by: parsing, of: book).map({ (try? access.hasher.digestOfFile($0)) != nil }) ?? true,
+           let files = signature(of: book) {
+            let kept = Memory(analyzer: ReadingTextCache.currentProducer, files: files, cause: cause)
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try JSONEncoder().encode(kept).write(to: memory(of: book, in: folder), options: .atomic)
+                remembered = true
+            } catch {}
+        }
+        let next = remembered
+            ? "not analyzed again until its files or TextMouth change" // l10n: no (debug log text)
+            : "analyzed again at the next launch" // l10n: no (debug log text)
+        DiagnosticLog.event(.storage, "\(tag): \(book.title): \(next): \(cause)")
+    }
+
+    /// Where `book`'s memory is kept.
+    private static func memory(of book: Book, in folder: URL) -> URL {
+        folder.appendingPathComponent("\(book.id.uuidString).json", isDirectory: false)
+    }
+
+    /// The file `error` names as unplayable, where `book`'s audio is.
+    private static func fileNamed(by error: AudioParseError, of book: Book) -> URL? {
+        guard case .unplayableFile(let file, _) = error else { return nil }
+        let audio = book.bookFileURL
+        return FolderContents.isFolder(audio) ? audio.appendingPathComponent(file) : audio
+    }
+
+    /// A digest of the name, size, and date of each file the analysis of
+    /// `book` reads: its one file, or its tracks and their manifest. Nil when
+    /// none can be stamped.
+    private static func signature(of book: Book) -> String? {
+        let audio = book.bookFileURL
+        var files = [audio]
+        if FolderContents.isFolder(audio) {
+            files = (try? AudioBookParser.audioFiles(in: audio, scan: .package)) ?? []
+            if let manifest = AudioManifestLocation.find(in: audio) { files.append(manifest.url) }
+        }
+        let lines = files.compactMap { file in
+            FileStamp(of: file).map { "\(file.path.dropFirst(audio.path.count)) \($0.byteCount) \($0.modificationTimeNanoseconds)" } // l10n: no (a stored signature)
+        }
+        guard !lines.isEmpty, lines.count == files.count else { return nil }
+        return FingerprintHasher.md5.digestOfData(Data(lines.joined(separator: "\n").utf8))
+    }
+}

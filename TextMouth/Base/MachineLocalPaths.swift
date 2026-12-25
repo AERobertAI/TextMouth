@@ -140,6 +140,13 @@ package enum MachineLocalPaths {
         caches.appendingPathComponent("Transcript Audio Checks", isDirectory: true)
     }
 
+    /// Why the analysis of an audiobook failed, with what its files and
+    /// TextMouth were then (`AudioAnalysisFailures`, B105): the launch leaves
+    /// such a book alone until one of them changes.
+    package static var audioAnalysisFailures: URL {
+        caches.appendingPathComponent("Audio Analysis Failures", isDirectory: true)
+    }
+
     /// Each EPUB's chapter-to-document map, kept for the formatted Book
     /// content (`FormattedDocumentMapCache`): found again from the book's
     /// file whenever macOS or iOS empties the Caches folder.
