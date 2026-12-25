@@ -332,6 +332,56 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         XCTAssertFalse(timer.exists, "The Sleep Timer stayed over the Library")
     }
 
+    /// Command-Left Bracket is Go Back in the reader, as on the Mac (FR122).
+    /// It undoes the last jump, does nothing behind a sheet, and is in the
+    /// reader's list of shortcuts. The Headings button says where the book is.
+    func testCommandLeftBracketGoesBackInTheReader() throws {
+        try requireSound("Sending the reader's keyboard shortcuts")
+        let book = try writeFileToSend(named: "Three Ferries.md", data: Data(PhoneHeadingsVoiceOverUITests.text.utf8))
+        let app = try launchIntoTheReader(sendingBookAt: book)
+        let timer = app.navigationBars["Sleep Timer"]
+        /// Presses `key` with `modifiers` once the screen is still: a screen that comes or goes takes no key.
+        func press(_ key: String, _ modifiers: XCUIElement.KeyModifierFlags) throws {
+            try waitUntilStill(app)
+            app.typeKey(key, modifierFlags: modifiers)
+        }
+        /// Fails unless the book comes to be at the heading `name`.
+        func assertPlace(_ name: String, _ when: String, line: UInt = #line) {
+            let there = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "value BEGINSWITH %@", name), object: app.buttons["Headings"]
+            )
+            XCTAssertEqual(
+                XCTWaiter().wait(for: [there], timeout: Self.patience), .completed,
+                "The book is not at \(name) \(when):\n\(app.debugDescription)", line: line
+            )
+        }
+
+        assertPlace("Pier", "at first")
+        _ = try openReaderSheet("Headings", titled: "Headings", waitingFor: "Back to Book", in: app)
+        button(beginning: "Quay", in: app).tap()
+        XCTAssertTrue(app.navigationBars["Headings"].waitForNonExistence(timeout: Self.patience), "The heading left its list open")
+        assertPlace("Quay", "after the jump")
+
+        try press("t", [.command, .shift])
+        assertStaysOpen(timer, in: app)
+        try press("[", .command)
+        try press("t", [.command, .shift])
+        XCTAssertTrue(timer.waitForNonExistence(timeout: Self.patience), "Its own key left the Sleep Timer open")
+        assertPlace("Quay", "after Go Back's key behind a sheet")
+
+        try press("[", .command)
+        assertPlace("Pier", "after Go Back's key")
+
+        try press("/", .command)
+        assertStaysOpen(app.navigationBars["Shortcuts"], in: app)
+        let row = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH 'Go Back' AND label CONTAINS 'Command + Left Bracket'")).firstMatch
+        XCTAssertTrue(
+            Self.repeatUntil(row.exists, atMost: 5) { app.swipeUp() }, "The reader's list has no Go Back:\n\(app.debugDescription)"
+        )
+        keepScreenshot(of: app, named: "Go Back in the reader's shortcuts")
+    }
+
     /// Command-B asks before it removes a bookmark with a note, in a sheet as
     /// in the reader, and Cancel keeps it (FU89).
     func testCommandBInASheetAsksBeforeRemovingANote() throws {

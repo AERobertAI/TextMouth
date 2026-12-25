@@ -36,7 +36,7 @@ final class PhoneHeadingsVoiceOverUITests: TextMouthUITestCase {
     /// What the row of the heading being read has in its name.
     private static let mark = "(current heading)"
 
-    /// A book of three short chapters.
-    private static let text = ["Pier", "Deck", "Quay"].map { "# \($0)\n\nThe ferry left at noon, as the notice said.\n" }
+    /// A book of three short chapters, which `ScreenOpeningUITests` reads too.
+    static let text = ["Pier", "Deck", "Quay"].map { "# \($0)\n\nThe ferry left at noon, as the notice said.\n" }
         .joined(separator: "\n")
 }

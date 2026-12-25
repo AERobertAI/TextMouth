@@ -435,7 +435,7 @@ extension PhoneShortcuts {
     /// Reuse the control's action, including its confirmation for a note.
     static let controls: [ShortcutAction: PhoneReaderControl] = [
         .togglePlayback: .play, .skipBackward: .skipBackward, .skipForward: .skipForward,
-        .searchInBook: .searchInBook, .goToPage: .goTo, .addBookmark: .addBookmark,
+        .searchInBook: .searchInBook, .goToPage: .goTo, .goBack: .returnToPlace, .addBookmark: .addBookmark,
         .showBookmarkList: .bookmarks, .showHeadingList: .headings, .showSleepTimer: .sleepTimer,
         .switchBookContent: .showTextAs, .whereAmI: .whereAmI, .showBookInfo: .bookInfo,
         .previousInFolder: .previousInFolder, .nextInFolder: .nextInFolder,

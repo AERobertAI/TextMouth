@@ -261,7 +261,7 @@ The words read aloud and the highlight are as in plain text.
 - A picture with no description is called "Picture"; one the book marks as decoration is passed over.
 - A footnote's link says "Footnote 3".
 - A link to another place in the book, such as a contents page's entry or a footnote, moves the text and VoiceOver there, and the speech stays where it was.
-  Return, after Go To ("Return to previous reading position"), brings the text and VoiceOver back to the link.
+  Return, after Go To ("Return to previous reading position"), or Command-Left Bracket on a hardware keyboard, brings the text and VoiceOver back to the link.
 - The book's text follows the iPhone's text size, unless the book's style fixes the size of its text.
 - Use the book's style, under Reading in Settings, turns the publisher's fonts, colors, and layout off, and the text then takes the iPhone's text size in any book.
   In Dark Mode the book's page keeps the book's colors, which are usually dark text on a light page; with the switch off, the text takes the system's colors, as TextMouth's own page does.
