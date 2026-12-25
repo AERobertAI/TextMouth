@@ -119,6 +119,18 @@ enum AudioEditorWording {
         InterfaceText.line("audioEditor.historyUnusableExplanation", "A copy was kept in the book's package. Start over with no edits, or cancel.")
     }
 
+    /// The question asked when saved edits no longer fit the book's audio.
+    static func editsDoNotFitQuestion(book: String) -> String {
+        // Translators: Question asked when saved audio edits of a book can no longer be applied to its audio. %@ is the book's title.
+        InterfaceText.line("audioEditor.editsDoNotFitQuestion", "Saved edits of \(book) no longer fit its audio.")
+    }
+
+    /// What starting over does to edits that no longer fit.
+    static var editsDoNotFitExplanation: String {
+        // Translators: Explains the question about audio edits that no longer fit: a likely cause, then what Start Over does.
+        InterfaceText.line("audioEditor.editsDoNotFitExplanation", "The audio file may have been changed by another program. Start over to edit the audio as it is now; a copy of the old edits is kept in the book's package.")
+    }
+
     /// The button that starts over with an empty history.
     static var startOverButton: String {
         // Translators: Button that starts the audio editor over with an empty edit history, when the saved history can't be read.

@@ -87,6 +87,33 @@ enum AudioEditPackage {
         return isInsidePackage(relative) ? relative : nil
     }
 
+    // MARK: Setting Edits Aside
+
+    /// Keeps what starting `list` over would lose (B208), before the list is
+    /// taken out of the history of the package at `package`: a copy of
+    /// edits.json beside it, and of each take its edits recorded, which no
+    /// list uses afterwards and `removeUnusedTakes` would delete. Returns
+    /// the history copy's name.
+    /// - Throws: when either copy can't be made, so nothing is set aside.
+    static func keepSetAside(_ list: AudioEditList, inPackage package: URL) throws -> String {
+        let history = historyURL(in: package)
+        let bytes = try Data(contentsOf: history)
+        guard let copy = SavedFile.preserveUnusable(history, bytes: bytes, marker: ".set-aside-") else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        let kept = package.appendingPathComponent("\(folderName)/takes-set-aside", isDirectory: true)
+        for take in Set(list.entries.compactMap { $0.edit.take?.file }) {
+            guard let source = url(of: take, in: package), FileManager.default.fileExists(atPath: source.path) else { continue }
+            try FileManager.default.createDirectory(at: kept, withIntermediateDirectories: true)
+            let destination = kept.appendingPathComponent(source.lastPathComponent)
+            // A take already kept by an earlier start over is the same audio.
+            if !FileManager.default.fileExists(atPath: destination.path) {
+                try FileManager.default.copyItem(at: source, to: destination)
+            }
+        }
+        return copy.lastPathComponent
+    }
+
     // MARK: Keeping an Original
 
     /// Keeps a copy of `audioFile`, a path inside the package at `package`,

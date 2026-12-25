@@ -20617,6 +20617,318 @@
         }
       }
     },
+    "audioEditor.editsDoNotFitExplanation" : {
+      "comment" : "Explains the question about audio edits that no longer fit: a likely cause, then what Start Over does.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ربما غيّر برنامج آخر الملف الصوتي. ابدأ من جديد لتعديل الصوت كما هو الآن؛ وتُحفظ نسخة من التعديلات القديمة في حزمة الكتاب."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "অন্য কোনো প্রোগ্রাম হয়তো অডিও ফাইলটি বদলে দিয়েছে। অডিওটি এখন যেমন আছে তেমন অবস্থায় সম্পাদনা করতে নতুন করে শুরু করুন; পুরনো সম্পাদনাগুলোর একটি কপি বইয়ের প্যাকেজে রাখা হয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vielleicht hat ein anderes Programm die Audiodatei geändert. Fange neu an, um das Audio so zu bearbeiten, wie es jetzt ist; eine Kopie der alten Bearbeitungen bleibt im Paket des Buchs."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The audio file may have been changed by another program. Start over to edit the audio as it is now; a copy of the old edits is kept in the book's package."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Puede que otro programa haya cambiado el archivo de audio. Empieza de nuevo para editar el audio tal como está ahora; se conserva una copia de las ediciones anteriores en el paquete del libro."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "شاید برنامه‌ی دیگری فایل صوتی را تغییر داده باشد. برای ویرایش صدا به همان صورت فعلی، از ابتدا شروع کنید؛ یک نسخه از ویرایش‌های قبلی در بسته‌ی کتاب نگه داشته می‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un autre programme a peut-être changé le fichier audio. Recommencez pour modifier l’audio tel qu’il est maintenant ; une copie des anciennes modifications est conservée dans le paquet du livre."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ייתכן שתוכנה אחרת שינתה את קובץ השמע. התחל מחדש כדי לערוך את השמע כפי שהוא עכשיו; עותק של העריכות הקודמות נשמר בחבילת הספר."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "हो सकता है किसी और प्रोग्राम ने ऑडियो फ़ाइल बदल दी हो। ऑडियो जैसा अभी है वैसे ही संपादित करने के लिए नए सिरे से शुरू करें; पुराने संपादनों की एक प्रति पुस्तक के पैकेज में रखी जाती है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mungkin program lain telah mengubah file audio. Mulai dari awal untuk mengedit audio sebagaimana adanya sekarang; salinan edit lama disimpan di paket buku."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il file audio potrebbe essere stato cambiato da un altro programma. Ricomincia per modificare l’audio così com’è ora; una copia delle vecchie modifiche viene conservata nel pacchetto del libro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "別のプログラムがオーディオファイルを変更した可能性があります。最初からやり直すと、現在のオーディオを編集できます。以前の編集のコピーはブックのパッケージ内に保管されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "다른 프로그램이 오디오 파일을 변경했을 수 있습니다. 처음부터 다시 시작하면 현재 상태의 오디오를 편집할 수 있으며, 이전 편집의 사본은 책 패키지에 보관됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Misschien heeft een ander programma het audiobestand gewijzigd. Begin opnieuw om de audio te bewerken zoals die nu is; een kopie van de oude bewerkingen blijft in het pakket van het boek."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Być może inny program zmienił plik dźwiękowy. Zacznij od nowa, aby edytować dźwięk w obecnej postaci; kopia dawnych edycji zostaje w pakiecie książki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Talvez outro programa tenha alterado o arquivo de áudio. Recomece para editar o áudio como ele está agora; uma cópia das edições antigas é mantida no pacote do livro."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Возможно, аудиофайл изменила другая программа. Начните заново, чтобы редактировать аудио в нынешнем виде; копия старых правок сохраняется в пакете книги."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ett annat program kan ha ändrat ljudfilen. Börja om för att redigera ljudet som det är nu; en kopia av de gamla redigeringarna sparas i bokens paket."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "โปรแกรมอื่นอาจเปลี่ยนไฟล์เสียง เริ่มใหม่เพื่อแก้ไขเสียงตามที่เป็นอยู่ตอนนี้ สำเนาของการแก้ไขเดิมจะเก็บไว้ในแพ็กเกจของหนังสือ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ses dosyasını başka bir program değiştirmiş olabilir. Sesi şimdiki haliyle düzenlemek için baştan başlayın; eski düzenlemelerin bir kopyası kitabın paketinde saklanır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Можливо, аудіофайл змінила інша програма. Почніть спочатку, щоб редагувати аудіо в нинішньому вигляді; копія старих правок зберігається в пакеті книги."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ممکن ہے کسی اور پروگرام نے آڈیو فائل بدل دی ہو۔ آڈیو جیسی اب ہے ویسی ہی ترمیم کرنے کے لیے نئے سرے سے شروع کریں؛ پرانی ترامیم کی ایک کاپی کتاب کے پیکیج میں رکھی جاتی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Có thể một chương trình khác đã thay đổi tệp âm thanh. Hãy bắt đầu lại để chỉnh sửa âm thanh như hiện tại; một bản sao của các chỉnh sửa cũ được giữ trong gói của sách."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "音频文件可能已被其他程序更改。重新开始即可编辑现在的音频；旧编辑的副本会保留在图书的包中。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "音訊檔案可能已被其他程式更改。重新開始即可編輯目前的音訊；舊編輯的副本會保留在書籍套件中。"
+          }
+        }
+      }
+    },
+    "audioEditor.editsDoNotFitQuestion" : {
+      "comment" : "Question asked when saved audio edits of a book can no longer be applied to its audio. %@ is the book's title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لم تعد التعديلات المحفوظة على %@ تناسب صوته."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@-এর সংরক্ষিত সম্পাদনাগুলো আর এর অডিওর সঙ্গে মেলে না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gesicherte Bearbeitungen von %@ passen nicht mehr zum Audio."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved edits of %@ no longer fit its audio."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Las ediciones guardadas de %@ ya no coinciden con su audio."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ویرایش‌های ذخیره‌شده‌ی %@ دیگر با صدای آن سازگار نیست."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Les modifications enregistrées de %@ ne correspondent plus à son audio."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "העריכות השמורות של %@ כבר לא מתאימות לשמע שלו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ के सहेजे गए संपादन अब इसके ऑडियो से मेल नहीं खाते।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Edit tersimpan pada %@ tidak lagi cocok dengan audionya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le modifiche salvate di %@ non corrispondono più al suo audio."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@の保存済みの編集は、このオーディオに合わなくなりました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@의 저장된 편집이 더 이상 오디오와 맞지 않습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De bewaarde bewerkingen van %@ passen niet meer bij de audio."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zapisane edycje książki %@ nie pasują już do jej dźwięku."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "As edições salvas de %@ não correspondem mais ao áudio."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Сохранённые правки «%@» больше не соответствуют аудио."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sparade redigeringar av %@ passar inte längre ljudet."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "การแก้ไขที่บันทึกไว้ของ %@ ไม่ตรงกับเสียงอีกต่อไป"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ için kaydedilmiş düzenlemeler artık sesine uymuyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Збережені правки для %@ більше не відповідають аудіо."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ کی محفوظ شدہ ترامیم اب اس کی آڈیو سے میل نہیں کھاتیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Các chỉnh sửa đã lưu của %@ không còn khớp với âm thanh."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”已存储的编辑与其音频不再相符。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」已儲存的編輯與其音訊不再相符。"
+          }
+        }
+      }
+    },
     "audioEditor.editsLabel" : {
       "comment" : "Label of the number of edits made, in the audio editor's Audio Info sheet.",
       "extractionState" : "manual",
