@@ -280,15 +280,15 @@ package enum PageImageReader {
     ) -> any Error {
         if let stop = diagnostics.recognitionStop { return TextRecognitionStopped(stop) }
         if let reason = diagnostics.ocrUnavailableReason {
-            return .recognitionUnavailable(book.subject, reason: reason)
+            return PageImageError.recognitionUnavailable(book.subject, reason: reason)
         }
         if book.pageCount == 1 {
             if let firstUnreadable { return firstUnreadable }
-            if let firstRecognitionFailure { return .recognitionUnavailable(book.subject, reason: firstRecognitionFailure) }
+            if let firstRecognitionFailure { return PageImageError.recognitionUnavailable(book.subject, reason: firstRecognitionFailure) }
         }
         if let problem = diagnostics.problem {
-            return .noPageReadable(problem)
+            return PageImageError.noPageReadable(problem)
         }
-        return .noText(book.subject, pageCount: book.pageCount)
+        return PageImageError.noText(book.subject, pageCount: book.pageCount)
     }
 }

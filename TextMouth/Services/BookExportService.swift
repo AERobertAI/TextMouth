@@ -1304,6 +1304,8 @@ enum BookExportService {
         // question uses to say whether more such chapters may follow.
         let textFilesAfter = Self.textFileCounts(after: files)
         for (number, planned) in files.enumerated() {
+            // What the walk of a text conversion tells, as this file's progress.
+            let chapterReached = chapters.map { Self.chapterReport(ofFile: number, of: files.count, to: $0) }
             if token.isCancelled {
                 outcome.wasCancelled = true
                 break
@@ -1316,13 +1318,7 @@ enum BookExportService {
                 delivery: delivery,
                 memoryGuard: memoryGuard,
                 deepChapters: questioner?.decider(for: planned.book, filesAfter: textFilesAfter[number]),
-                chapterReached: chapters.map { report in
-                    { done, total in
-                        report(BookExportProgress(
-                            done: number, total: files.count, chapter: BookExportChapter(done: done, total: total)
-                        ))
-                    }
-                },
+                chapterReached: chapterReached,
                 into: &outcome
             )
             // A Stop pressed during this file ended it, and the export too.
@@ -1331,6 +1327,17 @@ enum BookExportService {
         }
         logOutcome(outcome, offers: offers)
         return outcome
+    }
+
+    /// A walk's chapter report that tells `report` how far the export of
+    /// `total` files is while file number `done` is walked (DR23).
+    private static func chapterReport(
+        ofFile done: Int, of total: Int, to report: @escaping @Sendable (BookExportProgress) -> Void
+    ) -> ExportChapterReport {
+        { chaptersDone, chapters in
+            let chapter = BookExportChapter(done: chaptersDone, total: chapters)
+            report(BookExportProgress(done: done, total: total, chapter: chapter))
+        }
     }
 
     /// For each of `files`, how many files after it are text conversions,
