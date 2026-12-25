@@ -507,7 +507,8 @@ struct BookFileReading: Equatable, Sendable {
         }
     }
 
-    /// What this reading of `book`, which its row's checksum may describe, says of that checksum.
+    /// What this reading of `book`, which its row's checksum may describe, says of that checksum. It can read the whole
+    /// file again, and what a ZIP holds, so never on the main thread; it downloads nothing.
     /// - Parameter isHeldElsewhere: Whether another book's file has that very checksum, asked only where nothing else
     ///   tells. This one's file then isn't it, whatever it was converted from.
     func verdict(on book: Book, isHeldElsewhere: () -> Bool = { false }) -> Verdict {
@@ -517,9 +518,9 @@ struct BookFileReading: Equatable, Sendable {
             return !FolderContents.isFolder(file) && isHeldElsewhere() ? .isAnothers : .isUnproven
         }
         // A DAISY book or one that came as a folder is known by the checksum of what it was packed from.
-        guard let isTheFiles = try? FileImportService.content(at: file, of: book.format, hasChecksum: book.md5Hash) else {
-            return .isUnproven
-        }
+        guard let isTheFiles = try? DatalessFiles.withoutDownloading({
+            try FileImportService.content(at: file, of: book.format, hasChecksum: book.md5Hash)
+        }) else { return .isUnproven }
         return isTheFiles ? .isTheFiles : .isAnothers
     }
 }
