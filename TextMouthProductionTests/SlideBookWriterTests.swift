@@ -293,13 +293,11 @@ final class SlideBookWriterTests: XCTestCase {
         return (try book(bare), try book(html))
     }
 
-    /// Where a bookmark on `phrase`, saved in chapter `chapter` of `old`,
-    /// goes when `new` takes its place.
-    private func moved(
-        _ phrase: String, inChapter chapter: Int, occurrence: Int = 0, from old: DocumentContent, to new: DocumentContent
-    ) throws -> TextPlace {
+    /// Where a bookmark on the `occurrence`-th `phrase` (from 0) of `old`, a
+    /// deck's one chapter, goes when `new` takes its place.
+    private func moved(_ phrase: String, occurrence: Int = 0, from old: DocumentContent, to new: DocumentContent) throws -> TextPlace {
         let texts = old.chapters.map(\.text)
-        let place = try Phrase.place(of: phrase, inChapter: chapter, of: texts, occurrence: occurrence)
+        let place = try Phrase.place(of: phrase, inChapter: 0, of: texts, occurrence: occurrence)
         let bookmark = Bookmark(
             number: 1, chapterIndex: place.chapter, characterOffset: place.offset, anchor: try SavedPlace.anchor(at: place, in: texts)
         )
@@ -331,7 +329,7 @@ final class SlideBookWriterTests: XCTestCase {
         )
         XCTAssertEqual(moved.skippedHeadings.map(\.label), ["Slide 2: Tide Windows"])
         XCTAssertEqual(moved.waitingSkippedHeadings, [])
-        XCTAssertEqual(try self.moved("Radio channel", inChapter: 1, from: old, to: new), try Phrase.place(of: "Radio channel", inChapter: 1, of: newTexts))
+        XCTAssertEqual(try self.moved("Radio channel", from: old, to: new), try Phrase.place(of: "Radio channel", inChapter: 0, of: newTexts))
     }
 
     /// So do bookmarks in the titles themselves, in a deck that names three
@@ -354,17 +352,19 @@ final class SlideBookWriterTests: XCTestCase {
             ["1: Slide 1: Moorings", "1: Slide 2", "1: Slide 3: Moorings", "1: 4. Ropes", "1: Slide 5: Moorings"]
         )
         let newTexts = new.chapters.map(\.text)
-        for (phrase, chapter, occurrence) in [
-            ("Moorings", 0, 0), ("Moorings", 0, 1), ("Lines are", 0, 0), ("Slide 2", 1, 0), ("Radio", 1, 0), ("Moorings", 2, 0),
-            ("Fenders", 2, 0), ("Ask who", 2, 0), ("4. Ropes", 3, 0), ("Moorings", 4, 0), ("The harbour master", 4, 0),
+        // “Moorings” is slide 1's title and first words, then the titles of
+        // slides 3 and 5.
+        for (phrase, occurrence) in [
+            ("Moorings", 0), ("Moorings", 1), ("Lines are", 0), ("Slide 2", 0), ("Radio", 0), ("Moorings", 2),
+            ("Fenders", 0), ("Ask who", 0), ("4. Ropes", 0), ("Moorings", 3), ("The harbour master", 0),
         ] {
             XCTAssertEqual(
-                try moved(phrase, inChapter: chapter, occurrence: occurrence, from: old, to: new),
-                try Phrase.place(of: phrase, inChapter: chapter, of: newTexts, occurrence: occurrence),
-                "“\(phrase)” of slide \(chapter + 1)"
+                try moved(phrase, occurrence: occurrence, from: old, to: new),
+                try Phrase.place(of: phrase, inChapter: 0, of: newTexts, occurrence: occurrence),
+                "“\(phrase)” (\(occurrence))"
             )
         }
-        let second = try XCTUnwrap(old.allHeadings.first { $0.chapterIndex == 2 })
+        let second = try XCTUnwrap(old.allHeadings.filter { $0.text == "Moorings" }.dropFirst().first)
         let skip = PlaceRelocator.Places(skippedHeadings: [try SavedPlace.skip(of: second, in: old.chapters.map(\.text))])
         let skipped = PlaceRelocator.relocate(skip, from: { old }, to: new).places
         XCTAssertEqual(skipped.skippedHeadings.map(\.label), ["Slide 3: Moorings"])
