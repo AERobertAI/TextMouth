@@ -634,12 +634,12 @@ extension LibraryViewModel: SyncLibraryHost {
     /// Called after a book this device holds was brought to another device's version (B37). When one of
     /// the book's own files changed, the row takes what the other device's content says of it: its format,
     /// its checksum (also where another book here has that checksum, B218), its counts where the content gives
-    /// them, and the content file's place in the package. A text book's text cache is marked outdated when its file or its picture descriptions changed
-    /// (`StoreUpdateOutcome.readsTextAgain`), so the next open reads the book again with them
-    /// (`MarkdownCacheService.isCacheOutdated`) and moves the saved places from the old text to the new one,
-    /// as any rebuild of a text does; a text holding the listener's edit is kept, as every automatic re-read
-    /// keeps it (B12). An update that took none of these (a transcript, which the audiobook writes its text
-    /// from by itself) changes nothing here, and neither does a book that is gone.
+    /// them, and the content file's place in the package. A text book's text cache is marked outdated when its
+    /// file or its picture descriptions changed (`StoreUpdateOutcome.readsTextAgain`), so the next open reads the
+    /// book again with them (`MarkdownCacheService.isCacheOutdated`) and moves the saved places from the old
+    /// text to the new one, as any rebuild of a text does; a text holding the listener's edit is kept, as every
+    /// automatic re-read keeps it (B12). An update that took none of these (a transcript, which the audiobook
+    /// writes its text from by itself) changes nothing here, and neither does a book that is gone.
     ///
     /// Where two devices changed the book's file at once, the listener hears where the one not in use was kept (B161).
     func syncDidUpdateContent(bookID: UUID, content: SyncContent, outcome: StoreUpdateOutcome) {
