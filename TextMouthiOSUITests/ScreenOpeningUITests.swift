@@ -256,7 +256,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         )
         keepScreenshot(of: app, named: "Empty Bookmarks list with its key")
         try waitUntilStill(app)
-        app.typeKey("b", modifierFlags: .command)
+        typeCommandKey("b", in: app)
         XCTAssertTrue(
             button(beginning: "Bookmark 1", in: app).appears(within: Self.patience), "Command-B added no bookmark:\n\(app.debugDescription)"
         )
@@ -345,7 +345,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         XCTAssertTrue(row.appears(within: Self.patience), "No bookmark was added:\n\(app.debugDescription)")
 
         try waitUntilStill(app)
-        app.typeKey("b", modifierFlags: .command)
+        typeCommandKey("b", in: app)
         let question = app.alerts["Remove Bookmark 1?"]
         XCTAssertTrue(question.appears(within: Self.patience), "Command-B asked nothing:\n\(app.debugDescription)")
         keepScreenshot(of: app, named: "Removing a bookmark with a note by its key")
