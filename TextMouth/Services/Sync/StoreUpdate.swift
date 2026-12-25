@@ -521,17 +521,6 @@ extension StoreFetch {
         )
     }
 
-    /// Where `manifest` was made with the version `pointer` names seen, but its book's file without it
-    /// (`StoreManifest.madeWithout`), the SHA-256 of each of the book's own files in the newest version that both files go
-    /// back to, as `filesBeforeFork` gives them for a fork (FU104). Nil for any other version.
-    private func filesBeforeSetAside(by manifest: StoreManifest, from pointer: StorePointer) async throws -> Set<String>? {
-        guard let setAside = manifest.madeWithout, setAside.contains(pointer.manifest) else { return nil }
-        let base = manifest.madeFrom?.drop { $0 != pointer.manifest }.first { !setAside.contains($0) }
-        // Where it can't be read, one file too many is kept rather than one too few.
-        let known = try await readableManifests(named: base.map { [$0] } ?? [], of: pointer.bookID)
-        return Set(known.flatMap(\.files).lazy.filter(\.isBookFile).map(\.sha256))
-    }
-
     /// Those of the versions `names` of the book `bookID` that can be read. One that is damaged, that a later TextMouth
     /// wrote, or that isn't in the folder, may never be, and the book isn't to wait for it for ever.
     private func readableManifests(named names: [String], of bookID: UUID) async throws -> [StoreManifest] {
@@ -543,6 +532,17 @@ extension StoreFetch {
             } catch SyncProblem.damaged, SyncProblem.laterVersion {}
         }
         return manifests
+    }
+
+    /// Where `manifest` was made with the version `pointer` names seen, but its book's file without it
+    /// (`StoreManifest.madeWithout`), the SHA-256 of each of the book's own files in the newest version that both files go
+    /// back to, as `filesBeforeFork` gives them for a fork (FU104). Nil for any other version.
+    private func filesBeforeSetAside(by manifest: StoreManifest, from pointer: StorePointer) async throws -> Set<String>? {
+        guard let setAside = manifest.madeWithout, setAside.contains(pointer.manifest) else { return nil }
+        let base = manifest.madeFrom?.drop { $0 != pointer.manifest }.first { !setAside.contains($0) }
+        // Where it can't be read, one file too many is kept rather than one too few.
+        let known = try await readableManifests(named: base.map { [$0] } ?? [], of: pointer.bookID)
+        return Set(known.flatMap(\.files).lazy.filter(\.isBookFile).map(\.sha256))
     }
 
     /// `pointer` once it says what the package at `package` holds, where TextMouth was stopped between two steps and it
