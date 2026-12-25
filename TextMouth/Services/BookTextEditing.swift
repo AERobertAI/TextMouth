@@ -835,16 +835,23 @@ final class BookTextEditSessions: Sendable {
     ///
     /// Nothing is kept for a content.md that is gone, only in the cloud,
     /// holding the bytes about to be written or (those two apart) those its
-    /// record describes, or whose record keeps no fingerprints.
+    /// record describes, or whose record keeps no fingerprints. One in the
+    /// cloud can't be copied, so a book whose record has an edit there is
+    /// left as it is, as one whose own file is in the cloud is.
     /// content.md is read and digested even when stamped as its record says,
     /// since an edit can keep both its size and its date.
-    /// - Throws: `BookTextEditPending` when no copy could be kept, so the
-    ///   text is left as it is rather than lost.
+    /// - Throws: `BookTextEditPending` when no copy could be kept, and the
+    ///   refusal of a download (`MaintenanceFileAccess.refusal(of:)`) for an
+    ///   edit in the cloud, so the text is left as it is rather than lost.
     /// - Returns: Whether the replacement will drop a traveling edit.
     private func keepTextSavedWithoutSession(of book: Book, replacedBy newBytes: Data) throws -> Bool {
         let cacheURL = MarkdownCacheService.cacheURL(for: book)
-        guard FileStamp(of: cacheURL) != nil, !access.isInCloud(cacheURL),
-              let recorded = Self.recordedTextCacheFingerprint(of: book, access: access),
+        guard FileStamp(of: cacheURL) != nil else { return false }
+        guard !access.isInCloud(cacheURL) else {
+            guard Self.recordedEdit(of: book, access: access) == nil else { throw MaintenanceFileAccess.refusal(of: cacheURL) }
+            return false
+        }
+        guard let recorded = Self.recordedTextCacheFingerprint(of: book, access: access),
               let bytes = try? access.read(cacheURL, { try Data(contentsOf: cacheURL) }),
               bytes != newBytes else { return false }
         let digest = access.hasher.digestOfData(bytes)
