@@ -107,7 +107,7 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   A PDF's changed labels leave its reading text alone, so a PDF already in the library keeps its old labels until Redo Text Extraction.
   A scanned one gains the lines `LostRows` finds in the same way, since raising PDF's version would read every PDF again.
   Markdown has no page reader and no version, so its books read the new way whenever their text is built again.
-  A format without pages has nil, and its books are never read again for them.
+  A format without pages has nil, and its books are never read again for them, unless a change of its reader gives it a version, as Pages, Numbers and the spreadsheets have ("1.1.0").
   A format that gains pages later adds a case of its own, which reads again only its own books (V07), as braille did (PG12) and plain text did for its form feeds (PG13).
   A braille book with no pages (a BRL's) and a plain text book with no form feed between words, most of them, are read again once, their content.md byte for byte as before, and stamped.
   A web archive's text page writes no pages (WebArchiveReader.MainPage.markdown() asks PlainTextParser for none).
@@ -138,6 +138,7 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   Then booksNeedingCacheUpdate chooses the book, and BookContentAnalysisService.recoveredTextCache does not recover a record that predates its format's page reader.
   A book whose stamp notes success (PageReaderVersions.notesSuccess: an earlier page reader read its pages) and whose content.md is as its record describes it is read again without the compare below (V05).
   So is a picture or comic book whose content.md is as its record describes it, whatever its stamp notes, and a PDF whose stamp notes one failure: comparing them would read every page twice more (`PageReaderVersions.vouchesForText(of:)`).
+  A spreadsheet, Pages, or Numbers book with no stamp is read again without the compare too: those formats came after edits were recorded.
   A build that records every edit wrote it, and compared, it would differ from what the newer reader writes, so the first bump of a format's page reader would keep a copy of every book of the format (EPUB at 1.0.1, 1.0.2, and 1.0.3, and HTML at those and 1.0.4, keep none).
   A book with no stamp, as every braille and plain text book has when its format gains its reader (V07), or whose stamp notes a failure, is compared as ever, so a braille book whose reading changed meanwhile keeps a copy.
   For a book behind only in its pages (isBehindOnlyInPages) that holds no edit taken, the batch compares the whole content.md, byte for byte, with the book's file read again (pageUpgradeCheck), before it looks for an edit saved while TextMouth was closed.
