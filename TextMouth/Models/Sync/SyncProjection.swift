@@ -343,9 +343,9 @@ struct SyncProjection: Equatable, Sendable {
     /// Leaves out what would mean something else in the files that the other devices have of a book, where those are of the
     /// other kind, text or audio, than its row here (B250). No change of it is then reported, nor its lack.
     /// - Parameters:
-    ///   - replaced: The books whose own files here are of the other kind than the version this device recorded last, as
-    ///     after Replace Existing put a narrated EPUB in the place of its text. Their places wait for the new file, and so
-    ///     do their voice, speed, and pitch.
+    ///   - replaced: The books whose own files here, of the other kind, have yet to go up, as after Replace Existing put a
+    ///     narrated EPUB in the place of its text. Their places wait for the new file, and so do their voice, speed, and
+    ///     pitch.
     ///   - awaited: The books whose new version from another device is of the other kind than the files here. A place in a
     ///     text goes out all the same: its words lead to it in a recording (`SyncApplication.placesInWords`). So does each
     ///     bookmark, for its name.
