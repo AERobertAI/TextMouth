@@ -576,6 +576,151 @@ final class LibraryIndexPersistenceTests: XCTestCase {
         XCTAssertEqual(try LibraryPersistenceService.encodedIndex(decoded), bytes)
     }
 
+    // MARK: - Another Mac replaced the open index (B264)
+
+    /// The exact versions set aside beside a custom library.
+    private func changedIndexes(beside file: URL) throws -> [Data] {
+        try LibraryIndexQuarantine.existingCopies(of: file, marker: LibraryPersistenceService.changedIndexMarker)
+            .map { try Data(contentsOf: $0) }
+    }
+
+    /// A local bookmark saved after a read must reach the index. The
+    /// other Mac's import, position and bookmark must remain recoverable
+    /// together, even when its file is dated earlier than this Mac's.
+    @MainActor
+    func testDebouncedSaveKeepsTheOtherMacsIndexVerbatim() throws {
+        _ = try makeCurrentDataDirectory("Shared Index")
+        let file = TextMouthPaths.libraryIndexFile
+        let original = LibraryIndexSandbox.sampleLibrary()
+        try LibraryIndexSandbox.encoded(original).write(to: file)
+        let loaded = try XCTUnwrap(LibraryPersistenceService.load().library)
+        var local = try XCTUnwrap(loaded.books.first)
+        var remote = local
+        local.bookmarks.append(Bookmark(number: 2, chapterIndex: 2, characterOffset: 25, label: "Here"))
+        remote.readingPosition = ReadingPosition(chapterIndex: 3, characterOffset: 81)
+        remote.bookmarks.append(Bookmark(number: 2, chapterIndex: 3, characterOffset: 65, label: "There"))
+        let added = try XCTUnwrap(LibraryIndexSandbox.sampleLibrary().books.last)
+        var here = loaded, there = loaded
+        here.books = [local] + loaded.books.dropFirst()
+        there.books = [remote, added] + loaded.books.dropFirst()
+        let foreign = try LibraryIndexSandbox.encoded(there)
+        try foreign.write(to: file, options: .atomic)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000_000_000)], ofItemAtPath: file.path)
+
+        LibraryPersistenceService.save(here)
+        waitPastLibrarySaveDebounce()
+        XCTAssertEqual(try changedIndexes(beside: file), [foreign])
+        XCTAssertEqual(try Data(contentsOf: file), try LibraryIndexSandbox.encoded(here))
+    }
+
+    /// The version from an immediate save protects the next checkpoint,
+    /// even across a same-length replacement with the original date.
+    @MainActor
+    func testCheckpointFlushDetectsReplacementWithTheSameSizeAndDate() throws {
+        _ = try makeCurrentDataDirectory("Shared Checkpoint")
+        let file = TextMouthPaths.libraryIndexFile
+        var book = try XCTUnwrap(LibraryIndexSandbox.sampleLibrary().books.first)
+        book.title = "First"
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(Library(books: [book])))
+        let date = try modificationDate(of: file)
+        var other = book
+        other.title = "Other"
+        let foreign = try LibraryIndexSandbox.encoded(Library(books: [other]))
+        XCTAssertEqual(try Data(contentsOf: file).count, foreign.count)
+        try foreign.write(to: file, options: .atomic)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
+
+        book.readingPosition = ReadingPosition(chapterIndex: 4, characterOffset: 43)
+        let local = Library(books: [book])
+        LibraryPersistenceService.saveReadingCheckpoint(local, of: book.id)
+        LibraryPersistenceService.flushPendingSave()
+        XCTAssertEqual(try changedIndexes(beside: file), [foreign])
+        XCTAssertEqual(try Data(contentsOf: file), try LibraryIndexSandbox.encoded(local))
+        XCTAssertTrue(LibraryPersistenceService.booksWithCheckpointsAhead().isEmpty)
+    }
+
+    /// A partial delivery, then a file without read permission, must
+    /// survive saves and retries. Once readable, the complete version is
+    /// kept before the local checkpoint settles.
+    @MainActor
+    func testRetryWaitsForAWholeReadableIndexAndKeepsIt() throws {
+        try XCTSkipIf(getuid() == 0, "the superuser can read the fixture")
+        _ = try makeCurrentDataDirectory("Shared Index Retry")
+        let center = cleanSharedFailureCenter()
+        let file = TextMouthPaths.libraryIndexFile
+        var book = try XCTUnwrap(LibraryIndexSandbox.sampleLibrary().books.first)
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(Library(books: [book])))
+        let foreign = try LibraryIndexSandbox.encoded(LibraryIndexSandbox.sampleLibrary())
+        let partial = Data(foreign.prefix(foreign.count / 2))
+        try partial.write(to: file, options: .atomic)
+        book.readingPosition = ReadingPosition(chapterIndex: 3, characterOffset: 10)
+        let local = Library(books: [book])
+        LibraryPersistenceService.saveReadingCheckpoint(local, of: book.id)
+        LibraryPersistenceService.flushPendingSave()
+        XCTAssertTrue(center.hasUnsavedChanges)
+        XCTAssertEqual(try Data(contentsOf: file), partial)
+        XCTAssertTrue(LibraryPersistenceService.booksWithCheckpointsAhead().contains(book.id))
+
+        try foreign.write(to: file, options: .atomic)
+        XCTAssertEqual(chmod(file.path, 0o000), 0)
+        defer { LibraryIndexSandbox.makeReadable(file) }
+        _ = recordingAnnouncements { center.retry(.libraryIndex) }
+        XCTAssertTrue(center.hasUnsavedChanges)
+        LibraryIndexSandbox.makeReadable(file)
+        XCTAssertEqual(try Data(contentsOf: file), foreign)
+        XCTAssertTrue(try changedIndexes(beside: file).isEmpty)
+        _ = recordingAnnouncements { center.retry(.libraryIndex) }
+        XCTAssertFalse(center.hasUnsavedChanges)
+        XCTAssertEqual(try changedIndexes(beside: file), [foreign])
+        XCTAssertEqual(try Data(contentsOf: file), try LibraryIndexSandbox.encoded(local))
+        XCTAssertTrue(LibraryPersistenceService.booksWithCheckpointsAhead().isEmpty)
+    }
+
+    /// A synchronous caller may discard files on success. It must see
+    /// failure if the other index cannot first be kept independently.
+    @MainActor
+    func testImmediateSaveCannotSetAsideTheOtherIndexInAReadOnlyFolder() throws {
+        try XCTSkipIf(getuid() == 0, "the superuser can write the fixture")
+        let root = try makeCurrentDataDirectory("Shared Index Read Only")
+        let center = cleanSharedFailureCenter()
+        let file = TextMouthPaths.libraryIndexFile
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(Library()))
+        let foreign = try LibraryIndexSandbox.encoded(LibraryIndexSandbox.sampleLibrary())
+        try foreign.write(to: file, options: .atomic)
+        let local = LibraryIndexSandbox.sampleLibrary()
+        let permissions = try FileManager.default.attributesOfItem(atPath: root.path)[.posixPermissions]
+        let mode = try XCTUnwrap(permissions as? NSNumber).uint16Value
+        defer { _ = chmod(root.path, mode_t(mode)) }
+        XCTAssertEqual(chmod(root.path, 0o555), 0)
+        XCTAssertFalse(LibraryPersistenceService.saveAndWait(local))
+        XCTAssertTrue(center.hasUnsavedChanges)
+        XCTAssertEqual(try Data(contentsOf: file), foreign)
+        XCTAssertEqual(chmod(root.path, mode_t(mode)), 0)
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(local))
+        XCTAssertFalse(center.hasUnsavedChanges)
+        XCTAssertEqual(try changedIndexes(beside: file), [foreign])
+        XCTAssertEqual(try Data(contentsOf: file), try LibraryIndexSandbox.encoded(local))
+    }
+
+    /// A single Mac can change its mind, including removing a bookmark
+    /// and going back in a book. Identical bytes under a new inode are
+    /// still ours, and no old copy should be made or merged back in.
+    @MainActor
+    func testSingleMacSavesKeepItsBooksPlaceAndBookmarkChangesWithoutCopies() throws {
+        _ = try makeCurrentDataDirectory("One Mac Index")
+        let file = TextMouthPaths.libraryIndexFile
+        var local = LibraryIndexSandbox.sampleLibrary()
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(local))
+        try Data(contentsOf: file).write(to: file, options: .atomic)
+        var book = try XCTUnwrap(local.books.first)
+        book.readingPosition = ReadingPosition(chapterIndex: 0, characterOffset: 14)
+        book.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 13, label: "New")]
+        local.books = [book] + local.books.dropFirst()
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(local))
+        XCTAssertEqual(try Data(contentsOf: file), try LibraryIndexSandbox.encoded(local))
+        XCTAssertTrue(try changedIndexes(beside: file).isEmpty)
+    }
+
     // MARK: - Helpers
 
     /// Stages `damage` at `location`, loads, and checks the whole contract:

@@ -1,6 +1,7 @@
 import Foundation
 import TextMouthBase
 import TextMouthParsers
+import TextMouthSearch
 
 /// Handles saving and loading the library index from disk.
 /// The library index now lives at ~/.TextMouth/library.json.
@@ -102,12 +103,25 @@ enum LibraryPersistenceService {
     /// changed. Confined to saveQueue, where every index is read and written.
     nonisolated(unsafe) private static var feedIndexesOnDisk = SavedFile.OnDiskMemory<UUID>()
 
+    /// The identity belongs to the same data directory as the bytes.
+    /// It survives a failed write so Retry checks for a replacement too.
+    private struct IndexMemory {
+        var bytes = SavedFile.OnDiskMemory<String>()
+        var identity: ContentFileIdentity?
+
+        /// Discard both parts when a different directory becomes current.
+        mutating func startOver(unlessIn root: URL) {
+            if bytes.rootPath != root.path { identity = nil }
+            bytes.startOver(unlessIn: root)
+        }
+    }
+
     /// What library.json holds on disk as this process last read or wrote it,
     /// so a save writes it only when its bytes changed: reading an episode
     /// checkpoints every half minute, and most checkpoints change nothing of
     /// the library's own books. The same memory the feed indexes use, with
     /// one file to remember. Confined to saveQueue.
-    nonisolated(unsafe) private static var libraryIndexOnDisk = SavedFile.OnDiskMemory<String>()
+    nonisolated(unsafe) private static var libraryIndexOnDisk = IndexMemory()
     /// The key library.json is remembered by in `libraryIndexOnDisk`.
     private static let libraryIndexMemoryKey = "library.json"
 
@@ -505,14 +519,58 @@ enum LibraryPersistenceService {
         let data = try encodedIndex(library)
         let file = libraryFileURL
         libraryIndexOnDisk.startOver(unlessIn: TextMouthPaths.root)
-        if libraryIndexOnDisk.holds(data, for: libraryIndexMemoryKey, at: file) {
+        let previous = libraryIndexOnDisk
+        if previous.bytes.holds(data, for: libraryIndexMemoryKey, at: file) {
             // A trace line, never an event: checkpoints are frequent.
             DiagnosticLog.trace(.storage, "library.json is unchanged; not written again")
             return
         }
-        try libraryIndexOnDisk.write(data, for: libraryIndexMemoryKey) {
+        try libraryIndexOnDisk.bytes.write(data, for: libraryIndexMemoryKey) {
+            try preserveChangedIndex(at: file, since: previous, replacingWith: data)
             try data.write(to: file, options: .atomic)
         }
+        libraryIndexOnDisk.identity = sharedIndexIdentity(at: file)
+    }
+
+    /// Only custom data directories can be shared between Macs. The
+    /// default directory and the iPhone's private library need no probe.
+    private static func sharedIndexIdentity(at file: URL) -> ContentFileIdentity? {
+        guard !TextMouthPaths.isDefaultLocation(TextMouthPaths.root) else { return nil }
+        return ContentFileIdentity(of: file)
+    }
+
+    /// A recovery copy of another writer's index, distinct from an index
+    /// preserved by Rebuild Library Index because it could not be read.
+    static let changedIndexMarker = ".changed-" // l10n: no (file name)
+
+    /// Preserve an unexpected version before replacing it (B264). This
+    /// protects the bytes we observed, without claiming to merge libraries
+    /// or exclude a concurrent writer. Never order two devices by mtime.
+    /// A changed inode or status time catches a same-size, backdated copy.
+    /// Only that slow path reads the file, with downloads refused.
+    private static func preserveChangedIndex(at file: URL, since previous: IndexMemory, replacingWith data: Data) throws {
+        guard let known = previous.identity else { return }
+        guard let current = ContentFileIdentity(of: file) else {
+            // Keep the existing recreate-on-deletion rule, but require
+            // positive evidence of absence before writing without a read.
+            if isMissing(file) { return }
+            throw CocoaError(.fileReadUnknown)
+        }
+        guard current != known else { return }
+        let incoming = try SavedFile.readWithoutDownloading(file)
+        if incoming != data, !previous.bytes.holds(incoming, for: libraryIndexMemoryKey, at: file) {
+            // A provider may still be filling the file. Let the usual
+            // failure and retry path wait for a complete, readable index.
+            _ = try decodeIndex(from: incoming)
+            guard let copy = SavedFile.preserveUnusable(file, bytes: incoming, marker: changedIndexMarker) else {
+                throw LibraryIndexRecoveryError.couldNotPreserve(file)
+            }
+            try DatalessFiles.withoutDownloading { try SavedFile.flushToDisk(copy) }
+            logIndexEvent("index changed outside TextMouth, kept \(copy.lastPathComponent)")
+        }
+        // A second replacement during the read or copy needs its own
+        // check on retry. Never knowingly write over that version.
+        guard ContentFileIdentity(of: file) == current else { throw CocoaError(.fileWriteFileExists) }
     }
 
     /// `library` as library.json holds it: compact JSON with ISO 8601
@@ -1544,15 +1602,18 @@ enum LibraryPersistenceService {
             // exactly the bytes that failed to decode.
             var bytes: Data?
             do {
+                // Sample before reading so a replacement during decoding
+                // cannot pass for the version whose bytes we read.
+                let identity = sharedIndexIdentity(at: url)
                 let data = try Data(contentsOf: url)
                 bytes = data
                 let library = try decodeLibrary(from: data)
-                rememberLibraryIndex(data, readFrom: url)
+                rememberLibraryIndex(data, readFrom: url, identity: identity)
                 return .loaded(library)
             } catch {
                 // What the file holds is not a library this process knows,
                 // so whatever it remembered of it must not stand in for it.
-                if url == libraryFileURL { libraryIndexOnDisk.forget(libraryIndexMemoryKey) }
+                if url == libraryFileURL { libraryIndexOnDisk = IndexMemory() }
                 let failure = LibraryIndexReadFailure(
                     indexURL: url,
                     quarantineURL: LibraryIndexQuarantine.preserve(url, bytes: bytes),
@@ -1570,10 +1631,11 @@ enum LibraryPersistenceService {
     /// `loadFeedShelf` does for the feed indexes. Only library.json itself is
     /// noted: a legacy index is migrated by writing the current one. Must run
     /// on saveQueue.
-    private static func rememberLibraryIndex(_ data: Data, readFrom url: URL) {
+    private static func rememberLibraryIndex(_ data: Data, readFrom url: URL, identity: ContentFileIdentity?) {
         guard url == libraryFileURL else { return }
         libraryIndexOnDisk.startOver(unlessIn: TextMouthPaths.root)
-        libraryIndexOnDisk.remember(data, for: libraryIndexMemoryKey)
+        libraryIndexOnDisk.bytes.remember(data, for: libraryIndexMemoryKey)
+        libraryIndexOnDisk.identity = identity
     }
 
     /// Decode an index the way every index read does. An index that holds
