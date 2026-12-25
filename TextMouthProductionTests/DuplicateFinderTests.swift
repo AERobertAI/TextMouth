@@ -180,6 +180,14 @@ final class DuplicateFinderTests: XCTestCase {
         XCTAssertEqual(DuplicateFinderWording.bookLabel(filed), "Atlas, by Dorothy Vance, EPUB, in Travel, added \(date)")
         XCTAssertEqual(DuplicateFinderWording.bookLabel(atRoot), "Atlas, by Dorothy Vance, PDF, in Library Root, added \(date)")
         XCTAssertEqual(DuplicateFinderWording.libraryRoot, "Library Root")
+
+        // The same file, and yet the only copy that holds the listener's work.
+        var worked = filed
+        worked.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 4)]
+        worked.editedText = EditedText(cacheDigest: "edited", takenAt: added)
+        XCTAssertEqual(
+            DuplicateFinderWording.bookLabel(worked), "Atlas, by Dorothy Vance, EPUB, in Travel, added \(date), 1 bookmark, edited text"
+        )
     }
 
     /// A duplicate's row on the iPhone also says which copy is the one being

@@ -278,10 +278,10 @@ final class DuplicateFinderModel: ObservableObject {
     /// by their rows, or nil while Identical File isn't checked.
     private func digests(of books: [Book]) -> [UUID: String]? {
         guard activeFilters.contains(.md5Hash) else { return nil }
-        return Dictionary(uniqueKeysWithValues: books.compactMap { book in
+        return Dictionary(books.compactMap { book in
             guard let files = comparedFiles[book.id], files.describes(book), let reading = files.reading else { return nil }
             return (book.id, reading.digest)
-        })
+        }, uniquingKeysWith: { first, _ in first })
     }
 
     /// Brings the ISBN cache up to date, and shows what the scan found.
@@ -412,10 +412,14 @@ final class DuplicateFinderModel: ObservableObject {
         library.library.books.filter { selectedForRemoval.contains($0.id) }
     }
 
+    /// Whether the selected books can be removed now. While a scan is under
+    /// way, the list still shows what the one before it found.
+    var canRemove: Bool { !isScanning && !selectedBooks.isEmpty }
+
     /// Removes the selected books, first asking when `preferences` say so.
     func requestRemoval(preferences: RemovalPreferences) {
+        guard canRemove else { return }
         let books = selectedBooks
-        guard !books.isEmpty else { return }
         let bookIDs = Set(books.map(\.id))
         switch DuplicateRemoval.firstStep(removing: books, preferences: preferences) {
         case .confirm(let wording):

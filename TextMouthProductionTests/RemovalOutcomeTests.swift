@@ -668,6 +668,11 @@ final class RemovalOutcomeTests: XCTestCase {
         let heard = recordingAnnouncements {
             finder.pressScanButton()
             XCTAssertTrue(finder.isScanning)
+            // The books of an older list, whatever is selected there, don't go by it now.
+            finder.selectedForRemoval = Set(books.map(\.id))
+            XCTAssertFalse(finder.canRemove)
+            finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+            XCTAssertNil(finder.pendingRemoval)
             finder.pressScanButton()
             XCTAssertTrue(finder.isScanning, "a second press at once stopped the scan")
             XCTAssertTrue(waitUntil(timeout: 10) { finder.canStopComparing }, "the comparison was never told of")

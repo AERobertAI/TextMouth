@@ -446,10 +446,19 @@ enum DuplicateFinderWording {
     /// A duplicate's row, everything it shows in one label: "Atlas, by
     /// Dorothy Vance, EPUB, in Travel, added October 6, 2026". The date the
     /// book was added tells two copies apart, so it is spoken, not only
-    /// shown.
+    /// shown. What goes with this copy and no other comes last (`ownWork(in:)`).
     static func bookLabel(_ book: Book) -> String {
         // Translators: A duplicate book's row, spoken and shown as one label in Find Duplicate Books. %1$@ is the title, %2$@ the author, %3$@ the format, %4$@ the library folder it is in, and %5$@ the date it was added.
-        InterfaceText.line("duplicateFinder.bookLabel", "\(book.title), by \(book.author), \(book.format.displayName), in \(book.folderPath.isEmpty ? libraryRoot : book.folderPath), added \(book.dateAdded.interfaceFormatted(date: .long, time: .omitted))")
+        let row = InterfaceText.line("duplicateFinder.bookLabel", "\(book.title), by \(book.author), \(book.format.displayName), in \(book.folderPath.isEmpty ? libraryRoot : book.folderPath), added \(book.dateAdded.interfaceFormatted(date: .long, time: .omitted))")
+        return SentenceWording.commaJoined([row] + ownWork(in: book))
+    }
+
+    /// The listener's own work that `book` holds, which the same file
+    /// elsewhere doesn't: its bookmarks, and a text changed with Edit Text.
+    static func ownWork(in book: Book) -> [String] {
+        // Translators: Said and shown last in a book's row in Find Duplicate Books: the listener changed the text of this copy with the command Edit Text, so it is not the same as the other copies. Lower case, after a comma: "Atlas, by Dorothy Vance, EPUB, in Travel, added October 6, 2026, 2 bookmarks, edited text".
+        let editedText = InterfaceText.line("duplicateFinder.editedText", "edited text")
+        return (book.bookmarks.isEmpty ? [] : [CountWording.bookmarks(book.bookmarks.count)]) + (book.editedText == nil ? [] : [editedText])
     }
 
     /// A duplicate's row on the iPhone: the Mac's row, then what tells the
@@ -704,7 +713,7 @@ struct DuplicateFinderView: View {
                         )
                         // Dimmed and not gone while nothing is selected, as on the iPhone. VoiceOver is on it when a
                         // removal ends, which leaves nothing selected.
-                        .disabled(selected.isEmpty)
+                        .disabled(!finder.canRemove)
                     }
                 }
                 .padding(.top, 4)
@@ -914,6 +923,9 @@ struct DuplicateBookLabel: View {
                     Text(book.folderPath.isEmpty ? DuplicateFinderWording.libraryRoot : book.folderPath)
                         .font(.caption)
                         .foregroundColor(.secondary)
+
+                    let ownWork = DuplicateFinderWording.ownWork(in: book)
+                    if !ownWork.isEmpty { Text(SentenceWording.commaJoined(ownWork)).font(.caption) }
                 }
             }
 

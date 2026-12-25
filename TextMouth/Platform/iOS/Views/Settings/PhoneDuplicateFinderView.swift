@@ -69,7 +69,7 @@ struct PhoneDuplicateFinderView: View {
                             PhoneActionButton(title: deletion.menuTitle, role: .destructive) { ask(from: .delete) }
                                 .accessibilityLabel(deletion.accessibilityLabel)
                                 .accessibilityFocused($focus, equals: .delete)
-                                .disabled(selected.isEmpty)
+                                .disabled(!finder.canRemove)
                                 .id(Target.delete)
                         }
                     }
@@ -80,7 +80,7 @@ struct PhoneDuplicateFinderView: View {
                                     found: book,
                                     library: library,
                                     isSelected: DuplicateGroupList.selectionBinding(for: book.id, in: $finder.selectedForRemoval),
-                                    deletion: selected.isEmpty ? nil : deletion,
+                                    deletion: finder.canRemove ? deletion : nil,
                                     ask: { ask(from: .book(book.id)) }
                                 )
                                 .accessibilityFocused($focus, equals: .book(book.id))
