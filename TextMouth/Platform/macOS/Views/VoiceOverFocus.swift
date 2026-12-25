@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import Accessibility
+import WebKit
 import TextMouthBase
 
 /// The accessibility identifier placed on the one element of a window or sheet
@@ -642,7 +643,7 @@ final class VoiceOverLanding: NSObject {
 
     /// VoiceOver landed on `element`: its window's arrival hears of it.
     func voiceOverLanded(on element: NSObject) {
-        let element = Self.control(of: element) as? NSObject ?? element
+        let element = Self.landed(as: element)
         let window = Self.window(of: element)
         lastLanding = (WeakElement(element: element), WeakElement(element: window))
         (element as? LongListElement)?.voiceOverLanded()
@@ -704,10 +705,10 @@ final class VoiceOverLanding: NSObject {
         // Only after a sheet that asked for it; the sheet is detached by now, so the window was noted while it was on.
         guard windowsToReturnTo.contains(window) else { return }
         windowsToReturnTo.remove(window)
-        // In Formatted Text AppKit names the window's zoom or close button as the element that VoiceOver landed on (29 of 29 in run
-        // 51685744115), so where it stood isn't known, and it must not be sent to that button. The web view has the keyboard, which
-        // macOS gives VoiceOver back to.
-        guard FormattedTextView.webView(holding: window.firstResponder) == nil else { return }
+        // Into Formatted Text macOS brings VoiceOver back by itself, since the web view has the keyboard. Where VoiceOver stood isn't known
+        // when one sheet followed another before it had landed.
+        let stood = remembered?.element ?? FormattedTextView.webView(holding: window.firstResponder)
+        guard !(stood is WKWebView) else { return }
         begin(in: window) { window in
             if let element = remembered?.element, Self.window(of: element) === window { return element }
             return Self.markedElement(in: window)
@@ -887,6 +888,18 @@ final class VoiceOverLanding: NSObject {
     /// the keyboard and what this class holds; any other element stands for itself.
     static func control(of element: Any) -> Any {
         (element as? NSCell)?.controlView ?? element
+    }
+
+    /// What VoiceOver is on when AppKit says that it landed on `element`: a cell's control, and in a web view that view. Of a page's own
+    /// elements AppKit knows none. As VoiceOver came into Formatted Text it named a button of the window's title bar, mostly the zoom button,
+    /// each time (run 51685744115). Taken for VoiceOver's place, that button was where Headings would have sent it back to (FU102), and what
+    /// Space would have pressed in a sheet that shows a page, such as Feed Info. The web view has the keyboard then.
+    private static func landed(as element: NSObject) -> NSObject {
+        let control = control(of: element) as? NSObject ?? element
+        guard let window = (control as? NSButton)?.window,
+              [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].contains(where: { window.standardWindowButton($0) === control })
+        else { return control }
+        return FormattedTextView.webView(holding: window.firstResponder) ?? control
     }
 
     /// The element of `window` marked `voiceOverFocusID`, or nil when it has none (a window showing "Loading book..."

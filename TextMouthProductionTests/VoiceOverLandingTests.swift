@@ -548,29 +548,48 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertEqual(moves, [place.marked], "VoiceOver was not sent to the marked control when its old place had gone")
     }
 
-    /// A sheet closes, as after Escape, over a window where VoiceOver stood on `place.other`, and VoiceOver comes back elsewhere. Returns where
-    /// VoiceOver was sent.
-    private func movesAsASheetCloses(over place: Place) -> [NSView] {
-        let sheet = makeShortcutSheet(on: place.window)
-        moves = []
-        VoiceOverLanding.shared.voiceOverLanded(on: place.other)
-        VoiceOverLanding.shared.sheetBegins(over: place.window)
-        VoiceOverLanding.shared.voiceOverReturns(afterSheet: sheet)
-        VoiceOverLanding.shared.sheetEnded(over: place.window)
-        VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
-        return moves
+    /// A window with a web view in it, as a reader has that shows Formatted Text, and the cell of its zoom button. That cell is what AppKit names as
+    /// VoiceOver lands in the web page (run 51685744115).
+    private func placeWithAPage() throws -> (place: Place, page: WKWebView, zoom: NSCell) {
+        let place = Place(), page = WKWebView(frame: NSRect(x: 0, y: 0, width: 50, height: 50))
+        place.window.contentView?.addSubview(page)
+        return (place, page, try XCTUnwrap(place.window.standardWindowButton(.zoomButton)?.cell, "The window has no zoom button"))
     }
 
-    /// While VoiceOver is in Formatted Text, AppKit names the window's zoom button as the element that it landed on. As a sheet closes there,
-    /// VoiceOver isn't sent to that button: the web view has the keyboard, and macOS gives VoiceOver back to it (FU102).
-    func testAfterASheetOverFormattedTextNothingIsAsked() {
-        let place = Place()
+    /// Headings closes over Formatted Text, in which VoiceOver was: it isn't sent to the zoom button that AppKit named, nor to Play once a second
+    /// sheet has followed before VoiceOver landed. The web view has the keyboard, and macOS gives VoiceOver back to it (FU102). If VoiceOver
+    /// had gone on to a control, which can leave the keyboard with the web view, it is seen back there, as over any other text.
+    func testAfterASheetVoiceOverIsSentToNoZoomButton() throws {
+        let (place, page, zoom) = try placeWithAPage()
         defer { place.window.close() }
-        let text = WKWebView(frame: NSRect(x: 0, y: 0, width: 50, height: 50))
-        place.window.contentView?.addSubview(text)
+        for (hasKeyboard, landed, sheets, expected) in [
+            (true, zoom, 1, []), (true, zoom, 2, []), (true, place.other, 1, [place.other]), (false, place.other, 1, [place.other]),
+        ] as [(Bool, NSObject, Int, [NSView])] {
+            (moves, keyboardMoves) = ([], [])
+            XCTAssertTrue(place.window.makeFirstResponder(hasKeyboard ? page : nil))
+            VoiceOverLanding.shared.voiceOverLanded(on: landed)
+            for _ in 0..<sheets {
+                VoiceOverLanding.shared.sheetBegins(over: place.window)
+                let sheet = makeShortcutSheet(on: place.window)
+                VoiceOverLanding.shared.voiceOverReturns(afterSheet: sheet)
+                VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(sheet.contentView))
+                VoiceOverLanding.shared.sheetEnded(over: place.window)
+            }
+            VoiceOverLanding.shared.voiceOverLanded(on: place.another)
+            XCTAssertEqual(moves + keyboardMoves, expected, "The page has the keyboard: \(hasKeyboard), VoiceOver on \(landed), sheets: \(sheets)")
+        }
+    }
+
+    /// A landing that names the zoom button is one in the web page that has the keyboard, so that Space in a sheet that shows a page never presses
+    /// that button. Without a page in hand, VoiceOver is on the button.
+    func testInAPageVoiceOverIsOnNoButtonOfTheTitleBar() throws {
+        let (place, page, zoom) = try placeWithAPage()
+        defer { place.window.close() }
         for hasKeyboard in [true, false] {
-            XCTAssertTrue(place.window.makeFirstResponder(hasKeyboard ? text : nil))
-            XCTAssertEqual(movesAsASheetCloses(over: place), hasKeyboard ? [] : [place.other], "The text has the keyboard: \(hasKeyboard)")
+            XCTAssertTrue(place.window.makeFirstResponder(hasKeyboard ? page : nil))
+            VoiceOverLanding.shared.voiceOverLanded(on: zoom)
+            let expected: NSView? = hasKeyboard ? page : zoom.controlView
+            XCTAssertTrue(VoiceOverLanding.shared.element(in: place.window) === expected, "The page has the keyboard: \(hasKeyboard)")
         }
     }
 
