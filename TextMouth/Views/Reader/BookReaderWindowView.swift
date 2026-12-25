@@ -190,6 +190,9 @@ struct BookReaderWindowView: View {
             // View > Show Text As is available while this reader's book is a
             // text book (FR78), as above.
             .focusedSceneValue(\.readerShowsBookText, !viewModel.isAudioBook)
+            // View > Show Text By is available while this reader's book has
+            // pages to show one at a time (FR95), as above.
+            .focusedSceneValue(\.readerTextScope, viewModel.formattedTextScope)
             // Next in Folder and Previous in Folder are offered in a reader
             // window (0.2.5), whether or not a view of it holds keyboard
             // focus.

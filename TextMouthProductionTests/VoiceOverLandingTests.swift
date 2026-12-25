@@ -128,6 +128,29 @@ final class VoiceOverLandingTests: XCTestCase {
         }
     }
 
+    /// The same where nobody holds the control that went, as the note's field once Save has brought the bookmarks back: VoiceOver is in the
+    /// window still, and is asked at once, without a silence. Where the system takes it elsewhere meanwhile, it is asked once more.
+    func testVoiceOverIsAskedAtOnceWhereNobodyHoldsWhatItStoodOn() {
+        let place = Place(marksControl: false, takesKeyboard: false)
+        defer { place.window.close() }
+        weak var gone: NSView?
+        autoreleasepool {
+            let field = NSButton(title: "A note", target: nil, action: nil)
+            gone = field
+            place.window.contentView?.addSubview(field)
+            VoiceOverLanding.shared.voiceOverLanded(on: field)
+            field.removeFromSuperview()
+        }
+        XCTAssertNil(gone, "Somebody holds the control, so this test shows nothing")
+        place.mark()
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window)
+        XCTAssertEqual(moves, [place.marked], "VoiceOver was left in silence")
+
+        VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+        letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.3)
+        XCTAssertEqual(moves, [place.marked, place.marked], "VoiceOver was left where the system took it")
+    }
+
     /// The keyboard goes to Play first, and VoiceOver follows it there, so that the window remembers Play. After a request it
     /// broke "Play button" off and VoiceOver began again; without it a sheet that closed left VoiceOver at "Where Am I?" (B241).
     func testTheKeyboardBringsVoiceOverToPlay() {

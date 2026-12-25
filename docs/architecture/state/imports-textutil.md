@@ -139,8 +139,10 @@ ImportedBook.isFromFolder is set, so mayDeleteOriginal is false, and when import
 ImportedBook.tookOnlyPartOfOriginal, set by importDAISYAudioZipWithReport, is another cause mayDeleteOriginal honors: a ZIP's DAISY book with audio imports as its audio alone.
 `ImportedBook.lacksSound` is the third (B165): the decoder refused some of the sound and the package keeps no original, or a track was left out.
 `ImportRun.lacksSound` collects it, and `ZipImportResult.lacksSound` keeps an archive.
-The archive is scanned without extracting anything (DAISYArchiveLeftovers), so that the original is kept only when something is left, and the notice is DAISYArchiveWording.originalKept(bookTitle:leftovers:).
-DAISYArchiveLeftovers has holdsText, for a DTBook or a text document a SMIL file names other than the navigation file, and otherBookCount, for books outside the DAISY folder.
+What an import leaves in an archive is ArchiveLeftovers, found by name without extracting a DAISY archive.
+The original is kept only when something is left, and the notice is ArchiveLeftoversWording.originalKept(bookTitle:leftovers:).
+ArchiveLeftovers has holdsText, for a DTBook or a text document a SMIL file names other than the navigation file, and otherBooks, the names of the books outside the DAISY folder.
+An audiobook of an archive's tracks has it too (B268): otherBooks then names each book beside the tracks, and a transcript that wasn't attached.
 
 ### Refusals
 <!-- id: textutil-refusals; keys: blank document, empty document, No Text to Read, unsupported XML, FileImportError, checkingFormat, docx blank; src: TextMouth/Services/FileImportService.swift, TextMouth/Parsers/XMLDocumentSniffer.swift -->

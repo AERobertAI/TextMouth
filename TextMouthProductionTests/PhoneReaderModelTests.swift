@@ -689,6 +689,34 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(posted.map(\.message), ["Plain text"])
     }
 
+    /// Show text by changes this book's choice at each press, its value
+    /// following at once and the screen with it, and says the new one a
+    /// moment later (FR95). A book without several pages has no choice, and a
+    /// press changes and says nothing.
+    func testShowTextByGoesFromChapterToPageAndBackAndSaysEach() throws {
+        let (model, reader) = makeModel()
+        XCTAssertNil(PhoneReaderSnapshot(of: reader).textScope, "a book without pages offers Show text by")
+        model.showTextByTheNextScope()
+        XCTAssertNil(reader.book.formattedTextScope)
+        XCTAssertEqual(posted, [])
+
+        reader.content?.chapters[0].pages = [PageBreak(label: "1", characterOffset: 0), PageBreak(label: "2", characterOffset: 19)]
+        let content = try XCTUnwrap(reader.content)
+        reader.content = DocumentContent(title: content.title, author: content.author, chapters: content.chapters)
+        model.invalidate()
+        XCTAssertEqual(PhoneReaderSnapshot(of: reader).textScope, .chapter)
+        XCTAssertEqual(model.description(of: .showTextBy)?.value, "Chapter")
+        for (scope, words) in [(FormattedTextScope.page, "Page"), (.chapter, "Chapter")] {
+            model.showTextByTheNextScope()
+            XCTAssertEqual(reader.book.formattedTextScope, scope.rawValue)
+            XCTAssertEqual(PhoneReaderSnapshot(of: reader).textScope, scope)
+            XCTAssertEqual(model.description(of: .showTextBy)?.value, words)
+        }
+        XCTAssertEqual(posted.map(\.message), ["Page", "Chapter"])
+        XCTAssertEqual(posted.map(\.priority), [.high, .high])
+        XCTAssertEqual(engagements, 0, "changing how much text is shown is not reading the book")
+    }
+
     /// Go to Spoken Passage, with no formatted text on the screen (plain
     /// text, no text, or an audiobook), says where it works, a moment later,
     /// and moves nothing.

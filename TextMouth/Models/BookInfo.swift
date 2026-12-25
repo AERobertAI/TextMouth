@@ -374,6 +374,8 @@ struct BookState: Codable, KeepsUnknownKeysBesideSynthesizedCoding {
     var localSkipForwardUnit: String?
     /// Per-book backward navigation unit override (nil = use global setting)
     var localSkipBackwardUnit: String?
+    /// How much of the book's formatted text shows at once (`Book.formattedTextScope`, FR95)
+    var formattedTextScope: String?
     /// Manual sort order within folder (lower = earlier)
     var manualSortOrder: Int?
     /// Total audio duration in seconds (audio books only)
@@ -461,6 +463,7 @@ struct BookState: Codable, KeepsUnknownKeysBesideSynthesizedCoding {
         localEndOfBookBehavior: String? = nil,
         localSkipForwardUnit: String? = nil,
         localSkipBackwardUnit: String? = nil,
+        formattedTextScope: String? = nil,
         manualSortOrder: Int? = nil,
         audioDuration: TimeInterval? = nil,
         cacheFormatVersion: String? = nil,
@@ -487,6 +490,7 @@ struct BookState: Codable, KeepsUnknownKeysBesideSynthesizedCoding {
         self.localEndOfBookBehavior = localEndOfBookBehavior
         self.localSkipForwardUnit = localSkipForwardUnit
         self.localSkipBackwardUnit = localSkipBackwardUnit
+        self.formattedTextScope = formattedTextScope
         self.manualSortOrder = manualSortOrder
         self.audioDuration = audioDuration
         self.cacheFormatVersion = cacheFormatVersion
@@ -526,6 +530,8 @@ struct BookState: Codable, KeepsUnknownKeysBesideSynthesizedCoding {
         localEndOfBookBehavior = try container.decodeIfPresent(String.self, forKey: .localEndOfBookBehavior)
         localSkipForwardUnit = try container.decodeIfPresent(String.self, forKey: .localSkipForwardUnit)
         localSkipBackwardUnit = try container.decodeIfPresent(String.self, forKey: .localSkipBackwardUnit)
+        // As `Book` decodes it: one that cannot be read counts as none.
+        formattedTextScope = fields.optionalValue(.formattedTextScope) { $0 }
         manualSortOrder = try container.decodeIfPresent(Int.self, forKey: .manualSortOrder)
         audioDuration = try container.decodeIfPresent(TimeInterval.self, forKey: .audioDuration)
         cacheFormatVersion = try container.decodeIfPresent(String.self, forKey: .cacheFormatVersion)

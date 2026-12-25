@@ -87,7 +87,9 @@ struct FormattedChapter: Equatable, Sendable {
 /// - A window that does not begin its chapter starts with a Previous part
 ///   button, and one that does not end it ends with a Next part button
 ///   (FR78's phase 2). They are buttons of the page, outside the map, which
-///   the script hears.
+///   the script hears. One page at a time, they are Previous page and Next
+///   page, and go on into the chapters before and after (FR95,
+///   `Labels.partTitles(around:of:)`).
 /// - Where the book names its language, each paragraph and heading declares
 ///   it (`lang`), so VoiceOver reads the book's words in that language's
 ///   voice, and each page break declares the interface language its words
@@ -117,6 +119,21 @@ enum FormattedChapterWriter {
         var nextPart: String
         /// The language the words are in, as a language tag: "en".
         var language: String
+        /// Whether the first button also stands before a window that begins
+        /// its chapter: it then goes to the chapter before (FR95).
+        var goesOnBefore = false
+        /// Whether the second button also stands after a window that ends
+        /// its chapter: it then goes to the chapter after.
+        var goesOnAfter = false
+
+        /// The titles of the buttons before and after `window` of a chapter
+        /// that is `whole`: nil at an end that needs none.
+        func partTitles(around window: Range<Int>, of whole: Range<Int>) -> (previous: String?, next: String?) {
+            (
+                window.lowerBound > whole.lowerBound || goesOnBefore ? previousPart : nil,
+                window.upperBound < whole.upperBound || goesOnAfter ? nextPart : nil
+            )
+        }
 
         /// The app's words, in the interface language.
         static var current: Labels {
@@ -252,12 +269,13 @@ enum FormattedChapterWriter {
             var html = "<!DOCTYPE html><html aria-label=\"\(XMLEscaping.attribute(labels.contentName))\"><head>" // l10n: no (markup)
             html += "<meta charset=\"utf-8\"><meta name=\"viewport\" content=\"\(FormattedTextScript.viewport)\">" // l10n: no (markup)
             html += "<title>\(XMLEscaping.text(chapter.title))</title><style>\(styleSheet)</style></head><body>" // l10n: no (markup)
-            if window.lowerBound > whole.lowerBound {
-                html += partButton(FormattedTextScript.previousPartID, labels.previousPart, lang: appLang)
+            let parts = labels.partTitles(around: window, of: whole)
+            if let previous = parts.previous {
+                html += partButton(FormattedTextScript.previousPartID, previous, lang: appLang)
             }
             html += body
-            if window.upperBound < whole.upperBound {
-                html += partButton(FormattedTextScript.nextPartID, labels.nextPart, lang: appLang)
+            if let next = parts.next {
+                html += partButton(FormattedTextScript.nextPartID, next, lang: appLang)
             }
             html += "</body></html>" // l10n: no (markup)
             return FormattedChapter(html: html, blocks: blocks, range: window)

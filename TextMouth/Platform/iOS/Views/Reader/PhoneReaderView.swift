@@ -175,14 +175,16 @@ struct PhoneReaderView: View {
             }
 
             // Previous in Reading List and Next in Reading List are in the
-            // grid for a book read from the list (FR88).
+            // grid for a book read from the list (FR88), and Show text by
+            // while formatted text can show one page at a time (FR95).
             let readFromList = session.snapshot?.isReadFromReadingList ?? false
+            let offersTextBy = shownText == .formatted && session.snapshot?.textScope != nil
             if typeSize.isAccessibilitySize {
-                ForEach(PhoneReaderControl.grid(readFromReadingList: readFromList), id: \.self) { item in
+                ForEach(PhoneReaderControl.grid(readFromReadingList: readFromList, offersTextBy: offersTextBy), id: \.self) { item in
                     control(item)
                 }
             } else {
-                ForEach(PhoneReaderControl.gridRows(readFromReadingList: readFromList), id: \.self) { row in
+                ForEach(PhoneReaderControl.gridRows(readFromReadingList: readFromList, offersTextBy: offersTextBy), id: \.self) { row in
                     HStack(spacing: 12) {
                         ForEach(row, id: \.self) { item in
                             control(item)
@@ -297,7 +299,7 @@ struct PhoneReaderView: View {
             decrement: adjustment(for: item, up: false),
             perform: performAction,
             focusKind: item.focusKind,
-            showsValue: item == .navigationUnit || item == .speed || item == .sleepTimer || item == .showTextAs,
+            showsValue: [.navigationUnit, .speed, .sleepTimer, .showTextAs, .showTextBy].contains(item),
             rotors: rotors(for: item),
             menuItems: menuItems(for: item),
             refreshesEverySecond: item == .sleepTimer,
@@ -630,6 +632,8 @@ struct PhoneReaderView: View {
             return { model.returnToPreviousPlace() }
         case .showTextAs:
             return { model.showTextTheNextWay() }
+        case .showTextBy:
+            return { model.showTextByTheNextScope() }
         case .searchInBook:
             return {
                 // Opens only for a book with text to search; any other is told

@@ -132,6 +132,24 @@ def of_macs(jobs, lost, marks, now):
     return told, at_work
 
 
+def mail_refusal(folder, run, left):
+    """(the refused parts still left, the reason) for the current `run`, or ([], '') when no refusal stands."""
+    if not run:
+        return [], ""
+    refusal = run.get("mail_refused")
+    if isinstance(refusal, dict):
+        refused = [name for name in refusal.get("parts", []) if name in left]
+        reason = str(refusal.get("reason", "")).removeprefix("mail not taken: ").rstrip(".")
+        return (refused, reason) if refused and reason else ([], "")
+    refused = [name for name in run.get("mailed", []) if name in left]
+    if not refused:
+        return [], ""
+    runs = sorted(folder.glob("run-*"), key=lambda path: int(path.name.split("-")[1]) if path.name.split("-")[1].isdigit() else 0)
+    latest = shared_list.results(runs[-1]) if runs else {}
+    reason = next((each["mail"] for each in latest.values() if each.get("mail")), "")
+    return (refused, reason.removeprefix("mail not taken: ").rstrip(".")) if reason else ([], "")
+
+
 def lines(folder, now=None):
     """How the list of `folder` stands, by what is there and what GitHub says of the run that goes on: a sentence each."""
     folder = Path(folder)
@@ -147,6 +165,9 @@ def lines(folder, now=None):
     said = [f"{len(done)} of {len(listed)} parts are done, {len(at_work)} at work, {len(left)} left."]
     if bad:
         said.append(f"Not passed: {', '.join(bad)}.")
+    refused, reason = mail_refusal(folder, run, left)
+    if refused:
+        said.append(f"Mail refused for {', '.join(refused)}: {reason}.")
     if len(done) < len(listed) and not github_run.has_sender(folder):
         said.append("No sender is at work: send the list again with the same folder.")
     said += macs
