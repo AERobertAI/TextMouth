@@ -99,27 +99,52 @@ final class FormattedTextPagesVoiceOverUITests: TextMouthUITestCase {
 
     /// The moves' book: two paragraphs a page, so that a page's first paragraph is not its last, and each a sentence that
     /// takes the app's voice several seconds, so that speech is still in it as VoiceOver lands.
-    static let pairsText = (1...pageCount).map { page in
-        [2 * page - 1, 2 * page]
-            .map { "Leaf \($0) tells how the ferry went out at noon with the post and came home again at four with wet nets." }
-            .joined(separator: "\n\n")
-    }.joined(separator: "\n\n\u{0C}") + "\n"
+    static let pairsText = pairs { "Leaf \($0) tells how the ferry went out at noon with the post and came home again at four with wet nets." }
 
-    /// The commands that bring VoiceOver along. Skip back is two presses, a skip apart, since
-    /// the first one goes only to the start of the sentence that plays.
+    /// The same with two sentences a paragraph, as books have them, so that a skip can stay inside one.
+    static let sentencesText = pairs {
+        "Leaf \($0) tells how the ferry went out at noon with the post and came home again at four with wet nets. "
+            + "\(secondSentence) of leaf \($0), and tells how the crew sat down to soup and bread before they mended the nets again."
+    }
+
+    /// How the second sentence of a paragraph of `sentencesText` begins.
+    static let secondSentence = "This is the other sentence"
+
+    /// A book of `pageCount` pages with two paragraphs each, the words of paragraph number n by `words`.
+    private static func pairs(_ words: (Int) -> String) -> String {
+        (1...pageCount).map { "\(words(2 * $0 - 1))\n\n\(words(2 * $0))" }.joined(separator: "\n\n\u{0C}") + "\n"
+    }
+
+    /// The commands that bring VoiceOver along. `backAgain` lands on one paragraph and then, with VoiceOver left alone, on the
+    /// one before it. While the book plays, a skip back is two presses, since the first one goes only to the start of the
+    /// sentence that plays. `inside` goes to a paragraph's second sentence, once VoiceOver has landed on that paragraph, and
+    /// `insideFromElsewhere` does so after a swipe has taken VoiceOver to the next one.
     private enum Move: String, CaseIterable {
-        case forward = "skip forward", back = "skip back twice", quick = "three quick skips"
+        case forward = "skip forward", back = "skip back", backAgain = "skip forward and back", quick = "three quick skips"
+        case inside = "skip inside the paragraph", insideFromElsewhere = "skip inside the paragraph left by a swipe"
         case goToPage = "Go to Page", nextPage = "Next page", previousPage = "Previous page"
     }
 
-    /// The skips from inside the text, the book paused.
+    /// The skips from inside the text, the book paused. Two of the three come back to the first paragraph of a page from its
+    /// second, on every page after the first: there the app once took VoiceOver to be where it wasn't, and left it.
     func testVoiceOverGoesAlongWithSkipsPaused() throws {
-        try tryTheMoves([.forward, .back, .quick], playing: false)
+        try tryTheMoves([.quick, .back, .backAgain], playing: false)
     }
 
     /// The skips from inside the text, the book playing.
     func testVoiceOverGoesAlongWithSkipsPlaying() throws {
-        try tryTheMoves([.forward, .back, .quick], playing: true)
+        try tryTheMoves([.quick, .back, .forward], playing: true)
+    }
+
+    /// A skip to the next sentence of the paragraph VoiceOver was landed on, the book paused: VoiceOver stays, and says that
+    /// sentence alone. After a swipe to another paragraph it is taken back.
+    func testVoiceOverStaysWithASkipInsideItsParagraphPaused() throws {
+        try tryTheMoves([.inside, .insideFromElsewhere], playing: false, text: Self.sentencesText)
+    }
+
+    /// The same, the book playing: where VoiceOver stays, it says nothing, since the speech does.
+    func testVoiceOverStaysWithASkipInsideItsParagraphPlaying() throws {
+        try tryTheMoves([.inside, .insideFromElsewhere], playing: true, text: Self.sentencesText)
     }
 
     /// Go to Page from inside the text, the book paused. Apart from the skips, so that a fault of the sheet's costs them no try.
@@ -154,17 +179,70 @@ final class FormattedTextPagesVoiceOverUITests: TextMouthUITestCase {
         }
     }
 
+    /// What came of a move: where the app sent VoiceOver, what VoiceOver said, and where it stands.
+    @available(iOS 27.0, *)
+    @MainActor
+    private struct Outcome {
+        /// The paragraph the app meant, by its own log: the page's first one shown, and the block it named after it.
+        let aimed: Int?
+        /// Whether the app left VoiceOver there, since it was there already.
+        let stayed: Bool
+        /// How many times the app asked VoiceOver to go somewhere, and how many times VoiceOver landed in the text after it, or
+        /// at all where the app asked for nothing.
+        let asks: Int, landings: Int
+        /// VoiceOver's new words after that, and the paragraphs whose beginning they are.
+        let words: [String], said: [Int]
+        /// The paragraph VoiceOver stands on, read by two moves of it.
+        var now: Int?
+
+        init(of phrases: [VoiceOverPhrase], after standing: String?, _ lines: [(at: TimeInterval, text: String)], shown: Int?) {
+            /// The number at the end of a line that begins with `name`.
+            func block(_ name: String, in line: String) -> Int? {
+                line.hasPrefix("FORMATTED_FOCUS \(name)=") ? line.split(separator: "=").last.flatMap { Int($0) } : nil
+            }
+            let asked = lines.filter { block("asked", in: $0.text) != nil }, left = lines.filter { block("stays", in: $0.text) != nil }
+            let aim = asked.last ?? left.last
+            let first = shown
+            (asks, stayed) = (asked.count, asked.isEmpty && !left.isEmpty)
+            aimed = aim.flatMap { aim in (block("asked", in: aim.text) ?? block("stays", in: aim.text)).flatMap { block in first.map { $0 + block } } }
+            let since = asked.last?.at ?? 0
+            landings = lines.filter { $0.at >= since && $0.text.hasPrefix("FORMATTED_FOCUS moved=") }.count
+            // The service gives VoiceOver's last words again until it has new ones.
+            words = phrases.drop { $0.words == standing }.filter { $0.heard.timeIntervalSince1970 >= since }.map(\.words)
+            said = words.compactMap { FormattedTextPagesVoiceOverUITests.leaf(in: $0) }
+        }
+    }
+
+    /// Whether `outcome` is what a listener needs after `move`, `standing` being VoiceOver's words as it was pressed.
+    @available(iOS 27.0, *)
+    private func isRight(_ outcome: Outcome, after move: Move, playing: Bool, within right: ClosedRange<Int>, standing: String?) -> Bool {
+        guard let aimed = outcome.aimed, right.contains(aimed), outcome.now == aimed else { return false }
+        let sentences = outcome.words.filter { $0.hasPrefix(Self.secondSentence) }.count
+        if outcome.stayed {
+            // Left alone, VoiceOver lands nowhere. Paused, the app says the sentence, which may be all of the paragraph.
+            guard outcome.landings == 0 else { return false }
+            if move == .inside { return outcome.said.isEmpty && sentences == (playing ? 0 : 1) }
+            return outcome.said.isEmpty || (!playing && outcome.said == [aimed])
+        }
+        // Paused, a skip inside the paragraph the app has just taken VoiceOver to moves it nowhere.
+        guard outcome.asks == 1, sentences == 0, playing || move != .inside else { return false }
+        // Said once. Words that VoiceOver said just before are told from new ones by its landing alone. A sheet that closes may
+        // put VoiceOver back where it was first.
+        let isSaid = outcome.said == [aimed] || (outcome.said.isEmpty && Self.leaf(in: standing) == aimed)
+        return isSaid && (outcome.landings == 1 || move == .goToPage)
+    }
+
     /// Goes through `moves`, one after another and again, for as long as the launch has time. After each, VoiceOver must be
     /// on the first paragraph of the page asked for or on the paragraph the skip came to, must have said that one, and no
-    /// other paragraph on its way, and must have landed in the text once.
+    /// other paragraph on its way, and must have landed in the text once. Where it was there already it must stay.
     ///
     /// A try takes 6 to 10 seconds on GitHub's Mac and a launch has about 140 for them, so no test has more than three moves.
     /// VoiceOver speaks at its usual rate: the simulator's takes no key for a faster one.
-    private func tryTheMoves(_ moves: [Move], playing: Bool) throws {
+    private func tryTheMoves(_ moves: [Move], playing: Bool, text: String = pairsText) throws {
         guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
         let (service, record) = try voiceOver(place: "formatted-moves")
         let state = playing ? "playing" : "paused"
-        let book = try writeFileToSend(named: "VoiceOver Moves Sample.txt", data: Data(Self.pairsText.utf8))
+        let book = try writeFileToSend(named: "VoiceOver Moves Sample.txt", data: Data(text.utf8))
         let keys = try noteFolder(), log = try noteFolder()
         let app = try launchIntoTheReader(sendingBookAt: book, environment: [
             "TEXTMOUTH_UI_KEYS": keys.path, "TEXTMOUTH_UI_LOG": log.path, "TEXTMOUTH_TRACE_LOG": "1",
@@ -173,17 +251,18 @@ final class FormattedTextPagesVoiceOverUITests: TextMouthUITestCase {
         try showFormattedText(byPage: true, in: app)
         if playing { try pressPlay(in: app) }
         try turnOn(service, record: record)
+        // VoiceOver begins where the speech does, on the first paragraph: its words begin with the text's name there, coming in.
+        XCTAssertNotNil(record.moveForward(service, untilWordsBegin: "Leaf ", limit: 12), "VoiceOver never came into the text")
         /// VoiceOver's words where it is, the paragraph they name, and the paragraph the latest skip or Go to Page came to.
-        var words = record.moveForward(service, untilWordsBegin: "Leaf ", limit: 12), on = Self.leaf(in: words), spoken = 1
-        XCTAssertNotNil(on, "VoiceOver never came into the text")
+        var words = record.moveBackward(service, untilWordsBegin: "Leaf ", limit: 1), on = Self.leaf(in: words), spoken = 1
         _ = try focusLines(of: launch)
-        var tries: [Move: Int] = [:], failures: [String] = []
+        var tries: [Move: Int] = [:], stays = 0, failures: [String] = []
         /// Writes the counts, by which three launches are added up.
         func noteTheCounts() {
             let counts = Move.allCases.filter(moves.contains).map { "\($0.rawValue) \(tries[$0] ?? 0)" }.joined(separator: ", ")
-            record.note("\(state): tries: \(counts); wrong: \(failures.count)")
+            record.note("\(state): tries: \(counts); VoiceOver there already: \(stays); wrong: \(failures.count)")
         }
-        while record.secondsLeft > Self.lastReadingSeconds {
+        trying: while record.secondsLeft > Self.lastReadingSeconds {
             for move in moves where record.secondsLeft > Self.lastReadingSeconds {
                 if on == nil {
                     // A try that lost VoiceOver costs the next one nothing: the commands take it along only from inside the text.
@@ -195,67 +274,66 @@ final class FormattedTextPagesVoiceOverUITests: TextMouthUITestCase {
                 let page = leafShown(in: app).map { ($0 + 1) / 2 } ?? 1
                 // Far from the last page, and another page each time.
                 let asked = page > Self.pageCount / 2 ? 3 + (tries[.goToPage] ?? 0) : page + 5
-                let before = on
-                let press = try make(move, askingFor: asked, in: launch)
+                let press: Press
+                do {
+                    press = try make(move, askingFor: asked, isFirst: tries.isEmpty, playing: playing, in: launch)
+                } catch where !failures.isEmpty {
+                    // What was wrong before is why this move can't be made: a page left behind has no Previous page, say.
+                    record.note("stopped, \(move.rawValue) can't be made: \(error)")
+                    break trying
+                }
                 let phrases = self.phrases(service, record: record, for: 2.5, every: 0.1)
                 // Read before VoiceOver is moved to find its place, which lands it again.
                 let lines = try focusLines(of: launch).filter { $0.at >= press.at.timeIntervalSince1970 }
-                // Until VoiceOver says something new, the service still gives the words from before.
-                let said = phrases.compactMap { Self.leaf(in: $0.words) }.drop { $0 == before }
                 if move == .goToPage, app.textFields["Page"].exists {
                     throw VoiceOverTestStopped(what: "Go to Page stayed open after \(asked)", lines: record.lines)
                 }
-                let stoodOn = words
-                words = place(of: service, record: record)
-                let now = Self.leaf(in: words)
                 let shown = leafShown(in: app)
-                /// Where VoiceOver may be now.
+                var outcome = Outcome(of: phrases, after: press.standing, lines, shown: shown)
+                words = place(of: service, record: record)
+                outcome.now = Self.leaf(in: words)
+                /// The paragraphs the command may have led to: one, unless the speech has gone on by itself since the last one.
                 let right: ClosedRange<Int>
                 switch move {
                 case .nextPage: right = 2 * page + 1...2 * page + 1
                 case .previousPage: right = 2 * page - 3...2 * page - 3
                 case .goToPage: right = 2 * asked - 1...2 * asked - 1
-                // The speech has gone on by itself since the last command, by a paragraph or more.
-                case _ where playing: right = move == .back ? max(1, spoken - 2)...spoken + 6 : spoken + 1...spoken + 9
-                case .forward: right = spoken + 1...spoken + 1
-                case .back: right = max(1, spoken - 2)...max(1, spoken - 2)
-                // A press too soon after the one before it is no skip.
-                case .quick: right = spoken + 1...spoken + 3
+                case .back where playing: right = max(1, spoken - 2)...spoken + 6
+                case .forward, .inside, .insideFromElsewhere, .quick, .back, .backAgain:
+                    let there = max(1, spoken + ([.quick: 3, .back: -1, .backAgain: 0][move] ?? 1))
+                    right = there...there + (playing ? 6 : 0)
                 }
-                // VoiceOver says a paragraph each time it lands on it. Presses further apart than the app waits for the next one
-                // may land one by one, and a sheet that closes may put VoiceOver back where it was first.
-                let landings = lines.filter { $0.text.hasSuffix("by=point") && !$0.text.contains("block=-1") }.count
-                let isOnce = press.apart > 0.5 || (said.count == 1 && (landings == 1 || move == .goToPage))
-                let isOnThePage = shown.map { now == $0 || now == $0 + 1 } ?? false
-                // Back to the start of the very paragraph VoiceOver is on, it stays there and says nothing.
-                let stayed = playing && move == .back && said.isEmpty && now == before
-                let isRight = now.map(right.contains) == true && isOnThePage && (stayed || (said.last == now && isOnce))
+                let isRight = isRight(outcome, after: move, playing: playing, within: right, standing: press.standing)
                 tries[move, default: 0] += 1
-                let outcome = "on \(now.map(String.init) ?? "nothing"), right is \(right), said \(Array(said)), landed \(landings) times"
+                if outcome.stayed { stays += 1 }
+                let summary = "on \(outcome.now.map(String.init) ?? "nothing"), "
+                    + "sent to \(outcome.aimed.map(String.init) ?? "nothing")\(outcome.stayed ? ", there already" : ""), right is \(right), "
+                    + "said \(outcome.said), landed \(outcome.landings) times"
                 record.note(
-                    "try \(state) \(move.rawValue): \(isRight ? "right" : "WRONG"), from \(before ?? 0), \(outcome), "
+                    "try \(state) \(move.rawValue): \(isRight ? "right" : "WRONG"), from \(on ?? 0), \(summary), "
                         + "page begins with \(shown ?? 0), presses \(VoiceOverProbeRecord.seconds(press.apart)) s apart"
                 )
                 // Everything in the order it happened, from the command's last press on.
-                record.note("  stood on \"\(stoodOn ?? "")\"")
+                record.note("  stood on \"\(press.standing ?? "")\"")
                 let heard = phrases.map { (at: $0.heard.timeIntervalSince1970, text: "said \"\($0.words)\", the last words in \($0.answers) answers") }
                 for line in (heard + lines.map { (at: $0.at, text: "app \($0.text)") }).sorted(by: { $0.at < $1.at }) {
                     record.note("  +\(VoiceOverProbeRecord.seconds(line.at - press.at.timeIntervalSince1970)) s: \(line.text)")
                 }
                 record.note("  stands on \"\(words ?? "")\"")
-                if !isRight { failures.append("\(state), \(move.rawValue): \(outcome)") }
+                if !isRight { failures.append("\(state), \(move.rawValue): \(summary)") }
                 guard app.webViews.firstMatch.exists else {
                     noteTheCounts()
                     throw VoiceOverTestStopped(what: "\(move.rawValue) left the reader for \(screen(of: app))", lines: record.lines)
                 }
-                on = now
-                // Where VoiceOver didn't go along, the speech has moved all the same.
-                if move != .nextPage, move != .previousPage { spoken = isRight ? now ?? spoken : right.lowerBound }
+                on = outcome.now
+                // Where the speech is, whether or not VoiceOver went along.
+                if move != .nextPage, move != .previousPage { spoken = playing ? outcome.aimed ?? spoken : right.lowerBound }
             }
         }
         noteTheCounts()
         XCTAssertEqual(failures, [], "VoiceOver did not go along")
         XCTAssertGreaterThanOrEqual(moves.map { tries[$0] ?? 0 }.min() ?? 0, 3, "Too few tries: three launches need eight of each")
+        if moves.contains(.inside) { XCTAssertGreaterThanOrEqual(stays, 3, "Too few skips stayed inside a paragraph") }
     }
 
     /// The title of the screen in front, for a test that finds itself out of the reader.
@@ -264,53 +342,78 @@ final class FormattedTextPagesVoiceOverUITests: TextMouthUITestCase {
     }
 
     /// What the app has logged of VoiceOver's focus since the last asking, oldest first, each line with its seconds since 1970:
-    /// `FORMATTED_FOCUS block=2` is the page's own focus on a paragraph, `by=point` a landing of VoiceOver's (-1 on a page's
-    /// button), `outside` one beside the text, and `VOICEOVER_NOT_FOLLOWED` a request VoiceOver didn't follow.
+    /// `FORMATTED_FOCUS asked=2` as the app sends VoiceOver to a paragraph, `stays=2` as it leaves VoiceOver there, `block=2`
+    /// for the page's own focus, `moved` for a landing of VoiceOver's in the text, `outside` for one beside it, and
+    /// `VOICEOVER_NOT_FOLLOWED` for a request VoiceOver didn't follow.
     @available(iOS 27.0, *)
     private func focusLines(of launch: Launch) throws -> [(at: TimeInterval, text: String)] {
         try newNotes(in: launch.log, since: &launch.readLog)
-            .filter { $0.contains("FORMATTED_FOCUS") || $0.contains("VOICEOVER_NOT_FOLLOWED") }
             .compactMap { line in
                 let parts = line.split(separator: " ", maxSplits: 1)
-                return parts.count == 2 ? TimeInterval(parts[0]).map { (at: $0, text: String(parts[1])) } : nil
+                guard parts.count == 2, let at = TimeInterval(parts[0]) else { return nil }
+                let start = parts[1].range(of: "FORMATTED_FOCUS") ?? parts[1].range(of: "VOICEOVER_NOT_FOLLOWED")
+                return start.map { (at: at, text: String(parts[1][$0.lowerBound...])) }
             }
             .sorted { $0.at < $1.at }
     }
 
-    /// Makes `move` as a VoiceOver user does: a skip and Go to Page by their keys, a page by its button in the text. Returns
-    /// when its last press began, and the longest time between two presses of a key, in seconds.
+    /// How a move was made: when its last press began, the longest time between two presses of a key, in seconds, and
+    /// VoiceOver's last words before the last press.
+    private struct Press {
+        var at = Date(), apart: TimeInterval = 0
+        var standing: String?
+    }
+
+    /// Makes `move` as a VoiceOver user does: a skip and Go to Page by their keys, a page by its button in the text.
+    /// `isFirst` says that the speech is still in the first sentence of the book.
     @available(iOS 27.0, *)
-    private func make(_ move: Move, askingFor page: Int, in launch: Launch) throws -> (at: Date, apart: TimeInterval) {
-        let app = launch.app
+    private func make(_ move: Move, askingFor page: Int, isFirst: Bool, playing: Bool, in launch: Launch) throws -> Press {
+        let (app, service) = (launch.app, launch.service)
+        /// VoiceOver's last words.
+        func standing() -> String? { try? service.currentSpeech().utterance }
         /// Presses `key` `count` times, each by `press` and `pause` seconds apart at least, writes what reached the app, and stops
         /// the test when that was another key: nothing after it would mean anything.
-        func skip(
-            _ key: String, _ count: Int, pause: TimeInterval = 0, press: () throws -> Void
-        ) throws -> (at: Date, apart: TimeInterval) {
+        func skip(_ key: String, _ count: Int, pause: TimeInterval = 0, press: () throws -> Void) throws -> Press {
             _ = try newNotes(in: launch.keys, since: &launch.readKeys)
-            var last = Date(), longest: TimeInterval = 0
+            var made = Press()
             for number in 1...count {
                 if number > 1 { RunLoop.current.run(until: Date().addingTimeInterval(pause)) }
-                let now = Date()
-                if number > 1 { longest = max(longest, now.timeIntervalSince(last)) }
-                last = now
+                let words = standing(), now = Date()
+                if number > 1 { made.apart = max(made.apart, now.timeIntervalSince(made.at)) }
+                (made.at, made.standing) = (now, words)
                 try press()
             }
             // The app notes a key once it has taken it.
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
             let met = try newNotes(in: launch.keys, since: &launch.readKeys)
             launch.record.note("\(key), pressed \(count) times, reached the app \(met.count) times, as \(met)")
-            guard met.allSatisfy({ $0.hasPrefix("\(key): ") }) else {
+            guard met.count == count, met.allSatisfy({ $0.hasPrefix("\(key): ") }) else {
                 throw VoiceOverTestStopped(
-                    what: "\(key) reached the app as another key, and it is now at \(screen(of: app))", lines: launch.record.lines
+                    what: "\(key), pressed \(count) times, reached the app as \(met), and it is now at \(screen(of: app))",
+                    lines: launch.record.lines
                 )
             }
-            return (last, longest)
+            return made
         }
+        /// Presses a skip's key, which `typeKey` follows by half a second's wait for the app, as long as the app waits for a next one.
+        func skip(_ key: String, _ count: Int = 1, pause: TimeInterval = 0) throws -> Press {
+            try skip(key, count, pause: pause) { app.typeKey(key.lowercased(), modifierFlags: []) }
+        }
+        /// The time VoiceOver takes to land on a paragraph and begin with it.
+        let landing: TimeInterval = 1.5
         switch move {
-        case .forward: return try skip("L", 1) { app.typeKey("l", modifierFlags: []) }
-        case .back: return try skip("J", 2, pause: 0.45) { app.typeKey("j", modifierFlags: []) }
-        // `typeKey` waits half a second for the app after each press, as long as the app waits for a next one.
+        case .forward: return try skip("L")
+        case .back: return try skip("J", playing ? 2 : 1, pause: 0.45)
+        case .backAgain:
+            _ = try skip("L")
+            RunLoop.current.run(until: Date().addingTimeInterval(landing))
+            return try skip("J")
+        case .inside, .insideFromElsewhere:
+            // To the next paragraph's first sentence, from this one's second.
+            _ = try skip("L", isFirst ? 2 : 1)
+            RunLoop.current.run(until: Date().addingTimeInterval(landing))
+            if move == .insideFromElsewhere { launch.record.speech("moveForward off the paragraph") { try service.moveForward() } }
+            return try skip("L")
         case .quick: return try skip("L", 3) { try pressHardwareKey(.keyboardL, called: "L") }
         case .goToPage:
             _ = try newNotes(in: launch.keys, since: &launch.readKeys)
@@ -323,11 +426,12 @@ final class FormattedTextPagesVoiceOverUITests: TextMouthUITestCase {
             // The page it proposes goes first. Not by Command-A: the simulator can lose a key as its own keyboard goes away.
             let number = String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4) + "\(page)"
             try type(number, into: field, named: "Page field", in: app)
-            let asked = Date()
+            let press = Press(standing: standing())
             try type("\n", into: field, named: "Page field", in: app)
-            return (asked, 0)
+            return press
         case .nextPage, .previousPage:
-            return (try turnThePage(forward: move == .nextPage, in: launch), 0)
+            let words = standing()
+            return Press(at: try turnThePage(forward: move == .nextPage, in: launch), standing: words)
         }
     }
 
