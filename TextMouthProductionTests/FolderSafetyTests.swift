@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// Exercise folder edits against both the model and real temporary storage.
 @MainActor
@@ -564,6 +565,67 @@ final class FolderSafetyTests: XCTestCase {
 
         XCTAssertTrue(fileManager.fileExists(atPath: tracked.path))
         XCTAssertFalse(fileManager.fileExists(atPath: untracked.path))
+    }
+
+    /// A library folder of this test's own, holding the folder "Shelf", which no library names.
+    private func makeUntrackedShelf() throws -> (library: URL, shelf: URL) {
+        let library = try makeSandboxDirectory("tidying")
+        let shelf = library.appendingPathComponent("Shelf", isDirectory: true)
+        try FileManager.default.createDirectory(at: shelf, withIntermediateDirectories: true)
+        return (library, shelf)
+    }
+
+    /// A folder that can't be listed is not an empty one: it stays, with the book in it (B253).
+    func testTheTidyingLeavesAFolderItCannotList() throws {
+        let (library, shelf) = try makeUntrackedShelf()
+        let book = shelf.appendingPathComponent("Ferry Timetables.tmb/book.txt")
+        try FileManager.default.createDirectory(at: book.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("The first boat leaves at six.".utf8).write(to: book)
+        XCTAssertEqual(chmod(shelf.path, 0o300), 0)
+        defer { chmod(shelf.path, 0o700) }
+
+        FileImportService.removeEmptyLibrarySubdirectories(library: Library(), libraryDirectory: library)
+
+        XCTAssertEqual(chmod(shelf.path, 0o700), 0)
+        XCTAssertEqual(try Data(contentsOf: book), Data("The first boat leaves at six.".utf8))
+    }
+
+    /// A book that comes into a folder just before the step that removes it stays, and so do the folders above it, while
+    /// an empty folder beside them goes (B253).
+    func testABookThatComesBeforeTheRemovalStays() throws {
+        let (library, shelf) = try makeUntrackedShelf()
+        let inner = shelf.appendingPathComponent("Inner", isDirectory: true)
+        let empty = library.appendingPathComponent("Empty", isDirectory: true)
+        for folder in [inner, empty] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        let book = inner.appendingPathComponent("Ferry Timetables.txt")
+
+        FileImportService.removeEmptyLibrarySubdirectories(library: Library(), libraryDirectory: library) { folder in
+            if folder.lastPathComponent == "Inner" { try? Data("arrived".utf8).write(to: book) }
+            return FolderContents.removeIfEmpty(folder)
+        }
+
+        XCTAssertEqual(try Data(contentsOf: book), Data("arrived".utf8))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: empty.path), "the tidying still tidies")
+    }
+
+    /// Only an empty folder goes: none that holds a hidden file or another folder, no file, and no link to a folder.
+    func testOnlyAnEmptyFolderIsRemoved() throws {
+        let (library, shelf) = try makeUntrackedShelf()
+        let hidden = library.appendingPathComponent("Hidden", isDirectory: true)
+        try FileManager.default.createDirectory(at: hidden, withIntermediateDirectories: true)
+        try Data().write(to: hidden.appendingPathComponent(".note"))
+        let file = library.appendingPathComponent("file.txt"), link = library.appendingPathComponent("Link")
+        try Data("words".utf8).write(to: file)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: shelf)
+
+        for item in [library, hidden, file, link, library.appendingPathComponent("Never Made")] {
+            XCTAssertFalse(FolderContents.removeIfEmpty(item), item.lastPathComponent)
+        }
+        XCTAssertEqual(
+            try FileManager.default.contentsOfDirectory(atPath: library.path).sorted(), ["Hidden", "Link", "Shelf", "file.txt"]
+        )
+        XCTAssertTrue(FolderContents.removeIfEmpty(shelf))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: shelf.path))
     }
 
     // MARK: - Explaining Refused Edits

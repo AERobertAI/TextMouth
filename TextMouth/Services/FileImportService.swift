@@ -4055,13 +4055,7 @@ enum FileImportService {
         // Clean up empty subdirectories left behind by folder removal
         removeEmptyLibrarySubdirectories(library: library)
 
-        if let oldDir = TextMouthPaths.oldAppSupportDir,
-           FileManager.default.fileExists(atPath: oldDir.path) {
-            let contents = (try? FileManager.default.contentsOfDirectory(atPath: oldDir.path)) ?? []
-            if contents.isEmpty {
-                try? FileManager.default.removeItem(at: oldDir)
-            }
-        }
+        if let oldDir = TextMouthPaths.oldAppSupportDir { FolderContents.removeIfEmpty(oldDir) }
         return migration
     }
 
@@ -4354,8 +4348,8 @@ enum FileImportService {
     ///   stay, the folder itself first; empty when the whole folder went.
     ///   Each is spelled as on disk, or as its kept row spells it when no
     ///   directory of it is on disk, its package missing.
-    /// - Throws: the first error `removeItem` throws; what went before it
-    ///   stays gone.
+    /// - Throws: the first error `removeItem` throws, or why a folder could
+    ///   not be searched for what is kept; what went before it stays gone.
     @MainActor
     static func removeLibraryFolder(
         at folderURL: URL,
@@ -4372,12 +4366,17 @@ enum FileImportService {
         let keptFolderKeys = keptFolders.map { equivalence.comparisonKey(for: $0) }
 
         /// The items in `directory`, hidden ones included, each with whether
-        /// it is a directory itself (a symbolic link to one is not).
-        func items(in directory: URL) -> [(url: URL, isDirectory: Bool)] {
+        /// it is a directory itself (a symbolic link to one is not); none
+        /// where there is no directory. One that can't be listed throws: it
+        /// may hold a kept package, and must not pass for an empty one (B253).
+        func items(in directory: URL) throws -> [(url: URL, isDirectory: Bool)] {
             let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey]
-            let contents = (try? FileManager.default.contentsOfDirectory(
-                at: directory, includingPropertiesForKeys: Array(keys)
-            )) ?? []
+            let contents: [URL]
+            do {
+                contents = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys))
+            } catch CocoaError.fileReadNoSuchFile {
+                return []
+            }
             return contents.map { item in
                 let values = try? item.resourceValues(forKeys: keys)
                 return (url: item, isDirectory: values?.isDirectory == true && values?.isSymbolicLink != true)
@@ -4387,20 +4386,20 @@ enum FileImportService {
         /// Whether anything in the folder `directory`, at `path`, stays: it
         /// is a kept row's folder or holds one, or a package in it, at any
         /// depth, is one a kept row owns.
-        func holdsSomethingKept(_ directory: URL, at path: String) -> Bool {
+        func holdsSomethingKept(_ directory: URL, at path: String) throws -> Bool {
             let key = equivalence.comparisonKey(for: path)
             if keptFolderKeys.contains(where: { $0 == key || $0.hasPrefix(key + "/") }) { return true }
-            return items(in: directory).contains { item in
+            return try items(in: directory).contains { item in
                 guard item.isDirectory else { return false }
                 let name = item.url.lastPathComponent
-                return isManagedPackageName(name)
+                return try isManagedPackageName(name)
                     ? kept.owns(folderPath: path, tmbDirectoryName: name)
                     : holdsSomethingKept(item.url, at: path + "/" + name)
             }
         }
 
         // A library without kept rows, the usual one, is never walked.
-        guard !(kept.isEmpty && keptFolders.isEmpty), holdsSomethingKept(folderURL, at: folderPath) else {
+        guard !(kept.isEmpty && keptFolders.isEmpty), try holdsSomethingKept(folderURL, at: folderPath) else {
             try removeItem(folderURL)
             return []
         }
@@ -4411,13 +4410,13 @@ enum FileImportService {
         var foldersToPrune: [(url: URL, path: String)] = [(url: folderURL, path: folderPath)]
         while let folder = foldersToPrune.popLast() {
             stayed.append(folder.path)
-            for item in items(in: folder.url) where !item.url.lastPathComponent.hasPrefix(".") {
+            for item in try items(in: folder.url) where !item.url.lastPathComponent.hasPrefix(".") {
                 let name = item.url.lastPathComponent
                 let path = folder.path + "/" + name
                 if item.isDirectory {
                     if isManagedPackageName(name) {
                         if kept.owns(folderPath: folder.path, tmbDirectoryName: name) { continue }
-                    } else if holdsSomethingKept(item.url, at: path) {
+                    } else if try holdsSomethingKept(item.url, at: path) {
                         foldersToPrune.append((url: item.url, path: path))
                         continue
                     }
@@ -4446,83 +4445,45 @@ enum FileImportService {
     /// the disk directory isn't cleaned up. Directory names are matched to
     /// folders with the volume's equivalence rule: where case is ignored, a
     /// directory spelled `reports` *is* the folder `Reports` and must stay.
+    ///
+    /// Whether one is empty is asked only of the step that removes it, which
+    /// refuses any other (`FolderContents.removeIfEmpty(_:)`, B253). Nothing
+    /// is downloaded for it. A test passes a step of its own.
     static func removeEmptyLibrarySubdirectories(
         library: Library,
         libraryDirectory: URL = TextMouthPaths.libraryDir,
-        equivalence: FolderPathEquivalence? = nil
+        equivalence: FolderPathEquivalence? = nil,
+        removeIfEmpty: (URL) -> Bool = FolderContents.removeIfEmpty
     ) {
-        let fm = FileManager.default
-        let libraryDir = libraryDirectory
         let rule = equivalence ?? .forVolume(containing: libraryDirectory)
         let knownFolderKeys = Set(library.folders.map { rule.comparisonKey(for: $0.fullPath) })
-        /// Whether a directory path relative to the library names a folder.
-        func isKnownFolder(_ relativePath: String) -> Bool {
-            knownFolderKeys.contains(rule.comparisonKey(for: relativePath))
-        }
+        let resolvedLibrary = libraryDirectory.resolvingSymlinksInPath().path
 
-        // Walk the library directory looking for non-.tmb subdirectories
-        guard let enumerator = fm.enumerator(
-            at: libraryDir,
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles]
-        ) else { return }
+        DatalessFiles.withoutDownloading {
+            guard let enumerator = FileManager.default.enumerator(
+                at: libraryDirectory,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]
+            ) else { return }
 
-        var candidatesForRemoval: [URL] = []
-
-        while let url = enumerator.nextObject() as? URL {
-            guard (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
-            else { continue }
-
-            // Skip .tmb directories — those are book packages, not folders
-            if url.pathExtension == "tmb" {
-                enumerator.skipDescendants()
-                continue
-            }
-
-            // Compute the relative path from the library root
-            let resolvedLibrary = libraryDir.resolvingSymlinksInPath().path
-            let resolvedURL = url.resolvingSymlinksInPath().path
-            let relativePath = resolvedURL
-                .replacingOccurrences(of: resolvedLibrary, with: "")
-                .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-
-            guard !relativePath.isEmpty else { continue }
-
-            // If this directory is a known folder, keep it
-            if isKnownFolder(relativePath) { continue }
-
-            // Check if the directory is empty (no files or subdirectories)
-            let contents = (try? fm.contentsOfDirectory(atPath: url.path)) ?? []
-            if contents.isEmpty {
-                candidatesForRemoval.append(url)
-            }
-        }
-
-        // Remove empty directories (deepest first so parents become empty too)
-        let sorted = candidatesForRemoval.sortedStably {
-            $0.pathComponents.count > $1.pathComponents.count
-        }
-        for url in sorted {
-            let contents = (try? fm.contentsOfDirectory(atPath: url.path)) ?? []
-            if contents.isEmpty {
-                try? fm.removeItem(at: url)
-            }
-        }
-
-        // After removing leaf directories, walk up and remove any newly empty parents
-        let resolvedLibrary = libraryDir.resolvingSymlinksInPath().path
-        for url in sorted {
-            var parent = url.deletingLastPathComponent()
-            while parent.resolvingSymlinksInPath().path != resolvedLibrary {
-                let relativePath = parent.resolvingSymlinksInPath().path
+            var unknownFolders: [URL] = []
+            while let url = enumerator.nextObject() as? URL {
+                guard (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
+                // A book's package, not a folder of the library.
+                if isManagedPackageName(url.lastPathComponent) {
+                    enumerator.skipDescendants()
+                    continue
+                }
+                let relativePath = url.resolvingSymlinksInPath().path
                     .replacingOccurrences(of: resolvedLibrary, with: "")
                     .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-                if relativePath.isEmpty || isKnownFolder(relativePath) { break }
-                let contents = (try? fm.contentsOfDirectory(atPath: parent.path)) ?? []
-                guard contents.isEmpty else { break }
-                try? fm.removeItem(at: parent)
-                parent = parent.deletingLastPathComponent()
+                if !relativePath.isEmpty, !knownFolderKeys.contains(rule.comparisonKey(for: relativePath)) {
+                    unknownFolders.append(url)
+                }
             }
+            // The walk names a folder before those inside it. From the last to
+            // the first, a folder that held only empty ones is empty in turn.
+            for folder in unknownFolders.reversed() { _ = removeIfEmpty(folder) }
         }
     }
 

@@ -47,4 +47,20 @@ package enum FolderContents {
         }
         return paths
     }
+
+    // MARK: - Removing an empty folder
+
+    /// Removes the folder at `folder` if it is certainly empty (B253).
+    ///
+    /// rmdir(2) looks and removes in one step, so nothing can come in between, and it refuses everything else: a
+    /// folder that holds any item, a hidden one too, a file, and a link. Listing the folder first and then removing it
+    /// with `FileManager.removeItem`, which deletes whatever is inside, could take books with it: a listing that fails
+    /// looks like an empty one, and a file may come after it. A folder that is only in the cloud stays, since this
+    /// device doesn't know what it holds.
+    /// - Returns: Whether the folder went.
+    @discardableResult
+    package static func removeIfEmpty(_ folder: URL) -> Bool {
+        guard !DatalessFiles.isDataless(folder) else { return false }
+        return DatalessFiles.withoutDownloading { rmdir(folder.path) == 0 }
+    }
 }
