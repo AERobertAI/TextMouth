@@ -355,6 +355,19 @@ class TextMouthUITestCase: XCTestCase {
         XCTAssertEqual(field.value as? String, text, "The \(name) does not hold what was typed, and that alone")
     }
 
+    /// Presses `key` with Command, where it may be the launch's first Command key and the system has it too, as it has
+    /// Command-B (Bold). Command-Y, which neither the app nor the system uses, goes first.
+    ///
+    /// UIKit may tell the system an app's key commands only when Command first goes down. Until then a key that is also a
+    /// command of the system's own goes there, and the app never hears of it. XCTest presses the letter 1 ms after Command,
+    /// and the commands came 3 ms after the letter: in merged-iphone-1 (December 25, 2026) the simulator's log shows
+    /// two tests' Command-B go to SpringBoard. Fingers are far slower than that. Launches before the simulator's first
+    /// Command key had told theirs at once, so whether such a test passed hung on the tests before it.
+    func typeCommandKey(_ key: String, in app: XCUIApplication) {
+        app.typeKey("y", modifierFlags: .command)
+        app.typeKey(key, modifierFlags: .command)
+    }
+
     /// Makes an empty folder named `name` through the New Folder sheet, and
     /// returns its row once the sheet has closed. It types the name, so the
     /// caller first asks whether sound is allowed (`requireSound`).
