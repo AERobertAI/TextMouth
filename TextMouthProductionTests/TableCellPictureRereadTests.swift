@@ -149,6 +149,38 @@ final class TableCellPictureRereadTests: XCTestCase {
         }
     }
 
+    /// Of a library of many books, the next launch looks only at those with
+    /// tables read with commas, and reads again only the one whose text has a
+    /// row that ends at a picture. Every other text stays as it was, and every
+    /// place on its words.
+    @MainActor
+    func testALaunchReadsAgainOnlyTheBrokenOneOfManyBooks() async throws {
+        let broken = 7
+        var books: [Book] = [], texts: [String] = []
+        for number in 0..<30 {
+            let (empty, text) = try makeBerthsBook(pictureInRow: true, format: .epub)
+            // Words of its own tell this text from what a second reading would write.
+            var old = text.replacingOccurrences(of: "runs north", with: "ran north")
+            if number == broken {
+                old = text.replacingOccurrences(of: "Ferry, Berth 2, Daily\n\n![](<berth.png>)", with: "Ferry, ![](<berth.png>)\n\nBerth 2, Daily")
+            }
+            XCTAssertNotEqual(old, text)
+            var book = try reading(empty, as: old, byReader: "1.0.4", position: "The red buoy", bookmark: "Berth 2", skipping: "Sources")
+            if number % 3 != broken % 3 { book.tableReading = nil }
+            books.append(book)
+            texts.append(number == broken ? text : old)
+        }
+        XCTAssertEqual(
+            LibraryViewModel.booksNeedingCacheUpdate(books, access: .live).map(\.id), books.filter { $0.tableReading == .commas }.map(\.id)
+        )
+
+        let rows = try await launched(books)
+
+        XCTAssertEqual(try rows.map { try String(contentsOf: MarkdownCacheService.cacheURL(for: $0), encoding: .utf8) }, texts)
+        for row in rows { try assertPlaces(of: row, position: "The red buoy", bookmark: "Berth 2", skipped: "Sources") }
+        XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate(rows, access: .live), [])
+    }
+
     // MARK: - The Versions
 
     /// The page readers since which only these pictures changed are behind for
@@ -367,13 +399,19 @@ final class TableCellPictureRereadTests: XCTestCase {
     /// The row of `book` after a launch that found it alone in the library.
     @MainActor
     private func launched(_ book: Book) async throws -> Book {
+        try await launched([book])[0]
+    }
+
+    /// The rows of `books` after a launch that found them in the library.
+    @MainActor
+    private func launched(_ books: [Book]) async throws -> [Book] {
         let model = LibraryViewModel(initializeServices: false)
-        model.library = Library(books: [book])
+        model.library = Library(books: books)
         let finished = expectation(description: "The launch has read what it reads again")
         finished.assertForOverFulfill = false
         model.extractMissingContentCaches { finished.fulfill() }
         await fulfillment(of: [finished], timeout: 120)
         LibraryPersistenceService.flushPendingSave()
-        return try XCTUnwrap(model.bookByID(book.id))
+        return try books.map { try XCTUnwrap(model.bookByID($0.id)) }
     }
 }

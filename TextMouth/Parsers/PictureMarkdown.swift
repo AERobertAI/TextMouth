@@ -300,6 +300,22 @@ package enum PictureMarkdown {
         return String(decoding: woven, as: UTF8.self)
     }
 
+    /// `markdown` as it was before `weaving` wrote into it: each picture that a
+    /// marker of ours follows, without its description and the marker.
+    package static func unweaving(_ markdown: String) -> String {
+        let bytes = Array(markdown.utf8)
+        var plain: [UInt8] = []
+        var copiedUpTo = 0
+        for image in images(in: markdown) {
+            let after = bytes[image.range.upperBound...]
+            // A marker holds no ">" but its last byte.
+            guard after.starts(with: MarkdownPictureMarker.prefix.utf8), let end = after.firstIndex(of: UInt8(ascii: ">")) else { continue }
+            plain += bytes[copiedUpTo..<image.range.lowerBound] + "![".utf8 + bytes[image.afterAlternativeText]
+            copiedUpTo = end + 1
+        }
+        return String(decoding: plain + bytes[copiedUpTo...], as: UTF8.self)
+    }
+
     /// The words a picture is read as with `description`, and the marker that
     /// goes after the picture. Nil for a description with no words, and one
     /// whose digest names no picture.

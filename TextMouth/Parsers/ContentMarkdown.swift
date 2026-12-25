@@ -247,13 +247,14 @@ package struct TableRowMarkdown {
 
     /// Whether `markdown`, a book's stored text, has a row that ended at a
     /// picture above its caption, as rows did until B195: a line whose words
-    /// end with the separator, and then a picture with no description instead
-    /// of the next cell's words. Only such a line keeps a space after its
-    /// last comma. Each line is looked at once.
+    /// end with the separator, and then a picture that the book doesn't
+    /// describe, though the computer may have since, instead of the next
+    /// cell's words. Only such a line keeps a space after its last comma. Each
+    /// line is looked at once.
     package static func hasRowEndingAtPicture(in markdown: String) -> Bool {
         markdown.utf8.split(separator: UInt8(ascii: "\n")).contains { line in
             guard line.contains(UInt8(ascii: "!")) else { return false }
-            let (found, rest, _) = silent(in: String(Substring(line)), markersInline: true)
+            let (found, rest, _) = silent(in: PictureMarkdown.unweaving(String(Substring(line))), markersInline: true)
             guard found.contains(where: \.isPicture), rest.last?.isWhitespace == true else { return false }
             return trimmingEnd(of: Substring(rest)).hasSuffix(",")
         }
