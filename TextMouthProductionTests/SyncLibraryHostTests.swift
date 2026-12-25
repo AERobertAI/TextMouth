@@ -376,6 +376,30 @@ final class SyncLibraryHostTests: XCTestCase {
         XCTAssertNil(row.epubISBN)
     }
 
+    /// Another device gave a book the file that a second book here holds. The two are identical now, and the old file has
+    /// only its Keep Both copy left. With the old checksum, Find Duplicate Books listed that copy beside the changed book,
+    /// and removing it deleted the last one of the file (B218).
+    func testABookGivenAnothersFileIsNoCopyOfItsOldOne() throws {
+        let model = LibraryViewModel(initializeServices: false)
+        let changed = try makePlaceholder("Changed"), holdsTheNewFile = makeBook("Holds the New File")
+        var holdsTheOldFile = makeBook("Holds the Old File")
+        holdsTheOldFile.md5Hash = changed.md5Hash
+        model.library = Library(books: [changed, holdsTheNewFile, holdsTheOldFile])
+        var content = makeNewBook("Changed").content
+        content.md5Hash = holdsTheNewFile.md5Hash
+        /// The books that Identical File lists together.
+        func identical() -> [Set<UUID>] {
+            DuplicateFinderEngine.findDuplicates(books: model.booksForDuplicateScan, filters: [.md5Hash], isbnCache: [:])
+                .map { Set($0.books.map(\.id)) }
+        }
+        XCTAssertEqual(identical(), [[changed.id, holdsTheOldFile.id]])
+
+        let outcome = StoreUpdateOutcome(contentPath: "Changed.txt", changedPaths: ["Changed.txt"], changedContent: true)
+        model.syncDidUpdateContent(bookID: changed.id, content: content, outcome: outcome)
+
+        XCTAssertEqual(identical(), [[changed.id, holdsTheNewFile.id]])
+    }
+
     /// A book busy in the synchronous sense (a reader open now, its audio
     /// being edited) is not removed, though the published set lags (review item 8).
     func testABusyBookIsNotRemoved() async throws {

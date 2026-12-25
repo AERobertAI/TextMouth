@@ -113,7 +113,8 @@ final class AudioEditSession: ObservableObject {
     /// beside itself, is replaced by an empty one; and edits of the file that
     /// no longer fit its audio are set aside (B208), leaving the audio as it
     /// is now.
-    /// - Throws: `AudioEditError.bookNotInLibrary`, `AudioConversionNeeded`
+    /// - Throws: `AudioEditError.bookNotInLibrary`, `.audioInCloud` while any
+    ///   track is still to be downloaded, `AudioConversionNeeded`
     ///   for a book with audio no reader may open, whose conversion this asks
     ///   for (B88), `.editDoesNotFit` without `startingOver` for saved edits
     ///   the audio no longer holds, the history store's errors (`.historyUnusable` without
@@ -131,6 +132,7 @@ final class AudioEditSession: ObservableObject {
         guard let book = library.bookByID(bookID), book.format.isAudio, !book.tmbDirectoryName.isEmpty else {
             throw AudioEditError.bookNotInLibrary
         }
+        try await OffMainWork.runThrowing { try LibraryViewModel.requireWholeAudio(of: book) }
         try await library.requireConvertedAudio(ofBook: bookID)
         let place = AudioBookPlace(book: book)
         let file = audioFile ?? place.bookFile

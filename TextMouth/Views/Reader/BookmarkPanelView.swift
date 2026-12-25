@@ -93,13 +93,15 @@ struct BookmarkPanelView: View {
     @State private var focusRequest = BookmarkPanelFocusRequest()
     #if os(macOS)
     /// Whether the bookmarks have been too many, since the panel opened, for
-    /// all their rows to be made at once. Deleting a few then doesn't bring
-    /// the other list, whose new rows VoiceOver would have to find again.
+    /// all their rows to be made at once (`chooseListForRows()`). Deleting a
+    /// few then doesn't bring the other list, whose new rows VoiceOver would
+    /// have to find again.
     @State private var drawsRowsInViewOnly = false
     #endif
     /// The list control with keyboard focus: a bookmark's row or the Add
     /// button.
     @FocusState private var focusedControl: BookmarkPanelFocusTarget?
+    /// Whether the note's field has the keyboard.
     @FocusState private var noteFieldFocused: Bool
 
     /// A panel of `viewModel`'s bookmarks.
@@ -125,7 +127,11 @@ struct BookmarkPanelView: View {
             .navigationTitle(viewModel.book.title)
             .onAppear {
                 rebuildRows()
+                chooseListForRows()
                 requestFocus(Self.openingFocusTarget(for: viewModel))
+            }
+            .onChange(of: mode) { _, _ in
+                chooseListForRows()
             }
             .onChange(of: shown.value.bookmarks) { _, _ in
                 rebuildRows()
@@ -411,6 +417,23 @@ struct BookmarkPanelView: View {
         focusRequest = BookmarkPanelFocusRequest(target: target, serial: focusRequest.serial + 1)
     }
 
+    // MARK: - The Note's Field
+
+    /// The field for a bookmark's note, with `prompt` as its placeholder. It
+    /// takes the keyboard and VoiceOver as it comes in the list's place.
+    /// `onAppear` is too early to ask for the keyboard where VoiceOver pressed
+    /// the button: the keyboard went to another bookmark's button instead, and
+    /// VoiceOver landed nowhere (B251). After a click it did come.
+    private func noteField(_ prompt: String) -> some View {
+        TextField(prompt, text: $noteText)
+            .textFieldStyle(.roundedBorder)
+            // No hint: its label and its placeholder, such as "Note
+            // (optional)", say it (FR35's cut).
+            .accessibilityLabel(Self.noteLabel)
+            .focused($noteFieldFocused)
+            .modifier(InitialVoiceOverFocusModifier(isTarget: true, takesKeyboard: { noteFieldFocused = true }))
+    }
+
     // MARK: - Add Bookmark (Inline)
 
     private var addContent: some View {
@@ -419,12 +442,7 @@ struct BookmarkPanelView: View {
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
 
-            TextField(Self.addNoteField, text: $noteText)
-                .textFieldStyle(.roundedBorder)
-                // No hint: its label and its placeholder, "Note (optional)",
-                // say it (FR35's cut).
-                .accessibilityLabel(Self.noteLabel)
-                .focused($noteFieldFocused)
+            noteField(Self.addNoteField)
 
             HStack {
                 Button(Self.cancelTitle) {
@@ -446,9 +464,6 @@ struct BookmarkPanelView: View {
             }
         }
         .padding()
-        .onAppear {
-            noteFieldFocused = true
-        }
     }
 
     // MARK: - Edit Bookmark (Inline)
@@ -459,10 +474,7 @@ struct BookmarkPanelView: View {
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
 
-            TextField(Self.editNoteField, text: $noteText)
-                .textFieldStyle(.roundedBorder)
-                .accessibilityLabel(Self.noteLabel)
-                .focused($noteFieldFocused)
+            noteField(Self.editNoteField)
 
             HStack {
                 Button(Self.cancelTitle) {
@@ -482,9 +494,6 @@ struct BookmarkPanelView: View {
             }
         }
         .padding()
-        .onAppear {
-            noteFieldFocused = true
-        }
     }
 }
 
@@ -501,8 +510,16 @@ extension BookmarkPanelView {
     /// Rebuild the list's rows from the reader's bookmarks, in list order.
     private func rebuildRows() {
         rows = Self.listOrder(of: viewModel.bookmarks).map(bookmarkRow(for:))
+    }
+
+    /// Chooses the list the bookmarks are drawn in, by their number. Only as
+    /// the panel opens, and as it goes to or from the note's step, when no
+    /// list is on screen or it is drawn anew in any case: a bookmark that a
+    /// sync brings while VoiceOver is in the list never puts the other list,
+    /// all of new elements, in its place (B214).
+    private func chooseListForRows() {
         #if os(macOS)
-        if LongListRule.applies(rows: rows.count, controlsInEach: BookmarkCommand.allCases.count) { drawsRowsInViewOnly = true }
+        if LongListRule.applies(rows: viewModel.bookmarks.count, controlsInEach: BookmarkCommand.allCases.count) { drawsRowsInViewOnly = true }
         #endif
     }
 }
@@ -919,6 +936,11 @@ private struct BookmarkPanelFocusRequest: Equatable {
     /// Numbers the requests, so that asking again for the control already
     /// asked for is still a new request.
     var serial = 0
+    /// Whether VoiceOver is asked for the control, and the keyboard follows
+    /// it: after each delete, add, or edit, though not on opening. What
+    /// VoiceOver was on, such as a Delete button or the note field, has just
+    /// gone then, and led by the keyboard it said the bookmark twice (B240).
+    var keyboardFollows: Bool { serial > 1 }
 }
 
 /// Points the panel's latest focus request at one control for VoiceOver.
@@ -940,7 +962,7 @@ private struct RequestedVoiceOverFocus: ViewModifier {
     func body(content: Content) -> some View {
         content
             .modifier(InitialVoiceOverFocusModifier(
-                isTarget: isTarget, returnsVoiceOverOnClose: true, takesKeyboard: takesKeyboard
+                isTarget: isTarget, returnsVoiceOverOnClose: true, takesKeyboard: takesKeyboard, keyboardFollows: request.keyboardFollows
             ))
             .id(isTarget ? request.serial : 0)
     }

@@ -107,6 +107,10 @@ package struct ExtractionReport: Equatable, Sendable {
         omissions.isEmpty && missingPictureCount == 0 && !lacksContentsList && (pdf?.isComplete ?? true)
     }
 
+    /// Whether a page keeps the text its book has, since text recognition did
+    /// clearly worse on it this time (B56, B225).
+    package var keepsEarlierPages: Bool { pdf?.pagesKeepingEarlierText.isEmpty == false }
+
     /// What could not be read, for a reader to hear: one sentence naming
     /// every chapter left out, its file, and why, for example: "2 of 14
     /// chapters could not be read: chapter 7 (“OEBPS/ch07.xhtml”) is missing

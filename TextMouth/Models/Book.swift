@@ -2734,6 +2734,15 @@ struct Bookmark: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     }
 }
 
+extension [Bookmark] {
+    /// Puts the bookmarks in the order they were made in, by date, then ID, and numbers them so: every device then gives
+    /// the bookmarks that a sync brought together the same numbers.
+    mutating func numberByDate() {
+        sort { ($0.dateCreated, $0.id.uuidString) < ($1.dateCreated, $1.id.uuidString) }
+        for index in indices { self[index].number = index + 1 }
+    }
+}
+
 /// A heading the listener skips (T06): its level, its label, and where it
 /// starts, with the text at its start, so the skip can follow its heading
 /// when the book's text is read anew (`PlaceRelocator.relocate(_:)`).

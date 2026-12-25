@@ -260,6 +260,18 @@ enum SyncWording {
         InterfaceText.line("sync.backingUp", "Backing up books: \(number: done) of \(number: total).")
     }
 
+    /// The reading list stays out of the sync, for something in it that this version can't read (B134).
+    static var unreadableReadingList: String {
+        // Translators: A line of the Sync status, when the reading list holds an entry or a choice that a newer version of TextMouth wrote, so that the list neither sends nor takes changes.
+        InterfaceText.line("sync.status.unreadableReadingList", "The reading list isn't syncing, since this version of TextMouth can't read all of it. Update TextMouth if there is a newer version.")
+    }
+
+    /// Choices or bookmarks of some books, folders, or feeds stay out of the sync the same way (B134).
+    static var unreadableChoices: String {
+        // Translators: A line of the Sync status, when some book, folder, or feed holds a choice or a bookmark that a newer version of TextMouth wrote, so that it neither sends nor takes changes. Choices are settings of one book, folder, or feed, such as its voice.
+        InterfaceText.line("sync.status.unreadableChoices", "Some choices or bookmarks aren't syncing, since this version of TextMouth can't read them. Update TextMouth if there is a newer version.")
+    }
+
     // MARK: - What Sync Now announces
 
     /// Announced when Sync Now starts.

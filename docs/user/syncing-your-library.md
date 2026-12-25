@@ -62,6 +62,7 @@ How a book is read travels as your choice.
 A book new to a device is read there as you chose, and a book that device has read is read again with your choice.
 A guess TextMouth made on import changes no book a device has read already.
 A choice a device can't use, such as a braille table it doesn't have, leaves that device's book as it was.
+If a device can't read the book's file just then, as when its disk is full, it tries again later, less and less often, or at once with Sync Now.
 The days after which an edited recording's original audio is deleted travel with the book, as they were set where it was last edited, so every device deletes on the same day.
 
 A book from the web that reloads by itself is the one book whose files stay out of the sync folder.
@@ -131,6 +132,8 @@ The status line says the first of these that is true, in this order:
 
 The sentences for a folder that isn't a sync folder, another library's sync, a folder outside iCloud Drive, and a library in a cloud folder (the refusals above) are spoken in the same place when they come up while syncing.
 After the status line, in the same element for VoiceOver, come lines that apply: "Last heard from iPhone at 9:40 AM." for each other device, and "Backing up books: 612 of 750." while books are copied into the folder.
+Two more say what stays out of the sync because a newer TextMouth wrote it: "The reading list isn't syncing…" and "Some choices or bookmarks aren't syncing…".
+Each goes once this version can read everything it names.
 
 ## Sync Now
 <!-- id: sync-now; keys: Command-Option-S, Option-Command-S, Library menu, announcement, VoiceOver; src: TextMouth/App/MenuCommands.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Services/Sync/SyncCenter.swift -->
@@ -278,7 +281,7 @@ A book you open downloads on any network, and offline nothing starts.
 Kept books download quietly, their rows saying "Downloading 40%"; the reading list's books are announced once, as "Downloading 12 reading list books".
 
 ## Reading while another device changes your place
-<!-- id: sync-reader-place; keys: Moved to the place saved, open book, playing, paused; status: incomplete; issues: B214; src: TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift, TextMouth/Models/Book+ReadingState.swift -->
+<!-- id: sync-reader-place; keys: Moved to the place saved, open book, playing, paused; src: TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift, TextMouth/Models/Book+ReadingState.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift -->
 
 When another device saved a later place in a book that is open and at rest here, the reader moves there, and VoiceOver hears "Moved to the place saved on iPhone."
 The two devices can hold different versions of the book's text, so the reader goes to the words at that place, not to its number.
@@ -286,7 +289,8 @@ When those words aren't in the text shown here, it stays where it is and says no
 A book that is playing, or paused in the middle of its speech, is never moved.
 If you play it on, its next saved place wins.
 If you close it without playing on, the later place from the other device stays.
-Known wrong (B214): a bookmark added on another device shows in an open book only once a later place comes with it, or when you open the book again.
+Bookmarks and skipped headings that another device changed reach an open book at the next sync, playing or not; your place stays, and nothing is said.
+If another device deletes a bookmark while you edit its note here, Save keeps the bookmark, with your note, on every device; Cancel leaves it deleted.
 
 Only reading, a jump, a skip, or Start Over gives your place a new time.
 When TextMouth reads a book's text again, or you edit its text or its audio, your place moves with its words and keeps its time, so later reading on another device still wins.

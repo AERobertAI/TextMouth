@@ -110,7 +110,7 @@ struct ImportDecisionSheet: View {
             HStack {
                 choiceButton(.keepBoth, shortcut: .defaultAction, answer: .keepBoth)
                     .firstQuestionControl($firstControlFocused, movingVoiceOver: takesFocus)
-                choiceButton(.replaceExisting(acrossKinds: wording.replacesAcrossKinds), answer: .replaceExisting)
+                choiceButton(.replaceExisting(keeping: wording.replacingKeeps), answer: .replaceExisting)
                 Spacer()
                 choiceButton(.cancelDuplicate, shortcut: .cancelAction, answer: .cancel)
             }
@@ -289,10 +289,24 @@ struct ImportDecisionChoiceWording: Equatable {
         )
     }
 
-    /// Replace Existing's words for a duplicate whose copies differ in kind
-    /// when `acrossKinds`, an audiobook and a book that is not.
-    static func replaceExisting(acrossKinds: Bool) -> ImportDecisionChoiceWording {
-        acrossKinds ? replaceExistingAcrossKinds : replaceExisting
+    /// A duplicate whose new copy is a recording of the existing one's words
+    /// (FU83): replacing keeps its places, but not its settings.
+    static var replaceExistingWithRecording: ImportDecisionChoiceWording {
+        ImportDecisionChoiceWording(
+            // Translators: Title and VoiceOver label of the button of the duplicate-book question that replaces the copy in the library. Title case.
+            title: InterfaceText.line("importDecisionChoice.replace", "Replace Existing"),
+            // Translators: VoiceOver hint of the Replace Existing button of the duplicate-book question, when the copy in the library is read aloud from text and the new one is an audiobook of the same words. "The existing copy" is the copy in the library.
+            hint: InterfaceText.line("importDecisionChoice.replaceWithRecording", "Puts the new copy in place of the one already in the library, keeping the existing copy's reading position and bookmarks.")
+        )
+    }
+
+    /// Replace Existing's words for a duplicate, by what replacing keeps.
+    static func replaceExisting(keeping keeps: ReplacementKeeps?) -> ImportDecisionChoiceWording {
+        switch keeps {
+        case .placesAndSettings, nil: return replaceExisting
+        case .placesInRecording: return replaceExistingWithRecording
+        case .libraryPlace: return replaceExistingAcrossKinds
+        }
     }
     /// A duplicate: discard the new copy.
     static var cancelDuplicate: ImportDecisionChoiceWording {

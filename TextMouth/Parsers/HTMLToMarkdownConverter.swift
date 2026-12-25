@@ -324,6 +324,11 @@ package enum HTMLToMarkdownConverter {
             // Two", and the page is the marker written above.
             let label = HTMLReadingText.label(of: element, leavingOut: enclosed.unreadPageBreaks)
             result += String(repeating: "#", count: level) + " " + MarkdownLiteral.escaped(label) + "\n\n"
+            // The label holds words alone, so a picture without any keeps its
+            // place, where its description is written later, after the heading.
+            for source in sourcesOfUndescribedPictures(in: element, context: context) {
+                result += PictureMarkdown.image("", source: source) + "\n\n"
+            }
 
         // Line breaks
         case "br":
@@ -426,6 +431,18 @@ package enum HTMLToMarkdownConverter {
         }
 
         separate(at: boundary, in: &result, context: context)
+    }
+
+    /// The sources of the pictures inside `container` that the author gave
+    /// no description, in order.
+    private static func sourcesOfUndescribedPictures(in container: Element, context: Context) -> [String] {
+        container.children().array().flatMap { child -> [String] in
+            guard !context.readingFlow.excludes(child) else { return [] }
+            guard child.tagName().lowercased() == "img" else { return sourcesOfUndescribedPictures(in: child, context: context) }
+            let words = (try? child.attr("alt")) ?? ""
+            guard words.allSatisfy(\.isWhitespace), let source = try? child.attr("src"), !source.isEmpty else { return [] }
+            return [source]
+        }
     }
 
     /// Write one row of a table read with commas (B26). Each cell is

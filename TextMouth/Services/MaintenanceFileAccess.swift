@@ -206,10 +206,16 @@ struct MaintenanceFileAccess: Sendable {
     /// deleted in Finder that no sync has, they just aren't on this device.
     func missingFileRefusal(of book: Book) -> String? {
         let away = fileInCloud(of: book, reading: .all)
-        if let away, SyncActivity.isOn || isInCloud(away) {
+        if let away, canBeDownloaded(away) {
             return LibraryCloudWording.notDownloaded(titles: [book.title])
         }
         return away != nil || isGone(book.bookFileURL) ? SavedTextWording.fileIsNotHere() : nil
+    }
+
+    /// Whether Download Now can bring `file`, which `fileInCloud(of:reading:)`
+    /// found: with sync off, nothing brings one that only the sync has.
+    func canBeDownloaded(_ file: URL) -> Bool {
+        SyncActivity.isOn || isInCloud(file)
     }
 
     /// The item at `url` when it is in the cloud, or else the first item in

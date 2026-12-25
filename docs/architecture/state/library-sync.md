@@ -85,7 +85,8 @@ Any two stamps are ordered alike on every device.
 A device's first record in a store (a joining, restored, or copied library) is stamped with `SyncMerge.joiningStamp`, as old as its values are, so they lose to what the store holds already.
 
 A missing baseline also calls for the joining stamp.
-`checkpointStamp` dates a reading place by the visit, advancing past the place it replaces even across clock skew.
+`checkpointStamp` dates a reading place by the visit.
+It also puts every change of a value this device had, removals too, right after that value's stamp, however far ahead that one's clock was; otherwise the older value would undo the change at the next merge.
 `latestStamp(answeredBy:)` puts a merge's repair just after what it answers so later choices can still win.
 
 ## Keys, registers, and merging
@@ -163,6 +164,7 @@ A move to a different destination still travels.
 <!-- id: library-sync-removal-receipts; keys: B136, Removals, followingOwnEdits, Recently Deleted, presence, removalIDs; src: TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/SyncLocalFiles.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift, TextMouth/ViewModels/RecentlyDeletedBooks.swift -->
 
 With sync active and a device identity on disk, `SyncCenter.removing` asks for a local receipt before each book removal, including books removed with a folder.
+So it does while a launch still looks whether the library may sync (`SyncCenter.installing`, B228).
 A removal from sync already has a stamp and makes no new sync receipt.
 On iPhone, Recently Deleted keeps its own separate receipts for the packages.
 On a syncing Mac, `saveRemoval` waits for the index write before the local command returns.
@@ -205,7 +207,7 @@ Stop Syncing discards the held book receipts.
 Joining the same store again lets the merge put back books still available there.
 
 ## Recording and applying
-<!-- id: library-sync-record-apply; keys: SyncRecorder, SyncMerge.changes, baseline, applySync, performLibraryTransition, SyncRowMerge, SyncLibraryHost; status: incomplete; issues: B214; src: TextMouth/Services/Sync/SyncRecorder.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Models/Sync/SyncPlaybackValues.swift -->
+<!-- id: library-sync-record-apply; keys: SyncRecorder, SyncMerge.changes, baseline, applySync, performLibraryTransition, SyncRowMerge, SyncLibraryHost; src: TextMouth/Services/Sync/SyncRecorder.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Models/Sync/SyncPlaybackValues.swift -->
 
 Every writer changes `LibraryViewModel.library`, whose `didSet` calls `SyncCenter.libraryDidChange`, so no writer is wired by hand and both platforms are covered.
 `SyncRecorder` runs `SyncEngine.record` 2 seconds after the last change (a burst of checkpoints is one recording), before each merge, as the iPhone goes to the background, and as the Mac quits.
@@ -219,8 +221,7 @@ Until `FeedStore.canSyncRecords`, `syncFeeds` is nil and no feed key is recorded
 
 `record` makes the library's `SyncProjection`, with each book's content as the device holds it (`heldContents()`), and compares it with `baseline.json`, skipping books equal to their baseline, and stamps changes to send.
 At launch and after an index reread, `SyncLaunchHold` protects missing books, folders and feeds ([R7](library-sync-store.md#the-rules-r1-to-r9)).
-It holds [a place's own voice, speed, and pitch](voices.md#a-places-own-voice-speed-and-pitch) in the same way (`SyncProjection.holdsPlaceWithout(_:)`).
-An index or a feed's record that an older TextMouth saved lacks them, and they would go out as switched off.
+It holds [a place's own voice, speed, and pitch](voices.md#a-places-own-voice-speed-and-pitch) in the same way (`SyncProjection.holdsPlaceWithout(_:)`), since an index or a feed's record that an older TextMouth saved lacks them, and they would go out as switched off.
 
 `changesOfAMerge` keeps a crash after an index save but before a baseline write from turning applied changes into new edits.
 `leavesListAlone` protects unreadable Reading List data, and starting a new list over unreadable data sends no deletions.
@@ -232,7 +233,8 @@ Applying a merge, on the main actor:
 3. `LibraryViewModel.applySync` makes a placeholder for each other new book, off the main thread, and changes folders and moves packages first, through `performLibraryTransition`.
 4. It then sets each field the merge changed onto the library as it is now, only where the person has not changed it since (`SyncRowMerge`); a row with such a field is left alone and offered again at the next sync.
 5. Records are written by `LibraryPersistenceService.saveBookInfo(for:asMerged:)`, which skips `takeStandingReadingState`, so a record's older place can't stand over the merged one.
-   Then the readers of books whose place changed hear of it (`syncedReadingStates`): one at rest goes to the place's words, or leaves them to the next opening when it can't find them for certain (`takeSyncedReadingState(_:)`), as it does bookmarks without a later place (known wrong: B214).
+   Then the readers of books whose place changed hear of it (`syncedReadingStates`): one at rest goes to the place's words, or leaves them to the next opening when it can't find them for certain (`takeSyncedReadingState(_:)`).
+   A reader whose book's bookmarks or skipped headings changed takes those too, with or without a later place, moving neither its cursor nor playback (`takeSyncedMarks(of:)`); a reader whose text still loads takes nothing before it is here.
 6. A synced removal follows the local removal path, including Recently Deleted on iPhone.
    A busy book keeps its place on the Reading List until removal succeeds.
 7. `SyncCenter.updateContents` brings each changed book to the other device's version, and its `content` key is applied only once its files are here.

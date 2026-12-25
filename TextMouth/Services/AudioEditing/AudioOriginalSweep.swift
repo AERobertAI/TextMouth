@@ -88,6 +88,13 @@ enum AudioOriginalSweep {
     ) -> Result {
         var result = Result()
         for package in packages {
+            // Asked here too, whether or not the sync is on: a launch sweeps
+            // before it is, and a recording's origin record, older than the
+            // history on its way, would give up the original.
+            guard !AudioEditHistoryStore.isStillToBeFetched(in: package.url) else {
+                result.leftInCloud += 1
+                continue
+            }
             do {
                 let swept = try AudioEditHistoryStore.update(
                     package: package.url,

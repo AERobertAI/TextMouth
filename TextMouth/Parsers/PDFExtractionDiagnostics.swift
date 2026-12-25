@@ -33,9 +33,8 @@ package struct PDFPageDiagnosis: Equatable, Sendable {
         case foundNothing
         /// The page needed OCR, but it could not run, for this reason.
         case couldNotRun(String)
-        /// The page of a book of pictures keeps the text the book has: this
-        /// time OCR could not run on it, or found clearly less, for this
-        /// reason.
+        /// The page keeps the text its book has: this time OCR could not run
+        /// on it, or found clearly less, for this reason.
         case keptEarlierText(String)
     }
 
@@ -98,6 +97,23 @@ package struct PDFExtractionDiagnostics: Equatable, Sendable {
     /// Pages that keep the text their book has, since OCR did worse on them
     /// this time (B56). Nothing of them is missing, so only the log names them.
     package var pagesKeepingEarlierText: [Int] { pageNumbers { $0.keptTextReason != nil } }
+
+    /// How many letters fewer a page is read with, a short line's, for its
+    /// book to be read once more: fewer may be what another version of Vision
+    /// no longer sees in a drawing.
+    private static let fewestLettersMissed = 20
+
+    /// Notes that the page at `index` keeps the text its book has, of which
+    /// this reading missed `missed` letters (`PageImageText.lettersMissed(by:of:)`).
+    package mutating func noteEarlierTextKept(onPageAt index: Int, missing missed: Int) {
+        if pages[index].source == .none { pages[index].source = .recognized }
+        if let reason = pages[index].couldNotRunReason {
+            pages[index].recognition = .keptEarlierText(reason)
+        } else {
+            pages[index].recognition = missed < Self.fewestLettersMissed
+                ? .recognizedText : .keptEarlierText("it was read with \(missed) letters fewer") // l10n: no (debug log)
+        }
+    }
 
     /// Whether every page was read in full: OCR ran wherever a page needed
     /// it. A page OCR found nothing on was still read.

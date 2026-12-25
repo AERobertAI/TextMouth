@@ -127,6 +127,7 @@ extension LibraryViewModel {
                 originalURL: originalURL,
                 warning: warning,
                 transcriptOutcome: DuplicateReplacement.transcriptOutcome(replacing: existing, with: book),
+                narratesExisting: NarratedPlaces.canFollow(from: existing, to: book),
                 finishedWords: finishedWords
             )
             // Before the question is queued: a quit or a crash before its
@@ -879,6 +880,10 @@ extension LibraryViewModel {
             // Where the old copy's text went is said aloud, as every other
             // path that keeps such a copy says it.
             tellOfImport(DuplicateReplacement.keptTextAnnouncement(title: existing.title, copy: keptText))
+        }
+        if let putNear = preparation.putNear.sentence {
+            // Nothing at such a place says that it isn't the one marked.
+            tellOfImport(putNear)
         }
         if let unused = preparation.broughtTranscriptNotUsed {
             // The transcript file found beside the new copy's audio, which

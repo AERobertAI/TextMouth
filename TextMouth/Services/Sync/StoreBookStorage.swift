@@ -132,8 +132,10 @@ final class StoreBookStorage: BookCloudStorage {
     /// (`lastFetches`), which is once that download's fetch has stopped. A reader asked to load again cancels its
     /// download and asks for a new one at once, while the cancelled fetch can still be finishing the file under way
     /// (`SyncCenter.fetch`): the new fetch waits for that. The download's own stream ends as soon as it is let go.
+    ///
+    /// A book that its web address brings needs no sync: with sync off, only its marker is looked for (B196).
     func download(_ package: BookPackage) -> AsyncThrowingStream<BookDownloadProgress, Error> {
-        guard isSyncOn(), filesAreAway(package.url) else { return live.download(package) }
+        guard isSyncOn() ? filesAreAway(package.url) : SyncPlaceholder.awaitsWebLoad(package.url) else { return live.download(package) }
         let bookID = package.bookID
         return AsyncThrowingStream { continuation in
             let token = UUID()

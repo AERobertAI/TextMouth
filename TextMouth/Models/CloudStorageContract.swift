@@ -356,6 +356,8 @@ enum BookCloudError: Error, Equatable, Sendable {
     case stalled(seconds: Int)
     /// The sync service refused or failed a download, with its message.
     case provider(String)
+    /// The book comes from its web address, which didn't bring it (FR69), for this reason: whole sentences.
+    case webAddress(String)
     /// Remove Download refused: some of the book's changes are not uploaded yet.
     case notUploaded
     /// Remove Download refused: the sync service's own word doesn't prove that
@@ -401,6 +403,8 @@ enum BookCloudError: Error, Equatable, Sendable {
             return "stalled for \(seconds) seconds" // l10n: no (debug log text)
         case .provider(let message), .removalFailed(let message):
             return "the sync service said: \(message)" // l10n: no (debug log text)
+        case .webAddress(let reason):
+            return "its web address: \(reason)" // l10n: no (debug log text)
         case .notUploaded:
             return "changes not uploaded" // l10n: no (debug log text)
         case .cloudCopyNotProven(let doubt):
@@ -463,6 +467,8 @@ enum BookCloudError: Error, Equatable, Sendable {
         case .provider(let message):
             // Translators: Why a book download failed. %1$@ is the cloud service's name, or "The cloud service" when it is unknown; %2$@ is the service's own message.
             return InterfaceText.line("bookCloudError.provider", "\(serviceStartingSentence) couldn't download the book: \(message)")
+        case .webAddress(let reason):
+            return reason
         case .notUploaded:
             return SentenceWording.joined([
                 // Translators: First sentence of why Remove Download was refused: some changes are not uploaded. %@ is the cloud service's name, or "the cloud service" when it is unknown.

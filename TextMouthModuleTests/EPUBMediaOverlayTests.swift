@@ -252,23 +252,55 @@ final class EPUBMediaOverlayTests: XCTestCase {
 
     // MARK: Clips
 
-    /// A section plays on through the pauses overlays leave out between
-    /// phrases, and goes straight on over a longer break, backward, or into
-    /// another file. A missing end plays to the end of the file.
+    /// A section plays on through the pauses of up to five seconds that
+    /// overlays leave out between phrases, but not through what another
+    /// phrase plays, and goes straight on over a longer break, backward, or
+    /// into another file. A missing end plays to the end of the file.
     func testPausesBetweenPhrasesAreHeard() throws {
         var fixture = NarratedEPUBFixture(documents: [
             Document("one", "<p id=\"a\">Words</p>", pars: [
-                Par("one.xhtml#a", 0, 1), Par("one.xhtml#a", 1.4, 2), Par("one.xhtml#a", 4, 5),
-                Par("one.xhtml#a", 8, 9), Par("one.xhtml#a", 3, 4), Par("one.xhtml#a", 4, 5, audio: "audio/two.wav"),
+                Par("one.xhtml#a", 0, 1), Par("one.xhtml#a", 1.4, 2), Par("one.xhtml#a", 7, 8),
+                Par("one.xhtml#a", 13.5, 14), Par("one.xhtml#a", 26, 27), Par("one.xhtml#a", 25, 26),
+                Par("one.xhtml#a", 4, 5, audio: "audio/two.wav"),
                 Par("one.xhtml#a", begin: nil, end: nil, audio: "audio/three.wav"),
                 Par("one.xhtml#a", begin: "500ms", end: "1min", audio: "audio/three.wav"),
             ]),
         ])
         for name in ["two", "three"] { fixture.audio["audio/\(name).wav"] = Data("x".utf8) }
         XCTAssertEqual(try narration(of: fixture).sections.map { $0.clips.map { "\($0.file.suffix(9)) \($0.startTime)-\($0.endTime)" } }, [[
-            "voice.wav 0.0-5.0", "voice.wav 8.0-9.0", "voice.wav 3.0-4.0", "o/two.wav 4.0-5.0",
+            "voice.wav 0.0-8.0", "voice.wav 13.5-14.0", "voice.wav 26.0-27.0", "voice.wav 25.0-26.0", "o/two.wav 4.0-5.0",
             "three.wav 0.0-0.0", "three.wav 0.5-60.0",
         ]])
+    }
+
+    /// The pause between two sections is heard at the end of the first, as
+    /// long as one inside a section.
+    func testThePauseBeforeAHeadingIsHeard() throws {
+        var fixture = NarratedEPUBFixture(documents: [
+            Document("one", "<p id=\"a\">One</p>", pars: [Par("one.xhtml#a", 0, 5)]),
+            Document("two", "<p id=\"a\">Two</p>", pars: [Par("two.xhtml#a", 9, 12)]),
+            Document("three", "<p id=\"a\">Three</p>", pars: [Par("three.xhtml#a", 17.5, 19)]),
+        ])
+        fixture.contents = ["one", "two", "three"].map { "<li><a href=\"\($0).xhtml\">\($0)</a></li>" }.joined()
+        XCTAssertEqual(outline(of: try narration(of: fixture)), [
+            "1 one, OEBPS/audio/voice.wav 0.0-9.0", "1 two, OEBPS/audio/voice.wav 9.0-12.0",
+            "1 three, OEBPS/audio/voice.wav 17.5-19.0",
+        ])
+    }
+
+    /// Overlays may play a recording's end before its beginning. Each section
+    /// that starts earlier in its file than the one before it there is marked,
+    /// so that the audiobook's import takes it as the book's own order.
+    func testSectionsThatGoBackInTheirFileAreMarked() throws {
+        var fixture = NarratedEPUBFixture(documents: [
+            Document("one", "<p id=\"a\">One</p>", pars: [Par("one.xhtml#a", 20, 21)]),
+            Document("two", "<p id=\"a\">Two</p>", pars: [Par("two.xhtml#a", 0, 1)]),
+            Document("three", "<p id=\"a\">Three</p>", pars: [Par("three.xhtml#a", 5, 6, audio: "audio/two.wav")]),
+            Document("four", "<p id=\"a\">Four</p>", pars: [Par("four.xhtml#a", 1, 2)]),
+        ])
+        fixture.audio["audio/two.wav"] = Data("x".utf8)
+        fixture.contents = ["one", "two", "three", "four"].map { "<li><a href=\"\($0).xhtml\">\($0)</a></li>" }.joined()
+        XCTAssertEqual(try narration(of: fixture).sections.map(\.goesBack), [false, true, false, false])
     }
 
     /// Two phrases that share a moment of the recording, as hand-made

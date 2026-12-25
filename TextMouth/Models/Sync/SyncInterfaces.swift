@@ -329,6 +329,14 @@ extension SyncOwnList: Codable {
     }
 }
 
+extension Sequence {
+    /// The elements in the order of their keys' texts, each text made once: the order in which changes are sent, and in
+    /// which entries of one stamp stand in a file, so that the same changes always make the same bytes.
+    func sorted(byKey key: (Element) -> SyncKey) -> [Element] {
+        map { (text: key($0).text, element: $0) }.sorted { $0.text < $1.text }.map(\.element)
+    }
+}
+
 extension SyncKey {
     /// The text of the key that `item`, of a list in a sync file, is under: its `key`, or the item itself in a list of keys.
     fileprivate static func text(in item: JSONValue) -> String? { item["key"]?.stringValue ?? item.stringValue }
@@ -377,6 +385,11 @@ struct SyncRegisters: Codable, Equatable, Sendable {
         return changed
     }
 
+    /// The entries in the order in which a file holds them: by their stamps, and those of one stamp by their keys.
+    var inOrder: [SyncEntry] {
+        entries.values.sorted(byKey: \.key).sorted { $0.stamp < $1.stamp }
+    }
+
     // A dictionary keyed by an enum with payloads does not encode as a JSON
     // object, so the entries are stored as an array.
     private enum CodingKeys: String, CodingKey { case entries, throughSeq }
@@ -390,11 +403,10 @@ struct SyncRegisters: Codable, Equatable, Sendable {
         throughSeq = try container.decode(Int.self, forKey: .throughSeq)
     }
 
-    /// Writes the entries as a list, in stamp order so the same registers write the same bytes.
+    /// Writes the entries as a list, in order, so the same registers write the same bytes.
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        let list = entries.values.sorted { ($0.stamp, "\($0.key)") < ($1.stamp, "\($1.key)") }
-        try container.encode(SyncOwnList(known: list, later: laterEntries), forKey: .entries)
+        try container.encode(SyncOwnList(known: inOrder, later: laterEntries), forKey: .entries)
         try container.encode(throughSeq, forKey: .throughSeq)
     }
 }
@@ -409,6 +421,16 @@ struct SyncContent: Codable, Equatable, Sendable {
     var md5Hash: String
     var totalWordCount: Int?
     var audioDuration: TimeInterval?
+}
+
+extension SyncContent {
+    /// What the row of `book` says of the files that the version `manifest` holds.
+    init(manifest: String, of book: Book) {
+        self.init(
+            manifest: manifest, format: book.format, dateAdded: book.dateAdded, md5Hash: book.md5Hash,
+            totalWordCount: book.totalWordCount, audioDuration: book.audioDuration
+        )
+    }
 }
 
 /// A book another device added, with what its row is made from.
@@ -540,6 +562,10 @@ struct StoreManifest: Codable, Equatable, Sendable {
     /// first: whoever made it had taken each of them. So a version that isn't among them was made at the same time on
     /// another device (B161, `fork(named:from:)`). Nil from TextMouth 0.6.10 and earlier, which don't say.
     var madeFrom: [String]?
+    /// The file that opens the book on the device that made this version, by its name at the top of the package. Only where
+    /// the version holds several that could (`rowNames(in:)`), so that the others open the same one (B237). TextMouth
+    /// 0.6.11 and earlier pass over it, and open the first by name.
+    var opens: String?
 
     /// What stands in `madeFrom` before a book's first version. It names no manifest.
     static let beginning = "beginning"
@@ -581,5 +607,29 @@ struct StorePointer: Codable, Equatable, Sendable {
     /// earlier wrote last hasn't got it, since they pass over a key they don't know, and only for that one may a file be
     /// gone because TextMouth replaced it and didn't say (`replacedUnnoted`, B235).
     var notesDeletions: Bool?
+    /// What this device was doing with the package, so that a stop between two of its steps isn't taken for a change that
+    /// a person made here (B236). TextMouth 0.6.11 and earlier pass over both, and drop them when they write the pointer.
+    var recording: Recording?
+    var arriving: Arrival?
+    /// The files of the version `manifest` names that this volume can't hold, since it ignores capitals and has another file
+    /// by that name (B176, `StoreManifest.split`). They stay in the book: the next version made here lists them as they are.
+    /// TextMouth 0.6.11 and earlier pass over this key and drop it.
+    var unheld: [StoreManifest.File]?
+
+    /// The version made from this package's files that is about to become the book's newest. What the package holds is
+    /// that version, or was changed since, even while `manifest` names the one before it.
+    struct Recording: Codable, Equatable, Sendable {
+        var manifest: String
+        /// True once Replace Existing has handed this pointer to a new package, which has none of that version's files.
+        var isReplaced: Bool?
+    }
+
+    /// Another device's version on its way into this package.
+    struct Arrival: Codable, Equatable, Sendable {
+        /// Its files, as they are listed once they are in place.
+        var files: [File]
+        /// True where both devices had changed the book's file, until the listener is told (B161).
+        var keptBothFiles: Bool?
+    }
     static let fileName = ".storeCopy.json"
 }

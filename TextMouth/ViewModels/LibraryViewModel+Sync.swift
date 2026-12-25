@@ -635,30 +635,20 @@ extension LibraryViewModel: SyncLibraryHost {
 
     /// Fetches the book `id`, which this device has yet to fetch from its web address (FR69), for
     /// Download Now and the reader's download view (`SyncCenter.fetchBook`): the listener's own reload.
-    /// - Throws: `BookCloudError.provider` with why the book could not be fetched, in a sentence.
+    /// - Throws: `BookCloudError.webAddress` with why the book could not be fetched, in sentences.
     func loadWebBookForSync(_ id: UUID) async throws {
-        switch await reloadFromWeb(bookID: id) {
-        case .unchanged, .updated:
-            return
-        case .kept(let said):
-            throw BookCloudError.provider(said)
-        case .asks(let question):
-            // No one is asked from a download: the doubtful copy is given up, and the question's own words say why.
-            _ = await finishReload(question, replacing: false)
-            throw BookCloudError.provider(question.message)
-        }
+        try await loadWebBook(id)
     }
 
     /// Called after a book this device holds was brought to another device's version (B37). When one of
     /// the book's own files changed, the row takes what the other device's content says of it: its format,
-    /// its checksum (unless another book here has that checksum, since the library lists one book for each),
-    /// its counts where the content gives them, and the content file's place in the package. A text book's
-    /// text cache is marked outdated when its file or its picture descriptions changed
-    /// (`StoreUpdateOutcome.readsTextAgain`), so the next open reads the book again with them
-    /// (`MarkdownCacheService.isCacheOutdated`) and moves the saved places from the old text to the new one,
-    /// as any rebuild of a text does; a text holding the listener's edit is kept, as every automatic re-read
-    /// keeps it (B12). An update that took none of these (a transcript, which the audiobook writes its text
-    /// from by itself) changes nothing here, and neither does a book that is gone.
+    /// its checksum (also where another book here has that checksum, B218), its counts where the content gives
+    /// them, and the content file's place in the package. A text book's text cache is marked outdated when its
+    /// file or its picture descriptions changed (`StoreUpdateOutcome.readsTextAgain`), so the next open reads the
+    /// book again with them (`MarkdownCacheService.isCacheOutdated`) and moves the saved places from the old
+    /// text to the new one, as any rebuild of a text does; a text holding the listener's edit is kept, as every
+    /// automatic re-read keeps it (B12). An update that took none of these (a transcript, which the audiobook
+    /// writes its text from by itself) changes nothing here, and neither does a book that is gone.
     ///
     /// Where two devices changed the book's file at once, the listener hears where the one not in use was kept (B161).
     func syncDidUpdateContent(bookID: UUID, content: SyncContent, outcome: StoreUpdateOutcome) {
@@ -666,11 +656,10 @@ extension LibraryViewModel: SyncLibraryHost {
         if outcome.keptBothFiles { VoiceOverAnnouncer.announce(SyncWording.keptBothFiles(bookTitle: book.title)) }
         let readsTextAgain = outcome.readsTextAgain(ofAudiobook: content.format.isAudio)
         guard outcome.changedContent || readsTextAgain else { return }
-        let checksumIsFree = !library.books.contains { $0.id != bookID && $0.md5Hash == content.md5Hash }
         let path = outcome.contentPath.map { book.tmbDirectory.appendingPathComponent($0).path }
         updateBook(id: bookID) { row in
             if outcome.changedContent {
-                row.takeFiles(of: content, checksumIsFree: checksumIsFree)
+                row.takeFiles(of: content)
                 if let path { row.filePath = path }
             }
             if readsTextAgain { row.cacheFormatVersion = nil }
@@ -689,7 +678,10 @@ extension LibraryViewModel: SyncLibraryHost {
     ///   does: marking only the row's text outdated would let the record, which still describes that
     ///   text, bring the old reading back at the next launch.
     /// - An import's guess is no choice to read again for: a book read here keeps its own reading.
-    /// - A book in use or being edited, or one whose text can't be rewritten now, waits for the next sync.
+    /// - A book in use or being edited, or one whose text can't be rewritten now, waits for the next sync. One whose
+    ///   re-read failed for a reason that may pass, as a full disk or a file that couldn't be opened (B93), is tried again
+    ///   after a while. Only a refusal of the file as it is (`readTextAgain`'s `notingLastingRefusal`), and a value for
+    ///   another kind of book, leave the book its own reading.
     func syncApplySharedValue(_ update: SyncSharedValueUpdate) async -> SyncSharedValueOutcome {
         guard let shared = BookSharedValues.named(update.name), let book = bookByID(update.bookID), !book.isFeedItem else { return .left }
         if book.recordsNoReadingHere {
@@ -707,14 +699,17 @@ extension LibraryViewModel: SyncLibraryHost {
             !SyncPlaceholder.isPlaceholder(package: package, contentFile: file) && FileManager.default.fileExists(atPath: file.path)
         }
         guard fileIsHere else { return .waits }
+        // Asked with the file here, since some kinds are told by it.
+        guard choice.fits(book) else { return .left }
         guard isFreeForEditedText(book) else { return .waits }
-        switch await readTextAgain(bookID: book.id, choosing: choice, quietly: true) {
+        var lasts = false
+        switch await readTextAgain(bookID: book.id, choosing: choice, quietly: true, notingLastingRefusal: { lasts = true }) {
         case .success:
             return .landed
         case .failure(let reason):
             // The title only, never text: the reason is the listener's own sentence of the refusal.
-            DiagnosticLog.event(.storage, "SYNC_RUN: \(book.title) keeps its own reading; another device's \(update.name) was not taken (\(reason))") // l10n: no (debug log text)
-            return .left
+            DiagnosticLog.event(.storage, "SYNC_RUN: \(book.title) keeps its own reading\(lasts ? "" : " for now"); another device's \(update.name) was not taken (\(reason))") // l10n: no (debug log text)
+            return lasts ? .left : .failed
         }
     }
 
