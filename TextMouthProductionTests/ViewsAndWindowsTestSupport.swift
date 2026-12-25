@@ -127,6 +127,11 @@ private final class SilentChainEnd: NSResponder {
 /// front of the user or move VoiceOver. A key no view takes in it makes no
 /// sound (`SilentTestWindow`).
 final class OffscreenTestWindow: SilentTestWindow {
+    /// Whether the window says that it is the key window, which off screen it never is: for a view that does something only in the window the
+    /// person works in, as the formatted text takes the keyboard for a page that has just loaded.
+    var saysItIsKey = false
+    override var isKeyWindow: Bool { saysItIsKey || super.isKeyWindow }
+
     override func makeKeyAndOrderFront(_ sender: Any?) {}
     override func orderFront(_ sender: Any?) {}
     override func orderFrontRegardless() {}

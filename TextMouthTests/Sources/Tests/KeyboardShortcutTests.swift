@@ -429,11 +429,14 @@ test("All sound events have default assignments") {
     print("    All \(SoundEvent.allCases.count) events have defaults")
 }
 
-test("Default sounds reference valid system sound files") {
+test("Default sounds reference valid sound files") {
     let systemSoundsPath = "/System/Library/Sounds"
     let fm = FileManager.default
     for (event, soundName) in defaultSoundAssignments {
-        let path = "\(systemSoundsPath)/\(soundName).aiff"
+        // One of TextMouth's own, as a picture description's (FR64), is a file of the app; any other is one of macOS's.
+        // SoundEffectBundleTests asks the same of the iPhone's defaults, which are all TextMouth's own.
+        let path = BundledSound(rawValue: soundName) == nil
+            ? "\(systemSoundsPath)/\(soundName).aiff" : "\(Bundle.main.resourcePath ?? "")/\(soundName).wav"
         try assertTrue(fm.fileExists(atPath: path), "\(event.rawValue) default '\(soundName)' should exist at \(path)")
     }
     print("    All default sounds verified on disk")
