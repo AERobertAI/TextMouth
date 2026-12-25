@@ -33,6 +33,9 @@ _spec.loader.exec_module(uitests)
 REAL_HAND_OFF = uitests.hand_off
 # The real wait for a calm simulator, which setUpModule replaces for the same reason.
 REAL_WAIT = uitests.wait_until_calm
+# The real simulator-service restart and boot diagnostics, replaced in setUpModule so no test touches this Mac (TL103).
+REAL_END_SIMULATOR_SERVICE = uitests.end_simulator_service
+REAL_LOG_BOOT_DIAGNOSTICS = uitests.log_boot_diagnostics
 
 
 def wait_to_the_limit(note=lambda seconds: None):
@@ -56,6 +59,12 @@ def setUpModule():
     patcher.start()
     unittest.addModuleCleanup(patcher.stop)
     patcher = mock.patch.object(uitests, "wait_for_boot_retry", lambda seconds: None)
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
+    patcher = mock.patch.object(uitests, "end_simulator_service", lambda log: None)
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
+    patcher = mock.patch.object(uitests, "log_boot_diagnostics", lambda log: None)
     patcher.start()
     unittest.addModuleCleanup(patcher.stop)
     # Nor does any test ask a simulator, which this Mac has none of, to end the voice tests' host app (TL51).
@@ -1752,14 +1761,17 @@ class SettingUpTheSimulatorTests(unittest.TestCase):
         self.assertIn("bootstatus", log)
 
     def test_a_boot_that_fails_once_shuts_down_waits_and_boots_again(self):
-        # TL103: SimAudioProcessorServices failed 2 seconds into set-up after coreaudiod restarted.
+        # TL103: SimAudioProcessorServices failed after coreaudiod restarted; log diagnostics, shut down, end
+        # CoreSimulatorService, wait 10 s, and boot once more.
         calls = []
-        waited = []
+        steps = []
         tries = 0
 
         def fake_simctl(*args, timeout=0, tolerate_timeout=False):
             nonlocal tries
             calls.append((args, timeout))
+            if args[0] in ("bootstatus", "shutdown"):
+                steps.append(args[0])
             if args[0] == "bootstatus":
                 tries += 1
                 if tries == 1:
@@ -1774,13 +1786,14 @@ class SettingUpTheSimulatorTests(unittest.TestCase):
 
         log = io.StringIO()
         with mock.patch.object(uitests, "simctl", fake_simctl), mock.patch.object(uitests, "simctl_json", fake_json), \
-                mock.patch.object(uitests, "wait_for_boot_retry", waited.append):
+                mock.patch.object(uitests, "log_boot_diagnostics", lambda _: steps.append("diag")), \
+                mock.patch.object(uitests, "end_simulator_service", lambda _: steps.append("end_service")), \
+                mock.patch.object(uitests, "wait_for_boot_retry", lambda s: steps.append(("wait", s))):
             udid, sentence = uitests.ready_simulator(log)
         self.assertEqual(udid, "OLDUDID")
         self.assertIn("OLDUDID", sentence)
-        self.assertEqual(waited, [uitests.BOOT_RETRY_WAIT_SECONDS])
+        self.assertEqual(steps, ["bootstatus", "diag", "shutdown", "end_service", ("wait", uitests.BOOT_RETRY_WAIT_SECONDS), "bootstatus"])
         names = [args[0] for args, _ in calls]
-        self.assertEqual(names[names.index("bootstatus"):], ["bootstatus", "shutdown", "bootstatus"])
         self.assertNotIn("create", names)
         self.assertEqual([timeout for args, timeout in calls if args[0] == "bootstatus"],
                          [uitests.FIRST_BOOT_SECONDS, uitests.BOOT_SECONDS])
@@ -1788,6 +1801,54 @@ class SettingUpTheSimulatorTests(unittest.TestCase):
         self.assertIn("SimAudioProcessorServices", text)
         self.assertIn("booted on try 2", text)
         self.assertEqual(text.count("$ xcrun simctl bootstatus OLDUDID -b"), 2)
+
+    def test_end_simulator_service_kills_service_and_tolerates_no_process_or_timeout(self):
+        # TL103: sudo killall -9 com.apple.CoreSimulator.CoreSimulatorService runs with a time limit and never raises.
+        import subprocess
+        seen = []
+
+        def fake_run(command, **kwargs):
+            seen.append((command, kwargs.get("timeout")))
+            if len(seen) == 1:
+                return mock.Mock(returncode=1, stdout="", stderr="No matching processes were found\n")
+            raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+
+        log = io.StringIO()
+        REAL_END_SIMULATOR_SERVICE(log, run=fake_run)
+        REAL_END_SIMULATOR_SERVICE(log, run=fake_run)
+        expected = ["sudo", "killall", "-9", uitests.SIMULATOR_SERVICE]
+        self.assertEqual(seen, [(expected, uitests.BOOT_DIAG_SECONDS)] * 2)
+        self.assertIn("-> 1 No matching processes were found", log.getvalue())
+        self.assertIn("-> error:", log.getvalue())
+
+    def test_log_boot_diagnostics_filters_ps_logs_audio_and_never_raises(self):
+        # TL103: diagnostics log CoreSimulator/coreaudiod process ages and SPAudioDataType, each with a time limit.
+        import subprocess
+        seen = []
+
+        def fake_run(command, **kwargs):
+            seen.append((command, kwargs.get("timeout")))
+            if command[0] == "ps":
+                return mock.Mock(returncode=0, stderr="", stdout=(
+                    "  PID     ELAPSED COMM\n"
+                    "  101       04:20 /usr/sbin/coreaudiod\n"
+                    "  202    01:15:00 /Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/XPCServices/com.apple.CoreSimulator.CoreSimulatorService\n"
+                    "  303       00:05 /usr/bin/python3\n"))
+            return mock.Mock(returncode=0, stderr="", stdout="Audio:\n    Apple Virtual Sound Device:\n      Output Channels: 2\n")
+
+        log = io.StringIO()
+        REAL_LOG_BOOT_DIAGNOSTICS(log, run=fake_run)
+        self.assertEqual(seen, [(["ps", "-axo", "pid,etime,comm"], uitests.BOOT_DIAG_SECONDS),
+                                (["system_profiler", "SPAudioDataType"], uitests.BOOT_DIAG_SECONDS)])
+        text = log.getvalue()
+        self.assertIn("coreaudiod", text)
+        self.assertIn("CoreSimulatorService", text)
+        self.assertNotIn("/usr/bin/python3", text)
+        self.assertIn("Apple Virtual Sound Device", text)
+        # Timeouts or OSErrors in diagnostics are logged and never fail the set-up.
+        err_log = io.StringIO()
+        REAL_LOG_BOOT_DIAGNOSTICS(err_log, run=mock.Mock(side_effect=subprocess.TimeoutExpired(["ps"], 30)))
+        self.assertEqual(err_log.getvalue().count("-> error:"), 2)
 
     def test_a_boot_that_fails_twice_gives_up_after_one_second_try_and_logs_both(self):
         # TL103: only one second try; if the second boot fails too, ready_simulator raises and both tries are in the log.

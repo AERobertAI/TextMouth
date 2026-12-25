@@ -73,12 +73,17 @@ AFTER_VOICEOVER = (
 # The app's library in the user's home.
 LIBRARY = ".TextMouth"
 # How long make_ready waits after restarting coreaudiod for the sound service to answer with an output device, and how
-# long it pauses between tries, in seconds (TL103).
+# long it pauses between tries, in seconds (TL103). On December 25, 2026 two Macs ran 10 and 11 parts well, then failed to
+# boot a simulator with "SimAudioProcessorServices failed to create an audio route descriptor" even 20 minutes after
+# coreaudiod restarted, so the wait alone did not explain it; the unproven guess is that CoreSimulatorService lives on across
+# restarts of coreaudiod and runs out of something.
 AUDIO_WAIT_SECONDS = 60
 AUDIO_POLL_SECONDS = 2
 # The command that checks whether macOS's sound service answers with an output device (tests.yml asks system_profiler
 # SPAudioDataType for the devices).
 AUDIO_OUTPUT_CHECK = ("bash", "-c", 'system_profiler SPAudioDataType | grep -q "Output Channels:"')
+# The simulators' own service, ended after an iphone-tests part so no later part inherits it across coreaudiod restarts (TL103).
+SIMULATOR_SERVICE = "com.apple.CoreSimulator.CoreSimulatorService"
 # What a part may leave running, by the programs' names: `log` is the reader of the system's log that the VoiceOver bench starts.
 LEFT_RUNNING = ("TextMouth", "xcodebuild", "Simulator", "log", "VoiceOver")
 # The file in which the script of each kind that runs tests says how they went.
@@ -418,10 +423,12 @@ class Job:
                 order("sudo", "killall", "tccd")
                 for command in AFTER_VOICEOVER:
                     order(*command)
-            # Asked only after a part that had one: asking starts the simulators' service.
+            # Asked only after a part that had one: asking starts the simulators' service. End CoreSimulatorService before
+            # restarting coreaudiod so no later part inherits a copy that outlived earlier restarts (unproven guess, TL103).
             if "iphone-tests" in kinds:
                 order("xcrun", "simctl", "shutdown", "all")
                 order("xcrun", "simctl", "erase", "all")
+                order("sudo", "killall", "-9", SIMULATOR_SERVICE)
         # As the other jobs do before their tests (tests.yml, "Restart the audio service"), restart coreaudiod and wait
         # until the sound service answers with an output device, up to AUDIO_WAIT_SECONDS, instead of a fixed sleep (TL103).
         order("sudo", "killall", "coreaudiod")
