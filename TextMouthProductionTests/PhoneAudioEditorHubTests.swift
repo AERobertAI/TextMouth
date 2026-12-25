@@ -162,6 +162,11 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         XCTAssertEqual(hub.alert, .startOver(bookTitle: "Harbour Survey", reason: .historyUnreadable))
         XCTAssertEqual(hub.alert?.title, AudioEditorWording.historyUnusableQuestion(book: "Harbour Survey"))
         XCTAssertEqual(hub.alert?.message, AudioEditorWording.historyUnusableExplanation)
+        // What goes and what stays, and no claim that a copy exists already (FU110).
+        for words in ["markers of every track", "recordings stay", "is kept there first"] {
+            XCTAssertTrue(AudioEditorWording.historyUnusableExplanation.contains(words), "no \"\(words)\"")
+        }
+        XCTAssertFalse(AudioEditError.historyUnusable("damaged").localizedDescription.contains("copy"))
         // The alert may be told closed before its button's action runs: the button's answer still wins.
         hub.alertClosed()
         hub.answerStartOver(true)

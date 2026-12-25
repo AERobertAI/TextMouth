@@ -338,6 +338,20 @@ final class LostRowsTests: XCTestCase {
         XCTAssertThrowsError(try read([])) { XCTAssertEqual(($0 as? PDFTextRecognitionError)?.reason, "the model gave up") }
     }
 
+    /// Recognition that stops part of the way through a page stops the page's
+    /// reading (B252), where a reading that fails leaves what was read.
+    func testRecognitionThatStopsIsNotPassedOver() throws {
+        let picture = try crowdedPage()
+        let first = try XCTUnwrap(try reading(of: picture, as: Array(repeating: crowdedLine, count: 40)).last)
+        var readings = 0
+        XCTAssertThrowsError(try LostRows.lines(in: picture) { _ in
+            readings += 1
+            if readings == 1 { return [first] }
+            throw PDFTextRecognitionError.stopped("text recognition stopped")
+        }) { XCTAssertTrue(PDFTextRecognitionError.isStop($0), "\($0)") }
+        XCTAssertEqual(readings, 2)
+    }
+
     // MARK: - What a Second Reading Is Worth
 
     /// A second reading the recognizer is not sure of, one letter over and

@@ -76,15 +76,22 @@ An original goes with its book's package, so export it first if you will delete 
 
 The Storage tab's Find Duplicate Books… groups the library's books, never a feed's episodes and articles, by the criteria you check: Identical File (MD5), checked as the sheet opens, Same ISBN, Same Title, and Same Author.
 Checked criteria combine, so Same Title with Same Author groups by both, and no separate Same Title & Author is offered; a book without an author is left out while Same Author is checked, so check Same Title alone to find two copies of it.
-Scan for Duplicates says how many duplicate groups it found, or that it found none.
+- Scan for Duplicates says how many duplicate groups it found, or that it found none.
+- Identical File (MD5) compares the files themselves, not a checksum noted earlier, so two different books are never listed as the same file.
+  When that takes more than a second, as with long audiobooks, you hear "Comparing files...", and Scan for Duplicates becomes Stop Comparing.
+- An audiobook in several files counts as the same when its audio files are the same, whatever titles you gave its chapters.
+- Two copies converted from the same recording as you added them, such as an Ogg file, are not identical files.
+  Check Same Title to find them.
 When no book has what the checked criteria compare, it says "No books could be compared by the selected criteria".
 Same ISBN compares the numbers however they are written: with or without hyphens, spaces, or "ISBN" in front, and a 10-digit number matches the 13-digit one of the same book.
 A number whose check digit is wrong matches only the same text, and a placeholder such as all zeros matches nothing.
 Same ISBN also compares synced EPUBs you haven't opened on this device, once their files are here.
 It says how many books in the cloud were skipped: download those and scan again.
+That goes for Identical File (MD5) too: a book whose file isn't on this device is never listed as identical.
 While it reads the files, the criteria are dimmed.
 Each group's heading names the criteria and what its books share, as in "Same Title and Same Author" over "Moby-Dick by Herman Melville".
 Each row speaks the book's title, author, format, folder, and the date it was added, which tells two copies apart, and the list keeps every row of the page it shows, so VoiceOver's cursor stays put in it.
+A row ends with what only that copy has, such as "2 bookmarks" or "edited text".
 The groups are shown a page at a time: whole groups listing at most 40 books in all, or one larger group on a page of its own.
 While there is more than one page, a line above the list, shown and spoken alike, says which groups are shown, as in "Showing groups 1 to 5 of 116", and Previous Groups and Next Groups, each dimmed where there is no page to turn to, turn the page and announce the new line.
 Each page opens at its top.
@@ -104,6 +111,7 @@ Neither app removes anything when the list you chose from is no longer right:
 
 - a sync has taken the copy that was to stay,
 - a sync has brought another edition of a book in the group,
+- a book's file has changed on this device since the scan,
 - a new scan no longer lists a book you selected,
 - or sync was turned on or off while the question was open.
 

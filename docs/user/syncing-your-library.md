@@ -18,13 +18,14 @@ Nothing exists until you choose a folder: with sync off, TextMouth makes no file
 Both ways, each device keeping the latest change of each thing:
 - the books you add, and the books you remove;
 - each book's place, bookmarks, and skipped headings;
-- each book's details, such as title and author, and its own voice and speed settings; a device that doesn't have the voice reads the book with its usual one, and the book keeps the voice where you chose it;
+- each book's details, such as title, author, series, and narrator, and its own voice and speed settings; a device that doesn't have the voice reads the book with its usual one, and the book keeps the voice where you chose it;
 - how each book is read: its text encoding, its braille code and braille file characters, for an HTML book, Article only or Whole page, and for a spreadsheet, whether it says its column names;
 - the web address of a book added from the web, and how often it reloads;
 - folders and the books in them, with same-named folders combined only when they have the same parent or are both at the top level;
 - the books on the Reading List, their order and the list's options;
 - your feeds: each subscription, its folder, and its own settings (List and download, days after playing, listening options), and whether it is unsubscribed;
-- [the voice, speed, and pitch](own-voice-and-speed.md) that a feed, a folder, or the Reading List has of its own.
+- [the voice, speed, and pitch](own-voice-and-speed.md) that a feed, a folder, or the Reading List has of its own;
+- your text rules and Clean Up Transcript rules; a rule changed on two devices is kept in both versions, and TextMouth names it.
 
 A device with TextMouth 0.6.10 or older ignores that voice, speed, and pitch, and switches none of them off elsewhere.
 Once updated, it gets them within about a day of use.
@@ -46,9 +47,9 @@ Only the files that changed upload, and a device that holds the book takes the n
 A change you made with Edit Text travels too: another device takes it, with your places moved to the same words, and keeps a copy of any text you had written there that it replaces.
 A device never replaces text you edited on it without keeping that copy.
 The text each device reads for itself, and its own record, do not travel.
-If you changed the book on two devices before either had the other's change, both end with one version, and other files, such as picture descriptions, come from that one.
-If only one device has a change still waiting, the two are merged file by file.
-Of the book's own file, the one that isn't in use stays as a copy, and VoiceOver says once that the book was changed on two devices at once.
+If you changed the book on two devices before either had the other's change, both end with one version, put together file by file: a file that only one device changed is as that device left it.
+Of a file that both changed, the later version's is used.
+If that is the book's own file, the one that isn't in use stays as a copy, and VoiceOver says once that the book was changed on two devices at once.
 - On the iPhone, the copy is in Book Information, under [Kept Copies](book-information.md#kept-copies-on-the-iphone).
 - On the Mac, it is in [the book's package](book-packages.md#storecopyedited--files-kept-beside-the-book).
 
@@ -57,6 +58,14 @@ To use it, share it or copy it out, and choose Replace Existing for the book.
 A device with version 0.6.10 or earlier keeps no copy and doesn't say what its changes were based on, so update every device.
 A device that holds the book waits for Wi-Fi or Ethernet, as other downloads you didn't ask for do, before it takes a changed book, and a library restored from a backup takes the recorded version instead of putting an old one back.
 An older TextMouth on another device reads the book's record as before but has no part in this.
+
+A text can become a recording, as when Replace Existing puts a narrated EPUB in its place, or a recording a text.
+What you save in the book then goes to the other devices together with the new file.
+On a device that still has the text, you can read on until the recording comes: your place and bookmarks go to where the recording reads their words.
+A device with version 0.6.11 or earlier may not find them.
+A place in a recording can't be found in a text: when a text comes in the recording's place, a reading position or bookmark that you had just saved on another device can be at the wrong place.
+
+Replace Existing also works with sync off, for a book that isn't downloaded there too: the new copy goes to the other devices once sync is on again.
 
 How a book is read travels as your choice.
 A book new to a device is read there as you chose, and a book that device has read is read again with your choice.
@@ -132,6 +141,8 @@ The status line says the first of these that is true, in this order:
 
 The sentences for a folder that isn't a sync folder, another library's sync, a folder outside iCloud Drive, and a library in a cloud folder (the refusals above) are spoken in the same place when they come up while syncing.
 After the status line, in the same element for VoiceOver, come lines that apply: "Last heard from iPhone at 9:40 AM." for each other device, and "Backing up books: 612 of 750." while books are copied into the folder.
+Two name books that have something yet to go up: "Not copied to iCloud Drive yet, because a file couldn't be read or copied: …" and "Staying on this Mac for now, until the book's new file is in iCloud Drive: the reading position, bookmarks, and skipped headings of …".
+Nothing is lost meanwhile, and TextMouth tries again by itself.
 Two more say what stays out of the sync because a newer TextMouth wrote it: "The reading list isn't syncing…" and "Some choices or bookmarks aren't syncing…".
 Each goes once this version can read everything it names.
 
@@ -344,7 +355,7 @@ After you go back to an older version, sync can drop the book from the Reading L
 ## What isn't synced yet
 <!-- id: sync-not-yet; keys: settings, feeds, statistics, sorts, views, Dropbox, text edits, books imported on both; src: TextMouth/Models/Sync/SyncFolderPlan.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncApplier.swift; status: incomplete; issues: FR43 -->
 
-- Settings, the feeds' global settings, an episode's place and played marks, text substitutions, statistics, sorts, views, folders' sort and listening options, and the manual order stay on each device.
+- Settings, the feeds' global settings, an episode's place and played marks, statistics, sorts, views, folders' sort and listening options, and the manual order stay on each device.
   A folder's sort order follows it when a rename or move arrives from another device.
   If sync combines two folders, each device keeps its own listening choices for that folder.
 - Only iCloud Drive is used; Dropbox and Google Drive aren't.

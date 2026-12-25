@@ -331,10 +331,12 @@ extension LibraryViewModel: SyncLibraryHost {
     }
 
     /// Whether something is writing the package of the book `id`, so that it must not be taken away or put back
-    /// meanwhile: an edit of its audio, a conversion of it, a transcription, a download, or the removal of one.
+    /// meanwhile: an edit of its audio, a conversion of it, a transcription, a download, the removal of one, or the
+    /// removal of its password.
     func isPackageBeingWritten(_ id: UUID) -> Bool {
         audioEditActivity.isBeingEdited(id) || TranscribedBooks.shared.transcribingBookID == id
             || booksBeingFreed.contains(id) || oggConversion.isConverting(id)
+            || textRereads.works[id] == .passwordRemoval
             || BookCloudStates.shared.state(of: id)?.isDownloading == true
     }
 
@@ -635,18 +637,9 @@ extension LibraryViewModel: SyncLibraryHost {
 
     /// Fetches the book `id`, which this device has yet to fetch from its web address (FR69), for
     /// Download Now and the reader's download view (`SyncCenter.fetchBook`): the listener's own reload.
-    /// - Throws: `BookCloudError.provider` with why the book could not be fetched, in a sentence.
+    /// - Throws: `BookCloudError.webAddress` with why the book could not be fetched, in sentences.
     func loadWebBookForSync(_ id: UUID) async throws {
-        switch await reloadFromWeb(bookID: id) {
-        case .unchanged, .updated:
-            return
-        case .kept(let said):
-            throw BookCloudError.provider(said)
-        case .asks(let question):
-            // No one is asked from a download: the doubtful copy is given up, and the question's own words say why.
-            _ = await finishReload(question, replacing: false)
-            throw BookCloudError.provider(question.message)
-        }
+        try await loadWebBook(id)
     }
 
     /// Called after a book this device holds was brought to another device's version (B37). When one of
@@ -673,6 +666,15 @@ extension LibraryViewModel: SyncLibraryHost {
             }
             if readsTextAgain { row.cacheFormatVersion = nil }
         }
+        // The other device may have taken the book's password off (FU09): its row stops saying "Locked".
+        if outcome.changedContent, let updated = bookByID(bookID) { lookForProtectedBooks(among: [updated]) }
+    }
+
+    /// Finds `places`, which another device saved in the text that the book `id` was before its recording came, in that
+    /// recording (B250), off the main thread. None are found while its files are away; the next sync asks again.
+    func syncPlacesInRecording(_ places: [SyncKey: JSONValue], of id: UUID) async -> [SyncKey: JSONValue] {
+        guard let recording = bookByID(id), recording.format.isAudio, !recording.tmbDirectoryName.isEmpty else { return [:] }
+        return await OffMainWork.run { NarratedPlaces.found(places, in: recording) }
     }
 
     /// Brings the book of `update` to a shared value another device chose for it (FU25).

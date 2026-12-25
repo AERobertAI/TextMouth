@@ -200,7 +200,7 @@ final class AudioChannelDownmixTests: XCTestCase {
     /// removal and the orphaned-converter sweep both find it; a bare suffix
     /// or a visible name is not one.
     func testTheDownmixFileHasATemporaryName() throws {
-        let hidden = ".\(UUID().uuidString)\(ImportAudioConverter.downmixSuffix)"
+        let hidden = ImportAudioConverter.downmixURL(beside: folder.appendingPathComponent("a.ac3")).lastPathComponent
         XCTAssertTrue(ImportAudioConverter.isTemporaryName(hidden))
         XCTAssertTrue(OrphanedConversionSweep.isTemporaryOutputName("/Users/x/Book/\(hidden)"))
         XCTAssertFalse(ImportAudioConverter.isTemporaryName(ImportAudioConverter.downmixSuffix))

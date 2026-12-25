@@ -734,6 +734,31 @@ final class NewerLibraryRowsTests: XCTestCase {
         XCTAssertEqual(try snapshot(of: kept.package), kept.before)
     }
 
+    /// A folder that can't be searched may hold a kept row's package, so Delete Everything says so and deletes nothing
+    /// (B253): it used to count as empty, and went with what it held.
+    @MainActor
+    func testDeleteEverythingStopsAtAFolderItCannotSearch() throws {
+        let libraryDirectory = try makeScratchFolder()
+        let kept = try makeKeptPackage(folder: "Shelf/Inner", in: libraryDirectory)
+        let shelf = libraryDirectory.appendingPathComponent("Shelf", isDirectory: true)
+        let inner = shelf.appendingPathComponent("Inner", isDirectory: true)
+        let removed = Box<[URL]>([])
+        XCTAssertEqual(chmod(inner.path, 0o300), 0)
+        defer { chmod(inner.path, 0o700) }
+
+        XCTAssertThrowsError(try FileImportService.removeLibraryFolder(
+            at: shelf,
+            folderPath: "Shelf",
+            keepingPackagesOf: KeptRowPackages([kept.row]),
+            keptFolders: [],
+            removeItem: { removed.value.append($0) }
+        ))
+
+        XCTAssertEqual(removed.value, [])
+        XCTAssertEqual(chmod(inner.path, 0o700), 0)
+        XCTAssertEqual(try snapshot(of: kept.package), kept.before)
+    }
+
     /// A kept row that names its package but no folder that reads owns that
     /// package in any folder (`KeptRowPackages`), so Delete Everything keeps
     /// it, and the folder holding it, though no count can place the row.

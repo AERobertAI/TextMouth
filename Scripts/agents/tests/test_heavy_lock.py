@@ -101,7 +101,7 @@ class OwnerTests(SimulatedWaitCase):
         observed = []
 
         def check_before_lock(handle, flags):
-            """Probe while the new job has written only the legacy PID record."""
+            """Probe while the new job has written only owner.json and owner.pending (not yet owner.lock)."""
             if heavy_lock.owner() and flags & heavy_lock.fcntl.LOCK_EX:
                 observed.append(heavy_lock.status_lines()[0])
             return flock(handle, flags)
@@ -109,7 +109,8 @@ class OwnerTests(SimulatedWaitCase):
         with mock.patch.object(heavy_lock.fcntl, "flock", side_effect=check_before_lock):
             self.assertTrue(heavy_lock.acquire("holder", 0))
         self.assertEqual(len(observed), 1)
-        self.assertIn("holder: holder", observed[0])
+        # Once owner.pending is locked and renamed to owner.lock, status sees the live holder.
+        self.assertIn("holder: holder", heavy_lock.status_lines()[0])
 
     def test_failed_publication_does_not_remove_a_replacement_lock(self):
         """On interruption, cleanup applies only to the folder this caller made."""
@@ -241,22 +242,26 @@ heavy_lock._wait_for_resources = lambda *args: True
         self.assertTrue(heavy_lock.acquire("waiter", 0.1))
         self.assertEqual(heavy_lock.owner()["name"], "waiter")
 
-    def test_old_holder_is_stale_only_when_reuse_is_known(self):
-        """A failed start lookup leaves the old holder alone. A later start proves reuse."""
-        self.hold_lock(os.getpid())
-        self.stub(heavy_lock, "_started_at", lambda pid: None)
-        self.assertFalse(heavy_lock.acquire("waiter", 1))
-        self.stub(heavy_lock, "_started_at", lambda pid: time.time() + 3600)
-        self.assertTrue(heavy_lock.acquire("successor", 1))
+    def test_first_in_line_mark_is_stale_only_when_reuse_is_known_beyond_margin(self):
+        """A failed start lookup or a backward wall-clock step within WRITER_START_MARGIN_SECONDS keeps the mark;
+        a start past the margin proves PID reuse."""
+        pid = self.live_pid()
+        self.mark_first(pid, time.time() + 60)
+        written = heavy_lock.FIRST.stat().st_mtime
+        self.stub(heavy_lock, "_started_at", lambda p: None)
+        self.assertIsNotNone(heavy_lock.first_in_line())
+        self.stub(heavy_lock, "_started_at", lambda p: written + heavy_lock.WRITER_START_MARGIN_SECONDS - 1)
+        self.assertIsNotNone(heavy_lock.first_in_line())
+        self.stub(heavy_lock, "_started_at", lambda p: written + heavy_lock.WRITER_START_MARGIN_SECONDS + 1)
+        self.assertIsNone(heavy_lock.first_in_line())
 
-    def test_an_old_holder_the_wall_clock_moved_back_on_keeps_its_lock(self):
-        """The wall clock went back between an old holder's start and its owner record, so by the clock the process
-        started after the record was written; within the margin, that proves no reuse."""
-        self.hold_lock(os.getpid())
-        written = heavy_lock.LOCK.stat().st_mtime
-        self.stub(heavy_lock, "_started_at", lambda pid: written + heavy_lock.WRITER_START_MARGIN_SECONDS - 1)
-        self.assertFalse(heavy_lock.acquire("waiter", 1))
-        self.assertEqual(heavy_lock.owner()["name"], "holder", "a live old holder's lock was taken: two holders")
+    def test_owner_json_without_owner_lock_is_not_alive(self):
+        """With pre-TL75 transition code removed, a lock folder with only owner.json (no owner.lock flock) is taken over (TL80)."""
+        heavy_lock.LOCK.mkdir()
+        (heavy_lock.LOCK / "owner.json").write_text(json.dumps({"pid": self.live_pid(), "name": "old", "since": "now"}))
+        self.assertFalse(heavy_lock._owner_alive(heavy_lock.LOCK))
+        self.assertTrue(heavy_lock.acquire("successor", 1))
+        self.assertEqual(heavy_lock.owner()["name"], "successor")
 
     def test_a_real_processs_start_is_read_in_epoch_seconds_whatever_the_time_zone(self):
         """ps prints the start in the local time zone unless told otherwise; read as UTC, a zone east of UTC would put
@@ -410,106 +415,6 @@ class ThreadedTests(HeavyLockTestCase):
         self.assertEqual(self.tickets(), [], "every waiter should have removed its ticket")
 
 
-# The last heavy_lock.py from before TL75 (main at this commit), which worktrees made before TL75 merged still run
-# beside this copy. A fixed commit, so these tests still compare the two copies once main has this one.
-PRE_TL75 = "08bb8c64bbde35b8f7e2889b2bebfca1dbd92aec"
-# A caller in a process of its own: the heavy_lock.py in the folder argv[1], pointed at the test's lock (argv[2]) and
-# first-in-line mark (argv[3]), waits up to argv[5] seconds as argv[4] (first in line when argv[6] is "first"), looking
-# every 5 ms, prints whether it took the lock, and holds it until it is killed.
-CALLER = """
-import sys, time
-from pathlib import Path
-sys.path.insert(0, sys.argv[1])
-import heavy_lock
-heavy_lock.LOCK, heavy_lock.FIRST, heavy_lock.POLL_SECONDS = Path(sys.argv[2]), Path(sys.argv[3]), 0.005
-heavy_lock._wait_for_resources = lambda *args: True
-taken = heavy_lock.acquire(sys.argv[4], float(sys.argv[5]), first=sys.argv[6] == "first")
-print("taken" if taken else "gave up", flush=True)
-time.sleep(600 if taken else 0)
-"""
-
-
-class OldCopyTests(HeavyLockTestCase):
-    """The copy from before TL75 and this one, in processes of their own, as they run while the worktrees change over:
-    neither takes a lock the other holds or goes before the other's train, and each takes over the lock of the other's
-    dead holder."""
-
-    def setUp(self):
-        """The old copy in a folder of its own, beside stand-ins for the two modules it imports from there: its main
-        checkout is this test's folder, so even its own paths lead nowhere else, and it never reads the resources."""
-        super().setUp()
-        self.old = self.folder / "old"
-        self.old.mkdir()
-        (self.old / "heavy_lock.py").write_bytes(subprocess.check_output(
-            ["git", "show", f"{PRE_TL75}:Scripts/agents/heavy_lock.py"], cwd=AGENTS, timeout=10))
-        (self.old / "repo_paths.py").write_text(f"from pathlib import Path\n\n\ndef main_checkout():\n"
-                                                f"    return Path({str(self.folder)!r})\n")
-        (self.old / "resource_guard.py").write_text("")
-
-    def caller(self, copy, name, wait_seconds, first=False):
-        """Starts a caller of the copy in the folder `copy` (self.old, or AGENTS for this one); returns its process."""
-        process = subprocess.Popen([sys.executable, "-I", "-B", "-c", CALLER, str(copy), str(heavy_lock.LOCK),
-                                    str(heavy_lock.FIRST), name, str(wait_seconds), "first" if first else "-"],
-                                   stdout=subprocess.PIPE, text=True)
-        self.addCleanup(process.stdout.close)
-        self.addCleanup(process.wait)
-        self.addCleanup(process.kill)
-        return process
-
-    @staticmethod
-    def said(process):
-        """What a caller printed: "taken" or "gave up" (or "" if it failed)."""
-        return process.stdout.readline().strip()
-
-    @staticmethod
-    def end(process):
-        """Kills a caller as a crash or a killed agent would end it, holding whatever it held."""
-        process.kill()
-        process.wait()
-
-    def test_an_old_holder_keeps_this_copy_out_until_it_ends(self):
-        old = self.caller(self.old, "old holder", 0)
-        self.assertEqual(self.said(old), "taken")
-        self.assertFalse(heavy_lock.acquire("waiter", 0))
-        # A second look at the same folder, as a poll later: a waiter that judged the live holder gone takes it now.
-        self.assertFalse(heavy_lock._try_acquire("waiter", heavy_lock._generation())[0])
-        self.assertEqual(heavy_lock.owner()["name"], "old holder", "this copy took a live old holder's lock")
-        self.end(old)
-        self.assertTrue(heavy_lock.acquire("waiter", 5), "the dead old holder's lock was never taken over")
-
-    def test_a_holder_of_this_copy_keeps_an_old_copy_out_until_it_ends(self):
-        new = self.caller(AGENTS, "holder", 0)
-        self.assertEqual(self.said(new), "taken")
-        # Two looks, 5 ms apart: an old copy that judged the live holder gone would take its lock at the second.
-        self.assertEqual(self.said(self.caller(self.old, "old waiter", 0.01)), "gave up")
-        self.assertEqual(heavy_lock.owner()["name"], "holder", "the old copy took a live holder's lock")
-        self.end(new)
-        self.assertEqual(self.said(self.caller(self.old, "old waiter", 5)), "taken",
-                         "the old copy never took over the dead holder's lock")
-
-    def test_each_copys_train_goes_before_the_others_waiters(self):
-        """The train is stopped while the lock is free, so a waiter that missed its mark would take the lock."""
-        for train_copy, waiter_copy in ((self.old, AGENTS), (AGENTS, self.old)):
-            with self.subTest(train=train_copy.name):
-                self.assertTrue(heavy_lock.acquire("holder", 5))
-                train = self.caller(train_copy, "train", 5, first=True)
-                self.wait_until(heavy_lock.first_in_line)
-                os.kill(train.pid, signal.SIGSTOP)
-                heavy_lock.release()
-                self.assertEqual(self.said(self.caller(waiter_copy, "waiter", 0)), "gave up")
-                self.assertFalse(heavy_lock.LOCK.exists(), "a waiter went before the train")
-                os.kill(train.pid, signal.SIGCONT)
-                self.assertEqual(self.said(train), "taken")
-                self.end(train)
-
-    @staticmethod
-    def wait_until(ready):
-        """Waits (5 seconds at most) until `ready()` is true."""
-        deadline = time.monotonic() + 5
-        while not ready() and time.monotonic() < deadline:
-            time.sleep(0.01)
-
-
 class LineTests(SimulatedWaitCase):
     """Tickets: waiters are served in the order they came."""
 
@@ -520,16 +425,17 @@ class LineTests(SimulatedWaitCase):
 
     def test_an_expired_ticket_is_skipped(self):
         # A live process, but its wait ended: its ticket holds no one back.
-        self.write_ticket(self.live_pid(), "late", deadline=time.time() - 1)
+        self.write_ticket(self.live_pid(), "late", deadline=heavy_lock.CLOCK() - 1)
         self.assertTrue(heavy_lock.acquire("a type-check", 1))
 
-    def test_an_old_copys_ticket_whose_process_id_was_reused_counts_for_nothing(self):
-        """The old copy's waiter ended, and a process that started after the ticket was written has its ID."""
-        ticket = self.write_ticket(self.live_pid(), "old waiter")
-        written = ticket.stat().st_mtime
-        self.stub(heavy_lock, "_started_at", lambda pid: written + heavy_lock.WRITER_START_MARGIN_SECONDS + 1)
-        self.assertTrue(heavy_lock.acquire("a type-check", 0), "a dead waiter's ticket held the line")
-        self.assertFalse(ticket.exists(), "the dead waiter's ticket was left in the line")
+    def test_legacy_json_ticket_files_are_ignored(self):
+        """With pre-TL75 transition code removed, *.json files in the line folder are not read as tickets (TL80)."""
+        folder = heavy_lock._line_dir()
+        folder.mkdir(exist_ok=True)
+        (folder / f"00000000000000000001-{self.live_pid()}.json").write_text(
+            json.dumps({"pid": self.live_pid(), "name": "old", "since": "now", "deadline": time.time() + 600}))
+        self.assertEqual(heavy_lock.line(), [])
+        self.assertTrue(heavy_lock.acquire("a type-check", 0))
 
     def test_a_live_older_ticket_is_waited_for_even_when_the_lock_is_free(self):
         self.write_ticket(self.live_pid(), "older")
@@ -542,20 +448,6 @@ class LineTests(SimulatedWaitCase):
         self.assertTrue(heavy_lock.acquire("build-train", 1, first=True))
         self.assertEqual(heavy_lock.owner()["name"], "build-train")
         self.assertEqual(len(self.tickets()), 1, "the train takes no ticket and leaves the others' alone")
-
-    def test_an_old_style_caller_taking_a_free_lock_leaves_the_line_as_it_was(self):
-        older = self.write_ticket(self.live_pid(), "older")
-        before = older.read_text()
-        # What a copy of the module from before tickets does: take the free lock.
-        self.hold_lock(self.live_pid(), "old copy")
-        self.assertEqual(self.tickets(), [older])
-        self.assertEqual(older.read_text(), before)
-        # The lock folder alone decides: the new code's waiters wait for it.
-        # The older waiter leaves the line (a rename, out of the line's folder), so
-        # the new caller is next in line while the old copy still holds the lock.
-        self.later(0.1, lambda: older.rename(self.folder / "left-the-line.json"))
-        self.assertFalse(heavy_lock.acquire("a type-check", 0.4))
-        self.assertEqual(heavy_lock.owner()["name"], "old copy", "there must never be two holders")
 
     def test_a_waiter_that_times_out_leaves_no_ticket(self):
         self.hold_lock(self.live_pid())
@@ -620,7 +512,7 @@ class StatusTests(HeavyLockTestCase):
 
     def test_status_names_the_holder_and_how_long_it_has_held_the_lock(self):
         pid = self.live_pid()
-        heavy_lock.LOCK.mkdir()
+        self.hold_lock(pid, "run-suite")
         since = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - 5 * 60))
         (heavy_lock.LOCK / "owner.json").write_text(json.dumps({"pid": pid, "name": "run-suite", "since": since}))
         self.assertEqual(heavy_lock.status_lines()[0], f"holder: run-suite (process {pid}), held for 5 min")

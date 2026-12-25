@@ -420,6 +420,25 @@ extension ReaderViewModel {
         }
     }
 
+    /// Goes on opening a book from a web address, whose load failed with
+    /// `error` at `filePath`: when its package is gone from this device, or
+    /// was never here, and only its address brings it
+    /// (`LibraryViewModel.lookForWebBook(_:)`), the page is fetched as a book
+    /// not here is downloaded, and the load after it finds the place by its
+    /// words (B196). Any other book shows the error.
+    func fetchFromWebAddress(insteadOf error: Error, readFrom filePath: String) {
+        Task { @MainActor [weak self] in
+            guard let self, !self.hasClosed else { return }
+            let files = await self.libraryViewModel.lookForWebBook(self.book.id)
+            guard !self.hasClosed else { return }
+            if files == .atItsAddress {
+                self.startDownload(.opening)
+            } else if !self.loadAgainAfterMove(ofFilesReadAt: filePath) {
+                self.endLoading(withFailure: error, readFrom: filePath)
+            }
+        }
+    }
+
     /// Whether `state`, a book's cloud state as a check found it, says that
     /// every file of the book is on this Mac, so the book can be read now.
     static func isWhollyOnThisMac(_ state: BookCloudState) -> Bool {
@@ -596,7 +615,8 @@ extension ReaderViewModel {
         cloudSession.downloadGeneration += 1
         cloudSession.downloadPurpose = purpose
         cloudSession.announcements = ReaderDownloadAnnouncements()
-        let provider = cloudProvider
+        // A book not fetched from its web address yet comes from no sync service, but from that server.
+        let provider = book.awaitsFirstWebLoad ? book.webSource.map { .other(FeedHost.of($0.address)) } : cloudProvider
         cloudPhase = .downloading(ReaderDownload(
             provider: provider,
             chapterNumber: purpose.chapterNumber,

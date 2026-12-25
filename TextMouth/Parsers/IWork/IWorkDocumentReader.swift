@@ -11,8 +11,8 @@ import TextMouthBase
 /// - **Pages:** the body text in order, its headings as headings (Title,
 ///   Subtitle, and Heading 1 to 6), each table where it stands, a row to a
 ///   paragraph, footnotes after the text, and floating text boxes last.
-/// - **Keynote:** a page and a heading for each slide (its title, or
-///   "Slide N"), then what is on the slide, then its presenter notes led by
+/// - **Keynote:** a page and a heading for each slide ("Slide N: title",
+///   or "Slide N" for one without a title), then what is on the slide, then its presenter notes led by
 ///   "Notes:". A slide skipped in the show is not read and keeps its number.
 /// - **Numbers:** a heading for each sheet, a smaller one for each table
 ///   that shows its name, and a paragraph for each row, its cells joined by
@@ -58,8 +58,9 @@ package enum IWorkDocumentReader {
     /// - Throws: `IWorkUnreadableError` for a file that cannot be read as a
     ///   document of its app, `PasswordProtectedDocument`,
     ///   `DocumentTooLargeError`, `FileImportError.noTextToRead` for a
-    ///   document without a word, `ImportCancelled`, and what the PDF
-    ///   reader throws for a carried PDF.
+    ///   document without a word, `ImportCancelled`, what the PDF reader
+    ///   throws for a carried PDF, and `TextRecognitionStopped` when text
+    ///   recognition stopped on one of its pages.
     package static func extract(from url: URL, format: BookFormat, includesPages: Bool = true) throws -> Extraction {
         switch try source(of: url, format: format) {
         case .blocks(let blocks):
@@ -68,6 +69,8 @@ package enum IWorkDocumentReader {
         case .previewPDF(let data):
             return try withPreviewFile(holding: data) { file in
                 let pdf = try PDFTextParser.extract(from: file, includesPages: includesPages)
+                // No later launch reads such a document again, so none is added in part (B252).
+                if let stop = pdf.report.pdf?.recognitionStop { throw TextRecognitionStopped(stop) }
                 return Extraction(markdown: pdf.markdown, report: pdf.report)
             }
         }
@@ -195,12 +198,6 @@ package struct IWorkUnreadableError: LocalizedError, LogDescribing, Equatable {
 /// The words the reader of Keynote, Numbers, and Pages documents adds to a
 /// document's own, and those of its refusal.
 package enum IWorkWording {
-    /// The heading of slide `number` when the slide has no title.
-    package static func slide(_ number: Int) -> String {
-        // Translators: The heading TextMouth gives a slide of a Keynote presentation that has no title, read aloud as a chapter's name. %lld is the slide's number.
-        InterfaceText.line("iWork.slide", "Slide \(number: number)")
-    }
-
     /// A slide's presenter notes, led by the word that says what they are.
     package static func notes(_ text: String) -> String {
         // Translators: The presenter notes of a Keynote slide, read aloud after the slide's own text. %@ is the notes' first paragraph. Keep the word for "Notes" short.
@@ -219,18 +216,6 @@ package enum IWorkWording {
     package static var tableContinues: String {
         // Translators: Read aloud after the last row TextMouth reads of a very long table in a Keynote or Pages document: the table has more rows, which are not read.
         InterfaceText.line("iWork.tableContinues", "The table continues; this reading stops here.")
-    }
-
-    /// A checkbox cell that is ticked.
-    package static var trueValue: String {
-        // Translators: What a ticked checkbox cell of a Numbers table is read as, among the other cells of its row.
-        InterfaceText.line("iWork.trueValue", "true")
-    }
-
-    /// A checkbox cell that is not ticked.
-    package static var falseValue: String {
-        // Translators: What an unticked checkbox cell of a Numbers table is read as, among the other cells of its row.
-        InterfaceText.line("iWork.falseValue", "false")
     }
 
     /// The first sentence of the refusal of a document that cannot be read.
@@ -252,14 +237,16 @@ package enum IWorkWording {
     /// The words and the language the reader reads with: the interface's.
     package static var labels: IWorkLabels {
         IWorkLabels(
-            slide: { IWorkWording.slide($0) },
+            // The words every slide reader heads a slide with (FR63).
+            slideHeading: { SlideWording.heading(number: $0, title: $1) },
             notes: { IWorkWording.notes($0) },
             picture: { IWorkWording.picture($0) },
             tableContinues: tableContinues,
             // The sentence every spreadsheet reader ends a cut sheet with.
             sheetContinues: { SheetBookWording.rowLimitNotice(rows: $0) },
-            trueValue: trueValue,
-            falseValue: falseValue,
+            // The words every spreadsheet reader says (FU13).
+            trueValue: SheetBookWording.trueValue,
+            falseValue: SheetBookWording.falseValue,
             locale: InterfaceLanguage.current.locale
         )
     }

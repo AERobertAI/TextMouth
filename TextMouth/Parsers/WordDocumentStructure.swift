@@ -61,6 +61,10 @@ package struct WordFileInformationBlock {
         case listFormats = 73
         /// The list override table (PlfLfo): the list instances paragraphs name.
         case listOverrides = 74
+        /// Where the floating shapes of the main text are anchored (PlcfSpaMom).
+        case shapeAnchors = 40
+        /// The drawing records of the shapes (DggInfo).
+        case drawings = 50
 
         /// Where the offset and size of this structure lie in the FIB of a
         /// Word 6 or Word 95 document, or nil for one those do not have
@@ -339,6 +343,12 @@ package enum WordSprm {
     package static let hidden = 0x083C
     /// The text is a tracked deletion (`sprmCFRMarkDel`).
     package static let deleted = 0x0800
+    /// Where a picture's `PICF` is in the Data stream (`sprmCPicLocation`).
+    package static let pictureLocation = 0x6A03
+    /// The picture's place holds other data, such as a form field's (`sprmCFData`),
+    /// or an embedded object's storage (`sprmCFOle2`).
+    package static let pictureIsData = 0x0806
+    package static let pictureIsObject = 0x080A
     /// The font size in half-points (`sprmCHps`).
     package static let fontSize = 0x4A43
     /// A Word 97 run's font for the ASCII range (`sprmCRgFtc0`, an index into the font table). The real

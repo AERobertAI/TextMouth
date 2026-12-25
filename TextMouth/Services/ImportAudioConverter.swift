@@ -887,7 +887,7 @@ enum ImportAudioConverter {
     /// ".<UUID><suffix>" beside `source`: the form of each hidden name above,
     /// whose suffix `isTemporaryName(_:)` knows.
     private static func hiddenURL(beside source: URL, endingWith suffix: String) -> URL {
-        source.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString)\(suffix)")
+        source.deletingLastPathComponent().appendingPathComponent(".\(ImportScratchSpace.freshUUID())\(suffix)")
     }
 
     /// Converts `source`, a file the import converts, to AAC or Apple
@@ -1368,10 +1368,14 @@ enum ImportAudioConverter {
 
     /// Removes the files an interrupted conversion left under their hidden
     /// temporary names anywhere in `folder`, so a book converted again
-    /// starts clean.
-    static func removeLeftovers(in folder: URL) {
-        guard let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil) else { return }
+    /// starts clean. A file that another Mac sharing the library may be
+    /// writing stays (`ImportScratchSpace.isAbandoned(_:now:)`, B253), and so
+    /// does a folder with such a name, which no conversion makes.
+    static func removeLeftovers(in folder: URL, now: Date = Date()) {
+        guard let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey]) else { return }
         for case let file as URL in enumerator where isTemporaryName(file.lastPathComponent) {
+            guard (try? file.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
+                  ImportScratchSpace.isAbandoned(file, now: now) else { continue }
             try? FileManager.default.removeItem(at: file)
         }
     }
@@ -1420,14 +1424,19 @@ enum ImportAudioConverter {
     ///   removes its sources before its converted files take their final
     ///   names, and a removed file's path cannot be resolved. When nil, each
     ///   is read from the source, which must then still be there.
+    /// - Returns: False when the manifest can't be read as one, as midway
+    ///   through an edit, and so was left as it is.
+    @discardableResult
     static func renameTracks(
         of conversions: [Conversion],
         inManifestOf folder: URL,
         bookID: UUID?,
         sourceNames: [String]? = nil
-    ) throws {
-        guard !conversions.isEmpty, let location = AudioManifestLocation.find(in: folder) else { return }
+    ) throws -> Bool {
+        guard !conversions.isEmpty, let location = AudioManifestLocation.find(in: folder) else { return true }
+        var isRead = false
         try BookManifestFile.change(manifestAt: location, of: bookID) { object in
+            isRead = true
             for (index, conversion) in conversions.enumerated() {
                 let sourceName = sourceNames.flatMap { $0.indices.contains(index) ? $0[index] : nil }
                     ?? AudioBookParser.relativeName(of: conversion.source, in: folder)
@@ -1438,6 +1447,7 @@ enum ImportAudioConverter {
                 )
             }
         }
+        return isRead
     }
 
     /// Removes the files `conversions` were made from, once their converted

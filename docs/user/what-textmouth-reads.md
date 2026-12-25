@@ -15,7 +15,8 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 
 - An EPUB with its publisher's recorded narration (Media Overlays, as in a read-along book) imports as an audiobook, on the Mac and the iPhone.
   It has the book's own headings, and the book's text follows the recording as a transcript does, without speech recognition.
-- A pause of up to 2 seconds between two phrases is heard, and a longer one is skipped.
+- A pause of up to 5 seconds between two phrases is heard, and a longer one is skipped, since it may be a part of the recording that the book leaves out on purpose.
+- A narration that plays its recording out of order is played in the book's order.
 - A recording that reads less than half of the book, and leaves out more than 5,000 letters, isn't used, and the book imports as text.
   An alert says "“Harbour Pilots” was imported as text, because its recorded narration reads less than half of it."
 - A recording that is missing, or can't be used, leaves the book as text too.
@@ -24,7 +25,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - The audiobook has no pictures, no page numbers, and nothing that the recording doesn't read.
   They stay in the EPUB file, which is [always kept](adding-books.md#the-original-file-after-an-import).
 - A narrated book already in your library as text stays text until you import it again and choose Replace Existing.
-  That keeps its folder and its place on the reading list, but not your place in it or your bookmarks.
+  Your place and your bookmarks then [move into the recording](duplicate-books.md#places-moved-from-a-text-into-its-recording).
 - Reload from Web never turns a text book into an audiobook, or the reverse.
 
 ## FictionBook files
@@ -42,6 +43,8 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   The cover and the book's blurb aren't read.
 - A book whose letters are valid UTF-8 is read as UTF-8, whatever encoding its first line names.
 - It has no page numbers.
+- A wrong or missing closing tag is put right when it is clear what it was meant to end, and no word is lost.
+  When it isn't, the book is [refused](import-errors-formats.md#xml-parts-textmouth-cant-safely-read), with what is wrong.
 - FictionBook 3, an .fbz file, and a FictionBook named .xml aren't read.
 
 ## Word documents and Word templates
@@ -93,7 +96,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A document that names even one heading keeps exactly the headings it names.
 
 ### Emphasis, lists, tables, pictures, and fields
-<!-- id: emphasis-lists-tables-pictures-fields; keys: bold, italic, bullet, numbering, field result, HYPERLINK, TOC; src: TextMouth/Parsers/RTFBlockBuilder.swift, TextMouth/Parsers/RTFListTable.swift, TextMouth/Parsers/WordDocumentLists.swift, TextMouth/Parsers/WordDocumentHTMLWriter.swift; status: incomplete; issues: DR35 -->
+<!-- id: emphasis-lists-tables-pictures-fields; keys: bold, italic, bullet, numbering, field result, HYPERLINK, TOC; src: TextMouth/Parsers/RTFBlockBuilder.swift, TextMouth/Parsers/RTFListTable.swift, TextMouth/Parsers/WordDocumentLists.swift, TextMouth/Parsers/WordDocumentHTMLWriter.swift, TextMouth/Parsers/WordDocumentPictures.swift, TextMouth/Parsers/PictureMarkdown.swift -->
 
 - Bold and italic text keeps its emphasis, as in the other text formats, and the marks that show it are never spoken.
 - A list is a list, and the number or bullet it shows is not read as one of its words.
@@ -104,11 +107,12 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - Whether Word 97-2003 numbers should be read aloud is a question for you that is still open.
 - A table is a table, read a row at a time (see [Tables](reads-pages-and-limits.md)).
   In a nested table, the words stay in the cell around it.
-- Pictures and embedded objects are silent, except in OpenDocument text, where a picture, formula, or chart is read as its description (see What every document reader reads, below).
+- A picture, chart, or shape is read as its description, or its title if it has no description (see What every document reader reads, below).
+  One with neither is silent, and so is an embedded object in rich text or a Word 97-2003 document.
 - A field is read for its result, as Word shows it, and never for its instruction: the result of a table of contents or a link is read, and its code (TOC, HYPERLINK, PAGE, MERGEFORMAT) is not.
 
 ### What every document reader reads
-<!-- id: what-every-document-reader-reads; keys: hidden text, vanish, tracked changes, footnotes, text box, comments; src: TextMouth/Parsers/DOCXParser+Converter.swift, TextMouth/Parsers/DOCXParser+Styles.swift, TextMouth/Parsers/WordDocumentNotes.swift, TextMouth/Parsers/ODTContentReader.swift, TextMouth/Parsers/WordMLReader.swift; status: incomplete; issues: DR15, DR16, DR35 -->
+<!-- id: what-every-document-reader-reads; keys: hidden text, vanish, tracked changes, footnotes, text box, comments; src: TextMouth/Parsers/DOCXParser+Converter.swift, TextMouth/Parsers/DOCXParser+Styles.swift, TextMouth/Parsers/WordDocumentNotes.swift, TextMouth/Parsers/ODTContentReader.swift, TextMouth/Parsers/WordMLReader.swift; status: incomplete; issues: DR15, DR16 -->
 
 Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents follow one policy: TextMouth reads what a person reading the document sees in its ordinary view, in reading order.
 
@@ -132,12 +136,15 @@ Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents fo
 - A Word 97-2003 document keeps its text boxes in a story of their own, and they are read after the notes.
 - A Word text box that the file writes twice, once for newer programs and once for older, is read once.
 - A field's instruction, such as TOC, HYPERLINK, PAGE, or MERGEFORMAT, is never read, and a field's result is.
-- Pictures are silent in Word and rich text documents.
+- In Word (.docx, Word 97-2003, and Word 2003 XML) and rich text documents, a picture is read as its description, as in an EPUB book or a web page, and the Pictures read setting applies to it.
+  One in the line of text is read where it stands, and a floating one right after its paragraph.
+  Nothing is read for a picture with no description, one marked decorative or hidden, or a shape whose own words are read.
+  A description that is only a picture file's name, which older versions of Word wrote by themselves, counts as none, and Word's labels "Title:" and "Description:" are left out.
   In OpenDocument text, a picture, formula, or chart is read as its description (its title, if it has no description), as a paragraph right after the paragraph that holds it, and nothing if it has neither.
 - The marks that show bold, italic, and strikethrough are never spoken.
 
 ### Other limits of each
-<!-- id: other-limits-each; keys: symbol font, w:sym, Wingdings, Symbol encoding, fontTable, .fodt, .sxw; src: TextMouth/Parsers/WordSymbolFontEncodings.swift, TextMouth/Parsers/AdobeSymbolEncoding.swift, TextMouth/Parsers/WordDocumentFonts.swift, TextMouth/Parsers/DOCXParser+Converter.swift, TextMouth/Parsers/ODTDocumentReader.swift; status: incomplete; issues: DR20 -->
+<!-- id: other-limits-each; keys: symbol font, w:sym, Wingdings, Symbol encoding, fontTable, .fodt, .sxw; src: TextMouth/Parsers/WordSymbolFontEncodings.swift, TextMouth/Parsers/AdobeSymbolEncoding.swift, TextMouth/Parsers/WordDocumentFonts.swift, TextMouth/Parsers/DOCXParser+Converter.swift, TextMouth/Parsers/ODTDocumentReader.swift -->
 
 - In rich text, the title and author come from the document's own information group.
 - In Word 97-2003, a document whose main text holds no words at all, such as one whose text is all in a text box or a header, is read from every part of it after the main text, in the order the file keeps them, so it is not an empty book.
@@ -156,7 +163,7 @@ Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents fo
 - Symbols in Word documents (.docx) and Word 2003 XML are read from version 0.4.2, by the same rules:
   - A symbol is a w:sym element, which names a font and a character code.
     It reads as the character that font shows for the code.
-  - The font of a run is the run's own, else its character style's, else its paragraph style's, else the document defaults'.
+  - The font of a run is the run's own, else its character style's, else its paragraph style's, else its table style's, else the document defaults'.
     Each style is followed through the style it is based on.
   - A .docx also reads word/fontTable.xml, which says which fonts hold pictures.
     If that part is missing or damaged, only that knowledge is lost and the book is still read.
@@ -165,7 +172,8 @@ Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents fo
   - A symbol in a hidden run, or in a deleted or moved-from run, is not read.
     A symbol in a footnote is read, except in a note's custom mark.
   - A code that is not four hexadecimal digits, or that no table settles, reads as a space.
-  - Not read: a font a table style names, a font a theme names alone, and the complex-script and East Asian fonts of a run.
+  - Not read: a font a theme names alone, and the complex-script and East Asian fonts of a run.
+  - A font that only the conditional formatting of a table style names (a header row's, say) is not read.
 - A flat .fodt file holds in one XML file what an .odt keeps in several, and is read the same way.
   Its first bytes tell it from an .odt, not its name, and damage anywhere in it makes it unreadable.
 - OpenOffice 1.x .sxw files are not read.
@@ -230,7 +238,7 @@ Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents fo
 - A field's result is read and its instruction never.
 
 ### What Word 6 and Word 95 reading leaves out
-<!-- id: what-word-6-word-95; keys: headers, footers, comments, pictures, Wingdings, custom note mark; src: TextMouth/Parsers/WordDocumentLegacyText.swift, TextMouth/Parsers/WordDocumentNotes.swift, TextMouth/Parsers/WordDocumentFonts.swift; status: incomplete; issues: DR35 -->
+<!-- id: what-word-6-word-95; keys: headers, footers, comments, pictures, Wingdings, custom note mark; src: TextMouth/Parsers/WordDocumentLegacyText.swift, TextMouth/Parsers/WordDocumentNotes.swift, TextMouth/Parsers/WordDocumentFonts.swift -->
 
 - Headers, footers, comments, and pictures are not read.
 - Text typed in Wingdings reads as the letters of its bytes.

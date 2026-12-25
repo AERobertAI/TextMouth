@@ -137,7 +137,7 @@ enum IWorkFixture {
     /// The words tests read with: English, written out here so that a test
     /// names what it expects, and the United States' numbers and dates.
     static let labels = IWorkLabels(
-        slide: { "Slide \($0)" },
+        slideHeading: { number, title in title.isEmpty ? "Slide \(number)" : "Slide \(number): \(title)" },
         notes: { "Notes: \($0)" },
         picture: { "Picture: \($0)" },
         tableContinues: "The table continues.",

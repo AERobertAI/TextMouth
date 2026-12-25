@@ -102,6 +102,11 @@ final class CloudMaintenanceAccessTests: CloudMaintenanceTestCase {
                      note.appendingPathComponent("Missing.tmb"), cloudShelf.appendingPathComponent("Missing.tmb")] {
             XCTAssertFalse(access.isGone(open), open.path)
         }
+        // The library's disk was ejected: its folder isn't there, and nothing says what it held. What isn't of the library goes on.
+        let ejected = folderURL.appendingPathComponent("Ejected", isDirectory: true)
+        XCTAssertFalse(access.isGone(ejected.appendingPathComponent("Library/Missing.tmb"), dataDirectory: ejected))
+        XCTAssertTrue(access.isGone(shelf.appendingPathComponent("Missing.tmb"), dataDirectory: ejected))
+        XCTAssertTrue(access.isGone(shelf.appendingPathComponent("Missing.tmb"), dataDirectory: folderURL))
     }
 
     /// A missing item whose nearest folders are missing too, below a folder

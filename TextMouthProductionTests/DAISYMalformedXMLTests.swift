@@ -745,6 +745,23 @@ final class DAISYMalformedXMLTests: XCTestCase {
             FileImportService.daisyArchiveLeftovers(of: InMemoryDAISYPackage(files), archiveName: "Soundings.zip").holdsText,
             "a refused SMIL file named a text file the archive does not hold"
         )
+        // One that can't be read may name text, which the archive may then hold the only copy of.
+        let unreadable = OneUnreadableFile(package: InMemoryDAISYPackage(files), path: "part1.smil")
+        XCTAssertTrue(FileImportService.daisyArchiveLeftovers(of: unreadable, archiveName: "Soundings.zip").holdsText)
+    }
+
+    /// `package`, whose file at `path` can't be read, as one damaged in its archive.
+    private struct OneUnreadableFile: DAISYFileProvider {
+        let package: InMemoryDAISYPackage
+        let path: String
+
+        func listFiles() -> [String] { package.listFiles() }
+        func readFile(at path: String) throws -> Data {
+            guard path != self.path else { throw CocoaError(.fileReadCorruptFile) }
+            return try package.readFile(at: path)
+        }
+        func copyFile(at path: String, to destination: URL) throws { try package.copyFile(at: path, to: destination) }
+        func byteCount(of path: String) -> Int64? { package.byteCount(of: path) }
     }
 
     // MARK: - SMIL Audio Clips

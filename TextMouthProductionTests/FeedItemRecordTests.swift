@@ -685,6 +685,20 @@ final class FeedItemRecordTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: TextMouthPaths.bookInfoPath(in: article.tmbDirectory).path))
     }
 
+    /// What a refused deletion holds aside goes only once nothing is in it. A folder that can't be looked into may hold an
+    /// article's only file, and passed for an empty one (B253).
+    func testAFolderThatCannotBeLookedIntoIsNotTakenForEmpty() throws {
+        let holder = try makeSandboxDirectory("holder")
+        let inner = holder.appendingPathComponent("Article.html/Inner", isDirectory: true)
+        try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+        XCTAssertFalse(try FeedItemPackage.holdsFiles(holder))
+        XCTAssertFalse(try FeedItemPackage.holdsFiles(holder.appendingPathComponent("Gone")))
+
+        XCTAssertEqual(chmod(inner.path, 0), 0)
+        defer { _ = chmod(inner.path, 0o755) }
+        XCTAssertThrowsError(try FeedItemPackage.holdsFiles(holder))
+    }
+
     /// A Delete Download refused whose article and text could not go back
     /// into their package, as a permission changed meanwhile can keep them,
     /// leaves both in the hidden holder named for the download, whose row

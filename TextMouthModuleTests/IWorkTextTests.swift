@@ -318,7 +318,7 @@ final class IWorkTextTests: XCTestCase {
                 IWorkFixture.storage(611, ""),
             ]
         XCTAssertEqual(try IWorkFixture.lines(objects, expecting: .keynote), [
-            "page 1", "H1: Opening remarks", "P: First point", "P: Second point", "P: Notes: Say hello.", "P: Then begin.",
+            "page 1", "H1: Slide 1: Opening remarks", "P: First point", "P: Second point", "P: Notes: Say hello.", "P: Then begin.",
             "page 2", "H1: Slide 2", "P: Only a body.",
             "page 4", "H1: Slide 4",
         ])
@@ -333,7 +333,7 @@ final class IWorkTextTests: XCTestCase {
             + slide(node: 12, title: "One and a half", children: [10, 11, 12])
             + slide(node: 13, title: "Two")
         XCTAssertEqual(try IWorkFixture.lines(objects, expecting: .keynote), [
-            "page 1", "H1: One", "page 2", "H1: One and a half", "page 3", "H1: Two",
+            "page 1", "H1: Slide 1: One", "page 2", "H1: Slide 2: One and a half", "page 3", "H1: Slide 3: Two",
         ])
     }
 
@@ -349,11 +349,11 @@ final class IWorkTextTests: XCTestCase {
                 IWorkFixtureObject(13, 5, [.reference(2, 1_100)]),
             ]
             + slide(node: 14, title: "Also real")
-        XCTAssertEqual(try IWorkFixture.lines(objects, expecting: .keynote), ["page 1", "H1: Real", "page 4", "H1: Also real"])
+        XCTAssertEqual(try IWorkFixture.lines(objects, expecting: .keynote), ["page 1", "H1: Slide 1: Real", "page 4", "H1: Slide 4: Also real"])
         var limits = IWorkLimits.standard
         limits.slides = 1
         try IWorkLimits.$current.withValue(limits) {
-            XCTAssertEqual(try IWorkFixture.lines(objects, expecting: .keynote), ["page 1", "H1: Real"])
+            XCTAssertEqual(try IWorkFixture.lines(objects, expecting: .keynote), ["page 1", "H1: Slide 1: Real"])
         }
     }
 

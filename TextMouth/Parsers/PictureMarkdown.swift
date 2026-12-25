@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Finds the pictures in the Markdown TextMouth writes for a book, and
 /// writes a book's picture descriptions into it.
@@ -209,6 +210,7 @@ package enum PictureMarkdown {
         static let backslash = UInt8(ascii: "\\")
         static let backtick = UInt8(ascii: "`")
         static let tilde = UInt8(ascii: "~")
+        static let asterisk = UInt8(ascii: "*")
         static let exclamation = UInt8(ascii: "!")
         static let openBracket = UInt8(ascii: "[")
         static let closeBracket = UInt8(ascii: "]")
@@ -250,6 +252,70 @@ package enum PictureMarkdown {
         }
     }
 
+    // MARK: Word and Rich Text Pictures
+
+    /// What a picture in an office document (Word, rich text, OpenDocument text,
+    /// or a slide deck) is read as: its description, or else its title; empty
+    /// for a picture with neither, which is silent. What Office writes there by
+    /// itself is left out: its note on a description a machine wrote, the labels
+    /// "Title:" and "Description:", and the name of the picture's file.
+    package static func words(description: String?, title: String? = nil) -> String {
+        let parts = unlabelled(SlideBookWriter.tidied(description ?? ""))
+        for candidate in [parts.description, parts.title, SlideBookWriter.tidied(title ?? "")] {
+            let words = SlideBookWriter.withoutMachineNote(candidate)
+            if !words.isEmpty, !isPictureFileName(words) { return words }
+        }
+        return ""
+    }
+
+    /// The description and the title that `text` holds. Where a format has one
+    /// place for both (.doc, rich text, VML), Office writes "Title: A ball -
+    /// Description: A red ball on a lawn", or the half there is, and writes
+    /// the label again each time such a document is saved anew.
+    private static func unlabelled(_ text: String) -> (description: String, title: String) {
+        let titleLabel = "Title:", label = "Description:" // l10n: no (text Office writes into a file, matched to leave it out)
+        var (description, title) = (text, "")
+        if text.hasPrefix(titleLabel) {
+            let both = text.dropFirst(titleLabel.count)
+            let divider = both.range(of: " - " + label)
+            title = SlideBookWriter.tidied(String(both[..<(divider?.lowerBound ?? both.endIndex)]))
+            description = divider.map { String(both[$0.upperBound...]) } ?? ""
+        }
+        while description.hasPrefix(label) {
+            description = SlideBookWriter.tidied(String(description.dropFirst(label.count)))
+        }
+        return (SlideBookWriter.tidied(description), title)
+    }
+
+    /// Whether `words` are only a picture file's name or path, which Word 2007
+    /// to 2013 wrote as the description of each picture put in from a file.
+    private static func isPictureFileName(_ words: String) -> Bool {
+        guard let dot = words.lastIndex(of: "."), dot > words.startIndex else { return false }
+        return pictureFileExtensions.contains(words[words.index(after: dot)...].lowercased())
+    }
+
+    /// The extensions of the picture files that Office puts into a document.
+    private static let pictureFileExtensions: Set<String> = [
+        "bmp", "cgm", "dib", "emf", "emz", "eps", "gif", "heic", "ico", "jfif", "jpe", "jpeg", "jpg",
+        "pcx", "pct", "pict", "png", "svg", "tga", "tif", "tiff", "webp", "wmf", "wmz", "wpg",
+    ]
+
+    /// `words`, what the shapes of a drawing are read as, in order, without
+    /// the empty ones and without one that only repeats the one before it (a
+    /// group and its only picture, say).
+    package static func unrepeated(_ words: [String]) -> [String] {
+        words.reduce(into: []) { said, words in
+            if !words.isEmpty && said.last != words { said.append(words) }
+        }
+    }
+
+    /// The HTML element of a picture read as `words`, for a reader that writes
+    /// HTML: the shared converter makes of it what it makes of a web page's
+    /// picture (`image(_:source:)`), so the Pictures setting applies.
+    package static func element(_ words: String) -> String {
+        "<img alt=\"\(XMLEscaping.markup(words))\">" // l10n: no (generated markup, not interface text)
+    }
+
     // MARK: Writing
 
     /// The picture at `source` as a book's converter writes it,
@@ -267,41 +333,125 @@ package enum PictureMarkdown {
     /// A picture with the author's alternative text is left exactly as it
     /// is, as is one `description` knows nothing of, so Markdown with no
     /// picture to describe comes back as the same bytes.
+    ///
+    /// A description keeps a space between itself and the words or the other
+    /// picture beside it (B195), inside its own alternative text: there it
+    /// breaks no emphasis or link around the picture, and it goes with the
+    /// description where that isn't read (`PictureLineFilter`).
     package static func weaving(
         _ markdown: String, description: (_ destination: String) -> PictureDescription?
     ) -> String {
-        let images = images(in: markdown).filter { !$0.hasAlternativeText }
-        guard !images.isEmpty else { return markdown }
+        let images = images(in: markdown)
+        let lines = images.map { $0.hasAlternativeText ? nil : description($0.destination).flatMap(line(of:)) }
+        guard lines.contains(where: { $0 != nil }) else { return markdown }
         let bytes = Array(markdown.utf8)
+        let isRead = zip(images, lines).map { $0.hasAlternativeText || $1 != nil }
         var woven: [UInt8] = []
         woven.reserveCapacity(bytes.count)
         var copiedUpTo = 0
-        for image in images {
+        for (number, image) in images.enumerated() {
+            guard let line = lines[number] else { continue }
+            let before = wordsEnd(beforeImage: number, of: images, isRead: isRead, in: bytes) ? " " : ""
+            let after = wordsBegin(afterImage: number, of: images, isRead: isRead, in: bytes) ? " " : ""
+            woven += bytes[copiedUpTo..<image.range.lowerBound]
+            woven += Array(("![" + before + MarkdownLiteral.escaped(line.words) + after).utf8)
             // Everything from the bracket that closes the (empty)
             // alternative text is kept as the book's converter wrote it.
-            guard let described = description(image.destination),
-                  let written = self.written(described, before: bytes[image.afterAlternativeText]) else { continue }
-            woven += bytes[copiedUpTo..<image.range.lowerBound]
-            woven += Array(written.utf8)
+            woven += bytes[image.afterAlternativeText]
+            woven += Array(line.marker.utf8)
             copiedUpTo = image.range.upperBound
         }
-        guard copiedUpTo > 0 else { return markdown }
         woven += bytes[copiedUpTo...]
         return String(decoding: woven, as: UTF8.self)
     }
 
-    /// The Markdown of a picture read as `description`: an image whose
-    /// alternative text is the description's line, closed by `rest` (the
-    /// original image from its closing bracket on, "](<source>)"), and the
-    /// marker after it. Nil for a description with no line, and one whose
-    /// digest names no picture.
-    private static func written(_ description: PictureDescription, before rest: ArraySlice<UInt8>) -> String? {
+    /// `markdown` as it was before `weaving` wrote into it: each picture that a
+    /// marker of ours follows, without its description and the marker.
+    package static func unweaving(_ markdown: String) -> String {
+        let bytes = Array(markdown.utf8)
+        var plain: [UInt8] = []
+        var copiedUpTo = 0
+        for image in images(in: markdown) {
+            let after = bytes[image.range.upperBound...]
+            // A marker holds no ">" but its last byte.
+            guard after.starts(with: MarkdownPictureMarker.prefix.utf8), let end = after.firstIndex(of: UInt8(ascii: ">")) else { continue }
+            plain += bytes[copiedUpTo..<image.range.lowerBound] + "![".utf8 + bytes[image.afterAlternativeText]
+            copiedUpTo = end + 1
+        }
+        return String(decoding: plain + bytes[copiedUpTo...], as: UTF8.self)
+    }
+
+    /// The words a picture is read as with `description`, and the marker that
+    /// goes after the picture. Nil for a description with no words, and one
+    /// whose digest names no picture.
+    private static func line(of description: PictureDescription) -> (words: String, marker: String)? {
         // One line, since alternative text cannot hold a paragraph break.
-        let line = PictureEvidence.collapsingWhitespace(description.line)
-        guard !line.isEmpty,
-              let marker = MarkdownPictureMarker(source: description.source, digest: description.digest, text: line) else {
+        let words = PictureEvidence.collapsingWhitespace(description.line)
+        guard !words.isEmpty,
+              let marker = MarkdownPictureMarker(source: description.source, digest: description.digest, text: words) else {
             return nil
         }
-        return "![" + MarkdownLiteral.escaped(line) + String(decoding: rest, as: UTF8.self) + marker.markdown
+        return (words, marker.markdown)
+    }
+
+    /// Whether words end right before the image `number` of `images`, with no
+    /// space between. Passed over is what reads as nothing: comments, the
+    /// marks of emphasis and of a link, and the images that `isRead` says
+    /// aren't read. An opening bracket or quotation mark keeps its
+    /// place at the picture's words.
+    private static func wordsEnd(beforeImage number: Int, of images: [Image], isRead: [Bool], in bytes: [UInt8]) -> Bool {
+        var end = images[number].range.lowerBound
+        var earlier = number - 1
+        while end > 0 {
+            if earlier >= 0, images[earlier].range.upperBound == end {
+                if isRead[earlier] { return true }
+                end = images[earlier].range.lowerBound
+                earlier -= 1
+            } else if bytes[..<end].suffix(3).elementsEqual("-->".utf8),
+                      let start = (0..<end).last(where: { bytes[$0..<end].starts(with: "<!--".utf8) }) {
+                end = start
+            } else if bytes[..<end].suffix(2).elementsEqual(">)".utf8),
+                      let bracket = (0..<end).last(where: { bytes[$0..<end].starts(with: "](<".utf8) }),
+                      destination(closingAt: bracket, in: bytes)?.end == end {
+                end = bracket
+            } else if [Ascii.asterisk, Ascii.openBracket].contains(bytes[end - 1]), end < 2 || bytes[end - 2] != Ascii.backslash {
+                end -= 1
+            } else {
+                // The last character's bytes, four at most; what is cut off before it doesn't matter.
+                guard let last = String(decoding: bytes[..<end].suffix(4), as: UTF8.self).unicodeScalars.last else { return false }
+                return !last.properties.isWhitespace && ![.openPunctuation, .initialPunctuation].contains(last.properties.generalCategory)
+            }
+        }
+        return false
+    }
+
+    /// Whether words begin right after the image `number` of `images`, or a
+    /// picture with words of its author's, as `wordsEnd` finds those before it.
+    /// A picture described with this one brings its own space. The punctuation
+    /// that ends a sentence, a bracket, or a quotation needs none.
+    private static func wordsBegin(afterImage number: Int, of images: [Image], isRead: [Bool], in bytes: [UInt8]) -> Bool {
+        var start = images[number].range.upperBound
+        var later = number + 1
+        while start < bytes.count {
+            if later < images.count, images[later].range.lowerBound == start {
+                if isRead[later] { return images[later].hasAlternativeText }
+                start = images[later].range.upperBound
+                later += 1
+            } else if bytes[start...].starts(with: "<!--".utf8),
+                      let end = (start..<bytes.count).first(where: { bytes[$0...].starts(with: "-->".utf8) }) {
+                start = end + 3
+            } else if let link = destination(closingAt: start, in: bytes) {
+                start = link.end
+            } else if [Ascii.asterisk, Ascii.openBracket].contains(bytes[start]) {
+                start += 1
+            } else {
+                let isEscaped = bytes[start] == Ascii.backslash
+                guard let first = String(decoding: bytes[(start + (isEscaped ? 1 : 0))...].prefix(4), as: UTF8.self).unicodeScalars.first
+                else { return false }
+                return !first.properties.isWhitespace && !".,;:!?…".unicodeScalars.contains(first)
+                    && ![.closePunctuation, .finalPunctuation].contains(first.properties.generalCategory)
+            }
+        }
+        return false
     }
 }

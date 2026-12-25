@@ -38,7 +38,7 @@ So every file-level check reads a placeholder as a book not downloaded, and the 
 - `BookCloudStates.showsCloudNotes` holds while sync is on.
 - Orphan adoption keeps a placeholder (`orphanedBook`), and the path repair names its file in its package, as any book's.
 - A book another device reloads from the web on a schedule has no copy in the store, so its placeholder holds only a web marker (`SyncPlaceholder.makeWebPackage`, `awaitsWebLoad`).
-  Where `StoreFetch` would fetch files, the host fetches the book's address (`loadWebBookForSync`); the row's `awaitsFirstLoad` says it is yet to be fetched (FR69).
+  Where `StoreFetch` would fetch files, the host fetches the book's address (`loadWebBookForSync`), with sync off too (B196); the row's `awaitsFirstLoad` says it is yet to be fetched (FR69).
 
 A pointer is read only while sync is on (R1), but for Replace Existing, which hands it on with sync off too (B238): `SyncActivity.isOn` is readable from any thread.
 After each sync the host records every book whose files are away (`SyncPlaceholder.filesAreAway`) as In Cloud, and stops that once they are back (`LibraryViewModel.syncDidApply`), since the cloud refresher runs only while a Mac Library window is open.
@@ -171,7 +171,8 @@ Backing up (`SyncCenter.scanBooksForBackup`):
 - a copy is recorded only while the book is still in the package it was made from, so one overtaken by Replace Existing or a move is dropped;
 - the row's checksum and counts are read as the copy is made, since hours can have passed since the scan (B218);
 - Replace Existing carries the pointer into the new package (`StoreFetch.carryPointer`), with sync off too, so its copy is that book's next version once sync is on (B238).
-  Where a file besides the book's own is only in the cloud, or the book was never downloaded (`canCarry`), sync on refuses the replacement; sync off leaves the new copy on this device alone, without a word.
+  Where a file besides the book's own is only in the cloud, or the book was never downloaded (`canCarry`), sync on refuses the replacement.
+  Sync off makes it all the same, and [the pointer lists what is away](library-sync-devices.md#a-book-replaced-before-its-download).
   It leaves the old files' times behind, so the first backup reads the new copy's files even when name, size and time agree (B142).
   A copy of the old files can be recorded just as the new package takes their place.
   The new one then gets that version's pointer from the end of the upload, which looks again where the book is (`StoreBackup.handOn`).
@@ -231,6 +232,12 @@ Of a file that Remove Download freed, only the device that made the version (`ma
 A change not uploaded yet needs no list, since the pointer already tells it from the version held.
 The file here stays the book, the incoming one becomes the kept download, and the next backup sends the file here to every device.
 Under two names the package would hold two books, so `withoutRivals` leaves the incoming file out and the row keeps its own.
+
+Uploaded or not, what only this device's version changed stays, too (FU20).
+`StorePointer.countingAsUnsent(since:wonBy:)` compares three lists: the version both were made from, the one here, and the later one.
+A file the later version left as it was, and this one changed, added or deleted, counts as a change yet to go up, so the next version has both devices' work.
+A file both changed goes to the later version, and the other is kept as above.
+Without the version both were made from, the later one wins whole.
 Where both versions still share a track of an audiobook, each side's new tracks join as before.
 
 `StoreUpdateOutcome.keptBothFiles` has `syncDidUpdateContent` announce once where the other file is (`SyncWording.keptBothFiles`).

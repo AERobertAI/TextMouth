@@ -220,6 +220,9 @@ final class ReaderViewModel: ObservableObject {
     /// Whether this reader holds one hold on its book's plain form
     /// (`UnlockedSources`), which it lets go of when it closes.
     var holdsUnlockedBook = false
+    /// Whether the book's password is being taken off its file; published,
+    /// so the command and the iPhone's button dim meanwhile (FU09).
+    @Published var isRemovingPassword = false
     /// The audio failure `errorMessage` reports, kept while the message is
     /// shown so its alert can offer Retry. Nil for every other error.
     @Published var audioPlaybackFailure: AudioPlaybackFailure?
@@ -1606,7 +1609,7 @@ final class ReaderViewModel: ObservableObject {
         guard beginReadingForLoad() else { return }
         // A protected book is read only once it is unlocked: remembered
         // passwords are tried, and then the person is asked (FR41).
-        if book.isLocked {
+        if mustUnlockFirst() {
             beginUnlocking()
             return
         }
@@ -1836,8 +1839,16 @@ final class ReaderViewModel: ObservableObject {
             transcriptWithheld: transcriptWithheld,
             manifestLook: manifestLook,
             recordedState: recordedState,
-            missingFiles: format.isAudio || FileManager.default.fileExists(atPath: url.path) ? nil : .file
+            missingFiles: missingFiles(of: book)
         )
+    }
+
+    /// What `book`, opened from its package, lacks: a text book's own file
+    /// (FR115), or the text of pages not read yet (B252).
+    private nonisolated static func missingFiles(of book: Book) -> MissingBookFiles? {
+        guard !book.format.isAudio else { return nil }
+        guard FileManager.default.fileExists(atPath: book.bookFileURL.path) else { return .file }
+        return PageReaderVersions.leavesPagesUnread(book.pageReaderVersion) ? .pageTexts : nil
     }
 
     /// Shows what a read of the book at `filePath` produced, or why it
@@ -1998,6 +2009,16 @@ final class ReaderViewModel: ObservableObject {
         if loadAgainAfterMove(ofFilesReadAt: filePath) {
             return
         }
+        // The address of a book from the web may be all that brings it back.
+        if book.offersWebReload {
+            fetchFromWebAddress(insteadOf: error, readFrom: filePath)
+        } else {
+            endLoading(withFailure: error, readFrom: filePath)
+        }
+    }
+
+    /// Shows why the book, read at `filePath`, can't load.
+    func endLoading(withFailure error: Error, readFrom filePath: String) {
         errorMessage = loadFailureMessage(for: error, readFrom: filePath)
         isLoading = false
         loadHeldByTextEdit = error is BookTextEditPending

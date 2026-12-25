@@ -95,10 +95,10 @@ final class CloudMaintenanceStagingTests: CloudMaintenanceTestCase {
     func testStagingSweepsThisMacsFolderAndTheDestinationsLibraryFolder() throws {
         try ImportScratchSpace.prepareFolder(MachineLocalPaths.importStaging)
         let onThisMac = try makeLeftover(
-            named: "\(ImportStaging.namePrefix)\(UUID().uuidString).tmb",
+            named: ImportStaging.freshName(),
             in: MachineLocalPaths.importStaging
         )
-        let inLibrary = try makeLeftover(named: "\(ImportStaging.namePrefix)\(UUID().uuidString).tmb", in: folderURL)
+        let inLibrary = try makeLeftover(named: ImportStaging.freshName(), in: folderURL)
         let building = try ImportStaging.makeEmpty(publishingTo: folderURL.appendingPathComponent("First.tmb"))
         defer { building.discard() }
 

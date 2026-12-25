@@ -124,8 +124,9 @@ final class OggConversionProgress: ObservableObject {
         var hasBegun = false
         /// Whether it was cancelled.
         var isCancelled = false
-        /// What it came to; nil until then.
-        var result: OggBookConversionResult?
+        /// Whether the book plays a converted file by now, whatever becomes
+        /// of its other files (`noteChange(of:)`).
+        var hasChangedBook = false
 
         init(bookID: UUID?, isAsked: Bool) {
             self.bookID = bookID
@@ -188,10 +189,11 @@ final class OggConversionProgress: ObservableObject {
             if !job.isCancelled {
                 job.hasBegun = true
                 result = await work()
-                // Whatever stopped it on the way, it was cancelled.
-                if job.isCancelled, !result.isConverted { result = .cancelled }
+                if result.isConverted { job.hasChangedBook = true }
+                // Whatever stopped it on the way, it was cancelled. A book
+                // that isn't as it was any more waits, and is told of so.
+                if job.isCancelled, !result.isConverted { result = job.hasChangedBook ? .waiting(.bookChanged) : .cancelled }
             }
-            job.result = result
             self?.line.removeAll { $0 === job }
             ended(result)
         }
@@ -204,8 +206,8 @@ final class OggConversionProgress: ObservableObject {
     /// Cancels the conversion of the book `bookID`, under way or in line.
     /// - Returns: Whether that left the book as it was, known once what had
     ///   begun has cleared up after itself: false for one that had come as far
-    ///   as the book's own files, and was finished, and when nothing was left
-    ///   to cancel.
+    ///   as the book's own files, and was finished or failed with some of them
+    ///   converted, and when nothing was left to cancel.
     func cancel(_ bookID: UUID) -> Task<Bool, Never> {
         let jobs = line.filter { $0.bookID == bookID && !$0.isCancelled }
         for job in jobs {
@@ -217,8 +219,15 @@ final class OggConversionProgress: ObservableObject {
         let begun = jobs.filter(\.hasBegun)
         return Task {
             for job in begun { await job.task?.value }
-            return !jobs.isEmpty && !begun.contains { $0.result?.isConverted == true }
+            return !jobs.isEmpty && !begun.contains(where: \.hasChangedBook)
         }
+    }
+
+    /// Notes that the book `bookID`, whose conversion is under way, plays a
+    /// converted file from now on: should the rest of it fail, no Cancel may
+    /// say that the book is unchanged (FU107).
+    func noteChange(of bookID: UUID) {
+        line.first { $0.hasBegun && $0.bookID == bookID }?.hasChangedBook = true
     }
 
     // MARK: - The Reader That Waits

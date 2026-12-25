@@ -62,8 +62,7 @@ enum LostPackages {
         }
         guard !lost.isEmpty else { return [] }
         do {
-            let found = try packages(named: Set(lost.map(\.tmbDirectoryName)), in: libraryDirectory)
-                .union(removals?.packagesBeingRemoved() ?? [])
+            let found = try elsewhere(Set(lost.map(\.tmbDirectoryName)), in: libraryDirectory, removals: removals)
             lost.removeAll { found.contains($0.tmbDirectoryName) }
             return try lost.compactMap { book in
                 guard let content = contents[book.id] else { return nil }
@@ -110,6 +109,13 @@ enum LostPackages {
         guard !FileImportService.isSymbolicLink(folder),
               let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return false }
         return names.allSatisfy(leftovers.contains)
+    }
+
+    /// Which of `names`, packages missed at their places, aren't lost: they are in another folder of the library, or on
+    /// their way to the iPhone's Recently Deleted.
+    /// - Throws: Why the library's folders or Recently Deleted can't be read: what is missing may be there.
+    static func elsewhere(_ names: Set<String>, in libraryDirectory: URL, removals: RecentlyDeleted?) throws -> Set<String> {
+        try packages(named: names, in: libraryDirectory).union(removals?.packagesBeingRemoved() ?? [])
     }
 
     /// Which of `names` name a package that holds more than a record, anywhere in the library at `libraryDirectory`.
@@ -186,8 +192,7 @@ extension LibraryViewModel {
     /// - Parameter deletedInFinder: Whether the packages were deleted by hand. Such a book stays in the cloud until it is
     ///   opened or downloaded, as after Remove Download, whatever this device downloads by itself.
     func putBackLostPackages(_ packages: [ReturningPackage], in libraryDirectory: URL, deletedInFinder: Bool) {
-        guard SyncActivity.isOn, maySyncNow, TextMouthPaths.libraryDir == libraryDirectory,
-              !StorageBoundary.shared.isUnderWay(.importing) else { return }
+        guard SyncActivity.isOn, mayReturnPackages(in: libraryDirectory) else { return }
         let waiting = Dictionary(packages.map { ($0.book.id, $0) }, uniquingKeysWith: { first, _ in first })
         // A reading that ended just now reaches its row up to half a second later: after the change below it would say
         // again that the book was read here.
@@ -196,8 +201,7 @@ extension LibraryViewModel {
         var returned: [UUID] = [], changedSince: [Book] = []
         for index in books.indices {
             let row = books[index]
-            guard let package = waiting[row.id], SyncPlaceholder.packageDirectory(of: row, in: libraryDirectory) == package.place,
-                  !booksBeingReadAgain.contains(row.id), !bookUpdates.isPackageMoving(row.id), !isPackageBeingWritten(row.id),
+            guard let package = waiting[row.id], isPackageLeftAlone(of: row, at: package.place, in: libraryDirectory),
                   LostPackages.isLost(package.place, in: libraryDirectory)
             else { continue }
             // A write that still waits holds the reading that went with the package.
@@ -218,5 +222,17 @@ extension LibraryViewModel {
         Self.recordInCloud(returned)
         if deletedInFinder { cloudCommands.leaveInCloud(returned.map { (id: $0, arrived: Date()) }) }
         bookUpdates.packagesCameBack(returned)
+    }
+
+    /// Whether a lost package may be made anew now in the library at `libraryDirectory`: not while an import runs, nor
+    /// once the library is elsewhere, moving, or away.
+    func mayReturnPackages(in libraryDirectory: URL) -> Bool {
+        maySyncNow && TextMouthPaths.libraryDir == libraryDirectory && !StorageBoundary.shared.isUnderWay(.importing)
+    }
+
+    /// Whether the package of `row` still belongs at `place`, and nothing is moving, replacing, or writing it.
+    func isPackageLeftAlone(of row: Book, at place: URL, in libraryDirectory: URL) -> Bool {
+        SyncPlaceholder.packageDirectory(of: row, in: libraryDirectory) == place && !booksBeingReadAgain.contains(row.id)
+            && !bookUpdates.isPackageMoving(row.id) && !isPackageBeingWritten(row.id)
     }
 }

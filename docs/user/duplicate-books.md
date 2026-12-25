@@ -10,6 +10,11 @@ How books are added is in [Adding books](adding-books.md).
 
 - When a book's content is already in the library, TextMouth asks whether to keep both, replace the existing book, or cancel.
   The iPhone asks too, in a sheet of its own, and Replace Existing works there as below.
+- TextMouth looks at the book in your library to be sure that it still has that file.
+  If it has another one, the new book is added without a question.
+- A ZIP is kept, whatever After Importing a Book says, when a book in it was skipped and TextMouth couldn't make sure that your library has all of it.
+  That holds when the copy in your library is in the cloud or can't be read, or when the ZIP holds a TextMouth package (.tmb), whose place, bookmarks and edits may differ.
+  The alert at the end says so.
 - After Keep Both or Replace Existing, VoiceOver waits for the last question to close before saying that the import finished.
   The same announcement includes any details about earlier text kept, a transcript left out or chapters named.
   You may hear a count for several books, as in "Imported 2 books."
@@ -27,7 +32,9 @@ How books are added is in [Adding books](adding-books.md).
     - Replaced: "Replacing keeps the existing copy's reading position, bookmarks, settings, folder, and place on the reading list.
       The transcript file found beside the new copy's audio replaces the existing copy's transcript.
       Edits of its audio or of its manifest are not kept."
-  - When one copy is played from a recording and the other is read aloud from its text, as a DAISY book is.
+  - For a book read aloud from text whose new copy is an EPUB [imported as its narration](what-textmouth-reads.md#epub-books-with-a-recorded-narration): "The new copy plays the book's own recording instead of reading it aloud from text."
+    Replacing keeps the reading position and the bookmarks with their notes, moved to where the recording reads those words or the nearest ones, and the folder and place on the reading list, but not the settings.
+  - When otherwise one copy is played from a recording and the other is read aloud from its text, as a DAISY book is.
     "One copy is played from a recording and the other is read aloud from text, so replacing keeps only the existing copy's folder and place on the reading list, not its reading position, bookmarks and their notes, or settings."
   - On the iPhone, look for replaced edits in [Kept Copies](book-information.md#kept-copies-on-the-iphone).
   - On the Mac, one more sentence follows, by Move to Trash instead of deleting, under Removal Behavior in the Storage tab of Settings.
@@ -35,6 +42,7 @@ How books are added is in [Adding books](adding-books.md).
   - An incomplete copy adds "The copy just imported is incomplete." and what it lacks.
 - The Replace Existing button's hint says "Puts the new copy in place of the one already in the library, keeping the existing copy's reading position, bookmarks, and settings."
   And, for a recording and a text, "Puts the new copy in place of the one already in the library, keeping only the existing copy's folder and place on the reading list."
+  For a narrated EPUB in place of a text, it ends "keeping the existing copy's reading position and bookmarks."
 
 ## What Replace Existing keeps
 <!-- id: what-replace-existing-keeps; keys: same ID, carried over, new copy, replaced book; src: TextMouth/Services/DuplicateReplacement.swift -->
@@ -82,6 +90,16 @@ Replace Existing makes the new copy the same book as the existing one, under the
 - An audiobook's places count time in its recording.
   - Where the new copy has other chapters than the existing one, a book of tracks keeps each place at the same time into the same track, and a skipped heading follows its track.
   - Any other audiobook keeps each place at the same time on the recording, never cut short at the old chapter's end, and keeps its skipped headings aside, skipping nothing (see [Reader windows](reader-book-end.md)).
+
+### Places moved from a text into its recording
+<!-- id: replace-keeps-places-narration; keys: narrated EPUB, nearest words, bookmarks near, position near; src: TextMouth/Services/NarratedPlaces.swift, TextMouth/Services/DuplicateReplacement.swift -->
+
+- When a narrated EPUB replaces the same book read from its text, each place goes to the start of the sentence that reads its words, and one whose words the recording leaves out goes to the nearest words it reads.
+  A skipped heading stays skipped where the recording has a heading of the same words.
+- VoiceOver names the places that could only be put near, as in "2 bookmarks are at the nearest words the recording reads, because it doesn't read their own: Bookmark 2 and Bookmark 5."
+  For your place it says "Your reading position is at the nearest words the recording reads, because it doesn't read the ones where you were."
+- When TextMouth can't work out where the places are, it replaces nothing: "TextMouth couldn't work out where the new copy's recording reads the places saved in your library's copy, so it left both copies as they are."
+- The other way round, a text that replaces a recording keeps neither your place nor your bookmarks, and the question says so.
 
 ### Copies of edited text
 <!-- id: replace-keeps-edited-text; keys: content.md.edited, Edit Text, saved edit, kept copy; src: TextMouth/Services/DuplicateReplacement.swift -->

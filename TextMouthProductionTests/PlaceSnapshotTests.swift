@@ -236,8 +236,9 @@ final class PlaceSnapshotTests: XCTestCase {
     }
 
     /// A folder with only content.md (a copy stopped before its record), and
-    /// one whose record cannot be read, are removed by the listing, which
-    /// shows only the finished snapshot; a stray file is left alone.
+    /// one without it, are removed by the listing, which shows only the
+    /// finished snapshot. One whose record is there but makes no sense, as a
+    /// newer version's may, stays (B253); a stray file is left alone.
     func testUnfinishedCopiesAreRemoved() throws {
         let folder = try makeTemporaryFolder()
         let fileManager = FileManager.default
@@ -263,10 +264,51 @@ final class PlaceSnapshotTests: XCTestCase {
         PlaceSnapshot.forgetCopiesInUse()
         XCTAssertEqual(PlaceSnapshot.leftovers(in: folder), [finished])
         XCTAssertFalse(fileManager.fileExists(atPath: onlyText.path))
-        XCTAssertFalse(fileManager.fileExists(atPath: unreadable.path))
+        XCTAssertTrue(fileManager.fileExists(atPath: unreadable.path))
         XCTAssertFalse(fileManager.fileExists(atPath: noText.path))
         XCTAssertTrue(fileManager.fileExists(atPath: finished.folder.path))
         XCTAssertTrue(fileManager.fileExists(atPath: stray.path))
+    }
+
+    /// A copy whose record can't be read now, or whose text can't, is no unfinished one: it stays, and is listed, and its
+    /// places can be moved, once they can be read again (B253). They used to be deleted at the first failure.
+    func testACopyThatCannotBeReadNowStays() throws {
+        let folder = try makeTemporaryFolder()
+        let kept = try PlaceSnapshot.keep(textAt: try writeFile("Words."), record: try fullRecord(title: uniqueTitle()), in: folder)
+        PlaceSnapshot.forgetCopiesInUse()
+        let record = kept.folder.appendingPathComponent("places.json"), text = kept.folder.appendingPathComponent("content.md")
+        defer { [record, text].forEach { chmod($0.path, 0o600) } }
+
+        XCTAssertEqual(chmod(record.path, 0), 0)
+        XCTAssertEqual(PlaceSnapshot.leftovers(in: folder), [])
+        XCTAssertEqual(chmod(record.path, 0o600), 0)
+        XCTAssertEqual(PlaceSnapshot.leftovers(in: folder), [kept])
+
+        XCTAssertEqual(chmod(text.path, 0), 0)
+        XCTAssertNil(kept.movePlaces(to: parse(markdown(of: ["Other words."]), title: "The Mill")))
+        XCTAssertEqual(chmod(text.path, 0o600), 0)
+        XCTAssertEqual(PlaceSnapshot.leftovers(in: folder), [kept])
+    }
+
+    /// A journal of a stopped re-read stays while its record can't be read: it may hold the only copy of the text that
+    /// was replaced (B253). One without a record was left before anything was replaced, and goes.
+    func testAJournalThatCannotBeReadNowStays() throws {
+        let folder = try makeTemporaryFolder()
+        let book = Book(title: uniqueTitle(), format: .txt, filePath: "/Users/reader/mill.txt", md5Hash: "mill", tmbDirectoryName: "Mill.tmb")
+        let text = PackageFileBeforeInstall(try writeFile("The words before.")), index = PackageFileBeforeInstall(try writeFile("{}", named: "contentIndex.json"))
+        let journal = try RereadJournal.begin(for: book, text: text, index: index, batchDigest: "new", in: folder)
+        let halfMade = try RereadJournal.begin(for: book, text: text, index: index, batchDigest: "new", in: folder)
+        RereadJournal.forgetJournalsInUse()
+        let record = journal.folder.appendingPathComponent(RereadJournal.recordFileName)
+        try FileManager.default.removeItem(at: halfMade.folder.appendingPathComponent(RereadJournal.recordFileName))
+        XCTAssertEqual(chmod(record.path, 0), 0)
+        defer { chmod(record.path, 0o600) }
+
+        XCTAssertEqual(RereadJournal.leftovers(in: folder).count, 0)
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: halfMade.folder.path))
+        XCTAssertEqual(chmod(record.path, 0o600), 0)
+        XCTAssertEqual(RereadJournal.leftovers(in: folder).map(\.folder.lastPathComponent), [journal.folder.lastPathComponent])
     }
 
     /// A folder that is not there holds no snapshots.

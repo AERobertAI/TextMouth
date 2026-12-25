@@ -742,7 +742,9 @@ final class OnDiskContractTests: XCTestCase {
         // and Kindle at 1.1.3, for books with such tables. DAISY is at 1.0.2
         // for that, for the words, pictures, links, and producer's notes of
         // DAISY 3 (B194, B201, B207), and for the line breaks and the numbers
-        // of sentences of DAISY 2.02 (B201).
+        // of sentences of DAISY 2.02 (B201). Since December 24, 2026 a picture
+        // above its caption leaves its row whole (B195): each of the four went
+        // one version on, for books whose text has a row that ends at one.
         XCTAssertEqual(
             versions,
             Dictionary(uniqueKeysWithValues: withPages.map { name -> (String, String) in
@@ -754,17 +756,20 @@ final class OnDiskContractTests: XCTestCase {
                 // (1.2.0: hidden text, piece formatting, list numbers, and text boxes; 1.3.0:
                 // Word 6 and Word 95). OpenDocument text and Word 2003 XML went to TextMouth's
                 // own readers at 1.1.0; Word 2003 XML is at 1.2.0 (a row marked hidden hides
-                // nothing of its own) and 1.3.0 (symbols by font).
+                // nothing of its own) and 1.3.0 (symbols by font). Pictures by their descriptions (DR35)
+                // and table styles' symbol fonts (DR20) took rich text to 1.3.0, DOCX to 1.5.0, and Word 6
+                // to Word 2003 and Word 2003 XML to 1.4.0; the same mark for OpenDocument text and
+                // slide decks (B257) took them to 1.2.0 and 1.1.0.
                 let raised = [
-                    "epub": "1.0.4", "html": "1.0.6", "rtf": "1.2.0", "rtfd": "1.2.0", "doc": "1.3.0",
-                    "docx": "1.4.0", "odt": "1.1.0", "wordml": "1.3.0",
+                    "epub": "1.0.5", "html": "1.0.7", "rtf": "1.3.0", "rtfd": "1.3.0", "doc": "1.4.0",
+                    "docx": "1.5.0", "odt": "1.2.0", "wordml": "1.4.0", "slides": "1.1.0",
                     // Plain text went to 1.0.1 with the text decoder's steps for unmarked Unicode, and to
                     // 1.1.0 (December 22, 2026) when a line in a script without capitals stopped being a
                     // heading (B198) and a text with a paragraph on each line got its paragraphs (B210).
                     "txt": "1.1.0",
                     // DAISY was at 1.0.1: a page with no words is labelled by its place in the
                     // whole book, not in its DTBook file.
-                    "daisy": "1.0.2",
+                    "daisy": "1.0.3",
                     // Braille reached 1.1.2 on November 23, 2026: a running head that
                     // repeats on three or more pages is left out of the text (one
                     // that differs only by a part number counts as the same), a
@@ -782,10 +787,12 @@ final class OnDiskContractTests: XCTestCase {
                     "braille": "1.3.0",
                     // B73 rebuilds Kindle text changed by a page file. At 1.1.2 such a
                     // page begins at its word in Chinese, Japanese, and Thai too (B81).
-                    "mobi": "1.1.3",
+                    "mobi": "1.1.4",
                     // Pictures of pages and comics are read again once at 1.1.0, for the lines whose
                     // letters touch (B56) and for a comic's words in the story's order (DR14).
                     "picture": "1.1.0", "comic": "1.1.0",
+                    // A Keynote presentation's headings say their slides' numbers, as a deck's do (FR63).
+                    "iworkKeynote": "1.1.0",
                 ]
                 return (name, raised[name] ?? "1.0.0")
             }),

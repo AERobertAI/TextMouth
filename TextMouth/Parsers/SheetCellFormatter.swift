@@ -63,13 +63,14 @@ package final class SheetCellFormatter {
     // MARK: Cells
 
     /// `cell` as text: empty for an empty cell, a text cell's own words, a
-    /// number by its format, "true" or "false", and an error's own code.
+    /// number by its format, the words for true and false
+    /// (`SheetBookWording`), and an error's own code.
     package func text(of cell: SheetCell) -> String {
         switch cell {
         case .empty: return ""
         case .text(let text): return text
         case .number(let value, let formatCode): return text(of: value, formatCode: formatCode)
-        case .boolean(let value): return value ? "true" : "false" // l10n: no (a cell's value, as data)
+        case .boolean(let value): return value ? SheetBookWording.trueValue : SheetBookWording.falseValue
         case .error(let code): return code
         }
     }

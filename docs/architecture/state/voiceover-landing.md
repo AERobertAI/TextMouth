@@ -68,6 +68,7 @@ Until B241 the request went through SwiftUI's focus state, which gives Play the 
 Nothing gives Play the keyboard without VoiceOver, or as a key is pressed while the book opens: that key is the reader's shortcut.
 Space plays or pauses once wherever the keyboard is, since `KeyboardShortcutManager` takes the key before any button.
 When Headings or the Sleep Timer closes, the reader tries to return VoiceOver to the control it left, or to Play if that control has gone.
+In Formatted Text AppKit names a title bar button as VoiceOver's element; the web view stands for it, and nothing is asked.
 On the iPhone, `systemFocusOnArrival` leaves a sheet's opening to iOS, and only Edit Mode's Move and Export set it.
 A list of choices (`PhoneChoiceSheet`) starts on the current one, scrolled into view first, and on iOS's own place when there is none.
 Closing Add to Library asks for its button only if that button opened the sheet, nothing was chosen in it, the Library still shows, and no alert or question waits (FR109).
@@ -104,6 +105,7 @@ With the wait it landed nowhere in between, and followed the keyboard to Play, 1
 Out of Plain Text the same code runs, not measured.
 In that half second a click or Control-Tab again ends the way to Play, and another key doesn't, unless it takes the keyboard elsewhere (`keyGoesOn`).
 The listener counts as out of the text then (`isLeavingText`), so Control-Tab again goes back in, from Plain Text too, and a sheet that closes gives VoiceOver back to Play.
+Out of Plain Text this holds until VoiceOver lands or the arrival ends (`isInside`).
 
 VoiceOver hears only of a keyboard that moves, so where the control has it already, the window takes it for one turn of the main queue.
 A key in that turn gives the control the keyboard first, and what it does there stands.

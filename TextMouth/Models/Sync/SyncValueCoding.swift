@@ -133,11 +133,15 @@ struct SyncSkippedHeadingsValue: Codable, Equatable, Sendable {
     /// A skip that waited on the other device, whose text lacks its heading, is written as one that names it: the text here
     /// may have the heading. The book's next load then looks for it by its words, as for every skip, and lets it wait here
     /// if they are not there (`PlaceRelocator.relocate(_:within:)`). Written as waiting, it would name its heading again
-    /// only at the very numbers it had on the device where it was skipped (B211).
+    /// only at the very numbers it had on the device where it was skipped (B211). A recording looks for no heading by its
+    /// words, so what waits goes on waiting there (B250).
     func write(to book: inout Book) {
         if skipped.isEmpty, !ids.isEmpty {
             // A row that holds IDs alone, as an older build wrote it.
             book.skippedHeadingIDs = ids
+            book.waitingSkippedHeadings = SkippedHeading.stored(waiting)
+        } else if book.format.isAudio {
+            book.setSkippedHeadings(skipped)
             book.waitingSkippedHeadings = SkippedHeading.stored(waiting)
         } else {
             // The headings make the IDs, in step.
@@ -183,6 +187,12 @@ struct SyncSkippedHeadingsValue: Codable, Equatable, Sendable {
                 } == true
             }
         }
+    }
+
+    /// The words of the headings skipped, in an order of their own and each once, by which a recording's heading is found
+    /// for a text's (`NarratedPlaces`).
+    var labels: [String] {
+        Set(choices.map { $0.label.split(whereSeparator: \.isWhitespace).joined(separator: " ") }).sorted()
     }
 
     /// Every heading the listener chose to skip: those the text has, by the headings or the IDs alone, and those that wait.

@@ -78,6 +78,7 @@ If only the text changed and TextMouth can tell the reread wrote it, the next la
 If it finds a different edit instead, it leaves that edit in place.
 When it keeps the earlier text beside it, as content.md.edited- followed by the date and time, VoiceOver says where.
 A folder is there only while a re-read runs or after one was cut off.
+One that can't be read at a launch stays for the next.
 
 ### Kept Books.json
 <!-- id: kept-books-json; keys: Keep on This Mac, Download Now, cloud, local choice; src: TextMouth/Models/CloudStorageContract.swift, TextMouth/Services/KeptBooks.swift -->

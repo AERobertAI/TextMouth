@@ -19,6 +19,7 @@ Opening the editor:
 - Each book has one editor window, titled "Edit Audio:" and the book's title, followed by the track's name for a book of several; choosing Edit Audio… again brings it forward.
 - When the book's edit history can't be read, or its edits no longer fit the audio, as after another program shortened the file, the editor asks whether to start over.
   Start Over leaves the audio as it is now, and begins with no edits and no markers.
+  After a history that can't be read, that is so for every track of the book; after edits that no longer fit, only for the track you are editing.
   A copy of the old history, and the sound you recorded or pasted for its edits, stay in [the book's package](book-packages.md#audioedits-the-audio-editors-folder), but TextMouth can't put them back.
 
 ## The editor window
@@ -63,7 +64,7 @@ Selecting and marking:
   Each row then has buttons, which name the row, as in "Delete Marker 3".
   A marker's buttons are Go To, Rename, and Delete, a chapter marker's are Go To, Rename, and Remove, and a pause's are Go To and Select.
   They are buttons, and also the row's VoiceOver actions.
-  Rename opens a field in the row, with Save Name, which Return presses, and Cancel; while a name is being typed, Escape presses that Cancel, once the keyboard has left the field, and Close takes Escape only while no name is being typed.
+  Rename opens a field in the row, with Save Name, which Return presses, and Cancel; while a name is being typed, Escape presses that Cancel, and Close takes Escape only while no name is being typed.
   Markers follow the sound through edits and are kept with the edits of the file they are in, so the next window on that file, the book's or one of its tracks, shows them again, in its list too.
   Revert to Original deletes them, saying so before and after, and Redo doesn't bring them back.
 
@@ -198,9 +199,10 @@ Export lists it as MP3.
 Should that encoder ever fail to start, an installed ffmpeg the switch allows writes MP3 instead.
 
 ## Export
-<!-- id: audio-editor-export; keys: Shift-Command-E, export to a file, save a copy; src: TextMouth/ViewModels/AudioEditorModel+Saving.swift, TextMouth/Services/AudioEditing/AudioExportFormat.swift -->
+<!-- id: audio-editor-export; keys: Shift-Command-E, export to a file, save a copy; src: TextMouth/ViewModels/AudioEditorModel+Saving.swift, TextMouth/ViewModels/AudioEditSession.swift, TextMouth/Services/AudioEditing/AudioExportFormat.swift -->
 
 Export writes the edits as they stand, saved or not, to a new file in any of those formats, with its chapter markers where the format holds them, leaving the book's file alone.
+On the Mac, when you export over an existing file, that file stays until the new one is finished, so a failed or interrupted export leaves it as it was.
 
 - The Export sheet has a checkbox, "Also write the markers as Audacity labels", off when the editor opens, and kept as set until its window closes.
   Its hint is "Writes chapter markers and markers beside the audio, in an Audacity label file of the same name."

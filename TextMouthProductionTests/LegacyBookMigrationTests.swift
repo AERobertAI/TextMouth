@@ -492,39 +492,74 @@ final class LegacyBookMigrationTests: XCTestCase {
         XCTAssertEqual(migration.warnings, [])
     }
 
-    /// After an upgrade the original can already be gone and its verified
-    /// copy still have the name 0.6.10 gave it (B141).
-    func testInterruptedMoveKeepsTheContentMarkdownNameInTheRecord() throws {
-        let sandbox = makeSandbox()
-        let original = try sandbox.makeFile("content.md.notes.txt", contents: "Moved before the upgrade.")
-        let book = try sandbox.legacyBook("Earlier Move", original: original)
-        let package = try sandbox.stageUsualPackage(for: book, holding: "Moved before the upgrade.")
-        try sandbox.saveBookInfo(for: book, in: package)
-        try FileManager.default.removeItem(at: original)
+    /// A move that an older TextMouth finished, or only began, is found under
+    /// the longer name it gave the package of a long title and author (B84).
+    func testAMoveIsFoundUnderTheNameAnOlderVersionGaveThePackage() throws {
+        for hasOriginal in [false, true] {
+            let sandbox = makeSandbox()
+            let original = try sandbox.makeFile("book.txt", contents: "Moved before the upgrade.")
+            var book = try sandbox.legacyBook(String(repeating: "Дневник ", count: 7), original: original)
+            book.author = String(repeating: "Составитель", count: 5)
+            let usual = try sandbox.stageUsualPackage(for: book, holding: "Moved before the upgrade.")
+            let earlier = usual.deletingLastPathComponent().appendingPathComponent(
+                "\(book.title)-\(book.author)-1600000000-\(book.id.uuidString.lowercased()).tmb"
+                    .replacingOccurrences(of: " ", with: "_"),
+                isDirectory: true
+            )
+            XCTAssertNotEqual(earlier.lastPathComponent, usual.lastPathComponent, "the name is cut now")
+            try FileManager.default.moveItem(at: usual, to: earlier)
+            try sandbox.saveBookInfo(for: book, in: earlier)
+            if !hasOriginal { try FileManager.default.removeItem(at: original) }
 
-        let migration = try FileImportService.migrateBookToTMB(book)
-        XCTAssertEqual(migration.book.filePath, package.appendingPathComponent(original.lastPathComponent).path)
-        XCTAssertEqual(try text(of: migration.book.bookFileURL), "Moved before the upgrade.")
+            let migration = try FileImportService.migrateBookToTMB(book)
+
+            XCTAssertEqual(migration.book.tmbDirectoryName, earlier.lastPathComponent)
+            XCTAssertEqual(try text(of: migration.book.bookFileURL), "Moved before the upgrade.")
+            XCTAssertEqual(migration.warnings, [])
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: sandbox.libraryFolder.path), [earlier.lastPathComponent])
+        }
+    }
+
+    /// Names that an older TextMouth left a moved file, each with the one that it gets now (B141, FU94).
+    private static let namesOnceKept = [(name: "content.md.notes.txt", now: "book.txt"), (name: ".notes.txt", now: "notes.txt")]
+
+    /// After an upgrade the original can already be gone and its verified
+    /// copy still have the name an older TextMouth gave it (B141, FU94).
+    func testInterruptedMoveKeepsTheNameInTheRecord() throws {
+        for (name, _) in Self.namesOnceKept {
+            let sandbox = makeSandbox()
+            let original = try sandbox.makeFile(name, contents: "Moved before the upgrade.")
+            let book = try sandbox.legacyBook("Earlier Move", original: original)
+            let package = try sandbox.stageUsualPackage(for: book, holding: "Moved before the upgrade.")
+            try sandbox.saveBookInfo(for: book, in: package)
+            try FileManager.default.removeItem(at: original)
+
+            let migration = try FileImportService.migrateBookToTMB(book)
+            XCTAssertEqual(migration.book.filePath, package.appendingPathComponent(name).path)
+            XCTAssertEqual(try text(of: migration.book.bookFileURL), "Moved before the upgrade.", name)
+        }
     }
 
     /// A stop one step earlier leaves both the package and the loose
     /// original. Reuse the recorded copy only after checking its bytes.
     func testUpgradeResumesAnEarlierMoveBeforeTheOriginalWasRemoved() throws {
-        for identical in [true, false] {
-            let sandbox = makeSandbox()
-            let words = "The loose original."
-            let original = try sandbox.makeFile("content.md.notes.txt", contents: words)
-            let book = try sandbox.legacyBook("Earlier Move", original: original)
-            let packaged = identical ? words : "Another revision."
-            let package = try sandbox.stageUsualPackage(for: book, holding: packaged)
-            try sandbox.saveBookInfo(for: book, in: package)
+        for (name, now) in Self.namesOnceKept {
+            for identical in [true, false] {
+                let sandbox = makeSandbox()
+                let words = "The loose original."
+                let original = try sandbox.makeFile(name, contents: words)
+                let book = try sandbox.legacyBook("Earlier Move", original: original)
+                let packaged = identical ? words : "Another revision."
+                let package = try sandbox.stageUsualPackage(for: book, holding: packaged)
+                try sandbox.saveBookInfo(for: book, in: package)
 
-            let migration = try FileImportService.migrateBookToTMB(book)
-            XCTAssertEqual(migration.removedOriginal, identical)
-            XCTAssertEqual(migration.book.bookFileURL.lastPathComponent, identical ? original.lastPathComponent : "book.txt")
-            XCTAssertEqual(try text(of: migration.book.bookFileURL), words)
-            XCTAssertEqual(try text(of: package.appendingPathComponent(original.lastPathComponent)), packaged)
-            XCTAssertFalse(FileManager.default.fileExists(atPath: package.appendingPathComponent("book.txt").path))
+                let migration = try FileImportService.migrateBookToTMB(book)
+                XCTAssertEqual(migration.removedOriginal, identical, name)
+                XCTAssertEqual(migration.book.bookFileURL.lastPathComponent, identical ? name : now)
+                XCTAssertEqual(try text(of: migration.book.bookFileURL), words, name)
+                XCTAssertEqual(try text(of: package.appendingPathComponent(name)), packaged)
+                XCTAssertFalse(FileManager.default.fileExists(atPath: package.appendingPathComponent(now).path), name)
+            }
         }
     }
 

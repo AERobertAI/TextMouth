@@ -150,11 +150,14 @@ struct PhoneExportSheet: View {
     @State private var isMovingOffAGoneRow = false
 
     /// A sheet exporting `books`, as `library` holds them when Export is
-    /// pressed. `beginHold` is what keeps the app running while an export
+    /// pressed. `fromReadingList` is whether they were chosen in the Reading
+    /// List or in a reader reading from it, whose own voice, speed, and pitch
+    /// then come first (FR23). `beginHold` is what keeps the app running while an export
     /// does, a background task that locking the screen does not cut off.
     init(
         books: [Book],
         library: LibraryViewModel,
+        fromReadingList: Bool = false,
         beginHold: @escaping @MainActor (_ name: String) -> (@MainActor () -> Void),
         defaults: UserDefaults = TextMouthRuntime.current.preferences,
         session: PhoneExportSession = .shared,
@@ -165,7 +168,8 @@ struct PhoneExportSheet: View {
         // Made once, when the sheet first appears: the kept folder's bookmark is resolved on the main thread, which
         // every redraw of the screen behind the sheet would otherwise do again.
         _model = StateObject(wrappedValue: Self.makeModel(
-            books: books, library: library, beginHold: beginHold, defaults: defaults, checkSelection: checkSelection
+            books: books, library: library, fromReadingList: fromReadingList, beginHold: beginHold,
+            defaults: defaults, checkSelection: checkSelection
         ))
     }
 
@@ -173,6 +177,7 @@ struct PhoneExportSheet: View {
     private static func makeModel(
         books: [Book],
         library: LibraryViewModel,
+        fromReadingList: Bool,
         beginHold: @escaping @MainActor (_ name: String) -> (@MainActor () -> Void),
         defaults: UserDefaults,
         checkSelection: BookExportModel.SelectionCheck?
@@ -181,6 +186,7 @@ struct PhoneExportSheet: View {
         return BookExportModel(
             books: books,
             library: library,
+            fromReadingList: fromReadingList,
             destination: folder?.url,
             deepChapterPrompting: .standard,
             offering: PhoneExportOffer.kinds,

@@ -101,6 +101,7 @@ A `SyncKey` is one register of the shared state, written as a line of text: `boo
   A changed book's `content` is applied only once its files are here (see [a book's changed files](library-sync-store.md)).
 - A bookmark merges one by one, keeping both devices' additions; its `number` is not synced, since removals renumber.
 - Two positions or bookmarks with words that differ only in chapter and offset are one value (`SyncValueCoding.isSame`, B197): each device counts in its own version of the text, and would otherwise answer the other for ever.
+  Skipped headings compare by their words (`SyncSkippedHeadingsValue.skipsTheSame(as:)`, B211), and a bookmark moved by a text or audio edit keeps the age of the listener's last change (B212).
 - A folder has `presence`, `name`, and `parent` by ID, where the library's paths name folders.
 - A feed has `presence`, `address`, `subscribed`, `folder` (the library folder's ID), `unsubscribed`, and its own `itemPolicy`, `deleteAfterPlayed`, and `listening` choices (`SyncFeedField`, `SyncFeedValues`).
   A refresh's reading (title, items, fetch state) is no key, so a refresh records nothing.
@@ -142,6 +143,7 @@ A key or file the table does not name fails `BookDataTravelTests`, so no one add
   A book this device has read is read again with a person's choice (`SyncApplication.sharedValueUpdates`, `SyncLibraryHost.syncApplySharedValue`, through `readTextAgain`); an import's guess changes no book already read, and a value this device can't use leaves the book as it is.
   A spreadsheet's column names never replace a text edited on this device, and a book being edited waits (FR58).
   The key is applied only once the book follows it, and a busy book is tried at the next sync.
+  A re-read that failed for a passing reason, such as a full disk (B93), retries after 10 minutes, then 20, up to a day, or at once with Sync Now.
   A device's first recording of its books stamps no shared value as a fresh choice (`hasRecordedSharedValues`).
 - Edit Text's edit travels as the file `.editedText.json` (`EditedTextEnvelope`: the whole text, its digest, and when it was taken; a drop when Redo Text Extraction or a re-read in another encoding replaced it).
   `EditedTextTravel.reconcile` writes the file from an edit made here or takes another device's through the check that moves the book's places by their words; text written here and unsaved to the file is kept beside content.md as a copy first, so sync never replaces it unseen.
@@ -161,7 +163,7 @@ Sending it as a fresh edit could outweigh another device's removal of the child.
 A move to a different destination still travels.
 
 ## Book removal receipts
-<!-- id: library-sync-removal-receipts; keys: B136, Removals, followingOwnEdits, Recently Deleted, presence, removalIDs; src: TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/SyncLocalFiles.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift, TextMouth/ViewModels/RecentlyDeletedBooks.swift -->
+<!-- id: library-sync-removal-receipts; keys: B136, B212, Removals, followingWhatWasHere, followingItsRow, Recently Deleted, presence, removalIDs; src: TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/SyncLocalFiles.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift, TextMouth/ViewModels/RecentlyDeletedBooks.swift -->
 
 With sync active and a device identity on disk, `SyncCenter.removing` asks for a local receipt before each book removal, including books removed with a folder.
 So it does while a launch still looks whether the library may sync (`SyncCenter.installing`, B228).
@@ -181,8 +183,9 @@ It accepts a receipt only when the filename, device ID and incarnation match.
 The full library baseline must show the book present, the projection must lack it and its ID must be absent from `unreadableBookIDs`.
 
 For each eligible book the latest request supplies the stamp for the usual null `presence` entry.
-`followingOwnEdits` moves that stamp past this device's winning entries for the book, including a place or edit recorded while removal was under way.
-At launch a newer live `presence` keeps a leftover receipt at its original time so a recovery still wins.
+`followingWhatWasHere` moves that stamp past the entries this device wrote for the book, such as a place recorded while removal was under way, and past every value its baseline holds.
+A device whose clock is over a day ahead gives such values stamps that no other clock follows, so without this its books would come back.
+At launch a newer live `presence` keeps a leftover receipt at its original time so a recovery still wins, unless that `presence` is over a day ahead of the request.
 A later change on another device can still bring back a book.
 After recording succeeds the engine retires the receipts it read, including those for books still present, except for [held removals](#holding-a-large-removal).
 An interrupted append leaves the receipts for the next run.
@@ -203,6 +206,7 @@ A later single removal can therefore go through.
 
 Sync Now confirms only the keys held at the time, for that run alone.
 Confirmed book removals take fresh stamps when recorded so reading on another device during the wait does not undo them.
+They, and the removals of folders and feeds, follow every entry the registers hold for the row (`followingItsRow`).
 Stop Syncing discards the held book receipts.
 Joining the same store again lets the merge put back books still available there.
 
@@ -246,6 +250,24 @@ A book's voice that this device lacks isn't applied (`availableVoiceIDs`).
 A place's voice, speed, and pitch for one kind of playback travel as one value, so the later change wins whole, a voice missing here included.
 An updated device learns the ones it ignored before from the others' next snapshot (100 change files or a day).
 Nothing syncs while `maySyncNow` is false: storage work held, the library unavailable or recovering, or its data directory moving.
+
+### Places of a book that became a recording
+<!-- id: library-sync-places-of-other-kind; keys: B250, FU83, booksOfOtherKind, isOfOtherFiles, placesInWords, syncPlacesInRecording, booksAwaitingUpload, text to audio; src: TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Services/NarratedPlaces.swift -->
+
+A place in a text counts letters and holds the words around it; one in a recording counts tenths of a second and holds none (P08).
+Replace Existing can put a recording in a text's place, or the reverse, and a place read as the other kind is a wrong one.
+So the reading position, bookmarks and skipped headings travel with the files they were saved in:
+- The device that replaced the book sends its places only once the new content is recorded (`SyncEngine.booksOfOtherKind`).
+  Until then, as with a full iCloud Drive, the sync status names the book (`SyncStatus.booksAwaitingUpload`).
+  Once another device's version of the same kind wins, they go out at once: kept back unrecorded, they would give way to the store's older ones.
+- A device whose book is still the other kind leaves such places unapplied (`isOfOtherFiles`, `booksAwaitingFiles`) until `updateContents` has brought the file; the sync then merges once more.
+- A place that a person saves in the text meanwhile goes out at once, since its words lead to it.
+  A device that has the recording finds it there (`syncPlacesInRecording`, as Replace Existing does) and records it as an answer to that place (`recordPlaces`), so whatever a person did later still wins.
+- What the row lets go of as its files change, such as a voice, is no person's change (`didTurn`).
+
+A place saved in the recording has no words, so a device that has the text since can't look for it: a reading position or a bookmark that another device saved last stays at its number.
+So do a text's bookmarks that were moved to times for a recording, if another device's later text wins over that recording.
+TextMouth 0.6.12 and earlier apply every place at once.
 
 ## Reading other devices' files
 <!-- id: library-sync-reader-cursor; keys: SyncReader, cursor, seq, snapshot, notArrived, 30 seconds, two minutes; src: TextMouth/Services/Sync/SyncReader.swift, TextMouth/Services/Sync/SyncEngine.swift -->

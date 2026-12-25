@@ -243,6 +243,51 @@ final class SyncApplyTests: XCTestCase {
         XCTAssertEqual(application.library.books.first?.bookmarks.first?.label, "new")
     }
 
+    // MARK: A text and its recording (B250)
+
+    /// What another device saved in a book's text says nothing of the recording here, and the other way round. While the
+    /// winning files are of the other kind than the row's, each such key waits. In a recording a place with words is given
+    /// to the host to find, and a speed counts only as one that a book of its kind can have.
+    func testPlacesOfTheOtherKindOfFileWait() {
+        let text = Fixtures.book()
+        var recording = text
+        recording.format = .audio
+        let words = TextAnchor(before: "the ferry", after: "left", fraction: 0.5), mark = SyncKey.bookmark(book: text.id, id: UUID())
+        func entries(in book: Book, anchor: TextAnchor?, speed: Double) -> [SyncEntry] {
+            var saved = book
+            saved.readingPosition = ReadingPosition(chapterIndex: 1, characterOffset: 70, anchor: anchor)
+            saved.setSkippedHeadings([SkippedHeading(level: 1, label: "Preface", chapterIndex: 0, characterOffset: 0, anchor: anchor)])
+            let bookmark = Bookmark(number: 1, chapterIndex: 1, characterOffset: 7, anchor: anchor)
+            return [
+                Fixtures.entry(.book(book.id, .content), SyncValueCoding.json(Fixtures.content(of: book)), wall: 2),
+                Fixtures.entry(.book(book.id, .position), SyncBookValues.value(of: .position, in: saved) ?? .null, wall: 2),
+                Fixtures.entry(.book(book.id, .skippedHeadings), SyncBookValues.value(of: .skippedHeadings, in: saved) ?? .null, wall: 2),
+                Fixtures.entry(mark, SyncValueCoding.json(SyncBookmarkValue(bookmark)), wall: 2),
+                Fixtures.entry(.book(book.id, .rate), .number(speed), wall: 2),
+                Fixtures.entry(.book(book.id, .title), .string("A New Name"), wall: 2),
+            ]
+        }
+        let places: Set<SyncKey> = [.book(text.id, .position), .book(text.id, .skippedHeadings), mark]
+        let rate = SyncKey.book(text.id, .rate)
+        for (row, winners, waits) in [
+            (text, entries(in: recording, anchor: nil, speed: 1.5), true), (recording, entries(in: text, anchor: words, speed: 250), true),
+            (text, entries(in: text, anchor: words, speed: 250), false), (recording, entries(in: recording, anchor: nil, speed: 1.5), false),
+        ] {
+            let application = apply(winners, to: Fixtures.library(books: [row]))
+            XCTAssertEqual(application.appliedKeys.intersection(places.union([rate])), waits ? [] : places.union([rate]))
+            XCTAssertEqual(application.booksAwaitingFiles, waits ? [row.id] : [])
+            XCTAssertEqual(application.library.books.first?.bookmarks.count, waits ? 0 : 1)
+            XCTAssertEqual(application.library.books.first?.title, "A New Name", "its other values land")
+            XCTAssertEqual(application.placesInWords, [:])
+        }
+        // The recording is here, and the places are still the text's.
+        let content = Fixtures.entry(.book(text.id, .content), SyncValueCoding.json(Fixtures.content(of: recording)), wall: 3)
+        let found = apply(entries(in: text, anchor: words, speed: 250) + [content], to: Fixtures.library(books: [recording]))
+        XCTAssertEqual(found.placesInWords.mapValues { Set($0.keys) }, [text.id: places])
+        XCTAssertTrue(found.appliedKeys.isDisjoint(with: places.union([rate])))
+        XCTAssertNil(found.library.books.first?.localWPM)
+    }
+
     // MARK: Folders
 
     /// A folder another device made is added under its parent, and a book is put in it.

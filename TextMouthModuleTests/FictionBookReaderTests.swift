@@ -61,18 +61,17 @@ final class FictionBookReaderTests: XCTestCase {
         try XCTUnwrap(lines(of: read(fictionBook("<body>\(section(nil, content))</body>"))).first)
     }
 
-    /// Asserts that the reader refuses `data` as damaged, naming the file and
-    /// a reason that holds `reason`, in seconds, whatever the data claims.
+    /// Asserts that the reader refuses `data` as damaged, for a reason that
+    /// holds `reason`, in seconds, whatever the data claims.
     private func assertDamaged(
         _ data: Data, _ label: String, reason: String = "", file path: StaticString = #filePath, line: UInt = #line
     ) throws {
         let url = try file(data)
         // On another thread, so that a read that hangs fails the test.
         let outcome = finishing(within: TestMachine.allowed(5), label, file: path, line: line) { try FictionBookParser.prepareBook(url: url) }
-        guard case .failure(EPUBParserError.damagedFile(let name, let given))? = outcome else {
+        guard case .failure(FictionBookError.damaged(let given))? = outcome else {
             return XCTFail("\(label) gave \(String(describing: outcome))", file: path, line: line)
         }
-        XCTAssertEqual(name, "Ropes.fb2", label, file: path, line: line)
         XCTAssertTrue(reason.isEmpty || given.contains(reason), "\(label): \(given)", file: path, line: line)
     }
 
@@ -476,7 +475,186 @@ final class FictionBookReaderTests: XCTestCase {
             let url = try file(damaged)
             guard case .failure(let error)? = finishing(within: 5, "round \(round)", { try FictionBookParser.prepareBook(url: url) })
             else { continue }
-            XCTAssertTrue(error is EPUBParserError || error is FileImportError || error is MarkupRefusal, "round \(round): \(error)")
+            XCTAssertTrue(
+                error is FictionBookError || error is EPUBParserError || error is FileImportError || error is MarkupRefusal,
+                "round \(round): \(error)")
+        }
+    }
+
+    // MARK: - Wrong Closing Tags (FU84)
+
+    /// One wrong closing tag no longer costs the listener the book. Each of
+    /// these reads as the same book with the right tags does.
+    func testWrongClosingTagsAreReadPast() throws {
+        let one = "<title><p>Low Water</p></title><p>The <emphasis>slow <strong>ferry</strong></emphasis> waits.</p><p>A bell rings.</p>"
+        let right = "<body><section>\(one)</section><section><title><p>High Water</p></title><p>Gulls.</p></section></body>"
+        let expected = [["Low Water", "The slow ferry waits.", "A bell rings."], ["High Water", "Gulls."]]
+        XCTAssertEqual(lines(of: try read(fictionBook(right))), expected)
+        for (tags, wrong) in [
+            ("</strong></emphasis>", "</emphasis></strong>"), ("</strong></emphasis>", "</strong></emphasys>"),
+            ("</strong></emphasis>", "</strong>"), ("</strong></emphasis> waits.", "</strong></emphasis></emphasis> waits."),
+            ("waits.</p>", "waits."), ("waits.</p>", "waits.</P>"), ("waits.</p>", "waits.</v>"), ("waits.</p>", "waits.</p></p>"),
+            ("Water</p></title><p>The", "Water</title></p><p>The"), ("Water</p></title><p>The", "Water</title><p>The"),
+            ("Water</p></title><p>The", "Water</p></titel><p>The"), ("rings.</p></section>", "rings.</p></Section>"),
+            ("rings.</p></section>", "rings.</section>"), ("rings.</p></section>", "rings.</p></section></section>"),
+            ("rings.</p></section>", "rings.</p>"), ("rings.</p></section>", "rings."),
+            ("Gulls.</p></section></body>", "Gulls.</p></body>"), ("Gulls.</p></section></body>", "Gulls.</p>"),
+            ("</section></body>", "</section></body></body>"), ("waits.</p>", "waits.</b></i></p>"),
+        ] {
+            let text = right.replacingOccurrences(of: tags, with: wrong)
+            XCTAssertNotEqual(text, right, wrong)
+            XCTAssertEqual(lines(of: try read(fictionBook(text))), expected, wrong)
+        }
+    }
+
+    /// A chapter or a note whose end is missing ends where the next begins,
+    /// rather than take every later one into itself. Where chapters of the
+    /// file do hold text and chapters both, they stay as they are.
+    func testAChapterWithoutItsEndTakesInNoOther() throws {
+        let first = section("One", "<p>a</p>"), second = section("Two", "<p>b</p>"), third = section("Three", "<p>c</p>")
+        let parts = "<body><section><title><p>Part</p></title>\(first)\(second)</section>\(third)</body>"
+        let expected = headings(of: try read(fictionBook(parts)))
+        for wrong in ["", "</secton>", "</p>"] {
+            let damaged = parts.replacingOccurrences(of: first, with: first.dropLast("</section>".count) + wrong)
+            XCTAssertEqual(headings(of: try read(fictionBook(damaged))), expected, wrong)
+        }
+
+        let text = "<body>\(section(nil, "<p>Wait<a l:href=\"#n1\" type=\"note\">[1]</a>.</p>"))</body>"
+        let notes = "<body name=\"notes\"><section id=\"n1\"><p>First</p></section><section id=\"n2\"><p>Second</p></section></body>"
+        XCTAssertEqual(
+            lines(of: try read(fictionBook(text, notes.replacingOccurrences(of: "First</p></section>", with: "First</p>")))),
+            lines(of: try read(fictionBook(text, notes))))
+
+        let mixed = "<body><section><title><p>One</p></title><p>a</p>\(second)\(third)</section></body>"
+        XCTAssertEqual(
+            headings(of: try read(fictionBook(mixed.replacingOccurrences(of: "c</p>", with: "c</b></p>")))),
+            headings(of: try read(fictionBook(mixed))))
+    }
+
+    /// A wrong closing tag among what the book says of itself costs neither
+    /// its title, nor its author, nor its language, which comes after what it
+    /// tells of its story (FU111).
+    func testWrongTagsInTheDescriptionKeepItsNamesAndLanguage() throws {
+        let info = "<author><first-name>Odile</first-name><last-name>Banerjee</last-name></author><book-title>Ropes</book-title>"
+            + "<annotation><p>On knots.</p></annotation><date>1901</date><coverpage><image l:href=\"#c.png\"/></coverpage><lang>en</lang>"
+        for (tags, wrong) in [
+            ("</first-name>", ""), ("</first-name>", "</firstname>"), ("</last-name>", ""), ("</author>", ""), ("</author>", "</autor>"),
+            ("</last-name></author>", ""), ("</book-title>", ""), ("</book-title>", "</title>"), ("</lang>", ""),
+            ("</annotation>", ""), ("</p></annotation>", ""), ("</annotation>", "</anotation>"),
+            ("</date>", ""), ("</coverpage>", ""),
+        ] {
+            let damaged = info.replacingOccurrences(of: tags, with: wrong)
+            let book = try read(fictionBook(titleInfo: damaged, "<body>\(section("One", "<p>a</p>"))</body>"))
+            XCTAssertEqual([book.title, book.author, book.language], ["Ropes", "Odile Banerjee", "en"], "\(tags) as \(wrong)")
+        }
+    }
+
+    /// What follows an annotation without its end, the cover first of all,
+    /// stands beside it again, in the description and in a chapter.
+    func testAnAnnotationWithoutItsEndTakesInNothing() throws {
+        let cover = "<coverpage><image l:href=\"#c.png\"/></coverpage>", section = "<section><p>a</p></section>"
+        for next in ["<keywords>k</keywords>", "<date>1901</date>", cover, "<lang>en</lang>", "<sequence name=\"Tales\"/>", section] {
+            let whole = "<FictionBook><description><annotation><p>On knots.</p></annotation>\(next)</description></FictionBook>"
+            let damaged = whole.replacingOccurrences(of: "</annotation>", with: "")
+            let mended = try XCTUnwrap(FictionBookTags.mended(Data(damaged.utf8)), next)
+            XCTAssertEqual(String(decoding: mended.data, as: UTF8.self), whole)
+            XCTAssertEqual(mended.corrections, 1)
+        }
+    }
+
+    /// A "&" and a "<" that the author typed as they are no longer cost the
+    /// listener the book: they are read as themselves, in the text, the
+    /// title, and an address, beside a wrong tag too (FU111).
+    func testSignsThatStandForThemselvesAreRead() throws {
+        let words = "Smith & Sons, AT&T: 3 < 5 &amp; <3&hellip;"
+        let literal = "<p><![CDATA[a & b < c]]><!-- d & e < f --> and <a l:href=\"https://harbour.example/?a=1&b=2\">tides</a></p>"
+        for end in ["</p>", "</v>"] {
+            let body = "<body>\(section("Low & High", "<p>\(words)\(end)\(literal)"))</body>"
+            let book = try read(fictionBook(titleInfo: "<book-title>Ropes & Knots</book-title>", body))
+            XCTAssertEqual(book.title, "Ropes & Knots")
+            XCTAssertEqual(lines(of: book), [["Low & High", "Smith & Sons, AT&T: 3 < 5 & <3…", "a & b < c and tides"]], end)
+        }
+    }
+
+    /// Only a sign that can be nothing else is written anew, and a name that
+    /// HTML alone knows, by its characters' numbers. No other reference, known
+    /// or not, and no tag, whole or cut off, is touched.
+    func testOnlyLoneSignsAreEscaped() {
+        for (text, expected) in [
+            ("a & b", "a &amp; b"), ("&", "&amp;"), ("&&amp;", "&amp;&amp;"), ("&#; &;", "&amp;#; &amp;;"), ("1 << 2", "1 &lt;&lt; 2"),
+            ("<a b=\"c & d < e\">", "<a b=\"c &amp; d &lt; e\">"), ("a <- b <.5", "a &lt;- b &lt;.5"),
+            ("a&nbsp;b&nbsp;&mdash;", "a&#160;b&#160;&#8212;"), ("&Eacute;&eacute;&NotEqualTilde;", "&#201;&#233;&#8770;&#824;"),
+        ] {
+            let escaped = XMLTagScanner.escapingLoneSigns(in: Array(text.utf8))
+            XCTAssertEqual(String(decoding: escaped.bytes, as: UTF8.self), expected)
+            XCTAssertGreaterThan(escaped.count, 0, text)
+        }
+        for text in ["&amp;&#233;&#xE9;&laugh;&notit;", "<p>a</p>", "<p", "<", "</", "<б>", "<!-- & < -->", "<![CDATA[& <]]>", "<?a & <?>", "<!A & >", ""] {
+            let escaped = XMLTagScanner.escapingLoneSigns(in: Array(text.utf8))
+            XCTAssertEqual(String(decoding: escaped.bytes, as: UTF8.self), text)
+            XCTAssertEqual(escaped.count, 0, text)
+        }
+    }
+
+    /// Whatever is done to the closing tags of a file, the words between its
+    /// tags stay as they are, each once, whether it reads or is refused.
+    func testPuttingTagsRightTouchesNoWord() throws {
+        let whole = try String(contentsOf: formatSampleURL("fb2/harbour-utf8.fb2"), encoding: .utf8)
+        /// Everything outside the tags of `text`.
+        func words(_ text: String) -> String { text.replacingOccurrences(of: "<[^>]*>", with: "", options: .regularExpression) }
+        let closing = try NSRegularExpression(pattern: "</[^>]*>").matches(in: whole, range: NSRange(whole.startIndex..., in: whole))
+        var generator = SeededGenerator(state: 20_261_224)
+        var read = 0
+        for round in 0..<200 {
+            var damaged = whole
+            // From the last back, so that the places before stay right.
+            let chosen = (0..<(1 + round % 3)).compactMap { _ in closing.randomElement(using: &generator)?.range }
+            for range in Set(chosen).sorted(by: { $0.location > $1.location }) {
+                let place = try XCTUnwrap(Range(range, in: damaged))
+                // The last leaves the right tag, after two that end nothing.
+                let others = ["", "</p>", "</section>", "</emphasis>", "</nothing>", "</nothing></strong>" + damaged[place]]
+                damaged.replaceSubrange(place, with: others.randomElement(using: &generator) ?? "")
+            }
+            guard let mended = try FictionBookTags.mended(Data(damaged.utf8)) else { continue }
+            XCTAssertEqual(words(String(decoding: mended.data, as: UTF8.self)), words(damaged), "round \(round)")
+            read += 1
+        }
+        XCTAssertGreaterThan(read, 100, "most files with a wrong closing tag can be read")
+    }
+
+    /// A link whose end is missing keeps its words, which would else pass for
+    /// the mark of a note.
+    func testALinkWithoutAnEndKeepsItsWords() throws {
+        XCTAssertEqual(
+            try readingOf("<p>Wait <a l:href=\"#n1\">[1] for the tide (it is late)</p><p>Then row.</p>"),
+            ["Wait [1] for the tide (it is late)", "Then row."])
+    }
+
+    /// Where the tags don't say what the text is, the book is refused with
+    /// what is wrong and the line: a title that never ends, a body that ends
+    /// before its sections do, and other damage beside a wrong tag.
+    func testAnUnclearFileIsRefusedWithWhatIsWrong() throws {
+        let body = "<body><section><title><p>One</p></title><p>Words</p></section></body>"
+        for (label, text, reason) in [
+            ("a title without an end", body.replacingOccurrences(of: "</title>", with: ""), "a closing tag does not match the element it closes (line 4"),
+            ("words after the body", "<body><section><p>One</p></body><section><p>Two</p></section></body>", "a closing tag does not match"),
+            ("a wrong tag and an unknown entity", "<body><section><p>One &laugh;</v></section></body>", "named character entity"),
+        ] {
+            try assertDamaged(Data(fictionBook(text).utf8), label, reason: reason)
+        }
+    }
+
+    /// A file made of wrong closing tags is read or refused in seconds, also
+    /// where each is looked for through a long text without any tag.
+    func testManyWrongClosingTagsTakeSeconds() throws {
+        let long = "<p>" + String(repeating: "</x>", count: 1_000) + String(repeating: "word ", count: 400_000) + "</p>"
+        for (label, unit, count) in [
+            ("strays", "</x>", 20_000), ("missing", "<p>x", 20_000), ("crossed", "<strong><emphasis>x</strong></emphasis>", 20_000),
+            ("chapters", "<section><p>x</p>", 20_000), ("a long text", long, 1),
+        ] {
+            let body = "<body><section>\(String(repeating: unit, count: count))<p>end</p></section></body>"
+            let url = try file(Data(fictionBook(body).utf8))
+            _ = finishing(within: TestMachine.allowed(20), label) { try FictionBookParser.prepareBook(url: url) }
         }
     }
 }

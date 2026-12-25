@@ -132,8 +132,10 @@ final class StoreBookStorage: BookCloudStorage {
     /// (`lastFetches`), which is once that download's fetch has stopped. A reader asked to load again cancels its
     /// download and asks for a new one at once, while the cancelled fetch can still be finishing the file under way
     /// (`SyncCenter.fetch`): the new fetch waits for that. The download's own stream ends as soon as it is let go.
+    ///
+    /// A book that its web address brings needs no sync: with sync off, only its marker is looked for (B196).
     func download(_ package: BookPackage) -> AsyncThrowingStream<BookDownloadProgress, Error> {
-        guard isSyncOn(), filesAreAway(package.url) else { return live.download(package) }
+        guard isSyncOn() ? filesAreAway(package.url) : SyncPlaceholder.awaitsWebLoad(package.url) else { return live.download(package) }
         let bookID = package.bookID
         return AsyncThrowingStream { continuation in
             let token = UUID()
@@ -219,7 +221,9 @@ final class StoreBookStorage: BookCloudStorage {
         #endif
     }
 
-    /// The contract's error for a fetch's: offline and stalled keep their own, anything else is the provider's.
+    /// The contract's error for a fetch's: offline and stalled keep their own, anything else is the provider's. A copy in
+    /// the folder that is damaged, or that lacks a file, is called that (FU94): its bytes have arrived, and the folder is
+    /// the right one. The system's own words for a missing file would read out its name, a digest of 64 characters.
     static func cloudError(for error: Error) -> Error {
         // The package moved or changed during the download. A new
         // attempt starts from its current location and pointer.
@@ -231,8 +235,12 @@ final class StoreBookStorage: BookCloudStorage {
         case .offline: return BookCloudError.offline
         case .notDownloaded: return BookCloudError.provider(stalledSentence(onCostlyPath: SyncActivity.pathIsCostly))
         case .some(.folderBusy): return BookCloudError.provider(SyncWording.folderBusy)
-        case .some(.damaged), .some(.notASyncFolder): return BookCloudError.provider(SyncWording.notASyncFolder)
+        case .some(.damaged): return BookCloudError.provider(SyncWording.fetchDamaged)
+        case .some(.laterVersion): return BookCloudError.provider(SyncWording.statusLaterVersion)
+        case .some(.anotherStore): return BookCloudError.provider(SyncWording.anotherStore)
+        case .some(.notASyncFolder): return BookCloudError.provider(SyncWording.notASyncFolder)
         case .some(.folderMissing): return BookCloudError.provider(SyncWording.statusFolderMissing(device: SyncWording.thisDevice(isPhone: Self.isPhone)))
+        case nil where (error as? CocoaError)?.code == .fileReadNoSuchFile: return BookCloudError.provider(SyncWording.fetchIncomplete)
         default: return error
         }
     }

@@ -87,6 +87,83 @@ final class SharedPackageMigrationTests: XCTestCase {
         let retainedInfo = try BookInfo.load(from: package)
         XCTAssertEqual(retainedInfo.metadata.bookID, owner.id)
         XCTAssertEqual(retainedInfo.contentIndex, ownerIndex)
+
+        // The app stopped before the index was saved: the row takes the
+        // package made for it, also under an older version's name (B84),
+        // but none whose record names another book.
+        let shelf = package.deletingLastPathComponent()
+        let ending = "-\(other.id.uuidString.lowercased()).tmb"
+        let earlier = shelf.appendingPathComponent("A Name Cut Elsewhere" + ending, isDirectory: true)
+        try FileManager.default.moveItem(at: repairedPackage, to: earlier)
+        var stopped = Library(books: [other, owner])
+        XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &stopped, libraryDirectory: libraryDirectory), 1)
+        let found = try XCTUnwrap(stopped.books.first { $0.id == other.id })
+        XCTAssertEqual(found.tmbDirectoryName, earlier.lastPathComponent)
+        XCTAssertEqual(try String(contentsOfFile: found.filePath, encoding: .utf8), "other content")
+        XCTAssertNil(found.cacheFormatVersion)
+
+        try ownerInfo.save(to: earlier)
+        var foreign = Library(books: [other, owner])
+        XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &foreign, libraryDirectory: libraryDirectory), 0)
+        XCTAssertEqual(foreign.books, [other, owner])
+        XCTAssertEqual(Set(try FileManager.default.contentsOfDirectory(atPath: shelf.path)), [packageName, earlier.lastPathComponent])
+    }
+
+    /// A shared package that has the ID of a book it doesn't belong to in its
+    /// name isn't that book's own: the book still gets one (B84).
+    func testABookNeverKeepsTheSharedPackageForItsNamesSake() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let guestID = UUID()
+        let name = "An Earlier Title-\(guestID.uuidString.lowercased()).tmb"
+        let package = root.appendingPathComponent(name, isDirectory: true)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        let books = try [(UUID(), "owner.txt"), (guestID, "guest.txt")].map { id, file in
+            let source = package.appendingPathComponent(file)
+            try Data(file.utf8).write(to: source)
+            return Book(id: id, title: "Annual", format: .txt, filePath: source.path, md5Hash: file, tmbDirectoryName: name)
+        }
+        try books[0].makeBookInfo().save(to: package)
+        var library = Library(books: books)
+
+        XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &library, libraryDirectory: root), 1)
+
+        XCTAssertEqual(library.books[0], books[0])
+        XCTAssertNotEqual(library.books[1].tmbDirectoryName, name)
+        XCTAssertEqual(try String(contentsOf: library.books[1].bookFileURL, encoding: .utf8), "guest.txt")
+    }
+
+    /// The record that names the shared package's owner can't be read now, or is damaged. Taken for nobody's, it was
+    /// replaced, and the text beside it deleted, with whatever the listener had edited there (B253). Both wait.
+    func testASharedPackageWhoseRecordCannotBeReadIsLeftAsItIs() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        let package = root.appendingPathComponent("Shared.tmb", isDirectory: true)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        let books = try ["one", "two"].map { name in
+            let file = package.appendingPathComponent(name + ".txt")
+            try Data(name.utf8).write(to: file)
+            return Book(title: name, format: .txt, filePath: file.path, md5Hash: name, tmbDirectoryName: "Shared.tmb")
+        }
+        try XCTUnwrap(books.last).makeBookInfo().save(to: package)
+        let text = TextMouthPaths.contentMarkdownPath(in: package)
+        try Data("Edited by the listener".utf8).write(to: text)
+        let record = TextMouthPaths.bookInfoPath(in: package)
+        let before = try Data(contentsOf: record)
+        XCTAssertEqual(chmod(record.path, 0), 0)
+        var library = Library(books: books)
+
+        XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &library, libraryDirectory: root), 0)
+
+        XCTAssertEqual(chmod(record.path, 0o644), 0)
+        XCTAssertEqual(try Data(contentsOf: record), before)
+        XCTAssertEqual(try String(contentsOf: text, encoding: .utf8), "Edited by the listener")
+        XCTAssertEqual(library.books.map(\.tmbDirectoryName), ["Shared.tmb", "Shared.tmb"])
+
+        try Data(before.dropLast(40)).write(to: record)
+        XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &library, libraryDirectory: root), 0)
+        XCTAssertEqual(try Data(contentsOf: record), before.dropLast(40))
+        XCTAssertEqual(try String(contentsOf: text, encoding: .utf8), "Edited by the listener")
     }
 
     func testUniquePackagesAreLeftUntouched() throws {

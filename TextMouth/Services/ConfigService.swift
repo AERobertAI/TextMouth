@@ -1068,6 +1068,9 @@ final class ConfigService: ObservableObject {
             recordAgreement(data)
             return
         }
+        // A file that can't be read or decoded, as one with a slip in a hand
+        // edit, is kept beside the new one, as substitutions.json is (B253).
+        if onDisk.flatMap({ try? Self.decode($0) }) == nil { _ = SavedFile.preserveUnusable(fileURL, bytes: onDisk) }
         do {
             try TextMouthPaths.ensureDirectoryStructure()
             try fileOperations.write(data, fileURL)
@@ -1305,7 +1308,7 @@ final class ConfigService: ObservableObject {
     ///
     /// The merged snapshot is published like any external edit, so the
     /// preferences take the edit's values too. Contents that cannot be
-    /// decoded are logged; the save then replaces them.
+    /// decoded are logged; the save then replaces them, and keeps a copy.
     private func mergeUnhandledEdit(_ contents: Data) {
         lastHandledContents = contents
         let edited: AppConfig

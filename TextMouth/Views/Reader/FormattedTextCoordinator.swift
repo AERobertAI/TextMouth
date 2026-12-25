@@ -1525,7 +1525,7 @@ extension FormattedTextCoordinator {
             // chapter loaded: the page shown stays, with VoiceOver's place.
             viewModel.$missingFiles.removeDuplicates().sink { [weak self, weak viewModel] missing in
                 guard let self, let viewModel else { return }
-                self.reader?.ownMarkup = missing == nil || missing == .part ? OwnMarkup(of: viewModel) : nil
+                self.reader?.ownMarkup = missing?.ownFileIsHere != false ? OwnMarkup(of: viewModel) : nil
             },
             viewModel.spokenPlace.sink { [weak self] place in self?.show(place) },
             // Published before the change, as the content is below.

@@ -57,7 +57,29 @@ enum ProtectionWording {
         InterfaceText.line("protection.removePassword", "Remove the password from this book")
     }
 
-    /// Its hint.
+    /// The command, and the iPhone's button, that removes the password of a
+    /// book that is open (FU09).
+    static var removeCommand: String {
+        // Translators: A command in the Mac's Book menu, and a button in the iPhone's Book Information: take the password off the open book's file in the library. Title case in English.
+        InterfaceText.line("protection.removeCommand", "Remove Password")
+    }
+
+    /// The command's and the button's title, whose ellipsis says that a question follows.
+    static var removeCommandTitle: String { RemovalText.withEllipsis(removeCommand) }
+
+    /// The question before the password comes off an open book.
+    static func removeQuestion(bookTitle: String) -> String {
+        // Translators: The question asked before the password is taken off an open book's file; its buttons are "Cancel" and "Remove Password". %@ is the book's title.
+        InterfaceText.line("protection.removeQuestion", "Remove the password from “\(bookTitle)”?")
+    }
+
+    /// What the question explains.
+    static var removeExplanation: String {
+        // Translators: Under the question whether to take the password off a book: what that means. The original file is the one the listener once added to TextMouth, as in "The original file you imported is not changed."
+        InterfaceText.line("protection.removeExplanation", "Anyone who has the book's file can then read it. The original file you imported is not changed.")
+    }
+
+    /// Its hint, and the checkbox's.
     static var removePasswordHint: String {
         // Translators: Hint of the Remove Password checkbox: what it changes and what it leaves alone.
         InterfaceText.line("protection.removePasswordHint", "Rewrites the book's file in your library without its password. Your original is never changed.")
@@ -125,6 +147,18 @@ enum ProtectionWording {
     static var removeFailed: String {
         // Translators: Said when taking the password off a book's file failed; the book stays as it was and opens for now.
         InterfaceText.line("protection.removeFailed", "The password could not be removed. The book is as it was.")
+    }
+
+    /// Why other work on the book waits while its password is taken off.
+    static func removingRefusal(bookTitle: String) -> String {
+        // Translators: Why a book can't be replaced or read again just now: TextMouth is still taking the password off its file. %@ is the book's title.
+        InterfaceText.line("protection.removingRefusal", "TextMouth is removing the password from “\(bookTitle)”. Try again when that finishes.")
+    }
+
+    /// What a quit waits for while a password is taken off.
+    static var removingQuitWork: String {
+        // Translators: What the Mac is still doing when the user quits, said after "TextMouth is finishing up before it quits:". Begins in lower case.
+        InterfaceText.line("protection.removingQuitWork", "removing a book's password")
     }
 
     /// What is said when the password could not be kept in the Keychain.

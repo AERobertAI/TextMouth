@@ -115,7 +115,8 @@ final class DuplicateReplacementTests: XCTestCase {
 
     /// A copy of the other kind, an audiobook for a text book, keeps the old
     /// copy's ID and place in the library, but none of its places, speed, or
-    /// settings, which mean nothing to it.
+    /// settings, which mean nothing to it. One that reads the same words
+    /// keeps its places (`NarratedPlacesTests`), but still not its settings.
     func testACopyOfTheOtherKindKeepsOnlyTheIDAndPlace() {
         let existing = Self.existingTextBook()
         var copy = Self.newTextCopy()
@@ -124,10 +125,20 @@ final class DuplicateReplacementTests: XCTestCase {
         let carried = DuplicateReplacement.carriedBook(
             replacing: existing,
             with: copy,
-            places: existing.relocatablePlaces,
+            places: nil,
+            location: copy.fileLocation
+        )
+        let narrated = DuplicateReplacement.carriedBook(
+            replacing: existing,
+            with: copy,
+            places: Self.movedPlaces(),
             location: copy.fileLocation
         )
 
+        XCTAssertEqual(narrated.relocatablePlaces, Self.movedPlaces())
+        XCTAssertEqual(narrated.lastPlaybackStopped, existing.lastPlaybackStopped)
+        XCTAssertFalse(narrated.hasOwnSettings)
+        XCTAssertNil(carried.lastPlaybackStopped)
         XCTAssertEqual(carried.id, existing.id)
         XCTAssertEqual(carried.manualSortOrder, existing.manualSortOrder)
         XCTAssertNil(carried.readingPosition)
@@ -589,6 +600,36 @@ final class DuplicateReplacementTests: XCTestCase {
         let url = existing.tmbDirectory.appendingPathComponent(StorePointer.fileName)
         try Data("{".utf8).write(to: url)
         try assertRefused("a damaged pointer")
+    }
+
+    /// With sync off nothing can bring those files, and the book is replaced all the same. The new copy names the version it
+    /// replaced, and what that has besides the book's own file, so that it goes up once sync is on and deletes none of it
+    /// (B255). A book that was never downloaded knows only the version.
+    func testWithSyncOffTheNewCopyKeepsWhatIsAwayInTheBook() throws {
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(false)
+        defer { SyncActivity.set(wasOn) }
+        for isDownloaded in [true, false] {
+            let scene = try makeScene()
+            let existing = try scene.importText(Self.oldWords, named: "Earlier Atlas", into: scene.shelf)
+            let copy = try scene.importText(Self.newWords, named: "Revised Atlas", into: scene.imports)
+            var pointer = try pointerAfterRemovingSource(of: existing)
+            let content = try XCTUnwrap(pointer.files.first)
+            var transcript = content
+            transcript.path = TextMouthPaths.transcriptFileName
+            pointer.files = isDownloaded ? [content, transcript] : []
+            try StoreFetch.write(pointer, in: existing.tmbDirectory)
+
+            let prepared = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+            let carried = try XCTUnwrap(StoreFetch.pointer(in: prepared.movedTo))
+            XCTAssertEqual(carried.manifest, pointer.manifest)
+            XCTAssertEqual(carried.formatVersion, StorePointer.replacementVersion)
+            XCTAssertEqual(carried.unheld?.map(\.path), isDownloaded ? [transcript.path] : nil)
+            XCTAssertEqual(Set(carried.files.map(\.path)), Set([TextMouthPaths.bookInfoFileName] + (isDownloaded ? [content.path] : [])))
+            XCTAssertFalse(StoreFetch.isMissingFiles(prepared.movedTo))
+            prepared.undo()
+            XCTAssertEqual(StoreFetch.pointer(in: existing.tmbDirectory), pointer)
+        }
     }
 
     /// A legacy book can really be named like a kept copy. The manifest's
@@ -1136,6 +1177,32 @@ final class DuplicateReplacementTests: XCTestCase {
         }
     }
 
+    /// An index rebuilt from the packages lists both copies of a book that
+    /// the listener kept with Keep Both, each with its own ID, whichever the
+    /// folder lists first. A copy of a book the library listed already stays
+    /// out, as one a crash left, and its package stays as it is.
+    func testARebuiltIndexListsBothCopiesOfABook() throws {
+        let libraryDirectory = try makeSandboxDirectory("KeptBoth")
+        let copies = try ["Atlas.tmb", "Atlas 2.tmb"].map {
+            try Self.writePackage(named: $0, id: UUID(), hash: "same", in: libraryDirectory)
+        }
+
+        var rebuilt = Library(books: [])
+        XCTAssertEqual(FileImportService.adoptOrphanedTMBPackages(library: &rebuilt, libraryDirectory: libraryDirectory), 2)
+        XCTAssertEqual(Set(rebuilt.books.map(\.id)), Set(copies.map(\.id)))
+        XCTAssertEqual(FileImportService.adoptOrphanedTMBPackages(library: &rebuilt, libraryDirectory: libraryDirectory), 0)
+
+        for listed in copies {
+            var library = Library(books: [listed])
+            XCTAssertEqual(FileImportService.adoptOrphanedTMBPackages(library: &library, libraryDirectory: libraryDirectory), 0)
+            XCTAssertEqual(library.books.map(\.id), [listed.id])
+            for copy in copies {
+                let package = libraryDirectory.appendingPathComponent(copy.tmbDirectoryName, isDirectory: true)
+                XCTAssertEqual(try BookInfo.load(from: package).metadata.bookID, copy.id)
+            }
+        }
+    }
+
     /// A package named `name` in `folder`, holding a plain-text book file
     /// and a record of the book `id`, whose content hash is `hash`.
     private static func writePackage(named name: String, id: UUID, hash: String, in folder: URL) throws -> Book {
@@ -1286,20 +1353,31 @@ final class DuplicateReplacementTests: XCTestCase {
 
     /// A transcript of a layout a later TextMouth writes, which this one
     /// cannot check, goes into the new copy's package as it is, rather than
-    /// leave with the old package unannounced.
-    func testATranscriptOfALaterLayoutGoesAsItIs() throws {
-        let scene = try makeScene()
-        let sound = scene.sources.appendingPathComponent("Earlier Tide.wav")
-        try AudioTestFixtures.writeSilence(to: sound, duration: 1)
-        let existing = try FileImportService.importFileWithReport(from: sound, toFolder: scene.shelf.path).book
-        let later = Data(#"{"version": 99, "chapters": []}"#.utf8)
-        try later.write(to: TextMouthPaths.transcriptPath(in: existing.tmbDirectory))
-        let copy = try importAudioCopy(of: sound, named: "Tide.wav", into: scene)
+    /// leave with the old package unannounced. So does a damaged one, which
+    /// can hold the listener's corrections. While the file can't be read at
+    /// all, nothing is replaced (B253).
+    func testATranscriptThatCannotBeUsedGoesAsItIs() throws {
+        for (words, canBeRead) in [(#"{"version": 99, "chapters": []}"#, true), (#"{"version": 1, "chap"#, true), ("closed", false)] {
+            let scene = try makeScene()
+            let sound = scene.sources.appendingPathComponent("Earlier Tide.wav")
+            try AudioTestFixtures.writeSilence(to: sound, duration: 1)
+            let existing = try FileImportService.importFileWithReport(from: sound, toFolder: scene.shelf.path).book
+            let transcript = TextMouthPaths.transcriptPath(in: existing.tmbDirectory)
+            try Data(words.utf8).write(to: transcript)
+            let copy = try importAudioCopy(of: sound, named: "Tide.wav", into: scene)
+            guard canBeRead else {
+                XCTAssertEqual(chmod(transcript.path, 0), 0)
+                XCTAssertThrowsError(try DuplicateReplacement.prepare(replacing: existing, with: copy))
+                XCTAssertEqual(chmod(transcript.path, 0o644), 0)
+                XCTAssertEqual(try Data(contentsOf: transcript), Data(words.utf8))
+                continue
+            }
 
-        let preparation = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+            let preparation = try DuplicateReplacement.prepare(replacing: existing, with: copy)
 
-        XCTAssertTrue(preparation.keptTranscript)
-        XCTAssertEqual(try Data(contentsOf: TextMouthPaths.transcriptPath(in: preparation.movedTo)), later)
+            XCTAssertTrue(preparation.keptTranscript)
+            XCTAssertEqual(try Data(contentsOf: TextMouthPaths.transcriptPath(in: preparation.movedTo)), Data(words.utf8))
+        }
     }
 
     /// Imports a copy of the audio file `sound`, named `name`, into the

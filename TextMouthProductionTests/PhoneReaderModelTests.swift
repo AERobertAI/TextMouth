@@ -152,6 +152,24 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(PhoneReaderSnapshot(of: reader), before)
     }
 
+    /// The note that pages are not read yet (B252) goes when the launch's
+    /// batch gives the open book a text that has them, not before.
+    func testTheNoteOfUnreadPagesGoesWithTheTextThatHasThem() throws {
+        let (_, reader) = makeModel()
+        reader.missingFiles = .pageTexts
+        XCTAssertEqual(
+            reader.savedTextNote,
+            "Some pages of this book haven't been read yet, because text recognition stopped working. "
+                + "TextMouth reads those pages the next time it starts."
+        )
+        let text = try XCTUnwrap(reader.content)
+        for (stamp, note) in [("1.0.0+pages-unread", MissingBookFiles.pageTexts), ("1.0.0", nil)] {
+            reader.book.pageReaderVersion = stamp
+            reader.handleLibraryEvent(.textReplaced(bookID: reader.book.id, content: text, movedPlaces: nil))
+            XCTAssertEqual(reader.missingFiles, note, stamp)
+        }
+    }
+
     /// Invoke the actual named actions on a paused book, then replay a
     /// stale action. A second skip leaves both primary steps alone.
     func testSecondaryActionMovesByItsOwnStep() throws {

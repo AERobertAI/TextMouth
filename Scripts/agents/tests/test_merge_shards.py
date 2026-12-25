@@ -112,6 +112,10 @@ class MergeShardsTests(unittest.TestCase):
         self.assertIn("CRASH the host restarted", lines)
         self.assertNotIn("FAILED in 9 seconds", lines)
         self.assertEqual(lines[-1], "FAILED")
+        # summary.md counts crashes apart from failures and errors so a crash line never inflates the failure count (TL72).
+        page = (self.out / "summary.md").read_text()
+        self.assertIn("- Failures and errors: 1\n  - ERROR Broken.swift:1:1: error: nope\n", page)
+        self.assertIn("- Crashes: 1\n  - CRASH the host restarted\n", page)
 
     def test_a_build_that_failed_in_every_shard_lists_each_error_once_and_reads_as_no_test_run(self):
         # Every shard builds the same tree, so each gives the build's errors (train 1130-0109's two shards listed 4 as 8),

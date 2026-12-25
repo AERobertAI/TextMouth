@@ -303,10 +303,13 @@ package struct TranscriptText: Sendable {
     /// last sentence's end past every sentence; the chapter's start before
     /// its first sentence.
     package func chapterTime(atTextOffset offset: Int, inChapter chapterIndex: Int) -> TimeInterval {
-        guard let sentences = index.chapter(chapterIndex)?.sentences,
-              let holding = Self.lastIndex(in: sentences, where: { $0.characterOffset <= offset }) else {
-            return 0
-        }
+        Self.chapterTime(atTextOffset: offset, among: index.chapter(chapterIndex)?.sentences ?? [])
+    }
+
+    /// The time `chapterTime(atTextOffset:inChapter:)` gives in a chapter whose sentences are `sentences`, in order, for a
+    /// text that has no index yet.
+    package static func chapterTime(atTextOffset offset: Int, among sentences: [BookContentSentenceIndex]) -> TimeInterval {
+        guard let holding = lastIndex(in: sentences, where: { $0.characterOffset <= offset }) else { return 0 }
         let sentence = sentences[holding]
         if offset < sentence.characterEnd {
             return Transcript.seconds(sentence.startMilliseconds)
