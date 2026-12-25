@@ -69,6 +69,7 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
     So uncontracted EBAE gets the rewriting of numbers and marks alone (below), and UEB has fixes of its own (above); with no memory the cells are read unfixed.
     The result goes to read_ebae and its safety net (keep_liblouis_words), which read it as given.
   - How it goes: the numbers and marks are rewritten first; words are the cells between blanks, and fix_ebae_word gives each the first fix that fits it, in this order, through the marks that open it (is_leading_mark) and before the marks that may end it.
+    A dash beside a letter that only an apostrophe parts from others, "capt'n--he", divides a word in two.
     A word that begins inside computer braille, holds its indicators ⠸⠬ and ⠸⠱, or lies between them is left as it is (touches_computer_braille), since no cell there is a contraction.
     `write_computer_braille` then gives each cell between the two signs dot 8, or dot 7 for a capital, so that it comes back as its sign in braille ASCII (B220).
     A word grows at most five times (a lone ⠌⠲ is spelled in seven cells from two), so the output buffer's 6 * n + 16 cells is room for any input.

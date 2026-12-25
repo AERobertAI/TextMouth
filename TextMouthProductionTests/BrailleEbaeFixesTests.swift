@@ -386,7 +386,8 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
             (",DID 'E 'N' ,MA GET T' X8", "Did 'e 'n' Ma get t' it?"), ("9 T' MILL", "in t' mill"), ("6T' MILL", "to t' mill"), ("MAN O' W>", "man o' war"),
             ("I' ! H\\SE", "i' the house"), (",8O' C\\RSE10' HE SD", "'o' course,' he said"), (",8,9 T' MILL10' HE SD", "'In t' mill,' he said"),
             (",8,YES10' HE SD4 ,T' MILL", "'Yes,' he said. T' mill"), ("CAPT'N1 &", "capt'n, and"), ("! G5'L'M'N4", "the gen'l'm'n."),
-            ("?'N IS", "this'n is"), ("YR'N1 &", "your'n, and"), ("CAPT'N--HE", "capt'n -- he"), ("Y'R 9", "y'r in"), (",W'Y1 &", "W'y, and"),
+            ("?'N IS", "this'n is"), ("YR'N1 &", "your'n, and"), ("CAPT'N--HE", "capt'n -- he"), (",SH6--D' Y", "Sh! -- d' you"),
+            ("MOV+--8,G5'L'M'N1", "moving -- \"Gen'l'm'n,"), ("Y'R 9", "y'r in"), (",W'Y1 &", "W'y, and"),
         ])
         try assertUnchanged([
             ("',LET ME HAVE X' HE SD", "'Let me have it' he said"), ("_H' &", "had' and"), ("9 O'C1 S", "in o'clock, so"), ("Y'D & C'T", "you'd and can't"),

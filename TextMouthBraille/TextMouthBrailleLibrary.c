@@ -3409,17 +3409,14 @@ letter_beside_apostrophe(const widechar *cells, int start, int lead, int end, in
 }
 
 /*
- * Where the last letter of the word `cells[start..end)`, or of its part before a dash, is, when only an apostrophe parts it
- * from the others and only marks follow it, "capt'n" and "gen'l'm'n--he", which is no word sign either (Rule XI.36.b): liblouis read "capt'not".
+ * Where the last letter of the word `cells[start..end)` is, when only an apostrophe parts it from the others and only
+ * marks follow it, "capt'n" and "gen'l'm'n", which is no word sign either (Rule XI.36.b): liblouis read "capt'not".
  * -1 for any other word, for "'s", "'d", "'m", and "'t", which it reads right, for "o'c", "o'clock", for "d'you" and
  * "cur'us" as TextMouth 0.6.12 wrote them, ⠙⠄⠽ and ⠉⠥⠗⠄⠥, and for a word in capitals, which ⠰ would end.
  */
 static int
 letter_after_apostrophe(const widechar *cells, int start, int end) {
-	static const widechar dash[] = {CELL_36, CELL_36};
-	int at = start;
-	while (at < end && !has_cells(cells, at, end, dash, 2)) at++;
-	at--;
+	int at = end - 1;
 	while (at > start && is_closing_mark(cells[at])) at--;
 	if (at < start + 2 || !is_letter_cell(cells[at]) || cells[at - 1] != CELL_3 || !is_upper_sign(cells[at - 2]) ||
 			is_one_of(cells[at], "sdmtu") || (cells[start] == CELL_6 && cells[start + 1] == CELL_6)) return -1;
@@ -3427,11 +3424,11 @@ letter_after_apostrophe(const widechar *cells, int start, int end) {
 }
 
 /*
- * Rewrites the cells of one word, `cells[start..end)` of `cells[0..n)`, with
- * the first fix that fits it (the header comment above).
+ * Rewrites the cells of one word, `cells[start..end)` of `cells[0..n)`, or of the part of
+ * one that `fix_ebae_word` gives it, with the first fix that fits it (the header comment above).
  */
 static void
-fix_ebae_word(const widechar *cells, int start, int end, int n, int has_letter_sign, cell_list *out) {
+fix_ebae_part(const widechar *cells, int start, int end, int n, int has_letter_sign, cell_list *out) {
 	int lead = start;
 	int letter;
 	int is_letter;
@@ -3468,6 +3465,42 @@ fix_ebae_word(const widechar *cells, int start, int end, int n, int has_letter_s
 	}
 	if (spell_still(cells, start, lead, end, n, out)) return;
 	spell_inside_word(cells, start, lead, end, has_letter_sign, out);
+}
+
+/* Whether the part `cells[start..end)` of a word has a letter that only an apostrophe parts from others, or from none. */
+static int
+has_lone_letter(const widechar *cells, int start, int end, int n) {
+	int lead = start;
+	while (lead < end && is_word_opener(cells, lead, end)) lead++;
+	return letter_beside_apostrophe(cells, start, lead, end, n) >= 0 || letter_after_apostrophe(cells, lead, end) >= 0;
+}
+
+/*
+ * Rewrites the cells of one word, `cells[start..end)` of `cells[0..n)`, all that is between two blanks. A dash with such a
+ * letter on either side, "gen'l'm'n--he" and "Sh!--d' you", divides it in two (`fix_ebae_part`), as the blanks of a book's
+ * own dashes would.
+ */
+static void
+fix_ebae_word(const widechar *cells, int start, int end, int n, int has_letter_sign, cell_list *out) {
+	static const widechar dash[] = {CELL_36, CELL_36};
+	int next;
+	for (int at = start + 1; has_letter_sign && at + 2 < end; at = next) {
+		int stop;
+		next = at + 1;
+		if (!has_cells(cells, at, end, dash, 2)) continue;
+		while (next < end && cells[next] == CELL_36) next++;
+		for (stop = next; stop < end && !has_cells(cells, stop, end, dash, 2); stop++) {}
+		if (has_lone_letter(cells, start, at, n)) {
+			fix_ebae_part(cells, start, at, n, has_letter_sign, out);
+			put_cells(out, cells, at, next);
+			start = next;
+		} else if (has_lone_letter(cells, next, stop, n)) {
+			/* With the dash, before which "ing" is spelled. */
+			fix_ebae_part(cells, start, next, n, has_letter_sign, out);
+			start = next;
+		}
+	}
+	if (start < end) fix_ebae_part(cells, start, end, n, has_letter_sign, out);
 }
 
 /* Whether ⠠⠠ and a letter stand at `cells[at]`, before `end`. */
