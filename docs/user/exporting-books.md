@@ -224,6 +224,8 @@ It has a backslash only where Markdown needs one:
 - before an underscore outside a word, an ampersand that would begin a character reference, a number sign that would close a heading, and a backslash that precedes punctuation or ends a line,
 - and before the first character of a line that would begin a heading, a list, a quote, or a numbered item.
 
+A numbered list that counts backwards or skips numbers is written as several lists, since Markdown takes only a list's first number, and every other one has ")" after its numbers in place of ".".
+
 A comma, period, colon, question mark, quotation mark, or apostrophe has none, so a sentence stands in the file as it reads, where content.md may put a backslash before each of them.
 The Transcript's Markdown is written the same way.
 

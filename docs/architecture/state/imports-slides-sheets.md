@@ -19,6 +19,8 @@ Every one asks `ImportCancellation.throwIfCancelled()` and holds its parts to `D
 - `SlideDeckLimits` and `SlideReadingBudget` (in `SlideDeck.swift`) hold the deck to 10,000 slides and to the document's byte limit.
 - `OfficePartPaths` resolves a relationship's target inside a package and gives no part for one that climbs out.
 - The legacy reader keeps the compound file's records apart from their meaning: `LegacyPowerPointRecords` and `LegacyPowerPointText` read them, `LegacyPowerPointDeck` builds the deck, and `LegacyPowerPointSlides` applies the .pptx reader's rules.
+  A bullet is the paragraph's own, or its main master's for its kind of text and level, or the document's (`PPTMasterStyles`); a title master is followed to its main master.
+  Automatic numbers (the PowerPoint 2000 records) are not read, so such an item has a bullet.
 - `SlideWording.heading(number:title:)` words the heading for every slide reader, Keynote's too, and `SlideDeckLimits.firstNumber(_:)` says where a deck's numbers begin.
 - `PageReaderVersions` has a `.slides` version, raised when a reader or the writer changes what a deck's book holds.
 

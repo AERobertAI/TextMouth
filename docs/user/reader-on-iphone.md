@@ -194,6 +194,7 @@ The words are the same as in Plain text, and so are the speech and the highlight
 
 - A list is shown as a list, and a list inside a list inside it.
   A numbered list keeps its own numbers, even in a part of a long chapter that begins partway through the list.
+  So does the list of a web page or a book that begins at another number than 1, counts backwards, or skips numbers.
 - A table shows its cells without the commas that [new books](reads-pages-and-limits.md#tables) speak between them.
   Its first row is the headers of its columns, which each cell below belongs to.
   A cell that takes more than one column or row covers them, and a cell with no words is empty.
