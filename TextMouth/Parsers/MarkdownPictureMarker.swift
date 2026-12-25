@@ -21,7 +21,7 @@ import Foundation
 ///
 /// A note that a picture has no description (FR62) carries the marker too:
 ///
-///     ![Image, no description.](<fig2.png>)<!-- picture: none 0000000000000001 9c01d5a7 -->
+///     ![Image\, no description\.](<fig2.png>)<!-- picture: none 0000000000000001 71defd2e -->
 ///
 /// Its digits name no picture: they are how many the note stands for. A
 /// TextMouth from before these notes takes such words for the author's.
