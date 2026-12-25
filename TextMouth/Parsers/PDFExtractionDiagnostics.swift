@@ -132,7 +132,7 @@ package struct PDFExtractionDiagnostics: Equatable, Sendable {
     /// (B225). Where recognition failed or stopped, there is no second text.
     package var leavesTextsToChoose: Bool {
         let kept = pagesKeepingEarlierText
-        return recognitionStop == nil && !kept.isEmpty && kept.allSatisfy(pagesWithLessText.contains)
+        return recognitionStop == nil && !kept.isEmpty && Set(pagesWithLessText).isSuperset(of: kept)
     }
 
     /// Whether recognition stopped (B252) and the page at `index` was not read
