@@ -1,0 +1,184 @@
+import Foundation
+import TextMouthBase
+import TextMouthParsers
+
+/// The files other apps send, which iOS puts in the app's Inbox
+/// (`Documents/Inbox`), from their arrival until the library has them (B274).
+///
+/// A file stays in the Inbox while it is imported, since only a scratch copy
+/// of it is. Whatever ends the import, a failure, Cancel Import or TextMouth's
+/// closing, the file is still here, to be tried again or removed. Two things
+/// remove it: the library having all it holds, and the listener.
+///
+/// A value type over a folder it is given, so the Mac's tests decide every
+/// case. It names the files to remove and removes none itself.
+struct PhoneSentFiles {
+    /// A file in the Inbox that the library doesn't have.
+    struct Kept: Identifiable, Equatable, Sendable {
+        let url: URL
+        /// What it takes on this device.
+        let bytes: Int64
+        /// Its name with the extension: the Inbox holds one file of a name.
+        var id: String { url.lastPathComponent }
+    }
+
+    /// A file handed over, and what is known of its import.
+    private struct Item {
+        let file: URL
+        /// The path of its scratch copy.
+        let copyPath: String
+        /// Whether it is imported as a book of its own, and not as part of
+        /// another's: a playlist's track, a transcript, a page file.
+        let isBook: Bool
+        /// Whether the library has all it holds; nil until its import ends.
+        var cameIn: Bool?
+        /// Whether only files in it were told of, as of a folder of several
+        /// books: Cancel Import may have left others out.
+        var isToldOfInParts = false
+    }
+
+    /// Files sent together, from the hand-over of their copies on.
+    private struct Batch {
+        /// The files, in the order they were sent.
+        var items: [Item]
+        /// What Cancel Import cancels of them.
+        let cancellation: ImportCancellation
+    }
+
+    /// The Inbox; nil without one, when nothing counts as sent.
+    let inbox: URL?
+    /// The files handed over since the last `settle()`.
+    private var batches: [Batch] = []
+
+    /// The files of `inbox`, none handed over yet.
+    init(inbox: URL?) {
+        self.inbox = inbox
+    }
+
+    // MARK: Looking
+
+    /// Whether `url` is the app's own copy, in its Inbox. A file opened in
+    /// place is another app's, and is never touched.
+    func isSent(_ url: URL) -> Bool {
+        inbox.map { PhoneImportCopyPlan.isInside(url, folder: $0) } ?? false
+    }
+
+    /// Those of `urls` that were sent and are still in the Inbox.
+    func stillHere(_ urls: [URL]) -> [URL] {
+        urls.filter { isSent($0) && FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    /// The files of the Inbox named `names` that are still there.
+    func files(named names: [String]) -> [URL] {
+        guard let inbox else { return [] }
+        return stillHere(names.map { inbox.appendingPathComponent($0) })
+    }
+
+    /// The files handed over whose fate `settle()` has yet to decide.
+    var underWay: [URL] { batches.flatMap { $0.items.map(\.file) } }
+
+    /// Everything in `inbox`, by name, with its size. It reads the disk, so
+    /// it is called off the main thread.
+    static func list(in inbox: URL?) -> [Kept] {
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .fileSizeKey]
+        return contents(of: inbox, fetching: Array(keys)).map { url in
+            let values = try? url.resourceValues(forKeys: keys)
+            let isFolder = values?.isDirectory == true
+            return Kept(url: url, bytes: isFolder ? PublicationFolder.byteCount(of: url) : Int64(values?.fileSize ?? 0))
+        }
+        .sorted { $0.id.localizedStandardCompare($1.id) == .orderedAscending }
+    }
+
+    /// What `inbox` holds, hidden files too, which nothing else would ever show.
+    private static func contents(of inbox: URL?, fetching keys: [URLResourceKey] = []) -> [URL] {
+        inbox.flatMap { try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: keys) } ?? []
+    }
+
+    // MARK: Following an Import
+
+    /// Notes that `files`, sent together, were copied to `copies`, in the same
+    /// order, which are now handed to the library, `books` of them as books of
+    /// their own. `cancellation` is what Cancel Import cancels of that import.
+    mutating func handOver(_ files: [URL], copiedTo copies: [URL], books: [URL], cancellation: ImportCancellation) {
+        guard files.contains(where: isSent) else { return }
+        let bookSet = Set(books)
+        let items = zip(files, copies).map { file, copy in
+            Item(file: file, copyPath: copy.standardizedFileURL.path, isBook: bookSet.contains(copy))
+        }
+        batches.append(Batch(items: items, cancellation: cancellation))
+    }
+
+    /// Notes how the import of `source` ended, a scratch copy or a file in
+    /// one: `cameIn` when the library has all it holds. One failure among a
+    /// folder's files counts for the folder.
+    /// - Returns: The sent file it was copied from; nil for any other.
+    mutating func ended(_ source: URL, cameIn: Bool) -> URL? {
+        let path = source.standardizedFileURL.path
+        for batch in batches.indices.reversed() {
+            guard let place = batches[batch].items.firstIndex(where: {
+                path == $0.copyPath || path.hasPrefix($0.copyPath + "/")
+            }) else { continue }
+            var item = batches[batch].items[place]
+            item.isToldOfInParts = path != item.copyPath
+            item.cameIn = cameIn && item.cameIn ?? true
+            batches[batch].items[place] = item
+            return isSent(item.file) ? item.file : nil
+        }
+        return nil
+    }
+
+    /// Forgets the files handed over, whose imports are all over.
+    ///
+    /// Nothing tells of a file that came in as part of another's book. It
+    /// shares the fate of the books sent with it, and stays unless every one
+    /// of them came in. A book nothing told of stays: its import was
+    /// cancelled, or a question about it. Of a file sent again the last
+    /// import decides.
+    /// - Parameter save: Puts the library's index with its new books on the
+    ///   disk, and says whether it could; asked only if a file may go.
+    /// - Returns: The files the library has, which can be removed, and the
+    ///   books that stay though no alert told of them. Nil, with nothing
+    ///   forgotten, while the index can't be written.
+    mutating func settle(saving save: () -> Bool) -> (whole: [URL], untold: [URL])? {
+        // By name, since iOS and a listing of the Inbox spell one path in two ways.
+        var fates: [String: (file: URL, isWhole: Bool, isUntold: Bool)] = [:]
+        for batch in batches {
+            let isCancelled = batch.cancellation.isCancelled
+            /// How `item` ended; nil too for a folder of which Cancel Import may have left books out.
+            func howEnded(_ item: Item) -> Bool? {
+                isCancelled && item.isToldOfInParts && item.cameIn == true ? nil : item.cameIn
+            }
+            let books = batch.items.filter(\.isBook)
+            let allCameIn = !isCancelled && !books.isEmpty && books.allSatisfy { $0.cameIn == true }
+            for item in batch.items where isSent(item.file) {
+                let end = howEnded(item)
+                fates[item.file.lastPathComponent] = (
+                    item.file, end ?? (allCameIn && !item.isBook), end == nil && item.isBook
+                )
+            }
+        }
+        let whole = fates.values.filter(\.isWhole).map(\.file)
+        guard whole.isEmpty || save() else { return nil }
+        batches = []
+        return (whole, fates.values.filter(\.isUntold).map(\.file))
+    }
+
+    // MARK: Trying Again
+
+    /// `files`, to be imported again, with what else of `inbox` their import
+    /// takes in: a playlist's tracks, a book's page file, an archive's later
+    /// volumes. Each stayed as a file of its own, and without them the import
+    /// could only fail again. It reads the disk, so it is called off the main
+    /// thread.
+    static func withCompanions(_ files: [URL], in inbox: URL?) -> [URL] {
+        let names = Set(files.map(\.lastPathComponent))
+        let others = contents(of: inbox).filter { !names.contains($0.lastPathComponent) }
+        /// Those of `urls` that would be imported as books of their own.
+        func books(among urls: [URL]) -> Set<URL> {
+            let copies = PhoneImportCopyPlan.bookCopies(urls, cancellation: ImportCancellation())
+            return Set(LibraryViewModel.bookSources(copies).books)
+        }
+        let companions = books(among: others).subtracting(books(among: files + others))
+        return files + others.filter(companions.contains)
+    }
+}

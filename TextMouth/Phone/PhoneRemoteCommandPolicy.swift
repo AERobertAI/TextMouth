@@ -64,6 +64,11 @@ struct PhoneRemoteCommandPolicy: Equatable, Sendable {
     /// so that a Play can wake the app, and no unit promises anything yet.
     static let noBook = PhoneRemoteCommandPolicy(forward: .sentence, backward: .sentence)
 
+    /// The commands while the audio editor is open (FU18): its skips move ten
+    /// seconds, whatever the unit of the book behind it
+    /// (`PhoneAudioEditorHub.action(for:)`).
+    static let audioEditor = PhoneRemoteCommandPolicy(unit: .seconds10)
+
     /// Whether `command` is enabled. `changePlaybackPosition` is optional in
     /// the spec's first version and left out of it: the lock screen's scrubber
     /// for an audiobook waits for a first run, which can show how VoiceOver

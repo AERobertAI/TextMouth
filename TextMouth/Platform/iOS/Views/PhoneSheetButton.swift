@@ -85,6 +85,69 @@ extension View {
     }
 }
 
+extension View {
+    /// Gives this screen's button `title` the key the Mac's button has, which
+    /// the listener can't change (FR123). It works in a text field too, where
+    /// a screen's shortcuts don't, and while the button itself is scrolled out
+    /// of a list, which then holds no such button. `isEnabled` says whether
+    /// the button can be pressed now.
+    func phoneButtonKey(
+        _ title: String, _ key: KeyBinding, isEnabled: Bool, perform action: @escaping @MainActor () -> Void
+    ) -> some View {
+        background(PhoneButtonKey(title: title, key: key, isEnabled: isEnabled, action: action))
+    }
+}
+
+/// A button that only its key presses: nothing of it is drawn, and VoiceOver
+/// and Full Keyboard Access never meet it.
+///
+/// SwiftUI gives a key to any screen of the scene that has it, one behind a
+/// sheet or a question too, so the press counts only while this screen is in
+/// front.
+private struct PhoneButtonKey: View {
+    /// The name of the button the key presses.
+    let title: String
+    let key: KeyBinding
+    let isEnabled: Bool
+    let action: @MainActor () -> Void
+    /// Where the button is, asked at each press.
+    @State private var place = PhoneButtonPlace()
+
+    var body: some View {
+        Button(title) {
+            if place.view?.belongsToFrontScreen == true { action() }
+        }
+        .keyboardShortcut(key.keyboardShortcut)
+        .disabled(!isEnabled)
+        .frame(width: 0, height: 0)
+        .opacity(0)
+        .background(PhoneButtonPlaceReader(place: place))
+        .accessibilityHidden(true) // lint-ok: VoiceOver has the screen's own button, and this is only its key
+    }
+}
+
+/// Holds the view that tells which screen a key's button is on.
+@MainActor
+private final class PhoneButtonPlace {
+    weak var view: UIView?
+}
+
+/// Puts an empty view where the button is, for `PhoneButtonPlace`.
+private struct PhoneButtonPlaceReader: UIViewRepresentable {
+    let place: PhoneButtonPlace
+
+    /// The view takes no touch and is no element.
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        place.view = view
+        return view
+    }
+
+    /// The view shows nothing that could change.
+    func updateUIView(_ view: UIView, context: Context) {}
+}
+
 /// Tell the window which screen can still answer. An obscured screen
 /// may remain mounted until the sheet above it has disappeared.
 private struct PhoneSheetEscape: UIViewRepresentable {

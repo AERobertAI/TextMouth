@@ -339,6 +339,44 @@ final class PhoneShortcutKeysTests: XCTestCase {
         XCTAssertTrue(waitUntil(within: 20) { wayOut() != nil }, "The second Command-Slash listed nothing")
     }
 
+    /// Settings' key opens Settings from the Library, written in any script,
+    /// and does nothing under a sheet. No shortcut can take it (FR123).
+    func testSettingsHasItsKeyInTheLibrary() throws {
+        var opened = 0
+        var commands = screen(.library, [])
+        XCTAssertNil(commands.openSettings, "A screen has the key unasked")
+        commands.openSettings = { opened += 1 }
+        let window = try keyWindow(showing: UIHostingController(rootView: Color.clear.phoneShortcuts(commands)))
+        XCTAssertTrue(waitUntil(within: 20) { window.shortcutHosts.anyObject?.acceptsKeys == true }, "The screen took no keys")
+        let library = try XCTUnwrap(window.shortcutHosts.anyObject)
+
+        XCTAssertTrue(library.press(PhoneShortcuts.settings, at: 1))
+        XCTAssertTrue(library.press(KeyBinding(key: "б", command: true), latin: ",", at: 2))
+        XCTAssertFalse(library.press(KeyBinding(key: ","), at: 3), "A comma alone is no command")
+        XCTAssertEqual(opened, 2)
+
+        XCTAssertTrue(library.press(PhoneShortcuts.help, at: 4))
+        XCTAssertTrue(waitUntil(within: 20) { !library.belongsToFrontScreen }, "Command-Slash listed nothing")
+        XCTAssertFalse(library.press(PhoneShortcuts.settings, at: 5))
+        XCTAssertEqual(opened, 2, "Settings opened under a sheet")
+
+        XCTAssertNotNil(ShortcutAction.newFolder.refusal(of: PhoneShortcuts.settings))
+    }
+
+    /// The list a screen shows at Command-Slash names the keys that can't be
+    /// changed: its own, and those of the screens it opens, which have no list
+    /// (FR123). Each is a key a button can have.
+    func testTheListNamesTheKeysThatCannotBeChanged() {
+        var library = screen(.library, PhoneShortcuts.library)
+        library.openSettings = {}
+        XCTAssertEqual(library.fixedKeys.map(\.name), ["Settings", "Search Library: Stop", "Book Information: Save"])
+        XCTAssertEqual(library.fixedKeys.map(\.key.accessibleDisplayString), ["Command + Comma", "Command + Period", "Command + Return"])
+        XCTAssertTrue(library.fixedKeys.allSatisfy { $0.key.keyboardShortcut != nil })
+
+        XCTAssertEqual(screen(.reader, PhoneShortcuts.reader).fixedKeys.map(\.name), ["Book Information: Save"])
+        XCTAssertEqual(screen(.recording, PhoneShortcuts.recording).fixedKeys.map(\.name), [])
+    }
+
     /// While a sheet covers the reader, a key does what the sheet has it do,
     /// and Play's does nothing. Once the sheet has gone, though no key closed
     /// it, Play's key is the book's again at its first press (FU89).

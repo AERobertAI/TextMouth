@@ -205,7 +205,24 @@ enum PhoneLibrarySearch {
     static func makeModel(for app: PhoneAppModel) -> LibrarySearchModel {
         makeModel(
             source: app.library.librarySearchSource,
-            opener: PhoneLibrarySearchOpener(app: app)
+            opener: PhoneLibrarySearchOpener(app: app),
+            runner: appRunner
         )
+    }
+
+    /// The engine, over the app's store. For a UI test that asks, each search
+    /// goes on once it has searched its books, until it is stopped.
+    private static var appRunner: LibrarySearchModel.Runner {
+        let engine = LibrarySearchModel.engineRunner(store: .shared)
+        #if os(iOS) && DEBUG
+        if PhoneLaunchRequest.holdsSearches(ProcessInfo.processInfo.environment) {
+            return { query, options, books, limits, isCancelled, report in
+                let outcome = engine(query, options, books, limits, isCancelled, report)
+                while !isCancelled() { Thread.sleep(forTimeInterval: 0.05) }
+                return outcome
+            }
+        }
+        #endif
+        return engine
     }
 }

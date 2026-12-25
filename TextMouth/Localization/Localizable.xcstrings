@@ -150482,7 +150482,7 @@
       }
     },
     "common.keep" : {
-      "comment" : "Choice of the Original audio picker: keep the original audio of a recording or edited audiobook until its book is removed.\nTitle and VoiceOver label of the button that keeps the original file of a book just imported. Title case.",
+      "comment" : "Button of the alert about a file that was not imported: leaves the file on the iPhone.\nChoice of the Original audio picker: keep the original audio of a recording or edited audiobook until its book is removed.\nTitle and VoiceOver label of the button that keeps the original file of a book just imported. Title case.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -582325,6 +582325,318 @@
         }
       }
     },
+    "phoneImport.fileStays" : {
+      "comment" : "In the alert about a file another app sent to the iPhone, which was not imported. The alert's buttons are Try Again, Remove and Keep. %@ is the file's name with its extension. Settings is TextMouth's Settings screen, and Storage its section of that name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يبقى “%@” على هذا الـ iPhone حتى يُستورد أو تزيله. تجده في الإعدادات ضمن «التخزين»."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আমদানি না হওয়া বা আপনি না সরানো পর্যন্ত “%@” এই iPhone-এ থাকে। সেটিংসে “স্টোরেজ”-এর নিচে এটি পাবেন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "„%@“ bleibt auf diesem iPhone, bis die Datei importiert ist oder du sie entfernst. Du findest sie in den Einstellungen unter „Speicher“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” stays on this iPhone until it is imported or you remove it. Settings lists it under Storage."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” permanece en este iPhone hasta que se importe o lo elimines. Aparece en Ajustes, en Almacenamiento."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«%@» تا وقتی وارد نشود یا آن را برندارید در این iPhone می‌ماند. آن را در تنظیمات، زیر «ذخیره‌سازی» می‌یابید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "« %@ » reste sur cet iPhone jusqu’à ce qu’il soit importé ou que vous le retiriez. Il figure dans Réglages, sous Stockage."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” נשאר ב-iPhone הזה עד שייובא או יוסר. הוא מופיע בהגדרות, תחת ״אחסון״."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” तब तक इस iPhone पर रहती है जब तक वह आयात न हो जाए या आप उसे न हटाएँ। वह सेटिंग में “संग्रहण” के नीचे मिलेगी।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” tetap ada di iPhone ini sampai diimpor atau Anda membuangnya. File ini tercantum di Pengaturan, di bawah Penyimpanan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” resta su questo iPhone finché non viene importato o non lo rimuovi. Lo trovi in Impostazioni, in Archiviazione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」は、読み込まれるか取り除かれるまでこの iPhone に残ります。設定の「ストレージ」に表示されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” 파일은 가져오거나 제거할 때까지 이 iPhone에 남아 있습니다. 설정의 저장 공간에 표시됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” blijft op deze iPhone totdat het bestand is geïmporteerd of je het weghaalt. Je vindt het in Instellingen, onder Opslag."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Plik „%@” pozostaje na tym urządzeniu iPhone, dopóki nie zostanie zaimportowany lub go nie usuniesz. Znajdziesz go w Ustawieniach, w sekcji Pamięć."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” fica neste iPhone até ser importado ou até você removê-lo. Ele aparece em Ajustes, em Armazenamento."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файл «%@» остаётся на этом iPhone, пока он не будет импортирован или вы его не уберёте. Он указан в настройках, в разделе «Хранилище»."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "”%@” ligger kvar på den här iPhone tills filen importeras eller du tar bort den. Den finns i Inställningar, under Lagring."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” จะอยู่ใน iPhone เครื่องนี้จนกว่าจะนำเข้าหรือคุณนำออก ดูไฟล์นี้ได้ในการตั้งค่า ใต้ “ที่เก็บข้อมูล”"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”, içe aktarılana veya siz kaldırana kadar bu iPhone'da kalır. Ayarlar'da, Depolama altında listelenir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файл «%@» залишається на цьому iPhone, доки його не буде імпортовано або ви його не вилучите. Його вказано в налаштуваннях, у розділі «Сховище»."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” اس iPhone پر تب تک رہتی ہے جب تک وہ درآمد نہ ہو جائے یا آپ اسے نہ ہٹائیں۔ وہ ترتیبات میں ”اسٹوریج“ کے نیچے ملے گی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” vẫn ở trên iPhone này cho đến khi được nhập hoặc bạn gỡ đi. Bạn có thể tìm thấy tệp trong Cài đặt, ở mục Bộ nhớ."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”会保留在这部 iPhone 上，直到导入完成或你将其移除。你可以在“设置”的“存储”下找到它。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」會保留在這部 iPhone 上，直到輸入完成或你將其移除。你可以在「設定」的「儲存空間」下找到它。"
+          }
+        }
+      }
+    },
+    "phoneImport.filesStay" : {
+      "comment" : "In the alert about several files other apps sent to the iPhone, which were not imported. The alert's buttons are Try Again, Remove and Keep. Settings is TextMouth's Settings screen, and Storage its section of that name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تبقى الملفات على هذا الـ iPhone حتى تُستورد أو تزيلها. تجدها في الإعدادات ضمن «التخزين»."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আমদানি না হওয়া বা আপনি না সরানো পর্যন্ত ফাইলগুলো এই iPhone-এ থাকে। সেটিংসে “স্টোরেজ”-এর নিচে এগুলো পাবেন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Dateien bleiben auf diesem iPhone, bis sie importiert sind oder du sie entfernst. Du findest sie in den Einstellungen unter „Speicher“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The files stay on this iPhone until they are imported or you remove them. Settings lists them under Storage."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Los archivos permanecen en este iPhone hasta que se importen o los elimines. Aparecen en Ajustes, en Almacenamiento."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فایل‌ها تا وقتی وارد نشوند یا آن‌ها را برندارید در این iPhone می‌مانند. آن‌ها را در تنظیمات، زیر «ذخیره‌سازی» می‌یابید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Les fichiers restent sur cet iPhone jusqu’à ce qu’ils soient importés ou que vous les retiriez. Ils figurent dans Réglages, sous Stockage."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הקבצים נשארים ב-iPhone הזה עד שייובאו או יוסרו. הם מופיעים בהגדרות, תחת ״אחסון״."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "फ़ाइलें तब तक इस iPhone पर रहती हैं जब तक वे आयात न हो जाएँ या आप उन्हें न हटाएँ। वे सेटिंग में “संग्रहण” के नीचे मिलेंगी।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "File tetap ada di iPhone ini sampai diimpor atau Anda membuangnya. Semuanya tercantum di Pengaturan, di bawah Penyimpanan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "I file restano su questo iPhone finché non vengono importati o non li rimuovi. Li trovi in Impostazioni, in Archiviazione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ファイルは、読み込まれるか取り除かれるまでこの iPhone に残ります。設定の「ストレージ」に表示されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "파일은 가져오거나 제거할 때까지 이 iPhone에 남아 있습니다. 설정의 저장 공간에 표시됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De bestanden blijven op deze iPhone totdat ze zijn geïmporteerd of je ze weghaalt. Je vindt ze in Instellingen, onder Opslag."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pliki pozostają na tym urządzeniu iPhone, dopóki nie zostaną zaimportowane lub ich nie usuniesz. Znajdziesz je w Ustawieniach, w sekcji Pamięć."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Os arquivos ficam neste iPhone até serem importados ou até você removê-los. Eles aparecem em Ajustes, em Armazenamento."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файлы остаются на этом iPhone, пока они не будут импортированы или вы их не уберёте. Они указаны в настройках, в разделе «Хранилище»."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Filerna ligger kvar på den här iPhone tills de importeras eller du tar bort dem. De finns i Inställningar, under Lagring."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไฟล์จะอยู่ใน iPhone เครื่องนี้จนกว่าจะนำเข้าหรือคุณนำออก ดูไฟล์เหล่านี้ได้ในการตั้งค่า ใต้ “ที่เก็บข้อมูล”"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dosyalar, içe aktarılana veya siz kaldırana kadar bu iPhone'da kalır. Ayarlar'da, Depolama altında listelenir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файли залишаються на цьому iPhone, доки їх не буде імпортовано або ви їх не вилучите. Їх указано в налаштуваннях, у розділі «Сховище»."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فائلیں اس iPhone پر تب تک رہتی ہیں جب تک وہ درآمد نہ ہو جائیں یا آپ انہیں نہ ہٹائیں۔ وہ ترتیبات میں ”اسٹوریج“ کے نیچے ملیں گی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Các tệp vẫn ở trên iPhone này cho đến khi được nhập hoặc bạn gỡ đi. Bạn có thể tìm thấy các tệp trong Cài đặt, ở mục Bộ nhớ."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "这些文件会保留在这部 iPhone 上，直到导入完成或你将其移除。你可以在“设置”的“存储”下找到它们。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "這些檔案會保留在這部 iPhone 上，直到輸入完成或你將其移除。你可以在「設定」的「儲存空間」下找到它們。"
+          }
+        }
+      }
+    },
     "phoneImport.importing" : {
       "comment" : "What VoiceOver says once as one file or folder starts to import on the iPhone. %@ is its name, as in \"Importing Dune\".",
       "extractionState" : "manual",
@@ -583605,6 +583917,318 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "%@缺少%@，第一個是「%@」。若要加入整本書，請同時選取所有檔案或使用「%@」。"
+          }
+        }
+      }
+    },
+    "phoneImport.notImportedHeading" : {
+      "comment" : "Heading in the iPhone's Settings, under Storage, over the files other apps sent that were not imported. Title case.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ملفات لم تُستورد"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আমদানি না হওয়া ফাইল"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nicht importierte Dateien"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Files Not Imported"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Archivos no importados"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فایل‌های واردنشده"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Fichiers non importés"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "קבצים שלא יובאו"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "आयात न हुई फ़ाइलें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "File yang Tidak Diimpor"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "File non importati"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "読み込まれなかったファイル"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "가져오지 못한 파일"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Niet-geïmporteerde bestanden"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Niezaimportowane pliki"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Arquivos não importados"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Неимпортированные файлы"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Filer som inte importerats"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไฟล์ที่ไม่ได้นำเข้า"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "İçe Aktarılmayan Dosyalar"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Неімпортовані файли"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "درآمد نہ ہونے والی فائلیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tệp chưa được nhập"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "未导入的文件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "未輸入的檔案"
+          }
+        }
+      }
+    },
+    "phoneImport.notImportedHint" : {
+      "comment" : "Hint of a row in the iPhone's Settings that names a file that was not imported. Its press opens an alert.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يسأل هل تريد استيراد الملف مرة أخرى أم إزالته."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ফাইলটি আবার আমদানি করবেন না সরাবেন, তা জিজ্ঞাসা করে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Fragt, ob die Datei erneut importiert oder entfernt werden soll."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asks whether to import the file again or remove it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pregunta si quieres volver a importar el archivo o eliminarlo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "می‌پرسد که فایل دوباره وارد شود یا برداشته شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Demande s’il faut importer de nouveau le fichier ou le retirer."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "שואל אם לייבא את הקובץ שוב או להסיר אותו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "पूछता है कि फ़ाइल को फिर से आयात करना है या हटाना है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Menanyakan apakah file akan diimpor lagi atau dibuang."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chiede se importare di nuovo il file o rimuoverlo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ファイルをもう一度読み込むか、取り除くかを尋ねます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "파일을 다시 가져올지 제거할지 묻습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vraagt of het bestand opnieuw moet worden geïmporteerd of weggehaald."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pyta, czy ponownie zaimportować plik, czy go usunąć."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pergunta se você quer importar o arquivo novamente ou removê-lo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Спрашивает, импортировать файл ещё раз или убрать его."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Frågar om filen ska importeras igen eller tas bort."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ถามว่าจะนำเข้าไฟล์อีกครั้งหรือนำออก"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dosyanın yeniden içe aktarılmasını mı yoksa kaldırılmasını mı istediğinizi sorar."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Запитує, чи імпортувати файл знову, чи вилучити його."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "پوچھتا ہے کہ فائل دوبارہ درآمد کرنی ہے یا ہٹانی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hỏi xem nên nhập lại tệp hay gỡ tệp."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "询问是重新导入该文件还是将其移除。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "詢問要重新輸入該檔案還是將其移除。"
           }
         }
       }

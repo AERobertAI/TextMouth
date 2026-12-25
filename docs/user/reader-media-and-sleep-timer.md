@@ -133,6 +133,7 @@ If your headphones take three presses for Previous track, that is nine presses.
 The earlier commands work as usual.
 The command that finishes the pattern only restarts the timer.
 If you have never set one, you hear "No previous sleep timer to restart."
+With the iPhone locked, or another app in front, VoiceOver says nothing for TextMouth: the book's voice says "Timer restarted: 30 minutes." between the sounds of Where Am I?, and then the book plays.
 
 ### The custom timer's minutes
 <!-- id: reader-custom-timer-minutes; keys: custom timer, Adjust minutes, stepper, singular minute, accessibility label; src: TextMouth/Views/Reader/SleepTimerView.swift -->

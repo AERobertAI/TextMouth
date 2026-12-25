@@ -36,6 +36,37 @@ struct PhoneLibraryStatistics: View {
     }
 }
 
+/// Files Not Imported: the files other apps sent that the library doesn't
+/// have, each with the space it takes, while there are any (B274). A press
+/// asks in the library's alert, as the failed import did, whether to try the
+/// file again, remove it or keep it.
+struct PhoneFilesNotImported: View {
+    /// The library whose alert asks.
+    let library: LibraryViewModel
+    /// The importer, which knows the files.
+    @ObservedObject private var copier = PhoneImportCopier.shared
+
+    /// Rows for `library`'s alert.
+    init(library: LibraryViewModel) {
+        self.library = library
+    }
+
+    var body: some View {
+        if !copier.keptFiles.isEmpty {
+            PhoneGroupHeading(PhoneImportWording.notImportedHeading)
+            ForEach(copier.keptFiles) { file in
+                let size = ImportProgressWording.size(file.bytes)
+                Button { library.presentAlert("", title: file.id, keeping: [file.url]) } label: {
+                    PhoneValueRow(name: file.id, value: size)
+                }
+                .accessibilityLabel(file.id)
+                .accessibilityValue(size)
+                .accessibilityHint(PhoneImportWording.notImportedHint)
+            }
+        }
+    }
+}
+
 /// Library Maintenance: Find Duplicate Books and Redo Text Extraction.
 ///
 /// **For VoiceOver and braille.** Each command is a button whose hint says

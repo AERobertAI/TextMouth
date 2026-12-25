@@ -138,6 +138,15 @@ struct ImportedBook {
         !keepsOriginal && !isFromFolder && !tookOnlyPartOfOriginal && !lacksSound && !isFromWeb
     }
 
+    /// Whether the book has all that its original holds and TextMouth reads,
+    /// so that the iPhone may let go of a file another app sent (B274). Less
+    /// strict than `mayDeleteOriginal`, as the sender still has the original:
+    /// the text beside a talking book's audio, a narrated EPUB's pictures and
+    /// a folder's other files don't keep it.
+    var holdsAllOfOriginal: Bool {
+        !keepsOriginal && !lacksSound && !leftOutTranscript && archiveLeftovers?.otherBooks.isEmpty != false
+    }
+
     /// What the reader is told when "After Importing a Book" would have
     /// deleted this book's original, or asked about it, but cannot: the
     /// words of every kept original, then why. One that holds sound the book

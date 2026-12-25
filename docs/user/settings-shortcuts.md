@@ -236,6 +236,8 @@ Leave the field, with Tab, to use those keys as shortcuts.
   In Headings, Control-C is Current Heading.
   Go Back, Command-Left Bracket, does what "Return to previous reading position" does in the reader, and leaves a folder in the Library.
   A command pressed twice, for the double-press shortcuts, uses the same wait as the Mac.
+- Three buttons have the Mac's own key, which can't be changed: Settings in the Library (Command-Comma), Stop while Search Library searches (Command-Period), and Save in Book Information (Command-Return).
+  The last two work while you type in a field, and Command-Slash lists them in the Library.
 - A key for a row of the Library, such as Command-Delete, acts on the row VoiceOver is on, and on none while VoiceOver is on Back, the title, or a heading.
 - Command-Slash opens a list of the shortcuts the screen has.
   Holding Command alone does not open TextMouth's list.

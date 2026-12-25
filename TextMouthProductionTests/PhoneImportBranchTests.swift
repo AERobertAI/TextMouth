@@ -166,9 +166,11 @@ final class PhoneImportBranchTests: XCTestCase {
     /// Mac's has no title, as before.
     func testAFailedImportsAlertIsTitledOnThePhone() throws {
         let source = try Self.source("ViewModels/LibraryViewModel+Import.swift")
-        let branch = try Self.iOSBranch(after: "private func presentImportError(_ error: Error) {", in: source)
-        XCTAssertTrue(branch.contains("presentAlert(error.localizedDescription, title: ImportProgressWording.nothingImportedTitle)"))
-        XCTAssertTrue(source.contains("        #else\n        presentAlert(error.localizedDescription)\n        #endif"))
+        let branch = try Self.iOSBranch(after: "private func presentImportError(_ error: Error, importing source: URL? = nil) {", in: source)
+        XCTAssertTrue(branch.contains(
+            "presentAlert(error.localizedDescription, title: ImportProgressWording.nothingImportedTitle, keeping: kept)"
+        ))
+        XCTAssertTrue(source.contains("        #else\n        presentAlert(error.localizedDescription, keeping: kept)\n        #endif"))
     }
 
     /// When the system's picker itself fails, the phone's sheet closes and the

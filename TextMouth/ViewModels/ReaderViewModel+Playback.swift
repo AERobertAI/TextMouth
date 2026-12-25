@@ -469,7 +469,7 @@ extension ReaderViewModel {
     /// it paused, or the one whose resume an announcement that ended by
     /// itself still owes, stays paused (`endWhereAmIWithoutResuming()`), and
     /// a Play held for its end (`isPlayHeldByWhereAmI`) is let go, the book
-    /// left as it was before the Play.
+    /// left as it was before the Play, and the sleep timer waits for the next.
     ///
     /// A play waiting to start, for its chapter's speech or files, for the
     /// announcement's end (`isChapterHeldByWhereAmI`), or for a package
@@ -484,6 +484,7 @@ extension ReaderViewModel {
         silenceWhereAmI()
         isPlayHeldByWhereAmI = false
         endWhereAmIWithoutResuming()
+        haltSleepTimerOverSilence()
         return true
     }
 
@@ -2029,6 +2030,7 @@ extension ReaderViewModel {
             isPlayHeldByWhereAmI = false
             DiagnosticLog.trace(.playback, "play: Where Am I ended; starting the book for the Play pressed during it")
             playOrResume()
+            haltSleepTimerOverSilence()
             return
         }
         guard let awaited = chapterSpeechCache.awaitedByPlay,
@@ -3585,12 +3587,7 @@ extension ReaderViewModel {
                 playForSleepTimerOnceLoaded()
             } else {
                 playUnlessUnderWay()
-                // A book that doesn't play after all, such as a finished one,
-                // whose Play may only say so, leaves the time as it is, and
-                // so does one that waits for its audio to be converted.
-                if isSilentUnderItsSleepTimer || isWaitingForConversion {
-                    sleepTimerService.pauseCountdown(by: readerID)
-                }
+                haltSleepTimerOverSilence()
             }
         }
     }

@@ -143,6 +143,8 @@ The shared `ShortcutPressDispatcher` handles double presses.
 While a keyboard is connected (`PhoneHardwareKeyboard`), menus, VoiceOver actions, and the hints of buttons name the keys their screen takes (`PhoneShortcuts.namedKeys(of:on:)`).
 The Add to Library sheet takes the Library's keys for its own choices (`PhoneShortcuts.imports`), so that a press does what the row's hint says (B200).
 `PhoneBookmarksSheet` takes Add Bookmark's key the same way while its list is empty.
+Settings' Command-Comma is `PhoneShortcuts.openSettings`, which the Library alone has.
+Stop's and Save's keys must work in a field, so SwiftUI has them (`phoneButtonKey` in `PhoneSheetButton.swift`), and each checks that its screen is in front (FR123); Command-Slash's list names all three (`fixedKeys`).
 While only sheets cover the reader or the Library, the front sheet takes the keys a Mac sheet takes (`PhoneShortcuts.inSheet`, FU89), except while a text field has the keyboard; another sheet's key replaces the open sheet unless Book Info or Export is open.
 A menu shows them as an item's second line (`PhoneMenuItem`), and an action says them after its name.
 A Shift fallback on a skip asks for the second step.

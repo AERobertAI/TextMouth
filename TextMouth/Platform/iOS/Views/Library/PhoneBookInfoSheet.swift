@@ -356,19 +356,26 @@ private struct PhoneBookInfoForm<Fields: View>: View {
                 }
             }
             .phoneSheetEscape { if !isReadingAgain { dismiss() } }
+            .phoneButtonKey(PhoneAppWording.save, PhoneShortcuts.saveBookInformation, isEnabled: isSaveEnabled) {
+                save { dismiss() }
+            }
             .navigationTitle(PhoneLibraryVocabulary.bookInformation)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // In this order, so VoiceOver reads the title, then Cancel,
                 // then Save (the spec).
                 PhoneSheetButton(title: PhoneAppWording.cancel, isEnabled: !isReadingAgain) { dismiss() }
-                PhoneSheetButton(title: PhoneAppWording.save, isEnabled: canSave && !isReadingAgain) {
+                PhoneSheetButton(title: PhoneAppWording.save, isEnabled: isSaveEnabled) {
                     save { dismiss() }
                 }
             }
         }
     }
 
+    /// Whether Save, and its key, can be pressed now.
+    private var isSaveEnabled: Bool {
+        canSave && !isReadingAgain
+    }
 }
 
 private extension EnvironmentValues {

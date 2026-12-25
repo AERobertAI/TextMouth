@@ -322,6 +322,8 @@ This is how the iPhone team builds and runs the app there.
     - `TEXTMOUTH_UI_TEXT_DRAFT` supplies nonempty text for a sandbox draft.
     - `TEXTMOUTH_UI_DAMAGED_INDEX=1` gives the sandbox an unreadable index before library startup.
     - In the sandbox, `TEXTMOUTH_UI_KEYBOARD=1` takes a hardware keyboard to be connected, so menus name their keys; any other sandboxed launch has none.
+    - In the sandbox, `TEXTMOUTH_UI_HELD_SEARCH=1` lets each search of Search Library go on until it is stopped.
+    - In the sandbox, `TEXTMOUTH_UI_INBOX` names the folder that stands for the app's Inbox, whose files TextMouth removes once the library has them.
     - In the sandbox, `TEXTMOUTH_UI_LARGE_ARCHIVE` gives a file name, and the question about a large archive asks about it, with no archive opened.
     - In the sandbox, `TEXTMOUTH_UI_CONVERSION` gives a book's title, and the Library shows that book's audio being converted, with nothing converted.
     - In the simulator's test sandbox, `TEXTMOUTH_UI_KEYS` names an empty temporary folder by its absolute path; each key going down leaves a file there that says whether it counted as free, and what each screen that takes shortcuts answered before and after.

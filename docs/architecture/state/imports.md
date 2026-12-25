@@ -157,6 +157,26 @@ An entry in `PhoneImport/importing.json` can hold `finished` with counts for `im
 If a folder question outlives the process, startup can report that result and exclude completed copies from the request to add missing files again.
 Older records omit the field.
 
+## Files sent to the iPhone
+<!-- id: phone-sent-files; keys: Inbox, AirDrop, B274, importEnded, errorFiles, sentFile, wholeIn; src: TextMouth/Phone/PhoneSentFiles.swift, TextMouth/Phone/PhoneImportHolding.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
+
+iOS puts a file sent by another app in `Documents/Inbox`, and only its scratch copy is imported.
+`PhoneSentFiles` decides when the file itself can go.
+
+- `LibraryViewModel.importEnded` hears how the import of each source ended, with the books that hold all of it, or nil.
+  A book without its sound or transcript (`ImportedBook.holdsAllOfOriginal`) and an archive with `ZipImportResult.keepsOriginal` count as not whole.
+- Once nothing imports and no question waits, `settle(saving:)` names the files that can be removed.
+  The library's index is written first: while it can't be, nothing goes.
+- A file that belongs to another's book, such as a playlist's track, goes only if every book sent with it came in.
+  A book no import told of, as after Cancel Import, stays, and `sweep()` says so once.
+- Everything else in the Inbox stays and is published as `PhoneImportCopier.keptFiles` for Settings.
+  There is no other list, and it shows hidden files too, so no file can be there unseen.
+- `presentAlert(_:title:keeping:)` hands the files to the library's alert as `errorFiles`, which gives it Try Again, Remove and Keep.
+  Try Again takes along the tracks, page files and later volumes that the import needs (`withCompanions(_:in:)`).
+- `importing.json` keeps `sentFile`, the name in the Inbox, and `wholeIn`, the IDs of the books that hold all of it.
+  At the next launch, once the library has started, a file goes only if the library lists those books.
+  One whose import was stopped is offered in the alert, once.
+
 ## Packages and originals
 <!-- id: packages-originals; keys: tmb, package import, reinstate, original file, Trash, ID collision, add back, B141; src: TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Models/RemovedFromLibraryMarker.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/Parsers/PackageFileNames.swift, TextMouth/Services/LegacyBookMigration.swift -->
 

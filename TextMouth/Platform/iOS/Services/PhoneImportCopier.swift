@@ -19,8 +19,10 @@ import UIKit
 ///   (`PhoneImportQuestion.automaticAnswer(for:)`);
 /// - keeps a background task while anything imports, and the screen awake
 ///   while the app is in front;
-/// - sweeps its scratch copies and the Inbox once nothing imports and no
-///   question waits, and at launch;
+/// - sweeps its scratch copies once nothing imports and no question waits,
+///   and at launch;
+/// - leaves a file another app sent in the Inbox until the library has it,
+///   and offers one that failed again (`PhoneSentFiles`, B274);
 /// - keeps the names of what imports in a small file, so a close that stops
 ///   an import is named at the next launch (`PhoneImportRecord`).
 @MainActor
@@ -53,6 +55,9 @@ final class PhoneImportCopier: ObservableObject {
     @Published private(set) var isUnderWay = false
     /// The question the sheet asks now, nil while none waits.
     @Published private(set) var question: PhoneImportQuestion?
+    /// The files other apps sent that the library doesn't have and nothing
+    /// imports now, which Settings lists under Storage (B274).
+    @Published private(set) var keptFiles: [PhoneSentFiles.Kept] = []
     /// The folder the Add to Library sheet imports into while it shows; nil
     /// while it doesn't.
     @Published var addToLibraryFolder: PhoneAddToLibraryRequest?
@@ -64,6 +69,13 @@ final class PhoneImportCopier: ObservableObject {
     private let model: PhoneAppModel
     /// What is held, and when the last hand-off was.
     private var holding = PhoneImportHolding()
+    /// The files other apps sent, and which of them the library has.
+    private var sentFiles = PhoneSentFiles(inbox: PhoneImportCopier.inboxFolder)
+    /// Those of them that Cancel Import kept from the library, to be told of.
+    private var stoppedFiles: [URL] = []
+    /// Removes the app's own files, one removal after another, so that a list
+    /// of the Inbox made for an earlier one never replaces a later one's.
+    private let removals = DispatchQueue(label: "com.textmouth.phone-import-removals", qos: .utility)
     /// Requests waiting for the copy under way.
     private var waiting: [Request] = []
     /// The copy under way.
@@ -151,12 +163,22 @@ final class PhoneImportCopier: ObservableObject {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.releaseHeldFiles() }
+            MainActor.assumeIsolated {
+                self?.releaseHeldFiles()
+                self?.tellOfLastRun()
+            }
         }
         // Update the launch report synchronously, before a question
         // can appear. The record holds no book text or secret.
         library.archiveReport = { archive, result in
             PhoneImportRecord.recordArchive(archive, finishedWith: result, in: Self.recordFile)
+        }
+        // A sent file whose import failed is still here, to be offered again.
+        library.importEnded = { [weak self] source, books in
+            guard let self, let file = sentFiles.ended(source, cameIn: books != nil) else { return nil }
+            guard let books else { return sentFiles.stillHere([file]).first }
+            PhoneImportRecord.noteWhole(source, in: books, recordedIn: Self.recordFile)
+            return nil
         }
         // Read, then removed, before this run's first import writes its own.
         lastRun = PhoneImportRecord.load(from: Self.recordFile)
@@ -197,12 +219,24 @@ final class PhoneImportCopier: ObservableObject {
     }
 
     /// Tells the earlier run's report, once. An unfinished import asks for a
-    /// retry, and an archive whose books came in gives only its counts.
+    /// retry, and an archive whose books came in gives only its counts. An
+    /// unfinished import of a file still in the Inbox is offered again in the
+    /// alert a failed one has (B274). Only a library that has started knows
+    /// what came in: one that is found later is asked then.
     private func tellOfLastRun() {
-        let imported = Set(library.library.books.compactMap(\.sourceFilePath))
-        let report = lastRun?.launchReport(importedPaths: imported)
+        guard library.hasStartedLibrary, var record = lastRun else { return }
         lastRun = nil
-        if let report { library.tellOfImport(report) }
+        let books = library.library.books
+        let imported = Set(books.compactMap(\.sourceFilePath))
+        remove(sentFiles.files(named: record.takeSentFilesInLibrary(listed: Set(books.map(\.id)), importedPaths: imported)))
+        let stopped = record.takeStoppedSentFiles(importedPaths: imported) { !sentFiles.files(named: [$0]).isEmpty }
+        if let report = record.launchReport(importedPaths: imported) { library.tellOfImport(report) }
+        if let words = PhoneImportWording.stoppedWhenClosed(stopped.map(\.name), asksToAddAgain: false) {
+            library.presentAlert(
+                words, title: ImportProgressWording.nothingImportedTitle,
+                keeping: sentFiles.files(named: stopped.compactMap(\.sentFile))
+            )
+        }
     }
 
     /// How long after the first screen appears what a close stopped is said:
@@ -295,11 +329,64 @@ final class PhoneImportCopier: ObservableObject {
         receiveOpenedFiles(holding.takeHeldFiles())
     }
 
+    // MARK: - Files That Stay (B274)
+
+    /// Imports `files` again, each still in the Inbox, as if just sent, with
+    /// the files their import needs (`PhoneSentFiles.withCompanions(_:in:)`):
+    /// once the alert that offered it has closed, which would cut off
+    /// "Importing Dune".
+    func tryAgain(_ files: [URL]) {
+        let inbox = sentFiles.inbox
+        VoiceOverAnnouncer.afterSheetCloses { [weak self] in
+            Task { @MainActor in
+                let sent = await Task.detached(priority: .userInitiated) {
+                    PhoneSentFiles.withCompanions(files, in: inbox)
+                }.value
+                self?.receiveOpenedFiles(sent)
+            }
+        }
+    }
+
+    /// Removes `files` for good, as the listener asked in the alert about
+    /// them, and says so in another if one can't be removed.
+    func removeSentFiles(_ files: [URL]) {
+        remove(sentFiles.stillHere(files)) { [weak self] error in
+            self?.library.presentAlert(error.localizedDescription)
+        }
+    }
+
+    /// Removes `items`, the app's own files, off the main thread, then lists
+    /// what stays in the Inbox. `failed` hears the first error, if any.
+    private func remove(_ items: [URL], failed: (@MainActor (Error) -> Void)? = nil) {
+        let inbox = sentFiles.inbox
+        removals.async { [weak self] in
+            var problems: [Error] = []
+            for item in items {
+                do { try FileManager.default.removeItem(at: item) } catch { problems.append(error) }
+            }
+            // Constants, for the closure that crosses to the main thread.
+            let (copier, problem, found) = (self, problems.first, PhoneSentFiles.list(in: inbox))
+            DispatchQueue.main.async {
+                copier?.showKeptFiles(among: found)
+                if let problem { failed?(problem) }
+            }
+        }
+    }
+
+    /// Publishes the files of the Inbox, `found`, that nothing imports now.
+    private func showKeptFiles(among found: [PhoneSentFiles.Kept]) {
+        let busy = holding.heldFiles + waiting.flatMap(\.urls) + (run?.sources ?? []) + sentFiles.underWay
+        let names = Set(busy.map(\.lastPathComponent))
+        let kept = found.filter { !names.contains($0.id) }
+        if kept != keptFiles { keptFiles = kept }
+    }
+
     // MARK: - Copying
 
     /// Queues `request` behind any copy under way, and starts it when none is.
     private func enqueue(_ request: Request) {
         waiting.append(request)
+        showKeptFiles(among: keptFiles)
         startNextCopy()
         updateUnderWay()
     }
@@ -336,12 +423,18 @@ final class PhoneImportCopier: ObservableObject {
     /// says why nothing was imported, in the library's alert, titled as the
     /// spec asks: "Nothing Imported"; then the next copy starts.
     private func copied(_ request: Request, outcome: PhoneImportCopyRun.Outcome, protected: [ImportPasswordRequest.File]) {
+        let copies = run?.copies ?? []
         run = nil
+        // Whatever stopped the copy, a file another app sent is still here.
+        let kept = sentFiles.stillHere(request.urls)
         switch outcome {
-        case .copied(let copies):
-            removeInboxOriginals(of: request.urls)
-            record(copies: copies, replacingLast: request.urls.count)
-            Self.handOver(copies, protected: protected, to: request.destination, into: library) { [weak self] in
+        case .copied(let books):
+            sentFiles.handOver(
+                request.urls, copiedTo: copies, books: LibraryViewModel.bookSources(books).books,
+                cancellation: library.importOperationQueue.currentCancellation
+            )
+            record(books: books, among: copies, of: request.urls)
+            Self.handOver(books, protected: protected, to: request.destination, into: library) { [weak self] in
                 // A long answer can outlast the sweep grace. Start it
                 // only now, before the import queue publishes activity.
                 self?.holding.noteHandOff(at: Date())
@@ -351,19 +444,23 @@ final class PhoneImportCopier: ObservableObject {
             let reason = names.count == 1
                 ? ImportFailure(fileName: names[0], step: .copying, underlying: CocoaError(.fileWriteOutOfSpace)).errorDescription
                 : ImportFailure.outOfSpaceDescription
-            library.presentAlert(reason ?? ImportFailure.outOfSpaceDescription, title: ImportProgressWording.nothingImportedTitle)
+            library.presentAlert(
+                reason ?? ImportFailure.outOfSpaceDescription, title: ImportProgressWording.nothingImportedTitle, keeping: kept
+            )
         case .stalled(let name):
             library.tellOfImport(PhoneImportWording.downloadFailed(name))
         case .cancelled:
             // The library says so as Cancel Import is pressed, or as the
             // import it stops with this copy ends.
-            break
+            stoppedFiles += request.urls
         case .failed(let name, let description):
             let underlying = NSError(domain: NSCocoaErrorDomain, code: NSFileReadUnknownError, userInfo: [
                 NSLocalizedDescriptionKey: description,
             ])
             let failure = ImportFailure(fileName: name, step: .readingSource, underlying: underlying)
-            library.presentAlert(failure.errorDescription ?? description, title: ImportProgressWording.nothingImportedTitle)
+            library.presentAlert(
+                failure.errorDescription ?? description, title: ImportProgressWording.nothingImportedTitle, keeping: kept
+            )
         }
         startNextCopy()
         updateUnderWay()
@@ -422,6 +519,7 @@ final class PhoneImportCopier: ObservableObject {
     /// Stops the copy under way and those waiting, and the shared imports:
     /// the progress card's Cancel Import.
     func cancelImports() {
+        stoppedFiles += waiting.flatMap(\.urls)
         waiting.removeAll()
         run?.cancel()
         library.cancelImports()
@@ -533,49 +631,36 @@ final class PhoneImportCopier: ObservableObject {
         }
     }
 
-    /// Removes every scratch copy and every Inbox file past its grace, and
+    /// Removes every scratch copy, the sent files the library now has, and
     /// the record of what imported: the app's own files, at run time, which
     /// nothing needs once the import is over. What to remove is listed here,
     /// on the main thread, so a copy that starts a moment later is never in
     /// the list; the removing is done off it.
+    ///
+    /// A sent file goes only once the library's index with its book is on the
+    /// disk. While that can't be written, nothing goes: the next sweep looks
+    /// again, or the next launch, from the record. The listener hears of the
+    /// files that stay because of Cancel Import or of a question cancelled,
+    /// which no alert told of.
     private func sweep() {
+        guard let (whole, untold) = sentFiles.settle(saving: { LibraryPersistenceService.saveAndWait(library.library) }) else { return }
         let manager = FileManager.default
         try? manager.removeItem(at: Self.recordFile)
         let scratchRoot = PhoneImportCopyPlan.scratchRoot(in: manager.temporaryDirectory)
-        var doomed = (try? manager.contentsOfDirectory(at: scratchRoot, includingPropertiesForKeys: nil)) ?? []
-        if let inbox = Self.inboxFolder {
-            let keys: Set<URLResourceKey> = [.addedToDirectoryDateKey, .creationDateKey]
-            let now = Date()
-            for item in (try? manager.contentsOfDirectory(at: inbox, includingPropertiesForKeys: Array(keys))) ?? [] {
-                let values = try? item.resourceValues(forKeys: keys)
-                if PhoneImportHolding.sweepsInboxFile(addedAt: values?.addedToDirectoryDate ?? values?.creationDate, at: now) {
-                    doomed.append(item)
-                }
-            }
-        }
-        guard !doomed.isEmpty else { return }
-        let removing = doomed
-        DispatchQueue.global(qos: .utility).async {
-            for item in removing { try? FileManager.default.removeItem(at: item) }
-        }
-    }
-
-    /// Removes each of `sources` that is the app's own copy in its Inbox,
-    /// which its scratch copy has now replaced. A file opened in place is
-    /// another app's, and is never touched.
-    private func removeInboxOriginals(of sources: [URL]) {
-        guard let inbox = Self.inboxFolder else { return }
-        let ownCopies = sources.filter { PhoneImportCopyPlan.isInside($0, folder: inbox) }
-        guard !ownCopies.isEmpty else { return }
-        DispatchQueue.global(qos: .utility).async {
-            for copy in ownCopies { try? FileManager.default.removeItem(at: copy) }
-        }
+        let scratch = (try? manager.contentsOfDirectory(at: scratchRoot, includingPropertiesForKeys: nil)) ?? []
+        remove(scratch + whole)
+        let staying = Set(sentFiles.stillHere(stoppedFiles + untold).map(\.lastPathComponent)).subtracting(whole.map(\.lastPathComponent))
+        stoppedFiles = []
+        if !staying.isEmpty { library.tellOfImport(PhoneImportWording.alertMessage("", keeping: Array(staying))) }
     }
 
     /// `Documents/Inbox`, where iOS puts a copy of a file Mail and other
     /// apps send; nil if there is no Documents folder.
     private static var inboxFolder: URL? {
-        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?
+        #if DEBUG
+        if let folder = PhoneLaunchRequest.inbox(ProcessInfo.processInfo.environment) { return folder }
+        #endif
+        return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?
             .appendingPathComponent("Inbox", isDirectory: true)
     }
 
@@ -595,18 +680,31 @@ final class PhoneImportCopier: ObservableObject {
         let names = urls.map(PhoneImportWording.displayName(of:))
         lastRun?.leaveOut(addedAgain: names)
         var record = PhoneImportRecord.load(from: Self.recordFile) ?? PhoneImportRecord()
-        record.entries += names.map { PhoneImportRecord.Entry(name: $0, copyPath: nil) }
+        record.entries += zip(names, urls).map { PhoneImportRecord.Entry(name: $0, copyPath: nil, sentFile: sentName(of: $1)) }
         try? record.save(to: Self.recordFile)
     }
 
     /// Only one copy runs at a time. Replace its provisional entries
     /// together, so grouped tracks never look interrupted after a restart
-    /// and identically named books keep their own paths.
-    private func record(copies: [URL], replacingLast count: Int) {
-        guard var record = PhoneImportRecord.load(from: Self.recordFile), record.entries.count >= count else { return }
-        record.entries.removeLast(count)
-        record.entries += copies.map { PhoneImportRecord.Entry(name: PhoneImportWording.displayName(of: $0), copyPath: $0.path) }
+    /// and identically named books keep their own paths. `books` are those
+    /// of `copies`, the copies of `sources` in the same order, that are
+    /// imported as books.
+    private func record(books: [URL], among copies: [URL], of sources: [URL]) {
+        guard var record = PhoneImportRecord.load(from: Self.recordFile), record.entries.count >= sources.count else { return }
+        let origins = Dictionary(zip(copies, sources)) { first, _ in first }
+        record.entries.removeLast(sources.count)
+        record.entries += books.map { book in
+            PhoneImportRecord.Entry(
+                name: PhoneImportWording.displayName(of: book), copyPath: book.path, sentFile: origins[book].flatMap(sentName(of:))
+            )
+        }
         try? record.save(to: Self.recordFile)
+    }
+
+    /// The name in the Inbox of `url`, a file another app sent; nil for one
+    /// that was picked or opened in place.
+    private func sentName(of url: URL) -> String? {
+        sentFiles.isSent(url) ? url.lastPathComponent : nil
     }
 }
 

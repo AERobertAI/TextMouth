@@ -88,6 +88,22 @@ How books are added is in [Adding books](adding-books.md).
 - On the iPhone, alerts and import questions take turns and wait for a sheet or editor to close.
   If the file picker fails, Nothing Imported gives the system's reason.
 
+### A file sent to the iPhone that wasn't imported
+<!-- id: sent-file-not-imported; keys: AirDrop, Files Not Imported, Try Again, Remove, Keep, failed import; src: TextMouth/Phone/PhoneSentFiles.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Platform/iOS/App/PhoneRootView.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/Platform/iOS/Views/Settings/PhoneLibraryStorageRows.swift -->
+
+A file that reaches the iPhone by AirDrop or from another app stays there when its import fails.
+
+- The alert gives the reason, says that the file is still on the iPhone and has three buttons.
+  Try Again imports the file again, Remove deletes it from the iPhone, and Keep leaves it for later.
+- To find a file you kept, open Settings and go to Files Not Imported under [Storage](settings-storage.md).
+  Each file is listed with its size.
+  Double tap one for the same three buttons.
+  The heading is there only while there are such files.
+- A ZIP archive stays too when a book in it failed or it held no book, and any file whose book came in without its sound or transcript.
+- If TextMouth closed during the import, the next launch says so and offers the file again.
+- After Cancel Import, or Cancel in a question about the file, it stays as well, and VoiceOver says so.
+- Once the library with the book is saved, TextMouth removes the sent file by itself.
+
 ### Cancel and speaking the overlay
 <!-- id: cancel-speaking-overlay; keys: Cancelling now, Cancelling after this book, Speak Import Progress, No import is under way, Information shortcut; src: TextMouth/Phone/PhoneImportWording.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/App/MenuCommands.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/Parsers/BookFormat.swift; status: incomplete; issues: FU48 -->
 

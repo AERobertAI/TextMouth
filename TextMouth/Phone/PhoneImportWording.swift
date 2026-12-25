@@ -87,8 +87,9 @@ enum PhoneImportWording {
     /// imports ran: "Importing “Dune” was stopped when TextMouth closed. Add
     /// it again." Two or three are named ("Importing “Dune” and “Emma” was
     /// stopped..."), and more are counted ("Importing 5 books was
-    /// stopped..."), each ending "Add them again." Nil for none.
-    static func stoppedWhenClosed(_ names: [String]) -> String? {
+    /// stopped..."), each ending "Add them again." unless `asksToAddAgain` is
+    /// false, as over files still on the iPhone (B274). Nil for none.
+    static func stoppedWhenClosed(_ names: [String], asksToAddAgain: Bool = true) -> String? {
         guard !names.isEmpty else { return nil }
         // Each case is a whole sentence, so a language may order it as it likes.
         let stopped: String
@@ -100,12 +101,47 @@ enum PhoneImportWording {
             // Translators: First sentence of what VoiceOver says at launch when TextMouth had closed during the import of four or more files. %lld is how many.
             stopped = InterfaceText.line("phoneImport.stoppedWhenClosed.books", "Importing \(number: names.count) books was stopped when TextMouth closed.")
         }
+        guard asksToAddAgain else { return stopped }
         let again = names.count == 1
             // Translators: Last sentence of what VoiceOver says at launch when TextMouth had closed during the import of one file.
             ? InterfaceText.line("phoneImport.stoppedWhenClosed.again", "Add it again.")
             // Translators: Last sentence of what VoiceOver says at launch when TextMouth had closed during the import of several files.
             : InterfaceText.line("phoneImport.stoppedWhenClosed.them", "Add them again.")
         return SentenceWording.joined([stopped, again])
+    }
+
+    // MARK: - A Sent File That Stays (B274)
+
+    /// What the library's alert says of `files`, by name, that another app
+    /// sent and that the library doesn't have: `reason`, unless it is empty, and
+    /// then where they are. Only `reason` for no files, as in every other alert.
+    static func alertMessage(_ reason: String, keeping files: [String]) -> String {
+        let stays = switch files.count {
+        case 0: ""
+        // Translators: In the alert about a file another app sent to the iPhone, which was not imported. The alert's buttons are Try Again, Remove and Keep. %@ is the file's name with its extension. Settings is TextMouth's Settings screen, and Storage its section of that name.
+        case 1: InterfaceText.line("phoneImport.fileStays", "“\(files[0])” stays on this iPhone until it is imported or you remove it. Settings lists it under Storage.")
+        // Translators: In the alert about several files other apps sent to the iPhone, which were not imported. The alert's buttons are Try Again, Remove and Keep. Settings is TextMouth's Settings screen, and Storage its section of that name.
+        default: InterfaceText.line("phoneImport.filesStay", "The files stay on this iPhone until they are imported or you remove them. Settings lists them under Storage.")
+        }
+        return [reason, stays].filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
+    /// The button that leaves such a file where it is.
+    static var keep: String {
+        // Translators: Button of the alert about a file that was not imported: leaves the file on the iPhone.
+        InterfaceText.line("common.keep", "Keep")
+    }
+
+    /// The heading of such files in Settings, under Storage.
+    static var notImportedHeading: String {
+        // Translators: Heading in the iPhone's Settings, under Storage, over the files other apps sent that were not imported. Title case.
+        InterfaceText.line("phoneImport.notImportedHeading", "Files Not Imported")
+    }
+
+    /// The hint of each of them there.
+    static var notImportedHint: String {
+        // Translators: Hint of a row in the iPhone's Settings that names a file that was not imported. Its press opens an alert.
+        InterfaceText.line("phoneImport.notImportedHint", "Asks whether to import the file again or remove it.")
     }
 
     // MARK: - What the Phone Can't Import Yet

@@ -131,6 +131,78 @@ final class WhereAmIAnnouncementEndTests: XCTestCase {
         XCTAssertEqual(harbour.sounds.played, [.whereAmIStart, .whereAmIEnd])
     }
 
+    // MARK: - Words Before the Book (B131)
+
+    /// What the restart gesture says with the iPhone locked is spoken between
+    /// Where Am I?'s two sounds, and the book plays after it: one that played
+    /// goes on, and a paused one starts. A pause meanwhile stands.
+    func testWordsInTheBooksVoiceComeBeforeTheBook() throws {
+        let harbour = try openPlayingAudiobook("Words Before the Book")
+        let reader = harbour.reader
+        let words = "Timer restarted: 30 minutes."
+        /// Has the words said, and returns their utterance.
+        func say() throws -> AVSpeechUtterance {
+            reader.sayInTheBooksVoiceThenPlay(words)
+            XCTAssertTrue(reader.isWhereAmISpeaking, "Nothing speaks")
+            XCTAssertFalse(isPlaying(reader), "The book plays under the words")
+            return try XCTUnwrap(harbour.announcements.utterances.last)
+        }
+
+        let overThePlayingBook = try say()
+        XCTAssertEqual(overThePlayingBook.speechString, words)
+        deliver(finishOf: overThePlayingBook, to: reader)
+        harbour.endSound.passEndSound()
+        XCTAssertTrue(isPlaying(reader), "The book did not go on")
+        XCTAssertEqual(harbour.sounds.played, [.whereAmIStart, .whereAmIEnd])
+
+        reader.pause()
+        deliver(finishOf: try say(), to: reader)
+        harbour.endSound.passEndSound()
+        XCTAssertTrue(waitUntil(timeout: 5) { isPlaying(reader) }, "The paused book did not start")
+
+        // They take a summary's place, and the book still plays after them.
+        _ = try pressWhereAmI(in: harbour)
+        deliver(finishOf: try say(), to: reader)
+        harbour.endSound.passEndSound()
+        XCTAssertTrue(isPlaying(reader), "The book did not go on after a summary cut short")
+
+        _ = try say()
+        reader.pause()
+        XCTAssertFalse(reader.isWhereAmISpeaking, "Pause left the words speaking")
+        XCTAssertFalse(harbour.endSound.hasWorkWaiting, "The book waits to play after a pause")
+        XCTAssertFalse(isPlaying(reader))
+    }
+
+    /// The timer the gesture restarted keeps its time while the book stays
+    /// silent: after Play/Pause has cut its words short, and after the words
+    /// of a finished book, whose Play only says that it is finished. It once
+    /// ran out over the silence.
+    func testTheRestartedTimerWaitsForABookThatStaysSilent() throws {
+        let harbour = try openPlayingAudiobook("Timer of a Silent Book")
+        let reader = harbour.reader
+        let timer = reader.sleepTimerService
+        defer { timer.stop() }
+        reader.pause()
+        reader.startSleepTimer(duration: .minutes(30))
+        reader.sayInTheBooksVoiceThenPlay("Timer restarted: 30 minutes.")
+        reader.togglePlayPause()
+
+        XCTAssertFalse(reader.whereAmIWillPlayBook, "The book plays after a pause")
+        XCTAssertTrue(timer.isActive)
+        XCTAssertNil(timer._fireCountdownTimerForTesting(), "The timer runs though the listener paused")
+
+        reader.stop()
+        reader.restAtEnd()
+        reader.startSleepTimer(duration: .minutes(30))
+        reader.sayInTheBooksVoiceThenPlay("Timer restarted: 30 minutes.")
+        deliver(finishOf: try XCTUnwrap(harbour.announcements.utterances.last), to: reader)
+        harbour.endSound.passEndSound()
+
+        XCTAssertFalse(isPlaying(reader), "A finished book played its end again")
+        XCTAssertTrue(timer.isActive)
+        XCTAssertNil(timer._fireCountdownTimerForTesting(), "The timer runs over a finished book")
+    }
+
     // MARK: - Fixtures
 
     /// A reader playing a silent audiobook, with what it handed over.

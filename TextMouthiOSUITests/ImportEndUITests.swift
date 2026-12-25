@@ -1,3 +1,5 @@
+import PDFKit
+import UIKit
 import XCTest
 
 extension TextMouthUITestCase {
@@ -83,6 +85,73 @@ final class ImportEndUITests: TextMouthUITestCase {
         for title in ["Tide Tables", "Deck Notes"] {
             XCTAssertTrue(button(beginning: title, in: app).appears(within: Self.patience), "\(title) is not in the Library:\n\(app.debugDescription)")
         }
+    }
+
+    // MARK: - A File That Stays (B274)
+
+    /// A file another app sent stays on the iPhone when its import fails. The alert tries it again, which fails again, and
+    /// keeps it; Settings lists it under Storage, where the same alert removes it.
+    func testASentFileThatFailedIsTriedAgainKeptAndRemoved() throws {
+        let name = "Broken Log.epub"
+        let file = URL(fileURLWithPath: try writeFileToSend(named: name, data: Data("This is no EPUB.".utf8)))
+        let app = try launch(sendingBookAt: file.path, environment: Self.inbox(of: file))
+        let alert = app.alerts["Nothing Imported"]
+        for answer in ["Try Again", "Keep"] {
+            XCTAssertTrue(alert.appears(within: Self.patience), "No alert before \(answer):\n\(app.debugDescription)")
+            let stays = NSPredicate(format: "label CONTAINS %@", "“\(name)” stays on this iPhone")
+            XCTAssertTrue(alert.staticTexts.matching(stays).firstMatch.exists, "The alert never says that the file stays")
+            XCTAssertEqual(alert.buttons.allElementsBoundByIndex.map(\.label).sorted(), ["Keep", "Remove", "Try Again"])
+            keepScreenshot(of: app, named: "A sent file that failed, before \(answer)")
+            alert.buttons[answer].tap()
+            XCTAssertTrue(alert.waitForNonExistence(timeout: Self.patience), "\(answer) left the alert up")
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "The file is gone after Keep")
+
+        openSettings(in: app)
+        let question = app.alerts[name]
+        try pressInSettings(name, until: question, in: app)
+        keepScreenshot(of: app, named: "A sent file in Settings")
+        question.buttons["Remove"].tap()
+        XCTAssertTrue(app.buttons[name].waitForNonExistence(timeout: Self.patience), "Settings still lists the file")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "Remove left the file")
+    }
+
+    /// TextMouth is closed while it imports a sent file, here at the question for its password. The next launch says so and
+    /// offers the file again; once its book is in the library, the file goes.
+    func testAnImportThatAClosingStoppedIsOfferedAgain() throws {
+        let file = URL(fileURLWithPath: try writeFileToSend(named: "Harbour Receipts.pdf", data: try Self.lockedPDF()))
+        let environment = Self.inbox(of: file)
+        var app = try launch(sendingBookAt: file.path, environment: environment)
+        XCTAssertTrue(app.buttons["Import Locked"].appears(within: Self.patience), "No question for the password:\n\(app.debugDescription)")
+        app.terminate()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "The file is gone with the app")
+
+        app = try launch(sendingBookAt: nil, environment: environment)
+        let alert = app.alerts["Nothing Imported"]
+        XCTAssertTrue(alert.appears(within: Self.patience), "The stopped import was not told of:\n\(app.debugDescription)")
+        let stopped = NSPredicate(format: "label CONTAINS %@", "Importing “Harbour Receipts” was stopped when TextMouth closed.")
+        XCTAssertTrue(alert.staticTexts.matching(stopped).firstMatch.exists, "The alert says something else:\n\(app.debugDescription)")
+        tap(alert.buttons["Try Again"], until: app.buttons["Import Locked"], in: app, what: "Try Again")
+        app.buttons["Import Locked"].tap()
+        let isGone = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in !FileManager.default.fileExists(atPath: file.path) }, object: nil
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [isGone], timeout: Self.patience), .completed, "The file stays though its book came in")
+    }
+
+    /// The launch variable that has the folder of `file` stand for the Inbox.
+    private static func inbox(of file: URL) -> [String: String] {
+        ["TEXTMOUTH_UI_INBOX": file.deletingLastPathComponent().path]
+    }
+
+    /// A PDF of one page that opens with a password alone.
+    private static func lockedPDF() throws -> Data {
+        let page = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 300, height: 300)).pdfData { context in
+            context.beginPage()
+            NSString(string: "Two coils of rope, one lamp.").draw(at: CGPoint(x: 10, y: 10), withAttributes: [:])
+        }
+        let options: [PDFDocumentWriteOption: Any] = [.userPasswordOption: "rope", .ownerPasswordOption: "lamp"]
+        return try XCTUnwrap(PDFDocument(data: page)?.dataRepresentation(options: options))
     }
 
     // MARK: - Under VoiceOver

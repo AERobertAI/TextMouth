@@ -122,6 +122,31 @@ final class PhoneSheetFarewellTests: XCTestCase {
         XCTAssertEqual(plays, 1)
     }
 
+    /// Where the system lets no audio start, as during a call, a locked iPhone's
+    /// restart gesture is not heard, and the timer it restarts waits for the
+    /// next Play (B131).
+    func testTheRestartedTimerWaitsWhereNoAudioMayStart() {
+        let reader = makeReader()
+        reader.content = DocumentContent(
+            title: "Notices", author: "", chapters: [Chapter(title: "One", text: "A single sentence.", headings: [])]
+        )
+        let model = PhoneReaderModel(currentReader: { reader }, readers: Empty().eraseToAnyPublisher(), playOrPause: {}, play: {})
+        reader.phoneHooks.audioMayStart = { false }
+        reader._whereAmIUtteranceRecorderForTesting = { XCTFail("Said without the audio session: \($0.speechString)") }
+        let timer = reader.sleepTimerService
+        timer.start(duration: .minutes(10), ownerID: reader.readerID, onExpire: {})
+        defer {
+            timer.stop()
+            reader.close()
+        }
+
+        model.restartSleepTimerAloud(in: reader)
+
+        XCTAssertTrue(timer.isActive)
+        XCTAssertNil(timer._fireCountdownTimerForTesting(), "The timer runs over silence")
+        XCTAssertFalse(reader.whereAmIWillPlayBook)
+    }
+
     /// Each test sends finish notices only to its own waiting farewells.
     private let center = NotificationCenter()
 

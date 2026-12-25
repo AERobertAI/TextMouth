@@ -212,13 +212,17 @@ final class LibraryViewModel: ObservableObject {
     /// instead of changing the library, so a playing reader no longer
     /// publishes this model once a second.
     let livePositions = LiveReadingPositions()
-    /// What the library alert says. Only `presentAlert(_:title:)` sets it and
+    /// What the library alert says. Only `presentAlert(_:title:keeping:)` sets it and
     /// the title, so no message takes another's place before it is heard.
     @Published private(set) var errorMessage: String?
     /// The library alert's title, or nil for "Error", which most of its
     /// messages are. An import that ends without bringing anything in, and
     /// without failing, has a title of its own (October 13, 2026).
     @Published private(set) var errorTitle: String?
+    /// The files the library alert tells of that are still on the iPhone,
+    /// though not in the library: its buttons try them again, remove them or
+    /// keep them (B274). Empty for every other alert, and on the Mac.
+    @Published private(set) var errorFiles: [URL] = []
     /// Whether the library alert shows. Once it closes, however it is
     /// closed, the title goes back to "Error", so the next alert, raised
     /// anywhere, is never given a title meant for another, and what waited
@@ -236,7 +240,7 @@ final class LibraryViewModel: ObservableObject {
     /// Whether the library alert shows or, for a moment more, still closes.
     @Published private(set) var isAlertUp = false
     /// The messages the library alert has still to show, oldest first
-    /// (`presentAlert(_:title:)`). Only the visible alert needs publishing.
+    /// (`presentAlert(_:title:keeping:)`). Only the visible alert needs publishing.
     /// A slice drops one group without shifting every following message.
     private var waitingAlerts: ArraySlice<WaitingAlert> = []
     /// Book IDs currently open in a reader window. A book that leaves it
@@ -328,6 +332,22 @@ final class LibraryViewModel: ObservableObject {
     /// before any question about them, and retires the report (nil) once
     /// the question about its folder settles.
     var archiveReport: ((URL, ZipImportResult?) -> Void)?
+
+    /// Told as the import of the file or folder at a URL ends, with the books
+    /// that now hold all of it, or nil if anything of it is in none. The iPhone
+    /// keeps a file another app sent until the library has it (B274), and
+    /// answers with that file when it stays.
+    var importEnded: ((_ source: URL, _ books: [UUID]?) -> URL?)?
+
+    /// Tells `importEnded` that the import of `source` ended, all of it in
+    /// `books`: none for a source whose books the library had before, and nil
+    /// if anything of it didn't come in.
+    /// - Returns: The files that stay on this device, for the alert that tells
+    ///   of the end to offer again (`presentAlert(_:title:keeping:)`).
+    @discardableResult
+    func endImport(of source: URL, wholeIn books: [UUID]?) -> [URL] {
+        importEnded?(source, books).map { [$0] } ?? []
+    }
 
     /// The selections with protected books that were added while a question
     /// of the password sheet was up, in order (`askForPasswords(of:proceed:)`).
@@ -802,6 +822,8 @@ final class LibraryViewModel: ObservableObject {
         /// The book whose import `message` tells of, so that several are
         /// told of together (B166).
         var notice: ImportedBookNotice?
+        /// The files `message` tells of that stay on the iPhone (B274).
+        var keeping: [URL] = []
     }
 
     /// Automatic news gets the next free turn only after the listener's
@@ -845,18 +867,23 @@ final class LibraryViewModel: ObservableObject {
     /// would leave a file whose end nobody heard (B85). On the iPhone it also
     /// waits while an import question is asked (`alertAndQuestionsTakeTurns`),
     /// and while a sheet or an editor covers the screen (`isScreenCovered`).
-    func presentAlert(_ message: String, title: String? = nil) {
-        queue(WaitingAlert(message: message, title: title))
+    ///
+    /// `files` are those it tells of that another app sent and that stay on
+    /// the iPhone, whose alert then offers to try them again (B274).
+    func presentAlert(_ message: String, title: String? = nil, keeping files: [URL] = []) {
+        queue(WaitingAlert(message: message, title: title, keeping: files))
     }
 
     /// Says in the library alert, under "Book Imported", what the import of
     /// one book had to tell. Those that wait are told together, as an
     /// archive's are (`ImportedBookNotice.lines(for:)`, B166): of ten files
     /// chosen together, the first is told of at once and the other nine in
-    /// the alert after it.
-    func presentAlert(_ notice: ImportedBookNotice) {
+    /// the alert after it. `files` are those that stay, as for any alert.
+    func presentAlert(_ notice: ImportedBookNotice, keeping files: [URL] = []) {
         notice.log()
-        queue(WaitingAlert(message: notice.text, title: ImportProgressWording.bookImportedTitle, notice: notice))
+        queue(WaitingAlert(
+            message: notice.text, title: ImportProgressWording.bookImportedTitle, notice: notice, keeping: files
+        ))
     }
 
     /// Shows `alert` when its turn comes.
@@ -1001,6 +1028,7 @@ final class LibraryViewModel: ObservableObject {
         let lines = notices.count > 1 ? ImportedBookNotice.lines(for: notices) : together.map(\.message)
         errorTitle = notices.count > 1 ? ImportProgressWording.booksImportedTitle : oldest.title
         errorMessage = lines.joined(separator: "\n")
+        errorFiles = together.flatMap(\.keeping)
         showError = true
     }
 

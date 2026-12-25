@@ -43,6 +43,9 @@ struct PhoneShortcuts {
     /// each press. It is told whether that sheet is the only one, so that a
     /// key can close it. Nil for a screen that gives its sheets none.
     var inSheet: ((_ isOnlySheet: Bool) -> PhoneShortcuts)? = nil
+    /// What Settings' key does on this screen (FR123), or nil where it has
+    /// none, as in a sheet.
+    var openSettings: Handler? = nil
     let handler: (ShortcutAction) -> Handler?
 
     /// Finish any outstanding Library scroll before the sheet opens.
@@ -65,6 +68,28 @@ struct PhoneShortcuts {
 
     /// Holding Command belongs to the system, even during a long pause.
     static let help = KeyBinding(key: "/", command: true)
+    /// Settings' key, the Mac's own, which no shortcut can take on either
+    /// (`KeyBinding.systemCommands`).
+    static let settings = KeyBinding(key: ",", command: true)
+    /// The keys of Stop while Search Library searches, and of Save in Book
+    /// Information: the Mac's own too (`View.phoneButtonKey`).
+    static let stopSearch = KeyBinding(key: ".", command: true)
+    static let saveBookInformation = KeyBinding(key: "return", command: true)
+
+    /// The keys that are no shortcut to change (FR123), as this screen's list
+    /// names them: its own, and those of the screens its commands open, which
+    /// have no list, each after that screen's name.
+    var fixedKeys: [(name: String, key: KeyBinding)] {
+        var keys: [(name: String, key: KeyBinding)] = []
+        if openSettings != nil { keys.append((PhoneRowWording.settingsTitle, Self.settings)) }
+        if actions.contains(.searchLibrary) {
+            keys.append((ShortcutsSettingsWording.labeled(PhoneLibrarySearchVocabulary.title, LibrarySearchWording.stopButton), Self.stopSearch))
+        }
+        if actions.contains(.showBookInfo) {
+            keys.append((ShortcutsSettingsWording.labeled(PhoneLibraryVocabulary.bookInformation, PhoneAppWording.save), Self.saveBookInformation))
+        }
+        return keys
+    }
 
     /// Leave Escape with the front sheet or UIKit. Even an unmatched
     /// key can make the dispatcher fire a pending single press early.
@@ -236,11 +261,19 @@ final class PhoneShortcutHost: UIView {
         pressed = commandsInForce
         guard let commands = pressed else { return false }
         let isCovered = !belongsToFrontScreen
-        if key == PhoneShortcuts.help || key.inLatin(latin) == PhoneShortcuts.help {
+        /// Whether the press is `fixed`, a key that is no shortcut to change.
+        func isPress(of fixed: KeyBinding) -> Bool { key == fixed || key.inLatin(latin) == fixed }
+        if isPress(of: PhoneShortcuts.help) {
             // A covered screen can't present its list.
             guard !isCovered else { return false }
             dispatcher = nil
             commands.presentHelp(showList)
+            return true
+        }
+        if isPress(of: PhoneShortcuts.settings) {
+            guard let open = commands.openSettings else { return false }
+            dispatcher = nil
+            open()
             return true
         }
         // A sheet's buttons keep Return, Space and the rest, as on the Mac.
@@ -353,16 +386,11 @@ private struct PhoneShortcutList: View {
         NavigationStack {
             List {
                 Text(PhoneShortcutWording.reserved)
+                ForEach(shortcuts.fixedKeys, id: \.name) { row($0.name, keys: [$0.key]) }
                 ForEach(PhoneShortcuts.groups(ShortcutAction.allCases.filter { byAction[$0] != nil }), id: \.self) { group in
                     Section(ShortcutAction.title(ofCategory: group)) {
                         ForEach(ShortcutAction.allCases.filter { $0.category == group }, id: \.self) { action in
-                            if let keys = byAction[action] {
-                                VStack(alignment: .leading) {
-                                    Text(action.title)
-                                    Text(KeyBinding.accessibleDisplayString(for: keys))
-                                }
-                                .accessibilityElement(children: .combine)
-                            }
+                            if let keys = byAction[action] { row(action.title, keys: keys) }
                         }
                     }
                 }
@@ -373,6 +401,15 @@ private struct PhoneShortcutList: View {
             }
             .phoneSheetEscape { dismiss() }
         }
+    }
+
+    /// One command and its keys, a single element for VoiceOver.
+    private func row(_ title: String, keys: [KeyBinding]) -> some View {
+        VStack(alignment: .leading) {
+            Text(title)
+            Text(KeyBinding.accessibleDisplayString(for: keys))
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
