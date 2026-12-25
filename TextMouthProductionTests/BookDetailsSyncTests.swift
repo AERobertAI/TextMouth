@@ -42,7 +42,8 @@ final class BookDetailsSyncTests: XCTestCase {
         XCTAssertEqual(projection.values[key(book.id, .series)], .string(""))
         XCTAssertEqual(projection.values[key(book.id, .seriesNumber)], .string("4"))
         XCTAssertEqual(projection.values[key(book.id, .narrator)], .string("Odile Przybylski"))
-        XCTAssertEqual(projection.byHand.filter(\.isSharedValue), [key(book.id, .series), key(book.id, .narrator)])
+        // As sets: `filter` beside a plain list gives an array, in the order of the keys' hashes, which each run draws anew.
+        XCTAssertEqual(projection.byHand.filter(\.isSharedValue), [key(book.id, .series), key(book.id, .narrator)] as Set)
         XCTAssertFalse(projection.values.keys.contains { $0.isSharedValue && $0.bookID == plain.id })
     }
 
