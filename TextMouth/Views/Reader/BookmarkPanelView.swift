@@ -91,12 +91,6 @@ struct BookmarkPanelView: View {
     /// The latest request to move focus, made when the panel opens and after
     /// each add, edit, or delete; see `focusTarget(after:in:)`.
     @State private var focusRequest = BookmarkPanelFocusRequest()
-    #if os(macOS)
-    /// Whether the bookmarks have been too many, since the panel opened, for
-    /// all their rows to be made at once. Deleting a few then doesn't bring
-    /// the other list, whose new rows VoiceOver would have to find again.
-    @State private var drawsRowsInViewOnly = false
-    #endif
     /// The list control with keyboard focus: a bookmark's row or the Add
     /// button.
     @FocusState private var focusedControl: BookmarkPanelFocusTarget?
@@ -219,12 +213,14 @@ struct BookmarkPanelView: View {
         }
     }
 
-    /// The bookmarks, as a list whose rows are all made at once, or as one
-    /// that draws only the rows in view where they are too many for that
-    /// (B221).
+    /// The bookmarks: on the Mac always as a `LongList`, however few they are
+    /// (B240). SwiftUI makes its own rows anew after a Delete, and VoiceOver
+    /// then began the next bookmark twice in 25 of 25 (run 51685744115).
+    /// With 60 bookmarks the sheet also took 3 seconds to open. A `LongList`
+    /// keeps its elements.
     @ViewBuilder private var bookmarkList: some View {
         #if os(macOS)
-        if drawsRowsInViewOnly { longList } else { wholeList }
+        longList
         #else
         wholeList
         #endif
@@ -249,8 +245,8 @@ struct BookmarkPanelView: View {
     }
 
     #if os(macOS)
-    /// The bookmarks of a book that has very many, with the same words and
-    /// commands.
+    /// The bookmarks in rows of one height, of which only those in view are
+    /// drawn, with the same words and commands.
     private var longList: some View {
         LongList(
             items: rows,
@@ -498,9 +494,6 @@ extension BookmarkPanelView {
     /// Rebuild the list's rows from the reader's bookmarks, in list order.
     private func rebuildRows() {
         rows = Self.listOrder(of: viewModel.bookmarks).map(bookmarkRow(for:))
-        #if os(macOS)
-        if LongListRule.applies(rows: rows.count, controlsInEach: BookmarkCommand.allCases.count) { drawsRowsInViewOnly = true }
-        #endif
     }
 }
 

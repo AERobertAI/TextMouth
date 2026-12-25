@@ -25,15 +25,35 @@ final class LongListTests: XCTestCase {
         XCTAssertTrue(LongListRule.applies(rows: 84, controlsInEach: 3))
     }
 
-    /// The lists of a book with few headings and bookmarks stay SwiftUI's own.
+    /// The headings of a book with few of them stay in SwiftUI's own list.
     func testAShortListIsNoLongList() {
-        let reader = makeLongBookReader(parts: 2, bookmarks: 83)
+        let reader = makeLongBookReader(parts: 2)
         defer { reader.close() }
-        for sheet in [AnyView(HeadingNavigatorView(viewModel: reader)), AnyView(BookmarkPanelView(viewModel: reader))] {
-            withSheet(sheet) { hostingView in
-                XCTAssertTrue(waitUntil { !clientElements(in: hostingView).filter { $0.role == "AXButton" }.isEmpty })
-                XCTAssertNil(listView(in: hostingView))
+        withSheet(HeadingNavigatorView(viewModel: reader)) { hostingView in
+            XCTAssertTrue(waitUntil { !clientElements(in: hostingView).filter { $0.role == "AXButton" }.isEmpty })
+            XCTAssertNil(listView(in: hostingView))
+        }
+    }
+
+    /// Bookmarks are a `LongList` however few they are, and VoiceOver has every one (B240). Deleted one by one, each gives
+    /// VoiceOver and the keyboard to the next, whose element stays the one it was, and the last one to Add Bookmark.
+    func testAFewBookmarksAreALongListDownToTheLast() throws {
+        let reader = makeLongBookReader(parts: 1, bookmarks: 3)
+        defer { reader.close() }
+        try withLongList(BookmarkPanelView(viewModel: reader)) { hostingView, view in
+            for left in [2, 1] {
+                XCTAssertEqual(try readList(in: hostingView).rows.count, left + 1)
+                let next = view.elements[1]
+                let delete = try XCTUnwrap(try row(0, in: hostingView).accessibilityChildren().last)
+                XCTAssertTrue(delete.perform(kAXPressAction))
+                XCTAssertTrue(waitUntil(timeout: 10) { view.elements.count == left && view.contents?.landingIndex == 0 })
+                XCTAssertTrue(view.elements[0] === next)
+                XCTAssertEqual(next.mainButton.accessibilityIdentifier(), voiceOverFocusID)
             }
+            XCTAssertTrue(try XCTUnwrap(try row(0, in: hostingView).accessibilityChildren().last).perform(kAXPressAction))
+            XCTAssertTrue(waitUntil(timeout: 10) { self.listView(in: hostingView) == nil }, "The list of no bookmarks stayed")
+            let marked = clientElements(in: hostingView).filter { $0.accessibilityIdentifier() == voiceOverFocusID }
+            XCTAssertEqual(marked.map(\.label), [BookmarkPanelView.addBookmarkTitle])
         }
     }
 

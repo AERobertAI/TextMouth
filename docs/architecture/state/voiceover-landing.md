@@ -114,7 +114,8 @@ The window names the control as its focused element once the app has moved the k
 ## Lists with very many rows
 <!-- id: reader-long-lists; keys: B221, B222, LongList, thousands of headings, freeze with VoiceOver, updateFocusResponder, rows VoiceOver is given, LazyVStack; src: TextMouth/Platform/macOS/Views/LongList.swift, TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/Views/Reader/BookmarkPanelView.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouthProductionTests/LongListTests.swift, TextMouth/Platform/iOS/Views/VoiceOverFocus+iOS.swift, TextMouth/Platform/iOS/Views/Reader/PhoneHeadingsSheet.swift, TextMouth/Platform/iOS/Views/Reader/PhoneBookmarksSheet.swift, TextMouthiOSTests/PhoneLongListTests.swift -->
 
-On the Mac, the Headings, Bookmarks and Search in Book sheets keep all their rows alive in a VStack while the rows hold at most 250 controls together, and show a LongList beyond that (LongListRule).
+On the Mac, the Headings and Search in Book sheets keep all their rows alive in a VStack while the rows hold at most 250 controls together, and show a LongList beyond that (LongListRule).
+Bookmarks is always a LongList: SwiftUI makes its own rows anew after a Delete, and VoiceOver then began the next bookmark twice, 25 of 25 (B240, run 51685744115).
 At an accessibility client's first question, SwiftUI makes an element for every row it keeps, and for each control it searches the whole window for the keyboard's focus (AccessibilityNode.updateFocusResponder).
 So the time grows with the square of the rows: 2,912 headings took 66 seconds, and 400 bookmarks of three buttons each 4.9.
 A LazyVStack is no cure, since VoiceOver loses its place with each row that leaves the view, nor is a List, a table to VoiceOver.
