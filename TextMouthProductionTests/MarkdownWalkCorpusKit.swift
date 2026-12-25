@@ -509,7 +509,8 @@ enum MarkdownWalkCorpusKit {
             case .list(let list):
                 lines.append("\(indent)list \(list.isOrdered ? "ordered" : "bullets") start \(list.start) depth \(list.depth)")
                 for item in list.items {
-                    lines.append("\(indent)  item")
+                    // Only an item whose number does not follow from the one before it has a number of its own (FU113).
+                    lines.append("\(indent)  item" + (item.number.map { " number \($0)" } ?? ""))
                     appendBlocks(item.blocks, indent: indent + "    ", to: &lines)
                 }
             case .blockQuote(let quoted):
