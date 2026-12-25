@@ -48,6 +48,9 @@ final class PhoneBookManifestEditing {
     private struct OpenEdit {
         /// The library the book belongs to.
         weak var library: LibraryViewModel?
+        /// The same package use that sync checks for an audio edit. It
+        /// lasts through a refused save and any restoration on close.
+        let lease: AudioEditActivity.Lease
         /// The manifest as TextMouth last took or wrote it, which a refused
         /// save is put back to.
         var takenBytes: Data
@@ -107,6 +110,9 @@ final class PhoneBookManifestEditing {
         }
         // An editor left open on the book by a screen that went without closing it ends first.
         await close(bookID)
+        // Hold the package before the first read, including preparation
+        // of a missing manifest. A failed open releases the local lease.
+        let lease = library.audioEditActivity.lease(bookID)
         let bytes: Data
         switch await beginSession(for: book, in: library) {
         case .failure(let refusal):
@@ -127,7 +133,7 @@ final class PhoneBookManifestEditing {
             }
             return .failure(PhoneFileEditorRefusal(BookManifestEditWording.openFailed(bookTitle: book.title, reason: reason)))
         }
-        edits[bookID] = OpenEdit(library: library, takenBytes: bytes)
+        edits[bookID] = OpenEdit(library: library, lease: lease, takenBytes: bytes)
         return .success(PhoneFileEditorDocument(
             kind: .manifest(bookID),
             title: PhoneFileEditorWording.manifestTitle(bookTitle: book.title),
@@ -220,7 +226,16 @@ final class PhoneBookManifestEditing {
         }
         let data = Data(text.utf8)
         do {
-            try await OffMainWork.runThrowing { try Self.write(data, asManifestOf: book, sessions: sessions, notingIt: false) }
+            // A sync already past its final busy check may have finished
+            // installing files after open. Only replace what we showed or
+            // our own refused save if putting it back failed.
+            guard let current = edits[bookID] else { throw CocoaError(.fileNoSuchFile) }
+            let taken = current.takenBytes
+            let refused = current.refusedDigest
+            try await OffMainWork.runThrowing {
+                let expected = refused ?? FingerprintHasher.md5.digestOfData(taken)
+                try Self.write(data, asManifestOf: book, sessions: sessions, notingIt: false, onlyOver: expected)
+            }
         } catch {
             return .refused(BookManifestEditWording.cannotBegin(bookTitle: book.title, reason: error.localizedDescription))
         }
@@ -243,7 +258,7 @@ final class PhoneBookManifestEditing {
         }
     }
 
-    /// Writes `data` where `book`'s manifest is, or where a new one goes,
+    /// Writes `data` only over the expected version of `book`'s manifest,
     /// in one step, as storage work, with the book's paths under the data
     /// directory in use. With `notingIt`, the write is TextMouth's own, which
     /// the book's session starts from (`BookManifestFile.write`); without,
@@ -253,16 +268,18 @@ final class PhoneBookManifestEditing {
         asManifestOf book: Book,
         sessions: BookManifestEditSessions,
         notingIt: Bool,
-        onlyOver refused: String? = nil
+        onlyOver expected: String
     ) throws {
         try sessions.boundary.perform(.contentAnalysis) { _ in
             let current = sessions.boundary.rebasedToCurrent(book)
             let folder = current.bookFileURL
             let location = AudioManifestLocation.find(in: folder) ?? AudioManifestLocation.forNewManifest(in: folder)
-            if let refused {
-                // Only over the refused save: a manifest written there since is never written over.
-                guard let held = try? Data(contentsOf: location.url),
-                      FingerprintHasher.md5.digestOfData(held) == refused else { return }
+            let held = try Data(contentsOf: location.url)
+            guard FingerprintHasher.md5.digestOfData(held) == expected else {
+                // Restoration is already settled when the refused bytes
+                // are gone. Save must tell the editor to keep the draft.
+                if notingIt { return }
+                throw CocoaError(.fileWriteFileExists)
             }
             if notingIt {
                 try BookManifestFile.write(data: data, at: location, of: current.id, sessions: sessions)
@@ -281,7 +298,8 @@ final class PhoneBookManifestEditing {
     private func close(_ bookID: UUID) async {
         guard edits[bookID] != nil else { return }
         await putBackRefusedSave(of: bookID)
-        guard edits.removeValue(forKey: bookID) != nil else { return }
+        guard let edit = edits.removeValue(forKey: bookID) else { return }
+        defer { edit.lease.end() }
         results.forget(bookID)
         sessions.end(bookID)
     }
