@@ -107,7 +107,8 @@ final class SheetEscapeTests: XCTestCase {
     // MARK: - A Sheet Whose Cancel Does More Than Close
 
     /// In New from Text, Escape in the text or in the title asks before it gives the text up, as Cancel does (Q30), and closes a
-    /// sheet without text through Cancel.
+    /// sheet without text through Cancel. The Escape in the title comes the moment the question about the text has closed, as from a
+    /// key held down: it asked nothing then, and neither did any Cancel after it.
     func testEscapeInNewFromTextAsksBeforeTheTextGoes() throws {
         let screen = NewFromTextModel(folderPath: "")
         screen.text = "A line to keep."

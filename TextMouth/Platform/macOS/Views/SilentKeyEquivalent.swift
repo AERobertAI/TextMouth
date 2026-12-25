@@ -285,12 +285,17 @@ private struct SafeKeysAlert: ViewModifier {
     let action: () -> Void
     /// The window the view is in, once it is known.
     @State private var window: () -> NSWindow? = { nil }
+    /// How many questions have been answered, which numbers the next. A key
+    /// pressed as one closes can ask the next before SwiftUI has looked at
+    /// `isPresented` again: it sees no change there, and Cancel did nothing
+    /// from then on (B256).
+    @State private var answers = 0
 
     func body(content: Content) -> some View {
         content
             .keepingWindow(in: $window)
-            .onChange(of: isPresented) { _, asks in
-                if asks { ask() }
+            .onChange(of: isPresented ? answers : nil) { _, number in
+                if number != nil { ask() }
             }
     }
 
@@ -306,6 +311,7 @@ private struct SafeKeysAlert: ViewModifier {
         alert.reserveEscape(for: safe)
         alert.beginSheetModal(for: window) { response in
             isPresented = false
+            answers += 1
             if response == .alertSecondButtonReturn { action() } else { onCancel() }
         }
     }
