@@ -241,6 +241,12 @@ def pptx():
         + point.format(3, para(run("Moor")))
         + "</dgm:ptLst><dgm:cxnLst/></dgm:dataModel>"
     )
+    # The content slides' layout, and the master whose body style gives their
+    # paragraphs bullets.
+    empty_tree = '<p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld>'
+    layout = f"{XML_HEAD}<p:sldLayout {PML}>{empty_tree}</p:sldLayout>"
+    bullets = "".join(f'<a:lvl{level}pPr><a:buChar char="\u2022"/></a:lvl{level}pPr>' for level in range(1, 10))
+    master = f"{XML_HEAD}<p:sldMaster {PML}>{empty_tree}<p:txStyles><p:bodyStyle>{bullets}</p:bodyStyle></p:txStyles></p:sldMaster>"
     presentation = (
         f"{XML_HEAD}<p:presentation {PML}>"
         '<p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId9"/></p:sldMasterIdLst>'
@@ -292,6 +298,7 @@ def pptx():
         ("ppt/slides/_rels/slide1.xml.rels", relationships([
             ("rId1", "notesSlide", "../notesSlides/notesSlide1.xml"),
             ("rId2", "hyperlink", "https://example.org/tides", "External"),
+            ("rId3", "slideLayout", "../slideLayouts/slideLayout2.xml"),
         ])),
         ("ppt/slides/slide2.xml", berths),
         ("ppt/slides/_rels/slide2.xml.rels", relationships([
@@ -304,6 +311,11 @@ def pptx():
         ("ppt/slides/slide5.xml", questions),
         ("ppt/notesSlides/notesSlide1.xml", notes),
         ("ppt/diagrams/data1.xml", diagram_data),
+        ("ppt/slideLayouts/slideLayout2.xml", layout),
+        ("ppt/slideLayouts/_rels/slideLayout2.xml.rels", relationships([
+            ("rId1", "slideMaster", "../slideMasters/slideMaster1.xml"),
+        ])),
+        ("ppt/slideMasters/slideMaster1.xml", master),
     ])
 
 

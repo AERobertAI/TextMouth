@@ -82,9 +82,19 @@ package enum RTFHTMLWriter {
     private struct BlockWriter {
         /// Whether page-break spans are written.
         let writesPages: Bool
-        /// The lists open now, outermost first: `true` for an `ol`. Each has
-        /// an item open.
-        private var openLists: [Bool] = []
+        /// A list that is open: whether it is an `ol`, the number its next
+        /// item has when it counts on, and whether its numbers end in ")".
+        private struct OpenList {
+            let numbered: Bool
+            var next = 1
+            var usesParenthesis = false
+
+            /// The tags that close the list and the item open in it.
+            var closing: String { numbered ? "</li>\n</ol>\n" : "</li>\n</ul>\n" }
+        }
+
+        /// The lists open now, outermost first. Each has an item open.
+        private var openLists: [OpenList] = []
 
         init(writesPages: Bool) {
             self.writesPages = writesPages
@@ -114,34 +124,60 @@ package enum RTFHTMLWriter {
         /// Writes a list item at `level`, opening, closing, or continuing
         /// lists so that the item is at that depth. A list cannot start
         /// deeper than one level below the open one, so a document that
-        /// begins at level 3 gets a list at level 0.
+        /// begins at level 3 gets a list at level 0. A numbered item whose
+        /// own number is not the next of the open list begins a new one.
         private mutating func writeListItem(_ paragraph: RTFParagraph, level: Int, numbered: Bool, to output: inout String) {
             let depth = min(max(level, 0), openLists.count)
             // Close the lists deeper than the item's.
             while openLists.count > depth + 1 {
-                output += openLists.removeLast() ? "</li>\n</ol>\n" : "</li>\n</ul>\n"
+                output += openLists.removeLast().closing
             }
+            var follows: OpenList?
             if openLists.count == depth + 1 {
-                if openLists[depth] == numbered {
+                let open = openLists[depth]
+                if open.numbered == numbered, !numbered || (paragraph.listNumber ?? open.next) == open.next {
                     // The next item of the same list.
                     output += "</li>\n"
+                    openLists[depth].next += 1
                 } else {
-                    // The kind of list changed: a new list begins.
-                    output += openLists.removeLast() ? "</li>\n</ol>\n" : "</li>\n</ul>\n"
-                    output += numbered ? "<ol>\n" : "<ul>\n"
-                    openLists.append(numbered)
+                    // The kind of list or its count changed: a new list begins.
+                    follows = openLists.removeLast()
+                    output += open.closing
+                    openList(paragraph, numbered: numbered, after: follows, to: &output)
                 }
             } else {
-                output += numbered ? "<ol>\n" : "<ul>\n"
-                openLists.append(numbered)
+                openList(paragraph, numbered: numbered, after: nil, to: &output)
             }
             output += "<li>\(inline(paragraph, emphasis: true))"
         }
 
+        /// Opens a list whose first item is `paragraph`, directly after the
+        /// list `previous` of the same depth when there is one. A numbered
+        /// list that does not start at 1, or that follows another numbered
+        /// list, says so (`listStartAttribute`): Markdown would otherwise
+        /// count on from 1, or take the two for one list, which only another
+        /// delimiter ("1)" after "1.") keeps apart.
+        private mutating func openList(_ paragraph: RTFParagraph, numbered: Bool, after previous: OpenList?, to output: inout String) {
+            guard numbered else {
+                output += "<ul>\n"
+                openLists.append(OpenList(numbered: false))
+                return
+            }
+            let number = paragraph.listNumber ?? 1
+            let usesParenthesis = previous.map { $0.numbered && !$0.usesParenthesis } ?? false
+            if number != 1 || previous?.numbered == true {
+                let delimiter = usesParenthesis ? ")" : "."
+                output += "<ol \(HTMLToMarkdownConverter.listStartAttribute)=\"\(number)\(delimiter)\">\n"
+            } else {
+                output += "<ol>\n"
+            }
+            openLists.append(OpenList(numbered: true, next: number + 1, usesParenthesis: usesParenthesis))
+        }
+
         /// Closes every list open.
         mutating func closeLists(in output: inout String) {
-            while let numbered = openLists.popLast() {
-                output += numbered ? "</li>\n</ol>\n" : "</li>\n</ul>\n"
+            while let list = openLists.popLast() {
+                output += list.closing
             }
         }
 
