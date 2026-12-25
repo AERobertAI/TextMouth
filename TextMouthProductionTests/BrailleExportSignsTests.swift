@@ -60,6 +60,35 @@ final class BrailleExportSignsTests: XCTestCase {
         #endif
     }
 
+    // MARK: - Other Languages
+
+    /// The Arabic percent sign, decimal mark, and mark of thousands have the signs of % . and , (Mada's Unified Arabic Braille:
+    /// ⠒⠏, ⠲, and ⠂), and the marks of direction beside them none. liblouis wrote the code of each, `'\x066a'` (B172).
+    func testArabicNumbersHaveNoCodes() throws {
+        #if os(macOS)
+        let table = "mac:ar-ar-g1.utb"
+        #else
+        let table = "ar-ar-g1.utb"
+        #endif
+        try XCTSkipIf(BrailleTableCatalog.table(withID: table) == nil, "No Arabic braille table here")
+        let samples = [
+            ("\u{665}\u{660}\u{66A}\u{61C}", "50%"), ("50\u{200E}%\u{200E}", "50%"), ("\u{661}\u{66B}\u{662}\u{665}", "1.25"),
+            ("\u{661}\u{662}\u{66C}\u{663}\u{664}\u{665}", "12,345"), ("31\u{200F}/12", "31/12"),
+        ]
+        let written = try written(samples.map(\.0), table)
+        XCTAssertEqual(written, try self.written(samples.map(\.1), table))
+        XCTAssertEqual(written.prefix(4), ["#EJ3P", "#EJ3P", "#A4BE", "#AB1CDE"])
+    }
+
+    /// A word with a hyphen that shows only at a line's end is written whole, and so is one with a mark of direction (B172).
+    func testInvisibleCharactersAreNotWritten() throws {
+        for table in [contracted, uncontracted, "en-ueb-g2.ctb"] {
+            XCTAssertEqual(
+                try written(["The co\u{AD}oper\u{AD}a\u{AD}tion\u{200E} of\u{2060} both"], table), try written(["The cooperation of both"], table), table
+            )
+        }
+    }
+
     // MARK: - The Letter Sign in American Braille
 
     /// Letters have the letter sign right after a number, and after its hyphen, slash, comma, or colon, for the number

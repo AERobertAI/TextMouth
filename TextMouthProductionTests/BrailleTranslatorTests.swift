@@ -506,6 +506,13 @@ final class BrailleTranslatorTests: XCTestCase {
             String(String.UnicodeScalarView(BrailleTranslator.prepared("⠁ ⠃\n⠉\r\n⠙", direction: .brailleToPrint))),
             "⠁\u{2800}⠃\u{2800}⠉\u{2800}⠙"
         )
+        // What nobody sees in print isn't sent (B172), but for the joiners and the space of no width that a writing uses.
+        XCTAssertEqual(
+            String(String.UnicodeScalarView(BrailleTranslator.prepared(
+                "\u{FEFF}a\u{200E}b co\u{AD}op \u{2066}x\u{2069} and/\u{200B}or \u{2014}\u{200B}so \u{2764}\u{FE0F} \u{645}\u{6CC}\u{200C}\u{62E} \u{E01}\u{200B}\u{E02}", direction: .printToBraille
+            ))),
+            "ab coop x and/or \u{2014}so \u{2764} \u{645}\u{6CC}\u{200C}\u{62E} \u{E01}\u{200B}\u{E02}"
+        )
         // A CR then an LF is one break; two LFs are two.
         XCTAssertEqual(BrailleTranslator.prepared("\r\n\n", direction: .printToBraille).count, 2)
     }

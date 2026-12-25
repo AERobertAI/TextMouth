@@ -6118,6 +6118,22 @@ look_up_emphasis(const char *table, table_emphasis *emphasis) {
 }
 
 /*
+ * Gives a table of Arabic (`table`) the percent sign, the decimal mark, and the mark of thousands in the
+ * shapes it knows. liblouis's have no rule for ٪ ٫ ٬, which print has beside the digits ٠ to ٩, and wrote the
+ * code of each, `'\x066a'`. The Unified Arabic Braille of Mada, Qatar: percent ⠒⠏, decimal ⠲, and the comma
+ * that is "used to separate long numbers" ⠂, which are what its tables write for % . and , (B172).
+ */
+static void
+settle_arabic_marks(const char *table, widechar *print, int count) {
+	if (strncmp(table, "ar-", 3) != 0) return;
+	for (int i = 0; i < count; i++) {
+		if (print[i] == 0x66A) print[i] = '%';
+		else if (print[i] == 0x66B) print[i] = '.';
+		else if (print[i] == 0x66C) print[i] = ',';
+	}
+}
+
+/*
  * Translates the print `*print`, `count` characters with the bits `*typeform` or NULL, to braille in
  * `*result`: first what `settle_print` and `settle_quotes` settle in it, which may put new arrays in
  * place of both, then liblouis's braille, with some characters' `stand_in`s, and that `mend`ed. Returns 1, or 0 when that fails or memory runs out.
@@ -6128,6 +6144,7 @@ write_braille(const char *table, const table_emphasis *emphasis, widechar **prin
 	int is_settled = rules == RULES_AMERICAN || rules == RULES_BRITISH;
 	widechar *stand_ins = NULL;
 	int ok;
+	settle_arabic_marks(table, *print, count);
 	if (is_settled) {
 		/* "⅒" after a digit, "-1/10", is the most that one character becomes. */
 		size_t room = 5 * (size_t)count + 1;
