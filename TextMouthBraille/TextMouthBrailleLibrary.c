@@ -4848,6 +4848,9 @@ read_braille(const char *table, const table_emphasis *emphasis, const widechar *
 /* "£" in print. */
 #define POUND_SIGN 0xA3
 
+/* "µ" in print, the sign of a unit. */
+#define MICRO_SIGN 0xB5
+
 /* "…" in print. */
 #define ELLIPSIS 0x2026
 
@@ -4884,6 +4887,12 @@ fraction_of(widechar c) {
 static int
 is_print_letter(widechar c) {
 	return ((c | 0x20) >= 'a' && (c | 0x20) <= 'z') || (c >= 0xC0 && c < 0x250 && c != 0xD7 && c != 0xF7);
+}
+
+/* Whether `c` is "µ", the sign of a unit or the Greek letter. */
+static int
+is_micro(widechar c) {
+	return c == MICRO_SIGN || c == 0x3BC;
 }
 
 /* Whether `c` is a letter or a digit of print. */
@@ -5384,7 +5393,9 @@ is_last_letter(const widechar *print, int count, print_piece word) {
 
 /*
  * How the letter sign of `word` is put right: 1 where it has one, -1 where it has none,
- * and 0 where it stays as liblouis writes it.
+ * and 0 where it stays as liblouis writes it, as after a Greek letter: "When Latin letters
+ * of such abbreviations immediately follow the non-Latin letter(s), insert a letter sign
+ * before the first Latin letter" (Rule VIII.31.c), "µg/mL", which reads "mg/mL" without.
  * - A letter with 's has one (`is_letter_with_s`), and one that an apostrophe leaves
  *   others out beside has none, "rock 'n' roll", "D'Artagnan", and "l'orange": "The letter
  *   sign is not required when the letter is preceded and/or followed by the apostrophe,
@@ -5409,6 +5420,8 @@ letter_sign(int rules, const widechar *print, int count, print_piece word, const
 	widechar letter = print[word.i];
 	widechar before = word.i > 0 ? print[word.i - 1] : ' ';
 	widechar after = word.next < count ? print[word.next] : ' ';
+	/* "Insert a letter sign before the first Latin letter" after others, "µsec" (Rule VIII.31.c), which liblouis does before some units. */
+	if (is_micro(before)) return rules == RULES_AMERICAN && word.start < word.end && t->chars[word.start] != CELL_56;
 	if (is_letter_with_s(print, word, capitals)) return 1;
 	if (word.next > word.i + 1) return print[word.i + 1] == '\'' ? -1 : 0;
 	if (before == '\'' || after == '\'') return -1;
@@ -5697,12 +5710,14 @@ is_word_at(const widechar *print, int i, int count) {
  * of an American one, since it is "punctuated as a word", but not after "to", "into", and "by",
  * which are joined to a word and never to a mark (Rule XIII.41.d). `put_fraction` and
  * `put_ellipsis_cells` write their own cells. British text has its ellipses as print has them.
+ * The tables know the Greek letter "µ" as the sign alone.
  */
 static widechar
 stand_in(int rules, const widechar *print, int i, int count) {
 	int end = i;
 	int start;
 	if (fraction_of(print[i]) != NULL) return '2';
+	if (is_micro(print[i])) return MICRO_SIGN;
 	if (rules != RULES_AMERICAN || print[i] != ELLIPSIS || is_in_address(print, i, count)) return print[i];
 	while (end > 0 && is_print_blank(print[end - 1])) end--;
 	for (start = end; start > 0 && is_print_letter(print[start - 1]); start--) {}

@@ -379,6 +379,16 @@ final class BrailleExportSignsTests: XCTestCase {
         XCTAssertEqual(try written(samples.map(\.0), "en-gb-g1.utb"), samples.map(\.1))
     }
 
+    /// "When Latin letters of such abbreviations immediately follow the non-Latin letter(s), insert a letter sign before the first
+    /// Latin letter" (Rule VIII.31.c, whose own example is the first). "µg/mL" came back as "mg/mL" without.
+    func testLatinLettersAfterAGreekOneHaveTheLetterSign() throws {
+        // The Greek letter and the sign of a unit, two characters.
+        XCTAssertEqual(try written(["3 \u{3BC}sec", "3 \u{B5}sec"], contracted), ["#C .M;SEC", "#C .M;SEC"])
+        let units = [("5 µsec is", "#E .M;SEC IS"), ("5 µg/mL", "#E .M;G_/M,L"), ("10 µL", "#AJ .M;,L"), ("µm", ".M;M")]
+        try assertWrites(units, contracted)
+        try assertWrites(units, uncontracted)
+    }
+
     /// Letters that a hyphen joins have letter signs, a, i, and o too, which liblouis gave none: "the letters a-j" and "t-square"
     /// (Rule II.12.a(4)), "Triple-A" (the manual, 12.1d(1)), "A-team" (British 5.6.7). Beside a slash American braille has none,
     /// "c/o" (Rule II.12.b(1); the manual, 12.1d(3)), and British braille one, "a/c", and in brackets (5.6.2) (B219).
