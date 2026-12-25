@@ -1370,12 +1370,18 @@ def report(train_id, base, merged, conflicts, output, train_dir, census=None, br
         summary += ["## Swift warnings", *[f"- {w}" for w in warnings], ""]
     if failures:
         summary += ["## Failures", *[f"- {f}" for f in failures], ""]
-    if retried:
-        summary += ["## Passed on a later try", *[f"- {r}" for r in retried], ""]
+    passed_retry, skipped_retry = test_tries.split_retried(retried)
+    passed_ui, skipped_ui = test_tries.split_retried(retried_ui)
+    if passed_retry:
+        summary += ["## Passed on a later try", *[f"- {r}" for r in passed_retry], ""]
+    if skipped_retry:
+        summary += ["## Skipped on a later try", *[f"- {r}" for r in skipped_retry], ""]
     if interface_line and interface[2]:
         summary += ["## iPhone test failures", *[f"- {f}" for f in interface[2]], ""]
-    if retried_ui:
-        summary += ["## iPhone tests passed on a later try", *[f"- {r}" for r in retried_ui], ""]
+    if passed_ui:
+        summary += ["## iPhone tests passed on a later try", *[f"- {r}" for r in passed_ui], ""]
+    if skipped_ui:
+        summary += ["## iPhone tests skipped on a later try", *[f"- {r}" for r in skipped_ui], ""]
     for agent, (request, files) in conflicts.items():
         summary += [f"## Left out: {request['branch']} ({agent}) conflicts in", *[f"- {f}" for f in files], ""]
     for request, mine in broken:
@@ -1406,8 +1412,10 @@ def report(train_id, base, merged, conflicts, output, train_dir, census=None, br
         if warnings:
             lines += [f"- Swift warnings in files your branch changes: {len(my_warnings)}",
                       *[f"  - {w}" for w in my_warnings]]
-        # Tests of the train that passed only on a later try: shown, so that one that fails now and then is seen.
-        lines += [f"- Passed on a later try: {len(retried)}", *[f"  - {r}" for r in retried]]
+        # Tests of the train that passed or skipped on a later try: shown under separate headings (TL78).
+        lines += [f"- Passed on a later try: {len(passed_retry)}", *[f"  - {r}" for r in passed_retry]]
+        if skipped_retry:
+            lines += [f"- Skipped on a later try: {len(skipped_retry)}", *[f"  - {r}" for r in skipped_retry]]
         if any(request is other for other in taken_back):
             lines[2:2] = ["- Your branch first conflicted with a branch that broke the build, so it was left out; "
                           "the train then built again without that branch and your branch merged cleanly.", ""]
@@ -1433,8 +1441,10 @@ def report(train_id, base, merged, conflicts, output, train_dir, census=None, br
                         iphone_not_run = len(mine_ui_not_run)
                         lines += [f"- iPhone test classes you asked for that did not run (their job reported nothing): "
                                   f"{len(mine_ui_not_run)}", *[f"  - {name}" for name in mine_ui_not_run]]
-            # The iPhone tests that passed only on a second try, told to every agent, as the Mac suite's are.
-            lines += [f"- iPhone tests passed on a later try: {len(retried_ui)}", *[f"  - {r}" for r in retried_ui]]
+            # The iPhone tests that passed or skipped on a later try, told to every agent, as the Mac suite's are.
+            lines += [f"- iPhone tests passed on a later try: {len(passed_ui)}", *[f"  - {r}" for r in passed_ui]]
+            if skipped_ui:
+                lines += [f"- iPhone tests skipped on a later try: {len(skipped_ui)}", *[f"  - {r}" for r in skipped_ui]]
         elif explicit_ui or asks_all_ios_classes(request):
             asked_text = ", ".join(explicit_ui) if explicit_ui else "all of them"
             lines += [f"- iPhone test classes you asked for ({asked_text}) did not run: only GitHub's "
