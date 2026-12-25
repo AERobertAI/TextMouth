@@ -72,6 +72,16 @@ final class DuplicateFinderTests: XCTestCase {
         XCTAssertEqual(groups[0].matchTypes, [.title, .author])
     }
 
+    /// Two editions of one title, each there twice, have the same heading by Identical File and are two groups. One name
+    /// for both drew one of them twice, and let a question about one stand for the other (B254).
+    func testTwoEditionsOfOneTitleAreTwoGroups() {
+        let books = (0..<4).map { _ in makeBook(title: "Collected Letters", author: "R. Abara") }
+        let digests = Dictionary(uniqueKeysWithValues: books.enumerated().map { ($1.id, $0 < 2 ? "one file" : "another") })
+        let groups = DuplicateFinderEngine.findDuplicates(books: books, filters: [.md5Hash], isbnCache: [:], digests: digests)
+        XCTAssertEqual(groups.map(\.matchKey), ["Collected Letters", "Collected Letters"])
+        XCTAssertEqual(Set(groups.map(\.id)).count, 2)
+    }
+
     func testMissingSelectedISBNExcludesBookFromCombinedMatch() {
         let first = makeBook(title: "Shared", author: "Author")
         let second = makeBook(title: "Shared", author: "Author")

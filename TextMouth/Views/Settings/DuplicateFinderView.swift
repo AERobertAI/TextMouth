@@ -69,8 +69,10 @@ struct DuplicateGroup: Identifiable {
         CountWording.list(matchTypes.map(\.title))
     }
 
-    init(matchKey: String, matchTypes: [DuplicateFilter], books: [Book]) {
-        self.id = "\(matchTypes.map(\.rawValue).joined(separator: "+")):\(matchKey)"
+    /// - Parameter values: What the books share, which tells the group from another with the same heading: two editions
+    ///   of one title, each there twice. Without them the heading does.
+    init(matchKey: String, matchTypes: [DuplicateFilter], books: [Book], values: [String]? = nil) {
+        self.id = (matchTypes.map(\.rawValue) + (values ?? [matchKey])).joined(separator: "\n")
         self.matchKey = matchKey
         self.matchTypes = matchTypes
         self.books = books
@@ -111,7 +113,8 @@ enum DuplicateFinderEngine {
                         books: matchingBooks
                     ),
                     matchTypes: orderedFilters,
-                    books: matchingBooks
+                    books: matchingBooks,
+                    values: key
                 )
             }
             .sortedStably { $0.matchKey.localizedCaseInsensitiveCompare($1.matchKey) == .orderedAscending }
