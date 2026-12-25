@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import NamedTuple, Optional
 
 # The version's scripts must leave no __pycache__ folder either.
 sys.dont_write_bytecode = True
@@ -36,6 +37,21 @@ ESTIMATE_MARGIN = 0.95
 IPHONE_FIT_TOOLS = ("wanted", "slice_for", "estimated_seconds", "ui_classes")
 # The largest slice denominator a part may ask for (shared_list.read_part).
 MAX_PIECES = 99
+# Assumed simulator set-up time, in minutes, when checking whether a piece's unit tests fit before the late runs.
+SETUP_MINUTES = 1.5
+# The old runner's parameters, used only when a version's run-ios-ui-tests.py lacks divide_step_time (TL97).
+OLD_INTERFACE_MARGIN = 1.25
+OLD_LATE_OVERHEAD_MINUTES = 4.0
+OLD_LEAST_TEST_MINUTES = 5.0
+
+
+class IosLimits(NamedTuple):
+    """The iPhone runner's time limits and time-division function loaded from a version's run-ios-ui-tests.py."""
+
+    ui_limit: float
+    step_limit: float
+    # The version's divide_step_time function, or None when that version lacks it (so the old rule applies).
+    divide: Optional[object] = None
 
 
 def runner_of(tree):
@@ -63,7 +79,7 @@ def mac_classes(runner, request, number, count):
 
 
 def ios_limits_of(tree):
-    """The iPhone runner's two time limits in `tree`, as (DEFAULT_LIMIT_MINUTES, STEP_BUDGET_MINUTES), or None when that version
+    """The iPhone runner's time limits and divide_step_time function in `tree` (IosLimits), or None when that version
     lacks run-ios-ui-tests.py or either limit."""
     path = Path(tree) / "Scripts" / "agents" / "run-ios-ui-tests.py"
     if not path.is_file():
@@ -73,12 +89,13 @@ def ios_limits_of(tree):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         ui_limit, step_limit = module.DEFAULT_LIMIT_MINUTES, module.STEP_BUDGET_MINUTES
+        divide = getattr(module, "divide_step_time", None)
     except Exception:
         return None
     if not (isinstance(ui_limit, (int, float)) and not isinstance(ui_limit, bool) and ui_limit > 0
             and isinstance(step_limit, (int, float)) and not isinstance(step_limit, bool) and step_limit > 0):
         return None
-    return ui_limit, step_limit
+    return IosLimits(ui_limit, step_limit, divide if callable(divide) else None)
 
 
 def slice_minutes(classes, times, ui):
@@ -89,17 +106,69 @@ def slice_minutes(classes, times, ui):
     return ui_seconds * ESTIMATE_MARGIN / 60, total_seconds * ESTIMATE_MARGIN / 60
 
 
-def pieces_that_fit(tests, all_wanted, times, ui, ui_limit, step_limit, start):
+def slice_times(classes, times, ui, voice=()):
+    """Breaks `classes` into seconds by run kind: (unit_seconds, late_seconds, late_runs, ui_seconds, total_seconds, has_unit).
+    `ui` holds interface class names and `voice` holds voice unit class names (each kind of late class present is one late run)."""
+    ui_vals, voice_vals, unit_vals = [], [], []
+    has_ui = has_voice = has_unit = False
+    for name in classes:
+        cls = name.split("/", 1)[0]
+        secs = times.get(name, 0.0)
+        if cls in ui:
+            ui_vals.append(secs)
+            has_ui = True
+        elif cls in voice:
+            voice_vals.append(secs)
+            has_voice = True
+        else:
+            unit_vals.append(secs)
+            has_unit = True
+    ui_s, voice_s, unit_s = math.fsum(ui_vals), math.fsum(voice_vals), math.fsum(unit_vals)
+    late_s = math.fsum((ui_s, voice_s))
+    total_s = math.fsum((unit_s, late_s))
+    late_runs = (1 if has_ui else 0) + (1 if has_voice else 0)
+    return unit_s, late_s, late_runs, ui_s, total_s, has_unit
+
+
+def piece_refusal(classes, times, ui, voice, limits):
+    """Why `classes` would be cut off under `limits` ((ui_limit, step_limit) or IosLimits), or None when it fits."""
+    ui_limit, step_limit, divide = (*limits, None)[:3]
+    unit_s, late_s, late_runs, ui_s, total_s, has_unit = slice_times(classes, times, ui, voice)
+    ui_min = ui_s * ESTIMATE_MARGIN / 60
+    total_min = total_s * ESTIMATE_MARGIN / 60
+    if ui_min > ui_limit:
+        return f"its interface tests are estimated at {ui_min:.1f} minutes (limit {ui_limit:g})"
+    if total_min > step_limit:
+        return f"its tests are estimated at {total_min:.1f} minutes (step limit {step_limit:g})"
+    if not has_unit:
+        return None
+    if divide is not None:
+        # Ask the version's own runner how the step's time is divided between the unit run and the late runs.
+        division = divide(unit_s, late_s, late_runs, limit_minutes=ui_limit, setup_minutes=SETUP_MINUTES)
+        if not division.fits:
+            return (f"its unit tests are estimated at {unit_s / 60:.1f} minutes, "
+                    f"past the {division.unit_minutes:.1f} minutes left for them")
+        return None
+    # Older version without divide_step_time: the old rule leaves step budget minus set-up minus (late * 1.25 + 4m per late run),
+    # floored at 5 minutes, and refuses when the unit tests' estimate is above it.
+    late_need_min = (late_s * OLD_INTERFACE_MARGIN / 60 + late_runs * OLD_LATE_OVERHEAD_MINUTES) if late_runs > 0 else 0.0
+    room_min = min(ui_limit, max(step_limit - SETUP_MINUTES - late_need_min, OLD_LEAST_TEST_MINUTES))
+    if unit_s / 60 > room_min:
+        return f"its unit tests are estimated at {unit_s / 60:.1f} minutes, past the {room_min:.1f} minutes left for them"
+    return None
+
+
+def pieces_that_fit(tests, all_wanted, times, ui, ui_limit, step_limit, start, voice=(), divide=None):
     """The fewest pieces (from `start` on) into which `all_wanted` can be split so every piece fits within `ui_limit` for its
-    interface tests and `step_limit` for all its tests, or None when even one class alone exceeds a limit."""
+    interface tests, `step_limit` for all its tests, and its unit tests' room, or None when even one class alone exceeds a limit."""
+    limits = IosLimits(ui_limit, step_limit, divide)
     # If any single class exceeds a limit on its own, no split by class can fit.
     for name in all_wanted:
-        ui_min, total_min = slice_minutes([name], times, ui)
-        if ui_min > ui_limit or total_min > step_limit:
+        if piece_refusal([name], times, ui, voice, limits) is not None:
             return None
     for pieces in range(start, min(len(all_wanted), MAX_PIECES) + 1):
-        if all((mins := slice_minutes(tests.slice_for(all_wanted, index, pieces), times, ui))[0] <= ui_limit
-               and mins[1] <= step_limit for index in range(1, pieces + 1)):
+        if all(piece_refusal(tests.slice_for(all_wanted, index, pieces), times, ui, voice, limits) is None
+               for index in range(1, pieces + 1)):
             return pieces
     return None
 
@@ -112,7 +181,7 @@ def iphone_classes(runner, request, number, count):
 
 def iphone_checked(tests, limits, request, number, count):
     """The classes of an iphone-tests part, or a dict refusing it when its tests are estimated past `limits`
-    (DEFAULT_LIMIT_MINUTES, STEP_BUDGET_MINUTES), or marking it unchecked when `tests` or `limits` lacks what is needed."""
+    (IosLimits or (DEFAULT_LIMIT_MINUTES, STEP_BUDGET_MINUTES)), or marking it unchecked when `tests` or `limits` lacks what is needed."""
     missing = [name for name in IPHONE_FIT_TOOLS if not hasattr(tests, name)]
     if missing:
         classes = tests.slice_for(tests.wanted(request), number, count) if not {"wanted", "slice_for"} & set(missing) else None
@@ -123,17 +192,14 @@ def iphone_checked(tests, limits, request, number, count):
         return {"classes": classes, "unchecked": "its scripts lack run-ios-ui-tests.py's time limits"}
     if not classes:
         return classes
-    ui_limit, step_limit = limits
+    ui_limit, step_limit, divide = (*limits, None)[:3]
     times, ui = tests.estimated_seconds(all_wanted), set(tests.ui_classes())
-    ui_min, total_min = slice_minutes(classes, times, ui)
-    if ui_min <= ui_limit and total_min <= step_limit:
+    voice = set(tests.voice_classes()) if hasattr(tests, "voice_classes") else set()
+    why = piece_refusal(classes, times, ui, voice, limits)
+    if why is None:
         return classes
-    needed = pieces_that_fit(tests, all_wanted, times, ui, ui_limit, step_limit, count + 1)
+    needed = pieces_that_fit(tests, all_wanted, times, ui, ui_limit, step_limit, count + 1, voice=voice, divide=divide)
     advice = f"so use at least {needed} pieces" if needed else "and a single class exceeds the limit"
-    if ui_min > ui_limit:
-        why = f"its interface tests are estimated at {ui_min:.1f} minutes (limit {ui_limit:g})"
-    else:
-        why = f"its tests are estimated at {total_min:.1f} minutes (step limit {step_limit:g})"
     return {"refused": f"would be cut off: {why}, {advice}"}
 
 
