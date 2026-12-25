@@ -214,11 +214,15 @@ final class IWorkHostileFileTests: XCTestCase {
         // A cell's record, and the writers of what it holds, with the bytes as a format too.
         var formatter = IWorkCellFormatter(locale: Locale(identifier: "en_US"))
         if let record = IWorkCellRecord(slice) {
-            if let number = record.number { read += formatter.number(number, format: IWorkMessage(slice)).count }
+            if let number = record.number {
+                read += formatter.number(number, exactly: record.exactNumber, format: IWorkMessage(slice)).count
+            }
             if let seconds = record.seconds { read += formatter.date(secondsSince2001: seconds).count }
             if let double = record.double { read += formatter.duration(seconds: double).count }
         }
-        if let decimal = IWorkCellRecord.decimal(slice.prefix(16)) { read += formatter.number(decimal, format: nil).count }
+        if let decimal = IWorkCellRecord.decimal(slice.prefix(16)) {
+            read += formatter.number(decimal.value, exactly: decimal.exact, format: nil).count
+        }
         return read
     }
 

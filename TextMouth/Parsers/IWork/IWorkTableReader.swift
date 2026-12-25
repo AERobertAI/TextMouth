@@ -227,7 +227,9 @@ extension IWorkContentReader {
             case .richText:
                 return SheetBookWriter.singleLine(texts.plainText(ofStorage: record.richTextKey.flatMap { richTexts[$0] }))
             case .number, .currency:
-                return record.number.map { formatter.number($0, format: record.formatKey.flatMap { formats[$0] }) } ?? ""
+                return record.number.map {
+                    formatter.number($0, exactly: record.exactNumber, format: record.formatKey.flatMap { formats[$0] })
+                } ?? ""
             case .date:
                 return record.seconds.map { formatter.date(secondsSince2001: $0) } ?? ""
             case .duration:
@@ -263,8 +265,10 @@ package struct IWorkCellRecord {
     }
 
     package var kind = Kind.empty
-    /// The cell's number: the decimal of a newer record, the double of an older.
-    package var number: Decimal?
+    /// The cell's number: that of a newer record's decimal, or the double.
+    package var number: Double?
+    /// The same number with every digit of its decimal, which holds 34.
+    package var exactNumber: Decimal?
     /// The double: a duration's seconds, or a checkbox's state.
     package var double: Double?
     /// A date, in seconds since the start of 2001.
@@ -287,7 +291,10 @@ package struct IWorkCellRecord {
             typeByte = bytes[bytes.startIndex + 1]
             let mask = UInt32(truncatingIfNeeded: IWorkWire.littleEndian(bytes, at: bytes.startIndex + 8, count: 4))
             cursor.skip(12)
-            if mask & 0x1 != 0 { number = cursor.take(16).flatMap(Self.decimal) }
+            if mask & 0x1 != 0, let decimal = cursor.take(16).flatMap(Self.decimal) {
+                number = decimal.value
+                exactNumber = decimal.exact
+            }
             if mask & 0x2 != 0 { double = cursor.double() }
             if mask & 0x4 != 0 { seconds = cursor.double() }
             if mask & 0x8 != 0 { stringKey = cursor.key() }
@@ -298,7 +305,7 @@ package struct IWorkCellRecord {
             let currencyFormat = mask & 0x4000 != 0 ? cursor.key() : nil
             formatKey = currencyFormat ?? numberFormat
             // A number kept only as a double (a cell of an automatic format).
-            if number == nil { number = double.flatMap(Self.decimal(ofDouble:)) }
+            number = number ?? double
         } else if (1...4).contains(version) {
             let modern = version > 1
             guard bytes.count >= (modern ? 12 : 8) else { return nil }
@@ -310,7 +317,7 @@ package struct IWorkCellRecord {
             if flags & 0x10 != 0 { stringKey = cursor.key() }
             if flags & 0x20 != 0 { double = cursor.double() }
             if flags & 0x40 != 0 { seconds = cursor.double() }
-            number = double.flatMap(Self.decimal(ofDouble:))
+            number = double
         } else {
             return nil
         }
@@ -331,41 +338,33 @@ package struct IWorkCellRecord {
         }
     }
 
-    /// The powers of ten a number may have and still be read: `Decimal`
-    /// keeps its exponent in eight bits, so a value far outside what a
-    /// spreadsheet holds is left unread rather than handed to it.
-    private static let readableExponents = -90...90
-
-    /// `double` as a decimal number, or nil for one that is not finite or
-    /// is too large or too small to be read (`readableExponents`).
-    package static func decimal(ofDouble double: Double) -> Decimal? {
-        guard double.isFinite else { return nil }
-        guard double != 0 else { return Decimal(0) }
-        let magnitude = abs(double)
-        guard magnitude < 1e90, magnitude > 1e-90 else { return nil }
-        return Decimal(double)
-    }
+    /// The powers of ten a number may have and keep its digits: `Decimal`
+    /// keeps its exponent in eight bits.
+    private static let exactExponents = -90...90
 
     /// The number a 16-byte decimal128 holds (IEEE 754, binary integer
     /// form, little-endian): 113 bits of coefficient, then 14 bits of
-    /// exponent biased by 6176, then the sign. Nil for an infinity or a
-    /// not-a-number, for the form with a longer coefficient, which no
-    /// finite number of 34 digits uses, and for a power of ten outside
-    /// `readableExponents`.
-    package static func decimal(_ bytes: ArraySlice<UInt8>) -> Decimal? {
+    /// exponent biased by 6176, then the sign. It has every digit unless its
+    /// power of ten is outside `exactExponents`. Nil for an infinity or a
+    /// not-a-number, and for the form with a longer coefficient, which no
+    /// finite number of 34 digits uses.
+    package static func decimal(_ bytes: ArraySlice<UInt8>) -> (value: Double, exact: Decimal?)? {
         guard bytes.count == 16 else { return nil }
         let high = bytes[bytes.startIndex + 15]
         let next = bytes[bytes.startIndex + 14]
         // Both top bits of the combination field set: special values.
         guard high & 0x60 != 0x60 else { return nil }
         let exponent = (Int(high & 0x7F) << 7 | Int(next >> 1)) - 6176
-        guard readableExponents.contains(exponent) else { return nil }
         var coefficient = Decimal(Int(next & 1))
         for index in stride(from: 13, through: 0, by: -1) {
             coefficient = coefficient * 256 + Decimal(Int(bytes[bytes.startIndex + index]))
         }
-        let value = Decimal(sign: high & 0x80 != 0 ? .minus : .plus, exponent: exponent, significand: coefficient)
-        return value.isNaN ? nil : value
+        if high & 0x80 != 0 { coefficient.negate() }
+        guard exactExponents.contains(exponent) else {
+            return (NSDecimalNumber(decimal: coefficient).doubleValue * pow(10, Double(exponent)), nil)
+        }
+        let exact = Decimal(sign: .plus, exponent: exponent, significand: coefficient)
+        return (NSDecimalNumber(decimal: exact).doubleValue, exact)
     }
 
     /// A place in a record's bytes; a read past the end sets `ranOut`
@@ -416,26 +415,25 @@ package struct IWorkCellRecord {
 /// Writes a cell's value as a person would read it, in one language: a
 /// number in its format (percent, currency, a fixed count of decimal
 /// places) or plainly, a date as a long date (with the time when it has
-/// one), and a duration in hours, minutes, and seconds. The file keeps only the values, never
-/// what the app showed.
+/// one), and a duration with the names of its units. The file keeps only
+/// the values, never what the app showed.
 package struct IWorkCellFormatter {
     /// The language to write in.
     package let locale: Locale
-    /// The spreadsheet readers' writer of numbers, dates, and durations.
+    /// The spreadsheet readers' writer of numbers and dates.
     private let sheet: SheetCellFormatter
-    /// The format codes of the currencies met, by code, places, and grouping.
-    private var currencyFormats: [String: String] = [:]
-    /// Whether the language puts a currency's sign before the amount.
-    private let currencyLeads: Bool
+    /// The system's writer of an amount of money, asked what it puts around one.
+    private let currencyFormatter = NumberFormatter()
+    /// What stands before and after an amount of each currency met, and the
+    /// decimal places it has. There are at most 26 × 26 × 26 codes.
+    private var currencies: [String: (prefix: String, suffix: String, places: Int)] = [:]
 
     /// A writer in `locale`.
     package init(locale: Locale) {
         self.locale = locale
         sheet = SheetCellFormatter(locale: locale)
-        let formatter = NumberFormatter()
-        formatter.locale = locale
-        formatter.numberStyle = .currency
-        currencyLeads = !(formatter.positiveFormat ?? "").hasSuffix("¤")
+        currencyFormatter.locale = locale
+        currencyFormatter.numberStyle = .currency
     }
 
     /// `code` when it has the form of a currency's code (ISO 4217: three
@@ -455,10 +453,11 @@ package struct IWorkCellFormatter {
     /// 258 is a percentage and 257 a currency with its `currency_code`
     /// (3); `decimal_places` (2) is a count, or 253 for as many as the
     /// number has; `show_thousands_separator` (5) groups the digits. The
-    /// value is written by the spreadsheet readers' writer
-    /// (`SheetCellFormatter`), in the number format a workbook would name
-    /// it with, so that the same number is heard alike from any spreadsheet.
-    package mutating func number(_ value: Decimal, format: IWorkMessage?) -> String {
+    /// value, and `exact` with every digit when the record has them, is
+    /// written by the spreadsheet readers' writer (`SheetCellFormatter`), in
+    /// the number format a workbook would name it with, so that the same
+    /// number is heard alike from any spreadsheet.
+    package mutating func number(_ value: Double, exactly exact: Decimal? = nil, format: IWorkMessage?) -> String {
         let type = format?.integer(1) ?? 0
         let places = format?.integer(2).flatMap { $0 <= Self.mostPlaces ? Int($0) : nil }
         let grouped = format?.flag(5) ?? false
@@ -470,9 +469,9 @@ package struct IWorkCellFormatter {
         } else if places != nil || grouped {
             code = Self.picture(places: places, grouped: grouped)
         } else {
-            code = "General" // l10n: no (a number format's own word)
+            code = SheetNumberFormats.general
         }
-        return sheet.text(of: (value as NSDecimalNumber).doubleValue, formatCode: code)
+        return sheet.text(of: value, exactly: exact, formatCode: code)
     }
 
     /// The digit places of a number with `places` decimal places, or as many
@@ -483,29 +482,23 @@ package struct IWorkCellFormatter {
         return decimals.isEmpty ? whole : whole + "." + decimals
     }
 
-    /// The number format of an amount of the currency `code`: its sign as
-    /// the language writes it, or else the code itself, before or after the
-    /// amount as the language puts it, with the currency's own count of
-    /// decimal places when the cell names none.
+    /// The number format of an amount of the currency `code`: its sign, or
+    /// else the code itself, where the language puts it and as far from the
+    /// amount, with the currency's own count of decimal places when the cell
+    /// names none.
     private mutating func currencyFormat(_ code: String, places: Int?, grouped: Bool) -> String {
-        let key = "\(code)|\(places.map(String.init) ?? "")|\(grouped)"
-        if let made = currencyFormats[key] { return made }
-        let sign = (locale as NSLocale).displayName(forKey: .currencySymbol, value: code) ?? code
-        var digits: Int32 = 2
-        var rounding = 0.0
-        CFNumberFormatterGetDecimalInfoForCurrencyCode(code as CFString, &digits, &rounding)
-        let amount = Self.picture(places: places ?? Int(digits), grouped: grouped)
-        // A sign that is letters ("CHF") stands apart from the digits.
-        let format: String
-        if currencyLeads {
-            format = "\"\(sign)\(sign.last?.isLetter == true ? " " : "")\"" + amount
-        } else {
-            format = amount + "\" \(sign)\""
+        if currencies[code] == nil {
+            currencyFormatter.currencyCode = code
+            // Only an amount that is written shows the space between a sign
+            // of letters and the digits: "CHF 1.00", and "$1.00".
+            let amount = SheetCellFormatter.withPlainSpaces(currencyFormatter.string(from: 1) ?? "")
+            currencies[code] = (
+                String(amount.prefix { !$0.isNumber }), String(amount.reversed().prefix { !$0.isNumber }.reversed()),
+                currencyFormatter.maximumFractionDigits
+            )
         }
-        // A real document has a few currencies; one that names another in
-        // every cell costs no memory past this.
-        if currencyFormats.count < 256 { currencyFormats[key] = format }
-        return format
+        let currency = currencies[code] ?? ("", "", 2)
+        return "\"\(currency.prefix)\"" + Self.picture(places: places ?? currency.places, grouped: grouped) + "\"\(currency.suffix)\""
     }
 
     /// The date `seconds` after the start of 2001, as a long date (the year,
@@ -527,11 +520,17 @@ package struct IWorkCellFormatter {
         return sheet.dateText(Date(timeIntervalSinceReferenceDate: seconds), showing: parts)
     }
 
-    /// A duration of `seconds`, as the other spreadsheet readers say a time
-    /// or an elapsed time: "1:30", or "1:30:15" when it has seconds.
+    /// A duration of `seconds` with the names of its units, as Numbers itself
+    /// shows one: "1h 30m" and "1m 30s", which a clock would both call
+    /// "1:30". In most languages the short names have no comma between them,
+    /// which in a row stands between two cells. The minus sign is written
+    /// here: Hebrew's "an hour" has no place for one.
     package func duration(seconds: Double) -> String {
         guard seconds.isFinite, abs(seconds) < 1e11 else { return "" }
-        let code = Int64(seconds.rounded()) % 60 == 0 ? "[h]:mm" : "[h]:mm:ss" // l10n: no (number formats)
-        return sheet.text(of: seconds / 86_400, formatCode: code)
+        let milliseconds = Int64((seconds * 1_000).rounded())
+        var units: Set<Duration.UnitsFormatStyle.Unit> = [.days, .hours, .minutes, .seconds]
+        if milliseconds % 1_000 != 0 { units.insert(.milliseconds) }
+        let size = Duration.milliseconds(abs(milliseconds)).formatted(.units(allowed: units, width: .narrow).locale(locale))
+        return (milliseconds < 0 ? "-" : "") + SheetCellFormatter.withPlainSpaces(size)
     }
 }
