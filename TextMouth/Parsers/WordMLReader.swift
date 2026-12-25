@@ -91,6 +91,11 @@ package final class WordMLReader: OfficeXMLReader {
     }
     private var runs: [OpenRun] = []
 
+    /// The pictures and drawings open (`w:pict`, `w:object`), innermost last,
+    /// each with how many blocks waited when it began. Their VML descriptions
+    /// are read as the DOCX reader reads them (`DOCXDrawing`).
+    private var drawings: [(drawing: DOCXDrawing, firstWaiting: Int)] = []
+
     /// Prepares to read `data`, the document, whose sections after the first
     /// begin pages as `sectionsStartPages` says (empty when pages are not asked for).
     package init(data: Data, file: String, includesPages: Bool, limit: Int64, sectionsStartPages: [Bool] = []) {
@@ -172,6 +177,12 @@ package final class WordMLReader: OfficeXMLReader {
             return
         }
 
+        // A shape of an open drawing, and whether it holds words of its own.
+        if name.hasPrefix("v:"), !drawings.isEmpty {
+            drawings[drawings.count - 1].drawing.readVML(String(name.dropFirst(2)), attributes: attributes)
+        }
+        if name == "w:txbxContent", !drawings.isEmpty { drawings[drawings.count - 1].drawing.noteWords() }
+
         // Anything else inside a paragraph starts it, once its properties are read.
         try startParagraphIfNeeded()
         switch name {
@@ -216,6 +227,7 @@ package final class WordMLReader: OfficeXMLReader {
             // A drawing or text box anchored in hidden text is hidden with it.
             try startRunIfNeeded()
             if runs.last?.isHidden == true { return skipSubtree() }
+            drawings.append((DOCXDrawing(isVML: true, firstBox: 0), writer.waitingCount))
         case "w:tbl": try writer.beginTable(startsPage: false, startsPageAfter: false)
         default: break
         }
@@ -232,6 +244,14 @@ package final class WordMLReader: OfficeXMLReader {
             inRunProperties = false
             if !inParagraphProperties { try startRunIfNeeded() }
         case "w:t": inText = false
+        case "w:pict", "w:object":
+            guard let (drawing, firstWaiting) = drawings.popLast() else { break }
+            let words = drawing.words
+            if drawing.isFloating {
+                try writer.addFloatingPictures(words, at: firstWaiting)
+            } else {
+                for words in words { try writer.addPicture(words) }
+            }
         case "w:r":
             if let run = runs.popLast(), run.isStarted { writer.endSpan() }
         case "w:p":

@@ -187,6 +187,23 @@ final class WordMLReaderTests: XCTestCase {
         ])
     }
 
+    /// A picture's description is read: in the line where it stands, and a
+    /// floating one after its paragraph; one without a description, or hidden,
+    /// leaves the text as it was (DR35).
+    func testAPicturesDescriptionIsRead() throws {
+        let picture = { (shape: String) in "<w:r><w:pict><v:shape \(shape)/></w:pict></w:r>" }
+        let body = "<w:p><w:r><w:t>Before</w:t></w:r>\(picture("alt=\"A red boat.\""))<w:r><w:t>after.</w:t></w:r></w:p>"
+            + "<w:p><w:r><w:t>The crew </w:t></w:r>\(picture("style=\"position:absolute\" alt=\"A crew\""))<w:r><w:t>sailed.</w:t></w:r></w:p>"
+            + "<w:p><w:r><w:t>No </w:t></w:r>\(picture(""))\(picture("alt=\"Unseen\" style=\"visibility:hidden\""))<w:r><w:t>words.</w:t></w:r></w:p>"
+        let lines = try bodyLines(of: document(body: body))
+        XCTAssertEqual(lines.count, 4, "\(lines)")
+        XCTAssertTrue(lines[0].hasPrefix("<p>Before <img alt=\"A red boat.\""), lines[0])
+        XCTAssertTrue(lines[0].hasSuffix(" after.</p>"), lines[0])
+        XCTAssertEqual(lines[1], "<p>The crew sailed.</p>")
+        XCTAssertTrue(lines[2].hasPrefix("<p><img alt=\"A crew\""), lines[2])
+        XCTAssertEqual(lines[3], "<p>No words.</p>")
+    }
+
     /// A paragraph that holds only hidden words begins no page, whatever its
     /// style says; a heading of only hidden words writes no heading and does
     /// not turn off the guess at headings.

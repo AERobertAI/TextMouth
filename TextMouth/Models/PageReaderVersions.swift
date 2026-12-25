@@ -179,8 +179,10 @@ enum PageReaderVersions {
             // read again once more. At "1.3.0" a symbol (w:sym) and text
             // typed in a symbol font are read through the tables by font
             // that the Word 97 reader uses, so every such book is read again
-            // once more.
-            return "1.3.0"
+            // once more. At "1.4.0" a picture is read as its description
+            // (DR35), and a table style's symbol font is read as its signs
+            // (DR20).
+            return "1.4.0"
         case .braille:
             // Braille gained its pages later, each braille page of a BRF or
             // a PEF (PG12), so its own case reads again only braille books

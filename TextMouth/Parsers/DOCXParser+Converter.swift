@@ -1681,7 +1681,7 @@ extension DOCXToMarkdownConverter {
 /// (`PictureMarkdown.words`): one with neither, marked as decoration, or
 /// hidden, is silent. A shape with words of its own is read by them and not by
 /// its description, as in OpenDocument text and a slide deck.
-private struct DOCXDrawing {
+struct DOCXDrawing {
     /// What one shape of the drawing, or the drawing as a whole, says of itself.
     private struct Shape {
         var description = ""
