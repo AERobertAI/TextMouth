@@ -533,6 +533,61 @@ final class FormattedTextFollowingTests: XCTestCase {
         XCTAssertTrue(ended, "the text went on without VoiceOver")
     }
 
+    /// As the old page gives way under VoiceOver, or a sheet closes, the
+    /// iPhone puts VoiceOver on a control by itself. That one landing leaves
+    /// the focus that is owed. Any other is the listener's own move, and drops
+    /// it (B57): a second, one while the old page is still there, or one with
+    /// VoiceOver outside the text when the command came.
+    func testTheSystemsOwnLandingLeavesTheFocusOwed() async throws {
+        for (isInText, sheetCloses, landings, isEarly, arrives, what) in [
+            (true, false, 1, false, true, "the page went"), (true, false, 2, false, false, "the page went, then the listener"),
+            (true, false, 1, true, false, "the listener, before the page went"), (false, false, 1, false, false, "VoiceOver was outside"),
+            (false, true, 1, true, true, "a sheet closed"), (false, true, 2, true, false, "a sheet closed, then the listener went"),
+        ] {
+            let host = pagedHost()
+            defer { host.takeDown() }
+            guard await host.load(place(0)) else { return }
+            let watcher = PageWatcher(of: host.coordinator)
+            host.focusIsInView = isInText
+            /// The landings outside, at the time the case has them.
+            let land = { for _ in 0..<landings { host.coordinator.voiceOverLandedOutside() } }
+            if !isEarly { watcher.pageCameIn = land }
+
+            host.coordinator.goToSpokenPassage(at: place(30, chapter: 2), asASheetCloses: sheetCloses)
+            XCTAssertTrue(host.coordinator.owesFocus, what)
+            if isEarly { land() }
+            let settled = await host.wait { host.settled.count == 2 }
+            XCTAssertTrue(settled, "\(what): the page never settled")
+            XCTAssertEqual(host.focusRequests, arrives ? 1 : 0, what)
+        }
+    }
+
+    /// Stands before a coordinator as its web view's delegate, and tells when
+    /// a page's document has taken the old one's place. Everything else goes
+    /// to the coordinator.
+    private final class PageWatcher: NSObject, WKNavigationDelegate {
+        private let coordinator: FormattedTextCoordinator
+        /// Called as the document of a load is in, before it is ready.
+        var pageCameIn: () -> Void = {}
+
+        init(of coordinator: FormattedTextCoordinator) {
+            self.coordinator = coordinator
+            super.init()
+            coordinator.webView.navigationDelegate = self
+        }
+
+        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+            coordinator.webView(webView, didCommit: navigation)
+            pageCameIn()
+        }
+
+        override func responds(to selector: Selector!) -> Bool {
+            super.responds(to: selector) || coordinator.responds(to: selector)
+        }
+
+        override func forwardingTarget(for selector: Selector!) -> Any? { coordinator }
+    }
+
     /// Choosing another amount shows it at once: around the paragraph
     /// VoiceOver is on while it is in the text, and around the speech while
     /// it is not. No focus moves.

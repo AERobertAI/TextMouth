@@ -47,7 +47,7 @@ extension ReaderViewModel {
     /// closed its panel: VoiceOver goes back into the text, to the first
     /// paragraph of the page chosen.
     func returnIntoText() {
-        formattedText?.goToSpokenPassage(at: placeInText)
+        formattedText?.goToSpokenPassage(at: placeInText, asASheetCloses: true)
     }
 
     /// Play from VoiceOver's place (FR78): plays from the paragraph

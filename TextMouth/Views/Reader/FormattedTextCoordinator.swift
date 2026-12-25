@@ -164,7 +164,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// until its page is ready and again when it is, to tell whether the
     /// person moved elsewhere in between (B57). The Mac's view answers; the
     /// iPhone, which has no keyboard focus, tells of VoiceOver's moves
-    /// instead (`focusWentElsewhere()`).
+    /// instead (`voiceOverLandedOutside()`).
     var keyboardHolderElsewhere: () -> ObjectIdentifier? = { nil }
 
     /// Whether the view's window is the one the person works in: a focus put
@@ -394,8 +394,19 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// then), with the view that held the keyboard elsewhere when it was
     /// asked; nil when none is owed. The newest request replaces an older
     /// one, and it is dropped when focus moves elsewhere before the page is
-    /// ready (`focusWentElsewhere()`, `settled()`).
-    private var focusWhenReady: (target: FocusTarget, keyboardHolder: ObjectIdentifier?)?
+    /// ready (`focusWentElsewhere()`, `settled()`). `systemLanding` is the one
+    /// landing outside the text that doesn't say so.
+    private var focusWhenReady: (target: FocusTarget, keyboardHolder: ObjectIdentifier?, systemLanding: SystemLanding?)?
+
+    /// Where the iPhone may put VoiceOver outside the text by itself while a
+    /// focus waits: no move of the listener's (`voiceOverLandedOutside()`).
+    private enum SystemLanding {
+        /// The page VoiceOver is in gives way, and its paragraph goes with it.
+        case asThePageGoes
+        /// A sheet has closed. Left alone, VoiceOver lands on Back about 1.5
+        /// seconds later (`PhoneFocusRegistry.returnPatience`).
+        case asASheetCloses
+    }
 
     /// Whether a focus waits for the page to be ready: the person asked for
     /// focus in the text, so a command that asks where focus is counts it as
@@ -553,11 +564,12 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// command is their own, and puts keyboard focus on the block there.
     ///
     /// `place` is where a jump has just put speech, when the reader's next
-    /// refresh is still to tell it.
-    func goToSpokenPassage(at place: ReaderSpokenPlace? = nil) {
+    /// refresh is still to tell it. `asASheetCloses` says that the listener
+    /// comes back from a sheet, or a panel, that they left the text for.
+    func goToSpokenPassage(at place: ReaderSpokenPlace? = nil, asASheetCloses: Bool = false) {
         if let place { self.place = place }
         showSpokenPlace()
-        focusSpokenBlock()
+        focus(.spoken, asASheetCloses: asASheetCloses)
     }
 
     /// Shows the text at the place speech is at, whatever has focus.
@@ -620,22 +632,38 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     }
 
     /// Focus went somewhere else than the text, by a command of the app's
-    /// (Control-Tab to the controls) or by a move of VoiceOver's the
-    /// platform's view saw: a focus still waiting for its page, or for the
-    /// end of the presses, is dropped, so that nothing pulls focus back (B57).
+    /// (Control-Tab to the controls) or by a move of the listener's
+    /// (`voiceOverLandedOutside()`): a focus still waiting for its page, or for
+    /// the end of the presses, is dropped, so that nothing pulls focus back (B57).
     func focusWentElsewhere() {
         focusWhenReady = nil
         endLanding()
+    }
+
+    /// VoiceOver landed outside the text (the iPhone): the listener went
+    /// elsewhere, unless the landing is the system's own, the first since the
+    /// old page's document gave way, or since a sheet closed. That one drops
+    /// nothing, or a skip into another page would leave VoiceOver there.
+    func voiceOverLandedOutside() {
+        let oldPageHasGone = !isReady && navigation != nil && !awaitsLoad
+        switch focusWhenReady?.systemLanding {
+        case .asThePageGoes? where oldPageHasGone, .asASheetCloses?:
+            focusWhenReady?.systemLanding = nil
+        default:
+            focusWentElsewhere()
+        }
     }
 
     /// Gives the view keyboard focus, on `target`'s block where the page
     /// shown has it; asked while a page loads, it waits for the page, in
     /// place of any focus that waited already, and of a skip's landing: the
     /// latest command decides.
-    private func focus(_ target: FocusTarget) {
+    private func focus(_ target: FocusTarget, asASheetCloses: Bool = false) {
         endLanding()
         guard isReady || problem != nil else {
-            focusWhenReady = (target, keyboardHolderElsewhere())
+            focusWhenReady = (
+                target, keyboardHolderElsewhere(), asASheetCloses ? .asASheetCloses : focusIsInView() ? .asThePageGoes : nil
+            )
             return
         }
         focusWhenReady = nil

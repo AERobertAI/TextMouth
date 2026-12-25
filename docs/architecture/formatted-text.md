@@ -252,7 +252,8 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   With Move VoiceOver on, it also moves focus to the block speech reaches.
   A focused block is a block with `tabindex` that the script's `focusBlock` focuses; on the Mac, VoiceOver's cursor follows keyboard focus while VoiceOver Utility's "Synchronize keyboard focus and VoiceOver cursor" is on, as it is by default.
 - `commandMoved(to:)` hears of a skip or a heading jump (`takeVoiceOverAlong`), and `landingDelay` after the last one shows the place and focuses it, if `holdsListener` still finds VoiceOver in the text.
-  On the Mac that also asks `VoiceOverLanding.isInside`, since VoiceOver's own keys can leave the keyboard in the page.
+  On the Mac that also asks where VoiceOver landed (`FormattedTextView.voiceOverIsOutside`), since its own keys can leave the keyboard in the page.
+  AppKit names another element of the app for a landing in a page, mostly a title-bar button of the Library's window, so only an element of the book's own window that doesn't hold the page counts as elsewhere.
 - On the Mac, "in the view" is the window's first responder being the web view or a view inside it (`FormattedTextView.holdsFocus`).
   `BookContentMode.move(focusIsInContent:)` decides Control-Tab: to Play from the page, into the page or the plain text from anywhere else, and a spoken "Book content is hidden." with no text.
 - `ReaderControlsFocus.place` gives the keyboard up first (AppKit's makeFirstResponder with no view), then focuses Play: SwiftUI draws Play, and a web view left as first responder would count as holding focus and never follow again.
@@ -269,7 +270,8 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 - A focus asked for while a page loads waits in `focusWhenReady`, with the view outside the text that held the keyboard when it was asked (B57).
   When the page settles, `pendingFocusStands` gives it only if the window is still the key window and no other view took the keyboard in between; a keyboard that went from a view to no view moved nowhere, since the text a switch replaced gives it up as it goes.
   `FormattedTextView.keyboardHolder(outside:)` and `windowIsActive` answer on the Mac.
-  Control-Tab to the controls (`ReaderBookContent.moveFocusToControls`) drops it by `focusWentElsewhere()`, and so does each landing of VoiceOver outside the text on the iPhone (`PhoneFormattedFocusWatcher`), which has no keyboard holder to ask.
+  Control-Tab to the controls (`ReaderBookContent.moveFocusToControls`) drops it by `focusWentElsewhere()`, and so does a landing of VoiceOver outside the text on the iPhone (`PhoneFormattedFocusWatcher`), which has no keyboard holder to ask.
+  The first such landing after the old page's document gave way under VoiceOver, or after a sheet closed, drops nothing, since the system makes it (`voiceOverLandedOutside()`).
   `owesFocus` counts a waiting focus as focus in the text, so Control-Tab pressed twice during a load goes in and out.
 - On the Mac, the keyboard check cannot see a move between SwiftUI controls that share a hosting view.
 - Each iPhone reader has its own view and coordinator (`.id` of the reader), so a book that takes the screen's place never gets the last book's page.
