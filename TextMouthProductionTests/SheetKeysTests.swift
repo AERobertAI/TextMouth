@@ -536,6 +536,8 @@ final class SheetKeysTests: XCTestCase {
             let hosting = host(view, in: sheet)
             defer { sheet.contentView = nil }
             XCTAssertTrue(waitUntil(timeout: 10) { VoiceOverLanding.shared.arrivalCount(of: sheet) > 0 }, "\(name) never opened")
+            // Until VoiceOver has been in the sheet, it counts as still on the speed's text, and nothing is to be asked.
+            VoiceOverLanding.shared.voiceOverLanded(on: hosting)
 
             if let pressed {
                 let label = BookmarkPanelView(viewModel: reader).bookmarkRow(for: pressed).bookmarkAccessibilityLabel
