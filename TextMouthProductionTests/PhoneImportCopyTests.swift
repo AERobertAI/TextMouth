@@ -2,6 +2,7 @@ import os
 import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
 @testable import TextMouthFeeds
 @testable import TextMouthParsers
 
@@ -385,6 +386,33 @@ final class PhoneImportCopyTests: XCTestCase {
 
         guard case .failed(let name, _) = waitForOutcome(of: run) else { return XCTFail("Not failed") }
         XCTAssertEqual(name, "Gone.epub")
+    }
+
+    // MARK: - Volumes (B281)
+
+    /// The volumes of a RAR archive chosen together are copied into one folder under their own names, so the archive opens
+    /// from its first: two sets at once, one of each naming, beside another file, each in a folder of its own.
+    func testARunCopiesTheVolumesOfAnArchiveWhereItsFirstFindsThem() throws {
+        let sandbox = try makeSandboxDirectory("PhoneImportVolumes")
+        let newNames = (1...6).map { "solid_multivol.part0\($0).rar" }
+        let oldNames = ["stored_multivol_rar300.rar", "stored_multivol_rar300.r00", "stored_multivol_rar300.r01", "stored_multivol_rar300.r02"]
+        let note = sandbox.appendingPathComponent("Note.txt")
+        try Data("note".utf8).write(to: note)
+        // Chosen in no particular order, as a picker may give them.
+        let sources = try (newNames.reversed() + oldNames).map { try RARSamples.url($0) } + [note]
+        let temporary = sandbox.appendingPathComponent("tmp", isDirectory: true)
+        let run = PhoneImportCopyRun(sources: sources, temporaryDirectory: temporary, availableBytes: { _ in .max })
+
+        guard case .copied(let books) = try XCTUnwrap(waitForOutcome(of: run)) else { return XCTFail("Not copied") }
+
+        XCTAssertEqual(
+            Set(books.map(\.lastPathComponent)), ["solid_multivol.part01.rar", "stored_multivol_rar300.rar", "Note.txt"],
+            "Only the first volume of each archive is a book"
+        )
+        for book in books where book.pathExtension == "rar" {
+            XCTAssertNoThrow(try RARArchive(volumes: RARFileVolumes(first: book)), book.lastPathComponent)
+        }
+        XCTAssertEqual(Set(books.map { $0.deletingLastPathComponent().path }).count, 3, "Each archive has a folder of its own")
     }
 
     // MARK: - Helpers
