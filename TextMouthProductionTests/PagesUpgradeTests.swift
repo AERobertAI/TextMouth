@@ -648,6 +648,41 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertEqual(keptCopies(of: row), [])
     }
 
+    /// A Word document whose pictures page reader 1.4.0 left out is read again
+    /// at the next launch with their descriptions (DR35). Its places stay on
+    /// their words: one in a paragraph that got a description, a bookmark at the
+    /// very start, before which the cover's words now stand, and a skipped
+    /// heading. The cover's page counts now, as Word counts it. A text the user
+    /// edited stays as it is.
+    func testAWordDocumentWhosePicturesAreReadNowKeepsItsPlaces() async throws {
+        let withoutPictures: @Sendable (String) -> String = {
+            $0.replacingOccurrences(of: "!\\[[^\\]]*\\]\\(<>\\)", with: "", options: .regularExpression)
+        }
+        for isEdited in [false, true] {
+            let world = try makeIntegrationWorld("Pages Upgrade Word Pictures \(isEdited)")
+            let places = FixturePlaces(position: "with a level", bookmark: "The Mill Report", skippedHeading: "The Stones")
+            let fixture = try makeBookBeforePages(
+                file: makeDOCXPackage(document: docxDocumentXML(MillReport.body())), places: places, withPages: true,
+                changingText: withoutPictures, recordingEdit: isEdited, stamp: "1.4.0", in: world
+            )
+            XCTAssertEqual(fixture.book.bookmarks.map(\.characterOffset), [0])
+
+            await runBatch(in: world)
+
+            let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+            let content = try MarkdownCacheService.loadFromCache(for: row)
+            XCTAssertEqual(content.chapters.map { $0.text.hasPrefix(isEdited ? "The Mill Report" : "Cover\n\nThe Mill Report") }, [true])
+            assertPlaces(of: row, areAt: places, in: content)
+            XCTAssertEqual(keptCopies(of: row), [])
+            if isEdited {
+                XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), fixture.bytes)
+            } else {
+                XCTAssertEqual(content.pages.map(\.label), ["1", "2"])
+                XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .docx))
+            }
+        }
+    }
+
     /// A batch that stopped after writing a textutil document's content.md
     /// with pages leaves it differing from its record. When the next
     /// launch's run for the pages fails, nothing says whether that text is
