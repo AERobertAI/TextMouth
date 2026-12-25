@@ -37,10 +37,10 @@ struct AudioConversionJournal: Sendable {
     /// Where the note is kept.
     let url: URL
     let record: Record
-    /// The note's file, locked until the last copy of this value goes, or
-    /// TextMouth ends. While a conversion goes on, no other launch can take it
-    /// for a leftover: a second TextMouth would remove the converted files as
-    /// the first goes on to delete the ones they were made from.
+    /// The note's file, on a Mac locked until the last copy of this value
+    /// goes, or TextMouth ends. While a conversion goes on, no other launch can
+    /// take it for a leftover: a second TextMouth would remove the converted
+    /// files as the first goes on to delete the ones they were made from.
     private let hold: FileHandle
 
     // MARK: Beginning and Finishing
@@ -78,11 +78,20 @@ struct AudioConversionJournal: Sendable {
         }
     }
 
-    /// Opens the note at `url` for one alone, in this TextMouth or another;
-    /// nil while somebody holds it, or when it can't be opened. The lock is
-    /// taken as the file is opened or made, so no moment lies between.
+    /// Opens the note at `url`, on a Mac for one alone, in this TextMouth or
+    /// another; nil while somebody holds it, or when it can't be opened. The
+    /// lock is taken as the file is opened or made, so no moment lies between.
+    ///
+    /// An iPhone runs one TextMouth, which converts one book after another, so
+    /// nothing needs the lock there. iOS also ends an app that holds a file's
+    /// lock while it is suspended, as Apple's page on exit code 0xdead10cc has it.
     private static func lock(_ url: URL, creating: Bool = false) -> FileHandle? {
-        let descriptor = open(url.path, O_RDWR | O_EXLOCK | O_NONBLOCK | O_CLOEXEC | (creating ? O_CREAT | O_EXCL : 0), 0o600)
+        #if os(macOS)
+        let alone = O_EXLOCK | O_NONBLOCK
+        #else
+        let alone: Int32 = 0
+        #endif
+        let descriptor = open(url.path, O_RDWR | O_CLOEXEC | alone | (creating ? O_CREAT | O_EXCL : 0), 0o600)
         return descriptor < 0 ? nil : FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
     }
 
