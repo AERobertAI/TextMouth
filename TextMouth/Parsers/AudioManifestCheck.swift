@@ -287,6 +287,12 @@ package enum AudioManifestCheck {
         }
     }
 
+    /// The top level's keys that TextMouth 0.6.14 writes and this one does
+    /// not read (FU100): the series, the book's number there, and the
+    /// narrator. A manifest that a newer device put them in is taken without
+    /// them, and they stay in its file for a newer TextMouth to read.
+    private static let newerKeys: Set<String> = ["series", "seriesNumber", "narrator"]
+
     /// The top level's keys, the kind of each value, the pause between
     /// tracks, and the way the book is arranged. A key holding null is
     /// absent, as the manifest's reading takes it.
@@ -294,7 +300,7 @@ package enum AudioManifestCheck {
     /// - Throws: `.unknownKeys`, `.wrongKind`, `.pauseOutOfRange`, or
     ///   `.tracksWithOlderKeys`.
     private static func checkTopLevel(_ object: [String: Any]) throws {
-        let known = Set(AudioManifest.CodingKeys.allCases.map(\.rawValue))
+        let known = Set(AudioManifest.CodingKeys.allCases.map(\.rawValue)).union(newerKeys)
         let unknown = object.keys.filter { !known.contains($0) }.sortedStably()
         guard unknown.isEmpty else {
             throw AudioManifestProblem.unknownKeys(unknown, entry: nil)
