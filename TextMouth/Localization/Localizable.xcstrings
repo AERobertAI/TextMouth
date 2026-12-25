@@ -392065,6 +392065,162 @@
         }
       }
     },
+    "kindlePageFile.leftOut" : {
+      "comment" : "Told after a Kindle book was imported, when the file of its printed page numbers beside it could not be read. %@ is that file's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تعذّرت قراءة أرقام الصفحات في «%@». استُورد الكتاب من دونها."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”-এর পৃষ্ঠা নম্বরগুলো পড়া যায়নি। সেগুলো ছাড়াই বইটি ইমপোর্ট করা হয়েছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Seitenzahlen in „%@“ konnten nicht gelesen werden. Das Buch wurde ohne sie importiert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The page numbers in “%@” could not be read. The book was imported without them."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se pudieron leer los números de página de «%@». El libro se importó sin ellos."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "شماره‌های صفحه در «%@» خوانده نشد. کتاب بدون آن‌ها وارد شد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Les numéros de page de « %@ » n’ont pas pu être lus. Le livre a été importé sans eux."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לא ניתן היה לקרוא את מספרי העמודים שב-“%@”. הספר יובא בלעדיהם."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” की पृष्ठ संख्याएँ नहीं पढ़ी जा सकीं। पुस्तक उनके बिना इंपोर्ट की गई।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nomor halaman dalam “%@” tidak dapat dibaca. Buku diimpor tanpa nomor halaman itu."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Impossibile leggere i numeri di pagina in «%@». Il libro è stato importato senza."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」のページ番号を読み取れませんでした。ブックはページ番号なしで読み込まれました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”의 페이지 번호를 읽을 수 없습니다. 책을 페이지 번호 없이 가져왔습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De paginanummers in ‘%@’ konden niet worden gelezen. Het boek is zonder paginanummers geïmporteerd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nie udało się odczytać numerów stron z pliku „%@”. Książka została zaimportowana bez nich."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Não foi possível ler os números de página em “%@”. O livro foi importado sem eles."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не удалось прочитать номера страниц в файле «%@». Книга импортирована без них."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sidnumren i ”%@” kunde inte läsas. Boken importerades utan dem."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "อ่านเลขหน้าใน “%@” ไม่ได้ นำเข้าหนังสือแล้วโดยไม่มีเลขหน้า"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” içindeki sayfa numaraları okunamadı. Kitap bunlar olmadan içe aktarıldı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не вдалося прочитати номери сторінок у файлі «%@». Книгу імпортовано без них."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” کے صفحہ نمبر پڑھے نہیں جا سکے۔ کتاب ان کے بغیر درآمد کی گئی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Không thể đọc số trang trong “%@”. Sách đã được nhập mà không có số trang."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "无法读取“%@”中的页码。图书已导入，但没有这些页码。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "無法讀取「%@」中的頁碼。書籍已輸入，但沒有這些頁碼。"
+          }
+        }
+      }
+    },
     "label.name.big5" : {
       "comment" : "The name of a text encoding in Book Information's Text Encoding pop-up, its row, and Speak Info: the encoding's standard name, which stays as it is, then the language or script it is for, in parentheses.",
       "extractionState" : "manual",
@@ -565381,6 +565537,162 @@
         }
       }
     },
+    "pageImage.splitArchive" : {
+      "comment" : "Why a comic book archive (a .cbr file) was refused at import: it is one of several files that a RAR program split the comic into. Two sentences.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "أرشيف الكتاب المصوّر هذا مقسّم إلى عدة ملفات. لا يمكن لـ TextMouth قراءة كتاب مصوّر إلا إذا كان في ملف واحد."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই কমিক বইয়ের আর্কাইভ কয়েকটি ফাইলে ভাগ করা। TextMouth শুধু এক ফাইলে রাখা কমিক বই পড়তে পারে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dieses Comic-Archiv ist auf mehrere Dateien aufgeteilt. TextMouth kann nur einen Comic lesen, der in einer einzigen Datei liegt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This comic book archive is split into several files. TextMouth can only read a comic kept in one file."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este archivo de cómic está dividido en varios archivos. TextMouth solo puede leer un cómic guardado en un único archivo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "این آرشیو کتاب مصور به چند فایل تقسیم شده است. TextMouth فقط کتاب مصوری را می‌خواند که در یک فایل باشد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Cette archive de bande dessinée est divisée en plusieurs fichiers. TextMouth ne peut lire qu’une bande dessinée contenue dans un seul fichier."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ארכיון הקומיקס הזה מחולק לכמה קבצים. TextMouth יכול לקרוא רק קומיקס ששמור בקובץ אחד."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "यह कॉमिक बुक आर्काइव कई फ़ाइलों में बँटा है। TextMouth केवल एक ही फ़ाइल में रखी कॉमिक बुक पढ़ सकता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Arsip buku komik ini dipecah menjadi beberapa file. TextMouth hanya dapat membaca komik yang disimpan dalam satu file."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Questo archivio di fumetti è diviso in più file. TextMouth può leggere solo un fumetto contenuto in un unico file."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このコミックブックのアーカイブは複数のファイルに分割されています。TextMouth は 1 つのファイルに収められたコミックだけを読み取れます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 만화책 압축 파일은 여러 파일로 나뉘어 있습니다. TextMouth는 파일 하나에 담긴 만화책만 읽을 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dit stripboekarchief is verdeeld over meerdere bestanden. TextMouth kan alleen een stripboek lezen dat in één bestand staat."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "To archiwum komiksu jest podzielone na kilka plików. TextMouth może odczytać tylko komiks zapisany w jednym pliku."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este arquivo de quadrinhos está dividido em vários arquivos. O TextMouth só consegue ler quadrinhos guardados em um único arquivo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Этот архив комиксов разделён на несколько файлов. TextMouth может прочитать только комикс, сохранённый в одном файле."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Det här serietidningsarkivet är uppdelat i flera filer. TextMouth kan bara läsa en serietidning som ligger i en enda fil."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไฟล์เก็บถาวรหนังสือการ์ตูนนี้แบ่งเป็นหลายไฟล์ TextMouth อ่านได้เฉพาะหนังสือการ์ตูนที่อยู่ในไฟล์เดียว"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu çizgi roman arşivi birkaç dosyaya bölünmüş. TextMouth yalnızca tek dosyada duran bir çizgi romanı okuyabilir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Цей архів коміксів розділено на кілька файлів. TextMouth може прочитати лише комікс, збережений в одному файлі."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "یہ کامک بک آرکائیو کئی فائلوں میں بٹا ہوا ہے۔ TextMouth صرف ایک ہی فائل میں رکھی کامک بک پڑھ سکتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tệp lưu trữ truyện tranh này được chia thành nhiều tệp. TextMouth chỉ có thể đọc truyện tranh nằm trong một tệp duy nhất."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此漫画归档分成了多个文件。TextMouth 只能读取保存在单个文件中的漫画。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此漫畫封存檔分成了多個檔案。TextMouth 只能讀取儲存在單一檔案中的漫畫。"
+          }
+        }
+      }
+    },
     "pageImage.tooLarge" : {
       "comment" : "Why a picture was refused at import: it says it holds more pixels than TextMouth decodes. %1$@ is its size, such as \"30,000 by 30,000 pixels\", and %2$lld the limit in megapixels.",
       "extractionState" : "manual",
@@ -630685,6 +630997,162 @@
         }
       }
     },
+    "rar.isWhole" : {
+      "comment" : "Why a RAR file could not be imported. Its name says that it is a part of the archive %@ (a file's name), but that archive was imported and has all its parts without this file. It follows the sentence \"Could not import “Dune.part4.rar”.\"",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "هذا الملف ليس جزءًا من «%@»، المكتمل من دونه."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই ফাইলটি “%@”-এর অংশ নয়; এটি ছাড়াই আর্কাইভটি সম্পূর্ণ।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Diese Datei gehört nicht zu „%@“. Das Archiv ist ohne sie vollständig."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It isn't part of “%@”, which is complete without it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este archivo no forma parte de «%@», que está completo sin él."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "این فایل بخشی از «%@» نیست و آن آرشیو بدون این فایل کامل است."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ce fichier ne fait pas partie de « %@ », et l’archive est complète sans lui."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הקובץ הזה אינו חלק מ-“%@”, והארכיון שלם בלעדיו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "यह फ़ाइल “%@” का भाग नहीं है, और वह आर्काइव इसके बिना पूरा है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "File ini bukan bagian dari “%@”, yang sudah lengkap tanpa file ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Questo file non fa parte di «%@», che è completo anche senza."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このファイルは「%@」の一部ではありません。アーカイブはこのファイルがなくても揃っています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 파일은 “%@”의 일부가 아니며, 그 압축 파일은 이 파일 없이도 완전합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dit bestand hoort niet bij ‘%@’. Het archief is zonder dit bestand compleet."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ten plik nie jest częścią archiwum „%@”, które jest bez niego kompletne."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este arquivo não faz parte de “%@”, que está completo sem ele."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Этот файл не относится к архиву «%@», который полон и без него."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Filen hör inte till ”%@”, som är komplett utan den."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไฟล์นี้ไม่ใช่ส่วนหนึ่งของ “%@” ซึ่งครบถ้วนแล้วโดยไม่มีไฟล์นี้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu dosya “%@” arşivinin parçası değil; arşiv onsuz da eksiksiz."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Цей файл не належить до архіву «%@», який повний і без нього."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "یہ فائل “%@” کا حصہ نہیں ہے، اور وہ آرکائیو اس کے بغیر مکمل ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tệp này không thuộc “%@”, vốn đã đầy đủ mà không cần tệp này."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此文件不属于“%@”，该归档没有它也是完整的。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此檔案不屬於「%@」，該封存檔沒有它也是完整的。"
+          }
+        }
+      }
+    },
     "rar.missingVolume" : {
       "comment" : "Why a RAR archive could not be opened: it comes in several files (parts), and one is missing or the file chosen is not the first. What to do follows.",
       "extractionState" : "manual",
@@ -630860,7 +631328,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Das RAR-Archiv besteht aus mehreren Teilen, und „%@“ fehlt. Legen Sie alle Teile in einen Ordner und wählen Sie sie dann gemeinsam aus."
+            "value" : "Das RAR-Archiv besteht aus mehreren Teilen, und „%@“ fehlt. Lege alle Teile in einen Ordner und wähle sie dann gemeinsam aus."
           }
         },
         "en" : {
