@@ -1,3 +1,4 @@
+import os
 import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
@@ -156,7 +157,7 @@ final class PhoneImportCopyTests: XCTestCase {
 
     /// B138: iCloud may show no bytes until a file is whole. While it says it
     /// is fetching, the wait goes on past the limit; once it stops saying so,
-    /// the two minutes count from there.
+    /// the two minutes count from the last time it did.
     func testAFileBeingFetchedIsNotStalled() {
         let start = Date(timeIntervalSinceReferenceDate: 0)
         var watch = PhoneImportStallWatch(startingAt: start)
@@ -167,9 +168,27 @@ final class PhoneImportCopyTests: XCTestCase {
         }
         let stopped = PhoneImportStallWatch.Marker(downloadedFiles: 0, localBytes: 0)
         watch.note(stopped, at: start.addingTimeInterval(605))
-        watch.note(stopped, at: start.addingTimeInterval(724))
-        XCTAssertFalse(watch.hasStalled(at: start.addingTimeInterval(724)))
-        XCTAssertTrue(watch.hasStalled(at: start.addingTimeInterval(725)))
+        watch.note(stopped, at: start.addingTimeInterval(719))
+        XCTAssertFalse(watch.hasStalled(at: start.addingTimeInterval(719)))
+        XCTAssertTrue(watch.hasStalled(at: start.addingTimeInterval(720)))
+    }
+
+    /// A wait that iCloud alone vouches for is told of once in each two
+    /// minutes, counted from the last thing the files showed, and no more once
+    /// iCloud has stopped.
+    func testALongWaitIsToldOfEveryTwoMinutes() {
+        let start = Date(timeIntervalSinceReferenceDate: 0)
+        var watch = PhoneImportStallWatch(startingAt: start)
+        var told: [Int] = []
+        for second in stride(from: 5, through: 600, by: 5) {
+            // The files grow once, after 100 seconds; iCloud stops after 460.
+            let marker = PhoneImportStallWatch.Marker(downloadedFiles: 0, localBytes: second < 100 ? 0 : 4_096, isFetching: second < 460)
+            let date = start.addingTimeInterval(Double(second))
+            watch.note(marker, at: date)
+            if watch.takesReminder(at: date) { told.append(second) }
+        }
+        XCTAssertEqual(told, [220, 340])
+        XCTAssertTrue(watch.hasStalled(at: start.addingTimeInterval(600)))
     }
 
     /// Only iCloud's "downloading", without an error and with a connection,
@@ -188,7 +207,14 @@ final class PhoneImportCopyTests: XCTestCase {
     /// B138, through a whole run: a file that shows no new bytes for many
     /// minutes while iCloud says it is fetching it is copied once it arrives.
     func testARunWaitsForAFileICloudIsStillFetching() throws {
-        let outcome = try outcomeOfASlowDownload(cloud: cloudSaying(isDownloading: true), checksBeforeArrival: 10)
+        var waited: [TimeInterval] = []
+        let minutes = OSAllocatedUnfairLock(initialState: 0)
+        let outcome = try outcomeOfASlowDownload(
+            cloud: cloudSaying(isDownloading: true, counting: minutes), minute: { minutes.withLock { $0 } }, arrivingAt: 10
+        ) { waited.append($0) }
+        // The listener hears of the wait, for the first time after the two minutes that once ended it.
+        XCTAssertEqual(waited.first, PhoneImportStallWatch.limit)
+        XCTAssertGreaterThan(waited.count, 1)
         guard case .copied(let copies) = outcome else { return XCTFail("Not copied: \(String(describing: outcome))") }
         XCTAssertEqual(copies.map(\.lastPathComponent), ["The Long Crossing.epub"])
     }
@@ -196,8 +222,28 @@ final class PhoneImportCopyTests: XCTestCase {
     /// A file that shows nothing and that iCloud isn't fetching is still
     /// given up after the limit.
     func testARunGivesUpAFileNobodyIsFetching() throws {
-        let outcome = try outcomeOfASlowDownload(cloud: cloudSaying(isDownloading: false), checksBeforeArrival: .max)
+        let minutes = OSAllocatedUnfairLock(initialState: 0)
+        let outcome = try outcomeOfASlowDownload(
+            cloud: cloudSaying(isDownloading: false, counting: minutes), minute: { minutes.withLock { $0 } }
+        )
         XCTAssertEqual(outcome, .stalled(name: "The Long Crossing"))
+    }
+
+    /// A file provider that never answers holds up neither the limit nor the
+    /// end of the run, which Cancel Import takes too.
+    func testARunGivesUpAFileWhoseProviderHangs() throws {
+        let hanging = DispatchSemaphore(value: 0)
+        defer { hanging.signal() }
+        let cloud = UbiquitousItemStatusProvider(readMetadata: { _, _ in
+            // Limited, so that a broken run holds no thread for good.
+            _ = hanging.wait(timeout: .now() + 60)
+            throw CocoaError(.fileReadUnknown)
+        })
+        let began = Date()
+        var checks = 0
+        let outcome = try outcomeOfASlowDownload(cloud: cloud, minute: { checks += 1; return checks })
+        XCTAssertEqual(outcome, .stalled(name: "The Long Crossing"))
+        XCTAssertLessThan(Date().timeIntervalSince(began), 25, "The run ended only once the provider or the file let it")
     }
 
     // MARK: - Planning an Item
@@ -350,8 +396,12 @@ final class PhoneImportCopyTests: XCTestCase {
 
     /// A provider that says every file is an iCloud file still only in the
     /// cloud, being downloaded or not, with `error` as its download error.
-    private func cloudSaying(isDownloading: Bool, error: String? = nil) -> UbiquitousItemStatusProvider {
+    /// Each time it is asked, `minutes` goes up by one.
+    private func cloudSaying(
+        isDownloading: Bool, error: String? = nil, counting minutes: OSAllocatedUnfairLock<Int>? = nil
+    ) -> UbiquitousItemStatusProvider {
         UbiquitousItemStatusProvider(readMetadata: { _, _ in
+            minutes?.withLock { $0 += 1 }
             var metadata = UbiquitousItemStatusProvider.Metadata()
             metadata.isUbiquitousItem = true
             metadata.isDownloading = isDownloading
@@ -363,10 +413,11 @@ final class PhoneImportCopyTests: XCTestCase {
 
     /// The outcome of a run over a file that is listed by an iCloud
     /// placeholder, whose read is held back by a coordinated write, as a
-    /// download holds it. Each check of the stall limit counts as a minute;
-    /// after `checksBeforeArrival` of them the write ends.
+    /// download holds it. The run's clock says `minute`, and the write ends at
+    /// `arrival`. `stillDownloading` hears what the run tells of the wait.
     private func outcomeOfASlowDownload(
-        cloud: UbiquitousItemStatusProvider, checksBeforeArrival: Int
+        cloud: UbiquitousItemStatusProvider, minute: @escaping @MainActor () -> Int, arrivingAt arrival: Int = .max,
+        stillDownloading: @escaping @MainActor (TimeInterval) -> Void = { _ in }
     ) throws -> PhoneImportCopyRun.Outcome? {
         let sandbox = try makeSandboxDirectory("PhoneImportSlow")
         let file = sandbox.appendingPathComponent("The Long Crossing.epub")
@@ -387,16 +438,15 @@ final class PhoneImportCopyTests: XCTestCase {
         defer { arrived.signal() }
         XCTAssertEqual(writing.wait(timeout: .now() + 10), .success)
 
-        var minutes = 0
         let run = PhoneImportCopyRun(
             sources: [placeholder], temporaryDirectory: sandbox.appendingPathComponent("tmp", isDirectory: true),
             availableBytes: { _ in .max },
             now: {
-                minutes += 1
-                if minutes == checksBeforeArrival { arrived.signal() }
-                return Date(timeIntervalSinceReferenceDate: Double(minutes) * 60)
+                let now = minute()
+                if now >= arrival { arrived.signal() }
+                return Date(timeIntervalSinceReferenceDate: Double(now) * 60)
             },
-            stallCheckInterval: 0.01, cloud: cloud, reachability: .online)
+            stallCheckInterval: 0.01, cloud: cloud, reachability: .online, stillDownloading: stillDownloading)
         return waitForOutcome(of: run)
     }
 
