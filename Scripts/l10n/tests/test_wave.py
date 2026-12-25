@@ -1,9 +1,14 @@
 """Exercise wave.py through its command line in disposable repositories only."""
+import contextlib
+import importlib.util
+import io
 import json
+import os
 import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from git_case import GitCase, HAS_GIT
 
@@ -205,6 +210,37 @@ class BranchTests(WaveCase):
         spec = ["--branch", "from-integration", "de", self.keys]
         self.assertIn("pass --base REF", self.wave("check-branch", *spec, status=1))
         self.assertIn("1 checked", self.wave("check-branch", "--base", "integration", *spec))
+
+    def test_merge_wave_merges_the_checked_tip_even_if_the_branch_moves(self):
+        """Advancing a branch between check_branch and merge_tip never pulls the unchecked commit into the merge."""
+        self.translator("moving", {"book.open": {"de": plain("Aufmachen")}})
+        checked_sha = self.git("rev-parse", "moving").stdout.strip()
+        spec = importlib.util.spec_from_file_location("l10n_wave", WAVE)
+        wave_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(wave_mod)
+        real_merge_tip = wave_mod.merge_tip
+
+        def move_then_merge(args, tip, branch, code):
+            """Point the branch at an unchecked commit with an extra file right before merging."""
+            blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=self.repo, env=self.env,
+                                  input="unchecked\n", capture_output=True, text=True, check=True).stdout.strip()
+            tree = self.git("rev-parse", f"{tip}^{{tree}}").stdout.strip()
+            entries = self.git("ls-tree", tree).stdout + f"100644 blob {blob}\tsneaky\n"
+            new_tree = subprocess.run(["git", "mktree"], cwd=self.repo, env=self.env,
+                                      input=entries, capture_output=True, text=True, check=True).stdout.strip()
+            moved = self.git("commit-tree", new_tree, "-p", tip, "-m", "Unchecked move").stdout.strip()
+            self.git("update-ref", f"refs/heads/{branch}", moved)
+            return real_merge_tip(args, tip, branch, code)
+
+        argv = ["merge-wave", "--worktree", str(self.repo), "--into", "integration", "--trailer", TRAILER,
+                "--branch", "moving", "de", str(self.keys)]
+        with mock.patch.dict(os.environ, self.env), \
+                mock.patch.object(wave_mod, "merge_tip", side_effect=move_then_merge), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(wave_mod.main(argv), 0)
+        self.assertEqual(self.git("rev-parse", "HEAD^2").stdout.strip(), checked_sha)
+        self.assertNotEqual(self.git("rev-parse", "moving").stdout.strip(), checked_sha)
+        self.assertFalse((self.repo / "sneaky").exists())
 
 
 @unittest.skipUnless(HAS_GIT, "requires git")
