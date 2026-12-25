@@ -93,6 +93,9 @@ struct StoreUpdatePlan: Equatable, Sendable {
     /// The plan that takes the package `pointer` describes to `manifest`.
     /// - Parameters:
     ///   - takesDerivedText: true for an audiobook, false for a text book, whose content.md stays.
+    ///   - changesKind: whether the version is of the other kind, text or audio, than the book is here. What was read from
+    ///     the files here is then no use, also where they are the very same, as those of a narrated EPUB that an older
+    ///     TextMouth read as text (B250). A file changed here still stays, and with it the kind.
     ///   - source: the row or record can identify a protected file an older backup omitted.
     ///   - mayBeOlder: whether the bytes a path holds here, by their SHA-256, can be an older download
     ///     rather than a change made here. Asked only where an older TextMouth's pointer can't tell.
@@ -103,7 +106,8 @@ struct StoreUpdatePlan: Equatable, Sendable {
     ///     where one it lists is gone.
     ///   - local: what the file at a path is on this device.
     static func make(
-        from pointer: StorePointer, to manifest: StoreManifest, takesDerivedText: Bool, source: String? = nil,
+        from pointer: StorePointer, to manifest: StoreManifest, takesDerivedText: Bool, changesKind: Bool = false,
+        source: String? = nil,
         mayBeOlder: (_ path: String, _ sha256: String) throws -> Bool,
         fileNumber: (_ path: String) -> UInt64? = { _ in nil },
         shared: Set<String>? = nil,
@@ -146,6 +150,8 @@ struct StoreUpdatePlan: Equatable, Sendable {
                 plan.replacedSource = source
             }
         }
+        /// Whether one of the book's own files that this device changed stays, under the name the new version has for it too.
+        var keepsOwnFile = false
         // Which kinds of file this device holds: a new file comes only where its kind is here.
         let holdsContent = plan.replacedSource != nil || pointer.files.contains { $0.onThisDevice && $0.role == "content" }
         let holdsAnything = pointer.files.contains(where: \.onThisDevice)
@@ -200,6 +206,7 @@ struct StoreUpdatePlan: Equatable, Sendable {
                 }
                 plan.entries.append(kept(file))
                 plan.keptLocalChanges = true
+                if file.isBookFile { keepsOwnFile = true }
             case .missing where known == nil && !(file.isBookFile ? holdsContent : holdsAnything):
                 plan.entries.append(away(file))
                 if file.isBookFile { plan.changedContent = true }
@@ -261,6 +268,7 @@ struct StoreUpdatePlan: Equatable, Sendable {
         }
 
         // 4. The record, and the text a device reads for itself.
+        if changesKind, !plan.keepsSource, !keepsOwnFile { plan.changedContent = true }
         for file in manifest.files where !file.travels {
             let known = old[file.path]
             if file.path == TextMouthPaths.bookInfoFileName {
@@ -582,6 +590,7 @@ extension StoreFetch {
     /// - Parameters:
     ///   - takesDerivedText: true for an audiobook, whose index comes with its files; false for a text
     ///     book, which this device reads again from its own old text.
+    ///   - changesKind: whether the version is of the other kind, text or audio, than the book's row (B250).
     ///   - mayFetch: asked with the bytes to fetch, when there are any, and before with those of each doubtful file
     ///     (`restoreRemnants`); false defers the update.
     ///   - mayReplace: asked last, once every blob is here and before anything in the package changes, since a
@@ -593,7 +602,7 @@ extension StoreFetch {
     /// - Throws: `SyncProblem.notASyncFolder` for a package with no pointer (a copy this store does not
     ///   track), `.anotherStore`, `.offline`, `.notDownloaded`, `.folderBusy`, `.damaged`, or `UpdateDeferred`.
     func update(
-        package: URL, to manifestName: String, takesDerivedText: Bool,
+        package: URL, to manifestName: String, takesDerivedText: Bool, changesKind: Bool = false,
         source: String? = nil,
         mayFetch: @Sendable (_ bytes: Int64) -> Bool = { _ in true },
         mayReplace: @Sendable () async -> Bool = { true }
@@ -607,7 +616,8 @@ extension StoreFetch {
         // An old pointer can name this very manifest without its bytes.
         if pointer.manifest == manifestName, !pointer.needsSourceCheck(in: package, source: source) {
             let name = pointer.nameMissed(by: source, in: package)
-            return StoreUpdateOutcome(contentPath: name, changedContent: name != nil)
+            let isTurned = changesKind && StoreBackup.isTurned(package, holding: pointer, isAudio: takesDerivedText, source: source)
+            return StoreUpdateOutcome(contentPath: name, changedContent: name != nil || isTurned)
         }
         let original = source ?? StoredBookRecord.sourceName(in: package)
         let incoming = try await readManifest(named: manifestName, for: pointer, in: package, source: original)
@@ -653,7 +663,7 @@ extension StoreFetch {
             /// What each file was found to be: its bytes are read once, however many of the plan's rules ask.
             var looked: [String: StoreLocalFile] = [:]
             var plan = try StoreUpdatePlan.make(
-                from: pointer, to: manifest, takesDerivedText: takesDerivedText, source: original,
+                from: pointer, to: manifest, takesDerivedText: takesDerivedText, changesKind: changesKind, source: original,
                 mayBeOlder: { path, digest in
                     try mayBeOlderDownload(package.appendingPathComponent(path), digest: digest, in: bookFolder)
                 },

@@ -327,7 +327,12 @@ struct StoreBackup: Sendable {
     /// version this device holds, and stays so until the new copy is recorded (`markUploaded`): while the
     /// copy uploads, and when another device's version wins the race to the registers, the pointer is what
     /// an update (`StoreFetch.update`) tells this device's own changes by.
-    func back(up package: URL, bookID: UUID, source: String? = nil, budget: Int64 = .max) throws -> StoreBackupResult {
+    ///
+    /// `changesKind` is true where the book has turned from a text into a recording or back since the version the pointer
+    /// names. It is a new version then, also with the same files: only so do the other devices hear of it (B250).
+    func back(
+        up package: URL, bookID: UUID, source: String? = nil, changesKind: Bool = false, budget: Int64 = .max
+    ) throws -> StoreBackupResult {
         // Every file listed below is copied, or the copy isn't made. What TextMouth deletes from here on, this copy may
         // list all the same, so its pointer has to say so (B38), and only that.
         StoreFetch.forgetUndoneDeletions(in: package)
@@ -421,7 +426,7 @@ struct StoreBackup: Sendable {
         removeLockedCopies(of: present.union(entries.map(\.blob)), in: bookFolder)
 
         // The same book as the pointer names (no traveling file differs): its manifest stands, and nothing goes up.
-        if let pointer, present.contains(pointer.manifest),
+        if !changesKind, let pointer, present.contains(pointer.manifest),
            pointer.files.filter(\.travels).map({ "\($0.path)\u{0}\($0.sha256)" }).sorted() == Self.travelingVersion(entries) {
             return try unchangedResult(for: pointer, in: package, times: modified, files: files)
         }
@@ -610,13 +615,31 @@ struct StoreBackup: Sendable {
     /// - A placeholder, or a book with a file away, is not whole here, and has nothing to upload.
     /// - A whole book whose row, `source`, names something else is given its name before anything goes up.
     /// - Otherwise the files are compared with the pointer by size and time (`looksChanged`).
-    static func look(at package: URL, bookID: UUID, storeID: UUID, recorded: String, held: String?, source: String? = nil) -> StoreBackupLook {
+    /// - A row of the other kind, text or audio, than the recorded version is given that version's where the package holds
+    ///   that kind, as TextMouth was stopped before the row said so. Else the new kind has never gone up (B250).
+    /// - Parameter rowIsAudio: whether the row's file is audio, where the recorded version's isn't of that kind; nil where
+    ///   they agree.
+    static func look(
+        at package: URL, bookID: UUID, storeID: UUID, recorded: String, held: String?, source: String? = nil, rowIsAudio: Bool? = nil
+    ) -> StoreBackupLook {
         guard held == recorded, let pointer = StoreFetch.pointer(in: package),
               pointer.storeID == storeID, pointer.bookID == bookID else { return .unchanged }
         guard pointer.manifest == recorded, !pointer.needsSourceCheck(in: package, source: source) else { return .holdsAnotherVersion }
         guard !pointer.files.isEmpty, pointer.files.allSatisfy(\.onThisDevice) else { return .unchanged }
         guard pointer.nameMissed(by: source, in: package) == nil else { return .holdsAnotherVersion }
-        return looksChanged(package, since: pointer, source: source) ? .changed : .unchanged
+        if looksChanged(package, since: pointer, source: source) { return .changed }
+        guard let rowIsAudio else { return .unchanged }
+        return isTurned(package, holding: pointer, isAudio: !rowIsAudio, source: source) ? .holdsAnotherVersion : .changed
+    }
+
+    /// Whether the package at `package` holds the version `pointer` names, of the kind `isAudio` says, while the book's row
+    /// is still of the other kind: TextMouth was stopped before the row said so (B250). Not so where the file that Replace
+    /// Existing put there hasn't gone up. What was read from the files tells the kind, since a narrated EPUB can be either.
+    static func isTurned(_ package: URL, holding pointer: StorePointer, isAudio: Bool, source: String?) -> Bool {
+        guard pointer.files.contains(where: { $0.onThisDevice && $0.role == "content" }) else { return true }
+        let index = (try? BookInfo.load(from: package))?.contentIndex
+        return !looksChanged(package, since: pointer, source: source)
+            && (index?.chapters.contains { $0.audio != nil } ?? false) == isAudio
     }
 
     // MARK: The pointer
