@@ -136,7 +136,7 @@ struct SyncRowMerge: Equatable {
             merge({ SyncBookValues.value(of: field, in: $0) }, set: { SyncBookValues.set(field, to: $0, in: &$1) },
                   detail: SyncBookValues.metadataField(of: field))
         }
-        for shared in BookSharedValues.details {
+        for shared in BookSharedValues.rowValues {
             merge({ shared.value($0) ?? .null }, set: shared.set, detail: shared.detail)
         }
         // The folder, so a rename that moved the merged row still moves this one.

@@ -325,6 +325,9 @@ final class OnDiskContractTests: XCTestCase {
             "sourceFilePath", "lastPlaybackStarted", "lastPlaybackStopped", "localVoiceID", "localWPM",
             "localPitch", "skippedHeadingIDs", "skippedHeadings", "waitingSkippedHeadings",
             "localEndOfBookBehavior", "localSkipForwardUnit", "localSkipBackwardUnit", "manualSortOrder",
+            // FR95: how much of the formatted text shows at once, once the listener chose. An optional key,
+            // read leniently; an older TextMouth shows a chapter and keeps the key (V04).
+            "formattedTextScope",
             "audioDuration", "audioAlbum", "audioGenre", "audioYear", "epubPublisher", "epubPublicationDate",
             "epubISBN", "epubLanguage", "epubIdentifier", "epubVersion", "cacheFormatVersion",
             "contentIndexVersion", "textCacheFingerprint", "editedText", "pageReaderVersion",
@@ -417,6 +420,8 @@ final class OnDiskContractTests: XCTestCase {
             "lastPlaybackStarted", "lastPlaybackStopped", "localVoiceID", "localWPM", "localPitch",
             "skippedHeadingIDs", "skippedHeadings", "waitingSkippedHeadings", "localEndOfBookBehavior",
             "localSkipForwardUnit", "localSkipBackwardUnit", "manualSortOrder", "audioDuration",
+            // FR95, as in a library row.
+            "formattedTextScope",
             "cacheFormatVersion", "contentIndexVersion", "textCacheFingerprint", "editedText", "pageReaderVersion",
             "transcript", "revision",
         ]
@@ -945,6 +950,7 @@ final class OnDiskContractTests: XCTestCase {
             localEndOfBookBehavior: "behavior",
             localSkipForwardUnit: "forward",
             localSkipBackwardUnit: "backward",
+            formattedTextScope: "page",
             manualSortOrder: 4,
             audioDuration: 60,
             audioAlbum: "Album",

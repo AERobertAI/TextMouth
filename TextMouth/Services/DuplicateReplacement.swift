@@ -1664,7 +1664,8 @@ extension Book {
 
     /// Takes `other`'s own settings in place of this book's
     /// (`hasOwnSettings`): its voice, speed, and pitch, what happens at its
-    /// end, and the units of its skips forward and back. Skipped headings
+    /// end, the units of its skips forward and back, and how much of its
+    /// formatted text shows at once. Skipped headings
     /// are places, which move with the text (`setSkippedHeadings(_:)`).
     fileprivate mutating func takeOwnSettings(of other: Book) {
         localVoiceID = other.localVoiceID
@@ -1673,6 +1674,7 @@ extension Book {
         localEndOfBookBehavior = other.localEndOfBookBehavior
         localSkipForwardUnit = other.localSkipForwardUnit
         localSkipBackwardUnit = other.localSkipBackwardUnit
+        formattedTextScope = other.formattedTextScope
         // How often the book reloads from the web is the listener's setting too: a new copy
         // of the same address, added again and chosen to replace it, keeps it (FU24).
         if webSource != nil, let hours = other.webSource?.reloadHours {

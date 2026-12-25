@@ -213,6 +213,7 @@ final class FeedItemUIRowsTests: XCTestCase {
             ("an end of its own", { $0.localEndOfBookBehavior = "stop" }),
             ("a skip forward", { $0.localSkipForwardUnit = "30s" }),
             ("a skip back", { $0.localSkipBackwardUnit = "15s" }),
+            ("text shown by the page", { $0.formattedTextScope = "page" }),
         ]
         for setting in settings {
             var book = plain

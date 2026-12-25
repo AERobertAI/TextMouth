@@ -1290,6 +1290,9 @@ enum FileImportService {
         if repaired.localSkipBackwardUnit == nil {
             repaired.localSkipBackwardUnit = managedPackageBook.localSkipBackwardUnit
         }
+        if repaired.formattedTextScope == nil {
+            repaired.formattedTextScope = managedPackageBook.formattedTextScope
+        }
         if !repaired.hasUnreadableDetails {
             repaired.details = repaired.details.filled(from: managedPackageBook.details)
         }

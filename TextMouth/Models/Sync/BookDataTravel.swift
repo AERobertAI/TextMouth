@@ -78,6 +78,7 @@ enum BookDataTravel {
         "localEndOfBookBehavior": .travels(.register(.endOfBook)),
         "localSkipForwardUnit": .travels(.register(.skipForward)),
         "localSkipBackwardUnit": .travels(.register(.skipBackward)),
+        "formattedTextScope": .travels(.sharedValue("formattedTextScope")),
         "manualSortOrder": .stays("The manual order needs order keys, as the reading list has; a feature of its own."), // l10n: no (a reason for developers)
         "audioDuration": .travels(.content),
         "audioAlbum": .travels(.register(.album)),
