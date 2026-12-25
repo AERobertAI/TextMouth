@@ -328,17 +328,20 @@ final class LibraryViewModel: ObservableObject {
     /// the question about its folder settles.
     var archiveReport: ((URL, ZipImportResult?) -> Void)?
 
-    /// Told as the import of the file or folder at a URL ends, and whether
-    /// the library now has all it holds. The iPhone keeps a file another app
-    /// sent until it has (B274), and answers with that file when it stays.
-    var importEnded: ((_ source: URL, _ cameIn: Bool) -> URL?)?
+    /// Told as the import of the file or folder at a URL ends, with the books
+    /// that now hold all of it, or nil if anything of it is in none. The iPhone
+    /// keeps a file another app sent until the library has it (B274), and
+    /// answers with that file when it stays.
+    var importEnded: ((_ source: URL, _ books: [UUID]?) -> URL?)?
 
-    /// Tells `importEnded` how the import of `source` ended.
+    /// Tells `importEnded` that the import of `source` ended, all of it in
+    /// `books`: none for a source whose books the library had before, and nil
+    /// if anything of it didn't come in.
     /// - Returns: The files that stay on this device, for the alert that tells
-    ///   of the failure to offer again (`presentAlert(_:title:keeping:)`).
+    ///   of the end to offer again (`presentAlert(_:title:keeping:)`).
     @discardableResult
-    func endImport(of source: URL, cameIn: Bool) -> [URL] {
-        importEnded?(source, cameIn).map { [$0] } ?? []
+    func endImport(of source: URL, wholeIn books: [UUID]?) -> [URL] {
+        importEnded?(source, books).map { [$0] } ?? []
     }
 
     /// The selections with protected books that were added while a question
@@ -870,10 +873,12 @@ final class LibraryViewModel: ObservableObject {
     /// one book had to tell. Those that wait are told together, as an
     /// archive's are (`ImportedBookNotice.lines(for:)`, B166): of ten files
     /// chosen together, the first is told of at once and the other nine in
-    /// the alert after it.
-    func presentAlert(_ notice: ImportedBookNotice) {
+    /// the alert after it. `files` are those that stay, as for any alert.
+    func presentAlert(_ notice: ImportedBookNotice, keeping files: [URL] = []) {
         notice.log()
-        queue(WaitingAlert(message: notice.text, title: ImportProgressWording.bookImportedTitle, notice: notice))
+        queue(WaitingAlert(
+            message: notice.text, title: ImportProgressWording.bookImportedTitle, notice: notice, keeping: files
+        ))
     }
 
     /// Shows `alert` when its turn comes.

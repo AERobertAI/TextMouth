@@ -22,15 +22,27 @@ struct PhoneSentFiles {
         var id: String { url.lastPathComponent }
     }
 
+    /// A file handed over, and what is known of its import.
+    private struct Item {
+        let file: URL
+        /// The path of its scratch copy.
+        let copyPath: String
+        /// Whether it is imported as a book of its own, and not as part of
+        /// another's: a playlist's track, a transcript, a page file.
+        let isBook: Bool
+        /// Whether the library has all it holds; nil until its import ends.
+        var cameIn: Bool?
+        /// Whether only files in it were told of, as of a folder of several
+        /// books: Cancel Import may have left others out.
+        var isToldOfInParts = false
+    }
+
     /// Files sent together, from the hand-over of their copies on.
     private struct Batch {
-        /// Each file with the path of its scratch copy, in the order they were sent.
-        let items: [(file: URL, copyPath: String)]
+        /// The files, in the order they were sent.
+        var items: [Item]
         /// What Cancel Import cancels of them.
         let cancellation: ImportCancellation
-        /// Whether the library has all that a file holds, by the file's place
-        /// in `items`, for each file whose import has ended.
-        var ends: [Int: Bool] = [:]
     }
 
     /// The Inbox; nil without one, when nothing counts as sent.
@@ -69,10 +81,7 @@ struct PhoneSentFiles {
     /// it is called off the main thread.
     static func list(in inbox: URL?) -> [Kept] {
         let keys: Set<URLResourceKey> = [.isDirectoryKey, .fileSizeKey]
-        let found = inbox.flatMap {
-            try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: Array(keys), options: .skipsHiddenFiles)
-        } ?? []
-        return found.map { url in
+        return contents(of: inbox, fetching: Array(keys)).map { url in
             let values = try? url.resourceValues(forKeys: keys)
             let isFolder = values?.isDirectory == true
             return Kept(url: url, bytes: isFolder ? PublicationFolder.byteCount(of: url) : Int64(values?.fileSize ?? 0))
@@ -80,15 +89,23 @@ struct PhoneSentFiles {
         .sorted { $0.id.localizedStandardCompare($1.id) == .orderedAscending }
     }
 
+    /// What `inbox` holds, hidden files too, which nothing else would ever show.
+    private static func contents(of inbox: URL?, fetching keys: [URLResourceKey] = []) -> [URL] {
+        inbox.flatMap { try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: keys) } ?? []
+    }
+
     // MARK: Following an Import
 
     /// Notes that `files`, sent together, were copied to `copies`, in the same
-    /// order, which are now handed to the library. `cancellation` is what
-    /// Cancel Import cancels of that import.
-    mutating func handOver(_ files: [URL], copiedTo copies: [URL], cancellation: ImportCancellation) {
+    /// order, which are now handed to the library, `books` of them as books of
+    /// their own. `cancellation` is what Cancel Import cancels of that import.
+    mutating func handOver(_ files: [URL], copiedTo copies: [URL], books: [URL], cancellation: ImportCancellation) {
         guard files.contains(where: isSent) else { return }
-        let paths = copies.map(\.standardizedFileURL.path)
-        batches.append(Batch(items: Array(zip(files, paths)), cancellation: cancellation))
+        let bookSet = Set(books)
+        let items = zip(files, copies).map { file, copy in
+            Item(file: file, copyPath: copy.standardizedFileURL.path, isBook: bookSet.contains(copy))
+        }
+        batches.append(Batch(items: items, cancellation: cancellation))
     }
 
     /// Notes how the import of `source` ended, a scratch copy or a file in
@@ -101,30 +118,67 @@ struct PhoneSentFiles {
             guard let place = batches[batch].items.firstIndex(where: {
                 path == $0.copyPath || path.hasPrefix($0.copyPath + "/")
             }) else { continue }
-            batches[batch].ends[place] = cameIn && batches[batch].ends[place] ?? true
-            let file = batches[batch].items[place].file
-            return isSent(file) ? file : nil
+            var item = batches[batch].items[place]
+            item.isToldOfInParts = path != item.copyPath
+            item.cameIn = cameIn && item.cameIn ?? true
+            batches[batch].items[place] = item
+            return isSent(item.file) ? item.file : nil
         }
         return nil
     }
 
-    /// Forgets the files handed over, whose imports are all over, and names
-    /// those the library has, which can be removed.
+    /// Forgets the files handed over, whose imports are all over.
     ///
-    /// Nothing tells of a file that came in as part of another's book: a
-    /// playlist's track, a transcript, a page file. It shares the fate of
-    /// those sent with it, and stays unless every one of them came in. Of a
-    /// file sent again the last import decides.
-    mutating func settle() -> [URL] {
+    /// Nothing tells of a file that came in as part of another's book. It
+    /// shares the fate of the books sent with it, and stays unless every one
+    /// of them came in. A book nothing told of stays: its import was
+    /// cancelled, or a question about it. Of a file sent again the last
+    /// import decides.
+    /// - Parameter save: Puts the library's index with its new books on the
+    ///   disk, and says whether it could; asked only if a file may go.
+    /// - Returns: The files the library has, which can be removed, and the
+    ///   books that stay though no alert told of them. Nil, with nothing
+    ///   forgotten, while the index can't be written.
+    mutating func settle(saving save: () -> Bool) -> (whole: [URL], untold: [URL])? {
         // By name, since iOS and a listing of the Inbox spell one path in two ways.
-        var fates: [String: (file: URL, cameIn: Bool)] = [:]
+        var fates: [String: (file: URL, isWhole: Bool, isUntold: Bool)] = [:]
         for batch in batches {
-            let allCameIn = !batch.cancellation.isCancelled && !batch.ends.isEmpty && !batch.ends.values.contains(false)
-            for (place, item) in batch.items.enumerated() where isSent(item.file) {
-                fates[item.file.lastPathComponent] = (item.file, batch.ends[place] ?? allCameIn)
+            let isCancelled = batch.cancellation.isCancelled
+            /// How `item` ended; nil too for a folder of which Cancel Import may have left books out.
+            func howEnded(_ item: Item) -> Bool? {
+                isCancelled && item.isToldOfInParts && item.cameIn == true ? nil : item.cameIn
+            }
+            let books = batch.items.filter(\.isBook)
+            let allCameIn = !isCancelled && !books.isEmpty && books.allSatisfy { $0.cameIn == true }
+            for item in batch.items where isSent(item.file) {
+                let end = howEnded(item)
+                fates[item.file.lastPathComponent] = (
+                    item.file, end ?? (allCameIn && !item.isBook), end == nil && item.isBook
+                )
             }
         }
+        let whole = fates.values.filter(\.isWhole).map(\.file)
+        guard whole.isEmpty || save() else { return nil }
         batches = []
-        return fates.values.filter(\.cameIn).map(\.file)
+        return (whole, fates.values.filter(\.isUntold).map(\.file))
+    }
+
+    // MARK: Trying Again
+
+    /// `files`, to be imported again, with what else of `inbox` their import
+    /// takes in: a playlist's tracks, a book's page file, an archive's later
+    /// volumes. Each stayed as a file of its own, and without them the import
+    /// could only fail again. It reads the disk, so it is called off the main
+    /// thread.
+    static func withCompanions(_ files: [URL], in inbox: URL?) -> [URL] {
+        let names = Set(files.map(\.lastPathComponent))
+        let others = contents(of: inbox).filter { !names.contains($0.lastPathComponent) }
+        /// Those of `urls` that would be imported as books of their own.
+        func books(among urls: [URL]) -> Set<URL> {
+            let copies = PhoneImportCopyPlan.bookCopies(urls, cancellation: ImportCancellation())
+            return Set(LibraryViewModel.bookSources(copies).books)
+        }
+        let companions = books(among: others).subtracting(books(among: files + others))
+        return files + others.filter(companions.contains)
     }
 }

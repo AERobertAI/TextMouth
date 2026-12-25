@@ -110,8 +110,9 @@ struct PhoneImportRecord: Codable, Equatable {
         /// The name, in the Inbox, of the file another app sent; absent for
         /// one that was picked (B274).
         var sentFile: String?
-        /// True once the library had all that the sent file holds.
-        var cameIn: Bool?
+        /// The books that brought in all that the sent file holds, once they
+        /// had; none for one whose books the library had before.
+        var wholeIn: [UUID]?
     }
 
     /// The record's file name, in its folder.
@@ -155,19 +156,29 @@ struct PhoneImportRecord: Codable, Equatable {
         try? record.save(to: file)
     }
 
-    /// Notes in the record at `file` that the library has all that the scratch
-    /// copy `copy` holds, whose sent file goes once the import is over.
-    static func noteCameIn(_ copy: URL, in file: URL) {
+    /// Notes in the record at `file` that `books` have all that the scratch copy
+    /// `copy` holds, whose sent file goes once the import is over.
+    static func noteWhole(_ copy: URL, in books: [UUID], recordedIn file: URL) {
         guard var record = load(from: file),
               let index = record.entries.firstIndex(where: { $0.copyPath == copy.path }) else { return }
-        record.entries[index].cameIn = true
+        record.entries[index].wholeIn = books
         try? record.save(to: file)
     }
 
-    /// The names of the sent files that a close left in the Inbox though the
-    /// library, whose books came from `importedPaths`, has all they hold.
-    func sentFilesInLibrary(importedPaths: Set<String>) -> [String] {
-        entries.filter { $0.cameIn == true && $0.copyPath.map(importedPaths.contains) == true }.compactMap(\.sentFile)
+    /// Takes out the items whose sent file a close left in the Inbox though the
+    /// library has all it holds: it lists their books, `listed`, or one that
+    /// came from their copy, as after Replace Existing (`importedPaths`). An
+    /// archive's report stays, to be told.
+    /// - Returns: The names of those files, which can be removed.
+    mutating func takeSentFilesInLibrary(listed: Set<UUID>, importedPaths: Set<String>) -> [String] {
+        /// Whether the library has all that the file of `entry` holds.
+        func isIn(_ entry: Entry) -> Bool {
+            guard let books = entry.wholeIn else { return false }
+            return listed.isSuperset(of: books) || entry.copyPath.map(importedPaths.contains) == true
+        }
+        let names = entries.filter(isIn).compactMap(\.sentFile)
+        entries.removeAll { isIn($0) && $0.finished == nil }
+        return names
     }
 
     /// Takes out the items a close stopped whose sent file `isHere`, by its
@@ -213,7 +224,7 @@ struct PhoneImportRecord: Codable, Equatable {
     /// The entries `stoppedNames(importedPaths:)` names.
     private func stopped(importedPaths: Set<String>) -> [Entry] {
         entries.filter { entry in
-            guard entry.finished == nil, entry.cameIn != true else { return false }
+            guard entry.finished == nil else { return false }
             guard let copyPath = entry.copyPath else { return true }
             return !importedPaths.contains(copyPath)
         }
