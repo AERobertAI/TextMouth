@@ -291,7 +291,7 @@ final class PDFShortEmbeddedTextTests: XCTestCase {
             if request.pageNumber == 2 { cancellation.cancel() }
             return [PDFFixtures.line("Words", at: request.region)]
         }
-        ImportCancellation.$current.withValue(cancellation) {
+        try ImportCancellation.$current.withValue(cancellation) {
             XCTAssertThrowsError(try PDFTextParser.extract(from: url, recognizer: recognizer)) { XCTAssertTrue($0 is ImportCancelled, "\($0)") }
         }
         XCTAssertEqual(recognizer.requests.map(\.pageNumber), [1, 2])
