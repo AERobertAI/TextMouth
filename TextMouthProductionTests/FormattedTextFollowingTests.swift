@@ -506,6 +506,11 @@ final class FormattedTextFollowingTests: XCTestCase {
         XCTAssertEqual(active, "b8")
         XCTAssertEqual(host.focusRequests, 1)
         XCTAssertEqual(told, 1, "the paragraph kept the page's focus, so VoiceOver stays where the swipe took it")
+
+        // On its way there VoiceOver went to a control, and came back to other words.
+        coordinator.voiceOverLandedOutside()
+        coordinator.voiceOverMovedInText()
+        XCTAssertNil(coordinator.focusedBlock)
     }
 
     /// A skip inside a paragraph that VoiceOver is on without the app's
@@ -530,6 +535,8 @@ final class FormattedTextFollowingTests: XCTestCase {
             coordinator.commandMoved(to: place(spoken + 3))
             XCTAssertTrue(coordinator.landsOnAnotherParagraph)
             coordinator.sayIfVoiceOverStays = { said += 1 }
+            // A swipe before the landing: the landing still decides.
+            coordinator.voiceOverMovedInText()
             let hasFocus = await host.wait { coordinator.focusedBlock == 8 }
             XCTAssertTrue(hasFocus)
             if lands { coordinator.voiceOverMovedInText() }

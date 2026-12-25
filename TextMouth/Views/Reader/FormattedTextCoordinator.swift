@@ -620,8 +620,9 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         if landing != nil { landWhenQuiet() }
     }
 
-    /// Whether a landing waits that takes VoiceOver to another paragraph,
-    /// whose words it then reads.
+    /// Whether a landing waits that asks VoiceOver to another paragraph than
+    /// the one it is known to be on, and whose words it then reads. If it was
+    /// there without the app's knowing, `sayIfVoiceOverStays` says them.
     var landsOnAnotherParagraph: Bool {
         guard landing != nil, let place else { return false }
         let isShown = isReady && shown?.chapterIndex == place.chapterIndex && shown?.window.contains(place.offset) == true
@@ -664,6 +665,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     func focusWentElsewhere() {
         focusWhenReady = nil
         sayIfVoiceOverStays = nil
+        endWaitForVoiceOver()
         endLanding()
     }
 
@@ -761,8 +763,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         guard isReady else { return }
         let isOnThePagesFocus = voiceOverOnItsWay != nil
         endWaitForVoiceOver()
-        sayIfVoiceOverStays = nil
-        if !isOnThePagesFocus { focusedBlock = nil }
+        if isOnThePagesFocus { sayIfVoiceOverStays = nil } else { focusedBlock = nil }
         DiagnosticLog.event(.focus, "FORMATTED_FOCUS moved=\(isOnThePagesFocus ? "to the page's focus" : "by the listener")")
     }
 
