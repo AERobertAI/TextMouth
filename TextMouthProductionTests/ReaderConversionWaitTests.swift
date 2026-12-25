@@ -457,7 +457,8 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         withHostedView(ReaderConversionStrip(reader: scene.reader), until: { !self.buttons(in: $0).isEmpty }) { hostingView in
             let progress = accessibilityElements(labelled: "Converting Audio", in: hostingView)
             XCTAssertEqual(progress.count, 1)
-            XCTAssertEqual(progress.first?.accessibilityValue() as? String, "42 percent converted")
+            // SwiftUI keeps the words of a value here, and VoiceOver speaks them for the value; the value itself is a number's alone.
+            XCTAssertEqual(progress.first?.accessibilityValueDescription(), "42 percent converted", progress.first?.attributeDump ?? "")
             let found = buttons(in: hostingView)
             XCTAssertEqual(found.map(\.label), ["Cancel"])
             XCTAssertEqual(found.first?.hint, OggConversionWording.cancelHint)
