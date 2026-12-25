@@ -20,9 +20,10 @@ package struct SlideDeck: Equatable {
 
 /// One slide of a deck.
 package struct Slide: Equatable {
-    /// The slide's place in the deck, from 1, hidden slides counted, as the
-    /// program that made the deck numbers it: "slide 12" is the same slide
-    /// to the listener and to the lecturer.
+    /// The number the program that made the deck shows for the slide: its
+    /// place in the deck, hidden slides counted, from the number the deck
+    /// begins at (`SlideDeckLimits.firstNumber(_:)`, usually 1). "Slide 12"
+    /// is the same slide to the listener and to the lecturer.
     package var number: Int
     /// Whether the slide is hidden from the show; a hidden slide is not read.
     package var isHidden = false
@@ -89,6 +90,15 @@ package enum SlideDeckLimits {
     /// the diagrams (SmartArt) and charts whose words are kept outside the
     /// slide's own part.
     package static let maximumLinkedPartsPerSlide = 32
+
+    /// The numbers PowerPoint lets a deck begin at.
+    private static let firstNumbers = 0...9999
+
+    /// The number of the first slide, from what a deck's file says of it:
+    /// 1 when it says nothing, or a number PowerPoint would not write.
+    package static func firstNumber(_ stored: Int?) -> Int {
+        stored.flatMap { firstNumbers.contains($0) ? $0 : nil } ?? 1
+    }
 }
 
 /// Counts the bytes of text a deck's reading has gathered, and the bytes of
@@ -260,6 +270,43 @@ package enum SlideDeckError: LocalizedError, LogDescribing, Equatable {
 /// when it is imported, in the interface language of that moment, as a
 /// picture book's "Page 3" is.
 package enum SlideWording {
+    /// The heading of slide `number`, for every slide reader (FR63):
+    /// "Slide 4: Tide Windows", or "Slide 4" for a slide without a title. A
+    /// title that already begins with the slide's number ("Slide 4",
+    /// "4. Tide Windows") is the heading as it stands, so the number is not
+    /// said twice; one that is only the number ("4") is "Slide 4".
+    /// - Parameter title: the slide's title, its white space tidied.
+    package static func heading(number: Int, title: String) -> String {
+        guard !title.isEmpty, title != String(number) else { return slide(number: number) }
+        guard !begins(title, withNumber: number) else { return title }
+        // Translators: Heading, read aloud, of a presentation's slide that has a title. %1$@ is the slide's number in the presentation, %2$@ the title its author gave it.
+        return InterfaceText.line("slideWording.slideTitle", "Slide \(String(number)): \(title)")
+    }
+
+    /// Whether `title` already says it is slide `number`: it begins with
+    /// "Slide 4" (in the interface's language or in English, which a deck's
+    /// author may well have typed), or with the number set off as a list's
+    /// is ("4.", "4)", "4:", "4 -"). A title that merely starts with that
+    /// figure ("4 Ways to Moor", "4:30 Briefing", "4 - 6 June") does not.
+    private static func begins(_ title: String, withNumber number: Int) -> Bool {
+        let lowered = title.lowercased()
+        let spoken = [slide(number: number).lowercased(), "slide \(number)"] // l10n: no (the English words a deck's author typed, matched)
+        if spoken.contains(where: { lowered.hasPrefix($0) && !(lowered.dropFirst($0.count).first?.isNumber ?? false) }) {
+            return true
+        }
+        let figure = String(number)
+        guard lowered.hasPrefix(figure) else { return false }
+        let rest = lowered.dropFirst(figure.count).drop { $0 == " " }
+        guard let mark = rest.first else { return false }
+        // A full-width mark needs no space after it; an ASCII one does, or
+        // it is part of a longer figure ("4.5 knots").
+        if "、．：）".contains(mark) { return true }
+        let after = rest.dropFirst()
+        guard after.first?.isWhitespace ?? true else { return false }
+        // A dash before another figure is a span: "4 - 6 June".
+        return ".):".contains(mark) || "-–—".contains(mark) && !(after.first { !$0.isWhitespace }?.isNumber ?? false)
+    }
+
     /// The heading of a slide that has no title: "Slide 12".
     package static func slide(number: Int) -> String {
         // Translators: Heading, read aloud, of a presentation's slide that has no title of its own. %@ is the slide's number in the presentation.

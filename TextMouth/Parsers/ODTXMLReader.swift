@@ -20,6 +20,7 @@ package class ODTXMLReader: OfficeXMLReader {
         "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0": "draw",
         "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0": "svg",
         "urn:oasis:names:tc:opendocument:xmlns:meta:1.0": "meta",
+        "urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0": "number",
         "urn:oasis:names:tc:opendocument:xmlns:presentation:1.0": "presentation",
         "http://purl.org/dc/elements/1.1/": "dc",
     ]

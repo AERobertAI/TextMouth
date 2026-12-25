@@ -15,6 +15,9 @@ struct PhoneBookInfoSheet: View {
     let library: LibraryViewModel
     /// What was read of the book's file for the sheet.
     let info: LibraryBookInfo
+    /// The reader of the book, when the sheet is over it: Remove Password
+    /// acts on what that reader has unlocked (FU09).
+    var reader: ReaderViewModel?
 
     var body: some View {
         switch PhoneBookInfoKind(of: book) {
@@ -22,6 +25,7 @@ struct PhoneBookInfoSheet: View {
             PhoneFeedItemBookInfo(book: book, library: library, info: info, feedTitle: library.feedTitle(of: book))
         case .editable:
             PhoneEditableBookInfoSheet(book: book, library: library, info: info)
+                .environment(\.bookInfoReader, reader)
         }
     }
 }
@@ -334,6 +338,8 @@ private struct PhoneBookInfoForm<Fields: View>: View {
     @ViewBuilder let fields: () -> Fields
     /// Closes the sheet.
     @Environment(\.dismiss) private var dismiss
+    /// The reader the sheet is over, or nil.
+    @Environment(\.bookInfoReader) private var reader
 
     var body: some View {
         NavigationStack {
@@ -344,6 +350,9 @@ private struct PhoneBookInfoForm<Fields: View>: View {
                         .phoneWholeWords()
                 }
                 fields()
+                if let reader {
+                    PhoneRemovePasswordSection(reader: reader)
+                }
             }
             .phoneSheetEscape { if !isReadingAgain { dismiss() } }
             .navigationTitle(PhoneLibraryVocabulary.bookInformation)
@@ -359,6 +368,40 @@ private struct PhoneBookInfoForm<Fields: View>: View {
         }
     }
 
+}
+
+private extension EnvironmentValues {
+    /// The reader that Book Information is shown over, or nil.
+    @Entry var bookInfoReader: ReaderViewModel?
+}
+
+/// Remove Password…, for an open book that was protected when the sheet
+/// opened (FU09). It asks first, and then acts at once, not on Save. Once
+/// used it stays, dimmed, so that VoiceOver keeps its place.
+private struct PhoneRemovePasswordSection: View {
+    /// The book's reader, which removes the password and says what came of it.
+    @ObservedObject private var reader: ReaderViewModel
+    /// Whether the button was offered when the sheet opened.
+    @State private var isOffered: Bool
+    /// Whether the question is up.
+    @State private var isAsking = false
+
+    init(reader: ReaderViewModel) {
+        self.reader = reader
+        _isOffered = State(initialValue: reader.canRemovePassword)
+    }
+
+    var body: some View {
+        if isOffered {
+            Section {
+                Button(ProtectionWording.removeCommandTitle) { isAsking = true }
+                    .disabled(!reader.canRemovePassword)
+                    .accessibilityHint(ProtectionWording.removePasswordHint)
+                    .accessibilityIdentifier("bookInfo.removePassword")
+                    .removePasswordQuestion(of: reader, isAsked: $isAsking)
+            }
+        }
+    }
 }
 
 /// What every kind of Book Info shares about saving.

@@ -28,8 +28,9 @@ package enum IWorkBlock: Equatable {
 /// that tests give their own. Its functions capture nothing, so one set of
 /// labels may be shared between threads.
 package struct IWorkLabels: Sendable {
-    /// The heading of slide `number` when it has no title.
-    package var slide: @Sendable (Int) -> String
+    /// The heading of slide `number` with this title, which is empty for a
+    /// slide without one.
+    package var slideHeading: @Sendable (_ number: Int, _ title: String) -> String
     /// A slide's presenter notes, led by a word that says so.
     package var notes: @Sendable (String) -> String
     /// A picture's description, led by a word that says so.

@@ -53,6 +53,8 @@ extension ReaderViewModel {
             showRearrangedTracks(edit)
         case .ownPlaybackRemoved:
             dropOwnPlayback()
+        case .passwordRemoved(_, let newHash):
+            followRemovedPassword(newHash: newHash)
         }
     }
 
@@ -71,6 +73,8 @@ extension ReaderViewModel {
         let previous = book
         book.libraryFields = update.book.libraryFields
         if book.filePath != previous.filePath {
+            // The plain form of a protected book is held by its file's path.
+            if holdsUnlockedBook { UnlockedSources.moveHold(from: previous.bookFileURL, to: book.bookFileURL) }
             followMovedFiles()
         }
         if book.folderPath != previous.folderPath {

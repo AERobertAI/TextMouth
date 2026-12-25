@@ -100,6 +100,23 @@ final class UnlockedSourcesTests: XCTestCase {
         }
     }
 
+    /// A PDF that PDFKit wrote only in part, as on a full disk, which it
+    /// doesn't report, never takes the place of the book (FU09).
+    func testAPDFCutShortIsNotWhole() throws {
+        let document = try XCTUnwrap(PDFDocument(url: lockedPDF()))
+        XCTAssertTrue(document.unlock(withPassword: "secret"))
+        let copy = folder.appendingPathComponent("Copy.pdf")
+        XCTAssertTrue(document.write(to: copy, withOptions: [.userPasswordOption: "", .ownerPasswordOption: ""]))
+        XCTAssertTrue(ProtectionRemoval.isWhole(copy, copyOf: document))
+
+        let bytes = try Data(contentsOf: copy)
+        for share in [0, 0.05, 0.5, 0.9] {
+            try bytes.prefix(Int(Double(bytes.count) * share)).write(to: copy)
+            XCTAssertFalse(ProtectionRemoval.isWhole(copy, copyOf: document), "\(share) of the file")
+        }
+        XCTAssertFalse(ProtectionRemoval.isWhole(try lockedPDF(), copyOf: document), "a copy that still asks for a password")
+    }
+
     // MARK: - ZIP
 
     /// A locked ZIP is refused, then read from memory once unlocked, and refused again once released.
@@ -136,6 +153,72 @@ final class UnlockedSourcesTests: XCTestCase {
         XCTAssertFalse(UnlockedSources.isUnlocked(url))
         // A release with nothing held is harmless.
         UnlockedSources.release(url)
+    }
+
+    /// Work that needs the plain form to its end holds it itself (FU09); a
+    /// book that is not unlocked gives it nothing to hold.
+    func testAHoldOutlastsTheWindowThatUnlocked() throws {
+        let url = try lockedZIP()
+        XCTAssertFalse(UnlockedSources.hold(url))
+        XCTAssertFalse(UnlockedSources.isUnlocked(url))
+        try UnlockedSources.unlock(fileAt: url, format: .epub, password: Secret("secret"))
+        XCTAssertTrue(UnlockedSources.hold(url))
+        UnlockedSources.release(url)
+        XCTAssertNotNil(UnlockedSources.plainArchiveData(for: url), "the plain form went with the window")
+        UnlockedSources.release(url)
+        XCTAssertFalse(UnlockedSources.isUnlocked(url))
+    }
+
+    /// Each window of a book takes its hold along when the book's file moves.
+    func testHoldsFollowAFileThatMoves() throws {
+        let url = try lockedZIP()
+        try UnlockedSources.unlock(fileAt: url, format: .epub, password: Secret("secret"))
+        XCTAssertTrue(UnlockedSources.hold(url))
+        let moved = folder.appendingPathComponent("Moved.zip")
+        try FileManager.default.moveItem(at: url, to: moved)
+
+        UnlockedSources.moveHold(from: url, to: moved)
+        XCTAssertTrue(UnlockedSources.isUnlocked(url), "the second window's hold")
+        XCTAssertNotNil(UnlockedSources.plainArchiveData(for: moved))
+        UnlockedSources.moveHold(from: url, to: moved)
+        XCTAssertFalse(UnlockedSources.isUnlocked(url))
+
+        UnlockedSources.release(moved)
+        XCTAssertTrue(UnlockedSources.isUnlocked(moved), "two windows hold it")
+        UnlockedSources.release(moved)
+        XCTAssertFalse(UnlockedSources.isUnlocked(moved))
+        // Nothing held is nothing to move.
+        UnlockedSources.moveHold(from: url, to: moved)
+        XCTAssertFalse(UnlockedSources.isUnlocked(moved))
+    }
+
+    /// A file that took the place of the one unlocked, as another Mac that
+    /// shares the library can put it there, is never overwritten with the
+    /// words of the one before it (FU09).
+    func testAPasswordIsNotTakenOffAFileThatReplacedTheUnlockedOne() throws {
+        let url = try lockedZIP()
+        try UnlockedSources.unlock(fileAt: url, format: .epub, password: Secret("secret"))
+        defer { UnlockedSources.release(url) }
+        var newer = try Data(contentsOf: url)
+        newer.append(contentsOf: Data("a later version".utf8))
+        try newer.write(to: url, options: .atomic)
+        let before = try folderListing()
+
+        XCTAssertThrowsError(try ProtectionRemoval.removePassword(fromFileAt: url, format: .epub))
+        XCTAssertEqual(try Data(contentsOf: url), newer)
+        XCTAssertEqual(try folderListing(), before, "a plain copy was left")
+    }
+
+    /// The checksum a removal gives the book is its new file's.
+    func testARemovalReturnsTheNewFilesChecksum() throws {
+        let url = try lockedZIP()
+        try UnlockedSources.unlock(fileAt: url, format: .epub, password: Secret("secret"))
+        defer { UnlockedSources.release(url) }
+        XCTAssertEqual(
+            try ProtectionRemoval.removePassword(fromFileAt: url, format: .epub),
+            try FileImportService.md5Hash(of: url)
+        )
+        XCTAssertNil(ProtectionDetector.scheme(ofFileAt: url, format: .epub))
     }
 
     /// A format that no password locks is never reported protected.

@@ -192,6 +192,37 @@ final class ProtectedImportUITests: TextMouthUITestCase {
         XCTAssertEqual(afterTheRefusal?.hasPrefix(Self.refusal), true, "The refusal took VoiceOver out of the field:\n\(lines)")
     }
 
+    /// Book Information over the reader of an unlocked protected book has Remove Password… (FU09), which asks first: Cancel
+    /// leaves the password on, and Remove Password takes it off. The button then stays, dimmed, and Cancel leaves the sheet.
+    func testBookInformationRemovesThePasswordOfAnOpenBook() throws {
+        try requireSound("Typing a password")
+        let app = try launchSendingAProtectedBook()
+        importLocked(in: app)
+        try type(Self.password + "\n", into: app.secureTextFields[Self.readersField], named: "password field", in: app)
+        XCTAssertTrue(
+            app.staticTexts[Self.readersHeading].waitForNonExistence(timeout: Self.patience),
+            "The right password never closed the question:\n\(app.debugDescription)"
+        )
+        _ = try openReaderSheet("Book Info", titled: "Book Information", waitingFor: "Cancel", in: app)
+        let remove = app.buttons["Remove Password…"]
+        try swipeThroughTheList(of: app, towardTheEnd: true) { remove.exists && remove.isHittable }
+        XCTAssertTrue(remove.isEnabled, "No Remove Password for an open protected book:\n\(app.debugDescription)")
+        keepScreenshot(of: app, named: "Book Information, Remove Password")
+        for answer in ["Cancel", "Remove Password"] {
+            remove.tap()
+            let question = app.alerts.firstMatch
+            XCTAssertTrue(question.waitForExistence(timeout: Self.patience), "Nothing asked first:\n\(app.debugDescription)")
+            XCTAssertTrue(question.label.hasPrefix("Remove the password from “"), question.label)
+            keepScreenshot(of: app, named: "Remove Password, \(answer)")
+            question.buttons[answer].tap()
+            XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience), "\(answer) left the question up")
+            if answer == "Cancel" { XCTAssertTrue(remove.isEnabled, "Cancel took the password off") }
+        }
+        wait(for: [expectation(for: NSPredicate(format: "isEnabled == false"), evaluatedWith: remove)], timeout: Self.patience)
+        app.navigationBars["Book Information"].buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["Book Information"].waitForNonExistence(timeout: Self.patience), "Cancel left the sheet up")
+    }
+
     // MARK: - Helpers
 
     /// Whether `words`, a label or what VoiceOver said, name one of the reader's elements behind its question.

@@ -95,10 +95,18 @@ A ZIP, RAR, 7z, or tar archive of books or tracks (a collection) is made ready b
 - A duplicate is judged by the checksum of the file as it is, so the same book without its password is not a duplicate of it.
 
 ## Removing a password
-<!-- id: protected-books-removal; keys: Remove the password, ProtectionRemoval, unprotecting; src: TextMouth/Services/Protection/ProtectionRemoval.swift, TextMouth/ViewModels/ReaderViewModel+Unlock.swift -->
+<!-- id: protected-books-removal; keys: Remove the password, ProtectionRemoval, unprotecting; src: TextMouth/Services/Protection/ProtectionRemoval.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift, TextMouth/ViewModels/ReaderViewModel+Unlock.swift, TextMouth/Views/Protection/UnlockBookPanel.swift -->
 
-- The checkbox in the panel rewrites the book's own file without its password, never into a second copy: a hidden copy beside it, then one rename.
+- The panel's checkbox, the Mac's Book menu, and the iPhone's Book Information over the reader all call `LibraryViewModel.removePassword(of:then:)`.
+  The last two ask first (`removePasswordQuestion(of:isAsked:)`); the checkbox is an answer of its own.
+- The book's own file is rewritten, never into a second copy: a hidden copy beside it, then one rename.
   A failed write deletes its copy, and the launch deletes one a crash left.
+  A book without a package is refused, since its file is the person's own.
+- PDFKit says that it wrote a PDF on a disk without room and leaves one that nothing opens, so `ProtectionRemoval.isWhole(_:copyOf:)` opens the copy and counts its pages before the rename.
+- `UnlockedSources` notes the file's size and date as it unlocks it, and a file that changed since (another Mac shares the library) is not rewritten from the older plain bytes.
+- The library holds the plain form itself and marks the book `TextRereadWork.passwordRemoval`, so a window may close meanwhile, while Replace Existing, a sync, and quitting wait.
+- Every window of the book hears `LibraryBookEvent.passwordRemoved`: it lets go of the plain form, and one that still asks for the password opens the book.
 - A ZIP-based book and a Word document are written from the plain bytes in memory, and so is a RAR or 7z comic: a .cbr or .cb7 becomes a plain ZIP under the same name; a PDF is written with empty passwords, which keeps its outline and labels.
 - The row then takes the new file's checksum, its metadata reader's version is cleared (so the next refresh reads the real title and author), and the password kept for the old file is forgotten.
-- The command is only in the panel, which does not show once a password is remembered: a Book menu command and an iPhone Book Information control are still to build.
+- With library sync the plain file travels as the book's next version, and the other device opens it without a password once it has it.
+  `syncDidUpdateContent` looks at the file again there, so the row stops saying "Locked".
