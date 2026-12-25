@@ -174,6 +174,7 @@ final class PhoneFormattedFocusWatcher {
             // This is a direct navigation command. For Book Actions the menu wait has already ended.
             VoiceOverLanding.shared.arrive(at: .view { [weak webView] in webView }, immediately: true)
         }
+        text.landingsAreTold = true
         text.voiceOverRuns = { UIAccessibility.isVoiceOverRunning }
         // The AirPods skip with the iPhone locked, too.
         text.voiceOverIsElsewhere = { UIApplication.shared.applicationState != .active }

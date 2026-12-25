@@ -187,6 +187,14 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// How long after the latest command VoiceOver lands, which a test sets.
     var landingDelay = FormattedTextFollowPolicy.landingDelay
 
+    /// Whether each landing of VoiceOver's in the text is told
+    /// (`voiceOverMovedInText()`), and only that it landed: the iPhone's way.
+    /// The Mac's VoiceOver moves the keyboard focus, which tells the paragraph.
+    var landingsAreTold = false
+
+    /// How long VoiceOver may take from the page's focus to its landing there.
+    var landingAfterFocus = FormattedTextFollowPolicy.landingAfterFocus
+
     /// Whether VoiceOver runs, where its press of a paragraph comes as a
     /// plain click (the iPhone); false where the page tells a press from a
     /// click itself (the Mac, by the click's `detail`).
@@ -282,9 +290,13 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// can't tell (`voiceOverMovedInText()`).
     private(set) var focusedBlock: Int?
 
-    /// When the page last reported its focus, until VoiceOver's landing that
-    /// came with it has been heard (`voiceOverMovedInText()`).
-    private var pageFocusUnheard: Date?
+    /// Waits for VoiceOver's landing on the element the page has just given
+    /// focus to (`awaitVoiceOver()`); nil once it has landed or stayed.
+    private var voiceOverOnItsWay: Task<Void, Never>?
+
+    /// What a skip has left for VoiceOver to read in the text: said after all
+    /// if VoiceOver was on that paragraph already, since it then reads nothing.
+    var sayIfVoiceOverStays: (() -> Void)?
 
     /// Where that block stands in the chapter's reading text; nil for none.
     private var focusedBlockRange: Range<Int>? {
@@ -592,6 +604,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// a page that has gone meanwhile, and quick presses make one landing.
     /// Speech that moves by itself never comes here.
     func commandMoved(to place: ReaderSpokenPlace) {
+        sayIfVoiceOverStays = nil
         guard holdsListener else { return }
         self.place = place
         landWhenQuiet()
@@ -634,10 +647,10 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         guard holdsListener else { return }
         showSpokenPlace()
         if isReady, let spokenBlock, focusedBlock == spokenBlock {
-            voiceOverFocusLog("FORMATTED_FOCUS stays=\(spokenBlock)")
-            return
+            voiceOverStayed()
+        } else {
+            focusSpokenBlock()
         }
-        focusSpokenBlock()
     }
 
     /// Focus went somewhere else than the text, by a command of the app's
@@ -646,6 +659,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// the end of the presses, is dropped, so that nothing pulls focus back (B57).
     func focusWentElsewhere() {
         focusWhenReady = nil
+        sayIfVoiceOverStays = nil
         endLanding()
     }
 
@@ -733,19 +747,45 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// VoiceOver landed on an element of the text, on the iPhone, which tells
     /// the app that it did and not on which.
     ///
-    /// The page's own focus tells the block, and comes with a landing the app
-    /// asked for, and with one on a button. A landing without it is a move of
-    /// the listener's to other words, whose block is unknown from then on: a
-    /// skip then takes VoiceOver to its paragraph wherever it is, and Play
-    /// from VoiceOver's place plays from where speech stopped.
+    /// The page's own focus tells the block, and comes just before a landing
+    /// the app asked for, and one on a button. A landing without it is the
+    /// listener's move to other words, whose block is unknown from then on: a skip then
+    /// takes VoiceOver to its paragraph wherever it is, and Play from
+    /// VoiceOver's place plays from where speech stopped.
     func voiceOverMovedInText() {
         guard isReady else { return }
-        let isOnThePagesFocus = pageFocusUnheard.map {
-            now().timeIntervalSince($0) < FormattedTextFollowPolicy.landingAfterFocus
-        } ?? false
-        pageFocusUnheard = nil
+        let isOnThePagesFocus = voiceOverOnItsWay != nil
+        endWaitForVoiceOver()
+        sayIfVoiceOverStays = nil
         if !isOnThePagesFocus { focusedBlock = nil }
         DiagnosticLog.event(.focus, "FORMATTED_FOCUS moved=\(isOnThePagesFocus ? "to the page's focus" : "by the listener")")
+    }
+
+    /// The page has given an element focus, and VoiceOver, where its landings
+    /// are told, lands there within `landingAfterFocus`. When it doesn't, it
+    /// was there already: it says nothing then, and tells of no landing.
+    private func awaitVoiceOver() {
+        endWaitForVoiceOver()
+        guard landingsAreTold else { return }
+        voiceOverOnItsWay = Task { [weak self, landingAfterFocus] in
+            try? await Task.sleep(for: .seconds(landingAfterFocus))
+            guard !Task.isCancelled, let self else { return }
+            self.voiceOverOnItsWay = nil
+            self.voiceOverStayed()
+        }
+    }
+
+    /// Forgets the landing waited for.
+    private func endWaitForVoiceOver() {
+        voiceOverOnItsWay?.cancel()
+        voiceOverOnItsWay = nil
+    }
+
+    /// VoiceOver was on the paragraph a command took it to already.
+    private func voiceOverStayed() {
+        voiceOverFocusLog("FORMATTED_FOCUS stays=\(focusedBlock ?? -1)")
+        sayIfVoiceOverStays?()
+        sayIfVoiceOverStays = nil
     }
 
     /// VoiceOver left the text, on the iPhone: the view catches up with
@@ -1045,7 +1085,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         lastSpokenBlock = nil
         scrollsOnNextPaint = true
         focusedBlock = nil
-        pageFocusUnheard = nil
+        endWaitForVoiceOver()
         partButtonHasFocus = false
         linkHasFocus = false
         lastClick = nil
@@ -1596,7 +1636,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         // another text, and Play from VoiceOver's place would play a
         // paragraph the person never visited.
         focusedBlock = isReady && block >= 0 ? block : nil
-        pageFocusUnheard = now()
+        awaitVoiceOver()
         // The block's number alone, never its text: the interface tests read
         // these lines to see where VoiceOver was taken.
         DiagnosticLog.event(.focus, "FORMATTED_FOCUS block=\(block)")

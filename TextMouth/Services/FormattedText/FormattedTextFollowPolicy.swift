@@ -510,8 +510,8 @@ enum FormattedTextFollowPolicy {
     }
 
     /// The longest time, in seconds, from the page's focus to VoiceOver's
-    /// landing on it, measured at about a tenth on GitHub's simulator. A later
-    /// one is a move of the listener's.
+    /// landing on it, measured at 0 to 0.17 on GitHub's simulator. A later one
+    /// is a move of the listener's, and none means VoiceOver was there already.
     static let landingAfterFocus: TimeInterval = 0.5
 
     /// How far, in points, a focused element's sides may stand outside the

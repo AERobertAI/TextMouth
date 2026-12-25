@@ -471,45 +471,73 @@ final class FormattedTextFollowingTests: XCTestCase {
     /// The iPhone tells the app that VoiceOver moved in the text, and never
     /// to which paragraph. The landing that comes with the page's own focus
     /// keeps that paragraph, so a skip inside it leaves VoiceOver alone. After
-    /// a swipe, or a landing that comes too late to be that one, the paragraph
-    /// is unknown: the next skip takes VoiceOver to its own, though the page's
-    /// focus never left it, and Play from VoiceOver's place has none to play.
+    /// a swipe the paragraph is unknown: the next skip takes VoiceOver to its
+    /// own, though the page's focus never left it, and Play from VoiceOver's
+    /// place has none to play.
     func testASwipeInTheTextLeavesVoiceOversParagraphUnknown() async throws {
-        for isLate in [false, true] {
+        let sample = Fixtures.sample()
+        let host = FormattedTextHost(chapters: [sample.chapter])
+        defer { host.takeDown() }
+        var told = 0
+        let coordinator = host.coordinator
+        coordinator.landingsAreTold = true
+        // Longer than the test, so that only a landing ends the wait for it.
+        (coordinator.landingDelay, coordinator.landingAfterFocus) = (0, 3_600)
+        host.following.playsFromVoiceOverPlace = true
+        let spoken = sample.mark("second").lowerBound
+        guard await host.load(place(spoken)) else { return }
+        await moveVoiceOver(toBlock: 2, in: host)
+        host.focusIsInView = true
+        coordinator.voiceOverMovedInText()
+        XCTAssertTrue(coordinator.playFromVoiceOverPlace(), "the landing on the page's focus lost the paragraph")
+
+        await moveVoiceOver(toBlock: 8, in: host)
+        coordinator.pageTookFocus = { told += 1 }
+        coordinator.voiceOverMovedInText()
+        XCTAssertEqual(coordinator.focusedBlock, 8)
+        await host.skip(to: place(spoken + 3))
+        XCTAssertEqual(host.focusRequests, 0, "a skip inside VoiceOver's paragraph moved it")
+
+        coordinator.voiceOverMovedInText()
+        XCTAssertNil(coordinator.focusedBlock)
+        XCTAssertFalse(coordinator.playFromVoiceOverPlace())
+        await host.skip(to: place(spoken))
+        let active = await focused(in: host)
+        XCTAssertEqual(active, "b8")
+        XCTAssertEqual(host.focusRequests, 1)
+        XCTAssertEqual(told, 1, "the paragraph kept the page's focus, so VoiceOver stays where the swipe took it")
+    }
+
+    /// A skip inside a paragraph that VoiceOver is on without the app's
+    /// knowing it: VoiceOver has nowhere to land and says nothing, so what the
+    /// skip left for it to read is said after all, once, and the paragraph is
+    /// known from then on. Where VoiceOver lands, it reads, and nothing is
+    /// said besides.
+    func testWhatASkipLeftToVoiceOverIsSaidWhereItWasThereAlready() async throws {
+        for lands in [false, true] {
             let sample = Fixtures.sample()
             let host = FormattedTextHost(chapters: [sample.chapter])
             defer { host.takeDown() }
-            var clock = Date(timeIntervalSinceReferenceDate: 1_000), told = 0
-            host.coordinator.now = { clock }
-            host.coordinator.landingDelay = 0
-            host.following.playsFromVoiceOverPlace = true
+            var said = 0
+            let coordinator = host.coordinator
+            coordinator.landingsAreTold = true
+            (coordinator.landingDelay, coordinator.landingAfterFocus) = (0, lands ? 3_600 : 0)
             let spoken = sample.mark("second").lowerBound
             guard await host.load(place(spoken)) else { return }
-            await moveVoiceOver(toBlock: 2, in: host)
             host.focusIsInView = true
-            if !isLate {
-                host.coordinator.voiceOverMovedInText()
-                XCTAssertTrue(host.coordinator.playFromVoiceOverPlace(), "the landing on the page's focus lost the paragraph")
-            }
-            await moveVoiceOver(toBlock: 8, in: host)
-            host.coordinator.pageTookFocus = { told += 1 }
+            coordinator.sayIfVoiceOverStays = { XCTFail("the words of the skip before were kept") }
 
-            if isLate {
-                clock += FormattedTextFollowPolicy.landingAfterFocus
-            } else {
-                host.coordinator.voiceOverMovedInText()
-                XCTAssertEqual(host.coordinator.focusedBlock, 8)
-                await host.skip(to: place(spoken + 3))
-                XCTAssertEqual(host.focusRequests, 0, "a skip inside VoiceOver's paragraph moved it")
-            }
-            host.coordinator.voiceOverMovedInText()
-            XCTAssertNil(host.coordinator.focusedBlock, "late: \(isLate)")
-            XCTAssertFalse(host.coordinator.playFromVoiceOverPlace(), "late: \(isLate)")
-            await host.skip(to: place(spoken))
-            let active = await focused(in: host)
-            XCTAssertEqual(active, "b8")
-            XCTAssertEqual(host.focusRequests, 1, "late: \(isLate)")
-            XCTAssertEqual(told, 1, "the paragraph kept the page's focus, so VoiceOver stays where the swipe took it, late: \(isLate)")
+            coordinator.commandMoved(to: place(spoken + 3))
+            XCTAssertTrue(coordinator.landsOnAnotherParagraph)
+            coordinator.sayIfVoiceOverStays = { said += 1 }
+            let hasFocus = await host.wait { coordinator.focusedBlock == 8 }
+            XCTAssertTrue(hasFocus)
+            if lands { coordinator.voiceOverMovedInText() }
+            let isOver = await host.wait { coordinator.sayIfVoiceOverStays == nil }
+            XCTAssertTrue(isOver)
+            XCTAssertEqual(said, lands ? 0 : 1, "VoiceOver landed: \(lands)")
+            XCTAssertEqual(coordinator.focusedBlock, 8)
+            XCTAssertFalse(coordinator.landsOnAnotherParagraph)
         }
     }
 
