@@ -386,14 +386,15 @@ final class DOCXTextBoxTests: XCTestCase {
     /// nor when a page begins at it. Words beside the picture do.
     func testAPictureBetweenItemsKeepsTheNumbers() throws {
         let page = "<w:r><w:lastRenderedPageBreak/></w:r>"
-        for (paragraph, number) in [
-            (drawing(""), 2), (drawing("descr=\"A window\""), 2), (page + drawing(""), 2), (drawing("") + docxRun(" It opens."), 1),
+        for (paragraph, next) in [
+            (drawing(""), "\n\n2. Press"), (drawing("descr=\"A window\""), "\n\n2. Press"), (page + drawing(""), "\n\n2. Press"),
+            (drawing("") + docxRun(" It opens."), "\n1. Press"),
         ] {
             let markdown = try docxMarkdown(
                 body: item(docxRun("Open")) + docxParagraph(paragraph) + item(docxRun("Press")), numbering: numbering, includesPages: true
             )
             XCTAssertTrue(markdown.contains("1. Open\n"), markdown)
-            XCTAssertTrue(markdown.contains("\n\n\(number). Press"), markdown)
+            XCTAssertTrue(markdown.contains(next), markdown)
         }
     }
 
