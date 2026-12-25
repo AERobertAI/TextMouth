@@ -7802,157 +7802,157 @@
       }
     },
     "audioEditError.historyUnusable" : {
-      "comment" : "Said when the book's saved edit history can't be read. A copy of the unreadable file was kept in the book's package.",
+      "comment" : "Said when the book's saved edit history can't be read, so that the change just asked for wasn't made.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "تعذّرت قراءة سجل التعديلات. تم الاحتفاظ بنسخة في حزمة الكتاب."
+            "value" : "تعذّرت قراءة سجل التعديلات، لذا لم يتغير شيء."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "সম্পাদনার ইতিহাস পড়া যায়নি। বইয়ের প্যাকেজে একটি কপি রাখা হয়েছে।"
+            "value" : "সম্পাদনার ইতিহাস পড়া যায়নি, তাই কিছুই বদলানো হয়নি।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Der Bearbeitungsverlauf konnte nicht gelesen werden. Eine Kopie wurde im Paket des Buchs aufbewahrt."
+            "value" : "Der Bearbeitungsverlauf konnte nicht gelesen werden, daher wurde nichts geändert."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The edit history couldn't be read. A copy was kept in the book's package."
+            "value" : "The edit history couldn't be read, so nothing was changed."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "No se pudo leer el historial de ediciones. Se conservó una copia en el paquete del libro."
+            "value" : "No se pudo leer el historial de ediciones, así que no se cambió nada."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "تاریخچه ویرایش خوانده نشد. یک نسخه در بسته‌ی کتاب نگه داشته شد."
+            "value" : "تاریخچه ویرایش خوانده نشد، بنابراین چیزی تغییر نکرد."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "L’historique des modifications n’a pas pu être lu. Une copie a été conservée dans le paquet du livre."
+            "value" : "L’historique des modifications n’a pas pu être lu ; rien n’a donc été modifié."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "לא ניתן היה לקרוא את היסטוריית העריכות. עותק נשמר בחבילת הספר."
+            "value" : "לא ניתן היה לקרוא את היסטוריית העריכות, ולכן דבר לא שונה."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "संपादन इतिहास पढ़ा नहीं जा सका। पुस्तक के पैकेज में एक प्रति रखी गई।"
+            "value" : "संपादन इतिहास पढ़ा नहीं जा सका, इसलिए कुछ भी नहीं बदला गया।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Riwayat edit tidak dapat dibaca. Salinan disimpan di paket buku."
+            "value" : "Riwayat edit tidak dapat dibaca, jadi tidak ada yang diubah."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Impossibile leggere la cronologia delle modifiche. Una copia è stata conservata nel pacchetto del libro."
+            "value" : "Impossibile leggere la cronologia delle modifiche, quindi non è stato cambiato nulla."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "編集履歴を読み取れませんでした。コピーはブックのパッケージ内に保管されています。"
+            "value" : "編集履歴を読み取れなかったため、何も変更していません。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "편집 기록을 읽을 수 없습니다. 사본이 책 패키지에 보관되어 있습니다."
+            "value" : "편집 기록을 읽을 수 없어 아무것도 변경하지 않았습니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "De bewerkingsgeschiedenis kon niet worden gelezen. Er is een kopie bewaard in het pakket van het boek."
+            "value" : "De bewerkingsgeschiedenis kon niet worden gelezen, dus er is niets gewijzigd."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Nie udało się odczytać historii edycji. Kopia została zachowana w pakiecie książki."
+            "value" : "Nie udało się odczytać historii edycji, więc nic nie zostało zmienione."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Não foi possível ler o histórico de edições. Uma cópia foi mantida no pacote do livro."
+            "value" : "Não foi possível ler o histórico de edições, por isso nada foi alterado."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Историю правок не удалось прочитать. Копия сохранена в пакете книги."
+            "value" : "Историю правок не удалось прочитать, поэтому ничего не изменено."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Redigeringshistoriken kunde inte läsas. En kopia sparades i bokens paket."
+            "value" : "Redigeringshistoriken kunde inte läsas, så ingenting ändrades."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "อ่านประวัติการแก้ไขไม่ได้ เก็บสำเนาไว้ในแพ็กเกจของหนังสือแล้ว"
+            "value" : "อ่านประวัติการแก้ไขไม่ได้ จึงไม่มีอะไรเปลี่ยนแปลง"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Düzenleme geçmişi okunamadı. Kitabın paketinde bir kopya saklandı."
+            "value" : "Düzenleme geçmişi okunamadı, bu yüzden hiçbir şey değiştirilmedi."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Не вдалося прочитати історію правок. Копію збережено в пакеті книги."
+            "value" : "Не вдалося прочитати історію правок, тому нічого не змінено."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ترامیم کی سرگزشت پڑھی نہیں جا سکی۔ ایک کاپی کتاب کے پیکیج میں رکھی گئی۔"
+            "value" : "ترامیم کی سرگزشت پڑھی نہیں جا سکی، اس لیے کچھ نہیں بدلا گیا۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Không thể đọc lịch sử chỉnh sửa. Một bản sao đã được giữ trong gói của sách."
+            "value" : "Không thể đọc lịch sử chỉnh sửa nên không có gì được thay đổi."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "无法读取编辑历史记录。副本已保留在图书的包中。"
+            "value" : "无法读取编辑历史记录，因此未做任何更改。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "無法讀取編輯歷史紀錄。書籍的套件中已保留一份副本。"
+            "value" : "無法讀取編輯歷史紀錄，因此未做任何更改。"
           }
         }
       }
@@ -30446,157 +30446,157 @@
       }
     },
     "audioEditor.historyUnusableExplanation" : {
-      "comment" : "Explains the question about an unreadable audio edit history: what Start Over and Cancel do.",
+      "comment" : "Explains the question about an unreadable audio edit history: what Start Over does. Markers are places the listener marked in the audio; recordings are what they recorded over or into the book's audio.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "تم الاحتفاظ بنسخة في حزمة الكتاب. ابدأ من جديد بلا تعديلات، أو ألغِ."
+            "value" : "ابدأ من جديد لتعديل الصوت كما هو الآن. تُزال تعديلات وعلامات كل مقاطع هذا الكتاب. تبقى تسجيلاتك في حزمة الكتاب، ويُحتفظ فيها أولاً بنسخة من السجل القديم."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "বইয়ের প্যাকেজে একটি কপি রাখা হয়েছিল। কোনো সম্পাদনা ছাড়া নতুন করে শুরু করুন, অথবা বাতিল করুন।"
+            "value" : "অডিওটি এখন যেমন আছে সেভাবে সম্পাদনা করতে নতুন করে শুরু করুন। এই বইয়ের সব ট্র্যাকের সম্পাদনা ও মার্কার সরিয়ে দেওয়া হয়। আপনার রেকর্ডিংগুলো বইয়ের প্যাকেজে থাকে, আর আগে পুরোনো ইতিহাসের একটি কপি সেখানে রাখা হয়।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Eine Kopie wurde im Paket des Buchs aufbewahrt. Fange ohne Bearbeitungen neu an oder brich ab."
+            "value" : "Fange neu an, um das Audio so zu bearbeiten, wie es jetzt ist. Die Bearbeitungen und Marker aller Tracks dieses Buchs werden entfernt. Deine Aufnahmen bleiben im Paket des Buchs, und dort wird vorher eine Kopie des alten Verlaufs aufbewahrt."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A copy was kept in the book's package. Start over with no edits, or cancel."
+            "value" : "Start over to edit the audio as it is now. The edits and markers of every track of this book are removed. Your recordings stay in the book's package, and a copy of the old history is kept there first."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Se conservó una copia en el paquete del libro. Empieza de nuevo sin ediciones, o cancela."
+            "value" : "Empieza de nuevo para editar el audio tal como está ahora. Se quitan las ediciones y las marcas de todas las pistas de este libro. Tus grabaciones se quedan en el paquete del libro, y antes se guarda allí una copia del historial anterior."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "یک نسخه در بسته‌ی کتاب نگه داشته شد. بدون هیچ ویرایشی از ابتدا شروع کنید، یا لغو کنید."
+            "value" : "برای ویرایش صدا به همین شکل فعلی، از ابتدا شروع کنید. ویرایش‌ها و علامت‌های همه تراک‌های این کتاب حذف می‌شوند. ضبط‌های شما در بسته‌ی کتاب می‌مانند و پیش از آن یک نسخه از تاریخچه قدیمی در همان‌جا نگه داشته می‌شود."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Une copie a été conservée dans le paquet du livre. Recommencez sans modification, ou annulez."
+            "value" : "Recommencez pour modifier l’audio tel qu’il est maintenant. Les modifications et les marqueurs de toutes les pistes de ce livre sont supprimés. Vos enregistrements restent dans le paquet du livre, et une copie de l’ancien historique y est d’abord conservée."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "עותק נשמר בחבילת הספר. התחל מחדש ללא עריכות, או בטל."
+            "value" : "התחל מחדש כדי לערוך את השמע כפי שהוא עכשיו. העריכות ונקודות הציון של כל הרצועות בספר הזה יוסרו. ההקלטות שלך נשארות בחבילת הספר, ולפני כן נשמר שם עותק של ההיסטוריה הישנה."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "पुस्तक के पैकेज में एक प्रति रखी गई थी। बिना किसी संपादन के नए सिरे से शुरू करें, या रद्द करें।"
+            "value" : "ऑडियो को उसकी अभी की हालत में संपादित करने के लिए नए सिरे से शुरू करें। इस पुस्तक के हर ट्रैक के संपादन और मार्कर हटा दिए जाते हैं। आपकी रिकॉर्डिंग पुस्तक के पैकेज में रहती हैं, और पहले पुराने इतिहास की एक प्रति वहाँ रखी जाती है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Salinan disimpan di paket buku. Mulai dari awal tanpa edit, atau batalkan."
+            "value" : "Mulai dari awal untuk mengedit audio seperti keadaannya sekarang. Edit dan penanda di semua trek buku ini akan dihapus. Rekaman Anda tetap ada di paket buku, dan salinan riwayat lama disimpan dulu di sana."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Una copia è stata conservata nel pacchetto del libro. Ricomincia senza modifiche oppure annulla."
+            "value" : "Ricomincia per modificare l’audio così com’è ora. Le modifiche e i marcatori di tutte le tracce di questo libro vengono rimossi. Le tue registrazioni restano nel pacchetto del libro, dove prima viene conservata una copia della vecchia cronologia."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "コピーはブックのパッケージ内に保管されています。編集なしで最初からやり直すか、キャンセルできます。"
+            "value" : "最初からやり直すと、今のオーディオをそのまま編集できます。このブックのすべてのトラックの編集とマーカーは削除されます。録音はブックのパッケージに残り、その前に古い履歴のコピーもそこに保管されます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "책 패키지에 사본이 보관되어 있습니다. 편집 없이 처음부터 다시 시작하거나 취소할 수 있습니다."
+            "value" : "처음부터 다시 시작하면 지금 상태의 오디오를 편집할 수 있습니다. 이 책의 모든 트랙에서 편집과 마커가 제거됩니다. 녹음은 책 패키지에 남고, 먼저 이전 기록의 사본을 그곳에 보관합니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Er is een kopie bewaard in het pakket van het boek. Begin opnieuw zonder bewerkingen, of annuleer."
+            "value" : "Begin opnieuw om de audio te bewerken zoals die nu is. De bewerkingen en markeringen van alle tracks van dit boek worden verwijderd. Je opnamen blijven in het pakket van het boek, en daar wordt eerst een kopie van de oude geschiedenis bewaard."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Kopia została zachowana w pakiecie książki. Zacznij od nowa bez edycji albo anuluj."
+            "value" : "Zacznij od nowa, aby edytować dźwięk w obecnej postaci. Edycje i znaczniki wszystkich ścieżek tej książki zostaną usunięte. Twoje nagrania zostaną w pakiecie książki, a najpierw zostanie tam zachowana kopia starej historii."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Uma cópia foi mantida no pacote do livro. Recomece sem edições ou cancele."
+            "value" : "Recomece para editar o áudio como está agora. As edições e as marcas de todas as faixas deste livro são removidas. Suas gravações continuam no pacote do livro, e antes uma cópia do histórico antigo é guardada lá."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Копия сохранена в пакете книги. Начните заново без правок или отмените."
+            "value" : "Начните заново, чтобы редактировать звук в его нынешнем виде. Правки и метки всех дорожек этой книги будут удалены. Ваши записи останутся в пакете книги, и сначала там будет сохранена копия старой истории."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "En kopia sparades i bokens paket. Börja om utan redigeringar, eller avbryt."
+            "value" : "Börja om för att redigera ljudet som det är nu. Redigeringarna och ljudmärkena i bokens alla spår tas bort. Dina inspelningar ligger kvar i bokens paket, och först sparas en kopia av den gamla historiken där."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "เก็บสำเนาไว้ในแพ็กเกจของหนังสือแล้ว เริ่มใหม่โดยไม่มีการแก้ไข หรือยกเลิก"
+            "value" : "เริ่มใหม่เพื่อแก้ไขเสียงตามที่เป็นอยู่ตอนนี้ การแก้ไขและเครื่องหมายของทุกแทร็กในหนังสือเล่มนี้จะถูกลบ การบันทึกเสียงของคุณยังอยู่ในแพ็กเกจของหนังสือ และจะเก็บสำเนาประวัติเดิมไว้ที่นั่นก่อน"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Kitabın paketinde bir kopya saklandı. Düzenlemesiz baştan başlayın veya vazgeçin."
+            "value" : "Sesi şimdiki haliyle düzenlemek için baştan başlayın. Bu kitabın tüm parçalarındaki düzenlemeler ve işaretler kaldırılır. Kayıtlarınız kitabın paketinde kalır ve önce eski geçmişin bir kopyası orada saklanır."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Копію збережено в пакеті книги. Почніть спочатку без правок або скасуйте."
+            "value" : "Почніть спочатку, щоб редагувати аудіо в його нинішньому вигляді. Правки й мітки всіх доріжок цієї книги буде вилучено. Ваші записи залишаться в пакеті книги, і спершу там збережеться копія старої історії."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ایک کاپی کتاب کے پیکیج میں رکھی گئی ہے۔ بغیر کسی ترمیم کے نئے سرے سے شروع کریں، یا منسوخ کریں۔"
+            "value" : "آڈیو جیسی اب ہے ویسی ہی میں ترمیم کرنے کے لیے نئے سرے سے شروع کریں۔ اس کتاب کے تمام ٹریکس کی ترامیم اور مارکر ہٹا دیے جاتے ہیں۔ آپ کی ریکارڈنگز کتاب کے پیکیج میں رہتی ہیں، اور پہلے پرانی سرگزشت کی ایک کاپی وہاں رکھی جاتی ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Một bản sao đã được giữ trong gói của sách. Hãy bắt đầu lại mà không có chỉnh sửa nào, hoặc hủy."
+            "value" : "Hãy bắt đầu lại để chỉnh sửa âm thanh đúng như hiện tại. Các chỉnh sửa và điểm đánh dấu trên mọi bản âm thanh của sách này sẽ bị xóa. Bản ghi âm của bạn vẫn nằm trong gói của sách, và một bản sao của lịch sử cũ được giữ ở đó trước."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "副本已保留在图书的包中。可以不带任何编辑重新开始，或取消。"
+            "value" : "重新开始即可按音频现在的样子进行编辑。本书所有音轨的编辑和标记都会移除。你的录音仍保留在图书的包中，旧历史记录的副本会先保存到那里。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "已在書籍套件中保留一份副本。你可以從頭開始（不含任何編輯），或取消。"
+            "value" : "重新開始即可依音訊目前的樣子編輯。這本書所有音軌的編輯和標記都會移除。你的錄音仍保留在書籍套件中，舊歷史紀錄的副本會先儲存在那裡。"
           }
         }
       }
@@ -87553,6 +87553,162 @@
         }
       }
     },
+    "bookExport.progress.chapter" : {
+      "comment" : "The progress of an export of one book's text, naming the chapter it has reached. %1$@ is the chapter's number and %2$@ the number of chapters, both written without digit grouping.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "جارٍ تصدير الفصل %@ من %@…"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "অধ্যায় রপ্তানি হচ্ছে: %2$@টির মধ্যে %1$@…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kapitel %@ von %@ wird exportiert …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exporting chapter %@ of %@…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Exportando el capítulo %@ de %@…"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "در حال صدور فصل %@ از %@…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Exportation du chapitre %@ sur %@…"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מייצא פרק %@ מתוך %@…"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "अध्याय निर्यात हो रहा है: %2$@ में से %1$@…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mengekspor bab %@ dari %@…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Esportazione del capitolo %@ di %@…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "チャプタを書き出し中 %1$@/%2$@…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "챕터 내보내는 중 %1$@/%2$@…"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hoofdstuk %@ van %@ wordt geëxporteerd…"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Eksportowanie rozdziału %@ z %@…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Exportando o capítulo %@ de %@…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Экспорт главы %@ из %@…"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Exporterar kapitel %@ av %@…"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "กำลังส่งออกบทที่ %@ จาก %@…"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bölüm dışa aktarılıyor: %1$@ / %2$@…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Експорт розділу %@ з %@…"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "باب برآمد ہو رہا ہے: %2$@ میں سے %1$@…"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đang xuất chương %@ trên %@…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "正在导出章节 %1$@/%2$@…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "正在輸出章節 %1$@/%2$@…"
+          }
+        }
+      }
+    },
     "bookExport.progress.exporting" : {
       "comment" : "The progress of an export under way before it has counted its items.",
       "extractionState" : "manual",
@@ -87861,6 +88017,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "正在輸出第 %1$lld 個，共 %2$@…"
+          }
+        }
+      }
+    },
+    "bookExport.progress.writingFile" : {
+      "comment" : "The progress of an export of one book's text after \"Exporting chapter 12 of 12…\": all chapters are read, and the exported file is being written.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "جارٍ كتابة الملف…"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ফাইল লেখা হচ্ছে…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Datei wird geschrieben…"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Writing the file…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Escribiendo el archivo…"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "در حال نوشتن فایل…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Écriture du fichier…"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "כותב את הקובץ…"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "फ़ाइल लिखी जा रही है…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Menulis file…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Scrittura del file…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ファイルを書き込み中…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "파일 쓰는 중…"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het bestand wordt geschreven…"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zapisywanie pliku…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gravando o arquivo…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Запись файла…"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Skriver filen…"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "กำลังเขียนไฟล์…"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dosya yazılıyor…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Запис файлу…"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فائل لکھی جا رہی ہے…"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đang ghi tệp…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "正在写入文件…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "正在寫入檔案…"
           }
         }
       }
@@ -548126,157 +548438,157 @@
       }
     },
     "oggConversion.stoppedBySystem" : {
-      "comment" : "What VoiceOver hears once iOS stopped the conversion of a book's audio to a format TextMouth plays. %@ is the book's title.",
+      "comment" : "What VoiceOver hears once the conversion of a book's audio to a format TextMouth plays was stopped from the lock screen, by the person or by the iPhone. %@ is the book's title.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "أوقف iOS تحويل صوت “%@”. لم يتغير الكتاب."
+            "value" : "تم إيقاف تحويل صوت “%@”. لم يتغير الكتاب."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iOS “%@”-এর অডিও রূপান্তর থামিয়েছে। বইটি বদলায়নি।"
+            "value" : "“%@”-এর অডিও রূপান্তর থামানো হয়েছে। বইটি বদলায়নি।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iOS hat die Umwandlung des Audios von „%@“ gestoppt. Das Buch ist unverändert."
+            "value" : "Die Umwandlung des Audios von „%@“ wurde gestoppt. Das Buch ist unverändert."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iOS stopped converting the audio of “%@”. The book is unchanged."
+            "value" : "The conversion of the audio of “%@” was stopped. The book is unchanged."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iOS detuvo la conversión del audio de “%@”. El libro no ha cambiado."
+            "value" : "Se detuvo la conversión del audio de “%@”. El libro no ha cambiado."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iOS تبدیل صدای «%@» را متوقف کرد. کتاب تغییری نکرد."
+            "value" : "تبدیل صدای «%@» متوقف شد. کتاب تغییری نکرد."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iOS a arrêté la conversion de l’audio de « %@ ». Le livre est inchangé."
+            "value" : "La conversion de l’audio de « %@ » a été arrêtée. Le livre est inchangé."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iOS עצרה את המרת השמע של “%@”. הספר לא השתנה."
+            "value" : "המרת השמע של “%@” נעצרה. הספר לא השתנה."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iOS ने “%@” का ऑडियो बदलना रोक दिया। पुस्तक में कोई बदलाव नहीं हुआ।"
+            "value" : "“%@” का ऑडियो बदलना रोक दिया गया। पुस्तक में कोई बदलाव नहीं हुआ।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iOS menghentikan konversi audio “%@”. Buku tidak berubah."
+            "value" : "Konversi audio “%@” dihentikan. Buku tidak berubah."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iOS ha interrotto la conversione dell’audio di “%@”. Il libro non è cambiato."
+            "value" : "La conversione dell’audio di “%@” è stata interrotta. Il libro non è cambiato."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iOS が「%@」のオーディオの変換を停止しました。ブックは変更されていません。"
+            "value" : "「%@」のオーディオの変換は停止されました。ブックは変更されていません。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iOS가 “%@”의 오디오 변환을 중지했습니다. 책은 변경되지 않았습니다."
+            "value" : "“%@”의 오디오 변환이 중지되었습니다. 책은 변경되지 않았습니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iOS heeft het converteren van de audio van “%@” gestopt. Het boek is ongewijzigd."
+            "value" : "Het converteren van de audio van “%@” is gestopt. Het boek is ongewijzigd."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iOS zatrzymał konwersję dźwięku książki „%@”. Książka pozostała bez zmian."
+            "value" : "Konwersja dźwięku książki „%@” została zatrzymana. Książka pozostała bez zmian."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "O iOS interrompeu a conversão do áudio de “%@”. O livro não foi alterado."
+            "value" : "A conversão do áudio de “%@” foi interrompida. O livro não foi alterado."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iOS остановила преобразование звука книги «%@». Книга не изменена."
+            "value" : "Преобразование звука книги «%@» остановлено. Книга не изменена."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iOS stoppade konverteringen av ljudet i ”%@”. Boken är oförändrad."
+            "value" : "Konverteringen av ljudet i ”%@” stoppades. Boken är oförändrad."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iOS หยุดการแปลงเสียงของ “%@” หนังสือไม่เปลี่ยนแปลง"
+            "value" : "การแปลงเสียงของ “%@” ถูกหยุดแล้ว หนังสือไม่เปลี่ยนแปลง"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iOS, “%@” kitabının sesini dönüştürmeyi durdurdu. Kitap değişmedi."
+            "value" : "“%@” kitabının sesini dönüştürme durduruldu. Kitap değişmedi."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iOS зупинила перетворення аудіо книги «%@». Книгу не змінено."
+            "value" : "Перетворення аудіо книги «%@» зупинено. Книгу не змінено."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iOS نے “%@” کے آڈیو کی تبدیلی روک دی۔ کتاب میں کوئی تبدیلی نہیں ہوئی۔"
+            "value" : "“%@” کے آڈیو کی تبدیلی روک دی گئی۔ کتاب میں کوئی تبدیلی نہیں ہوئی۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iOS đã dừng chuyển đổi âm thanh của “%@”. Sách không thay đổi."
+            "value" : "Việc chuyển đổi âm thanh của “%@” đã bị dừng. Sách không thay đổi."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iOS 停止了“%@”的音频转换。图书未更改。"
+            "value" : "“%@”的音频转换已停止。图书未更改。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iOS 停止了「%@」的音訊轉換。書籍未更改。"
+            "value" : "「%@」的音訊轉換已停止。書籍未更改。"
           }
         }
       }
@@ -701629,6 +701941,162 @@
         }
       }
     },
+    "savedText.pageTexts" : {
+      "comment" : "Shown in a book's reader and spoken as the book opens, before \"TextMouth reads those pages the next time it starts.\": the book is made of pictures of pages, and the system's text recognition (OCR) stopped working before it had read them all.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لم تُقرأ بعض صفحات هذا الكتاب بعد، لأن التعرّف على النص توقف عن العمل."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই বইয়ের কিছু পৃষ্ঠা এখনও পড়া হয়নি, কারণ টেক্সট শনাক্তকরণ কাজ করা বন্ধ করেছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Einige Seiten dieses Buchs wurden noch nicht gelesen, weil die Texterkennung nicht mehr funktionierte."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some pages of this book haven't been read yet, because text recognition stopped working."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Algunas páginas de este libro aún no se han leído, porque el reconocimiento de texto dejó de funcionar."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بعضی از صفحه‌های این کتاب هنوز خوانده نشده‌اند، چون تشخیص متن از کار افتاد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Certaines pages de ce livre n’ont pas encore été lues, car la reconnaissance de texte a cessé de fonctionner."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "חלק מעמודי הספר הזה עדיין לא נקראו, כי זיהוי הטקסט הפסיק לפעול."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस पुस्तक के कुछ पृष्ठ अभी तक नहीं पढ़े गए हैं, क्योंकि टेक्स्ट पहचान ने काम करना बंद कर दिया।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Beberapa halaman buku ini belum dibaca, karena pengenalan teks berhenti berfungsi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Alcune pagine di questo libro non sono ancora state lette, perché il riconoscimento del testo ha smesso di funzionare."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "テキスト認識が動作しなくなったため、このブックにはまだ読み取られていないページがあります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "텍스트 인식이 작동을 멈춰 이 책의 일부 페이지를 아직 읽지 못했습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sommige pagina's van dit boek zijn nog niet gelezen, omdat de tekstherkenning niet meer werkte."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Niektóre strony tej książki nie zostały jeszcze odczytane, ponieważ rozpoznawanie tekstu przestało działać."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Algumas páginas deste livro ainda não foram lidas, porque o reconhecimento de texto parou de funcionar."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Некоторые страницы этой книги ещё не прочитаны, потому что распознавание текста перестало работать."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Några sidor i den här boken har inte lästs än, eftersom textigenkänningen slutade fungera."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "บางหน้าของหนังสือเล่มนี้ยังไม่ได้อ่าน เพราะการรู้จำข้อความหยุดทำงาน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Metin tanıma çalışmaz olduğu için bu kitabın bazı sayfaları henüz okunmadı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Деякі сторінки цієї книги ще не прочитано, бо розпізнавання тексту перестало працювати."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس کتاب کے کچھ صفحات ابھی تک نہیں پڑھے گئے، کیونکہ متن کی شناخت نے کام کرنا بند کر دیا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Một số trang của sách này chưa được đọc vì tính năng nhận dạng văn bản đã ngừng hoạt động."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "本书有些页面尚未读取，因为文本识别停止了工作。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "本書有些頁面尚未讀取，因為文字辨識停止了運作。"
+          }
+        }
+      }
+    },
     "savedText.pictures" : {
       "comment" : "Shown in a book's reader after the sentences that say the book's file isn't on this device.",
       "extractionState" : "manual",
@@ -836073,6 +836541,630 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "TextMouth 無法將書庫中該副本編輯過的文字與新副本的文字一併保留，因此兩份副本都維持原樣。"
+          }
+        }
+      }
+    },
+    "textRecognitionStop.littleSpace" : {
+      "comment" : "Follows \"Text recognition has stopped working. Quit TextMouth and open it again.\" when the Mac or iPhone has little free storage, which may be the cause, though that is not certain. \"This\" is that text recognition stopped working.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "قد يحدث هذا عندما تكون المساحة الفارغة قليلة، لذا قد يفيد إفراغ بعض المساحة."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "খালি জায়গা কম থাকলে এমন হতে পারে, তাই কিছু জায়গা খালি করলে উপকার হতে পারে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Das kann passieren, wenn wenig Speicherplatz frei ist. Etwas Platz zu schaffen, kann also helfen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This can happen when there is little free space, so freeing some may help."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Esto puede ocurrir cuando queda poco espacio libre, así que liberar un poco puede ayudar."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "وقتی فضای خالی کم باشد ممکن است این اتفاق بیفتد، پس خالی کردن کمی فضا شاید کمک کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Cela peut arriver quand il reste peu d’espace libre ; en libérer un peu peut donc aider."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "זה יכול לקרות כשיש מעט מקום פנוי, לכן פינוי מקום עשוי לעזור."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ख़ाली जगह कम होने पर ऐसा हो सकता है, इसलिए कुछ जगह ख़ाली करने से मदद मिल सकती है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ini bisa terjadi saat ruang kosong tinggal sedikit, jadi mengosongkan sebagian ruang mungkin membantu."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Può succedere quando c’è poco spazio libero, quindi liberarne un po’ può aiutare."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "空き容量が少ないときに起こることがあるため、空き容量を増やすと改善する場合があります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "여유 공간이 적을 때 이런 일이 생길 수 있으므로 공간을 확보하면 도움이 될 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dit kan gebeuren als er weinig vrije ruimte is, dus wat ruimte vrijmaken kan helpen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Może się tak zdarzyć, gdy jest mało wolnego miejsca, więc zwolnienie go może pomóc."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Isso pode acontecer quando há pouco espaço livre, então liberar um pouco pode ajudar."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Такое бывает, когда свободного места мало, поэтому может помочь, если освободить немного места."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Det kan hända när det finns lite ledigt utrymme, så det kan hjälpa att frigöra en del."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "กรณีนี้อาจเกิดขึ้นเมื่อมีพื้นที่ว่างน้อย การเพิ่มพื้นที่ว่างจึงอาจช่วยได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Boş alan azaldığında bu olabilir; biraz yer açmak işe yarayabilir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Таке буває, коли вільного місця мало, тож може допомогти, якщо звільнити трохи місця."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "خالی جگہ کم ہونے پر ایسا ہو سکتا ہے، اس لیے کچھ جگہ خالی کرنے سے مدد مل سکتی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Điều này có thể xảy ra khi còn ít dung lượng trống, vì vậy giải phóng bớt dung lượng có thể giúp ích."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "可用空间很少时可能会出现这种情况，释放一些空间也许会有帮助。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "可用空間很少時可能會發生這種情況，釋出一些空間或許會有幫助。"
+          }
+        }
+      }
+    },
+    "textRecognitionStop.message" : {
+      "comment" : "Said when the system's text recognition (OCR) stopped working while TextMouth ran, so that pictured pages can't be read until the app is started again. \"TextMouth\" is the app's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "توقف التعرّف على النص عن العمل. أنهِ TextMouth وافتحه من جديد."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "টেক্সট শনাক্তকরণ কাজ করা বন্ধ করেছে। TextMouth থেকে প্রস্থান করুন এবং আবার খুলুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Texterkennung funktioniert nicht mehr. Beende TextMouth und öffne es erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text recognition has stopped working. Quit TextMouth and open it again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El reconocimiento de texto ha dejado de funcionar. Sal de TextMouth y vuelve a abrirlo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تشخیص متن از کار افتاده است. از TextMouth خارج شوید و دوباره آن را باز کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La reconnaissance de texte a cessé de fonctionner. Quittez TextMouth et rouvrez-le."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "זיהוי הטקסט הפסיק לפעול. צא מ-TextMouth ופתח אותו שוב."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "टेक्स्ट पहचान ने काम करना बंद कर दिया है। TextMouth छोड़ें और उसे फिर खोलें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pengenalan teks berhenti berfungsi. Keluar dari TextMouth lalu buka lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il riconoscimento del testo ha smesso di funzionare. Esci da TextMouth e riaprilo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "テキスト認識が動作しなくなりました。TextMouth を終了してから、もう一度開いてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "텍스트 인식이 작동을 멈췄습니다. TextMouth를 종료한 후 다시 여십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De tekstherkenning werkt niet meer. Sluit TextMouth af en open het opnieuw."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Rozpoznawanie tekstu przestało działać. Zakończ TextMouth i otwórz go ponownie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O reconhecimento de texto parou de funcionar. Encerre o TextMouth e abra-o novamente."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Распознавание текста перестало работать. Завершите TextMouth и откройте его снова."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Textigenkänningen har slutat fungera. Avsluta TextMouth och öppna det igen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "การรู้จำข้อความหยุดทำงาน ออกจาก TextMouth แล้วเปิดใหม่"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Metin tanıma çalışmaz oldu. TextMouth’tan çıkın ve yeniden açın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Розпізнавання тексту перестало працювати. Завершіть TextMouth і відкрийте його знову."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "متن کی شناخت نے کام کرنا بند کر دیا ہے۔ TextMouth چھوڑیں اور اسے دوبارہ کھولیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tính năng nhận dạng văn bản đã ngừng hoạt động. Hãy thoát TextMouth rồi mở lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "文本识别已停止工作。请退出 TextMouth 并重新打开。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "文字辨識已停止運作。請結束 TextMouth 再重新打開。"
+          }
+        }
+      }
+    },
+    "textRecognitionStop.message.phone" : {
+      "comment" : "Said on the iPhone when the system's text recognition (OCR) stopped working while TextMouth ran, so that pictured pages can't be read until the app is started again. \"TextMouth\" is the app's name; \"App Switcher\" is Apple's name of the screen that shows the open apps.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "توقف التعرّف على النص عن العمل. أغلق TextMouth في مبدّل التطبيقات وافتحه من جديد."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "টেক্সট শনাক্তকরণ কাজ করা বন্ধ করেছে। অ্যাপ সুইচারে TextMouth বন্ধ করুন এবং আবার খুলুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Texterkennung funktioniert nicht mehr. Schließe TextMouth im App-Umschalter und öffne es erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text recognition has stopped working. Close TextMouth in the App Switcher and open it again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El reconocimiento de texto ha dejado de funcionar. Cierra TextMouth en el selector de apps y vuelve a abrirlo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تشخیص متن از کار افتاده است. TextMouth را در تعویض‌گر برنامه‌ها ببندید و دوباره باز کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La reconnaissance de texte a cessé de fonctionner. Fermez TextMouth dans le sélecteur d’app et rouvrez-le."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "זיהוי הטקסט הפסיק לפעול. סגור את TextMouth במחליף היישומים ופתח אותו שוב."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "टेक्स्ट पहचान ने काम करना बंद कर दिया है। ऐप स्विचर में TextMouth बंद करें और उसे फिर खोलें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pengenalan teks berhenti berfungsi. Tutup TextMouth di Pengalih App lalu buka lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il riconoscimento del testo ha smesso di funzionare. Chiudi TextMouth nel selettore app e riaprilo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "テキスト認識が動作しなくなりました。アプリスイッチャーで TextMouth を閉じてから、もう一度開いてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "텍스트 인식이 작동을 멈췄습니다. 앱 전환기에서 TextMouth를 닫은 후 다시 여십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De tekstherkenning werkt niet meer. Sluit TextMouth in de appkiezer en open het opnieuw."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Rozpoznawanie tekstu przestało działać. Zamknij TextMouth w przełączniku aplikacji i otwórz go ponownie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O reconhecimento de texto parou de funcionar. Feche o TextMouth no Seletor de Apps e abra-o novamente."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Распознавание текста перестало работать. Закройте TextMouth в переключателе приложений и откройте его снова."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Textigenkänningen har slutat fungera. Stäng TextMouth i appväxlaren och öppna det igen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "การรู้จำข้อความหยุดทำงาน ปิด TextMouth ในตัวสลับแอปแล้วเปิดใหม่"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Metin tanıma çalışmaz oldu. TextMouth’u uygulama değiştiricide kapatın ve yeniden açın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Розпізнавання тексту перестало працювати. Закрийте TextMouth у перемикачі програм і відкрийте його знову."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "متن کی شناخت نے کام کرنا بند کر دیا ہے۔ ایپ سوئچر میں TextMouth بند کریں اور اسے دوبارہ کھولیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tính năng nhận dạng văn bản đã ngừng hoạt động. Hãy đóng TextMouth trong Trình chuyển đổi ứng dụng rồi mở lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "文本识别已停止工作。请在 App 切换器中关闭 TextMouth，然后重新打开。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "文字辨識已停止運作。請在 App 切換器中關閉 TextMouth，再重新打開。"
+          }
+        }
+      }
+    },
+    "textRecognitionStop.readsPagesLater" : {
+      "comment" : "Follows a sentence that says which pages text recognition (OCR) could not read, or that some pages of a book were not read: the app reads those pages itself the next time it is started. \"TextMouth\" is the app's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "سيقرأ TextMouth تلك الصفحات عند بدء تشغيله في المرة القادمة."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth পরের বার চালু হলে ওই পৃষ্ঠাগুলো পড়বে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth liest diese Seiten beim nächsten Start."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth reads those pages the next time it starts."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth leerá esas páginas la próxima vez que se inicie."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth آن صفحه‌ها را دفعه بعد که شروع به کار کند می‌خواند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth lira ces pages à son prochain démarrage."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth יקרא את העמודים האלה בפעם הבאה שיופעל."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth अगली बार शुरू होने पर उन पृष्ठों को पढ़ेगा।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth akan membaca halaman itu saat dimulai lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth leggerà quelle pagine al prossimo avvio."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "これらのページは、次に TextMouth が起動したときに読み取ります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 다음에 시작할 때 해당 페이지를 읽습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth leest die pagina's de volgende keer dat het start."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth odczyta te strony przy następnym uruchomieniu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth vai ler essas páginas na próxima vez que iniciar."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth прочитает эти страницы при следующем запуске."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth läser de sidorna nästa gång det startar."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth จะอ่านหน้าเหล่านั้นเมื่อเริ่มทำงานครั้งถัดไป"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth bu sayfaları bir dahaki başlayışında okur."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth прочитає ці сторінки під час наступного запуску."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth اگلی بار شروع ہونے پر ان صفحات کو پڑھے گا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth sẽ đọc các trang đó vào lần khởi động tiếp theo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 下次启动时会读取这些页面。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 下次啟動時會讀取這些頁面。"
           }
         }
       }

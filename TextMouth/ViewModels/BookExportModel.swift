@@ -22,6 +22,33 @@ enum BookExportPreferences {
     static let showInReaderToolbar = StoredPreference.flag("showExportInReaderToolbar", default: false)
 }
 
+// MARK: - How Far an Export Is
+
+/// How far through the chapters of the text file under way an export is (DR23):
+/// `done` of its `total` chapters are read into it.
+struct BookExportChapter: Equatable, Sendable {
+    let done: Int
+    let total: Int
+}
+
+/// How far an export is: `done` of its `total` files written, and, while a
+/// text conversion of several chapters works, its chapter.
+struct BookExportProgress: Equatable, Sendable {
+    let done: Int
+    let total: Int
+    var chapter: BookExportChapter?
+
+    /// How much of a text file's part of the bar its chapters fill; writing
+    /// the file, braille's translation among it, fills the rest.
+    static let chapterShare = 0.5
+
+    /// The file under way's part that is done, from 0 to `chapterShare`.
+    static func part(of chapter: BookExportChapter?) -> Double {
+        guard let chapter, chapter.total > 0 else { return 0 }
+        return chapterShare * Double(chapter.done) / Double(chapter.total)
+    }
+}
+
 // MARK: - One Checkbox
 
 /// One checkbox of the Export dialog: a kind, with what the books chosen
@@ -231,6 +258,9 @@ final class BookExportModel: ObservableObject, Identifiable {
     /// How far a speech export has come while it speaks or encodes; nil before
     /// and after it.
     @Published private(set) var speechProgress: SpeechExportProgress?
+    /// The chapter the text file under way has reached (DR23); nil for any
+    /// other file, and between files.
+    @Published private(set) var chapterReached: BookExportChapter?
 
     /// How files are checked and read without downloading (FR02).
     private let access: MaintenanceFileAccess
@@ -634,26 +664,33 @@ final class BookExportModel: ObservableObject, Identifiable {
 
     /// The export's progress as the dialog shows and speaks it, while one
     /// is under way: which chapter is being spoken, or that the audio file is
-    /// being encoded, while a speech export works; otherwise how many items
-    /// are done.
+    /// being encoded, while a speech export works; while one book's text is
+    /// converted, which chapter it has reached (DR23), then that the file is
+    /// being written; otherwise how many items are done.
     var progressText: String? {
         guard case .exporting(let done, let total) = phase else { return nil }
         if let speechProgress, let words = SpeechExportWording.progress(speechProgress) {
             return words
+        }
+        // Several books are counted by their items, which a chapter would hide.
+        if let chapterReached, books.count == 1 {
+            guard chapterReached.done < chapterReached.total else { return BookExportWording.writingFile }
+            return BookExportWording.chapterProgress(number: chapterReached.done + 1, of: chapterReached.total)
         }
         return BookExportWording.progress(done: done, total: total)
     }
 
     /// How full the progress bar is, from 0 to 1, while an export is under
     /// way: the speech export's own fraction while it works, otherwise the
-    /// items done of all; nil before the items have been counted, when the
-    /// bar says only that something is happening.
+    /// items done of all, with the chapters done of the text file under way
+    /// (DR23); nil before the items have been counted, when the bar says only
+    /// that something is happening.
     var progressFraction: Double? {
         guard case .exporting(let done, let total) = phase else { return nil }
         if let fraction = speechProgress?.fraction {
             return fraction
         }
-        return total > 0 ? Double(done) / Double(total) : nil
+        return total > 0 ? (Double(done) + BookExportProgress.part(of: chapterReached)) / Double(total) : nil
     }
 
     /// Whether the export under way takes spoken audio, whose Stop keeps the
@@ -1057,17 +1094,22 @@ final class BookExportModel: ObservableObject, Identifiable {
         let reading = books.map(\.id)
         Self.noteExportStarted(reading)
         defer { Self.noteExportEnded(reading) }
-        // Each file done is shown on the main actor, as it is reported.
-        let report: @Sendable (Int, Int) -> Void = { [weak self] done, total in
+        // Each file done, and each chapter of a text conversion (DR23), is
+        // shown on the main actor, always the latest told, however the tasks
+        // that show them interleave.
+        let record = LatestReport<BookExportProgress>()
+        let show: @Sendable (BookExportProgress) -> Void = { [weak self] progress in
+            record.keep(progress)
             Task { @MainActor in
-                self?.showProgress(done: done, total: total)
+                guard let latest = record.latest else { return }
+                self?.showProgress(latest)
             }
         }
         // The speech export's progress is kept as it is told, on the export's
         // own threads, so the end below reads the last of it for certain, and
         // shown on the main actor, always the latest, however the tasks that
         // show it interleave.
-        let speechRecord = SpeechProgressRecord()
+        let speechRecord = LatestReport<SpeechExportProgress>()
         let speech = SpeechExportContext(environment: speechEnvironment, progress: { [weak self] progress in
             speechRecord.keep(progress)
             Task { @MainActor in
@@ -1101,7 +1143,8 @@ final class BookExportModel: ObservableObject, Identifiable {
                 to: folder,
                 access: access,
                 cancellation: cancellation,
-                progress: report,
+                progress: { done, total in show(BookExportProgress(done: done, total: total)) },
+                chapters: show,
                 speech: speech,
                 delivery: delivery,
                 memoryGuard: memoryGuard,
@@ -1113,6 +1156,7 @@ final class BookExportModel: ObservableObject, Identifiable {
         }
         self.cancellation = nil
         speechProgress = nil
+        chapterReached = nil
         phase = .finished(outcome)
         // Share opens the system's sheet with what was written, from a screen still open; else nothing is kept.
         if BookExportSharing.shouldOpenShareSheet(
@@ -1167,11 +1211,17 @@ final class BookExportModel: ObservableObject, Identifiable {
         return words
     }
 
-    /// Shows that `done` files of `total` are exported, while the export is
-    /// still under way: a report arriving after it ended changes nothing.
-    private func showProgress(done: Int, total: Int) {
+    /// Shows how far the export is, while it is still under way: a report
+    /// arriving after it ended changes nothing. (Not private so that a test can
+    /// show a chapter while it holds an export at a chosen place.)
+    ///
+    /// Only what changed is published: a text of thousands of short chapters
+    /// reports faster than it is shown, so many reports show the same latest.
+    func showProgress(_ progress: BookExportProgress) {
         guard isExporting else { return }
-        phase = .exporting(done: done, total: total)
+        if chapterReached != progress.chapter { chapterReached = progress.chapter }
+        let reached = Phase.exporting(done: progress.done, total: progress.total)
+        if phase != reached { phase = reached }
     }
 
     /// Shows how far the speech export has come, while the export is still
@@ -1311,22 +1361,22 @@ final class BookExportModel: ObservableObject, Identifiable {
     }
 }
 
-// MARK: - A Speech Export's Latest Progress
+// MARK: - An Export's Latest Progress
 
-/// The latest progress a speech export has told, kept in a lock: the export
+/// The latest progress an export has told, kept in a lock: the export
 /// tells it on its own threads, the synthesizer's and the encoder's, and the
 /// dialog reads it on the main actor.
-private final class SpeechProgressRecord: Sendable {
+private final class LatestReport<Value: Sendable>: Sendable {
     /// The latest progress, nil before the first.
-    private let progress = OSAllocatedUnfairLock<SpeechExportProgress?>(initialState: nil)
+    private let progress = OSAllocatedUnfairLock<Value?>(initialState: nil)
 
     /// The latest progress told, nil before the first.
-    var latest: SpeechExportProgress? {
+    var latest: Value? {
         progress.withLock { $0 }
     }
 
     /// Keeps `progress` as the latest.
-    func keep(_ progress: SpeechExportProgress) {
+    func keep(_ progress: Value) {
         self.progress.withLock { $0 = progress }
     }
 }

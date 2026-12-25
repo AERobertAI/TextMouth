@@ -334,11 +334,12 @@ enum MarkdownCacheService {
         let fileURL = URL(fileURLWithPath: book.filePath)
         let sourceFingerprint = FileFingerprint(of: fileURL, hasher: .md5)
 
+        let earlierText = earlierRecognizedText(of: book, readFrom: sourceFingerprint)
         let extracted: ExtractedCache
         do {
             extracted = try extractCache(
                 for: book, includesPages: true, decidingEncoding: decidingEncoding, adoptingTableCommas: adoptingTableCommas,
-                keeping: earlierRecognizedText(of: book, readFrom: sourceFingerprint)
+                keeping: earlierText
             )
         } catch EPUBParserError.noReadableChapters(let report) {
             // Nothing can be cached, but which chapters could not be read is
@@ -346,7 +347,7 @@ enum MarkdownCacheService {
             logIncompleteContent(report, of: book)
             throw EPUBParserError.noReadableChapters(report)
         }
-        try requireWordsStay(in: book, read: extracted.report, isRedo: replacingEditedText)
+        try requireWordsStay(in: book, read: extracted.report, keeping: earlierText, isRedo: replacingEditedText)
 
         // The names the content is read under: the document's own when this
         // import adopts them and it names them, otherwise the book's.
@@ -424,11 +425,14 @@ enum MarkdownCacheService {
         let movedPlaces = snapshot.flatMap { $0.movePlaces(to: content) }
         // A run for the pages that failed records no pages as read (PG16),
         // and neither do pictures or a PDF of which a page keeps its earlier
-        // text (B56, B225).
+        // text (B56, B225), nor a reading that recognition stopped in (B252).
+        let stop = extracted.report.pdf?.recognitionStop
+        let pageRunFailed = extracted.pageRunFailed || stop != nil
         let pageReaderVersion = PageReaderVersions.stamp(
-            for: book.format, pageRunFailed: extracted.pageRunFailed, previous: book.pageReaderVersion
+            for: book.format, pageRunFailed: pageRunFailed, previous: book.pageReaderVersion, stop: stop,
+            leavesPagesUnread: extracted.report.pdf?.isComplete == false
         )
-        if extracted.pageRunFailed {
+        if pageRunFailed {
             DiagnosticLog.event(.storage, PageReaderVersions.failedRunLogLine(
                 title: book.title, problem: extracted.report.pdf?.logProblem, stamp: pageReaderVersion
             ))
@@ -625,14 +629,21 @@ enum MarkdownCacheService {
 
     /// Why a book keeps the text it has: text recognition could not read
     /// pages again that have words in it, or read them clearly worse
-    /// (`requireWordsStay(in:read:isRedo:)`). It is no refusal of the file
+    /// (`requireWordsStay(in:read:keeping:isRedo:)`). It is no refusal of the file
     /// (`RereadFailure`), so the next launch tries again.
     struct PagesNotReadAgain: LocalizedError, LogDescribing {
         /// How the pages were read this time.
         let report: ExtractionReport
 
-        var errorDescription: String? { report.message }
+        // Recognition that stopped is told alone: the text stands, so no page is missing from it.
+        var errorDescription: String? { report.pdf?.recognitionStop?.message ?? report.message }
         var logDescription: String { report.logMessage }
+    }
+
+    /// Whether `error`, from a reading of a book, says that text recognition
+    /// stopped (B252) and didn't work again.
+    static func saysRecognitionStopped(_ error: any Error) -> Bool {
+        error is TextRecognitionStopped || (error as? PagesNotReadAgain)?.report.pdf?.recognitionStop?.worksAgain == false
     }
 
     /// Makes sure that a reading of `book` takes no page's words away. Text
@@ -650,9 +661,23 @@ enum MarkdownCacheService {
     /// new reading. Only `isRedo`, the user's own Redo
     /// Text Extraction, takes all of a book or nothing, since it says which
     /// books couldn't be read again.
+    ///
+    /// Where recognition stopped (B252), the pages it left unread have their
+    /// words too, so a long book gains the pages each launch reads. A
+    /// content.md whose pages can't be told, `earlier`, stands as a whole.
+    /// - Parameter earlier: What `earlierRecognizedText(of:readFrom:)` gave
+    ///   the reading.
     /// - Throws: `PagesNotReadAgain`.
-    private static func requireWordsStay(in book: Book, read report: ExtractionReport, isRedo: Bool) throws {
+    private static func requireWordsStay(
+        in book: Book, read report: ExtractionReport, keeping earlier: String?, isRedo: Bool
+    ) throws {
         guard let pages = report.pdf else { return }
+        if pages.recognitionStop != nil, FileManager.default.fileExists(atPath: cacheURL(for: book).path) {
+            guard !isRedo, let earlier, PageImageText.pageTexts(in: earlier).count == pages.pages.count else {
+                throw PagesNotReadAgain(report: report)
+            }
+            return
+        }
         if isRedo, report.keepsEarlierPages { throw PagesNotReadAgain(report: report) }
         let unread = Set(pages.pagesWhereOCRCouldNotRun).intersection(pages.pagesWithoutText)
         guard !unread.isEmpty, let kept = DatalessFiles.withoutDownloading({ try? loadFromCache(for: book) }),

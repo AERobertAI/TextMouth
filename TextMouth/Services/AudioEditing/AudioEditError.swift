@@ -94,8 +94,8 @@ enum AudioEditError: LocalizedError, Equatable, Sendable {
             // Translators: Said when the book's saved edit history was written by a later version of TextMouth than this one.
             return InterfaceText.line("audioEditError.historyFromNewerVersion", "A newer TextMouth edited this audio, so this version leaves its edits alone.")
         case .historyUnusable:
-            // Translators: Said when the book's saved edit history can't be read. A copy of the unreadable file was kept in the book's package.
-            return InterfaceText.line("audioEditError.historyUnusable", "The edit history couldn't be read. A copy was kept in the book's package.")
+            // Translators: Said when the book's saved edit history can't be read, so that the change just asked for wasn't made.
+            return InterfaceText.line("audioEditError.historyUnusable", "The edit history couldn't be read, so nothing was changed.")
         case .invalidEdit(let reason):
             return reason
         case .editDoesNotFit:

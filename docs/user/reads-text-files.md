@@ -13,6 +13,18 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - When a scanned PDF is read again, a page that comes back with clearly fewer words, or can't be read, keeps the text it had.
   [Redo Text Extraction](settings-storage.md#redo-text-extraction) then leaves the whole book as it was, and names it among those that couldn't be read again.
 
+## When text recognition stops working
+<!-- id: text-recognition-stops; keys: disk nearly full, Text recognition has stopped working, quit and open again, scanned pages left unread; src: TextMouth/Parsers/PDFTextRecognizer.swift, TextMouth/Parsers/VisionTextRecognition.swift -->
+
+- When there is little free space, macOS can take away a running program's text recognition, and then no page reads until TextMouth is started again.
+- TextMouth tries two more pages, then stops reading there and says that text recognition has stopped working, and to quit TextMouth and open it again.
+  On the iPhone it says to close TextMouth in the App Switcher and open it again, since going to the Home Screen does not end it.
+  When there is little free space, it adds that this can be why.
+- A scanned PDF or comic you are adding is added with the pages read before that, and TextMouth reads the others the next time it starts.
+  Until then its reader says "Some pages of this book haven't been read yet, because text recognition stopped working.", once as the book opens and on the screen.
+  A book with no page read is not added, nor is a Pages, Keynote, or Numbers document of iWork '09, whose pages no later start would read.
+- A book already in the library keeps its words, and gains those of the pages that could be read.
+
 ## Pictures of pages and comic book archives
 <!-- id: pictures-comic-archives; keys: photo, PNG, TIFF, CBZ, comic, manga, ComicInfo.xml, text recognition; status: incomplete; issues: T10; src: TextMouth/Parsers/PageImageReader.swift, TextMouth/Parsers/PageImageDecoder.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouth/Parsers/PageImageText.swift, TextMouth/Parsers/PageImageWording.swift, TextMouth/Parsers/VisionTextRecognition.swift, TextMouth/Parsers/ComicPage.swift, TextMouth/Parsers/ComicPageOrder.swift, TextMouth/Parsers/LostRows.swift, TextMouth/Parsers/RecognizedTextLine.swift -->
 

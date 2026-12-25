@@ -194,6 +194,16 @@ final class PageImageTextTests: XCTestCase {
         }
     }
 
+    /// A page recognition stopped on (B252) keeps all it has, though only a
+    /// few words of its picture are missing from the new reading.
+    func testAPageLeftUnreadKeepsEvenAFewWords() {
+        let own = String(repeating: "The gates close early. ", count: 20), whole = own + "NO MOORING"
+        XCTAssertNil(PageImageText.lettersMissed(by: own, of: whole))
+        XCTAssertEqual(PageImageText.lettersMissed(by: own, of: whole, isUnread: true), 9)
+        XCTAssertEqual(PageImageText.lettersMissed(by: whole, of: own, isUnread: true), 0)
+        XCTAssertNil(PageImageText.lettersMissed(by: own, of: "\n", isUnread: true))
+    }
+
     /// Japanese has fewer letters than the same page read as Latin nonsense,
     /// and stands all the same; a page of Japanese that lost some of its own
     /// does not, and neither does one that turned into nonsense, or a page of
