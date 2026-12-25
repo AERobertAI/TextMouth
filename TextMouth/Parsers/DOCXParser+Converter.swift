@@ -1709,6 +1709,13 @@ struct DOCXDrawing {
     /// The shapes in it, in reading order.
     private var shapes: [Shape] = []
 
+    /// A drawing that begins when `firstBox` text boxes wait. (Written out,
+    /// since the memberwise initializer would be private to this file.)
+    init(isVML: Bool, firstBox: Int) {
+        self.isVML = isVML
+        self.firstBox = firstBox
+    }
+
     /// The DrawingML elements that are a shape of a drawing.
     private static let drawingMLShapes: Set<String> = ["pic", "wsp", "graphicFrame", "grpSp", "cxnSp"]
     /// The DrawingML elements that hold several shapes.
