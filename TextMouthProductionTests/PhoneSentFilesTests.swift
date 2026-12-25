@@ -249,7 +249,7 @@ final class PhoneSentFilesTests: XCTestCase {
         useAfterImportingBehavior(.deleteAfterImport)
         let model = try makeLibrary()
         let track = try makeSandboxDirectory("Recording").appendingPathComponent("Talk.wav")
-        try AudioTestFixtures.writeSilence(to: track)
+        try ToneWriting.writeWAVE([.silence(1)], to: track, sampleRate: 8_000)
         let existing = try FileImportService.importFile(from: track)
         model.library = Library(books: [existing])
         var entries = ["Audio/Talk.wav": try Data(contentsOf: track), "Index.txt": Data("Platform numbers.".utf8)]
@@ -319,17 +319,23 @@ final class PhoneSentFilesTests: XCTestCase {
     /// A 7z or RAR sent to the phone can hold nothing but duplicates
     /// and their companions. The book bytes match before any decoder runs.
     func testSentArchivesKeepFilesBesideSkippedBooks() throws {
-        let files = try receive("Notes.7z", "Notes.rar")
         let folder = try makeSandboxDirectory("Copies")
-        let copies = files.map { folder.appendingPathComponent($0.lastPathComponent) }
         let data = Array("known".utf8)
         let sample = folder.appendingPathComponent("Known")
         try Data(data).write(to: sample)
         let known = try FileImportService.md5Hash(of: sample)
         let new = Array("new".utf8)
         let entries = [("Talk.wv", data), ("Talk.vtt", new), ("Talk.wvc", new), ("Notes.mobi", data), ("Notes.apnx", new)]
-        let seven = SevenZipBuilder.archive([.stored(entries)])
         let rar = RAR5Builder.archive(entries.map { RAR5Builder.file($0.0, data: $0.1) })
+        // The 7z fixture writer belongs to the Mac test bundle alone.
+        #if os(macOS)
+        let files = try receive("Notes.rar", "Notes.7z")
+        let archives = [rar, SevenZipBuilder.archive([.stored(entries)])]
+        #else
+        let files = try receive("Notes.rar")
+        let archives = [rar]
+        #endif
+        let copies = files.map { folder.appendingPathComponent($0.lastPathComponent) }
         var sent = PhoneSentFiles(inbox: inbox)
         sent.handOver(files, copiedTo: copies, books: copies, cancellation: ImportCancellation())
         let model = try makeLibrary()
@@ -337,7 +343,7 @@ final class PhoneSentFilesTests: XCTestCase {
             let originals = sources.compactMap { sent.ended($0, cameIn: books != nil) }
             return books == nil ? originals : []
         }
-        for (copy, bytes) in zip(copies, [seven, rar]) {
+        for (copy, bytes) in zip(copies, archives) {
             try Data(bytes).write(to: copy)
             let collection = try CollectionArchive(of: copy, questions: nil, isCancelled: { false })
             defer { collection.remove() }
