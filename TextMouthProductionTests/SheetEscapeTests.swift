@@ -4,9 +4,9 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthSearch
 
-/// Escape and Return in the text fields of the app's own sheets and windows, pressed as a keyboard presses them (B256): on the
-/// screen, and key events that the application hands on. From a bookmark's note Escape had closed the whole Bookmarks window.
-/// A window that is never shown can't tell: only SwiftUI's own sheet closes itself that way. So these run on GitHub's Mac alone.
+/// Escape and Return in the text fields of the app's own sheets and windows, pressed as a keyboard presses them (B256). From a
+/// bookmark's note Escape had closed the whole Bookmarks window. Only SwiftUI's own sheet closes itself that way, so most of these
+/// show real sheets, on GitHub's Mac alone. In a window never shown, a stand-in counts what would have closed the sheet.
 @MainActor
 final class SheetEscapeTests: XCTestCase {
     // MARK: - A Field Inside a Window That Goes On
@@ -199,6 +199,65 @@ final class SheetEscapeTests: XCTestCase {
         }
     }
 
+    // MARK: - Windows Never Shown
+
+    /// Escape in each field of a sheet or panel presses its own Cancel, or Done, once, and never comes to the window, where SwiftUI
+    /// would close the sheet with no button pressed. Book Information closes itself, so there only the second half can be seen.
+    func testEscapeInAnyFieldPressesTheViewsOwnCancelOnce() throws {
+        let presses = CallLog<String>()
+        let cancel = { presses.record("Cancel") }
+        let library = LibraryViewModel(initializeServices: false)
+        let address = AddFromURLModel(library: library, folderPath: "", announce: { _ in })
+        try checkEscape(inTheFieldsOf: AddFromURLSheet(model: address, onAdded: {}, onCancel: cancel), "Add from URL", presses)
+
+        let world = try FeedTestWorld(self, label: "SheetEscape")
+        let folders = LibraryFeedFolders(center: world.center)
+        try checkEscape(inTheFieldsOf: AddFeedSheet(
+            model: AddFeedModel(center: world.center, parentPath: "", announce: { _ in }), library: world.library.library,
+            feedFolders: folders, onCreateFolder: { _, _ in .success(nil) }, onSubscribed: { _ in }, onCancel: cancel
+        ), "Add Feed", presses)
+
+        let source = try XCTUnwrap(URL(string: "https://atlas.example/feed.xml"))
+        let feed = Feed(feedURL: source, folderID: world.bookFolder.id, subscribedDate: world.day(-2))
+        world.center.store.add(FeedRecord(feed: feed))
+        let info = FeedInfoModel(feedID: feed.id, center: world.center, library: world.library)
+        // The feed's own number, whose field is dimmed while the feed follows the global one.
+        info.usesGlobalItemPolicy = false
+        try checkEscape(inTheFieldsOf: FeedInfoSheet(
+            model: info, feedFolders: folders, requestUnsubscribe: { nil }, onUnsubscribe: { _ in }, onDone: cancel
+        ), "Feed Info", presses)
+
+        try checkEscape(
+            inTheFieldsOf: UnlockBookPanel(title: "Sealed Letters", state: UnlockPromptState(), onUnlock: { _ in }, onCancel: cancel),
+            "the password panel", presses
+        )
+
+        let book = Book(title: "Harbour Soundings", format: .txt, filePath: "/nowhere/book.txt", md5Hash: "escape-fixture")
+        try checkEscape(inTheFieldsOf: LibraryBookInfoSheet(book: book, libraryViewModel: library), "Book Information", nil)
+    }
+
+    /// Hosts `view`, puts the keyboard in each of its fields in turn and presses Escape there. Each time the key must be kept from the
+    /// window, and `presses`, unless nil, must count one press.
+    private func checkEscape(inTheFieldsOf view: some View, _ name: String, _ presses: CallLog<String>?) throws {
+        /// The fields that can be typed in now.
+        func fields(in hosting: NSView) -> [NSTextField] { editableTextFields(in: hosting).filter(\.isEnabled) }
+        try withHostedView(view, size: NSSize(width: 620, height: 820), until: { !fields(in: $0).isEmpty }) { hosting in
+            // What a view does with the keyboard as it opens is over.
+            settleHostedView(hosting)
+            let window = try XCTUnwrap(hosting.window)
+            XCTAssertFalse(fields(in: hosting).isEmpty, "\(name) has no field")
+            for (index, field) in fields(in: hosting).enumerated() {
+                let place = "field \(index + 1) of \(name)"
+                let before = presses?.calls.count ?? 0
+                XCTAssertTrue(window.makeFirstResponder(field) && isEditing(field, in: window), "The keyboard isn't in \(place)")
+                XCTAssertTrue(try pressKeyAsInASheet(.escape, in: hosting), "Escape in \(place) came to the window")
+                // Long enough for a second press.
+                settleHostedView(hosting)
+                if let presses { XCTAssertEqual(presses.calls.count - before, 1, "presses of Cancel, from \(place)") }
+            }
+        }
+    }
+
     // MARK: - A Field in an Ordinary Window
 
     /// Escape closes Search Library from its field, where the keyboard is as the window opens. What an ordinary window does with the key
@@ -266,29 +325,33 @@ final class SheetEscapeTests: XCTestCase {
         try body(window)
     }
 
-    /// The sheet that comes over `window`, once it has the keyboard, and its content. Skips where a run gives its windows none.
+    /// The sheet that comes over `window`, and its content. Whether the run gives it the keyboard is printed (`SHEET_ESCAPE_KEY`):
+    /// `press(_:in:)` finds the sheet either way, so no test depends on it.
     private func sheetThatCame(over window: NSWindow) throws -> (sheet: NSWindow, content: NSView) {
         XCTAssertTrue(waitUntil(timeout: 20) { window.attachedSheet?.contentView != nil }, "No sheet came")
         let sheet = try XCTUnwrap(window.attachedSheet)
-        guard waitUntil(timeout: 10, { sheet.isKeyWindow }) else { throw XCTSkip("This run gave the sheet no keyboard") }
+        print("SHEET_ESCAPE_KEY \(name) sheet_is_key=\(waitUntil(timeout: 10) { sheet.isKeyWindow })")
         return (sheet, try XCTUnwrap(sheet.contentView))
     }
 
-    /// Makes `text` the text of the one field that `content` shows, once it is there and has the keyboard, as the sheet gives it.
+    /// Makes `text` the text of the one field that `content` shows, once it is there and has the keyboard, as the sheet gives it. In a
+    /// window that isn't key a field may never take the keyboard by itself, and is given it.
     private func type(_ text: String, inTheFieldOf content: NSView) throws {
         let window = try XCTUnwrap(content.window)
-        XCTAssertTrue(waitUntil(timeout: 10) {
+        let takesIt = waitUntil(timeout: 10) {
             guard let field = self.editableTextFields(in: content).first else { return false }
             return self.isEditing(field, in: window)
-        }, "The field never had the keyboard: \(String(describing: window.firstResponder))")
+        }
+        XCTAssertTrue(takesIt || !window.isKeyWindow, "The field never had the keyboard: \(String(describing: window.firstResponder))")
         try typeReplacingText(text, in: try XCTUnwrap(editableTextFields(in: content).first), of: content)
     }
 
     /// Presses `key` in `window` as TextMouth gets it from the keyboard: its shortcuts are asked first, as their monitor does, and
-    /// what they leave the application hands on.
+    /// what they leave the application hands on. To a window that isn't key, which the application might pass over, it goes directly.
     private func press(_ key: KeyEquivalent, in window: NSWindow) throws {
         let event = try queuedKeyDown(key, in: window)
-        if !shortcuts.handleKeyEvent(event, before: nil, in: window) { NSApp.sendEvent(event) }
+        guard !shortcuts.handleKeyEvent(event, before: nil, in: window) else { return }
+        if window.isKeyWindow { NSApp.sendEvent(event) } else { window.sendEvent(event) }
     }
 
     /// The shortcuts, with the keys they have by default, which nobody hears.
