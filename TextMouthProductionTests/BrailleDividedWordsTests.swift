@@ -165,8 +165,9 @@ final class BrailleDividedWordsTests: XCTestCase {
     /// Different words of made-up letters, `count` of them: a long book's vocabulary for the test below.
     private func manyWords(_ count: Int) -> String {
         (0..<count).map { number in
-            "q" + String(String(number, radix: 20).unicodeScalars.map { scalar in
-                Character(Unicode.Scalar(scalar.value < 58 ? scalar.value + 49 : scalar.value + 10)!)
+            "q" + String(String(number, radix: 20).utf8.map { digit in
+                // The digits 0 to 9 become a to j, and a to j become k to t.
+                Character(Unicode.Scalar(digit < 58 ? digit + 49 : digit + 10))
             })
         }.joined(separator: " ")
     }

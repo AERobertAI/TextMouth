@@ -797,8 +797,8 @@ final class BraillePageAnalyzerTests: XCTestCase {
         func structure(_ first: String, _ second: String, _ code: EnglishBrailleCode?) -> BrailleStructure {
             BraillePageAnalyzer.structure(of: [[row(0, first), row(2, second)]], formatted: true, code: code)
         }
-        let address = [",+HTTP3//WWW4W%4ORG/PUB/,WWW/TR/WD-", "XML-LANG-970331.HTML,+"]
-        XCTAssertEqual(structure(address[0] + "\"", address[1], .british).blocks, [paragraph(address.joined())])
+        let address = ",+HTTP3//WWW4W%4ORG/PUB/,WWW/TR/WD-", itsEnd = "XML-LANG-970331.HTML,+"
+        XCTAssertEqual(structure(address + "\"", itsEnd, .british).blocks, [paragraph(address + itsEnd)])
         XCTAssertEqual(structure("AND SO !Y SAIL$\"", "AWAY", .british).blocks, [paragraph("AND SO !Y SAIL$ AWAY")])
         XCTAssertEqual(structure("SEE ,+A!B4UK,+ AND SAIL\"", "AWAY", .british).blocks, [paragraph("SEE ,+A!B4UK,+ AND SAIL AWAY")])
         let divided = structure("AND SO !Y SAI-\"", "L$ AWAY", .british)
@@ -908,25 +908,25 @@ final class BraillePageAnalyzerTests: XCTestCase {
     func testAParagraphSetInFromTheLeftIsOneParagraph() {
         let before = row(2, ",! BOYS WROTE BACK AT ONCE4")
         let after = [row(2, ",NOBODY ANSW]$4"), "", rightAligned("#A")]
-        let ends = [paragraph(",! BOYS WROTE BACK AT ONCE4"), paragraph(",NOBODY ANSW]$4")]
+        let first = paragraph(",! BOYS WROTE BACK AT ONCE4"), last = paragraph(",NOBODY ANSW]$4")
         for margin in [2, 3, 4, 6, 8] {
-            for first in [margin, margin + 2] {
+            for start in [margin, margin + 2] {
                 XCTAssertEqual(
-                    formattedStructure([before, ""] + setIn(setInText, first: first, margin: margin) + [""] + after).blocks,
-                    [ends[0], paragraph(setInText), ends[1]], "cells \(first + 1)-\(margin + 1)"
+                    formattedStructure([before, ""] + setIn(setInText, first: start, margin: margin) + [""] + after).blocks,
+                    [first, paragraph(setInText), last], "cells \(start + 1)-\(margin + 1)"
                 )
             }
         }
         // A blank row of as many blanks as the margin is a blank row still, at a book's start too.
         for blankRow in ["", cells("    ")] {
             XCTAssertEqual(
-                formattedStructure([blankRow] + setIn(setInText, first: 6, margin: 4) + [""] + after).blocks, [paragraph(setInText), ends[1]]
+                formattedStructure([blankRow] + setIn(setInText, first: 6, margin: 4) + [""] + after).blocks, [paragraph(setInText), last]
             )
         }
         // A note stands right between two paragraphs, and may have two rows.
         let note = "@.<,! LETT] IS %[N ON ! NEXT PAGE 9 BRL4@.>"
         XCTAssertEqual(setIn(note, first: 6, margin: 4).count, 2)
-        XCTAssertEqual(formattedStructure([before] + setIn(note, first: 6, margin: 4) + after).blocks, [ends[0], paragraph(note), ends[1]])
+        XCTAssertEqual(formattedStructure([before] + setIn(note, first: 6, margin: 4) + after).blocks, [first, paragraph(note), last])
     }
 
     /// A transcriber's note between the speeches of a play leaves the speeches
