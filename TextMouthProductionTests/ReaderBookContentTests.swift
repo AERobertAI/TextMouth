@@ -266,6 +266,28 @@ final class ReaderBookContentTests: XCTestCase {
         }
     }
 
+    /// VoiceOver is brought to the plain text by one request of the app's own, which names the text's area: by Control-Tab from Play, and as a
+    /// switch takes it along from Formatted Text. SwiftUI's focus state had it say "1 updated item" (B243).
+    func testVoiceOverIsAskedOnceForThePlainText() throws {
+        try TestMachine.skipUnlessGitHubRunner("It makes a real reader, which hosted tests cannot yet be sure is silent (B53)")
+        let mover = VoiceOverLanding.mover
+        defer { VoiceOverLanding.mover = mover }
+        for isSwitched in [false, true] {
+            let hosted = try hostWithPlay(isSwitched ? .formatted : .plain)
+            defer { takeDown(hosted.window) }
+            // From Play into the text. A formatted text whose page still loads owes VoiceOver its focus, and so has it.
+            var asked: [String] = []
+            VoiceOverLanding.mover = { target, _ in asked.append((target as AnyObject).accessibilityIdentifier?() ?? "no identifier") }
+            command(.moveBetweenContentAndControls, from: hosted.window)
+            if isSwitched {
+                XCTAssertEqual(asked, [], "Formatted Text takes the keyboard")
+                command(.showBookContentAs, .plain, from: hosted.window)
+            }
+            settle(hosted.view, seconds: 0.5)
+            XCTAssertEqual(asked, [ReaderTextArea.accessibilityID], isSwitched ? "Switched from Formatted Text" : "Control-Tab")
+        }
+    }
+
     /// Runs the main run loop, up to `seconds` (scaled for the machine),
     /// until `condition` holds; returns whether it came to hold.
     private func wait(_ seconds: TimeInterval = 20, in view: NSView, until condition: () -> Bool) -> Bool {

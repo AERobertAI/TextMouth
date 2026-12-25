@@ -415,9 +415,6 @@ struct ReaderBookContent: View {
     let viewModel: ReaderViewModel
     /// The settings, observed so every open reader follows a switch at once.
     @ObservedObject private var settingsViewModel: SettingsViewModel
-    /// Whether VoiceOver is on the plain text area: read before a switch,
-    /// and set after one to bring VoiceOver to the plain text.
-    @AccessibilityFocusState private var plainTextHasFocus: Bool
     /// Whether the text a switch is about to show takes focus, because the
     /// text it replaces had it.
     @State private var newTextTakesFocus = false
@@ -483,12 +480,11 @@ struct ReaderBookContent: View {
     /// formatted text owes it.
     private var plainText: some View {
         ReaderTextArea(viewModel: viewModel)
-            .accessibilityFocused($plainTextHasFocus)
             .onAppear {
                 guard newTextTakesFocus else { return }
                 newTextTakesFocus = false
                 // On the next turn, when the area is in the window's tree.
-                DispatchQueue.main.async { plainTextHasFocus = true }
+                DispatchQueue.main.async { bringVoiceOverToPlainText() }
             }
     }
 
@@ -546,6 +542,15 @@ struct ReaderBookContent: View {
         #endif
     }
 
+    /// Brings VoiceOver to the plain text, by the app's own request. SwiftUI's
+    /// focus state brought it too, and had it say "1 updated item" (B243).
+    private func bringVoiceOverToPlainText() {
+        #if os(macOS)
+        guard let window = viewModel.hostWindow else { return }
+        VoiceOverLanding.shared.move(toElement: ReaderTextArea.accessibilityID, in: window)
+        #endif
+    }
+
     /// Control-Tab (`ShortcutAction.moveBetweenContentAndControls`): from
     /// the text to Play, and from anywhere else into the text, by
     /// `BookContentMode.move(focusIsInContent:)`. Into formatted text, focus
@@ -564,7 +569,7 @@ struct ReaderBookContent: View {
         case .intoFormattedText:
             viewModel.formattedText?.focusLastOrSpokenBlock()
         case .intoPlainText:
-            plainTextHasFocus = true
+            bringVoiceOverToPlainText()
         case .sayHidden:
             VoiceOverAnnouncer.announce(BookContentWording.contentIsHidden, from: viewModel.hostWindow)
         }
