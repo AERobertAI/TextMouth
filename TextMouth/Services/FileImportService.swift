@@ -4151,7 +4151,7 @@ enum FileImportService {
                     book.folderPath,
                     isDirectory: true
                 )
-                let packageName = TextMouthPaths.ownTMBName(of: book, in: parent)
+                let packageName = TextMouthPaths.ownTMBName(of: book, in: parent, besides: book.tmbDirectoryName)
                 let destination = parent.appendingPathComponent(packageName, isDirectory: true)
                 switch access.presence(of: destination) {
                 case .absent:

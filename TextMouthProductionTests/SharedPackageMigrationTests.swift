@@ -109,6 +109,30 @@ final class SharedPackageMigrationTests: XCTestCase {
         XCTAssertEqual(Set(try FileManager.default.contentsOfDirectory(atPath: shelf.path)), [packageName, earlier.lastPathComponent])
     }
 
+    /// A shared package that has the ID of a book it doesn't belong to in its
+    /// name isn't that book's own: the book still gets one (B84).
+    func testABookNeverKeepsTheSharedPackageForItsNamesSake() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let guestID = UUID()
+        let name = "An Earlier Title-\(guestID.uuidString.lowercased()).tmb"
+        let package = root.appendingPathComponent(name, isDirectory: true)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        let books = try [(UUID(), "owner.txt"), (guestID, "guest.txt")].map { id, file in
+            let source = package.appendingPathComponent(file)
+            try Data(file.utf8).write(to: source)
+            return Book(id: id, title: "Annual", format: .txt, filePath: source.path, md5Hash: file, tmbDirectoryName: name)
+        }
+        try books[0].makeBookInfo().save(to: package)
+        var library = Library(books: books)
+
+        XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &library, libraryDirectory: root), 1)
+
+        XCTAssertEqual(library.books[0], books[0])
+        XCTAssertNotEqual(library.books[1].tmbDirectoryName, name)
+        XCTAssertEqual(try String(contentsOf: library.books[1].bookFileURL, encoding: .utf8), "guest.txt")
+    }
+
     func testUniquePackagesAreLeftUntouched() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
