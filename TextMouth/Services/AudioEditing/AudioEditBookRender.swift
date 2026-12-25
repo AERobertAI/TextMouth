@@ -59,6 +59,9 @@ enum AudioEditBookRender {
         /// book was opened in a reader meanwhile, stops the render with
         /// `AudioEditError.bookIsOpen`.
         let mayReplace: @Sendable () -> Bool
+        /// How the book's places are to follow the sound, for the note of the
+        /// save; nil when that isn't known.
+        var move: AudioEditPlaces.Move?
     }
 
     /// What a render did.
@@ -75,9 +78,10 @@ enum AudioEditBookRender {
         /// Whether the book has a file its record doesn't describe yet: false
         /// when it already held every applied edit, and that save is finished.
         let rendered: Bool
-        /// Whether that file is an earlier save's, which was stopped before it
-        /// was finished (B260): how much of the record it wrote isn't known.
-        var isLeftUnfinished = false
+        /// The note of the save that put the file there, when that is an
+        /// earlier one, stopped before it was finished (B260): how much of
+        /// the record it wrote isn't known.
+        var leftUnfinished: AudioEditUnfinishedSave?
         /// How many edits the file holds now: none when every edit was
         /// undone and the original audio was rendered back, which the
         /// podcast chapters kept beside it fit again.
@@ -158,7 +162,7 @@ enum AudioEditBookRender {
                 replacedFile: list.replacedFile,
                 duration: Double(current.frames) / current.sampleRate,
                 rendered: list.isSavedOnlyInFile,
-                isLeftUnfinished: list.isSavedOnlyInFile,
+                leftUnfinished: list.isSavedOnlyInFile ? list.unfinishedSave : nil,
                 appliedEditCount: list.appliedEntries.count
             )
         }
@@ -217,7 +221,7 @@ enum AudioEditBookRender {
         let rendered = AudioEditedFile(path: newPath, checksum: try FileDigest.sha256(of: staged))
         try AudioEditHistoryStore.replaceAudio(of: request.audioFile, inPackage: package, bookFile: request.bookFile) { list in
             try requireUnchanged()
-            list.beginSave(putting: rendered, holding: renderedIDs, over: checksum, at: now)
+            list.beginSave(putting: rendered, holding: renderedIDs, over: checksum, moving: request.move, at: now)
         } by: {
             guard request.mayReplace() else { throw AudioEditError.bookIsOpen }
             do {

@@ -81,6 +81,9 @@ struct AudioEditUnfinishedSave: Codable, Hashable, Sendable {
     /// The rendered audio, under another name when its format's extension is
     /// another.
     var after: AudioEditedFile
+    /// How the book's bookmarks and reading position are to follow the
+    /// sound; nil when nobody knew, and they stay where they are.
+    var move: AudioEditPlaces.Move?
 }
 
 // MARK: - Why Undo Stops
@@ -235,13 +238,6 @@ struct AudioEditList: Hashable, Sendable {
         return before
     }
 
-    /// How many of `entries` the audio that the book's record describes
-    /// holds: the file's own number, or, until its save is finished, that of
-    /// the file before.
-    var recordedCursor: Int? {
-        isSavedOnlyInFile ? unfinishedSave?.before.renderedCursor : renderedCursor
-    }
-
     /// Whether the edits can go on from the book's audio file, whose bytes
     /// have the checksum `checksum`: it is the one the list means, and how
     /// many of the edits it holds is known. With any other file the edits
@@ -314,8 +310,9 @@ struct AudioEditList: Hashable, Sendable {
             return file
         }
         file = forgetting(file)
-        unfinishedSave = unfinishedSave.map {
-            AudioEditUnfinishedSave(before: forgetting($0.before), after: forgetting($0.after))
+        if let save = unfinishedSave {
+            unfinishedSave?.before = forgetting(save.before)
+            unfinishedSave?.after = forgetting(save.after)
         }
     }
 
@@ -347,15 +344,21 @@ struct AudioEditList: Hashable, Sendable {
     /// `rendered` holds the edits `entryIDs` names: the identities of the
     /// applied entries, oldest first, when the render began. The list may
     /// have changed while it ran; then the file holds edits the list no
-    /// longer has.
-    mutating func beginSave(putting rendered: AudioEditedFile, holding entryIDs: [UUID], over replaced: String, at date: Date) {
+    /// longer has. `move` says how the book's places are to follow.
+    mutating func beginSave(
+        putting rendered: AudioEditedFile,
+        holding entryIDs: [UUID],
+        over replaced: String,
+        moving move: AudioEditPlaces.Move? = nil,
+        at date: Date
+    ) {
         // Another file than the one the list means may hold anything.
         if !continues(from: replaced) { file.renderedCursor = nil }
         file.checksum = replaced
         var rendered = rendered
         rendered.renderedAt = date
         rendered.renderedCursor = entries.map(\.id).starts(with: entryIDs) ? entryIDs.count : nil
-        unfinishedSave = AudioEditUnfinishedSave(before: file, after: rendered)
+        unfinishedSave = AudioEditUnfinishedSave(before: file, after: rendered, move: move)
         noteEdited(at: date)
     }
 

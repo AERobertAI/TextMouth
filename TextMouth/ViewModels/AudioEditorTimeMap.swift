@@ -148,7 +148,7 @@ extension AudioEditorTimeMap {
     /// and the audio's lengths just before and just after the edit as it
     /// was made, which `forward` and `backward` need for an edit whose new
     /// sound has a length of its own, as a filter's has.
-    struct Crossing: Equatable, Sendable {
+    struct Crossing: Codable, Hashable, Sendable {
         /// The entry's identity in the edit list.
         let entryID: UUID
         /// The edit.
@@ -181,7 +181,7 @@ extension AudioEditorTimeMap {
     /// undone before a save moves nothing, and a time comes back exactly
     /// where it was, which mapping through the edit and back would not do
     /// for a time inside a cut.
-    struct Route: Equatable, Sendable {
+    struct Route: Codable, Hashable, Sendable {
         /// The edits the start holds and the end doesn't, newest first: the
         /// order they are undone in.
         private(set) var undone: [Crossing] = []

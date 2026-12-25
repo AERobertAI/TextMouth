@@ -695,7 +695,9 @@ final class AudioEditSession: ObservableObject {
     /// (`savedFileRoute`). The edits made since the save are crossed as they
     /// are applied; the edits the file holds that are undone now are applied
     /// again past the end, only to learn the lengths around them, and then
-    /// crossed as undone. The route is nil when the file holds edits the
+    /// crossed as undone. While the save that wrote the file isn't finished,
+    /// the route begins with the one it noted, from the audio before it
+    /// (B260). The route is nil when the file holds edits the
     /// list no longer has, or when an undone edit can't be applied again;
     /// the timeline is made all the same.
     private static func timelineAndRoute(
@@ -714,8 +716,8 @@ final class AudioEditSession: ObservableObject {
         // The file holds the list's first `saved` entries, and the base
         // those before the first crossing, which the file therefore holds.
         let first = min(list.baseCursor, list.cursor)
-        guard let saved = list.recordedCursor, saved >= first else { return (timeline, nil) }
-        var route = AudioEditorTimeMap.Route()
+        let toFile = list.isSavedOnlyInFile ? list.unfinishedSave?.move?.route : AudioEditorTimeMap.Route()
+        guard var route = toFile, let saved = list.renderedCursor, saved >= first else { return (timeline, nil) }
         if saved <= list.cursor {
             for crossing in crossings[(saved - first)...] {
                 route.make(crossing)
@@ -733,10 +735,10 @@ final class AudioEditSession: ObservableObject {
             }
             held.append(AudioEditorTimeMap.Crossing(entry, before: before, after: ahead.duration))
         }
-        // Undone newest first; with nothing made, each undo is one more of
-        // the file's edits, which a route always takes.
+        // Undone newest first. The file's edits are the newest the route has
+        // made, if it has made any, so it takes each of them.
         for crossing in held.reversed() {
-            _ = route.undo(crossing)
+            guard route.undo(crossing) else { return (timeline, nil) }
         }
         return (timeline, route)
     }

@@ -129,7 +129,9 @@ extension LibraryViewModel {
     /// along `timeRoute`, the way from the file as it is to the edited audio
     /// being saved (`AudioEditSession.savedFileRoute`), through the book's
     /// chapters as they lay over the file before the save and after it
-    /// (`AudioEditPlaces`); without a route they stay where they are.
+    /// (`AudioEditPlaces`); without a route they stay where they are. The
+    /// note of the save keeps the route and where they were, so that a save
+    /// stopped at any moment still moves each of them, and only once.
     /// - Throws: `AudioEditError.bookNotInLibrary`, `.bookIsOpen` for a book
     ///   open in a reader, `.audioInCloud` (`requireWholeAudio(of:)`), or the
     ///   render's errors.
@@ -177,7 +179,8 @@ extension LibraryViewModel {
                         scratch: try AudioEditScratch.folder(for: bookID),
                         makeProcessor: makeProcessor,
                         ffmpeg: engine.ffmpeg,
-                        mayReplace: { !activity.isOpenInReader(bookID) }
+                        mayReplace: { !activity.isOpenInReader(bookID) },
+                        move: timeRoute.map { AudioEditPlaces.Move(of: book, along: $0) }
                     ),
                     readsLayout: readsLayout,
                     now: now,
@@ -196,25 +199,22 @@ extension LibraryViewModel {
                 chapterMarkersLeftOut: saved.render.chapterMarkersLeftOut
             )
         }
-        // The library writes a book's row whole: when the save that finishes
-        // now had it written, its places have followed the sound already, and
-        // would be moved twice.
-        let placesFollowed = saved.render.isLeftUnfinished
-            && (saved.hash.map { $0 == book.md5Hash } ?? (book.audioDuration == analysis.totalAudioDuration))
         library.books[row].filePath = saved.bookFilePath
         if let hash = saved.hash {
             library.books[row].md5Hash = hash
         }
         library.books[row].applyContentAnalysis(analysis, cacheFormatVersion: nil)
-        if !placesFollowed {
-            movePlaces(
-                ofBookAt: row,
-                along: timeRoute,
-                from: saved.previousLayout,
-                to: analysis,
-                track: Self.track(file, savedAs: saved.render.audioFile, in: place)
-            )
-        }
+        // The save that finishes now may have had the library written before
+        // it was stopped: its note tells which places are still to follow.
+        let noted = saved.render.leftUnfinished?.move
+        movePlaces(
+            ofBookAt: row,
+            along: saved.render.leftUnfinished == nil ? timeRoute : noted?.route,
+            from: saved.previousLayout,
+            to: analysis,
+            track: Self.track(saved.render.replacedFile ?? file, savedAs: saved.render.audioFile, in: place),
+            noted: noted
+        )
         let updated = library.books[row]
         save()
         LibraryPersistenceService.saveBookInfo(for: updated, contentIndex: analysis)
@@ -228,9 +228,13 @@ extension LibraryViewModel {
         // The library on the disk names the new file before the old one goes, as
         // the record does (`finishSave`): should TextMouth end in between, its
         // next launch finds the file the book names. A library that can't be
-        // written now still names the old file, which stays.
-        if LibraryPersistenceService.saveAndWait(library) || saved.render.replacedFile == nil {
+        // written now still names the old file, which stays, or has the old
+        // places and length of this one: the note stays, so that the next
+        // opening of the editor finishes the save.
+        if LibraryPersistenceService.saveAndWait(library) {
             await finishSave(saved.render, of: updated, place: place)
+        } else {
+            DiagnosticLog.event(.storage, "AUDIO_EDITS_SAVED: \(updated.title): the save stays noted as unfinished until the library can be written")
         }
         sweepAudioOriginalsInBackground()
         return AudioEditSaveOutcome(
@@ -439,7 +443,8 @@ extension LibraryViewModel {
     /// Moves the bookmarks and the saved reading position of the book at
     /// `row` along `route`, through `previous`, its content index before the
     /// save, and `current`, its index now (`AudioEditPlaces`); `track` names
-    /// the track saved in a book of several. Without a route, or without the
+    /// the track saved in a book of several, and `noted` is the note of a
+    /// save stopped before, whose places may have moved. Without a route, or without the
     /// index from before, they stay where they are, with a line in the debug
     /// log when there were any to move.
     private func movePlaces(
@@ -447,7 +452,8 @@ extension LibraryViewModel {
         along route: AudioEditorTimeMap.Route?,
         from previous: BookContentIndex?,
         to current: BookContentIndex,
-        track: AudioEditPlaces.Track?
+        track: AudioEditPlaces.Track?,
+        noted: AudioEditPlaces.Move?
     ) {
         let book = library.books[row]
         guard !book.bookmarks.isEmpty || book.readingPosition != nil, route?.isEmpty != true else { return }
@@ -465,7 +471,8 @@ extension LibraryViewModel {
             position: book.readingPosition,
             track: track,
             from: previous,
-            to: current
+            to: current,
+            noted: noted
         )
         library.books[row].bookmarks = moved.bookmarks
         library.books[row].readingPosition = moved.position

@@ -377,8 +377,9 @@ final class AudioEditSaveTests: XCTestCase {
 
     /// A save under a new name, stopped once the new file is there, before
     /// or after the library names it, ends with that one file, for a book of
-    /// one file and for a track of several: the edits are in it once, and
-    /// neither the old file nor a second copy stays beside it.
+    /// one file and for a track of several: the edits are in it once, a
+    /// bookmark in it has followed them, and neither the old file nor a
+    /// second copy stays beside it.
     func testAStoppedSaveUnderANewNameLeavesOneFile() async throws {
         for (isTrack, libraryKnows) in [(false, false), (false, true), (true, false), (true, true)] {
             let context = "track: \(isTrack), the library knows: \(libraryKnows)"
@@ -386,9 +387,16 @@ final class AudioEditSaveTests: XCTestCase {
                 ? try makeLibraryBookOfTracks(withManifest: true)
                 : try makeLibraryBook(named: "Lock Keeper's Log.aac", frames: 16_000, writer: .adts)
             let old = isTrack ? "audio/2.flac" : "Lock Keeper's Log.aac", new = isTrack ? "audio/2.m4a" : "Lock Keeper's Log.m4a"
-            try await withSession(of: book, audioFile: old, in: model) { try await $0.perform(.trimEnd(at: 1.5)) }
+            model.library.addBookmark(bookID: book.id, chapterIndex: isTrack ? 1 : 0, characterOffset: 18)
+            var route: AudioEditorTimeMap.Route?
+            try await withSession(of: book, audioFile: old, in: model) { session in
+                try await session.perform(.trimEnd(at: 1.5))
+                route = session.savedFileRoute
+            }
 
-            let stopped = try await AudioEditBookRender.run(try renderRequest(for: book, of: model, audioFile: old))
+            var request = try renderRequest(for: book, of: model, audioFile: old)
+            request.move = AudioEditPlaces.Move(of: try XCTUnwrap(model.bookByID(book.id)), along: try XCTUnwrap(route))
+            let stopped = try await AudioEditBookRender.run(request)
             XCTAssertEqual([stopped.audioFile, stopped.replacedFile], [new, old], context)
             if libraryKnows, !isTrack {
                 model.updateBook(id: book.id) { $0.filePath = package.appendingPathComponent(new).path }
@@ -401,6 +409,8 @@ final class AudioEditSaveTests: XCTestCase {
                 XCTAssertEqual(session.duration, 1.5, accuracy: 0.03, context)
                 try await session.save()
                 XCTAssertEqual(session.audioFile, new, context)
+                // The last tenth of a second of the 1.5 there are now.
+                XCTAssertEqual(model.bookByID(book.id)?.bookmarks.map(\.characterOffset), [14], context)
                 try await session.perform(.trimEnd(at: 1))
                 try await session.save()
                 XCTAssertEqual(session.audioFile, new, context)

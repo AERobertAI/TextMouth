@@ -214,7 +214,6 @@ final class AudioEditListTests: XCTestCase {
         list.settle(on: "after")
         XCTAssertTrue(list.holdsAppliedEdits)
         XCTAssertFalse(list.isRendered, "the book's record doesn't know it yet")
-        XCTAssertEqual(list.recordedCursor, 0)
         XCTAssertEqual(list.lastRenderedAt, moment(2))
         XCTAssertEqual(list.takesInUse, ["takes/one.caf"], "the file before may come back")
 
