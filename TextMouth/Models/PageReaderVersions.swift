@@ -223,9 +223,10 @@ enum PageReaderVersions {
             // in capitals, "B.B.C.", and "rock 'n' roll", "egg's", "a.m.'s",
             // "(...)", "yes:no", and ".NET" are read right (B219), and so is
             // a bracket in quotation marks in contracted UEB (B226), and a
-            // British time, "10:30" (FU85). 1.3.0 shipped in 0.6.11, so
-            // every braille book is read again once more; one with none of
-            // these reads byte for byte as before.
+            // British time, "10:30"; a word divided at a line's end that the
+            // book doesn't have whole keeps no space (FU85). 1.3.0 shipped in
+            // 0.6.11, so every braille book is read again once more; one with
+            // none of these reads byte for byte as before.
             return "1.4.0"
         case .txt:
             // Plain text's form feeds begin pages (PG13), and its own case

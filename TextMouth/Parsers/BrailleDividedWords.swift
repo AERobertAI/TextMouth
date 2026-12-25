@@ -15,16 +15,20 @@ import Foundation
 ///    Instruction Manual for Braille Transcribing 2009, 6.2): one word.
 /// 2. The book has the joined word elsewhere and not the hyphenated one: one
 ///    word. The other way round, the hyphen is the print's: it stays, and
-///    only the space the line's end left goes. With both, nothing changes.
+///    only the space the line's end left goes.
 /// 3. With neither, the same question of the word's nearest relative,
 ///    "misconducted" for "mis-/conduct" (`Vocabulary.holdsRelative(of:)`).
+/// 4. A long book that divides words has neither half as a word of its own,
+///    which a compound's two hardly ever are both: one word
+///    (`Vocabulary.lacksHalves(of:)`).
 ///
 /// A number needs no evidence, since each code divides one in few places
 /// (`numberReading(of:whole:)`).
 ///
-/// Anything else is left as it is read, a hyphen and a space. So are a
-/// hyphen that hangs ("five- or six-pointed") and every dash, which the
-/// analyzer never reports (`BrailleCells.endsInWordHyphen(_:)`).
+/// Any other keeps its hyphen and loses the space, which print has nowhere
+/// but after a hyphen that hangs ("five- or six-pointed"): that one is left
+/// as it is read, with a second half that is a mark or a sign, and every dash,
+/// which the analyzer never reports (`BrailleCells.endsInWordHyphen(_:)`).
 ///
 /// The halves are found in the print by counting: a block's print has a
 /// hyphen and a space wherever its cells have ⠤ and a blank. A table that
@@ -133,30 +137,50 @@ package struct BrailleDividedWords {
         for (index, print) in prints.enumerated() {
             vocabulary.add(Array(print.text.unicodeScalars), leavingOut: hyphens[index] ?? [])
         }
+        // What the book says first, and then, by how often it said a hyphen is no word's own, the rest.
         var changes: [Int: [Change]] = [:]
+        var doubts: [(block: Int, halves: Halves, doubt: Doubt)] = []
+        var joinedCount = 0, compoundCount = 0
         for block in dividedBlocks {
             guard let places = hyphens[block.index] else { continue }
             let print = prints[block.index]
             let scalars = Array(print.text.unicodeScalars)
-            var made: [Change] = []
             for (division, hyphen) in zip(block.divisions, places) {
                 let halves = Halves(of: print, scalars: scalars, hyphen: hyphen)
                 // A word over three lines is joined at one of its divisions
                 // at most: the other's halves are then not what they were.
-                if let last = made.last, last.range.upperBound > halves.range.lowerBound { continue }
+                if let last = changes[block.index]?.last, last.range.overlaps(halves.range) { continue }
                 // The word's print ends at its first space, as its halves do:
                 // a dash after it may be read with a space before it.
                 let whole = words.indices.contains(division.text)
                     ? Array(words[division.text].text.unicodeScalars.prefix { !$0.properties.isWhitespace }) : []
-                if let reading = Self.numberReading(of: halves, whole: whole)
-                    ?? Self.reading(of: halves, whole: whole, division: division, vocabulary: &vocabulary) {
-                    made.append(halves.change(to: reading))
+                if let number = Self.numberReading(of: halves, whole: whole) {
+                    changes[block.index, default: []].append(halves.change(to: number))
+                    continue
+                }
+                switch Self.decision(on: halves, whole: whole, division: division, vocabulary: &vocabulary) {
+                case let .settled(reading):
+                    changes[block.index, default: []].append(halves.change(to: reading))
+                    if reading.joins { joinedCount += 1 } else { compoundCount += 1 }
+                case let .doubtful(doubt):
+                    doubts.append((block.index, halves, doubt))
                 }
             }
-            if !made.isEmpty { changes[block.index] = made }
         }
-        return changes
+        let dividesWords = joinedCount >= Self.fewestJoined && joinedCount > compoundCount
+        for (block, halves, doubt) in doubts where !changes[block, default: []].contains(where: { $0.range.overlaps(halves.range) }) {
+            if dividesWords, let joined = doubt.joined, vocabulary.lacksHalves(of: joined) {
+                changes[block, default: []].append(halves.change(to: joined))
+            } else if let hyphenated = doubt.hyphenated, !vocabulary.mayFollowHangingHyphen(halves.second) {
+                changes[block, default: []].append(halves.change(to: hyphenated))
+            }
+        }
+        return changes.mapValues { $0.sortedStably { $0.range.lowerBound < $1.range.lowerBound } }
     }
+
+    /// The fewest divided words joined by the book's own words that show it to divide words. Many books don't ("Do not divide
+    /// words at the end of a line", Braille Formats 2016, 1.10.1), and every hyphen at a line's end is then the print's.
+    private static let fewestJoined = 10
 
     /// The offsets in `print` of the hyphens that end a word before one
     /// space, as `BrailleCells.endsInWordHyphen(_:)` finds them in the cells:
@@ -197,13 +221,26 @@ package struct BrailleDividedWords {
         return Reading(whole, joint: halves.first.count, joins: true)
     }
 
-    /// How `halves` read as one word, or as the hyphenated one the print has;
-    /// nil where the book does not say.
+    /// What the book says of a divided word.
+    private enum Decision {
+        /// It is one word, or the hyphenated one of the print.
+        case settled(Reading)
+        /// Nothing by itself.
+        case doubtful(Doubt)
+    }
+
+    /// The two readings of a word the book says nothing of, each nil where the halves have none: as one word, and with its hyphen.
+    private struct Doubt {
+        var joined: Reading?
+        var hyphenated: Reading?
+    }
+
+    /// How `halves` read as one word, or as the hyphenated one the print has.
     /// - Parameter whole: The print of the word's cells read as one.
-    private static func reading(
-        of halves: Halves, whole: [Unicode.Scalar], division: Division, vocabulary: inout Vocabulary
-    ) -> Reading? {
-        if halves.isHanging { return nil }
+    private static func decision(
+        on halves: Halves, whole: [Unicode.Scalar], division: Division, vocabulary: inout Vocabulary
+    ) -> Decision {
+        if halves.isHanging { return .doubtful(Doubt()) }
         // The halves side by side, as they are read alone. One letter is a
         // stammer or a spelled word more often than a syllable, and no word
         // is joined from it.
@@ -214,7 +251,7 @@ package struct BrailleDividedWords {
             // number, and in the word it is letters: it is "ing" or "ble".
             if division.opensInsideAWord, sideBySide.lettersAfter == 0,
                halves.second.first.map({ $0.properties.numericType == nil }) ?? true {
-                return reading
+                return .settled(reading)
             }
             // Another word than the halves make. A sign makes the half after
             // it doubtful, so the whole word is asked first there.
@@ -230,11 +267,20 @@ package struct BrailleDividedWords {
         let isCompound = vocabulary.holds(hyphenated)
         // An address's hyphen is its own, but for a program's that divides
         // every word: where the book has the word whole, nobody can tell.
-        if halves.isAddress { return word == nil || isCompound ? hyphenated : nil }
-        if word != nil || isCompound { return isCompound ? (word == nil ? hyphenated : nil) : word }
+        if halves.isAddress { return word == nil || isCompound ? .settled(hyphenated) : .doubtful(Doubt(hyphenated: hyphenated)) }
+        switch (word, isCompound) {
+        case let (word?, false): return .settled(word)
+        case (nil, true): return .settled(hyphenated)
+        case (_?, true): return .doubtful(Doubt(hyphenated: hyphenated))
+        case (nil, false): break
+        }
         // Its nearest relative, which may stand by one reading alone.
         let related = (joined + [hyphenated]).filter { vocabulary.holdsRelative(of: $0) }
-        return related.count == 1 ? related.first : nil
+        if related.count == 1, let relative = related.first { return .settled(relative) }
+        // A second half that reads as a mark or a sign alone makes no compound.
+        return .doubtful(Doubt(
+            joined: related.isEmpty && joined.count == 1 ? joined.first : nil, hyphenated: division.opensInASign ? nil : hyphenated
+        ))
     }
 
     /// The word `whole`, read from its cells as one, where it agrees with one
@@ -431,6 +477,9 @@ package struct BrailleDividedWords {
         /// all, and the most letters either may have beyond those.
         private static let sharedPastJoint = 3, sharedInAll = 6, longestEnding = 5
 
+        /// The fewest words, a novel's, whose lack of one says anything (`lacksHalves(of:)`).
+        private static let fewestTelling = 5_000
+
         private var words: Set<String> = []
         private lazy var sortedWords = words.sortedStably()
 
@@ -468,6 +517,24 @@ package struct BrailleDividedWords {
         /// Whether the book has the word of `reading`.
         func holds(_ reading: Reading) -> Bool {
             reading.word.map(words.contains) ?? false
+        }
+
+        /// Whether a long book has neither half of `reading` as a word of its own.
+        ///
+        /// Measured on December 24, 2026, on two novels of 6,200 and 7,100 different words, in lines of 40 cells with their
+        /// words divided: of the 356 divided words in doubt this joins 203, and none of the 43 compounds in doubt. Of their
+        /// 276 compounds, each judged as if it stood nowhere else, six would be joined, as "mince-pies" and "vingt-un". In one of
+        /// 2,600 words, nine of 98 would.
+        func lacksHalves(of reading: Reading) -> Bool {
+            words.count >= Self.fewestTelling && [reading.before, reading.after].allSatisfy {
+                !words.contains(String(String.UnicodeScalarView($0)).lowercased())
+            }
+        }
+
+        /// Whether `half`, the second of a divided word, may be a word after a hyphen that hangs, as "or" and "to" are, and
+        /// "und" and "oder" in German: four letters at most with no mark after them, and a word of the book.
+        func mayFollowHangingHyphen(_ half: [Unicode.Scalar]) -> Bool {
+            half.count <= 4 && half.allSatisfy(isLetter) && words.contains(String(String.UnicodeScalarView(half)).lowercased())
         }
 
         /// Whether the book has a relative of the word of `reading`: the

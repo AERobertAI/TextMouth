@@ -128,25 +128,26 @@ final class BrailleDividedWordsTests: XCTestCase {
         )
     }
 
-    /// A word the book has both ways, and one it has neither way, are left
-    /// as they are read: the hyphen and a space.
-    func testADoubtfulWordIsLeftAsItIs() throws {
+    /// A word the book has both ways, and one it has neither way, keep the
+    /// hyphen they are read with, and lose the space, which no print has
+    /// there and which Search in Book would need (FU85).
+    func testADoubtfulWordKeepsItsHyphenAlone() throws {
         try assertReads(
             ["She would not hear of leaving to-", "day, whatever the weather did."],
-            as: "She would not hear of leaving to- day, whatever the weather did."
+            as: "She would not hear of leaving to-day, whatever the weather did."
         )
         try assertReads(
             ["They ate a whole loaf of pumper-", "nickel before the soup arrived."],
-            as: "They ate a whole loaf of pumper- nickel before the soup arrived."
+            as: "They ate a whole loaf of pumper-nickel before the soup arrived."
         )
     }
 
     /// The halves of a divided word are no evidence for themselves: a word
-    /// divided twice the same way, and whole nowhere, is left.
+    /// divided twice the same way, and whole nowhere, keeps its hyphen.
     func testTheHalvesOfADividedWordSettleNothing() throws {
         try assertReads(
             ["They ate a whole loaf of pumper-", "nickel, and wished that the pumper-", "nickel had been fresh."],
-            as: "They ate a whole loaf of pumper- nickel, and wished that the pumper- nickel had been fresh."
+            as: "They ate a whole loaf of pumper-nickel, and wished that the pumper-nickel had been fresh."
         )
     }
 
@@ -159,13 +160,57 @@ final class BrailleDividedWordsTests: XCTestCase {
         )
     }
 
+    // MARK: - What a Long Book Lacks
+
+    /// Different words of made-up letters, `count` of them: a long book's vocabulary for the test below.
+    private func manyWords(_ count: Int) -> String {
+        (0..<count).map { number in
+            "q" + String(String(number, radix: 20).unicodeScalars.map { scalar in
+                Character(Unicode.Scalar(scalar.value < 58 ? scalar.value + 49 : scalar.value + 10)!)
+            })
+        }.joined(separator: " ")
+    }
+
+    /// In a long book that divides words, a word whose two halves are both no
+    /// word of the book is one word again. One of the two conditions alone
+    /// says nothing, nor does it for a compound, which has a word of the book.
+    func testAWordOfNoWordsIsOneWordInALongBookThatDividesWords() {
+        /// The print of "pumper-/nickel" and "mantel-/piece" after `count` other divided words that `elsewhere` has whole.
+        func reading(divided count: Int, elsewhere: String) -> [String] {
+            let firsts = (0..<count).map { "harbor" + String(UnicodeScalar(UInt8(97 + $0))) }
+            let words: [(first: String, second: String)] = firsts.map { ($0, "master") } + [("pumper", "nickel"), ("mantel", "piece")]
+            let prints = words.map { EmphasizedText("\($0.first)- \($0.second)") }
+            let dividedWords = BrailleDividedWords(
+                blocks: prints.map { .paragraph(text: brailleCells($0.text.uppercased())) },
+                divisions: words.indices.map { BrailleDivision(blockIndex: $0, cellOffset: words[$0].first.count + 2) }
+            )
+            let known = firsts.map { $0 + "master" } + ["piece", elsewhere]
+            let changes = dividedWords.changes(
+                in: prints + [EmphasizedText(known.joined(separator: " "))],
+                words: words.map { EmphasizedText($0.first + $0.second) }[...]
+            )
+            return prints.indices.suffix(2).map { BrailleDividedWords.making(changes[$0] ?? [], in: prints[$0], places: []).print.text }
+        }
+        XCTAssertEqual(reading(divided: 10, elsewhere: manyWords(5_000)), ["pumpernickel", "mantel-piece"])
+        XCTAssertEqual(reading(divided: 9, elsewhere: manyWords(5_000)), ["pumper-nickel", "mantel-piece"], "a book that divides few words")
+        XCTAssertEqual(reading(divided: 10, elsewhere: manyWords(4_000)), ["pumper-nickel", "mantel-piece"], "a short book")
+        XCTAssertEqual(
+            reading(divided: 10, elsewhere: manyWords(5_000) + " nickel"), ["pumper-nickel", "mantel-piece"], "a word of the book"
+        )
+    }
+
     // MARK: - Hyphens and Dashes of the Print
 
-    /// A hyphen that hangs at a line's end stays, with the space after it.
+    /// A hyphen that hangs at a line's end stays, with the space after it,
+    /// though no hyphenated word follows, as in "first- or second".
     func testAHangingHyphenStays() throws {
         try assertReads(
             ["The badge had either five-", "or six-pointed stars on each side."],
             as: "The badge had either five- or six-pointed stars on each side."
+        )
+        try assertReads(
+            ["Nobody knew whether it was over-", "or underdone."], as: "Nobody knew whether it was over- or underdone.",
+            elsewhere: ["Take the one or the other."]
         )
     }
 
@@ -201,8 +246,8 @@ final class BrailleDividedWordsTests: XCTestCase {
 
     /// An address keeps the hyphen it is divided at, since an address is
     /// divided with no hyphen added (Guidelines for Technical Material 2014,
-    /// 17.2). Where the book has the word whole, a program may have added it,
-    /// so the address is left as it is, and never loses a hyphen. Contracted
+    /// 17.2). It does so where the book has the word whole and a program may
+    /// have added it: an address never loses a hyphen. Contracted
     /// Unified English Braille is the one code here that writes an address as
     /// it does any other word.
     func testAnAddressLosesNoHyphen() throws {
@@ -210,7 +255,7 @@ final class BrailleDividedWordsTests: XCTestCase {
         for (lines, expected) in [
             (["The boats are at www.tide-", "tables.org each morning."], "The boats are at www.tide-tables.org each morning."),
             (["Ask at kite-", "strings@harbor.org about it."], "Ask at kite-strings@harbor.org about it."),
-            (["It says so at www.boat-", "house.org on the sign."], "It says so at www.boat- house.org on the sign."),
+            (["It says so at www.boat-", "house.org on the sign."], "It says so at www.boat-house.org on the sign."),
             // A period that ends a sentence makes no address.
             (["They were asleep. The harbor-", "master. Nobody else."], "They were asleep. The harbormaster. Nobody else."),
         ] {
@@ -230,7 +275,7 @@ final class BrailleDividedWordsTests: XCTestCase {
             // Without it, the half stays as liblouis reads it.
             XCTAssertEqual(
                 try firstParagraph(altar, elsewhere: ["Nothing else was lit."], table),
-                "Three candles stood upon the also- tar at noon.", table
+                "Three candles stood upon the also-tar at noon.", table
             )
             let acquire = try rows("The harbor master hoped to", cutting: EmphasizedText("acquire"), after: 2, "a second boat.", table)
             XCTAssertEqual(
@@ -401,13 +446,19 @@ final class BrailleDividedWordsTests: XCTestCase {
     /// No word is joined from a single letter, a stammer or a spelled word
     /// more often than a syllable, though the book has the word.
     func testASingleLetterIsNotJoined() {
-        XCTAssertEqual(changes("A- BOUT", at: [3], print: EmphasizedText("a- bout"), words: ["about"], elsewhere: "about"), [])
+        XCTAssertEqual(
+            changes("A- BOUT", at: [3], print: EmphasizedText("a- bout"), words: ["about"], elsewhere: "about"),
+            [BrailleDividedWords.Change(range: 0..<7, text: EmphasizedText("a-bout"))]
+        )
     }
 
     /// Two words that would make a third side by side are not that word when
     /// their cells read whole say something else: "say-/so" is not "says".
     func testACompoundsCellsReadAsOneWordAreNotThatWord() {
-        XCTAssertEqual(changes("SAY- S", at: [5], print: EmphasizedText("say- so"), words: ["says"], elsewhere: "says"), [])
+        XCTAssertEqual(
+            changes("SAY- S", at: [5], print: EmphasizedText("say- so"), words: ["says"], elsewhere: "says"),
+            [BrailleDividedWords.Change(range: 0..<7, text: EmphasizedText("say-so"))]
+        )
     }
 
     /// The changes move the pages after them with their words, and a page
