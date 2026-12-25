@@ -227,6 +227,8 @@ final class ReaderBookContentTests: XCTestCase {
 
     /// How many times the keyboard was to lead VoiceOver to Play since `hostWithPlay(_:)`.
     private var led = 0
+    /// The time that a page's landings are judged by, where a test sets it.
+    private var time: TimeInterval = 0
 
     /// Posts the command `name` from `window`, as its keys and the menu do, for the text way `mode` if it takes one.
     private func command(_ name: Notification.Name, _ mode: BookContentMode? = nil, from window: NSWindow) {
@@ -316,8 +318,8 @@ final class ReaderBookContentTests: XCTestCase {
         let now = VoiceOverLanding.now
         defer { VoiceOverLanding.now = now }
         // An hour from now, by a clock that only this test moves: nothing of what came before is still waited for.
-        var time = now() + 3600
-        VoiceOverLanding.now = { time }
+        time = now() + 3600
+        VoiceOverLanding.now = { [weak self] in self?.time ?? 0 }
         for (what, comesIntoText) in [("the page's focus", text.pageTookFocus), ("the app's own way in", text.takeKeyboardFocus)] {
             comesIntoText()
             VoiceOverLanding.shared.voiceOverLanded(on: play)
