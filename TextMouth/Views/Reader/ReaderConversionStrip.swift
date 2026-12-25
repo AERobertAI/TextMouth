@@ -2,9 +2,10 @@ import SwiftUI
 
 /// The strip in a reader while its book's audio is converted because somebody
 /// pressed Play (FR118): how far the conversion has come, and Cancel, which
-/// Escape and Command-Period press too, as in the reader's download view. It
-/// stands above the playback controls on the Mac, and above the book on the
-/// iPhone.
+/// Command-Period presses too, and on the Mac Escape, as in the reader's
+/// download view; an iPhone's Escape may be meant for a sheet over the reader.
+/// It stands above the playback controls on the Mac, and above the book on
+/// the iPhone.
 ///
 /// The book and its controls stay as they are around it, so VoiceOver stays
 /// on the Play button that asked for the conversion, and Pause is there for a
@@ -38,7 +39,11 @@ struct ReaderConversionStrip: View {
                 .accessibilityLabel(OggConversionProgress.title)
                 .accessibilityValue(status)
                 Button(ReaderViewWording.cancelTitle, action: onCancel)
+                    #if os(iOS)
+                    .keyboardShortcut(.phoneCancelButton)
+                    #else
                     .keyboardShortcut(.cancelAction)
+                    #endif
                     .accessibilityHint(OggConversionWording.cancelHint)
             }
             .padding(.horizontal, 16)
