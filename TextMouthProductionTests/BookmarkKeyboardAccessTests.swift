@@ -755,14 +755,13 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
         }
     }
 
-    /// Saving or cancelling an edit (Return or Escape in the note editor)
-    /// brings the list back with VoiceOver focus requested on the edited
-    /// bookmark's row.
+    /// Cancelling or saving an edit (Escape or Return, with the keyboard in
+    /// the note) brings the list back with VoiceOver focus requested on the
+    /// edited bookmark's row. Escape had closed the whole window (B256).
     func testFinishingAnEditReturnsVoiceOverFocusToTheEditedRow() throws {
         try assertFinishingAnEditTargetsItsRow(by: [KeyEquivalent.escape, .return]) { key, hostingView in
-            guard pressKeyEquivalent(key, in: hostingView) else {
-                throw XCTSkip("This macOS hands an offscreen window no key equivalents")
-            }
+            try typeReplacingText("A thought", in: try XCTUnwrap(noteFields(in: hostingView).first), of: hostingView)
+            XCTAssertTrue(try pressKeyAsInASheet(key, in: hostingView), "The key closed the whole window")
         }
     }
 
