@@ -327,7 +327,7 @@ final class PlaybackScopeReaderTests: XCTestCase {
         }
 
         /// The speed the episode's row keeps of its own.
-        @MainActor var ownSpeed: Double? { world.library.library.books[0].localWPM }
+        @MainActor var ownSpeed: Double? { world.library.library.books.first?.localWPM }
 
         /// The speed the feed's record keeps.
         @MainActor var feedSpeed: Double? { world.library.playbackScope(of: place)?.audio?.speed }
