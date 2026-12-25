@@ -66,7 +66,11 @@ enum ReaderControlsFocus {
     /// A plain text never has the keyboard, so Play, or another control that
     /// has it, keeps it. From there VoiceOver has yet to follow (B249).
     static func place(in window: NSWindow) {
-        if FormattedTextView.webView(holding: window.firstResponder) != nil { window.makeFirstResponder(nil) }
+        if let page = FormattedTextView.webView(holding: window.firstResponder) {
+            window.makeFirstResponder(nil)
+            // Until Play has the keyboard VoiceOver stays in the page, and lands there once more.
+            VoiceOverLanding.shared.voiceOverComes(into: page)
+        }
         VoiceOverLanding.shared.moveToMarkedElement(in: window, leavesText: true)
     }
 }
@@ -86,6 +90,10 @@ struct FormattedTextView: NSViewRepresentable {
         coordinator.takeKeyboardFocus = { [weak webView] in
             guard let webView else { return }
             webView.window?.makeFirstResponder(webView)
+            VoiceOverLanding.shared.voiceOverComes(into: webView)
+        }
+        coordinator.pageTookFocus = { [weak webView] in
+            if let webView { VoiceOverLanding.shared.pageTookFocus(webView) }
         }
         // How the coordinator tells that the person moved elsewhere while a
         // focus waited for its page (B57).
@@ -109,10 +117,11 @@ struct FormattedTextView: NSViewRepresentable {
     ///
     /// Only an element of this window says so. AppKit knows none of a page's
     /// own elements, and as VoiceOver lands on one it names another of the
-    /// app's: in the runs of December 24 mostly a title-bar button of the
-    /// Library's window, at times that window's whole content. So a landing
-    /// in another window, or on a view that holds `view`, doesn't show that
-    /// VoiceOver has left the page; the keyboard says where it is then.
+    /// app's, which `VoiceOverLanding` tells by the page's focus
+    /// (`VoiceOverPageLandings`). On a chapter's heading VoiceOver may land
+    /// without that focus. So a landing in another window, or on a view that
+    /// holds `view`, doesn't show either that VoiceOver has left the page;
+    /// the keyboard says where it is then.
     static func voiceOverIsOutside(_ view: NSView?) -> Bool {
         guard let view, let window = view.window, let landed = VoiceOverLanding.shared.element(in: window) else { return false }
         guard let landed = landed as? NSView else { return true }

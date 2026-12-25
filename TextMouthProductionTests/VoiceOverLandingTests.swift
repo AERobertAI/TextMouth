@@ -779,6 +779,37 @@ final class VoiceOverLandingTests: XCTestCase {
         }
     }
 
+    /// Control-Tab leads from the page to Play. Half a second before the keyboard is there, VoiceOver lands in the page once or twice more, and
+    /// AppKit may name any control, Play itself among them. None of these landings ends the way, and the one on Play afterwards does.
+    func testLandingsInThePageDoNotEndTheWayToPlay() throws {
+        let (place, page) = try placeBesideAPage()
+        defer { place.window.close() }
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window, windowRemembers: true)
+        for named in [[place.marked], [place.other, place.another]] {
+            keyboardMoves = []
+            XCTAssertTrue(place.window.makeFirstResponder(page))
+            ReaderControlsFocus.place(in: place.window)
+            XCTAssertTrue(FormattedTextView.webView(holding: place.window.firstResponder) == nil, "The page kept the keyboard")
+            for control in named {
+                time += 0.06
+                VoiceOverLanding.shared.voiceOverLanded(on: control)
+            }
+            letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.2)
+            XCTAssertEqual(keyboardMoves, [place.marked], "The keyboard did not go to Play after landings on \(named.map(\.title))")
+            VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+            XCTAssertTrue(VoiceOverLanding.shared.element(in: place.window) === place.marked, "VoiceOver is on Play")
+        }
+        XCTAssertEqual(moves, [], "VoiceOver was asked though it had followed the keyboard")
+
+        // A control that can't have the keyboard is asked for, and VoiceOver's landing there is no longer one in the page.
+        place.marked.refusesFirstResponder = true
+        VoiceOverLanding.shared.voiceOverComes(into: page)
+        VoiceOverLanding.shared.moveToMarkedElement(in: place.window)
+        XCTAssertEqual(moves, [place.marked])
+        VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+        XCTAssertTrue(VoiceOverLanding.shared.element(in: place.window) === place.marked, "VoiceOver followed the request")
+    }
+
     /// SwiftUI puts a text field's identifier on the field's cell alone, which is also what VoiceOver lands on. Until
     /// December 20 only the field was asked for it, so VoiceOver was never sent to the field of a sheet such as Search
     /// in Book.

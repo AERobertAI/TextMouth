@@ -311,6 +311,21 @@ final class ReaderBookContentTests: XCTestCase {
             XCTAssertTrue(text.focusIsInView(), "the keyboard is in the text all along")
             XCTAssertEqual(text.holdsListener, isInText, what)
         }
+
+        // Where the page has just taken the focus, or was given it, a landing is in the page, whatever AppKit names (B287).
+        let now = VoiceOverLanding.now
+        defer { VoiceOverLanding.now = now }
+        // An hour from now, by a clock that only this test moves: nothing of what came before is still waited for.
+        var time = now() + 3600
+        VoiceOverLanding.now = { time }
+        for (what, comesIntoText) in [("the page's focus", text.pageTookFocus), ("the app's own way in", text.takeKeyboardFocus)] {
+            comesIntoText()
+            VoiceOverLanding.shared.voiceOverLanded(on: play)
+            XCTAssertTrue(text.holdsListener, what)
+            time += VoiceOverPageLandings.patience
+            VoiceOverLanding.shared.voiceOverLanded(on: play)
+            XCTAssertFalse(text.holdsListener, "Play, after \(what)")
+        }
     }
 
     /// VoiceOver is brought to the plain text by one request of the app's own, which names the text's area: by Control-Tab from Play, and as a
