@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthParsers
 
 /// The words TextMouth finds a saved place by when a book's text is read
 /// anew (T06): fine words. Every way of finding a place again reads words
@@ -327,19 +328,30 @@ struct BookWords: Sendable {
     /// one more entry, the book's length.
     let chapterStarts: [Int]
 
+    /// Reads the fine words of `content` that are the book's own: without
+    /// the notes that a picture has no description (`noteRanges`), so that a
+    /// text with them lines up word for word with one from before them.
+    init(content: DocumentContent) {
+        self.init(texts: content.chapters.map(\.text), leavingOut: content.chapters.map(\.pictures.noteRanges))
+    }
+
     /// Reads the fine words of a book whose chapters' reading texts are
-    /// `texts`, in order.
-    init(texts: [String]) {
+    /// `texts`, in order, but for those that begin in the ranges of their
+    /// chapter in `notes`, each chapter's in order.
+    init(texts: [String], leavingOut notes: [[Range<Int>]] = []) {
         var keys: [UInt64] = []
         var starts: [Int] = []
         var ends: [Int] = []
         var chapterFirstWords: [Int] = []
         var chapterStarts: [Int] = []
         var bookLength = 0
-        for text in texts {
+        for (chapter, text) in texts.enumerated() {
             chapterFirstWords.append(keys.count)
             chapterStarts.append(bookLength)
+            var notesAhead = chapter < notes.count ? notes[chapter][...] : []
             bookLength += FineWords.forEachWord(in: text) { start, end, key in
+                while let note = notesAhead.first, note.upperBound <= start { notesAhead.removeFirst() }
+                if let note = notesAhead.first, note.contains(start) { return }
                 keys.append(key)
                 starts.append(start)
                 ends.append(end)
