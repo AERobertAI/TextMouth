@@ -4,6 +4,7 @@ It points heavy_lock at a temporary folder before a test calls anything, so the
 Mac's real lock in build/orchestrator/ is never read, taken, or removed. The
 tests of heavy_lock.py, run_locked.py, and run_suite.py share it.
 """
+import fcntl
 import json
 import os
 import subprocess
@@ -33,6 +34,8 @@ class HeavyLockTestCase(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
+        self._lock_handles = []
+        self.addCleanup(self._close_lock_handles)
         for name, value in (("LOCK", self.folder / "heavy-lock"),
                             ("FIRST", self.folder / "heavy-lock-first.json"),
                             ("POLL_SECONDS", 0.02),
@@ -61,14 +64,27 @@ class HeavyLockTestCase(unittest.TestCase):
         process.wait()
         return process.pid
 
+    def _close_lock_handles(self):
+        """Closes any flock handles opened by hold_lock()."""
+        while self._lock_handles:
+            self._lock_handles.pop().close()
+
     def hold_lock(self, pid, name="holder"):
-        """Makes the lock as another job holding it would."""
+        """Makes the lock as another job holding it would, including its kernel flock when `pid` is live."""
         heavy_lock.LOCK.mkdir()
         (heavy_lock.LOCK / "owner.json").write_text(json.dumps({"pid": pid, "name": name, "since": "now"}))
+        lock_file = heavy_lock.LOCK / heavy_lock.OWNER_LOCK
+        handle = lock_file.open("w")
+        if heavy_lock.process_runs(pid):
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self._lock_handles.append(handle)
+        else:
+            handle.close()
 
     def free_lock(self):
         """Frees the lock as its job would on ending, in one step (a rename, so
         no waiter ever sees the folder without its owner's file)."""
+        self._close_lock_handles()
         heavy_lock.LOCK.rename(self.folder / f"freed-{time.monotonic_ns()}")
 
     def mark_first(self, pid, until, name="build-train"):
@@ -76,20 +92,27 @@ class HeavyLockTestCase(unittest.TestCase):
         heavy_lock.FIRST.write_text(json.dumps({"pid": pid, "name": name, "since": "now", "until": until}))
 
     def write_ticket(self, pid, name, deadline=None, stamp=None):
-        """Writes a ticket as a legacy caller would, with `stamp`
-        (nanoseconds) fixing its place in the line; returns its path."""
+        """Writes a ticket in the line folder, with `stamp` fixing its place in the line and an exclusive flock
+        held while `pid` is live; returns its path."""
         folder = self.folder / heavy_lock.LINE_NAME
         folder.mkdir(exist_ok=True)
-        stamp = time.time_ns() if stamp is None else stamp
-        path = folder / f"{stamp:020d}-{pid}.json"
-        path.write_text(json.dumps({"pid": pid, "name": name, "since": "now",
-                                    "deadline": time.time() + 600 if deadline is None else deadline}))
+        stamp = time.clock_gettime_ns(time.CLOCK_MONOTONIC) if stamp is None else stamp
+        path = folder / f"{stamp:020d}-{pid}.ticket"
+        handle = path.open("w")
+        json.dump({"pid": pid, "name": name, "since": "now",
+                   "deadline": heavy_lock.CLOCK() + 600 if deadline is None else deadline}, handle)
+        handle.flush()
+        if heavy_lock.process_runs(pid):
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.addCleanup(handle.close)
+        else:
+            handle.close()
         return path
 
     def tickets(self):
         """The ticket files in the line, in the order they sort."""
         folder = self.folder / heavy_lock.LINE_NAME
-        return sorted([*folder.glob("*.json"), *folder.glob("*.ticket")])
+        return sorted(folder.glob("*.ticket"))
 
     def later(self, seconds, action):
         """Runs `action` on a thread of its own after `seconds`, unless the test has ended."""
