@@ -99,10 +99,10 @@ A file that reaches the iPhone by AirDrop or from another app stays there when i
   Each file is listed with its size.
   Double tap one for the same three buttons.
   The heading is there only while there are such files.
-- A ZIP archive stays too when a book in it failed or it held no book.
+- A ZIP archive stays too when a book in it failed or it held no book, and any file whose book came in without its sound or transcript.
 - If TextMouth closed during the import, the next launch says so and offers the file again.
-- After Cancel Import the file stays as well.
-- Once the library has the book, TextMouth removes the sent file by itself.
+- After Cancel Import, or Cancel in a question about the file, it stays as well, and VoiceOver says so.
+- Once the library with the book is saved, TextMouth removes the sent file by itself.
 
 ### Cancel and speaking the overlay
 <!-- id: cancel-speaking-overlay; keys: Cancelling now, Cancelling after this book, Speak Import Progress, No import is under way, Information shortcut; src: TextMouth/Phone/PhoneImportWording.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/App/MenuCommands.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/Parsers/BookFormat.swift; status: incomplete; issues: FU48 -->
