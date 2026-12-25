@@ -487,6 +487,27 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
         }
     }
 
+    /// While a conversion goes on, nothing takes its files for a stop's
+    /// leftovers, as a second TextMouth that starts then would: the first is
+    /// about to delete the files they were made from (FU107).
+    func testAConversionUnderWayIsNoLeftover() async throws {
+        let (world, _) = try makeWorld("MPEG-4 Under Way")
+        let (book, tracks) = try makeBookOfTracks(endingWith: "03.ogg", holding: Self.ogg, in: world)
+        let hidden = try writeConverted(from: tracks.appendingPathComponent("03.ogg"))
+        var journal = AudioConversionJournal.begin(for: book.id, [hidden], in: tracks)
+        let named = try ImportAudioConverter.givingFinalName(hidden)
+
+        world.library.settleStoppedConversions()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: named.converted.path), "A conversion under way lost its file")
+        XCTAssertTrue(isNoted(book))
+
+        XCTAssertNotNil(journal)
+        journal = nil
+        world.library.settleStoppedConversions()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: named.converted.path))
+        XCTAssertFalse(isNoted(book))
+    }
+
     /// A book of one file whose record named the converted one before the
     /// library was saved goes back to the file the library names (FU107).
     func testAConvertedFileThatAStopLeftGoesAtTheNextLaunch() async throws {
@@ -594,9 +615,14 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
         )
     }
 
-    /// Whether a conversion of `book` is noted for the next launch.
+    /// Whether a conversion of `book` is noted for the next launch, though one under way may hold the note.
     private func isNoted(_ book: Book) -> Bool {
-        AudioConversionJournal.leftovers().contains { $0.record.bookID == book.id }
+        let folder = MachineLocalPaths.conversionJournals
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return names.contains { name in
+            let note = try? Data(contentsOf: folder.appendingPathComponent(name))
+            return note.map { String(decoding: $0, as: UTF8.self).contains(book.id.uuidString) } ?? false
+        }
     }
 
     /// "Elegy", a book of one Ogg file, which takes a new name when it is

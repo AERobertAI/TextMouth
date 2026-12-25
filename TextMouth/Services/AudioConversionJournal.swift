@@ -37,6 +37,11 @@ struct AudioConversionJournal: Sendable {
     /// Where the note is kept.
     let url: URL
     let record: Record
+    /// The note's file, locked until the last copy of this value goes, or
+    /// TextMouth ends. While a conversion goes on, no other launch can take it
+    /// for a leftover: a second TextMouth would remove the converted files as
+    /// the first goes on to delete the ones they were made from.
+    private let hold: FileHandle
 
     // MARK: Beginning and Finishing
 
@@ -57,18 +62,28 @@ struct AudioConversionJournal: Sendable {
                 source: AudioBookParser.relativeName(of: conversion.source, in: base), sourceStamp: source, convertedStamp: converted
             )
         }
-        let journal = AudioConversionJournal(
-            url: folder.appendingPathComponent(UUID().uuidString).appendingPathExtension("json"),
-            record: Record(bookID: bookID, files: files)
-        )
+        let url = folder.appendingPathComponent(UUID().uuidString).appendingPathExtension("json")
+        let record = Record(bookID: bookID, files: files)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try JSONEncoder().encode(journal.record).write(to: journal.url, options: .atomic)
-            return journal
+            guard let hold = lock(url, creating: true) else { throw CocoaError(.fileWriteUnknown) }
+            try hold.write(contentsOf: JSONEncoder().encode(record))
+            // On the disk before any file takes its name, or a power loss could leave the file and no note.
+            try hold.synchronize()
+            return AudioConversionJournal(url: url, record: record, hold: hold)
         } catch {
+            try? FileManager.default.removeItem(at: url)
             DiagnosticLog.event(.storage, "CONVERSION_NOT_NOTED: \(LibraryViewModel.loggable(error))")
             return nil
         }
+    }
+
+    /// Opens the note at `url` for one alone, in this TextMouth or another;
+    /// nil while somebody holds it, or when it can't be opened. The lock is
+    /// taken as the file is opened or made, so no moment lies between.
+    private static func lock(_ url: URL, creating: Bool = false) -> FileHandle? {
+        let descriptor = open(url.path, O_RDWR | O_EXLOCK | O_NONBLOCK | O_CLOEXEC | (creating ? O_CREAT | O_EXCL : 0), 0o600)
+        return descriptor < 0 ? nil : FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
     }
 
     /// Removes the note once no source is left beside its converted file in
@@ -78,14 +93,15 @@ struct AudioConversionJournal: Sendable {
         if pairs(in: base).isEmpty { try? FileManager.default.removeItem(at: url) }
     }
 
-    /// Every note in `folder`; none when there is no such folder.
+    /// Every note in `folder` that no conversion under way holds; none when
+    /// there is no such folder.
     static func leftovers(in folder: URL = MachineLocalPaths.conversionJournals) -> [AudioConversionJournal] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         return names.sorted().compactMap { name in
             let url = folder.appendingPathComponent(name)
-            guard let data = try? Data(contentsOf: url),
+            guard let hold = lock(url), let data = try? hold.readToEnd(),
                   let record = try? JSONDecoder().decode(Record.self, from: data) else { return nil }
-            return AudioConversionJournal(url: url, record: record)
+            return AudioConversionJournal(url: url, record: record, hold: hold)
         }
     }
 
@@ -201,8 +217,7 @@ extension LibraryViewModel {
     /// that does.
     func settleStoppedConversions(access: MaintenanceFileAccess = .live) {
         for journal in AudioConversionJournal.leftovers() {
-            // One under way, as when another library opens, isn't a leftover.
-            guard let row = bookByID(journal.record.bookID), !oggConversion.isConverting(row.id) else { continue }
+            guard let row = bookByID(journal.record.bookID) else { continue }
             let boundary = StorageBoundary.shared
             do {
                 try boundary.perform(.audioEditing) { _ in
