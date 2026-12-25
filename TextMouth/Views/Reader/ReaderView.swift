@@ -53,6 +53,10 @@ struct ReaderView: View {
     /// playback controls, top to bottom.
     private var readerContent: some View {
         VStack(spacing: 0) {
+            // The conversion Play waits for, or a load that needed it, with
+            // Cancel, while there is one (FR118).
+            ReaderConversionStrip(reader: viewModel)
+
             if let phase = viewModel.cloudPhase {
                 // The book, or the chapter about to play, is being got from
                 // the cloud, or could not be (FR02).

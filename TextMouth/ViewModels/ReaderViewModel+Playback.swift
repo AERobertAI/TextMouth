@@ -3597,8 +3597,9 @@ extension ReaderViewModel {
             } else {
                 playUnlessUnderWay()
                 // A book that doesn't play after all, such as a finished one,
-                // whose Play may only say so, leaves the time as it is.
-                if isSilentUnderItsSleepTimer {
+                // whose Play may only say so, leaves the time as it is, and
+                // so does one that waits for its audio to be converted.
+                if isSilentUnderItsSleepTimer || isWaitingForConversion {
                     sleepTimerService.pauseCountdown(by: readerID)
                 }
             }
@@ -3957,8 +3958,9 @@ extension ReaderViewModel {
     /// a chapter whose files download, or which waits for a Where Am I?
     /// announcement's end (`stopWaitingForChapterDownload(because:)`), a
     /// chapter waiting out the pause before it
-    /// (`stopWaitingOutChapterPause(because:)`), and audio set aside while
-    /// the library moves the book's package
+    /// (`stopWaitingOutChapterPause(because:)`), a book whose audio is being
+    /// converted (`stopWaitingForConversion(because:)`), and audio set aside
+    /// while the library moves the book's package
     /// (`letGoOfAudioSetAsideForMove(because:)`). Playback was paused or
     /// stopped (`pause()`, `stop()`), or this reader's sleep timer stopped
     /// it.
@@ -3967,6 +3969,7 @@ extension ReaderViewModel {
     private func stopAudioWaitingToPlay(because reason: String) {
         stopWaitingForChapterDownload(because: reason)
         stopWaitingOutChapterPause(because: reason)
+        stopWaitingForConversion(because: reason)
         letGoOfAudioSetAsideForMove(because: reason)
     }
 
@@ -3993,12 +3996,17 @@ extension ReaderViewModel {
     /// (`isWaitingOutChapterPause`): it still plays, silent for a moment, so
     /// Play leaves it as it is, Play/Pause pauses it, and the system's media
     /// commands see a book playing.
+    ///
+    /// So is one that waits for its audio to be converted
+    /// (`isWaitingForConversion`, FU81), so whatever pauses a book that plays
+    /// keeps this one from starting.
     var isPlaybackUnderWay: Bool {
         if isAudioBook {
             return Self.wasActivelyPlaying(
                 isPlaying: audioPlaybackService.isPlaying,
                 isPaused: audioPlaybackService.isPaused
             ) || isWaitingForChapterDownload || audioPausedForMove != nil || isWaitingOutChapterPause
+                || isWaitingForConversion
         }
         return Self.wasActivelyPlaying(isPlaying: speechService.isSpeaking, isPaused: speechService.isPaused)
             || isWaitingForChapterSpeech
@@ -4345,8 +4353,13 @@ extension ReaderViewModel {
     /// A text book's next Play starts cold at the cursor, since whether the
     /// synthesizer or a stopped engine can go on afterwards is unknown on a
     /// phone. An audiobook resumes its player, which AVFoundation pauses and
-    /// resumes across an interruption itself (Apple's guide, Table 3-2).
+    /// resumes across an interruption itself (Apple's guide, Table 3-2). One
+    /// that waited for its audio to be converted had not begun, so the
+    /// interruption's end doesn't start it: it waits for Play (FU81).
     func pauseForAudioInterruption() {
+        if isWaitingForConversion {
+            PhoneAudioSession.shared.listenerPaused()
+        }
         if !isAudioBook {
             invalidatePlaybackBackendForAudioRouteChange()
         }

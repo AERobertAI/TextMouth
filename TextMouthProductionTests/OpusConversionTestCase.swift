@@ -1,0 +1,90 @@
+import XCTest
+@testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
+
+/// What the tests of a library's conversions share: books whose files say
+/// they hold Opus, and a converter that copies silent AAC in their place.
+///
+/// Nothing here hands Opus to one of Apple's frameworks, in this process or in
+/// a child (B06): the "Opus" is a made header without sound, a stand-in for
+/// afinfo says what it holds, and what converts it copies silent AAC.
+@MainActor
+class OpusConversionTestCase: XCTestCase {
+    /// Room for a second of sound, and none in it: the size a file must have
+    /// for the length the stand-in for afinfo states.
+    static let sound = Data(MPEG4TestFile.box("mdat", [UInt8](repeating: 0, count: 65_536)))
+    /// A movie whose one sound track says it holds Opus.
+    static let opus = Data(MPEG4TestFile.header(MPEG4TestFile.opus())) + sound
+    /// An Ogg file that says it holds a second of Opus.
+    static let ogg = Data(OggStreamBuilder.opusStream(granule: 48_312))
+
+    // MARK: - Fixtures
+
+    /// A library whose conversions write a second of silent AAC, and that
+    /// AAC.
+    func makeWorld(_ label: String) throws -> (world: IntegrationWorld, aac: Data) {
+        let world = try makeIntegrationWorld(label)
+        let aac = try makeSandboxDirectory("\(label) Converter").appendingPathComponent("silence.m4a")
+        world.library.oggConversion.tool = try .writingSilence(at: aac)
+        return (world, try Data(contentsOf: aac))
+    }
+
+    /// A book of one file, `name`, holding `aac`, indexed, listed, and read
+    /// up to its fifth character; a test then writes over the file, as though
+    /// it had held that all along.
+    func makeBook(_ name: String, from aac: Data, in world: IntegrationWorld) throws -> (book: Book, file: URL) {
+        let book = try world.makeOneFileAudioBook(
+            title: (name as NSString).deletingPathExtension,
+            fileName: name,
+            savedPosition: ReadingPosition(chapterIndex: 0, characterOffset: 5)
+        ) { file in
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try aac.write(to: file)
+        }
+        return (book, URL(fileURLWithPath: book.filePath))
+    }
+
+    /// "Harbor Dramas", a book of three tracks in the reverse of their names'
+    /// order: silence that needs no conversion, a file of Opus, and `last`,
+    /// which holds `sound`. Its folder of tracks comes with it.
+    func makeBookOfTracks(
+        endingWith last: String,
+        holding sound: Data,
+        in world: IntegrationWorld
+    ) throws -> (book: Book, tracks: URL) {
+        let packageName = "\(UUID().uuidString).tmb"
+        let tracks = TextMouthPaths.tmbPath(folderPath: world.folder.path, tmbName: packageName)
+            .appendingPathComponent("Tracks", isDirectory: true)
+        try AudioTestFixtures.writeSilence(to: tracks.appendingPathComponent("01.wav"))
+        try Self.opus.write(to: tracks.appendingPathComponent("02.m4a"))
+        try sound.write(to: tracks.appendingPathComponent(last))
+        try Data(#"{"order": ["\#(last)", "02.m4a", "01.wav"]}"#.utf8).write(to: tracks.appendingPathComponent(AudioManifest.fileName))
+        let book = try world.indexAndList(Book(
+            title: "Harbor Dramas", format: .audio, filePath: tracks.path, md5Hash: UUID().uuidString,
+            folderPath: world.folder.path, tmbDirectoryName: packageName
+        ), lasting: 1)
+        return (book, tracks)
+    }
+
+    /// Has each conversion in `world` run the shell's `command` once the
+    /// stand-in has made its copy, "$2", of the file it reads, "$3".
+    func afterEachCopy(in world: IntegrationWorld, run command: String) {
+        let copy = world.library.oggConversion.tool.command
+        world.library.oggConversion.tool.command = { source, output, info, target in
+            let arguments = copy(source, output, info, target).arguments
+            return (URL(fileURLWithPath: "/bin/sh"), ["-c", #"cp "$1" "$2" && "# + command, "sh"] + arguments + [source.path])
+        }
+    }
+
+    /// Waits for the conversion of `book` that something asked for.
+    func waitForConversion(of book: Book, in world: IntegrationWorld, line: UInt = #line) async {
+        let ended = await eventually(timeout: 30) { !world.library.oggConversion.isConverting(book.id) }
+        XCTAssertTrue(ended, "The conversion of \(book.title) never ended", line: line)
+    }
+
+    /// The hidden files beside `file`, which a conversion must not leave.
+    func hiddenFiles(beside file: URL) -> [String] {
+        OggTestFixtures.names(in: file.deletingLastPathComponent()).filter { $0.hasPrefix(".") }
+    }
+}

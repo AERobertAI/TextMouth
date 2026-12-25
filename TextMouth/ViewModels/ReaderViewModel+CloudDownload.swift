@@ -142,12 +142,17 @@ struct ReaderCloudSession {
     /// Watches for the files the reader does without while it reads the
     /// book's saved text (FR115).
     var missingFilesWatch: AnyCancellable?
+    /// A Play that waits for the book's audio to be converted (FU81).
+    var conversionWait: ReaderConversionWait?
+    /// Loads a book whose audio had to be converted before it could be read,
+    /// once it is.
+    var loadsOnceConverted: AnyCancellable?
 }
 
 // MARK: - Announcements
 
-/// Which of a download's milestones VoiceOver has heard: 25, 50, and 75
-/// percent, each at most once. When progress jumps past several at once,
+/// Which milestones of a download, or of a conversion a Play waits for,
+/// VoiceOver has heard: 25, 50, and 75 percent, each at most once. When progress jumps past several at once,
 /// only the highest is announced.
 struct ReaderDownloadAnnouncements: Equatable {
     /// The milestones, in percent.
@@ -159,7 +164,12 @@ struct ReaderDownloadAnnouncements: Equatable {
     /// The milestone `progress` has newly reached, which is now counted as
     /// announced; nil when it reached none.
     mutating func milestone(reachedBy progress: BookDownloadProgress) -> Int? {
-        guard let reached = Self.milestones.last(where: { progress.percent >= $0 && $0 > announcedPercent }) else {
+        milestone(reachedAt: progress.percent)
+    }
+
+    /// The milestone newly reached at `percent`, as above.
+    mutating func milestone(reachedAt percent: Int) -> Int? {
+        guard let reached = Self.milestones.last(where: { percent >= $0 && $0 > announcedPercent }) else {
             return nil
         }
         announcedPercent = reached

@@ -545161,6 +545161,42 @@
         }
       }
     },
+    "oggConversion.cancelHint" : {
+      "comment" : "VoiceOver hint of the Cancel button shown while a book's audio is converted to a format TextMouth plays.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stops converting this book's audio and leaves the book as it was."
+          }
+        }
+      }
+    },
+    "oggConversion.cancelled" : {
+      "comment" : "What VoiceOver hears once the person cancelled the conversion of a book's audio to a format TextMouth plays. %@ is the book's title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conversion cancelled. “%@” is unchanged."
+          }
+        }
+      }
+    },
+    "oggConversion.inLine" : {
+      "comment" : "Shown in place of the percent done while a book waits for another book's audio to be converted to a format TextMouth plays.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for another conversion to finish"
+          }
+        }
+      }
+    },
     "oggConversion.notEnoughSpace.converts" : {
       "comment" : "Message of the alert about one book's audio that waits for disk space. %@ is what the book needs, such as \"“Harbor Dramas” needs 4.2 GB free\".",
       "extractionState" : "manual",
@@ -545941,9 +545977,33 @@
         }
       }
     },
+    "oggConversion.stoodStill" : {
+      "comment" : "What VoiceOver hears when TextMouth runs again after the device had it pause, as on a Mac that slept or an iPhone that showed another app, while it converted a book's audio. The book, which the person had tried to play, won't start by itself any more. %@ is the book's title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth was paused, and so was the conversion of “%@”. It goes on now, but the book won't start by itself."
+          }
+        }
+      }
+    },
+    "oggConversion.stoppedBySystem" : {
+      "comment" : "What VoiceOver hears once iOS stopped the conversion of a book's audio to a format TextMouth plays. %@ is the book's title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS stopped converting the audio of “%@”. The book is unchanged."
+          }
+        }
+      }
+    },
     "oggConversionProgress.count" : {
       "comment" : "The total of the count in the overlay titled Converting Audio: how many audio tracks of a book are being converted. %lld is the number of tracks. Follows \"12 of\".",
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "variations" : {
@@ -546597,6 +546657,18 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "正在轉換音訊：「%2$@」，%1$@"
+          }
+        }
+      }
+    },
+    "oggConversionProgress.percent" : {
+      "comment" : "How much of a book's audio has been converted to a format TextMouth plays, shown in the overlay titled Converting Audio and spoken now and then. %lld is the percent done, from 0 to 100.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld percent converted"
           }
         }
       }
@@ -626750,7 +626822,7 @@
       }
     },
     "readerOgg.beingConverted" : {
-      "comment" : "Why a book's audio can't be played, edited, or transcribed yet: TextMouth is converting it from a format it doesn't play.",
+      "comment" : "Why a book's audio can't be edited or transcribed yet, or the book removed: TextMouth is converting the audio from a format it doesn't play.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -626906,163 +626978,187 @@
       }
     },
     "readerOgg.conversionFailed" : {
-      "comment" : "Why a book's audio can't be played, edited, or transcribed: converting it from a format TextMouth doesn't play has failed since TextMouth started.",
+      "comment" : "Why a book's audio can't be played, edited, or transcribed: converting it from a format TextMouth doesn't play has failed.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "تعذّر تحويل صوت هذا الكتاب إلى تنسيق يشغّله TextMouth. للمحاولة مرة أخرى، أنهِ TextMouth وأعد فتحه، ثم شغّل الكتاب."
           }
         },
         "bn" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "এই বইয়ের অডিও TextMouth চালাতে পারে এমন ফরম্যাটে রূপান্তর করা যায়নি। আবার চেষ্টা করতে TextMouth থেকে প্রস্থান করে সেটি আবার খুলুন, তারপর বইটি চালান।"
           }
         },
         "de" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "Das Audio dieses Buchs konnte nicht in ein Format umgewandelt werden, das TextMouth wiedergibt. Um es erneut zu versuchen, beende TextMouth, öffne es wieder und starte dann die Wiedergabe des Buchs."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This book's audio could not be converted to a format TextMouth plays. To try again, quit and reopen TextMouth, then play the book."
+            "value" : "This book's audio could not be converted to a format TextMouth plays. To try again, play the book."
           }
         },
         "es" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "No se pudo convertir el audio de este libro a un formato que TextMouth pueda reproducir. Para volver a intentarlo, cierra TextMouth, ábrelo de nuevo y reproduce el libro."
           }
         },
         "fa" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "صدای این کتاب به قالبی که TextMouth پخش می‌کند تبدیل نشد. برای تلاش دوباره، از TextMouth خارج شوید و دوباره آن را باز کنید، سپس کتاب را پخش کنید."
           }
         },
         "fr" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "L’audio de ce livre n’a pas pu être converti dans un format que TextMouth peut lire. Pour réessayer, quittez puis rouvrez TextMouth, et lisez le livre."
           }
         },
         "he" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "לא ניתן היה להמיר את השמע של הספר הזה לפורמט ש-TextMouth מנגן. כדי לנסות שוב, צא מ-TextMouth ופתח אותו מחדש, ואז נגן את הספר."
           }
         },
         "hi" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "इस पुस्तक का ऑडियो ऐसे फ़ॉर्मैट में नहीं बदला जा सका जिसे TextMouth चलाता है। फिर से प्रयास करने के लिए TextMouth को छोड़कर दोबारा खोलें, फिर पुस्तक चलाएँ।"
           }
         },
         "id" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "Audio buku ini tidak dapat dikonversi ke format yang dapat diputar TextMouth. Untuk mencoba lagi, keluar lalu buka kembali TextMouth, kemudian putar buku ini."
           }
         },
         "it" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "Non è stato possibile convertire l’audio di questo libro in un formato che TextMouth riproduce. Per riprovare, esci da TextMouth e riaprilo, poi riproduci il libro."
           }
         },
         "ja" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "このブックのオーディオを、TextMouth が再生できるフォーマットに変換できませんでした。もう一度試すには、TextMouth を終了して開き直してから、ブックを再生してください。"
           }
         },
         "ko" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "이 책의 오디오를 TextMouth가 재생하는 포맷으로 변환할 수 없었습니다. 다시 시도하려면 TextMouth를 종료한 뒤 다시 열고 책을 재생하십시오."
           }
         },
         "nl" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "De audio van dit boek kon niet worden geconverteerd naar een formaat dat TextMouth afspeelt. Om het opnieuw te proberen, sluit je TextMouth af, open je het opnieuw en speel je het boek af."
           }
         },
         "pl" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "Nie udało się przekonwertować dźwięku tej książki na format, który TextMouth odtwarza. Aby spróbować ponownie, zakończ TextMouth i otwórz go ponownie, a potem odtwórz książkę."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "Não foi possível converter o áudio deste livro para um formato que o TextMouth reproduz. Para tentar novamente, encerre o TextMouth, abra-o de novo e reproduza o livro."
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "Не удалось преобразовать звук этой книги в формат, который TextMouth воспроизводит. Чтобы повторить попытку, завершите TextMouth, откройте его заново и воспроизведите книгу."
           }
         },
         "sv" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "Ljudet i den här boken kunde inte konverteras till ett format som TextMouth spelar upp. Försök igen genom att avsluta TextMouth, öppna det på nytt och spela upp boken."
           }
         },
         "th" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "แปลงเสียงของหนังสือนี้เป็นรูปแบบที่ TextMouth เล่นได้ไม่สำเร็จ หากต้องการลองอีกครั้ง ให้ออกจาก TextMouth แล้วเปิดใหม่ จากนั้นเล่นหนังสือ"
           }
         },
         "tr" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "Bu kitabın sesi TextMouth'un oynattığı bir biçime dönüştürülemedi. Tekrar denemek için TextMouth'tan çıkıp yeniden açın, sonra kitabı oynatın."
           }
         },
         "uk" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "Аудіо цієї книги не вдалося перетворити на формат, який TextMouth відтворює. Щоб спробувати знову, завершіть TextMouth, відкрийте його знову й відтворіть книгу."
           }
         },
         "ur" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "اس کتاب کا آڈیو ایسے فارمیٹ میں تبدیل نہیں ہو سکا جسے TextMouth چلاتا ہے۔ دوبارہ کوشش کے لیے TextMouth بند کر کے دوبارہ کھولیں، پھر کتاب چلائیں۔"
           }
         },
         "vi" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "Không chuyển đổi được âm thanh của sách này sang định dạng mà TextMouth phát được. Để thử lại, hãy thoát rồi mở lại TextMouth, sau đó phát sách."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "无法将此图书的音频转换为 TextMouth 可播放的格式。要重试，请退出并重新打开 TextMouth，然后播放图书。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "此書的音訊無法轉換為 TextMouth 可播放的格式。若要再試一次，請結束並重新打開 TextMouth，然後播放這本書。"
           }
         }
       }
     },
+    "readerOgg.converting" : {
+      "comment" : "What VoiceOver hears after Play for a book whose audio TextMouth converts first to a format it plays.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Converting this book's audio. The book starts when that finishes."
+          }
+        }
+      }
+    },
+    "readerOgg.convertingPercent" : {
+      "comment" : "What VoiceOver hears after Play for a book whose audio TextMouth is converting already to a format it plays. %lld is the percent done, from 1 to 99.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Converting this book's audio, %lld percent done. The book starts when that finishes."
+          }
+        }
+      }
+    },
     "readerOgg.needsConverting" : {
-      "comment" : "Why a book's audio can't be played, edited, or transcribed yet: it is in a format TextMouth doesn't play, and TextMouth starts converting it now.",
+      "comment" : "Why a book's audio can't be shown, edited, or transcribed yet: it is in a format TextMouth doesn't play, and TextMouth starts converting it now.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -627213,6 +627309,18 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "此書的音訊需要轉換為 TextMouth 可播放的格式。TextMouth 正在轉換。請在完成後再試一次。"
+          }
+        }
+      }
+    },
+    "readerOgg.waitsItsTurn" : {
+      "comment" : "What VoiceOver hears after Play for a book whose audio must be converted to a format TextMouth plays, while it converts another book's. %@ is the other book's title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This book's audio will be converted after that of “%@”. The book starts when that finishes."
           }
         }
       }
