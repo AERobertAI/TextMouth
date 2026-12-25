@@ -61,6 +61,19 @@ enum AudioEditError: LocalizedError, Equatable, Sendable {
         ])
     }
 
+    /// What `historyInCloud` says: on the Mac why, and what to do about it; on
+    /// the iPhone only what to do, since the first sentence names the Mac.
+    static func historyIsInCloud(isPhone: Bool = ThisDevice.isPhone) -> String {
+        // Translators: Ends a message saying a file of the book is only in the cloud and isn't on this Mac yet: what to do about it.
+        let advice = InterfaceText.line("audioEditError.historyInCloud.downloaded", "Try again once the book has downloaded.")
+        guard !isPhone else { return advice }
+        return SentenceWording.joined([
+            // Translators: Said when the audio editor can't open a book: its edit history is only in the cloud. A second sentence says to try again once the book has downloaded.
+            InterfaceText.line("audioEditError.historyInCloud.only", "The edit history is only in the cloud, not on this Mac yet."),
+            advice
+        ])
+    }
+
     var errorDescription: String? {
         switch self {
         case .bookNotInLibrary:
@@ -76,12 +89,7 @@ enum AudioEditError: LocalizedError, Equatable, Sendable {
             // Translators: Said when an audio file that the edits need is missing. %@ is its path inside the book's package.
             return InterfaceText.line("audioEditError.missingAudio", "The audio file “\(path)” that the edits need is missing from the book.")
         case .historyInCloud:
-            return SentenceWording.joined([
-                // Translators: Said when the audio editor can't open a book: its edit history is only in the cloud. A second sentence says to try again once the book has downloaded.
-                InterfaceText.line("audioEditError.historyInCloud.only", "The edit history is only in the cloud, not on this Mac yet."),
-                // Translators: Ends a message saying a file of the book is only in the cloud and isn't on this Mac yet: what to do about it.
-                InterfaceText.line("audioEditError.historyInCloud.downloaded", "Try again once the book has downloaded.")
-            ])
+            return Self.historyIsInCloud()
         case .historyFromNewerVersion:
             // Translators: Said when the book's saved edit history was written by a later version of TextMouth than this one.
             return InterfaceText.line("audioEditError.historyFromNewerVersion", "A newer TextMouth edited this audio, so this version leaves its edits alone.")

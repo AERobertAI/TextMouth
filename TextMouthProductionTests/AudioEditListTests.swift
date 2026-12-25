@@ -460,6 +460,11 @@ final class AudioEditListTests: XCTestCase {
             XCTAssertEqual(error as? AudioEditError, .historyInCloud)
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: AudioEditPackage.historyURL(in: package).path))
+        XCTAssertEqual(
+            AudioEditError.historyIsInCloud(isPhone: false),
+            "The edit history is only in the cloud, not on this Mac yet. Try again once the book has downloaded."
+        )
+        XCTAssertEqual(AudioEditError.historyIsInCloud(isPhone: true), "Try again once the book has downloaded.")
 
         SyncActivity.set(false)
         XCTAssertEqual(AudioEditHistoryStore.read(fromPackage: package, bookFile: "Ferry.m4b"), .found(AudioEditHistory(), .noRecord))
