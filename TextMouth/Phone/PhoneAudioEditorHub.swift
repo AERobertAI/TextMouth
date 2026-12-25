@@ -559,7 +559,8 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
     func action(for request: RemoteMediaCommandRequest) -> (@MainActor @Sendable () -> Void)? {
         switch request {
         case .play, .pause, .togglePlayPause:
-            return screen == nil ? nil : { [weak self] in self?.carryOut(request) }
+            guard screen != nil else { return nil }
+            return { [weak self] in self?.carryOut(request) }
         case .skipForward, .skipBackward, .nextTrack, .previousTrack:
             return nil
         }
