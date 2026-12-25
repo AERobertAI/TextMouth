@@ -129,6 +129,26 @@ def is_hosted_mac(environment):
             and environment.get("RUNNER_OS") == "macOS")
 
 
+def wait_for_audio_output(order, clock, wait=AUDIO_WAIT_SECONDS, poll=AUDIO_POLL_SECONDS):
+    """Waits up to `wait` seconds for the sound service to answer with an output device (TL103). `order(*command)` runs one
+    command and returns its exit status; `clock()` returns seconds. Returns True once an output device is reported, or False
+    when the limit passes without one."""
+    deadline = clock() + wait
+    while order(*AUDIO_OUTPUT_CHECK) != 0:
+        left = deadline - clock()
+        if left <= 0:
+            return False
+        order("sleep", str(min(poll, max(1, int(left)))))
+    return True
+
+
+def restart_audio(order, clock, wait=AUDIO_WAIT_SECONDS, poll=AUDIO_POLL_SECONDS):
+    """Restarts coreaudiod and waits up to `wait` seconds for the sound service to answer with an output device (TL103).
+    Shared by make_ready and runner_sound_restarts.py so the measurement restarts audio exactly as make_ready does."""
+    order("sudo", "killall", "coreaudiod")
+    return wait_for_audio_output(order, clock, wait=wait, poll=poll)
+
+
 def is_missing(folder):
     """Whether there surely is no `folder`: one that can't be looked at may be there."""
     try:
@@ -163,6 +183,8 @@ def commands_of(part, root, folder, request_file):
     if part.kind == "speed":
         source, program = agents / "probes" / "machine-speed.swift", root / WORK / "machine-speed"
         return [*tools, ["swiftc", "-O", str(source), "-o", str(program)], [str(program), SPEED_ROUNDS]]
+    if part.kind == "sound-restarts":
+        return [*tools, ["python3", "-I", "-B", str(agents / "runner_sound_restarts.py")]]
     if part.kind == "practice":
         return [*tools, ["sleep", str(part.request.get("seconds", 1))]]
     if part.kind == "iphone-tests":
@@ -425,20 +447,14 @@ class Job:
                     order(*command)
             # Asked only after a part that had one: asking starts the simulators' service. End CoreSimulatorService before
             # restarting coreaudiod so no later part inherits a copy that outlived earlier restarts (unproven guess, TL103).
-            if "iphone-tests" in kinds:
+            if kinds & {"iphone-tests", "sound-restarts"}:
                 order("xcrun", "simctl", "shutdown", "all")
                 order("xcrun", "simctl", "erase", "all")
                 order("sudo", "killall", "-9", SIMULATOR_SERVICE)
         # As the other jobs do before their tests (tests.yml, "Restart the audio service"), restart coreaudiod and wait
         # until the sound service answers with an output device, up to AUDIO_WAIT_SECONDS, instead of a fixed sleep (TL103).
-        order("sudo", "killall", "coreaudiod")
-        deadline = self.clock() + AUDIO_WAIT_SECONDS
-        while order(*AUDIO_OUTPUT_CHECK) != 0:
-            left = deadline - self.clock()
-            if left <= 0:
-                notes.append(f"the sound service gave no output device in {AUDIO_WAIT_SECONDS} s")
-                break
-            order("sleep", str(min(AUDIO_POLL_SECONDS, max(1, int(left)))))
+        if not restart_audio(order, self.clock):
+            notes.append(f"the sound service gave no output device in {AUDIO_WAIT_SECONDS} s")
         if order("pgrep", "-x", "VoiceOver") == 0:
             notes.append("VoiceOver was still on")
         self.keep_state()
