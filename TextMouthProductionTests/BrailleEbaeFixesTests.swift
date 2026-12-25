@@ -615,9 +615,22 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         for table in [contracted, uncontracted] {
             try assertComeBack(
                 ["4,500", "1,234,567", "10:30", "3.14", "0.5", "1/2", "12/25/98", "1960-62", "1-1-98", "1-800-555-1234", "$4,500.25", "4,500-5,000",
-                 "$4.50-$5.50", "10-1/2"],
+                 "$4.50-$5.50"],
                 table, alone: false
             )
+        }
+    }
+
+    /// "In a mixed number, the fraction is joined to the whole number by a hyphen, and the number sign is not repeated"
+    /// (Rule VII.28.d(1)), so 2½ is ⠼⠃⠤⠁⠌⠃. It read "2-1/2"; two numbers have a sign each.
+    func testAMixedNumberHasASpace() throws {
+        let samples = [
+            // The rule's own (d(1) and (2)).
+            ("#B-A/B", "2 1/2"), ("#HE-E/AF", "85 5/16"), ("#A-A/B--#A/D", "1 1/2 -- 1/4"), ("#D-#D-C/H", "4-4 3/8"), ("#A/B-#A", "1/2-1"),
+            ("4#AE.BB-A/B", "$15.22-1/2"), ("#AIFJ-FA/FB", "1960-61/62"),
+        ]
+        for table in [contracted, uncontracted] {
+            XCTAssertEqual(try readings(samples.map(\.0), table).map(\.text), samples.map(\.1), table)
         }
     }
 
@@ -640,8 +653,7 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
             try assertComeBack(["5-6th", "17-18th", "20-21st", "2-3rd", "21-22nd"], table, alone: false)
         }
         try assertComeBack(["40-head", "40-and-a-half", "3-festival"], contracted, alone: true)
-        try assertFixed([("#AJ-A/B99", "10-1/2*"), ("7#AJ-A/B7'''& S ON", "(10-1/2). . .and so on")])
-        try assertComeBack(["5-1/16th"], contracted, alone: false)
+        try assertFixed([("#AJ-A/B99", "10 1/2*"), ("7#AJ-A/B7'''& S ON", "(10 1/2). . .and so on"), ("#E-A/AF?", "5 1/16th")])
     }
 
     /// The letters after a number, with a letter sign or as an ordinal's
@@ -664,8 +676,8 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
                 ("#AC.B;B", "13.2b"), ("#E.;B", "5.b"), ("#B3;,B", "2:B"), ("#F.D.E", "6.4.5"),
                 // The letter sign tells a word of the letters a to j from a number (EBAE, Rule II.12.a(1)).
                 ("#B-;CAB", "2-cab"), ("#C-;EGG", "3-egg"),
-                // A mixed number has a hyphen (EBAE, Rule VII.28.d), and a decimal may have no zero (28.f).
-                ("#HE-E/AF", "85-5/16"), ("#.GE-A.E", ".75-1.5"),
+                // A decimal may have no zero (EBAE, Rule VII.28.f).
+                ("#.GE-A.E", ".75-1.5"),
             ]
             XCTAssertEqual(try readings(samples.map(\.0), table).map(\.text), samples.map(\.1), table)
         }

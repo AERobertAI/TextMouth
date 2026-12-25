@@ -1773,12 +1773,30 @@ reads_as_number(const widechar *cells, int i, int end, int contracted) {
 }
 
 /*
+ * Whether the fraction of a mixed number is at `cells[i]`, after the hyphen that joins it
+ * to its whole number and has no number sign after it, "2½" ⠼⠃⠤⠁⠌⠃ (Rule VII.28.d(1)).
+ * Its denominator is one that print has there, for liblouis writes "1960-61/62" so too.
+ */
+static int
+is_mixed_fraction(const widechar *cells, int i, int end) {
+	/* 2 to 9, 10, 12, 16, 32, and 64. */
+	static const char *const denominators[] = {"b", "c", "d", "e", "f", "g", "h", "i", "aj", "ab", "af", "cb", "fd"};
+	int stop;
+	while (is_digit_at(cells, i, end)) i++;
+	if (i >= end || cells[i] != CELL_34) return 0;
+	for (stop = i + 1; is_digit_at(cells, stop, end); stop++) {}
+	return spells_one_of(cells, i + 1, stop, denominators, sizeof denominators / sizeof denominators[0]);
+}
+
+/*
  * Writes the number whose sign ⠼ is at `cells[i]`, with a digit or a decimal
  * point after it, as liblouis reads it right (the comment above), and
  * returns the cell after the number.
  */
 static int
 put_number(const widechar *cells, int i, int end, int contracted, cell_list *out) {
+	/* Whether the number so far is digits alone. */
+	int is_whole = 1;
 	/* The sign, and the point of ".5" (⠼⠨⠑), which liblouis reads right. */
 	put_cell(out, cells[i++]);
 	if (cells[i] == CELL_46) put_cell(out, cells[i++]);
@@ -1788,13 +1806,15 @@ put_number(const widechar *cells, int i, int end, int contracted, cell_list *out
 		joint = joint_length(cells, i, end);
 		if (joint > 0 && reads_as_number(cells, i + joint, end, contracted)) {
 			/* liblouis reads a hyphen and a slash right before a sign. */
-			put_cells(out, cells, i, i + joint);
+			if (is_whole && joint == 1 && is_mixed_fraction(cells, i + joint, end)) put_cell(out, CELL_BLANK);
+			else put_cells(out, cells, i, i + joint);
 			i += joint;
 		} else if (is_number_mark(cells, i, end)) {
 			put_cell(out, cells[i++] | OWN_DOTS);
 		} else {
 			break;
 		}
+		is_whole = 0;
 		put_cell(out, CELL_3456);
 	}
 	/* The point before a letter, "5.b" ⠼⠑⠨⠰⠃ (the manual, 17.5a), and the
