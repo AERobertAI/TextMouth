@@ -15,8 +15,9 @@ import Foundation
 ///   their order in the library, and their folders; and which books the
 ///   reading list holds, in its order (FR09).
 /// - **Sort keys**: a field a sort, the Recent category, or a search reads:
-///   the title, the author, the metadata language (whose articles a title
-///   may be sorted without, `LeadingArticles`), the dates added and last
+///   the title, the author, the series and the narrator, the metadata
+///   language (whose articles a title may be sorted without,
+///   `LeadingArticles`), the dates added and last
 ///   opened, the manual order, and the book's file (its path and content
 ///   hash, which the size a File Size sort measures follows).
 ///
@@ -416,8 +417,8 @@ private extension Book {
     /// reads: its ID, folder, and feed link (membership: a feed's items are
     /// listed by their feed, FR11), its format (which a view's format
     /// condition tests, and which tells an episode from an article), the
-    /// fields sorts and Recently Opened order by, the title and author a
-    /// search matches, the metadata language whose articles a title sorts
+    /// fields sorts and Recently Opened order by, the title, author, series,
+    /// and narrator a search matches, the metadata language whose articles a title sorts
     /// and is searched without (`LeadingArticles`), and the file path and
     /// content hash a measured size follows.
     func hasSameListFields(as other: Book) -> Bool {
@@ -427,6 +428,7 @@ private extension Book {
             && format == other.format
             && title == other.title
             && author == other.author
+            && details == other.details
             && epubLanguage == other.epubLanguage
             && dateAdded == other.dateAdded
             && lastOpened == other.lastOpened

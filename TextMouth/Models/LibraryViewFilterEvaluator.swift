@@ -368,8 +368,9 @@ enum LibraryViewFilterEvaluator {
 
     /// Whether `query`, lowercased already, is in `title` or `author`,
     /// ignoring case as the Library window's search matches
-    /// (`LibraryViewModel.displayedBooks(at:matching:)`). An empty text is in
-    /// every one, as an empty search narrows nothing.
+    /// (`LibraryViewModel.displayedBooks(at:matching:)`), which looks in the
+    /// series and the narrator too. An empty text is in every one, as an
+    /// empty search narrows nothing.
     private static func contains(_ query: String, title: String, author: String) -> Bool {
         query.isEmpty || title.lowercased().contains(query) || author.lowercased().contains(query)
     }

@@ -170,12 +170,15 @@ enum SyncKey: Hashable, Codable, Sendable {
     /// field carries. A TextMouth before it knows no `bookValue/` key and leaves its entries out; this
     /// one keeps an entry whose name it does not know, a later TextMouth's, and applies it to nothing.
     case bookValue(UUID, name: String)
+    /// A rule of a list, by what it does (FR117, `SyncRules`), the list's order, and the cleanup rules'
+    /// version and date. A TextMouth before it knows none of the three and leaves their entries out.
+    case rule(SyncRuleList, id: String), ruleOrder(SyncRuleList), ruleEdition(SyncRuleList)
 
     /// The key as one line of text, which is how a file holds it and how
     /// keys are sorted: `book/<id>/<field>`, `bookmark/<book id>/<id>`,
     /// `folder/<id>/<field>`, `readingList/<book id>`,
-    /// `readingListOption/<option>`, `feed/<id>/<field>`, and `bookValue/<book id>/<name>`, with
-    /// lower-case IDs.
+    /// `readingListOption/<option>`, `feed/<id>/<field>`, `bookValue/<book id>/<name>`,
+    /// `rule/<list>/<id>`, `ruleOrder/<list>`, and `ruleEdition/<list>`, with lower-case IDs.
     var text: String {
         switch self {
         case .book(let id, let field): return "book/\(Self.text(of: id))/\(field.rawValue)"
@@ -186,6 +189,9 @@ enum SyncKey: Hashable, Codable, Sendable {
         case .feed(let id, let field): return "feed/\(Self.text(of: id))/\(field.rawValue)"
         case .feedSeen(let address, let item): return "feedSeen/\(address)/\(item)"
         case .bookValue(let id, let name): return "bookValue/\(Self.text(of: id))/\(name)"
+        case .rule(let list, let id): return "rule/\(list.rawValue)/\(id)"
+        case .ruleOrder(let list): return "ruleOrder/\(list.rawValue)"
+        case .ruleEdition(let list): return "ruleEdition/\(list.rawValue)"
         }
     }
 
@@ -218,6 +224,12 @@ enum SyncKey: Hashable, Codable, Sendable {
         case ("bookValue", 3):
             guard let id = UUID(uuidString: parts[1]), BookSharedValues.isName(parts[2]) else { return nil }
             self = .bookValue(id, name: parts[2])
+        case ("rule", 3):
+            guard let list = SyncRuleList(rawValue: parts[1]), SyncRules.isID(parts[2]) else { return nil }
+            self = .rule(list, id: parts[2])
+        case ("ruleOrder", 2), ("ruleEdition", 2):
+            guard let list = SyncRuleList(rawValue: parts[1]) else { return nil }
+            self = parts[0] == "ruleOrder" ? .ruleOrder(list) : .ruleEdition(list)
         default:
             return nil
         }
@@ -427,6 +439,8 @@ struct SyncApplication: Sendable {
     var appliedKeys: Set<SyncKey>
     /// What the merge does to the feeds (FR56); nothing for a merge made without them.
     var feeds = SyncFeedApplication()
+    /// What the merge does to the lists of rules (FR117); nothing for a merge made without them.
+    var rules = SyncRuleApplication()
     /// The books this device holds whose winning content names another version than the one it holds
     /// (B37), in the library's order. None of their `content` keys is in `appliedKeys`.
     var contentUpdates: [SyncContentUpdate] = []

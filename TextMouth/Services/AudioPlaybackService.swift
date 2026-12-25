@@ -1995,6 +1995,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
                 result.album = header.tags.album
                 result.genre = header.tags.genre
                 result.year = header.tags.date
+                result.details = header.tags.details
                 result.duration = durationString(header.duration)
                 return result
             }
@@ -2014,20 +2015,23 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
 
     /// The tags AVFoundation gives `asset` a common name for, each empty when
     /// the file has none or it can't be read; a creator stands in for an
-    /// artist that is missing.
+    /// artist that is missing. The details, none of which has such a name,
+    /// come from every tag the file has (`AudiobookTags`).
     private static func commonTags(of asset: AVURLAsset) async -> OwnAudioTags {
         let items = (try? await asset.load(.commonMetadata)) ?? []
         /// The first text the file has under `identifier`.
         func text(_ identifier: AVMetadataIdentifier) async -> String {
             (try? await AVMetadataItem.metadataItems(from: items, filteredByIdentifier: identifier).first?.load(.stringValue)) ?? ""
         }
-        let artist = await text(.commonIdentifierArtist)
+        var artist = await text(.commonIdentifierArtist)
+        if artist.isEmpty { artist = await text(.commonIdentifierCreator) }
         return OwnAudioTags(
             title: await text(.commonIdentifierTitle),
-            artist: artist.isEmpty ? await text(.commonIdentifierCreator) : artist,
+            artist: artist,
             album: await text(.commonIdentifierAlbumName),
             genre: await text(.commonIdentifierType),
-            date: await text(.commonIdentifierCreationDate)
+            date: await text(.commonIdentifierCreationDate),
+            details: await AudiobookTags.details(ofAsset: asset, author: artist)
         )
     }
 
@@ -2035,7 +2039,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// extension `fileFormat` that lasts `duration` seconds.
     private static func metadata(_ tags: OwnAudioTags, lasting duration: TimeInterval?, fileFormat: String) -> AudioMetadata {
         AudioMetadata(title: tags.title, artist: tags.artist, album: tags.album, genre: tags.genre,
-                      year: tags.date, duration: duration.map(durationString) ?? "", fileFormat: fileFormat)
+                      year: tags.date, details: tags.details, duration: duration.map(durationString) ?? "", fileFormat: fileFormat)
     }
 
     /// `seconds` as the library shows a length: `h:mm:ss` from an hour on,

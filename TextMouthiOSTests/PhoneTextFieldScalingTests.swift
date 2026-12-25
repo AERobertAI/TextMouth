@@ -245,15 +245,36 @@ final class PhoneTextFieldScalingTests: XCTestCase {
         }
     }
 
-    /// Book Information's title and author, fields that grow to several lines
-    /// (a UITextView, where a one-line field is a UITextField).
+    /// Book Information's title, author, series, and number in the series,
+    /// fields that grow to several lines (a UITextView, where a one-line field
+    /// is a UITextField).
     func testTheBookInformationSheetsFieldsGrowWithTheTextSize() throws {
         let book = makeBook()
         let library = LibraryViewModel(initializeServices: false)
         library.library = Library(books: [book])
-        try assertEveryInputGrows("The Book Information sheet", expected: 2) {
+        try assertEveryInputGrows("The Book Information sheet", expected: 4) {
             NavigationStack { PhoneBookInfoSheet(book: book, library: library, info: .simple) }
         }
+    }
+
+    /// An audiobook's Book Information has the narrator's line too (FR114),
+    /// beside its title, artist, series, number, album, genre, and year, and
+    /// an EPUB's only when its file names a narrator.
+    func testOnlyAnAudiobookOrANarratedBookHasANarratorsLine() throws {
+        var audiobook = makeBook()
+        audiobook.format = .audio
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [audiobook])
+        let recording = try host(PhoneBookInfoSheet(book: audiobook, library: library, info: .audio(AudioMetadata(title: "Night trams"), isCloudOnly: false)))
+        XCTAssertEqual(textInputs(in: recording.view).count, 8, "The audiobook's fields")
+
+        let books = ownBookAndFeedArticle()
+        guard case .epub(var metadata, let isCloudOnly) = books.info else { return XCTFail("The fixture is an EPUB") }
+        let text = try host(PhoneBookInfoSheet(book: books.own, library: books.library, info: books.info))
+        XCTAssertEqual(textInputs(in: text.view).count, 6, "The fields of an EPUB that names no narrator")
+        metadata.details.narrator = "Ute Halvorsen"
+        let narrated = try host(PhoneBookInfoSheet(book: books.own, library: books.library, info: .epub(metadata, isCloudOnly: isCloudOnly)))
+        XCTAssertEqual(textInputs(in: narrated.view).count, 7, "The fields of an EPUB that names one")
     }
 
     /// What the FU62 tests host: an EPUB of the listener's own, the same EPUB

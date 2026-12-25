@@ -133,12 +133,12 @@ final class FeedItemUIBookInfoTests: XCTestCase {
     // MARK: - The Sheets as Drawn
 
     /// No field of a feed item's Book Info takes typing, where the editor of
-    /// a book of the library's own has its title and author fields, hosted
-    /// the same way.
+    /// a book of the library's own has fields for its title, author, series,
+    /// and number in the series, hosted the same way.
     func testTheReadOnlySheetHasNoFieldToType() {
         let editor = LibraryBookInfoSheet(book: Self.book, libraryViewModel: LibraryViewModel(initializeServices: false))
-        withHostedView(editor, until: { self.editableTextFields(in: $0).count >= 2 }) { hosting in
-            XCTAssertEqual(editableTextFields(in: hosting).count, 2, "the editor's title and author fields were not drawn")
+        withHostedView(editor, until: { self.editableTextFields(in: $0).count >= 4 }) { hosting in
+            XCTAssertEqual(editableTextFields(in: hosting).count, 4, "the editor's fields were not drawn")
         }
 
         let sheet = FeedItemBookInfoSheet(book: Self.episode, info: .audio(AudioMetadata(title: "Ep. 368"), isCloudOnly: false), feedTitle: "Finish It!")

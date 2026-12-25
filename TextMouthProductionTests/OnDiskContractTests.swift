@@ -354,6 +354,10 @@ final class OnDiskContractTests: XCTestCase {
             // key, read leniently; an older TextMouth keeps it among a row's unknown keys (V04), and
             // reads the book's tables with spaces whenever it reads the book's file again.
             "tableReading",
+            // FR110 and FR114: the book's series, its number there, and its narrator, with the names of those
+            // the person typed, written only for a book that has one. An optional key, read leniently; an
+            // older TextMouth from 0.5.0 on keeps it among a row's unknown keys (V04) and shows none of it.
+            "details",
         ]
         XCTAssertEqual(Set(row.keys), expected, Self.because("a library row's key", Self.keyForces))
         // Every property but the feed link is a key; the feed link is the
@@ -394,6 +398,8 @@ final class OnDiskContractTests: XCTestCase {
             "htmlReading", "webSource",
             // B26: how the book's tables are read, as in a library row.
             "tableReading",
+            // FR110 and FR114: the series, its number, and the narrator, as in a library row.
+            "details",
             // Risk 4 of the local-first research: Move to Library's note,
             // in the record alone; an older TextMouth drops it.
             "movedToLibrary",
@@ -485,6 +491,9 @@ final class OnDiskContractTests: XCTestCase {
             // B26: how a book's tables were read, so that a book added back reads them as it did, though
             // its content.md were gone. An optional key, read leniently; an older TextMouth ignores it.
             "tableReading",
+            // FR110 and FR114: the series, its number, and the narrator, so that a book added back keeps what
+            // the person typed. An optional key, read leniently; an older TextMouth ignores it.
+            "details",
         ]
         XCTAssertEqual(
             Set(written.keys),
@@ -947,6 +956,7 @@ final class OnDiskContractTests: XCTestCase {
             pageReaderVersion: "pages",
             metadataReaderVersion: "reader",
             handEdits: Book.HandEdits(fields: [.title], sinceImport: true),
+            details: BookDetails(NamedDetails(series: "Series", number: "2", narrators: ["Narrator"])),
             feedLink: FeedBookLink(feedID: UUID(), itemID: "item"),
             brailleTable: "table.ctb",
             brailleTableVersion: "liblouis",
@@ -984,6 +994,34 @@ final class OnDiskContractTests: XCTestCase {
         XCTAssertEqual(
             SyncPlaybackValues.value(of: .speech, in: scope),
             .object(["voiceID": .string("voice"), "speed": .integer(300), "pitch": .number(1.2)]), why
+        )
+    }
+
+    /// A rule (FR117) syncs under an ID made from what it does, the same in
+    /// every version of TextMouth, with its fields under the names its file
+    /// has, and its list's order and edition under keys of their own.
+    func testARuleSyncsUnderExactlyThisKeyAndValue() throws {
+        let why = Self.because("a rule's sync key or value", "two versions of TextMouth take one rule for two")
+        let rule = SubstitutionRule(name: "Town", pattern: "Bree", replacement: "Bray", caseSensitive: true, wholeWord: true)
+        let text = SyncRules(text: TextSubstitutionService.defaultRules + [rule]).values
+        XCTAssertEqual(Set(text.keys.map(\.text)), ["rule/text/a2fcc7e722c439b04c2a328f43d63d37", "ruleOrder/text"], why)
+        XCTAssertEqual(text[.rule(.text, id: "a2fcc7e722c439b04c2a328f43d63d37")], .object(["rule": .object([
+            "name": .string("Town"), "pattern": .string("Bree"), "replacement": .string("Bray"), "isRegex": .bool(false),
+            "isEnabled": .bool(true), "caseSensitive": .bool(true), "wholeWord": .bool(true),
+        ])]), why)
+
+        let copy = #"{"version": 2, "date": "2026-12-21", "rules": [{"pattern": "Froddo", "replacement": "Frodo"}]}"#
+        let cleanup = try XCTUnwrap(SyncRules(cleanup: Data(copy.utf8))).values
+        let id = "2a2a891e8b480b8a1a95ba0a5a5d6549"
+        XCTAssertEqual(cleanup, [
+            .rule(.cleanup, id: id): .object(["rule": .object([
+                "pattern": .string("Froddo"), "replacement": .string("Frodo"), "wholeWord": .bool(true),
+            ])]),
+            .ruleOrder(.cleanup): .array([.string(id)]),
+            .ruleEdition(.cleanup): .object(["version": .integer(2), "date": .string("2026-12-21")]),
+        ], why)
+        XCTAssertEqual(
+            Set(cleanup.keys.map(\.text)), ["rule/cleanup/\(id)", "ruleOrder/cleanup", "ruleEdition/cleanup"], why
         )
     }
 

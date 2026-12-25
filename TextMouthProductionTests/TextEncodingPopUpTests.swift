@@ -188,8 +188,8 @@ final class TextEncodingPopUpTests: CloudMaintenanceTestCase {
     func testThePopUpIsLabelledAndValuedForVoiceOver() throws {
         let book = try makeTextBook("Wharf", bytes: Self.russian1251, record: TextEncodingRecord(identifier: "windows-1251", source: nil))
         let sheet = LibraryBookInfoSheet(book: book, libraryViewModel: makeModel(with: [book]))
-            .frame(width: 400, height: 470)
-        try withHostedView(sheet, size: NSSize(width: 400, height: 470), until: { [self] in
+            .frame(width: 400, height: 530)
+        try withHostedView(sheet, size: NSSize(width: 400, height: 530), until: { [self] in
             accessibleControls(in: $0).contains { $0.label == TextEncodingWording.bookInfoLabel }
         }) { hosting in
             let control = try control(labelled: "Text Encoding", in: accessibleControls(in: hosting))
@@ -206,8 +206,8 @@ final class TextEncodingPopUpTests: CloudMaintenanceTestCase {
         try skipUnlessMenusMayOpen()
         let book = try makeTextBook("Wharf", bytes: Self.russian1251, record: TextEncodingRecord(identifier: "windows-1251", source: nil))
         let sheet = LibraryBookInfoSheet(book: book, libraryViewModel: makeModel(with: [book]))
-            .frame(width: 400, height: 470)
-        try withHostedView(sheet, size: NSSize(width: 400, height: 470), until: { [self] in
+            .frame(width: 400, height: 530)
+        try withHostedView(sheet, size: NSSize(width: 400, height: 530), until: { [self] in
             !clientPopUps(in: $0).filter { $0.label == TextEncodingWording.bookInfoLabel }.isEmpty
         }) { hosting in
             let popUp = try XCTUnwrap(clientPopUps(in: hosting).first { $0.label == TextEncodingWording.bookInfoLabel })
@@ -225,8 +225,8 @@ final class TextEncodingPopUpTests: CloudMaintenanceTestCase {
         var typed = try makeTextBook("Typed", bytes: Data("Typed in.\n".utf8))
         typed.sourceFilePath = nil
         let sheet = LibraryBookInfoSheet(book: typed, libraryViewModel: makeModel(with: [typed]))
-            .frame(width: 400, height: 350)
-        withHostedView(sheet, size: NSSize(width: 400, height: 350), until: { [self] in
+            .frame(width: 400, height: 410)
+        withHostedView(sheet, size: NSSize(width: 400, height: 410), until: { [self] in
             accessibleControls(in: $0).contains { $0.role == .textField }
         }) { hosting in
             XCTAssertFalse(accessibleControls(in: hosting).contains { $0.label == TextEncodingWording.bookInfoLabel })

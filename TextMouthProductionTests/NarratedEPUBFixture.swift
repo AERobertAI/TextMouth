@@ -133,6 +133,7 @@ struct NarratedEPUBFixture {
             <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
             <dc:identifier id="id">urn:uuid:\(UUID().uuidString)</dc:identifier>
             <dc:title>\(title)</dc:title><dc:creator>A Narrator</dc:creator><dc:language>en</dc:language>
+            <meta property="media:narrator">Ute Halvorsen</meta>
             </metadata>
             <manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>\(listed.joined())\(items)</manifest>
             <spine>\(documents.map { "<itemref idref=\"\($0.name)\"/>" }.joined())</spine>

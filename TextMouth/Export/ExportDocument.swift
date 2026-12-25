@@ -125,7 +125,7 @@ package struct ExportContentsItem: Equatable, Sendable {
 // MARK: - The Book
 
 /// What an exported document says of its book besides its text: the title,
-/// author, and language that writers put in their metadata.
+/// author, language, and series that writers put in their metadata.
 package struct ExportBookDetails: Equatable, Sendable {
     /// The book's title, as the library lists it.
     package var title: String
@@ -139,14 +139,25 @@ package struct ExportBookDetails: Equatable, Sendable {
     /// file an identifier (EPUB) derives it from, so the same book exported
     /// twice has the same one; nil for details made without a book.
     package var identifier: UUID?
+    /// The series the book belongs to, or nil when the library knows none
+    /// (FU100). Only an EPUB has a place for it.
+    package var series: String?
+    /// The book's number in that series as the library shows it, such as
+    /// "2.5", or nil without one.
+    package var seriesNumber: String?
 
     /// The details given, as they are: a test's, or a caller's that has
     /// already checked them.
-    package init(title: String, author: String? = nil, language: String? = nil, identifier: UUID? = nil) {
+    package init(
+        title: String, author: String? = nil, language: String? = nil, identifier: UUID? = nil,
+        series: String? = nil, seriesNumber: String? = nil
+    ) {
         self.title = title
         self.author = author
         self.language = language
         self.identifier = identifier
+        self.series = series
+        self.seriesNumber = seriesNumber
     }
 
     /// The longest language tag accepted, in characters.

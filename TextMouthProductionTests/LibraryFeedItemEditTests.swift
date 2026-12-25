@@ -168,6 +168,13 @@ final class LibraryFeedItemEditTests: XCTestCase {
         XCTAssertFalse(FeedItemPackage.holdsListenerState(row, package: package))
         row.handEdits = Book.HandEdits(fields: [.title], sinceImport: true)
         XCTAssertTrue(FeedItemPackage.holdsListenerState(row, package: package))
+
+        // A detail counts once the listener typed it, not as its file named it.
+        row.handEdits = .noneSinceImport
+        row.details[.narrator] = "Ute Halvorsen"
+        XCTAssertFalse(FeedItemPackage.holdsListenerState(row, package: package))
+        row.markEditedByHand([.narrator])
+        XCTAssertTrue(FeedItemPackage.holdsListenerState(row, package: package))
     }
 
     /// Delete Download of an episode never opened whose title the listener

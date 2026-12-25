@@ -112,6 +112,20 @@ final class LeadingArticlesDisplayTests: XCTestCase {
         XCTAssertFalse(LibraryViewModel.book(hobbit, isFoundBy: "silmarillion", shownTitle: "Hobbit, The"))
     }
 
+    /// A search finds a book by its series and by its narrator too (FU100),
+    /// ignoring case, and never by its number there, which is in many others.
+    func testASearchFindsABookByItsSeriesAndItsNarrator() {
+        var book = Self.book("Slack Water", author: "Tamsin Orrel")
+        XCTAssertFalse(LibraryViewModel.book(book, isFoundBy: "almanacs", shownTitle: nil))
+        book.details[.series] = "Harbour Almanacs"
+        book.details[.seriesNumber] = "4"
+        book.details[.narrator] = "Odile Przybylski"
+        for query in ["almanacs", "harbour a", "przybylski"] {
+            XCTAssertTrue(LibraryViewModel.book(book, isFoundBy: query, shownTitle: nil), query)
+        }
+        XCTAssertFalse(LibraryViewModel.book(book, isFoundBy: "4", shownTitle: nil))
+    }
+
     // MARK: - The Feeds Section
 
     /// The Feeds section's rows sort by title without its article and show

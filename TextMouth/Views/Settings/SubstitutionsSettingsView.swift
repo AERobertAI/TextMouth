@@ -77,6 +77,9 @@ struct SubstitutionsSettingsView: View {
                 .padding()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
+                RuleVersionsLine(rules: service.rules)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal)
                 ruleList
             }
 
@@ -106,7 +109,8 @@ struct SubstitutionsSettingsView: View {
         } message: {
             Text(Self.resetConfirmationMessage(
                 ruleCount: service.rules.count,
-                defaultCount: TextSubstitutionService.defaultRules.count
+                defaultCount: TextSubstitutionService.defaultRules.count,
+                syncIsOn: SyncCenter.shared.status.isOn
             ))
         }
         // The result of a lexicon import or export, which VoiceOver reads
@@ -302,9 +306,9 @@ extension SubstitutionsSettingsView {
     /// What the alert asks about: how many rules the list holds and how
     /// many it will hold, as in "The 15 rules in the list will be replaced
     /// by TextMouth's 16 default rules. Rules you added or changed will be
-    /// lost."
-    nonisolated static func resetConfirmationMessage(ruleCount: Int, defaultCount: Int) -> String {
-        SubstitutionsWording.resetConfirmationMessage(ruleCount: ruleCount, defaultCount: defaultCount)
+    /// lost." While sync is on, that the other devices lose them too (FR117).
+    nonisolated static func resetConfirmationMessage(ruleCount: Int, defaultCount: Int, syncIsOn: Bool = false) -> String {
+        SubstitutionsWording.resetConfirmationMessage(ruleCount: ruleCount, defaultCount: defaultCount, syncIsOn: syncIsOn)
     }
 
     /// The footer's count of the rules: "1 rule (1 enabled)", "15 rules (12
@@ -523,6 +527,28 @@ struct SubstitutionRuleRow: View {
             .padding(.vertical, 1)
             .background(color.opacity(0.2))
             .cornerRadius(3)
+    }
+}
+
+// MARK: - Rules changed on several devices
+
+/// The line above the text rules, the Mac's and the iPhone's, that names each
+/// rule standing in more than one version because several devices changed it
+/// before they synced (FR117); nothing while there is none. Text that
+/// VoiceOver reads on its way to the rules: nothing is announced, and the
+/// focus stays where it is.
+struct RuleVersionsLine: View {
+    /// The rules listed under the line.
+    let rules: [SubstitutionRule]
+    /// Knows which rules those are.
+    @ObservedObject private var sync = SyncCenter.shared
+
+    init(rules: [SubstitutionRule]) { self.rules = rules }
+
+    var body: some View {
+        if let line = SyncWording.rulesChangedApart(SyncRules.namesOfVersions(sync.ruleVersions[.text] ?? [], among: rules)) {
+            Text(line).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 
@@ -821,8 +847,9 @@ enum SubstitutionsWording {
     /// holds and how many it will hold: "The 15 rules in the list will be
     /// replaced by TextMouth's 16 default rules. Rules you added or changed
     /// will be lost." Each count is a plural of its own, joined into the
-    /// sentence.
-    static func resetConfirmationMessage(ruleCount: Int, defaultCount: Int) -> String {
+    /// sentence. While sync is on it ends as a removal's question does, since
+    /// the rules go from the other devices too.
+    static func resetConfirmationMessage(ruleCount: Int, defaultCount: Int, syncIsOn: Bool) -> String {
         let rules = rulesCounted(ruleCount)
         let defaults = defaultRulesCounted(defaultCount)
         return SentenceWording.joined([
@@ -830,7 +857,7 @@ enum SubstitutionsWording {
             InterfaceText.line("substitutions.resetConfirmationMessage.replaced", "The \(rules) in the list will be replaced by TextMouth's \(defaults)."),
             // Translators: Last sentence of the message of the question asked before the Substitutions settings replace every rule with the defaults.
             InterfaceText.line("substitutions.resetConfirmationMessage.changed", "Rules you added or changed will be lost."),
-        ])
+        ] + RemovalWording.syncSentences(syncIsOn: syncIsOn))
     }
     /// `count` rules: "1 rule", "15 rules".
     private static func rulesCounted(_ count: Int) -> String {

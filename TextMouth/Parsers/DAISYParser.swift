@@ -79,6 +79,9 @@ package enum DAISYVersion {
 package struct DAISYMetadata {
     package var title: String
     package var author: String
+    /// Who reads the book aloud, each in the book's order (FR114): a person,
+    /// or the name of a synthetic voice. DAISY has no place for a series.
+    package var narrators: [String] = []
 }
 
 // MARK: - File Provider Protocol
@@ -860,7 +863,7 @@ package enum DAISYParser {
             return try ImportCancellation.attempt { try DAISYDTBookHeadParser(path: xmlPath, in: provider).parse() }
         }
         let result = try DAISYOPFParser(path: opfPath, in: provider).parse()
-        return DAISYMetadata(title: result.title, author: result.author)
+        return DAISYMetadata(title: result.title, author: result.author, narrators: result.narrators)
     }
 
     // MARK: - DAISY 2.02 Extraction
@@ -1183,7 +1186,7 @@ package enum DAISYParser {
             return nil
         }
         let result = try DAISY202NCCParser(path: nccPath, in: provider).parse()
-        return DAISYMetadata(title: result.title, author: result.author)
+        return DAISYMetadata(title: result.title, author: result.author, narrators: result.narrators)
     }
 }
 

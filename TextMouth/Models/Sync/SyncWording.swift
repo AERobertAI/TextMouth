@@ -314,6 +314,18 @@ enum SyncWording {
         return InterfaceText.line("sync.bothFiles.kept.mac", "“\(bookTitle)” was changed on two devices at once. The file not in use was kept in the book's package. Its name begins with storeCopy.")
     }
 
+    // MARK: - Rules changed on several devices (FR117)
+
+    /// Says that the rules called `names` stand in more than one version, above the text rules and in the Clean Up
+    /// sheet; nil for none.
+    static func rulesChangedApart(_ names: [String]) -> String? {
+        guard !names.isEmpty else { return nil }
+        // In quotation marks, since most of the standard rules' names end with a period of their own.
+        let list = CountWording.list(names.map(RemovalText.quoted))
+        // Translators: A line above a list of rules (text rules, or the rules of Clean Up Transcript). The listener changed the same rule on two devices before they synced, so TextMouth keeps both versions, one after the other. %@ is the rule's name in quotation marks, such as “Dr.”, or a list of several such names.
+        return InterfaceText.line("sync.rulesChangedApart", "Changed on more than one device before they synced: \(list). TextMouth keeps every version among your rules until you delete or change one.")
+    }
+
     // MARK: - A book's edited text (FU26)
 
     /// Announced when a sync replaced text edited on this device with Edit Text, by text edited on another

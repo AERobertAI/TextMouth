@@ -56,6 +56,34 @@ final class MPEG4TagsTests: XCTestCase {
         XCTAssertEqual(read(iTunes(artist, File.iTunesTag("©ART", "Second")))?.tags.artist, "Artist")
     }
 
+    /// The series and the narrator of an audiobook (FR110, FR114), under
+    /// their own names, which come first, or iTunes' customary ones, whose
+    /// number is a whole number and not text.
+    func testTheSeriesAndTheNarratorAreRead() {
+        let customary = [File.iTunesTag("©wrt", "Ute Halvorsen"), File.iTunesTag("©mvn", "Harbour Notices"), File.iTunesTag("©mvi", [0, 12], type: 21)]
+        let named = NamedDetails(series: "Harbour Notices", number: "12", narrators: ["Ute Halvorsen"])
+        XCTAssertEqual(read(iTunes(customary.flatMap { $0 }, File.iTunesTag("stik", [2], type: 21)))?.tags.details, named)
+        XCTAssertEqual(read(iTunes(customary.flatMap { $0 }))?.tags.details, NamedDetails(), "nothing says that it is an audiobook")
+        let list = File.fileType("M4A ") + File.movie([File.opus()], rest: iTunes(customary.flatMap { $0 }))
+        XCTAssertEqual(MPEG4Tags(OwnAudioBytes(list), fileExtension: "m4b")?.tags.details, named)
+
+        let owned = iTunes(customary.flatMap { $0 }, File.ownTag("NARRATOR", "Odile Banerjee"), File.ownTag("SERIES", "Quayside"),
+                           File.ownTag("SERIES-PART", "2.5"))
+        XCTAssertEqual(read(owned)?.tags.details, NamedDetails(series: "Quayside", number: "2.5", narrators: ["Odile Banerjee"]))
+    }
+
+    /// Several narrators are all named, in the file's order, whether a
+    /// program gives them an item each or one item with a value for each. The
+    /// title is still the first of its values.
+    func testSeveralNarratorsAreAllRead() {
+        let named = NamedDetails(narrators: ["Ute Halvorsen", "Benedikt Vandersloot"])
+        let two = iTunes(File.ownTag("NARRATOR", "Ute Halvorsen"), File.ownTag("NARRATOR", "Benedikt Vandersloot"))
+        XCTAssertEqual(read(two)?.tags.details, named)
+        let second = File.box("data", File.words(1, 0), Array("Benedikt Vandersloot".utf8))
+        XCTAssertEqual(read(iTunes(File.ownTag("NARRATOR", "Ute Halvorsen", more: second)))?.tags.details, named)
+        XCTAssertEqual(read(iTunes(File.iTunesTag("©nam", "Slipway"), File.iTunesTag("©nam", "Other")))?.tags.title, "Slipway")
+    }
+
     /// A value may be UTF-16.
     func testAUTF16ValueIsRead() {
         XCTAssertEqual(read(iTunes(File.iTunesTag("©nam", [0x00, 0x5A, 0x01, 0x7C], type: 2)))?.tags.title, "Zż")

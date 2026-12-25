@@ -439,12 +439,10 @@ extension LibraryViewModel {
     /// title holds the query, ignoring case, as it is written or, while the
     /// list shows titles with their articles after them, as its row shows
     /// it (`shownTitle`, "hobbit, the", nil while titles show as written);
-    /// or its author does.
+    /// or its author, its series, or its narrator does (FU100).
     nonisolated static func book(_ book: Book, isFoundBy query: String, shownTitle: String?) -> Bool {
-        if book.title.lowercased().contains(query) || book.author.lowercased().contains(query) {
-            return true
-        }
-        return shownTitle?.lowercased().contains(query) ?? false
+        [book.title, book.author, shownTitle, book.details[.series], book.details[.narrator]]
+            .contains { $0?.lowercased().contains(query) ?? false }
     }
 
     /// How many books are in the folder `path` and every folder below it,

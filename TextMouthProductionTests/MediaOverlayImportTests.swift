@@ -109,7 +109,8 @@ final class MediaOverlayImportTests: XCTestCase {
     }
 
     /// A book read from several sound files, two of one name, plays each
-    /// under its own heading, and each file's words are timed in it.
+    /// under its own heading, and each file's words are timed in it. The
+    /// audiobook has the narrator its EPUB names (FR114).
     func testEachSoundFileKeepsItsOwnWords() throws {
         var fixture = narratedBook(
             Document("one", "<p id=\"a\">The first voice.</p>", pars: [Par("one.xhtml#a", 0, 1, audio: "a/voice.wav")]),
@@ -122,6 +123,7 @@ final class MediaOverlayImportTests: XCTestCase {
 
         XCTAssertEqual(headingLines(of: try openedContent(of: book)), ["1: One", "1: Two"])
         XCTAssertEqual(sentences(of: book), ["voice.wav 0-1000 The first voice.", "voice-2.wav 2000-3500 The second voice."])
+        XCTAssertEqual(book.details, BookDetails(NamedDetails(narrators: ["Ute Halvorsen"])))
     }
 
     /// Ogg audio is converted as in every other import, so that no player
