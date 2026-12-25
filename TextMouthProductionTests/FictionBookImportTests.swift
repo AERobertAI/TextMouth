@@ -107,10 +107,10 @@ final class FictionBookImportTests: XCTestCase {
         XCTAssertTrue(FileImportService.supportedTypes.contains(given), given.identifier)
     }
 
-    /// A file under the name that is damaged, another kind of file, or
-    /// unsafe is refused in the words a file inside an EPUB is, and one
-    /// without words in the words a blank document is, with nothing left
-    /// behind, though its description named a book.
+    /// A file under the name that is damaged, or another kind of file, is
+    /// refused with what is wrong with it, an unsafe one in the words a file
+    /// inside an EPUB is, and one without words in the words a blank document
+    /// is, with nothing left behind, though its description named a book.
     @MainActor
     func testAFictionBookThatCannotBeReadIsRefused() throws {
         let folder = try makeSandboxDirectory("FictionBookRefused")
@@ -119,8 +119,8 @@ final class FictionBookImportTests: XCTestCase {
         let doctype = "<!DOCTYPE FictionBook [<!ENTITY a \"ha\">]>\n<FictionBook "
         for (name, text, sentence) in [
             ("Feed.fb2", "<?xml version=\"1.0\"?><rss><channel/></rss>",
-             "The file “Feed.fb2” in this book is damaged or incomplete: its first element is “rss”, not “FictionBook”. "
-                + "Get a fresh copy of the book, then import it again."),
+             "This FictionBook is damaged or incomplete: its first element is “rss”, not “FictionBook”. "
+                + "Get a fresh copy, then import it again."),
             ("Entities.fb2", sample.replacingOccurrences(of: "<FictionBook ", with: doctype),
              "TextMouth can't safely read the file “Entities.fb2” in this book, because it defines entities of its own. "
                 + "Open the book in the program that made it, save it again, then import it again."),
@@ -137,7 +137,7 @@ final class FictionBookImportTests: XCTestCase {
         var refusal: String?
         XCTAssertThrowsError(try FictionBookParser.prepareBook(url: cut)) { refusal = $0.localizedDescription }
         let sentence = try XCTUnwrap(refusal)
-        XCTAssertTrue(sentence.hasPrefix("The file “Cut.fb2” in this book is damaged or incomplete: "), sentence)
+        XCTAssertTrue(sentence.hasPrefix("This FictionBook is damaged or incomplete: "), sentence)
         try assertImportRefused(cut, saying: sentence)
     }
 }

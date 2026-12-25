@@ -154,11 +154,11 @@ package final class FictionBookContentReader: PackageSAXParser {
         self.stopsAtText = stopsAtText
         super.init(
             data: data, file: file,
-            malformedXMLError: EPUBParserError.damagedFile, refusedXMLError: EPUBParserError.unsafeFile)
+            malformedXMLError: { _, reason in FictionBookError.damaged(reason: reason) }, refusedXMLError: EPUBParserError.unsafeFile)
     }
 
     /// Reads the file.
-    /// - Throws: `EPUBParserError.damagedFile` and `.unsafeFile`, and
+    /// - Throws: `FictionBookError`, `EPUBParserError.unsafeFile`, and
     ///   `ImportCancelled`.
     func read() throws {
         // The parser reports a stop this reader asked for as damage, so what
@@ -175,7 +175,7 @@ package final class FictionBookContentReader: PackageSAXParser {
 
     /// Ends the read with the refusal of a damaged file, for `reason`.
     private func refuse(_ parser: XMLParser, _ reason: String) {
-        stop(parser, with: .failure(EPUBParserError.damagedFile(file: file, reason: reason)))
+        stop(parser, with: .failure(FictionBookError.damaged(reason: reason)))
     }
 
     func parser(

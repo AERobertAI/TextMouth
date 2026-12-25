@@ -37,8 +37,8 @@ package enum ReaderRefusal {
     package static func isLasting(_ error: any Error) -> Bool {
         switch error {
         // Types of which every case is the file's fault.
-        case is ArchiveEntryOverflow, is DAISYPackageError, is DocumentTooLargeError, is EncryptedArchiveError, is IWorkDamage,
-             is IWorkUnreadableError, is KFXError, is MOBIError, is MarkupRefusal, is ODTPartDamage, is OLEDamage,
+        case is ArchiveEntryOverflow, is DAISYPackageError, is DocumentTooLargeError, is EncryptedArchiveError, is FictionBookError,
+             is IWorkDamage, is IWorkUnreadableError, is KFXError, is MOBIError, is MarkupRefusal, is ODTPartDamage, is OLEDamage,
              is PackageGuardRefusal, is PasswordProtectedDocument, is PortableXMLError, is SSMLReader.Failure,
              is SheetCellMap.Refusal, is SheetReadError, is SlideDeckError, is TimedTextError, is WebArchiveReader.Failure:
             return true

@@ -10,9 +10,10 @@ import TextMouthBase
 /// Kindle book's parts, so both end in the same `PreparedBook`. A `.fb2.zip`
 /// is an archive that holds a book, opened as every archive of books is.
 ///
-/// A file that is damaged, or is no FictionBook, is refused with the errors
-/// of a damaged file inside an EPUB (`EPUBParserError.damagedFile` and
-/// `.unsafeFile`), which name the file and say what to do.
+/// A file whose only damage is wrong closing tags is read past them, where
+/// the text is clear (`FictionBookTags`). Any other that is damaged, or is no
+/// FictionBook, is refused (`FictionBookError`, and `.unsafeFile` of
+/// `EPUBParserError`).
 package enum FictionBookParser {
 
     /// A book read in its chapters (the MOBI reader's type, shared).
@@ -28,10 +29,10 @@ package enum FictionBookParser {
     /// the Markdown cache both read one here, so they hear the same words.
     /// - Parameter fallbackTitle: The title for a book that names none; its
     ///   file's name when nil.
-    /// - Throws: `EPUBParserError.damagedFile` for a file that is damaged,
-    ///   nests too deeply, or is no FictionBook, `.unsafeFile` for one that
-    ///   defines entities of its own or is in an encoding TextMouth cannot
-    ///   check, `DocumentTooLargeError` for one past `DocumentByteLimit`,
+    /// - Throws: `FictionBookError` for a file that is damaged, nests too
+    ///   deeply, or is no FictionBook, `EPUBParserError.unsafeFile` for one
+    ///   that defines entities of its own or is in an encoding TextMouth
+    ///   cannot check, `DocumentTooLargeError` for one past `DocumentByteLimit`,
     ///   `FileImportError.noTextToRead` for one with no words, and
     ///   `ImportCancelled` when the import running it was cancelled.
     package static func prepareBook(url: URL, fallbackTitle: String? = nil) throws -> PreparedBook {
@@ -53,12 +54,25 @@ package enum FictionBookParser {
     }
 
     /// A reader that has read the file at `url`, up to its text when
-    /// `stopsAtText` is true.
+    /// `stopsAtText` is true. A damaged file is read once more with its
+    /// closing tags put right, if that is what is wrong with it.
     private static func read(_ url: URL, stopsAtText: Bool) throws -> FictionBookContentReader {
+        let file = url.lastPathComponent
+        func read(_ data: Data) throws -> FictionBookContentReader {
+            let reader = FictionBookContentReader(data: data, file: file, stopsAtText: stopsAtText)
+            try reader.read()
+            return reader
+        }
         let data = withoutOutdatedDeclaration(try DocumentByteLimit.contents(of: url))
-        let reader = FictionBookContentReader(data: data, file: url.lastPathComponent, stopsAtText: stopsAtText)
-        try reader.read()
-        return reader
+        do {
+            return try read(data)
+        } catch let damage as FictionBookError {
+            guard let mended = try FictionBookTags.mended(data) else { throw damage }
+            // Other damage is told in place of the tags': it is what stops the read.
+            let reader = try read(mended.data)
+            DiagnosticLog.event(.import, "FB2_TAGS_MENDED: \(file): \(mended.corrections) closing tags put right; the parser had said: \(damage.logDescription)")
+            return reader
+        }
     }
 
     /// `data` as the XML parser is to read it. A book converted to UTF-8 may
@@ -80,5 +94,30 @@ package enum FictionBookParser {
         var data = data
         data.replaceSubrange(outdated, with: repeatElement(UInt8(ascii: " "), count: outdated.count))
         return data
+    }
+}
+
+/// Why a FictionBook cannot be read.
+package enum FictionBookError: LocalizedError, LogDescribing, Equatable {
+    /// The file is damaged, or is no FictionBook; `reason` completes "This
+    /// FictionBook is damaged or incomplete: …", as `PackageSAXParser` words
+    /// it, with the line where there is one.
+    case damaged(reason: String)
+
+    package var errorDescription: String? {
+        switch self {
+        case .damaged(let reason):
+            // Translators: Why a FictionBook (an e-book format, .fb2) could not be imported: it is damaged, and what to do. FictionBook is the format's name. %@ is the reason, a phrase in English that begins with a lowercase letter and has no full stop.
+            return InterfaceText.line("fictionBookError.damaged", "This FictionBook is damaged or incomplete: \(reason). Get a fresh copy, then import it again.")
+        }
+    }
+
+    /// The error in English for the debug log, which stays English whatever
+    /// language the interface speaks (FR34).
+    package var logDescription: String {
+        switch self {
+        case .damaged(let reason):
+            return "This FictionBook is damaged or incomplete: \(reason). Get a fresh copy, then import it again." // l10n: no (debug log)
+        }
     }
 }
