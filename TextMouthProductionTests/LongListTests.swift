@@ -977,6 +977,24 @@ final class LongListTests: XCTestCase {
         XCTAssertEqual(placeShowing { $0 != "Page 99 of part 3" }, "Page 98 of part 3")
     }
 
+    /// VoiceOver can hold a row's element long after the list has closed. It keeps nothing of the list alive with it, such as the drawing,
+    /// whose buttons hold the reader and its book.
+    func testAnElementThatIsHeldKeepsNothingOfAClosedList() {
+        weak var list: LongListElementsView?
+        weak var drawing: NSView?
+        var held: [LongListElement] = []
+        autoreleasepool {
+            let (window, view) = makeBareList()
+            view.show(bareContents(["Row 0", "Row 1"]))
+            window.contentView?.layoutSubtreeIfNeeded()
+            (list, drawing, held) = (view, view.subviews.first, view.elements)
+            XCTAssertNotNil(drawing)
+            takeDown(window)
+        }
+        XCTAssertTrue(waitUntil(timeout: 10) { list == nil && drawing == nil }, "The list: \(list == nil), the drawing: \(drawing == nil)")
+        XCTAssertEqual(held.count, 2)
+    }
+
     /// A list that is out of its scroll view, as one that is being closed, answers with no row that has gone.
     func testAListOutOfItsScrollViewHasNoRowThatHasGone() {
         let (window, view) = makeBareList()

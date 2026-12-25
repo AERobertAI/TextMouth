@@ -870,8 +870,9 @@ final class LongListElement: NSAccessibilityElement, NSAccessibilityElementProto
     fileprivate(set) var index: Int? { didSet { for button in madeButtons { button.index = index } } }
     /// How high the row was when it was last drawn, or nil if it never was.
     fileprivate var height: CGFloat?
-    /// The row as it is drawn, while it is.
-    fileprivate var drawing: LongListRowView?
+    /// The row as it is drawn, while it is. The list's view keeps it: VoiceOver can hold an element long after the list has closed, and
+    /// the drawing's buttons hold the reader.
+    fileprivate weak var drawing: LongListRowView?
     /// The group a button is in.
     private weak var group: LongListElement?
     /// A group's buttons, made when they are first asked for.
