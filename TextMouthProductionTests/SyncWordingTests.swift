@@ -84,17 +84,17 @@ final class SyncWordingTests: XCTestCase {
         )
     }
 
-    /// What VoiceOver hears when two devices changed one book's file at once, with where the other file is (B161).
+    /// What VoiceOver hears when two devices changed one book's file at once: whose file is in use, and where the other one
+    /// is, by the names those screens have on both platforms (B161, FU104).
     func testBothFilesKeptSaysWhereTheOtherOneIs() {
         XCTAssertEqual(
-            SyncWording.keptBothFiles(bookTitle: "Harbour Pilots", isPhone: true),
-            "“Harbour Pilots” was changed on two devices at once. The file not in use is in \(LibrarySheetWording.bookInformation), under \(KeptCopyWording.title)."
+            SyncWording.keptBothFiles(bookTitle: "Harbour Pilots", usesOwnFile: true),
+            "“Harbour Pilots” was changed on two devices at once. The file from this device is in use. The other one is in \(LibrarySheetWording.bookInformation), under \(KeptCopyWording.title)."
         )
         XCTAssertEqual(
-            SyncWording.keptBothFiles(bookTitle: "Harbour Pilots", isPhone: false),
-            "“Harbour Pilots” was changed on two devices at once. The file not in use was kept in the book's package. Its name begins with storeCopy."
+            SyncWording.keptBothFiles(bookTitle: "Harbour Pilots", usesOwnFile: false),
+            "“Harbour Pilots” was changed on two devices at once. The other device's file is in use now. The one that was here is in \(LibrarySheetWording.bookInformation), under \(KeptCopyWording.title)."
         )
-        XCTAssertTrue(PackageFileNames.keptDownloadPrefix.hasPrefix("storeCopy."))
     }
 
     /// Keep on All Devices (section 16 of the plan).

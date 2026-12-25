@@ -20,6 +20,8 @@ struct StoreUpdateOutcome: Equatable, Sendable {
     /// Whether this device and another changed the book's own file at the same time: one of the two files is in use now,
     /// and the other is a kept copy beside it, which the listener is told once (B161).
     var keptBothFiles = false
+    /// Of those two, whether the file in use is this device's own (FU104).
+    var usesOwnFile = false
 
     /// Whether a text book's text must be read again after this update: its own file changed, or the picture
     /// descriptions or Kindle page file used to write its text changed (`MarkdownCacheService`), as Describe
@@ -74,6 +76,8 @@ struct StoreUpdatePlan: Equatable, Sendable {
     var keepIncoming: [StoreManifest.File] = []
     /// Whether a file of the book that two devices changed at once is among the copies to keep.
     var keepsBothFiles = false
+    /// Whether it is one that this device had, which the other's takes the place of.
+    var setsOwnFileAside = false
     /// Whether the file that opens the book is this device's own, though the new version names another.
     var keepsSource = false
     /// Paths to remove from the package.
@@ -143,6 +147,7 @@ struct StoreUpdatePlan: Equatable, Sendable {
                 // Changed here since it was checked: `retireSource` keeps it, and the listener is to know (B161).
                 if prior.isCacheNamedSource, case .holding(let sha256) = try local(prior.path), sha256 != prior.sha256 {
                     plan.keepsBothFiles = true
+                    plan.setsOwnFileAside = true
                 }
             } else if let source, StoreBackup.isReplacedSource(source, by: name), !named.contains(source),
                       !pointer.files.contains(where: { PackageFileNames.isSource(PackageFileNames.topLevelName($0.path), of: source) }),
@@ -268,6 +273,7 @@ struct StoreUpdatePlan: Equatable, Sendable {
                     plan.keepIncoming.append(known.manifestEntry)
                 }
                 plan.keepsBothFiles = true
+                plan.setsOwnFileAside = true
             }
         }
 
@@ -515,6 +521,17 @@ extension StoreFetch {
         )
     }
 
+    /// Where `manifest` was made with the version `pointer` names seen, but its book's file without it
+    /// (`StoreManifest.madeWithout`), the SHA-256 of each of the book's own files in the newest version that both files go
+    /// back to, as `filesBeforeFork` gives them for a fork (FU104). Nil for any other version.
+    private func filesBeforeSetAside(by manifest: StoreManifest, from pointer: StorePointer) async throws -> Set<String>? {
+        guard let setAside = manifest.madeWithout, setAside.contains(pointer.manifest) else { return nil }
+        let base = manifest.madeFrom?.drop { $0 != pointer.manifest }.first { !setAside.contains($0) }
+        // Where it can't be read, one file too many is kept rather than one too few.
+        let known = try await readableManifests(named: base.map { [$0] } ?? [], of: pointer.bookID)
+        return Set(known.flatMap(\.files).lazy.filter(\.isBookFile).map(\.sha256))
+    }
+
     /// Those of the versions `names` of the book `bookID` that can be read. One that is damaged, that a later TextMouth
     /// wrote, or that isn't in the folder, may never be, and the book isn't to wait for it for ever.
     private func readableManifests(named names: [String], of bookID: UUID) async throws -> [StoreManifest] {
@@ -618,7 +635,9 @@ extension StoreFetch {
         guard case .holding(let digest) = try Self.localFile(at: source, in: package) else { return source }
         let old = package.appendingPathComponent(source)
         let checked = pointer.files.first { $0.path == source && $0.isCacheNamedSource }
-        if digest != checked?.sha256, digest != new.sha256 { try keep(old, digest: digest, in: package) }
+        if digest != checked?.sha256, digest != new.sha256 {
+            try keep(old, digest: digest, as: KeptCopyNote(path: source, version: pointer.manifest), in: package)
+        }
         guard try FileDigest.sha256(of: old) == digest else { throw UpdateDeferred() }
         try FileManager.default.removeItem(at: old)
         return source
@@ -651,7 +670,8 @@ extension StoreFetch {
     ///     (`SyncLibraryHost.isBookBusyForSync`); false leaves the package as it was and defers the update.
     ///
     /// Where another device made its version without the one this device holds, or with a change here not sent yet, the
-    /// two are both kept (`StoreUpdateOutcome.keptBothFiles`, B161).
+    /// two are both kept (`StoreUpdateOutcome.keptBothFiles`, B161). So they are where it made its version with this one
+    /// seen, but went on with a file of its own that it had changed before (FU104).
     /// - Throws: `SyncProblem.notASyncFolder` for a package with no pointer (a copy this store does not
     ///   track), `.anotherStore`, `.offline`, `.notDownloaded`, `.folderBusy`, `.damaged`, `.laterVersion`, or `UpdateDeferred`.
     func update(
@@ -694,6 +714,7 @@ extension StoreFetch {
             pointer.uploaded = nil
             pointer.files = own.map { $0.pointerEntry(here: false) }
             pointer.madeFrom = manifest.madeFrom
+            pointer.madeWithout = manifest.madeWithout
             pointer.madeHere = nil
             try Self.write(pointer, in: package)
             outcome.contentPath = manifest.nameToOpen(in: package)
@@ -702,7 +723,8 @@ extension StoreFetch {
         }
 
         let fork = try await beforeFork(to: manifest, named: manifestName, from: pointer)
-        let shared = fork?.files
+        let setAside = try await filesBeforeSetAside(by: manifest, from: pointer)
+        let shared = fork?.files ?? setAside
         // What a power cut left of a file is no change made here (B174).
         try await restoreRemnants(in: package, mayFetch: mayFetch, mayReplace: mayReplace)
         pointer = Self.pointer(in: package) ?? pointer
@@ -781,10 +803,13 @@ extension StoreFetch {
         // Preserve every disputed revision before the first install or
         // pointer write. A failed copy is safe to retry by its digest.
         for item in staged.dropFirst(plan.fetch.count) {
-            try keep(item.url, digest: item.file.sha256, in: package)
+            // One that this device made and freed comes back from the version it holds.
+            let isOwn = pointer.files.contains { $0.path == item.file.path && $0.sha256 == item.file.sha256 }
+            let version = isOwn ? pointer.manifest : manifestName
+            try keep(item.url, digest: item.file.sha256, as: KeptCopyNote(path: item.file.path, version: version), in: package)
         }
         for (path, digest) in plan.keepLocal {
-            try keep(package.appendingPathComponent(path), digest: digest, in: package)
+            try keep(package.appendingPathComponent(path), digest: digest, as: KeptCopyNote(path: path, version: pointer.manifest), in: package)
         }
 
         for (old, new) in plan.respelled { try Self.respell(old, as: new, in: package) }
@@ -819,6 +844,9 @@ extension StoreFetch {
             try FileManager.default.removeItem(at: package.appendingPathComponent(path))
         }
         let retired = try retireSource(plan.replacedSource, of: pointer, in: package, replacedBy: manifest)
+        // Where a file made here stays in the place of one of this version's, the next version says so (FU104).
+        let setsOthersAside = plan.keepsBothFiles && plan.keepIncoming.contains { $0.isBookFile && manifest.files.contains($0) }
+        pointer.madeWithout = setsOthersAside ? pointer.versionsSetAside(taking: manifest, named: manifestName) : manifest.madeWithout
         pointer.manifest = manifestName
         pointer.uploaded = manifestName
         pointer.files = (plan.entries + here).sorted { $0.path < $1.path }
@@ -839,6 +867,7 @@ extension StoreFetch {
         outcome.changedContent = plan.changedContent || retired != nil
         outcome.keptLocalChanges = plan.keptLocalChanges || plan.keepsSource
         outcome.keptBothFiles = keepsBothFiles
+        outcome.usesOwnFile = setsOthersAside && !plan.setsOwnFileAside
         return outcome
     }
 }

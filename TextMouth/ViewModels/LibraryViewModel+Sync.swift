@@ -652,10 +652,13 @@ extension LibraryViewModel: SyncLibraryHost {
     /// automatic re-read keeps it (B12). An update that took none of these (a transcript, which the audiobook
     /// writes its text from by itself) changes nothing here, and neither does a book that is gone.
     ///
-    /// Where two devices changed the book's file at once, the listener hears where the one not in use was kept (B161).
+    /// Where two devices changed the book's file at once, the listener hears whose file is in use, and where the other was
+    /// kept (B161, FU104).
     func syncDidUpdateContent(bookID: UUID, content: SyncContent, outcome: StoreUpdateOutcome) {
         guard let book = bookByID(bookID) else { return }
-        if outcome.keptBothFiles { VoiceOverAnnouncer.announce(SyncWording.keptBothFiles(bookTitle: book.title)) }
+        if outcome.keptBothFiles {
+            VoiceOverAnnouncer.announce(SyncWording.keptBothFiles(bookTitle: book.title, usesOwnFile: outcome.usesOwnFile))
+        }
         let readsTextAgain = outcome.readsTextAgain(ofAudiobook: content.format.isAudio)
         guard outcome.changedContent || readsTextAgain else { return }
         let path = outcome.contentPath.map { book.tmbDirectory.appendingPathComponent($0).path }
