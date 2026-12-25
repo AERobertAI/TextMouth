@@ -351,11 +351,18 @@ class RehearsalTests(remote_case.RemoteTestCase):
 
     def test_a_part_that_needs_a_mac_waits_for_the_next_run_when_this_one_is_on_linux(self):
         self.github()
-        self.events = [(MINUTE, lambda: self.add({"name": "speed", "kind": "speed"}, before="b"))]
-        outcome = self.send(practice("a", 4), practice("b", 4))
+        seen_pending = []
+        self.events = [
+            (MINUTE, lambda: self.add({"name": "speed", "kind": "speed"}, before="b")),
+            (11 * MINUTE, lambda: seen_pending.append(github_run.read_record(self.folder / "results" / github_run.PENDING_FILE))),
+        ]
+        outcome = self.send(practice("a", 4), practice("b", 4), practice("c", 6))
         self.assertEqual([(run.world.machine["RUNNER_OS"], [name for name, *_ in run.world.done]) for run in self.hub.runs],
-                         [("Linux", ["a", "b"]), ("macOS", ["speed"])])
+                         [("Linux", ["a", "b", "c"]), ("macOS", ["speed"])])
         self.assertRegex(outcome["done"]["b"]["mail"], "^mail not taken: .* a Mac")
+        self.assertTrue(any("mail refused by Mac 1 for speed:" in text and "a Mac" in text for _, text in self.said), self.said)
+        self.assertEqual(seen_pending[0].get("mail_refused", {}).get("parts"), ["speed"])
+        self.assertIn("a Mac", seen_pending[0].get("mail_refused", {}).get("reason", ""))
 
     def test_what_is_added_after_the_sender_has_ended_is_done_when_it_is_started_again(self):
         self.github()
