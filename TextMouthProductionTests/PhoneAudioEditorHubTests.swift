@@ -713,7 +713,7 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         /// What the reader was asked to do, in order.
         private(set) var reader: [String] = []
         /// The coordinator the commands arrive at.
-        private(set) var coordinator: NowPlayingService!
+        let coordinator: NowPlayingService
         /// The reader, as the coordinator knows it.
         private let owner = UUID()
 
