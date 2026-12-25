@@ -1081,8 +1081,8 @@ extension SyncMerge {
     /// The stamp of a change that this device records. Most get the time of the record.
     ///
     /// A change of what this device had from another whose clock is more than a day ahead, which this one's doesn't follow
-    /// (`SyncClock.observe`), comes right after that. By the time alone it would be the older of the two, and the next
-    /// merge would undo it.
+    /// (`SyncClock.observe`), comes after that, and after what other devices only moved of it (`SyncStamp.nextChoice`). By
+    /// the time alone it would be the older of the two, and the next merge would undo it.
     ///
     /// A book's place is stamped with when the listener was there, not when it is recorded, which can be a day later
     /// (B109). So a place recorded late loses to where they went on since on another device.
@@ -1111,7 +1111,7 @@ extension SyncMerge {
         }
         guard case .book(_, .position) = key, value != .null, saved.wall > 0 else {
             guard wasHere, let previous else { return recorded }
-            return max(recorded, previous.stamp.next(by: recorded.device))
+            return max(recorded, previous.stamp.nextChoice(by: recorded.device))
         }
         guard let previous, previous.stamp.wall >= saved.wall else { return saved }
         if !wasHere, let date = previous.value["lastUpdated"].flatMap({ SyncValueCoding.date(from: $0) }),

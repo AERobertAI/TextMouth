@@ -35,6 +35,19 @@ struct SyncStamp: Comparable, Hashable, Codable, Sendable {
             ? SyncStamp(wall: wall, counter: counter + 1, device: device)
             : SyncStamp(wall: wall + 1, counter: 0, device: device)
     }
+
+    /// How far apart the counters of a person's changes are, for the moves made between them (`nextChoice(by:)`). No entry
+    /// is ever moved so often without a person's change of it.
+    static let choiceGap: UInt32 = 1024
+
+    /// The stamp of a person's change, made on `device`, of the entry stamped with this. It comes after every move of that
+    /// entry which other devices make meanwhile: each move comes right after the last (`next(by:)`), so without the gap a
+    /// new name and a move could tie, and the device's ID would choose (B278).
+    func nextChoice(by device: String) -> SyncStamp {
+        counter < UInt32.max - Self.choiceGap
+            ? SyncStamp(wall: wall, counter: (counter / Self.choiceGap + 1) * Self.choiceGap, device: device)
+            : SyncStamp(wall: wall + 1, counter: 0, device: device)
+    }
 }
 
 /// A device's hybrid logical clock: stamps its changes, and moves past each
