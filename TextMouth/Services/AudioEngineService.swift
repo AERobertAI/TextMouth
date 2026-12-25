@@ -1320,7 +1320,8 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
         /// The audio the synthesizer delivered: all of the speech only when
         /// the write is complete (`isComplete`).
         let builder: RenderedSpeechAudio.Builder
-        /// Where each chunk written begins, in the text and in the audio.
+        /// Where each chunk written begins, in the text and in the audio, and
+        /// where the words after a description's sound do.
         var chunkStarts: [(charOffset: Int, frame: Int)] = []
         /// How the write ended.
         let report: RenderWriteReport
@@ -1352,8 +1353,8 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
 
     /// On the render queue: write `request`'s text, each chunk as `guarded`
     /// makes it. Most texts are one chunk: only a picture's description
-    /// begins another, with its sound mixed in from the chunk's first frame
-    /// (`PictureNoteMixer`). A chunk that isn't written whole is the last,
+    /// begins another, with its sound before the words (`PictureNoteMixer`). A
+    /// chunk that isn't written whole is the last,
     /// and the whole write ended as it did.
     private func write(
         _ request: SpeechRenderRequest,
@@ -1369,12 +1370,18 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
         var written = RenderWrite.notWritten
         for chunk in DirectSpeechChunk.all(of: request.text, maximumLength: .max) {
             let isFirst = starts.isEmpty
-            starts.append((charOffset: chunk.start, frame: builder.frameCount))
+            let start = builder.frameCount
+            let words = chunk.words(of: request.text)
+            starts.append((charOffset: chunk.start, frame: start))
             if chunk.startsDescription { mixer?.begin() }
             written = write(
-                guarded(chunk.words(of: request.text)), voice: request.voice,
+                guarded(words), voice: request.voice,
                 into: builder, mixer: mixer, for: ticket, asRetry: asRetry || !isFirst
             )
+            // The mark stands for the sound heard before the words.
+            if let lead = mixer?.leadFrameCount, lead > 0, chunk.startsDescription, let mark = PictureNoteMark.end(in: words) {
+                starts.append((charOffset: chunk.start + mark, frame: start + lead))
+            }
             segmentEnds += written.report.segmentEnds
             seconds += written.report.seconds
             guard written.isComplete else { break }
@@ -1435,6 +1442,7 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
         defer { clock.release() }
         let delivery = SpeechBufferDelivery(
             onBuffer: { piece in
+                if let lead = mixer?.lead(before: piece) { builder.append(lead) }
                 mixer?.mix(into: piece)
                 builder.append(piece)
             },

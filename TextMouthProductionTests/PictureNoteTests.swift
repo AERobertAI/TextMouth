@@ -245,9 +245,9 @@ final class PictureNoteTests: XCTestCase {
         XCTAssertEqual(PictureNoteSound(name: "No Such Sound", volume: 1).samples(atRate: Self.sampleRate), [])
     }
 
-    /// Rendered speech has the sound from the first frame of each
-    /// description's audio and nowhere else; no frame is added; and the map
-    /// from text to audio leads to that frame.
+    /// Rendered speech has the sound before each description's words and
+    /// nowhere else, and the map from text to audio leads to the sound at the
+    /// description's own place, and to its words right after.
     func testRenderedSpeechHasTheSoundWhereADescriptionStarts() throws {
         try TextMouthPaths.ensureDirectoryStructure()
         let text = speech(of: try harbour()).text
@@ -264,16 +264,18 @@ final class PictureNoteTests: XCTestCase {
 
         let chunks = DirectSpeechChunk.all(of: text, maximumLength: .max)
         XCTAssertEqual(written.withLock { $0 }, chunks.map { SpeechMarkupGuard.neutralized($0.words(of: text)) })
+        let lead = try leadFrameCount()
+        var leads = 0
         for chunk in chunks {
-            XCTAssertEqual(
-                engine._frameForCharOffsetForTesting(chunk.start), AVAudioFramePosition(chunk.start * SilentSpeechWriter.framesPerUnit)
-            )
+            let start = chunk.start * SilentSpeechWriter.framesPerUnit + leads
+            XCTAssertEqual(engine._frameForCharOffsetForTesting(chunk.start), AVAudioFramePosition(start))
+            guard chunk.startsDescription else { continue }
+            XCTAssertEqual(engine._frameForCharOffsetForTesting(chunk.start + 1), AVAudioFramePosition(start + lead), "its first word")
+            leads += lead
         }
-        XCTAssertEqual(
-            engine._frameForCharOffsetForTesting(text.utf16Length), AVAudioFramePosition(text.utf16Length * SilentSpeechWriter.framesPerUnit)
-        )
         let audio = try XCTUnwrap(engine._renderedSamplesForTesting())
-        try assertTheSoundStands(at: chunks, in: audio)
+        XCTAssertEqual(engine._frameForCharOffsetForTesting(text.utf16Length), AVAudioFramePosition(audio.count))
+        try assertTheSoundStands(at: chunks, of: text, in: audio)
     }
 
     /// A spoken export has the same sound at the same places, for either
@@ -290,24 +292,34 @@ final class PictureNoteTests: XCTestCase {
                 synthesizer: voice, cancellation: BookExportCancellation(), pictureNote: Self.sound
             )
 
-            XCTAssertEqual(chapter.frameCount, Int64(text.utf16Length * SilentSpeechWriter.framesPerUnit), "no frame is added")
             let file = try AVAudioFile(forReading: url)
             let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
             try file.read(into: buffer)
             let channel = try XCTUnwrap(buffer.floatChannelData?[0])
             let audio = Array(UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
-            try assertTheSoundStands(at: DirectSpeechChunk.all(of: text, maximumLength: .max), in: audio)
+            XCTAssertEqual(chapter.frameCount, Int64(audio.count))
+            try assertTheSoundStands(at: DirectSpeechChunk.all(of: text, maximumLength: .max), of: text, in: audio)
         }
     }
 
-    /// Asserts that `audio`, made with `SilentSpeechWriter.framesPerUnit`
-    /// frames to a unit, holds the sound from the start of each chunk that
-    /// begins a description, and near silence elsewhere.
-    private func assertTheSoundStands(at chunks: [DirectSpeechChunk], in audio: [Float]) throws {
+    /// How many frames of the sound come before a description's words: all of
+    /// it, but no more than 0.15 seconds.
+    private func leadFrameCount() throws -> Int {
+        min(try samples().count, Int(0.15 * Self.sampleRate))
+    }
+
+    /// Asserts that `audio`, made of the `chunks` of `text` with
+    /// `SilentSpeechWriter.framesPerUnit` frames to a unit, holds the sound
+    /// before the words of each chunk that begins a description, near silence
+    /// elsewhere, and nothing more.
+    private func assertTheSoundStands(at chunks: [DirectSpeechChunk], of text: String, in audio: [Float]) throws {
         let sound = try samples()
+        let lead = try leadFrameCount()
+        let descriptions = chunks.filter(\.startsDescription)
+        XCTAssertEqual(audio.count, text.utf16Length * SilentSpeechWriter.framesPerUnit + descriptions.count * lead)
         var expected = [Float](repeating: 0, count: audio.count)
-        for chunk in chunks where chunk.startsDescription {
-            let start = chunk.start * SilentSpeechWriter.framesPerUnit
+        for (number, chunk) in descriptions.enumerated() {
+            let start = chunk.start * SilentSpeechWriter.framesPerUnit + number * lead
             for (index, sample) in sound.enumerated() where start + index < expected.count {
                 expected[start + index] += sample
             }

@@ -27,6 +27,12 @@ enum PictureNoteMark {
         speech.unicodeScalars.contains(character)
     }
 
+    /// Where the first mark in `words`, a stretch of a prepared text, ends, in
+    /// UTF-16 units; nil without one.
+    static func end(in words: String) -> Int? {
+        words.unicodeScalars.firstIndex(of: character).map { words.utf16.distance(from: words.startIndex, to: $0) + 1 }
+    }
+
     /// Where a mark goes for `pictures` in the chapter's `text`, as UTF-16
     /// offsets in order: before the words of each picture that `reading`
     /// speaks. None goes before words that say there is no description, nor
@@ -120,8 +126,9 @@ struct PictureNoteSound: Hashable, Sendable {
 
 // MARK: - Mixing It In
 
-/// Mixes the sound before a description into speech as a voice writes it,
-/// piece by piece, for the engine's rendered audio and a spoken export.
+/// Writes the sound before a description into speech as a voice writes it,
+/// piece by piece, for the engine's rendered audio and a spoken export: its
+/// beginning before the words, and what is left of a longer sound under them.
 ///
 /// Used on one thread at a time, as what the pieces are written into is.
 final class PictureNoteMixer {
@@ -131,26 +138,56 @@ final class PictureNoteMixer {
     private var samples: (values: [Float], sampleRate: Double)?
     /// The sample that goes into the next frame; nil while none is due.
     private var nextSample: Int?
+    /// How many frames the sound was heard alone for, before the words of the
+    /// description written last (`lead(before:)`).
+    private(set) var leadFrameCount = 0
+    /// The longest time the sound is heard alone, in seconds: all of the
+    /// default sound. A voice begins its words in an utterance's first frame,
+    /// and a listener would lose the first one under the sound.
+    private static let longestLead = 0.15
 
     /// A mixer of `sound`.
     init(_ sound: PictureNoteSound) {
         self.sound = sound
     }
 
-    /// Starts the sound at the next piece's first frame.
+    /// Starts the sound before the next piece.
     func begin() {
         nextSample = 0
+        leadFrameCount = 0
+    }
+
+    /// The beginning of the sound, to be written before `piece`, in its
+    /// format; nil unless `piece` is the first of a description.
+    func lead(before piece: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+        guard nextSample == 0 else { return nil }
+        let sampleRate = piece.format.sampleRate
+        let count = min(values(atRate: sampleRate).count, Int(Self.longestLead * sampleRate))
+        guard count > 0, let lead = AVAudioPCMBuffer(pcmFormat: piece.format, frameCapacity: AVAudioFrameCount(count)) else { return nil }
+        lead.frameLength = AVAudioFrameCount(count)
+        // A new buffer's memory is not silent by itself.
+        for channel in UnsafeMutableAudioBufferListPointer(lead.mutableAudioBufferList) {
+            channel.mData?.initializeMemory(as: UInt8.self, repeating: 0, count: Int(channel.mDataByteSize))
+        }
+        mix(into: lead)
+        leadFrameCount = count
+        return lead
+    }
+
+    /// The sound's samples at `sampleRate`, read once for each rate.
+    private func values(atRate sampleRate: Double) -> [Float] {
+        if let samples, samples.sampleRate == sampleRate { return samples.values }
+        let values = sound.samples(atRate: sampleRate)
+        samples = (values, sampleRate)
+        return values
     }
 
     /// Adds what is due of the sound to `piece`, in place, in each channel.
     /// Words that begin before the sound has ended are heard with it.
     func mix(into piece: AVAudioPCMBuffer) {
         guard let first = nextSample else { return }
-        let sampleRate = piece.format.sampleRate
-        if samples?.sampleRate != sampleRate {
-            samples = (sound.samples(atRate: sampleRate), sampleRate)
-        }
-        guard let values = samples?.values, first < values.count else {
+        let values = values(atRate: piece.format.sampleRate)
+        guard first < values.count else {
             nextSample = nil
             return
         }

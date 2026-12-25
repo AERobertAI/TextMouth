@@ -246,8 +246,8 @@ private struct ChapterSpeaker {
     let framesWritten: (Int64) -> Void
 
     /// Speak `words` into the file, guarded as every render begins, with the
-    /// sound of a picture's description from their first frame when they
-    /// begin with one; when the
+    /// sound of a picture's description before them when they begin with
+    /// one; when the
     /// speech engine refuses that before any of its audio is written, once
     /// more with every bracket silent, as `AudioEngineService` retries a
     /// refused render.
@@ -341,7 +341,7 @@ private final class ChapterAudioFile {
     /// Write `buffer`'s frames after those written so far, making the file
     /// at the first buffer. A buffer with no frames is passed over, and so
     /// is anything that comes once the file is closed. What is due of
-    /// `mixer`'s sound is mixed in once the voice's own loudness is known: a
+    /// `mixer`'s sound is written once the voice's own loudness is known: a
     /// voice that says nothing is still found silent.
     ///
     /// - Throws: `SpeechRenderFailure.formatChanged` for a buffer of another
@@ -368,6 +368,10 @@ private final class ChapterAudioFile {
             return
         }
         loudestSample = max(loudestSample, Self.loudestSample(of: buffer))
+        if let lead = mixer?.lead(before: buffer) {
+            try file.write(from: lead)
+            speechFrameCount += Int64(lead.frameLength)
+        }
         mixer?.mix(into: buffer)
         try file.write(from: buffer)
         speechFrameCount += Int64(buffer.frameLength)
