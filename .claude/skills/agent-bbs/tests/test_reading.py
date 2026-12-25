@@ -185,3 +185,94 @@ class OlderCopyTests(ReadingTestCase):
         self.assertEqual(self.rows("post_extras"), 1)
         self.old_ok("reset", "--yes")
         self.assertEqual(self.rows("post_extras"), 0, "what a post corrects goes with the post")
+
+
+class RuleTests(ReadingTestCase):
+    """Rules: the orchestrator's posts that hold until they end or are replaced."""
+
+    def rule(self, topic: str, *args: str) -> int:
+        """Post a rule as the orchestrator and return its id."""
+        return self.post("orchestrator", topic, "--tag", "rule", *args)
+
+    def in_force(self) -> List[int]:
+        """Ids of the rules that `rules` lists."""
+        return [post["id"] for post in self.ok_json("rules")]
+
+    def test_register_prints_the_rules_in_force_whole_and_the_inbox_not_again(self) -> None:
+        with self.clock(NOON):
+            rule = self.rule("One compile at a time", "--body", text_of(300))
+        with self.clock(NOON + dt.timedelta(minutes=5)):
+            text = self.ok("register", "delta", "--role", "r", "--branch", "b")
+            self.assertIn("1 rule in force:", text)
+            self.assertIn(f"#{rule} rule from orchestrator to all, {bbs.local_label(bbs.to_utc_text(NOON))}, in force: One", text)
+            self.assertIn("w300", text)
+            self.assertNotIn("Unread", text)
+            self.assertEqual([post["id"] for post in self.ok_json("register", "delta")["rules"]], [rule])
+            self.assertIn("No unread messages", self.ok("inbox", "delta", "--unread"))
+
+    def test_the_inbox_prints_a_rule_the_reader_has_not_seen(self) -> None:
+        with self.clock(NOON):
+            rule = self.rule("One compile at a time")
+            self.assertEqual([post["id"] for post in self.ok_json("inbox", "alpha", "--unread")], [rule])
+            # An older copy of the script registers an agent without showing it the rules.
+            with contextlib.closing(sqlite3.connect(self.board_dir / bbs.BOARD_FILENAME)) as conn:
+                later = bbs.to_utc_text(NOON + dt.timedelta(minutes=1))
+                conn.execute("INSERT INTO agents VALUES ('late', 'r', 'b', ?, ?, 'idle', '', ?)", (later, later, later))
+                conn.commit()
+        with self.clock(NOON + dt.timedelta(minutes=2)):
+            self.assertEqual([post["id"] for post in self.ok_json("inbox", "late", "--unread")], [rule])
+
+    def test_a_replaced_rule_is_never_in_force_again(self) -> None:
+        with self.clock(NOON):
+            old = self.rule("One compile at a time")
+            new = self.rule("No compile at all", "--replaces", str(old), "--until", "2026-10-02T14:00Z")
+            self.assertEqual(self.in_force(), [new])
+            self.assertIn(f", replaced by #{new}: One compile at a time", self.ok("show", str(old)))
+            self.assertNotIn("One compile", self.ok("register", "delta", "--role", "r", "--branch", "b"))
+        with self.clock(NOON + dt.timedelta(hours=3)):
+            self.assertEqual(self.ok("rules"), "No rules are in force.\n")
+            ended = bbs.local_label("2026-10-02T14:00:00Z")
+            self.assertIn(f", ended {ended}: No compile at all", self.ok("show", str(new)))
+            self.assertNotIn("in force", self.ok("register", "echo", "--role", "r", "--branch", "b"))
+
+    def test_a_post_that_is_no_rule_can_end_one(self) -> None:
+        old = self.rule("The heavy lane is closed")
+        self.post("orchestrator", "The heavy lane is open again", "--replaces", str(old))
+        self.assertEqual(self.in_force(), [])
+
+    def test_until_names_the_next_time_of_day_and_never_the_past(self) -> None:
+        def until(moment: dt.datetime) -> str:
+            """The end stored for a rule given this moment's local time of day at NOON."""
+            rule = self.rule("x", "--until", moment.astimezone().strftime("%H:%M"))
+            return self.ok_json("show", str(rule))[0]["until"]
+
+        with self.clock(NOON):
+            soon, earlier = NOON + dt.timedelta(hours=1), NOON - dt.timedelta(hours=1)
+            self.assertEqual(until(soon), bbs.to_utc_text(soon))
+            self.assertEqual(until(earlier), bbs.to_utc_text(earlier + dt.timedelta(days=1)))
+            post = ["post", "orchestrator", "--tag", "rule", "--topic", "x", "--until"]
+            self.assertIn("is past", self.fails(*post, "2026-10-01T12:00Z"))
+            self.assertIn("expected a date and time", self.fails(*post, "11474"))
+            self.assertIn(
+                f"in force until {bbs.local_label(bbs.to_utc_text(soon))}", self.ok(*post, "2026-10-02T13:00Z")
+            )
+
+    def test_only_the_orchestrator_makes_or_ends_a_rule_and_for_everyone(self) -> None:
+        rule = self.rule("One compile at a time")
+        notice = self.post("beta", "Hello")
+        for args in (["--tag", "rule"], ["--replaces", str(rule)]):
+            self.assertIn("only orchestrator", self.fails("post", "beta", "--topic", "x", *args))
+        orchestrator = ["post", "orchestrator", "--topic", "x"]
+        self.assertIn("for everyone", self.fails(*orchestrator, "--tag", "rule", "--to", "beta"))
+        self.assertIn("is no rule", self.fails(*orchestrator, "--tag", "rule", "--replaces", str(notice)))
+        self.assertIn("--tag rule", self.fails(*orchestrator, "--until", "2099-01-01"))
+        self.assertEqual(self.in_force(), [rule])
+
+    def test_a_purge_keeps_the_rules_in_force(self) -> None:
+        with self.clock(NOON):
+            ended = self.rule("Until one", "--until", "2026-10-02T13:00Z")
+            rule = self.rule("One compile at a time")
+        with self.clock(NOON + dt.timedelta(days=3)):
+            self.ok("purge", "--older-than", "1")
+            self.assertEqual([post["id"] for post in self.ok_json("read")], [rule])
+            self.assertIn(f"no message #{ended}", self.fails("show", str(ended)))

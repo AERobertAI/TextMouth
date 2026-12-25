@@ -100,9 +100,15 @@ NAME_RULE = re.compile(r"[a-z0-9][a-z0-9._-]{0,39}")
 #: purpose, task title and note).
 MAX_LINE_LENGTH = 200
 
+#: The tag of a rule, which holds for everyone until it ends or is replaced.
+RULE = "rule"
+
+#: The agent that leads the others, and the only one that posts or ends a rule.
+ORCHESTRATOR = "orchestrator"
+
 #: Kinds of message; `notice` is the default. `task` marks the lines the board
 #: posts to a team's channel when a task changes.
-TAGS = ("build", "commit", "finding", "question", "notice", "merge", "task")
+TAGS = ("build", "commit", "finding", "question", "notice", "merge", "task", RULE)
 
 #: What an agent can say it is doing; shown by `agents`.
 ACTIVITIES = ("building", "testing", "committing", "idle", "merging")
@@ -250,7 +256,7 @@ def parse_since(text: str) -> Since:
         try:
             moment = dt.datetime.fromisoformat(value)
         except ValueError:
-            moment = dt.datetime.combine(dt.date.today(), dt.time.fromisoformat(value))
+            moment = dt.datetime.combine(utc_now().astimezone().date(), dt.time.fromisoformat(value))
     except ValueError:
         raise argparse.ArgumentTypeError(
             f"expected a message id or an ISO date and time such as 2026-10-02T14:05, got {text!r}"
@@ -258,6 +264,24 @@ def parse_since(text: str) -> Since:
     if moment.tzinfo is None:
         moment = moment.astimezone()  # a naive moment is local time
     return Since(moment=to_utc_text(moment))
+
+
+def parse_until(text: str) -> str:
+    """argparse type for --until: a moment to come, as UTC text.
+
+    It reads the times that --since reads, except that a time of day is the
+    next one: "08:00", given in the evening, is tomorrow's.
+    """
+    since = parse_since(text)
+    if since.moment is None:
+        raise argparse.ArgumentTypeError(f"expected a date and time such as 2026-10-02T14:05 or 14:05, got {text!r}")
+    moment = from_utc_text(since.moment)
+    if moment <= utc_now() and re.fullmatch(r"\d\d:\d\d(:\d\d)?", text.strip()):
+        # A day later on the local clock, which a change to or from summer time doesn't move.
+        moment = (moment.astimezone().replace(tzinfo=None) + dt.timedelta(days=1)).astimezone()
+    if moment <= utc_now():
+        raise argparse.ArgumentTypeError(f"{text!r} is past")
+    return to_utc_text(moment)
 
 
 # ---------------------------------------------------------------------------
@@ -1155,7 +1179,8 @@ def cmd_register(args: argparse.Namespace, conn: sqlite3.Connection) -> Outcome:
     team the agent was added to before it registered, then --team joins
     existing teams, posting "Joined team ..." to each channel; a team the
     agent already leads or belongs to changes nothing, and an unknown team
-    undoes the whole registration.
+    undoes the whole registration. The reply holds the rules in force, which
+    then count as read.
     """
     name = normalize_name(args.name)
     role = None if args.role is None else one_line(args.role, "role")
@@ -1182,15 +1207,21 @@ def cmd_register(args: argparse.Namespace, conn: sqlite3.Connection) -> Outcome:
         joined = join_waiting_teams(conn, name) + join_teams(conn, name, args.team)
         agent = load_agents(conn, name=name)[0]
         overlaps = overlaps_involving(conn, name)
+        rules = rules_in_force(conn)
+        mark_read(conn, name, rules)
         unread, reminder = unread_reminder(conn, name)
     verb = "Registered" if created else "Updated"
     lines = [f"{verb} {name}.", describe_agent(agent)]
     if agent["claims"]:
         lines.append(describe_overlaps(overlaps, none="No overlaps with other agents' claims."))
     lines.extend(f"Joined team {team}." for team in joined)
+    if rules:
+        lines.append(describe_rules(rules))
     if reminder:
         lines.append(reminder)
-    data = {"created": created, "agent": agent, "overlaps": overlaps, "joined": joined, "unread": unread}
+    data = {
+        "created": created, "agent": agent, "overlaps": overlaps, "joined": joined, "rules": rules, "unread": unread,
+    }
     return Outcome(data, "\n".join(lines))
 
 
@@ -1426,6 +1457,7 @@ def query_messages(
         if row["file"] is not None:
             message["files"].append(row["file"])
     add_corrections(conn, messages)
+    add_rule_state(conn, messages)
     return list(messages.values())
 
 
@@ -1490,6 +1522,24 @@ def add_corrections(conn: sqlite3.Connection, messages: Dict[int, dict]) -> None
             messages[message_id][key] = found[0] if key == "corrected_by" else found
 
 
+def add_rule_state(conn: sqlite3.Connection, messages: Dict[int, dict]) -> None:
+    """Tell each rule its end (``until``), what replaced it, and whether it is ``in_force`` now."""
+    now = to_utc_text(utc_now())
+    for row in conn.execute(
+        "SELECT m.id, e.until, (SELECT MAX(later.message_id) FROM post_extras later WHERE later.replaces = m.id)"
+        " AS replaced_by FROM messages m LEFT JOIN post_extras e ON e.message_id = m.id WHERE m.tag = ?",
+        (RULE,),
+    ):
+        if row["id"] in messages:
+            holds = row["replaced_by"] is None and (row["until"] is None or row["until"] > now)
+            messages[row["id"]].update(until=row["until"], replaced_by=row["replaced_by"], in_force=holds)
+
+
+def rules_in_force(conn: sqlite3.Connection) -> List[dict]:
+    """Return the rules that hold now, oldest first."""
+    return [rule for rule in query_messages(conn, where=["m.tag = ?"], params=[RULE]) if rule["in_force"]]
+
+
 def typed_ids(message: dict) -> FrozenSet[int]:
     """Return the ids of older posts that a post's topic or text names as #ID."""
     numbers = map(int, TYPED_ID.findall(f"{message['topic']}\n{message['body']}"))
@@ -1543,18 +1593,35 @@ def message_filters(conn: sqlite3.Connection, args: argparse.Namespace) -> Tuple
     return where, params
 
 
+def describe_standing(message: dict) -> str:
+    """Say in a post's header whether it still holds, or "" for a post of which there is nothing to say.
+
+    A corrected post names its correction; a rule says that it is in force,
+    until when, or since when no longer.
+    """
+    if "corrected_by" in message:
+        return f", corrected by #{message['corrected_by']['id']}"
+    if "in_force" not in message:
+        return ""
+    if message["replaced_by"] is not None:
+        return f", replaced by #{message['replaced_by']}"
+    end = "" if message["until"] is None else local_label(message["until"])
+    if not message["in_force"]:
+        return f", ended {end}"
+    return f", in force until {end}" if end else ", in force"
+
+
 def describe_message(message: dict, *, mark_unread: bool = False) -> str:
     """Describe one message: a header line, then corrections, reply, files, and body.
 
-    With ``mark_unread`` the header of an unread message says so. The header
-    of a corrected post says so before the topic, which is no longer true.
+    With ``mark_unread`` the header of an unread message says so. Whether a
+    corrected post or a rule still holds is said before its topic.
     """
     unread = " (unread)" if mark_unread and message.get("unread") else ""
     correction = message.get("corrected_by")
-    corrected = f", corrected by #{correction['id']}" if correction else ""
     lines = [
         f"#{message['id']}{unread} {message['tag']} from {message['from']} to {message['to']}, "
-        f"{local_label(message['posted'])}{corrected}: {message['topic']}"
+        f"{local_label(message['posted'])}{describe_standing(message)}: {message['topic']}"
     ]
     if correction:
         lines.append(f"  #{correction['id']} says: {correction['topic']}")
@@ -1664,8 +1731,10 @@ def insert_message(
     reply_to: Optional[int] = None,
     files: Iterable[str] = (),
     corrects: Optional[int] = None,
+    replaces: Optional[int] = None,
+    until: Optional[str] = None,
 ) -> int:
-    """Store one message with the files it is tied to and the post it corrects, and return its id.
+    """Store one message with its files, the post it corrects, the rule it replaces, and its end; return its id.
 
     Runs inside the caller's write transaction. Everything is already
     validated; the caller owns the rules, this only writes the rows.
@@ -1679,9 +1748,31 @@ def insert_message(
         "INSERT INTO message_files (message_id, path) VALUES (?, ?)",
         [(cursor.lastrowid, path) for path in files],
     )
-    if corrects is not None:
-        conn.execute("INSERT INTO post_extras (message_id, corrects) VALUES (?, ?)", (cursor.lastrowid, corrects))
+    if (corrects, replaces, until) != (None, None, None):
+        conn.execute(
+            "INSERT INTO post_extras (message_id, corrects, replaces, until) VALUES (?, ?, ?, ?)",
+            (cursor.lastrowid, corrects, replaces, until),
+        )
     return cursor.lastrowid
+
+
+def check_rule(conn: sqlite3.Connection, args: argparse.Namespace, sender: str, recipient: str) -> None:
+    """Raise UserError when a post that makes, bounds, or ends a rule may not do so.
+
+    A rule is the orchestrator's and for everyone. Any post of the
+    orchestrator's may take a rule's place: a new rule, or a notice that the
+    old one no longer holds.
+    """
+    if args.until is not None and args.tag != RULE:
+        raise UserError(f"--until says when a rule ends, so it needs --tag {RULE}")
+    if args.tag != RULE and args.replaces is None:
+        return
+    if sender != ORCHESTRATOR:
+        raise UserError(f"only {ORCHESTRATOR} makes or ends a rule; propose it in your report")
+    if recipient != EVERYONE:
+        raise UserError("a rule is for everyone; leave out --to")
+    if args.replaces is not None and require_message(conn, args.replaces)["tag"] != RULE:
+        raise UserError(f"#{args.replaces} is no rule; list those in force with: {PROG} rules")
 
 
 def cmd_post(args: argparse.Namespace, conn: sqlite3.Connection) -> Outcome:
@@ -1702,8 +1793,10 @@ def cmd_post(args: argparse.Namespace, conn: sqlite3.Connection) -> Outcome:
             if args.reply_to is None:
                 raise UserError("post needs --topic (only a reply may leave it out)")
             topic = reply_topic(parent["topic"])
+        check_rule(conn, args, sender, recipient)
         message_id = insert_message(
-            conn, sender, recipient, args.tag, topic, body, reply_to=reply_to, files=files, corrects=args.corrects
+            conn, sender, recipient, args.tag, topic, body,
+            reply_to=reply_to, files=files, corrects=args.corrects, replaces=args.replaces, until=args.until,
         )
         message = require_message(conn, message_id)
         holders = [
@@ -1712,7 +1805,7 @@ def cmd_post(args: argparse.Namespace, conn: sqlite3.Connection) -> Outcome:
             if claim["agent"] != sender and any(patterns_overlap(claim["pattern"], path) for path in files)
         ]
     replying = f", {'correcting' if args.corrects else 'in reply to'} #{parent['id']}" if parent else ""
-    lines = [f"Posted #{message['id']} ({message['tag']}) to {recipient}{replying}."]
+    lines = [f"Posted #{message['id']} ({message['tag']}{describe_standing(message)}) to {recipient}{replying}."]
     if holders:
         lines.append("Claimed by: " + ", ".join(f"{h['agent']} ({h['pattern']})" for h in holders) + ".")
     elif files:
@@ -1744,6 +1837,17 @@ def cmd_read(args: argparse.Namespace, conn: sqlite3.Connection) -> Outcome:
     else:
         text = describe_messages(f"{plural(len(shown), 'message')}:", shown)
     return Outcome(shown, text)
+
+
+def describe_rules(rules: List[dict]) -> str:
+    """Describe the rules in force, whole."""
+    return describe_messages(f"{plural(len(rules), 'rule')} in force:", rules)
+
+
+def cmd_rules(args: argparse.Namespace, conn: sqlite3.Connection) -> Outcome:
+    """Show the rules in force, oldest first."""
+    rules = rules_in_force(conn)
+    return Outcome(rules, describe_rules(rules) if rules else "No rules are in force.")
 
 
 def cmd_show(args: argparse.Namespace, conn: sqlite3.Connection) -> Outcome:
@@ -1833,9 +1937,9 @@ def collect_inbox(
     the channel of a team the agent is in and was posted since the agent
     led or joined that team (see ``team_channels``), or, whenever it was
     posted, when one of its files falls under one of the agent's current
-    claims. So a newcomer is not handed the board's whole history as
-    unread, yet still hears of findings about the files it takes on.
-    The agent's own posts never concern it.
+    claims or it is a rule in force. So a newcomer is not handed the board's
+    whole history as unread, yet still hears of findings about the files it
+    takes on. The agent's own posts never concern it.
     """
     registered = conn.execute("SELECT registered_at FROM agents WHERE name = ?", (name,)).fetchone()[0]
     claims = [claim["pattern"] for claim in load_claims(conn, name=name)]
@@ -1848,6 +1952,7 @@ def collect_inbox(
         for message in query_messages(conn, where=conditions, params=values, reader=name)
         if (message["to"] in (name, EVERYONE) and message["posted"] >= registered)
         or (message["to"] in channels and message["posted"] >= channels[message["to"]])
+        or message.get("in_force")
         or any(patterns_overlap(path, claim) for path in message["files"] for claim in claims)
     ]
 
@@ -2512,6 +2617,7 @@ def cmd_purge(args: argparse.Namespace, conn: sqlite3.Connection) -> Outcome:
     A message's files and read marks go with it; an agent's claims, read
     marks, and team memberships go with it. Ids are never reused, so new
     messages keep counting up from the highest id the board has ever given.
+    A rule in force stays, however old.
 
     A team is idle when it was created before the cutoff and its channel
     holds no message at all once the old messages are gone. That is a fair
@@ -2523,7 +2629,10 @@ def cmd_purge(args: argparse.Namespace, conn: sqlite3.Connection) -> Outcome:
     """
     cutoff = to_utc_text(utc_now() - dt.timedelta(days=args.older_than))
     with write_transaction(conn):
-        messages = conn.execute("DELETE FROM messages WHERE posted_at < ?", (cutoff,)).rowcount
+        rules = [rule["id"] for rule in rules_in_force(conn)]
+        messages = conn.execute(
+            f"DELETE FROM messages WHERE posted_at < ? AND id NOT IN ({', '.join('?' * len(rules))})", (cutoff, *rules)
+        ).rowcount
         agents = conn.execute("DELETE FROM agents WHERE last_seen < ?", (cutoff,)).rowcount
         teams = conn.execute(
             "DELETE FROM teams WHERE created_at < ? AND NOT EXISTS"
@@ -2768,6 +2877,13 @@ def build_parser() -> BoardArgumentParser:
     link.add_argument(
         "--corrects", type=positive_int, metavar="ID", help="the message this one corrects; it is shown first from now on"
     )
+
+    post.add_argument(
+        "--until", type=parse_until, metavar="TIME", help="when a rule ends: a date and time, or the next 14:05"
+    )
+    post.add_argument("--replaces", type=positive_int, metavar="ID", help="the rule that this post ends or replaces")
+
+    command("rules", cmd_rules, "show the rules in force")
 
     read = command("read", cmd_read, "show the public log of messages")
     read.add_argument("--since", type=parse_since, metavar="ID_OR_TIME", help=since_help)
