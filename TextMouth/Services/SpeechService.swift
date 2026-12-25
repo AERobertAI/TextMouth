@@ -785,6 +785,11 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// legitimate finish (and the next direct-speech chunk) to be discarded.
     private var liveDirectUtterance: AVSpeechUtterance?
 
+    /// The live utterance while the sound before it is heard
+    /// (`handToSynthesizerAfterSound(_:at:)`), when no synthesizer holds it
+    /// yet; nil at any other time.
+    private var utteranceBehindSound: AVSpeechUtterance?
+
     /// Every utterance direct speech handed a synthesizer
     /// (`handToSynthesizer(_:at:)`) that has not reported its end, oldest
     /// first, with when speech let go of each, so that a start of one speech
@@ -1404,10 +1409,11 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         liveDirectUtterance = utterance
         // The sound begins now, and the words once it has been heard: fast speech says a word or two in that time (FR64).
         if comesAfterSound(chunk) {
-            utterance.preUtteranceDelay = PictureNoteSound.longestLead
             soundEffects?.play(for: .pictureDescription)
+            handToSynthesizerAfterSound(utterance, at: chunk.start)
+        } else {
+            handToSynthesizer(utterance, at: chunk.start)
         }
-        handToSynthesizer(utterance, at: chunk.start)
         // Watched until it starts, when the playback watchdog takes over.
         startDirectStartWatchdog(for: utterance)
     }
@@ -1534,6 +1540,25 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
             record(utterance)
         } else {
             synthesizerKeeper.speak(utterance, on: directSynth)
+        }
+    }
+
+    /// Hand `utterance`, a description that begins at UTF-16 offset `offset`,
+    /// to the synthesizer once the sound asked for just now has been heard
+    /// (`PictureNoteSound.longestLead`), so that no word of it can fall under
+    /// the sound. Speech keeps the time itself: with the same wait as the
+    /// utterance's `preUtteranceDelay`, the synthesizer reported the first word
+    /// 64 to 97 ms after the sound on GitHub's runner. Speech that stops,
+    /// moves, or pauses meanwhile lets go of the utterance
+    /// (`stopDirectSynthesizer()`), which is then never handed over.
+    private func handToSynthesizerAfterSound(_ utterance: AVSpeechUtterance, at offset: Int) {
+        utteranceBehindSound = utterance
+        // Held for the main queue as a callback's is, so no other utterance is taken for it.
+        let waiting = ReportedUtterance(utterance: utterance)
+        DispatchQueue.main.asyncAfter(deadline: .now() + PictureNoteSound.longestLead) { [weak self] in
+            guard let self, self.utteranceBehindSound === waiting.utterance else { return }
+            self.utteranceBehindSound = nil
+            self.handToSynthesizer(waiting.utterance, at: offset)
         }
     }
 
@@ -2223,6 +2248,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
             handedUtterances[index].letGoAt = letGoAt
         }
         liveDirectUtterance = nil
+        utteranceBehindSound = nil
         // Stopping the synthesizer drops the chunk queued behind the live
         // one too; any callback for it is then for no chunk at all.
         queuedDirectChunk = nil
@@ -2640,6 +2666,18 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         return true
     }
 
+    /// Pause direct speech where it is. A description that still waits for
+    /// its sound is with no synthesizer that could pause it: Play begins it
+    /// again, with its sound, as when speech pauses just before it.
+    private func pauseDirectSpeech() {
+        if utteranceBehindSound != nil {
+            stopDirectSynthesizer()
+            pendingDirectSeekOffset = directModeBaseOffset
+        } else {
+            directSynth.pauseSpeaking(at: .immediate)
+        }
+    }
+
     func pause() {
         guard isSpeaking && !isPaused else { return }
         #if os(iOS)
@@ -2649,7 +2687,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
             // The helper stopped the fade queue and retained direct mode so a
             // later resume recreates normal-volume speech at this cursor.
         } else if usingDirectMode {
-            directSynth.pauseSpeaking(at: .immediate)
+            pauseDirectSpeech()
         } else if let engine = madeAudioEngine, engine.isPlaying {
             engine.pause()
         }
@@ -2674,7 +2712,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         if stopDirectSleepFadePreservingPosition() {
             // The helper stopped the fade queue before engine volume is reset.
         } else if usingDirectMode {
-            directSynth.pauseSpeaking(at: .immediate)
+            pauseDirectSpeech()
         } else if let engine = madeAudioEngine, engine.isPlaying || engine.isPaused {
             let offset = engine.stopAfterFadePreservingPosition()
             currentWordRange = NSRange(location: offset, length: 0)

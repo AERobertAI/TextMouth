@@ -104,14 +104,14 @@ final class PagesUpgradeTests: XCTestCase {
             book.pageReaderVersion = stored
             XCTAssertEqual(PageReaderVersions.isOutdated(book), outdated, "stored \"\(stored)\"")
         }
-        // An EPUB's is 1.0.5, which differs from 1.0.3 and 1.0.4 only for a
-        // book with tables read with commas (`TableCellPictureRereadTests`), so
-        // a book any earlier reader stamped is behind it.
+        // An EPUB's is 1.0.5, so a book any earlier reader stamped is behind
+        // it. The text of one stamped 1.0.3 or 1.0.4 tells whether it is read
+        // again or only stamped (`TableCellPictureRereadTests`).
         let epub = Book(title: "Outdated", format: .epub, filePath: "/tmp/outdated.epub", md5Hash: "m", folderPath: "")
         XCTAssertTrue(PageReaderVersions.isOutdated(epub), "no page reader recorded")
         for (stored, outdated) in [
-            ("0.9.0", true), ("1", true), ("1.0.0", true), ("1.0.1", true), ("1.0.2", true), ("1.0.3", false),
-            ("1.0.4", false), ("1.2.0", false),
+            ("0.9.0", true), ("1", true), ("1.0.0", true), ("1.0.1", true), ("1.0.2", true), ("1.0.3", true),
+            ("1.0.4", true), ("1.0.5", false), ("1.2.0", false),
         ] {
             var book = epub
             book.pageReaderVersion = stored
@@ -708,10 +708,10 @@ final class PagesUpgradeTests: XCTestCase {
             try FileManager.default.moveItem(at: makeODT(body: document), to: file)
             return file
         }
-        // What the readers wrote before: each description a plain paragraph, a file's name too.
+        // What the readers wrote before: each description a plain paragraph, and the file's name where the note stands now.
         let unmarked: @Sendable (String) -> String = {
-            $0.replacingOccurrences(of: "!\\[([^\\]]*)\\]\\(<>\\)", with: "$1", options: .regularExpression)
-                .replacingOccurrences(of: "Mind the steps", with: "Mind the steps\n\nmole.png")
+            $0.replacingOccurrences(of: "!\\[[^\\]]*\\]\\(<>\\)<!-- picture: none [^>]*-->", with: "mole.png", options: .regularExpression)
+                .replacingOccurrences(of: "!\\[([^\\]]*)\\]\\(<>\\)", with: "$1", options: .regularExpression)
         }
         for (format, earlier, heading) in [(BookFormat.odt, "1.1.0", "The Mole"), (.slides, "1.0.0", "Slide 2: The Mole")] {
             let places = FixturePlaces(position: "over the quay", bookmark: "nine is dry", skippedHeading: heading)
