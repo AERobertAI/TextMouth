@@ -639,41 +639,65 @@ final class LibraryIndexPersistenceTests: XCTestCase {
         XCTAssertTrue(LibraryPersistenceService.booksWithCheckpointsAhead().isEmpty)
     }
 
-    /// A partial delivery, then a file without read permission, must
-    /// survive saves and retries. Once readable, the complete version is
-    /// kept before the local checkpoint settles.
+    /// Each Mac keeps advancing while the other writes back. The first
+    /// conflict and the latest survive without a new file per checkpoint.
     @MainActor
-    func testRetryWaitsForAWholeReadableIndexAndKeepsIt() throws {
-        try XCTSkipIf(getuid() == 0, "the superuser can read the fixture")
-        _ = try makeCurrentDataDirectory("Shared Index Retry")
+    func testAlternatingWritesKeepOnlyTheFirstAndLatestReplacement() throws {
+        _ = try makeCurrentDataDirectory("Alternating Indexes")
+        let file = TextMouthPaths.libraryIndexFile
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(Library()))
+        var replacements = [Data]()
+        for turn in 1...6 {
+            let other = Library(folders: [BookFolder(name: "Other \(turn)")])
+            let bytes = try LibraryIndexSandbox.encoded(other)
+            replacements.append(bytes)
+            try bytes.write(to: file, options: .atomic)
+            let here = Library(folders: [BookFolder(name: "Here \(turn)")])
+            XCTAssertTrue(LibraryPersistenceService.saveAndWait(here))
+            XCTAssertEqual(try Data(contentsOf: file), try LibraryIndexSandbox.encoded(here))
+        }
+        XCTAssertEqual(try changedIndexes(beside: file), [try XCTUnwrap(replacements.first), try XCTUnwrap(replacements.last)])
+    }
+
+    /// A partial replacement can stay partial forever. Keep it exactly
+    /// as found and finish the save, even when the listener quits.
+    @MainActor
+    func testQuitKeepsAPartialReplacementAndSavesTheLocalPlace() throws {
+        _ = try makeCurrentDataDirectory("Partial Index")
         let center = cleanSharedFailureCenter()
         let file = TextMouthPaths.libraryIndexFile
-        var book = try XCTUnwrap(LibraryIndexSandbox.sampleLibrary().books.first)
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(Library(books: [book])))
-        let foreign = try LibraryIndexSandbox.encoded(LibraryIndexSandbox.sampleLibrary())
-        let partial = Data(foreign.prefix(foreign.count / 2))
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(Library()))
+        let partial = Data(#"{"books":["#.utf8)
         try partial.write(to: file, options: .atomic)
+        var book = try XCTUnwrap(LibraryIndexSandbox.sampleLibrary().books.first)
         book.readingPosition = ReadingPosition(chapterIndex: 3, characterOffset: 10)
         let local = Library(books: [book])
         LibraryPersistenceService.saveReadingCheckpoint(local, of: book.id)
         LibraryPersistenceService.flushPendingSave()
-        XCTAssertTrue(center.hasUnsavedChanges)
-        XCTAssertEqual(try Data(contentsOf: file), partial)
-        XCTAssertTrue(LibraryPersistenceService.booksWithCheckpointsAhead().contains(book.id))
+        XCTAssertFalse(center.hasUnsavedChanges)
+        XCTAssertEqual(try changedIndexes(beside: file), [partial])
+        XCTAssertEqual(try Data(contentsOf: file), try LibraryIndexSandbox.encoded(local))
+        XCTAssertTrue(LibraryPersistenceService.booksWithCheckpointsAhead().isEmpty)
+    }
 
+    /// No read permission on the file still allows a link in its folder.
+    /// The link must outlive the atomic save, preserving the original.
+    @MainActor
+    func testUnreadableReplacementSurvivesBesideTheLocalSave() throws {
+        try XCTSkipIf(getuid() == 0, "the superuser can read the fixture")
+        _ = try makeCurrentDataDirectory("Unreadable Replacement")
+        let file = TextMouthPaths.libraryIndexFile
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(Library()))
+        let foreign = try LibraryIndexSandbox.encoded(LibraryIndexSandbox.sampleLibrary())
         try foreign.write(to: file, options: .atomic)
         XCTAssertEqual(chmod(file.path, 0o000), 0)
         defer { LibraryIndexSandbox.makeReadable(file) }
-        _ = recordingAnnouncements { center.retry(.libraryIndex) }
-        XCTAssertTrue(center.hasUnsavedChanges)
-        LibraryIndexSandbox.makeReadable(file)
-        XCTAssertEqual(try Data(contentsOf: file), foreign)
-        XCTAssertTrue(try changedIndexes(beside: file).isEmpty)
-        _ = recordingAnnouncements { center.retry(.libraryIndex) }
-        XCTAssertFalse(center.hasUnsavedChanges)
+        let local = LibraryIndexSandbox.sampleLibrary()
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(local))
+        let copies = LibraryIndexQuarantine.existingCopies(of: file, marker: LibraryPersistenceService.changedIndexMarker)
+        for copy in copies { LibraryIndexSandbox.makeReadable(copy) }
         XCTAssertEqual(try changedIndexes(beside: file), [foreign])
         XCTAssertEqual(try Data(contentsOf: file), try LibraryIndexSandbox.encoded(local))
-        XCTAssertTrue(LibraryPersistenceService.booksWithCheckpointsAhead().isEmpty)
     }
 
     /// A synchronous caller may discard files on success. It must see

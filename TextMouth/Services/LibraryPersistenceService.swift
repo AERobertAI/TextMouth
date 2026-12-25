@@ -526,7 +526,11 @@ enum LibraryPersistenceService {
             return
         }
         try libraryIndexOnDisk.bytes.write(data, for: libraryIndexMemoryKey) {
-            try preserveChangedIndex(at: file, since: previous, replacingWith: data)
+            if previous.identity != nil {
+                try DatalessFiles.withoutDownloading {
+                    try preserveChangedIndex(at: file, since: previous, replacingWith: data)
+                }
+            }
             try data.write(to: file, options: .atomic)
         }
         libraryIndexOnDisk.identity = sharedIndexIdentity(at: file)
@@ -543,34 +547,71 @@ enum LibraryPersistenceService {
     /// preserved by Rebuild Library Index because it could not be read.
     static let changedIndexMarker = ".changed-" // l10n: no (file name)
 
-    /// Preserve an unexpected version before replacing it (B264). This
-    /// protects the bytes we observed, without claiming to merge libraries
-    /// or exclude a concurrent writer. Never order two devices by mtime.
-    /// A changed inode or status time catches a same-size, backdated copy.
-    /// Only that slow path reads the file, with downloads refused.
+    /// Reserve two names so two Macs taking turns cannot fill the disk.
+    /// The first conflict stays until the listener moves it. Only an index
+    /// up to 8 MiB can take that place. The other holds one full index,
+    /// however large, so size alone never costs a listener a save.
+    static func changedIndexCopies(of file: URL) -> (first: URL, latest: URL) {
+        let folder = file.deletingLastPathComponent()
+        let prefix = file.lastPathComponent + changedIndexMarker
+        return (folder.appendingPathComponent(prefix + "first"), folder.appendingPathComponent(prefix + "latest"))
+    }
+
+    /// Keep the bytes even when incomplete. Decoding them here can make
+    /// every save fail until a damaged replacement is fixed by hand.
+    private static func keepReplacement(_ bytes: Data, of file: URL) throws -> URL {
+        let copies = changedIndexCopies(of: file)
+        if bytes.count <= 8 * 1024 * 1024, isMissing(copies.first) {
+            do {
+                try bytes.write(to: copies.first, options: .withoutOverwriting)
+                return copies.first
+            } catch let error as CocoaError where error.code == .fileWriteFileExists {
+                // Another Mac took the first place during the write.
+            }
+        }
+        try bytes.write(to: copies.latest, options: .atomic)
+        return copies.latest
+    }
+
+    /// A hard link preserves unreadable bytes across the atomic rename,
+    /// as for Rebuild. Link under a fresh name before replacing the prior
+    /// copy. Linking changes ctime, so compare both names after linking.
+    private static func linkReplacement(at file: URL, current: ContentFileIdentity) throws -> ContentFileIdentity {
+        let latest = changedIndexCopies(of: file).latest
+        // A previous attempt may already have linked this exact inode.
+        if ContentFileIdentity(of: latest) == current { return current }
+        let link = file.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
+        try FileManager.default.linkItem(at: file, to: link)
+        defer { try? FileManager.default.removeItem(at: link) }
+        try SavedFile.renameReplacing(link, latest)
+        guard let kept = ContentFileIdentity(of: latest), kept.inode == current.inode,
+              kept.byteCount == current.byteCount, kept.modificationTimeNanoseconds == current.modificationTimeNanoseconds else {
+            throw CocoaError(.fileWriteFileExists)
+        }
+        return kept
+    }
+
+    /// Preserve an unexpected version before replacing it (B264). Never
+    /// order devices by mtime. Only the changed path reads the index.
     private static func preserveChangedIndex(at file: URL, since previous: IndexMemory, replacingWith data: Data) throws {
         guard let known = previous.identity else { return }
         guard let current = ContentFileIdentity(of: file) else {
-            // Keep the existing recreate-on-deletion rule, but require
-            // positive evidence of absence before writing without a read.
             if isMissing(file) { return }
             throw CocoaError(.fileReadUnknown)
         }
         guard current != known else { return }
-        let incoming = try SavedFile.readWithoutDownloading(file)
-        if incoming != data, !previous.bytes.holds(incoming, for: libraryIndexMemoryKey, at: file) {
-            // A provider may still be filling the file. Let the usual
-            // failure and retry path wait for a complete, readable index.
-            _ = try decodeIndex(from: incoming)
-            guard let copy = SavedFile.preserveUnusable(file, bytes: incoming, marker: changedIndexMarker) else {
-                throw LibraryIndexRecoveryError.couldNotPreserve(file)
+        var expected = current
+        if let incoming = try? Data(contentsOf: file) {
+            if incoming != data, !previous.bytes.holds(incoming, for: libraryIndexMemoryKey, at: file) {
+                let copy = try keepReplacement(incoming, of: file)
+                try SavedFile.flushToDisk(copy)
+                logIndexEvent("index changed outside TextMouth, kept \(copy.lastPathComponent)")
             }
-            try DatalessFiles.withoutDownloading { try SavedFile.flushToDisk(copy) }
-            logIndexEvent("index changed outside TextMouth, kept \(copy.lastPathComponent)")
+        } else {
+            expected = try linkReplacement(at: file, current: current)
         }
-        // A second replacement during the read or copy needs its own
-        // check on retry. Never knowingly write over that version.
-        guard ContentFileIdentity(of: file) == current else { throw CocoaError(.fileWriteFileExists) }
+        // A second replacement during preservation needs its own check.
+        guard ContentFileIdentity(of: file) == expected else { throw CocoaError(.fileWriteFileExists) }
     }
 
     /// `library` as library.json holds it: compact JSON with ISO 8601
