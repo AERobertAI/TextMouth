@@ -459,7 +459,7 @@ private struct PPTShapeReader {
         if let text, !paragraphs.isEmpty {
             shape.element = .text(kind: text.kind, paragraphs: paragraphs)
         } else if let description {
-            let words = SlideBookWriter.tidied(description)
+            let words = PictureMarkdown.words(description: description)
             if !words.isEmpty { shape.element = .picture(description: words) }
         }
         return shape

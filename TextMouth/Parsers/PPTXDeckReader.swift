@@ -310,10 +310,11 @@ package final class PPTXPresentationReader: PPTXXMLReader {
 /// - a diagram (SmartArt) by the relationship of its data part, which the
 ///   deck reader opens: the words of its points, as bulleted items;
 /// - a chart that has no alternative text by the relationship of its own
-///   part, which the deck reader opens: the chart's title, read as a
-///   picture's description is (its axes, series, and figures are not read);
+///   part, which the deck reader opens: the chart's title, words the slide
+///   shows, so a paragraph (its axes, series, and figures are not read);
 /// - a picture, chart, connector, group, or wordless shape by its
-///   alternative text (`descr`), unless it is marked decorative;
+///   alternative text (`descr`, or else `title`), unless it is marked
+///   decorative;
 /// - of the alternatives Office writes for newer features
 ///   (`mc:AlternateContent`), the choice, never the fallback, so nothing is
 ///   read twice.
@@ -330,7 +331,7 @@ package final class PPTXSlideReader: PPTXXMLReader {
         case notes
         /// A diagram's data: its points' paragraphs, as bulleted items.
         case diagram
-        /// A chart: its own title, as a description.
+        /// A chart: its own title, as a paragraph.
         case chart
     }
 
@@ -453,7 +454,7 @@ package final class PPTXSlideReader: PPTXXMLReader {
         case _ where Self.nonVisualElements.contains(name):
             inNonVisualProperties = true
         case "p:cNvPr" where inNonVisualProperties && !shapes.isEmpty:
-            let description = attributes["descr"] ?? ""
+            let description = PictureMarkdown.words(description: attributes["descr"], title: attributes["title"])
             // A description is kept beside the words the paragraphs count.
             if !description.isEmpty { chargeDeck { try budget.spendBlock(describedBy: description) } }
             shapes[shapes.count - 1].description = description
@@ -579,9 +580,10 @@ package final class PPTXSlideReader: PPTXXMLReader {
         case .diagram:
             return paragraphs(of: shape, bulletedByDefault: true)
         case .chart:
-            // The title's lines are one description.
+            // The title's lines are one paragraph. It is no picture's
+            // description: the slide shows it, whatever the Pictures setting.
             let title = shape.paragraphs.map(\.text).joined(separator: " ")
-            return title.isEmpty ? [] : [.block(.picture(description: title))]
+            return title.isEmpty ? [] : [.block(.paragraph(SlideParagraph(text: title)))]
         case .notes:
             // The notes are the body placeholder's text; a group only holds shapes.
             if shape.element == "p:grpSp" { return shape.items }
@@ -594,8 +596,7 @@ package final class PPTXSlideReader: PPTXXMLReader {
 
     /// What `shape` gives to read on a slide.
     private func producedOnSlide(by shape: Shape) -> [Item] {
-        let description = shape.isDecorative ? "" : SlideBookWriter.tidied(shape.description)
-        let picture: [Item] = description.isEmpty ? [] : [.block(.picture(description: description))]
+        let picture: [Item] = shape.isDecorative || shape.description.isEmpty ? [] : [.block(.picture(description: shape.description))]
         guard shape.element == "p:sp" else {
             // A picture, frame, group, or connector: its description, then
             // the table, diagram, or shapes it holds. A chart its author

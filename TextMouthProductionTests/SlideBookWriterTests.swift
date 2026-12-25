@@ -131,13 +131,15 @@ final class SlideBookWriterTests: XCTestCase {
     }
 
     /// The note Office adds to alternative text it wrote by itself is not
-    /// read after every picture; the description before it is.
+    /// read after every picture; the description before it is. The name of the
+    /// picture's file, which Office wrote before, is no description.
     func testOfficesOwnNoteOnADescriptionIsLeftOut() throws {
         let deck = SlideDeck(slides: [
             Slide(number: 1, title: "Pictures", blocks: [
                 .picture(description: "A tug beside a quay\n\nDescription automatically generated"),
                 .picture(description: "Chart, bar chart Description automatically generated with medium confidence"),
                 .picture(description: "description automatically generated"),
+                .picture(description: "quay-2009.jpg"),
                 .picture(description: "A description its author wrote"),
             ]),
         ])
