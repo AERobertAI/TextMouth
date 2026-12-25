@@ -164,11 +164,13 @@ iOS puts a file sent by another app in `Documents/Inbox`, and only its scratch c
 `PhoneSentFiles` decides when the file itself can go.
 
 - `LibraryViewModel.importEnded` hears how the import of each source ended, with the books that hold all of it, or nil.
-  A book without its sound or transcript (`ImportedBook.holdsAllOfOriginal`) and an archive with `ZipImportResult.keepsOriginal` count as not whole.
+  A book without its sound, transcript or Kindle page file (`ImportedBook.holdsAllOfOriginal`) and an archive with `ZipImportResult.keepsOriginal` count as not whole.
+  The volumes a RAR archive was read from are told of with its first, and no others.
 - Once nothing imports and no question waits, `settle(saving:)` names the files that can be removed.
   The library's index is written first: while it can't be, nothing goes.
 - A file that belongs to another's book, such as a playlist's track, goes only if every book sent with it came in.
   A book no import told of, as after Cancel Import, stays, and `sweep()` says so once.
+  A transcript or page file whose book's new copy was discarded at the duplicate question stays with the book's file (`companionsLeftOut`, `leaveOut(companionsOf:withItsBook:)`).
 - Everything else in the Inbox stays and is published as `PhoneImportCopier.keptFiles` for Settings.
   There is no other list, and it shows hidden files too, so no file can be there unseen.
 - `presentAlert(_:title:keeping:)` hands the files to the library's alert as `errorFiles`, which gives it Try Again, Remove and Keep.
