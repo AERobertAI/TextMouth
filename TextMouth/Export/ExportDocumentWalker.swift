@@ -474,10 +474,19 @@ private struct Walk {
     /// the document's body is 0 and 0.
     mutating func blocks(in container: MarkdownNode, nesting: Int, listDepth: Int) throws -> [ExportBlock] {
         var made: [ExportBlock] = []
+        // The list made last, held back while the next may be a part of it.
+        var last: ExportList?
         for child in container.children {
-            made += try blocks(of: child, nesting: nesting, listDepth: listDepth)
+            let blocks = try blocks(of: child, nesting: nesting, listDepth: listDepth)
+            guard !blocks.isEmpty else { continue }
+            var list: ExportList?
+            if blocks.count == 1, case .list(let only) = blocks[0] { list = only }
+            if let list, last?.join(list) == true { continue }
+            if let last { made.append(.list(last)) }
+            last = list
+            if list == nil { made += blocks }
         }
-        return made
+        return made + (last.map { [.list($0)] } ?? [])
     }
 
     /// The blocks `block` makes: usually one, none for a block that is

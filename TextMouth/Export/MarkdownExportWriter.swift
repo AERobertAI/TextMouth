@@ -50,13 +50,12 @@ package struct MarkdownExportWriter: TextExportFileWriter {
     /// text ending in one line feed (an empty document is empty). Calls
     /// `cancellation`'s `checkCancelled()` before each top-level block.
     package static func markdown(of document: ExportDocument, cancellation: BookExportCancellation? = nil) throws -> String {
-        var written: [[String]] = []
+        var written = BlockLines()
         for block in document.blocks {
             try cancellation?.checkCancelled()
-            written.append(writtenLines(of: block))
+            written.append(block)
         }
-        let lines = apart(written)
-        return lines.isEmpty ? "" : lines.joined(separator: "\n") + "\n"
+        return written.lines.isEmpty ? "" : written.lines.joined(separator: "\n") + "\n"
     }
 
     // MARK: Blocks
@@ -66,30 +65,41 @@ package struct MarkdownExportWriter: TextExportFileWriter {
     /// (`ExportDocument.maximumNesting`), so no cancellation check is needed
     /// between them.
     private static func blockLines(_ blocks: [ExportBlock]) -> [String] {
-        apart(blocks.map(writtenLines(of:)))
+        blocks.reduce(into: BlockLines()) { $0.append($1) }.lines
     }
 
-    /// The lines of blocks already written, `written` one block each, apart by
-    /// a blank line. A block that wrote no line (a list with no item, a table
-    /// with no cell) is left out.
-    private static func apart(_ written: [[String]]) -> [String] {
-        var lines: [String] = []
-        for block in written where !block.isEmpty {
+    /// The lines of blocks written one after another, apart by a blank line.
+    /// A block that writes no line (a list with no item, a table with no
+    /// cell) is left out.
+    private struct BlockLines {
+        /// The lines so far.
+        private(set) var lines: [String] = []
+        /// What stands after the numbers of the list written last; nil when
+        /// another block was. Only the other one, "1)" after "1.", keeps the
+        /// next numbered list from being read as more of it.
+        private var delimiter: Character?
+
+        /// Writes `block`.
+        mutating func append(_ block: ExportBlock) {
+            var following: Character = delimiter == "." ? ")" : "."
+            let written = MarkdownExportWriter.writtenLines(of: block, delimiter: &following)
+            guard !written.isEmpty else { return }
             if !lines.isEmpty { lines.append("") }
-            lines += block
+            lines += written
+            if case .list(let list) = block, list.isOrdered { delimiter = following } else { delimiter = nil }
         }
-        return lines
     }
 
-    /// The lines of one block.
-    private static func writtenLines(of block: ExportBlock) -> [String] {
+    /// The lines of one block. The numbers of a list end in `delimiter`, which
+    /// is then what ends its last one.
+    private static func writtenLines(of block: ExportBlock, delimiter: inout Character) -> [String] {
         switch block {
         case .heading(let heading):
             return headingLines(heading)
         case .paragraph(let runs):
             return paragraphLines(runs)
         case .list(let list):
-            return listLines(list)
+            return listLines(list, delimiter: &delimiter)
         case .blockQuote(let blocks):
             let quoted = blockLines(blocks)
             return quoted.isEmpty ? [">"] : quoted.map { $0.isEmpty ? ">" : "> " + $0 }
@@ -134,16 +144,19 @@ package struct MarkdownExportWriter: TextExportFileWriter {
     // MARK: Lists and Quotes
 
     /// A list: an unordered item begins `- `, an ordered one with its number,
-    /// a period, and a space, numbering from the list's `start`. Items are apart
-    /// by a line feed only, so the list stays one tight list.
-    private static func listLines(_ list: ExportList) -> [String] {
-        // CommonMark reads at most nine digits of a number.
-        let maximumNumber = 999_999_999
-        let first = min(max(list.start, 0), maximumNumber)
+    /// `delimiter`, and a space. Items are apart by a line feed only, so the
+    /// list stays one tight list. Markdown would count on past an item with a
+    /// number of its own, so a list begins there, after a blank line and with
+    /// the other delimiter.
+    private static func listLines(_ list: ExportList, delimiter: inout Character) -> [String] {
         var lines: [String] = []
-        for (offset, item) in list.items.enumerated() {
-            let marker = list.isOrdered ? "\(min(first + offset, maximumNumber)). " : "- "
-            lines += itemLines(item, marker: marker)
+        for (item, number) in zip(list.items, list.numbers) {
+            if item.number != nil {
+                delimiter = delimiter == "." ? ")" : "."
+                lines.append("")
+            }
+            // CommonMark reads at most nine digits of a number, and no sign.
+            lines += itemLines(item, marker: list.isOrdered ? "\(min(max(number, 0), 999_999_999))\(delimiter) " : "- ")
         }
         return lines
     }
