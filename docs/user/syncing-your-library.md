@@ -200,8 +200,8 @@ A file that you rename there comes back under its old name as well.
 If you edited a book's text on this device while it was downloading, the edit is kept and not overwritten by the version that arrives.
 If a power cut or a forced restart damages a book's file on one device, the damaged file isn't sent to the others, and the good copy comes back from iCloud Drive.
 It comes back by itself when the file was cut short, and with the next download when it is empty: the book's row then says In Cloud.
-If a copy in iCloud Drive was cut short, a device that has the book whole sends it again, soon after TextMouth opens there or when you choose Sync Now.
 A stalled download says "iCloud Drive stopped sending this book's files.", and on a cellular or hotspot connection adds "If iCloud Drive can't use cellular data, connect to Wi-Fi."
+If a copy in iCloud Drive was cut short, a device that has the book whole sends it again, soon after TextMouth opens there or when you choose Sync Now.
 
 Your Mac copies its books into the TextMouth Sync folder in the background: text books first, smaller ones first.
 A book reaches other devices once its copy has uploaded.
