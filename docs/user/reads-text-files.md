@@ -8,10 +8,17 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 <!-- id: pdf-files; keys: scanned image, OCR, Vision, text recognition, image-only page; src: TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/PDFTextRecognizer.swift, TextMouth/Parsers/PDFRecognitionPlan.swift, TextMouth/Parsers/PDFPageImageScanner.swift, TextMouth/Parsers/VisionTextRecognition.swift -->
 
 - A page that holds only a scanned image is read with the Mac's own text recognition, as [a picture of a page](#pictures-of-pages-and-comic-book-archives) is.
-  A PDF that was in your library before version 0.6.11 gains the lines whose letters touch, and long ones that macOS 27 or iOS 27 had passed over, only through Redo Text Extraction.
-  One from before version 0.6.13 gains lines in other scripts the same way.
-- When a scanned PDF is read again, a page that comes back with clearly fewer words, or can't be read, keeps the text it had.
-  [Redo Text Extraction](settings-storage.md#redo-text-extraction) then leaves the whole book as it was, and names it among those that couldn't be read again.
+- When you open a scanned PDF that an earlier version of TextMouth read, TextMouth asks "Read This Book's Pages Again?", since it reads scans better now.
+  Read Again reads the pages in the background, which can take several minutes, and you can press Play at once.
+  Your place and bookmarks stay with their words.
+  Closing the book stops the reading and leaves the text as it was, and TextMouth asks again when you next open it.
+  Leave As It Is, or Escape on the Mac, changes nothing, and TextMouth doesn't ask about that book again until it reads scans better still.
+  - A PDF counts as scanned when at least half of the letters on its pages came from text recognition.
+  - TextMouth doesn't ask about a book that already plays, or one in the cloud, but when you open it later.
+    It never asks about one with a password, or one whose text you edited.
+  - A PDF that version 0.6.11 or later read is asked about too, though it may gain little.
+- When some pages come back with clearly fewer words than before, TextMouth asks which text the book is to have, as [Redo Text Extraction](settings-storage.md#redo-text-extraction) does.
+  A book with a page that can't be read keeps the text it had.
 
 ## When text recognition stops working
 <!-- id: text-recognition-stops; keys: disk nearly full, Text recognition has stopped working, quit and open again, scanned pages left unread; src: TextMouth/Parsers/PDFTextRecognizer.swift, TextMouth/Parsers/VisionTextRecognition.swift -->

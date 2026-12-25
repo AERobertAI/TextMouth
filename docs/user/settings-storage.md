@@ -140,6 +140,15 @@ What it did stays under its button until the next time, also once Settings has b
 On the iPhone, locking it or switching apps may pause the work until you return, and if TextMouth quits, you run it again; the books already done keep their new text.
 It also shows its progress (see [Where TextMouth keeps your library](book-packages.md), under content.md, and [Editing a book's text](editing-book-text.md) for what it does to text you edited).
 VoiceOver calls the button "Redo text extraction".
+When some pages of a scanned PDF, a picture, or a comic come back with clearly fewer words than before, the book stays as it was until you choose its text.
+TextMouth says how many pages, and in which books, and offers three buttons:
+- Use Better Pages takes the new text, but keeps the old text of those pages.
+- Use All New Text takes the new text of every page.
+- Change Nothing, or Escape on the Mac, leaves the books as they were.
+
+If you have left Storage settings by then, VoiceOver says how many books wait, and TextMouth asks when you open one of them or come back to Storage settings.
+Until you answer, the new text waits in [Held Text Readings](this-macs-folders.md#held-text-readings).
+
 If any books couldn't be read again, the status line gives the count, the first three titles at most and how many more there are.
 A title over 60 characters keeps its beginning and end.
 Those books keep their text, and the debug log says why for each.

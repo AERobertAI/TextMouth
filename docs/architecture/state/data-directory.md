@@ -238,6 +238,7 @@ Files several Macs write: reading_stats.json and substitutions.json, which TextM
   - ~/Library/Logs/TextMouth, where the logs go when Storage settings choose this Mac and while the data directory can't take them (see [The diagnostic logs](logs.md)),
   - and, in ~/Library/Application Support/com.textmouth.TextMouth:
     - Text Drafts (`MachineLocalPaths.textDrafts`, [unsaved text](windows-sheets.md#new-from-text-on-the-iphone)),
+    - Held Text Readings (`MachineLocalPaths.heldTextReadings`, [scans that wait for a choice](text-caches-rereads-edits.md#a-scan-read-beside-its-text)),
     - Working Copies, Import Staging, Archive Extraction, Recordings (MachineLocalPaths.recordings), and Feed Downloads (MachineLocalPaths.feedDownloads),
     - beside two files, Kept Books.json (MachineLocalPaths.keptBooks) and Move Leftovers.json (MachineLocalPaths.moveLeftovers),
   - and, in ~/Library/Caches/com.textmouth.TextMouth:

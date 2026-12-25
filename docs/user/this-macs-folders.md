@@ -81,6 +81,14 @@ When it keeps the earlier text beside it, as content.md.edited- followed by the 
 A folder is there only while a re-read runs or after one was cut off.
 One that can't be read at a launch stays for the next.
 
+### Held Text Readings
+<!-- id: held-text-readings; keys: scanned PDF, less text, Use Better Pages, Change Nothing, waiting answer; src: TextMouth/Services/HeldTextReading.swift, TextMouth/Base/MachineLocalPaths.swift -->
+
+Held Text Readings: the new text of a scanned book some of whose pages came back with fewer words, kept until you say [which text the book is to have](settings-storage.md#redo-text-extraction).
+Each book has one file, about twice the size of its text.
+The file goes once you answer, and when the book's file or text changes, or the book is deleted.
+The next launch removes the file of a book that left the library in another way.
+
 ### Conversion Journals
 <!-- id: conversion-journals; keys: audio conversion, interrupted, power cut, AudioConversionJournal; src: TextMouth/Services/AudioConversionJournal.swift, TextMouth/Base/MachineLocalPaths.swift -->
 

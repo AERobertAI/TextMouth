@@ -127,6 +127,19 @@ Reading a book again in another encoding (encodingchoice): the one-book form of 
   One REREAD_JOURNAL line in the storage log names the title.
   A book whose two files can't be kept so is not read again (TextEncodingWording.failedRefusal).
 
+## A scan read beside its text
+<!-- id: scan-read-beside-its-text; keys: Read Again, Use Better Pages, Leave As It Is, poorer pages, ScanQuestion, offeredReaders; src: TextMouth/Services/HeldTextReading.swift, TextMouth/ViewModels/LibraryViewModel+ScanReadings.swift, TextMouth/ViewModels/ReaderViewModel+ScanQuestion.swift, TextMouth/ViewModels/TextExtractionProgress.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Parsers/PDFTextParser.swift -->
+
+A scan's new reading can wait beside the text its book keeps (B225, FU98).
+- Owner: `HeldTextReadings`, one JSON file a book in `MachineLocalPaths.heldTextReadings`, with both texts to choose from and the digests of the file read and the text compared with.
+  It stays on the device: a book's text doesn't sync, so each device asks for its own.
+- Who writes it: Redo Text Extraction (`TextSource.fileAskingFirst`) and Read Again (`readScanAgain(_:access:)`), when every page was read and some have less text.
+  `settle(_:with:access:)` writes the text chosen as any re-read is, whole or not at all, and only over the very text the reading was made beside.
+- When it goes: with the answer, with new text committed, with the deleted book, and once the book's file or content.md no longer fits it (`BookTextEditSessions.textCacheVerification(of:access:)`).
+  The launch's sweep takes those of books that left the library (`sweepLeftoverTexts(of:access:then:)`).
+- Who asks: the reader once as it opens a silent book (`lookForScanQuestion()`), and Storage settings once the listener is in its window (`TextExtractionProgress.askAboutPoorerPages(in:rowsAppeared:)`).
+  Leave As It Is and Change Nothing stamp the book with the page reader of now, unless its file was replaced, which the next launch reads.
+
 ## Edited text
 <!-- id: edited-text; keys: external editor, hand edit, kept copy, text editor, word processor, backup copy, Edit With; src: TextMouth/Services/BookTextEditing.swift, TextMouth/Platform/macOS/Services/BookTextEditor.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/Services/TranscriptEdit.swift, TextMouth/Services/TranscriptEditAlignment.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/LibraryIndexQuarantine.swift, TextMouth/Services/SavedFile+App.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/ViewModels/LibraryViewModel+TextEdits.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryBookUpdates.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/ReaderViewModel+EditedText.swift, TextMouth/ViewModels/ReaderViewModel+LibraryUpdates.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/App/MenuCommands.swift, TextMouth/Models/Book.swift, TextMouth/Services/TranscriptTextLoader.swift, TextMouth/Services/TranscriptStore.swift, TextMouth/Services/TranscriptTextBuilder.swift, TextMouth/Models/PlaceRelocator.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Models/BookInfo.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouth/Services/FileEventWatcher.swift -->
 
