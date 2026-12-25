@@ -3533,8 +3533,7 @@ enum FileImportService {
     /// (`DAISYParser.packageFolders(inArchivePaths:)`), the archive's top
     /// level when the book lies there. Hidden entries and `__MACOSX` hold
     /// nothing. Nothing is extracted: files are read as the parser reads
-    /// them, within its bounds, and a file that cannot be read counts as no
-    /// text.
+    /// them, within its bounds, and one that cannot be read may hold text.
     static func daisyArchiveLeftovers(of provider: DAISYFileProvider, archiveName: String) -> DAISYArchiveLeftovers {
         let paths = provider.listFiles().filter { path in
             !path.split(separator: "/").contains { $0.hasPrefix(".") || $0 == "__MACOSX" }
@@ -3569,16 +3568,16 @@ enum FileImportService {
 
     /// Whether the DAISY book whose files are `paths` has text outside its
     /// navigation: a file with a DTBook root, or a document that a SMIL
-    /// file's text element names and the book holds.
+    /// file's text element names and the book holds. A file that can't be
+    /// read may be either, and the archive its only copy.
     private static func holdsText(among paths: [String], provider: DAISYFileProvider) -> Bool {
         for path in paths.filter({ $0.lowercased().hasSuffix(".xml") }).prefix(leftoverScanLimit) {
-            if let data = try? provider.readFile(at: path), XMLDocumentSniffer.rootKind(of: data) == .dtbook {
-                return true
-            }
+            guard let data = try? provider.readFile(at: path) else { return true }
+            if XMLDocumentSniffer.rootKind(of: data) == .dtbook { return true }
         }
         let held = Set(paths.map { $0.lowercased() })
         for smil in paths.filter({ $0.lowercased().hasSuffix(".smil") }).prefix(leftoverScanLimit) {
-            guard let data = try? provider.readFile(at: smil) else { continue }
+            guard let data = try? provider.readFile(at: smil) else { return true }
             for source in SMILTextSources.scan(data) {
                 let target = ParserUtilities.resolvedPackagePath(source, relativeTo: smil, preserveFragment: false)
                 let name = (target as NSString).lastPathComponent
@@ -4104,8 +4103,9 @@ enum FileImportService {
     /// owner would separate the wrong row and invalidate the record. Every
     /// row sharing such a package keeps its row as it is, counted in
     /// `skips`, until all of the package is on this Mac. A record that is
-    /// there and can't be read now leaves its package for the next launch as
-    /// well (B253). `access` is how the repair reaches the packages' files.
+    /// there and can't be read, or is damaged, leaves its package for the
+    /// next launch as well (B253); a save of either book writes a whole one.
+    /// `access` is how the repair reaches the packages' files.
     @discardableResult
     static func separateSharedTMBPackages(
         library: inout Library,
@@ -4130,8 +4130,8 @@ enum FileImportService {
                 .appendingPathComponent(firstBook.tmbDirectoryName, isDirectory: true)
             guard access.presence(of: sharedPackage) != .absent else { continue }
 
-            // The package's owner, as its record names it; nil when the record
-            // cannot be read for a reason other than the cloud.
+            // The package's owner, as its record names it; nil when there is
+            // no record.
             let storedBookID: UUID?
             let record = TextMouthPaths.bookInfoPath(in: sharedPackage)
             do {
@@ -4146,7 +4146,7 @@ enum FileImportService {
                     skips?.record(library.books[index])
                 }
                 continue
-            } catch where !access.isGone(record) && (try? Data(contentsOf: record)) == nil {
+            } catch where !access.isGone(record) {
                 // Taken for nobody's, its record would be replaced below, and
                 // the text beside it deleted.
                 continue

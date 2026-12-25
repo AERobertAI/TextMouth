@@ -89,8 +89,8 @@ final class SharedPackageMigrationTests: XCTestCase {
         XCTAssertEqual(retainedInfo.contentIndex, ownerIndex)
     }
 
-    /// The record that names the shared package's owner can't be read now. Taken for nobody's, it was replaced, and the
-    /// text beside it deleted, with whatever the listener had edited there (B253). Both wait for the next launch.
+    /// The record that names the shared package's owner can't be read now, or is damaged. Taken for nobody's, it was
+    /// replaced, and the text beside it deleted, with whatever the listener had edited there (B253). Both wait.
     func testASharedPackageWhoseRecordCannotBeReadIsLeftAsItIs() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: root) }
@@ -115,6 +115,11 @@ final class SharedPackageMigrationTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: record), before)
         XCTAssertEqual(try String(contentsOf: text, encoding: .utf8), "Edited by the listener")
         XCTAssertEqual(library.books.map(\.tmbDirectoryName), ["Shared.tmb", "Shared.tmb"])
+
+        try Data(before.dropLast(40)).write(to: record)
+        XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &library, libraryDirectory: root), 0)
+        XCTAssertEqual(try Data(contentsOf: record), before.dropLast(40))
+        XCTAssertEqual(try String(contentsOf: text, encoding: .utf8), "Edited by the listener")
     }
 
     func testUniquePackagesAreLeftUntouched() throws {
