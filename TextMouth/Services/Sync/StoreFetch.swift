@@ -266,6 +266,14 @@ extension StoreManifest {
         return shared == Self.beginning ? [] : [shared]
     }
 
+    /// The newest version, from `version` back, that this one's own file of the book was made with: `version` itself, unless
+    /// that is one of `madeWithout`. Nil where the list ends before.
+    func newestSeen(from version: String) -> String? {
+        let setAside = Set(madeWithout ?? [])
+        guard setAside.contains(version) else { return version }
+        return madeFrom?.drop { $0 != version }.first { !setAside.contains($0) }
+    }
+
     /// The first of the book's own files, by path.
     var contentPath: String? { bookPaths().min() }
 

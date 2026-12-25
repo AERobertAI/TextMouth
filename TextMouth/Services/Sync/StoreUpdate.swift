@@ -509,8 +509,9 @@ extension StoreFetch {
     /// Where `manifest`, called `name`, and the version `pointer` names were made at the same time on two devices, what both
     /// were made from (`StoreManifest.fork`). Nil for an ordinary next version, for which nothing more is read.
     /// - Returns: `files`, the SHA-256 of each of the book's own files there: whoever made `manifest` had seen those, and
-    ///   none that came after. And `base`, the one version both began with, empty for a book that each device sent for the
-    ///   first time; nil where nothing tells which it is, or it can't be read.
+    ///   none that came after. Where `manifest` was made without that version's (FU104), they are those of the one before.
+    ///   And `base`, the one version both began with, empty for a book that each device sent for the first time; nil where
+    ///   nothing tells which it is, or it can't be read.
     private func beforeFork(
         to manifest: StoreManifest, named name: String, from pointer: StorePointer
     ) async throws -> (files: Set<String>, base: StoreManifest?)? {
@@ -519,7 +520,7 @@ extension StoreFetch {
         let known = try await readableManifests(named: versions, of: pointer.bookID)
         let nothing = StoreManifest(formatVersion: SyncFormats.currentVersion, bookID: pointer.bookID, files: [])
         return (
-            Self.bookFiles(of: known),
+            try await bookFiles(ofVersions: versions.compactMap(manifest.newestSeen(from:)), of: pointer.bookID),
             versions.count > 1 || known.count < versions.count ? nil : known.first ?? nothing
         )
     }
@@ -541,20 +542,14 @@ extension StoreFetch {
     /// (`StoreManifest.madeWithout`), the SHA-256 of each of the book's own files in the newest version that both files go
     /// back to, as `beforeFork` gives them for a fork (FU104). Nil for any other version.
     private func filesBeforeSetAside(by manifest: StoreManifest, from pointer: StorePointer) async throws -> Set<String>? {
-        guard let setAside = manifest.madeWithout, setAside.contains(pointer.manifest) else { return nil }
-        let base = manifest.madeFrom?.drop { $0 != pointer.manifest }.first { !setAside.contains($0) }
+        guard manifest.madeWithout?.contains(pointer.manifest) == true else { return nil }
         // Where it can't be read, one file too many is kept rather than one too few.
-        return try await bookFiles(ofVersions: base.map { [$0] } ?? [], of: pointer.bookID)
+        return try await bookFiles(ofVersions: [manifest.newestSeen(from: pointer.manifest)].compactMap(\.self), of: pointer.bookID)
     }
 
     /// The SHA-256 of each of the book's own files in those of `versions` of the book `bookID` that can be read.
     private func bookFiles(ofVersions versions: [String], of bookID: UUID) async throws -> Set<String> {
-        Self.bookFiles(of: try await readableManifests(named: versions, of: bookID))
-    }
-
-    /// The SHA-256 of each of the book's own files in `manifests`.
-    private static func bookFiles(of manifests: [StoreManifest]) -> Set<String> {
-        Set(manifests.flatMap(\.files).lazy.filter(\.isBookFile).map(\.sha256))
+        Set(try await readableManifests(named: versions, of: bookID).flatMap(\.files).lazy.filter(\.isBookFile).map(\.sha256))
     }
 
     /// Whether the package at `package` holds, or lacks, one of the book's own files otherwise than `pointer` lists it as

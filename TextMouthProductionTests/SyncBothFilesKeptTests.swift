@@ -448,6 +448,37 @@ final class SyncBothFilesKeptTests: XCTestCase {
         }
     }
 
+    /// The Mac sent its file, and then new picture descriptions. The iPhone had seen the first of the two versions alone as it
+    /// went on with a file of its own, and its version wins. Both were made from the one with the Mac's file, but the iPhone's
+    /// without it: the Mac still keeps its file and is told (FU104), and its descriptions go up again (FU20).
+    func testAFileSetAsideIsKeptWhereItsDeviceHasGoneOn() async throws {
+        for name in [minutes, "report.txt"] {
+            let devices = try await makeDevices(3)
+            try replace(minutes, with: "The minutes, from the Mac.", as: minutes, on: devices[0])
+            let first = try send(from: devices[0])
+            try replace(minutes, with: "The minutes, from the iPhone.", as: name, on: devices[1])
+            try await take(first, on: devices[1], source: name)
+            try write("{\"pictures\":2}", as: TextMouthPaths.pictureDescriptionsFileName, on: devices[0])
+            let second = try send(from: devices[0])
+            // The iPad had the Mac's file with it.
+            try await take(second, on: devices[2])
+            let later = try send(from: devices[1], source: name)
+            XCTAssertEqual(try stored(later, devices[1]).madeWithout, [first])
+
+            for device in [devices[0], devices[2]] {
+                let told = try await take(later, on: device)
+                XCTAssertTrue(told.keptBothFiles, name)
+                XCTAssertFalse(told.usesOwnFile)
+                XCTAssertEqual(try files(on: device), [name: "The minutes, from the iPhone."])
+                XCTAssertEqual(try keptFiles(in: device.package), ["The minutes, from the Mac."])
+            }
+            let next = try send(from: devices[0], source: name)
+            XCTAssertTrue(try stored(next, devices[0]).files.contains { $0.path == TextMouthPaths.pictureDescriptionsFileName })
+            let silent = try await take(next, on: devices[1], source: name)
+            XCTAssertFalse(silent.keptBothFiles)
+        }
+    }
+
     /// The iPhone's track stayed in the place of the Mac's while another track had yet to be downloaded. That one's download
     /// changes nothing about the two, and the Mac still keeps its track and is told (FU104).
     func testADownloadOfTheMissingTrackForgetsNoFileSetAside() async throws {
