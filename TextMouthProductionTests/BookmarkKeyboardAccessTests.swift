@@ -596,7 +596,8 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
     /// After Edit Note and after Add Bookmark, pressed as VoiceOver presses
     /// them, the keyboard goes to the note's field and leads VoiceOver there.
     /// On GitHub's Mac it had gone to another bookmark's button, and VoiceOver
-    /// landed nowhere, in 5 of 5 windows (B251).
+    /// landed nowhere, in 5 of 5 windows (B251). A click, as `performClick(nil)`
+    /// makes one, never showed it.
     func testTheNoteFieldTakesTheKeyboardAndVoiceOverAsItComes() throws {
         for opener in [BookmarkCommand.editNote.buttonLabel(forBookmarkNumber: 3), BookmarkPanelView.addBookmarkTitle] {
             let reader = makeReader(bookmarks: makeBookmarks(count: 3))
