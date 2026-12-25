@@ -192,6 +192,20 @@ class BranchTests(WaveCase):
         unknown_message = self.wave("check-branch", "--branch", "good", "de", unknown, status=1)
         self.assertIn('unknown or inactive IDs: "no.such.id"', unknown_message)
 
+    def test_check_branch_on_main_requires_explicit_base(self):
+        """Running check-branch on main without --base refuses instead of diffing an integration branch against main."""
+        self.put("integration-only.txt", "on integration")
+        self.save("Integration work", "integration-only.txt")
+        self.git("switch", "-q", "-c", "from-integration")
+        cat = catalog.Catalog.load(self.path)
+        cat.strings["book.open"]["localizations"]["de"] = plain("Aufmachen")
+        cat.save()
+        self.save("Translate", ids.CATALOG_PATH)
+        self.git("switch", "-q", "main")
+        spec = ["--branch", "from-integration", "de", self.keys]
+        self.assertIn("pass --base REF", self.wave("check-branch", *spec, status=1))
+        self.assertIn("1 checked", self.wave("check-branch", "--base", "integration", *spec))
+
 
 @unittest.skipUnless(HAS_GIT, "requires git")
 class ReviewTests(WaveCase):

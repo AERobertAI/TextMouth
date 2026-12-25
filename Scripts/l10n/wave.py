@@ -269,10 +269,15 @@ def branches(args):
     merging = args.command != "check-branch"
     if merging:
         integration_tree(args)
+    base = args.base
+    if base is None:
+        if git(args.root, "branch", "--show-current").strip() == "main":
+            raise l10n.Refused("this checkout is on main; pass --base REF or --worktree pointing to the integration checkout")
+        base = "HEAD"
     checked, assigned, refused = [], set(), []
     for branch, code, *files in args.branch:
         try:
-            tip, mine = check_branch(args.root, args.base, branch, code, files)
+            tip, mine = check_branch(args.root, base, branch, code, files)
             if any((code, key) in assigned for key in mine):
                 raise l10n.Refused(f"{branch}: overlapping assignments for {code}")
         except l10n.Refused as error:
@@ -593,7 +598,8 @@ def parser():
         sub.add_argument("--branch", nargs=3, action="append", required=True, metavar=("NAME", "LANG", "IDS"),
                          help="a branch, its language and its ID file (repeat for each translator)")
         if name == "check-branch":
-            sub.add_argument("--base", default="HEAD", help="compare from the merge base with this ref (default HEAD)")
+            sub.add_argument("--base", default=None,
+                             help="compare from the merge base with this ref (default: checkout's HEAD; required on main)")
     passes = add("merge-consistency", "check and merge whole languages and fit their terms", consistency, writes=True)
     passes.add_argument("--branch", nargs=3, required=True, action="append", metavar=("NAME", "LANG", "CHANGES"),
                         help="branch, language and glossary changes file (repeat for each pass)")
