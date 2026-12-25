@@ -408,9 +408,9 @@ final class SyncProjectionTests: XCTestCase {
         var changed = row
         changed.title = "A New Name"
         changed.bookmarks = [Bookmark(number: 1, chapterIndex: 2, characterOffset: 5, anchor: words)]
-        changed.readingPosition = ReadingPosition(
-            characterOffset: 900, anchor: TextAnchor(before: "the quay", after: "was empty", fraction: 0.6)
-        )
+        changed.readingPosition = ReadingPosition(characterOffset: 900, anchor: words)
+        // The date tells a new place from one that moved with its words.
+        changed.readingPosition?.lastUpdated.addTimeInterval(60)
         changed.localWPM = 280
         func changes(replaced: Set<UUID> = [], awaited: Set<UUID> = [], in book: Book) -> Set<SyncKey> {
             var projection = SyncProjection.of(Library(books: [book]), contents: [:])
