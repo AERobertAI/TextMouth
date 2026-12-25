@@ -205,6 +205,54 @@ final class PageNavigationTests: XCTestCase {
         PageBreak(label: "5", chapterIndex: 1, characterOffset: 50),
     ]
 
+    // MARK: - VoiceOver Goes Along (FR95)
+
+    /// The commands the user named take VoiceOver along in formatted text: a
+    /// skip by any unit, and Next and Previous Heading. One that can't move
+    /// doesn't, and neither do the jumps the user hasn't named.
+    func testTheNamedCommandsTakeVoiceOverAlong() throws {
+        let headings = [0, 40, 120].map { Heading(level: 2, text: "Part \($0)", chapterIndex: 0, characterOffset: $0) }
+        /// Whether `command`, given from offset 90 of the first chapter, has
+        /// VoiceOver land, and whether it moved speech.
+        func outcome(of command: (ReaderViewModel) -> Void, at offset: Int = 90) -> [Bool] {
+            let reader = makePagedReader(pages: Self.fivePages, chapterZeroHeadings: headings)
+            defer { reader.close() }
+            let text = FormattedTextHost(chapters: reader.content?.chapters ?? [])
+            defer { text.takeDown() }
+            text.focusIsInView = true
+            // Never within the test: only whether it waits is asked.
+            text.coordinator.landingDelay = 3_600
+            reader.formattedText = text.coordinator
+            reader.currentCharacterOffset = offset
+            command(reader)
+            let landing = text.coordinator.landing
+            text.coordinator.focusWentElsewhere()
+            return [landing != nil, pagedPlace(of: reader) != "0:\(offset)"]
+        }
+        for unit in SkipUnit.allCases where unit != .bookmark {
+            for forward in [true, false] {
+                XCTAssertEqual(outcome { $0.performSkip(unit: unit, forward: forward) }, [true, true], "\(unit) forward: \(forward)")
+            }
+        }
+        XCTAssertEqual(outcome { $0.nextHeading() }, [true, true])
+        XCTAssertEqual(outcome { $0.previousHeading() }, [true, true])
+        XCTAssertEqual(outcome(of: { $0.nextHeading() }, at: 130), [false, false], "there is no next heading")
+        XCTAssertEqual(outcome { if let first = headings.first { $0.navigateToHeading(first) } }, [false, true], "a choice in Headings")
+        XCTAssertEqual(outcome { $0.navigateToSearchResult(chapterIndex: 1, characterOffset: 5) }, [false, true], "a search result")
+
+        /// Moves by bookmark, the key's and the skip's, one bookmark ahead.
+        func withABookmark(_ command: @escaping (ReaderViewModel) -> Void) -> (ReaderViewModel) -> Void {
+            { reader in
+                reader.currentCharacterOffset = 150
+                reader.addBookmarkAtCurrentPosition()
+                reader.currentCharacterOffset = 90
+                command(reader)
+            }
+        }
+        XCTAssertEqual(outcome(of: withABookmark { $0.goToNextBookmark() }), [false, true], "Next Bookmark")
+        XCTAssertEqual(outcome(of: withABookmark { $0.performSkip(unit: .bookmark, forward: true) }), [true, true])
+    }
+
     /// The label of the page `nextPage` finds, or "none".
     private func nextLabel(_ chapter: Int, _ offset: Int) -> String {
         ReaderViewModel.nextPage(

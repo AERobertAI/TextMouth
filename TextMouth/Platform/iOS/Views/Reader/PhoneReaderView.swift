@@ -31,6 +31,10 @@ struct PhoneReaderView: View {
     @State private var sheetOpener: PhoneReaderControl?
     /// The actual control that had focus before a keyboard-opened sheet.
     @State private var keyboardOpener: PhoneShortcutReturn?
+    /// Whether a key asked for Go To from inside formatted text, and whether it
+    /// has moved the book since: VoiceOver then goes back into the text, where
+    /// the book now is (`ReaderViewModel.returnIntoText()`).
+    @State private var goTo = (isFromText: false, hasJumped: false)
     /// The command a key gave in a sheet that must close before it (FU89).
     @State private var commandAfterSheet: ShortcutAction?
     /// Nil is the original sheet, which sets both directions.
@@ -526,6 +530,7 @@ struct PhoneReaderView: View {
                 return {
                     if item == .searchInBook, !model.openSearch() { return }
                     keyboardOpener = PhoneShortcutReturn()
+                    goTo = (isFromText: item == .goTo && reader.formattedText?.holdsListener == true, hasJumped: false)
                     sheet = destination
                 }
             }
@@ -719,7 +724,10 @@ struct PhoneReaderView: View {
             PhoneReaderSheetContent(
                 sheet: shown,
                 reader: reader,
-                noteJumped: { [model] in model.noteJumped() },
+                noteJumped: { [model] in
+                    model.noteJumped()
+                    goTo.hasJumped = shown == .goTo
+                },
                 playBook: { [model] in model.playScreenBookUnlessUnderWay(ifItIs: reader) },
                 library: session.library,
                 pauseBookForPreview: { [session] in session.pauseBookForPreview() },
@@ -738,11 +746,19 @@ struct PhoneReaderView: View {
         model.placeDidMove?()
         // A key opened another sheet in its place, and focus goes there.
         guard sheet == nil else { return }
+        let returnsIntoText = goTo == (true, true)
+        goTo = (false, false)
         if let command = commandAfterSheet {
             commandAfterSheet = nil
             keyboardOpener = nil
             sheetOpener = nil
             readerHandler(command)?()
+            return
+        }
+        // The paragraph Go To was asked for from may have gone with its page.
+        if returnsIntoText, readerShortcuts.available() {
+            keyboardOpener = nil
+            session.reader?.returnIntoText()
             return
         }
         if restoreKeyboardOpener() { return }

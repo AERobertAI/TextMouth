@@ -111,6 +111,27 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(engagements, 0)
     }
 
+    /// The keys Next and Previous Bookmark leave VoiceOver where it is in
+    /// formatted text, as on the Mac; a skip by bookmark, and Next Heading,
+    /// take it along (FR95).
+    func testNextBookmarkLeavesVoiceOverInTheText() {
+        for (unit, asSkip, lands) in [(SkipUnit.bookmark, false, false), (.bookmark, true, true), (.heading, false, true)] {
+            let (model, reader) = makeModel()
+            let text = FormattedTextHost(chapters: reader.content?.chapters ?? [])
+            defer { text.takeDown() }
+            text.focusIsInView = true
+            text.coordinator.landingDelay = 3_600
+            reader.formattedText = text.coordinator
+            reader.currentChapterIndex = 1
+            reader.addBookmarkAtCurrentPosition()
+            reader.currentChapterIndex = 0
+            if asSkip { model.choose(unit) }
+            XCTAssertTrue(model.moveOnScreen(forward: true, unit: asSkip ? nil : unit, source: .command), "\(unit)")
+            XCTAssertEqual(text.coordinator.landing != nil, lands, "\(unit), as a skip: \(asSkip)")
+            text.coordinator.focusWentElsewhere()
+        }
+    }
+
     /// The reader, including the value read immediately after an edit, uses
     /// the chosen direction. Neither boundary borrows the opposite step.
     func testDifferentStepsOnPlayAndButtons() {

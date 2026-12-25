@@ -137,7 +137,10 @@ extension ReaderViewModel {
     /// call inside the same main-loop tick is reliably blocked.
     /// `isRepeat` says that the key is held down (`performSkip`).
     func skipForward(useShiftUnit: Bool = false, isRepeat: Bool = false) {
-        guard acquireSkipToken() else { return }
+        guard acquireSkipToken() else {
+            formattedText?.skipPressedAgain()
+            return
+        }
         cancelWhereAmIIfActive()
         soundEffectService?.play(for: .skipForward)
         let unit = Self.selectedSkipUnit(
@@ -154,7 +157,10 @@ extension ReaderViewModel {
     /// Skip backward by the configured unit (or shift-unit if shift is held).
     /// Debounces rapid-fire calls. See `skipForward` for the rationale.
     func skipBackward(useShiftUnit: Bool = false, isRepeat: Bool = false) {
-        guard acquireSkipToken() else { return }
+        guard acquireSkipToken() else {
+            formattedText?.skipPressedAgain()
+            return
+        }
         cancelWhereAmIIfActive()
         soundEffectService?.play(for: .skipBackward)
         let unit = Self.selectedSkipUnit(
@@ -243,7 +249,10 @@ extension ReaderViewModel {
     ///
     /// `isRepeat` is a held key's: a skip that can't be made says so at the
     /// press, and not again over the book for as long as the key is down.
-    func performSkip(unit: SkipUnit, forward: Bool, isRepeat: Bool = false) {
+    ///
+    /// VoiceOver in formatted text goes along (`takeVoiceOverAlong(from:)`),
+    /// unless `takesVoiceOver` is false.
+    func performSkip(unit: SkipUnit, forward: Bool, isRepeat: Bool = false, takesVoiceOver: Bool = true) {
         DiagnosticLog.trace(.playback, "performSkip unit=\(unit.rawValue) forward=\(forward) wpm=\(speechService.wordsPerMinute)")
         guard !(forward && cursorRestsAtEnd) else {
             DiagnosticLog.trace(.playback, "performSkip: the book rests at its end; a forward skip stays there")
@@ -251,6 +260,8 @@ extension ReaderViewModel {
         }
         // The press has said that the book has no other page to skip to.
         guard !(isRepeat && unit == .page && !hasSeveralPages) else { return }
+        let placeBefore = placeInText
+        defer { if takesVoiceOver { takeVoiceOverAlong(from: placeBefore) } }
         // Taken before the skip: a structural skip jumps (`navigateTo`),
         // which itself leaves the finished state, and a replay, behind.
         let wasFinished = hasFinishedBook
@@ -334,6 +345,8 @@ extension ReaderViewModel {
     /// leaves for Go Back (B193).
     private func jump(to heading: Heading?) {
         guard let heading else { return }
+        let placeBefore = placeInText
+        defer { takeVoiceOverAlong(from: placeBefore) }
         navigatePreservingReturnPosition(
             chapterIndex: heading.chapterIndex,
             characterOffset: heading.characterOffset
