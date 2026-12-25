@@ -2,6 +2,7 @@ import XCTest
 import ZIPFoundation
 @testable import TextMouth
 @testable import TextMouthArchives
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// Pages documents, Keynote presentations, and Numbers spreadsheets as
@@ -428,6 +429,16 @@ final class IWorkSampleTests: XCTestCase {
     }
 
     // MARK: - The Words
+
+    /// A TRUE cell and a ticked checkbox are said in the interface's
+    /// language, by the spreadsheet readers and the Numbers reader alike (FU13).
+    func testTrueAndFalseAreSaidInTheInterfacesLanguage() {
+        InterfaceLanguage.$scopedLanguage.withValue("es") {
+            let formatter = SheetCellFormatter()
+            XCTAssertEqual([true, false].map { formatter.text(of: .boolean($0)) }, ["verdadero", "falso"])
+            XCTAssertEqual([IWorkWording.labels.trueValue, IWorkWording.labels.falseValue], ["verdadero", "falso"])
+        }
+    }
 
     /// The words the reader adds, pinned, and the labels it reads with.
     func testTheWordsTheReaderAdds() {

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// What a listener hears of a slide deck (FMT33, FMT36): the book
@@ -265,6 +266,17 @@ final class SlideBookWriterTests: XCTestCase {
             "40. Moorings", "Slide 40", "5. Moorings", "Slide 5", "2026 Results",
         ] {
             XCTAssertEqual(SlideWording.heading(number: 4, title: title), "Slide 4: " + title)
+        }
+    }
+
+    /// The heading is in the interface's language, and a title that begins
+    /// with its number in that language or in English is not given it again.
+    func testAHeadingIsInTheInterfacesLanguage() {
+        InterfaceLanguage.$scopedLanguage.withValue("es") {
+            XCTAssertEqual(SlideWording.heading(number: 4, title: "Mareas"), "Diapositiva 4: Mareas")
+            for title in ["Diapositiva 4: Mareas", "Slide 4"] {
+                XCTAssertEqual(SlideWording.heading(number: 4, title: title), title)
+            }
         }
     }
 
