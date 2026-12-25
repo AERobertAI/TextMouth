@@ -1998,8 +1998,8 @@ final class ReaderViewModel: ObservableObject {
         if loadAgainAfterMove(ofFilesReadAt: filePath) {
             return
         }
-        // Nothing but its address brings back a book that reloads by itself.
-        if book.staysOffSyncBackup {
+        // The address of a book from the web may be all that brings it back.
+        if book.offersWebReload {
             fetchFromWebAddress(insteadOf: error, readFrom: filePath)
         } else {
             endLoading(withFailure: error, readFrom: filePath)

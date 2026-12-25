@@ -878257,6 +878257,162 @@
         }
       }
     },
+    "webSource.mayBeAnotherPage" : {
+      "comment" : "Message of the alert that asks before a web page is loaded into a book again, and Book Information's reason for not loading it: the book's own copy of the page was lost, and the page at its web address may be another page by now.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لم تعد صفحة الكتاب موجودة على هذا الجهاز، والصفحة الموجودة الآن في عنوانه ليس لها العنوان نفسه ولا النص نفسه. قد تكون صفحة أخرى."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বইটির পৃষ্ঠা এই ডিভাইসে আর নেই, এবং এর ঠিকানায় এখন যে পৃষ্ঠা আছে তার শিরোনাম বা টেক্সট কোনোটিই আগের মতো নয়। এটি অন্য কোনো পৃষ্ঠা হতে পারে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Seite des Buchs ist nicht mehr auf diesem Gerät, und die Seite, die jetzt unter seiner Adresse steht, hat weder denselben Titel noch denselben Text. Es ist vielleicht eine andere Seite."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book's page is no longer on this device, and the page at its address now has neither the same title nor the same text. It may be another page."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La página del libro ya no está en este dispositivo, y la que hay ahora en su dirección no tiene el mismo título ni el mismo texto. Puede que sea otra página."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "صفحه‌ی کتاب دیگر در این دستگاه نیست، و صفحه‌ای که اکنون در نشانی آن قرار دارد نه همان عنوان را دارد و نه همان متن را. ممکن است صفحه‌ی دیگری باشد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La page du livre n’est plus sur cet appareil, et celle qui se trouve maintenant à son adresse n’a ni le même titre ni le même texte. C’est peut-être une autre page."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הדף של הספר כבר לא נמצא במכשיר הזה, ולדף שנמצא עכשיו בכתובת שלו אין אותה כותרת ולא אותו טקסט. ייתכן שזה דף אחר."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "पुस्तक का पृष्ठ अब इस डिवाइस पर नहीं है, और उसके पते पर अब जो पृष्ठ है, उसका न शीर्षक वही है और न टेक्स्ट। हो सकता है कि यह कोई दूसरा पृष्ठ हो।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Halaman buku ini tidak ada lagi di perangkat ini, dan halaman yang sekarang ada di alamatnya tidak memiliki judul maupun teks yang sama. Mungkin itu halaman lain."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La pagina del libro non è più su questo dispositivo, e quella che si trova ora al suo indirizzo non ha né lo stesso titolo né lo stesso testo. Potrebbe essere un’altra pagina."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このブックのページはこのデバイスにはもうありません。現在そのアドレスにあるページは、タイトルもテキストも元のものと異なります。別のページかもしれません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 책의 페이지가 더 이상 이 기기에 없으며, 지금 해당 주소에 있는 페이지는 제목도 텍스트도 원래와 다릅니다. 다른 페이지일 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De pagina van het boek staat niet meer op dit apparaat, en de pagina die nu op het adres staat, heeft niet dezelfde titel en ook niet dezelfde tekst. Het is misschien een andere pagina."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Strony tej książki nie ma już na tym urządzeniu, a strona, która jest teraz pod jej adresem, ma inny tytuł i inny tekst. Może to być inna strona."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "A página do livro não está mais neste dispositivo, e a que está agora no endereço dele não tem o mesmo título nem o mesmo texto. Pode ser outra página."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Страницы этой книги больше нет на этом устройстве, а у страницы, которая сейчас находится по её адресу, другой заголовок и другой текст. Возможно, это другая страница."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bokens sida finns inte längre på den här enheten, och sidan som nu finns på dess adress har varken samma titel eller samma text. Det kan vara en annan sida."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "หน้าของหนังสือไม่อยู่ในอุปกรณ์นี้แล้ว และหน้าที่อยู่ตามที่อยู่ของหนังสือตอนนี้มีทั้งชื่อและข้อความไม่ตรงกับหน้าเดิม อาจเป็นหน้าอื่น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitabın sayfası artık bu aygıtta değil ve adresinde şu anda bulunan sayfanın ne başlığı ne de metni aynı. Başka bir sayfa olabilir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Сторінки цієї книги більше немає на цьому пристрої, а сторінка, яка зараз є за її адресою, має інший заголовок і інший текст. Можливо, це інша сторінка."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتاب کا صفحہ اب اس ڈیوائس پر نہیں ہے، اور اس کے پتے پر اب جو صفحہ ہے اس کا نہ عنوان وہی ہے اور نہ متن۔ ہو سکتا ہے کہ یہ کوئی دوسرا صفحہ ہو۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Trang của sách không còn trên thiết bị này, và trang hiện có tại địa chỉ của sách không có cùng tiêu đề cũng như cùng văn bản. Đó có thể là một trang khác."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "这本书的页面已不在此设备上，而其地址现在的页面标题和文本都与原来不同。它可能是另一个页面。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "這本書的頁面已不在此裝置上，而其位址現在的頁面標題和文字都與原來不同。它可能是另一個頁面。"
+          }
+        }
+      }
+    },
     "webSource.noRoom" : {
       "comment" : "Why a web address could not be added: the device's storage lacks room. %@ is the file's size with its unit, such as 61 MB.",
       "extractionState" : "manual",
