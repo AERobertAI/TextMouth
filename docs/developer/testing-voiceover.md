@@ -85,6 +85,15 @@ Record a missing, repeated or cut-off reading even if the final control is right
   Only a UI-testing bundle works: `VoiceOverMacProbeUITests`, in a project of its own that XcodeGen generates on the runner, over the Mac app's first window.
   VoiceOver starts in 4.2 s and speaks, but a move takes 7 to 9 s, the first two timed out at 10 s, and the moves stop at the Library's empty table.
   `moveIn` and `moveOut` work there.
+- **`currentSpeech` repeats VoiceOver's last words at every call, and VoiceOver says nothing for it.**
+  Twenty equal answers in two seconds are one phrase, and whether VoiceOver said it twice they can't tell.
+  `phrases` puts equal answers together, and `TEXTMOUTH_UI_LOG` ([building for the iPhone](building-ios.md)) hands a test the app's lines on where VoiceOver landed, with their times.
+- **Go to a button in a web page by VoiceOver's moves, not by a tap.**
+  VoiceOver's landing scrolls the page, and XCTest can take the button's place from before that: once in fourteen presses the tap fell 38 points beside it, on nothing.
+  The double tap that followed pressed a button VoiceOver wasn't on, and VoiceOver ended up below the text.
+- The simulator's VoiceOver takes no key for a faster rate: with Control, Option, Command and Shift held, nine presses of an arrow were never answered, in three launches.
+  In both launches that then typed a plain L, the app went to the Library, as Command-L does.
+  So send no such keys, and read what a key reached the app as (`TEXTMOUTH_UI_KEYS`).
 - Every call is written as it returns, on a line that begins `VOPROBE` in `ios-ui.log` or the Mac job's log, and is bounded by a budget, so a call that never returns still leaves its record.
 
 The Mac probe above opens the Library, so it cannot check what VoiceOver says on Play in a reader.

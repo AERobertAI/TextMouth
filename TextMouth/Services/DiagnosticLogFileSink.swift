@@ -16,6 +16,11 @@ struct DiagnosticLogFileSink: DiagnosticLogSink {
     /// on a queue of its own and never blocks.
     func append(_ line: String, to file: DiagnosticLog.File) {
         TextMouthPaths.appendLog(to: file, message: line)
+        #if os(iOS)
+        #if DEBUG && targetEnvironment(simulator)
+        PhoneLaunchRequest.copyLogLine(line)
+        #endif
+        #endif
     }
 }
 

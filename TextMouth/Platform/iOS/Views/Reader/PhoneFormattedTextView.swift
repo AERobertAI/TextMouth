@@ -227,7 +227,11 @@ final class PhoneFormattedFocusWatcher {
         let change = presence.land(landing)
         // A listener who went to another control isn't brought back by a
         // focus still waiting for a loading page (B57).
-        if landing == .outside { text.voiceOverLandedOutside() }
+        if landing == .outside {
+            // Beside the landings in the text, which the coordinator logs.
+            voiceOverFocusLog("FORMATTED_FOCUS outside")
+            text.voiceOverLandedOutside()
+        }
         if case .inText(let point) = landing {
             // From the screen to the web view, then to the page, which is
             // scaled by the scroll view's zoom (1, since the page fixes its

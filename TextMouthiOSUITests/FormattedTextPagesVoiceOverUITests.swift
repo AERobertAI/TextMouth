@@ -112,17 +112,24 @@ final class FormattedTextPagesVoiceOverUITests: TextMouthUITestCase {
         case goToPage = "Go to Page", nextPage = "Next page", previousPage = "Previous page"
     }
 
-    /// The skips and Go to Page, which move the speech.
-    private static let speechMoves = [Move.forward, .back, .quick, .goToPage]
-
-    /// The skips and Go to Page from inside the text, the book paused.
-    func testVoiceOverGoesAlongWithSkipsAndGoToPagePaused() throws {
-        try tryTheMoves(Self.speechMoves, playing: false)
+    /// The skips from inside the text, the book paused.
+    func testVoiceOverGoesAlongWithSkipsPaused() throws {
+        try tryTheMoves([.forward, .back, .quick], playing: false)
     }
 
-    /// The skips and Go to Page from inside the text, the book playing.
-    func testVoiceOverGoesAlongWithSkipsAndGoToPagePlaying() throws {
-        try tryTheMoves(Self.speechMoves, playing: true)
+    /// The skips from inside the text, the book playing.
+    func testVoiceOverGoesAlongWithSkipsPlaying() throws {
+        try tryTheMoves([.forward, .back, .quick], playing: true)
+    }
+
+    /// Go to Page from inside the text, the book paused. Apart from the skips, so that a fault of the sheet's costs them no try.
+    func testVoiceOverGoesAlongWithGoToPagePaused() throws {
+        try tryTheMoves([.goToPage], playing: false)
+    }
+
+    /// Go to Page from inside the text, the book playing.
+    func testVoiceOverGoesAlongWithGoToPagePlaying() throws {
+        try tryTheMoves([.goToPage], playing: true)
     }
 
     /// Next page and Previous page, which move only the text shown: on through the book, a page back for every two.
@@ -130,36 +137,77 @@ final class FormattedTextPagesVoiceOverUITests: TextMouthUITestCase {
         try tryTheMoves([.nextPage, .nextPage, .previousPage], playing: false)
     }
 
-    /// Goes through `moves`, one after another and again, for as long as the launch has time, with VoiceOver at its
-    /// fastest rate. After each, VoiceOver must be on the first paragraph of the page asked for or on the paragraph the
-    /// skip came to, must have said that one, and no other paragraph on its way.
+    /// One launch of the moves: what each of its steps needs.
+    @available(iOS 27.0, *)
+    @MainActor
+    private final class Launch {
+        let app: XCUIApplication
+        let service: XCUIVoiceOverService
+        let record: VoiceOverProbeRecord
+        /// Where the app notes each key that reaches it, and where it copies its log.
+        let keys: URL, log: URL
+        /// The notes of either folder that have been read.
+        var readKeys = Set<URL>(), readLog = Set<URL>()
+
+        init(app: XCUIApplication, service: XCUIVoiceOverService, record: VoiceOverProbeRecord, keys: URL, log: URL) {
+            (self.app, self.service, self.record, self.keys, self.log) = (app, service, record, keys, log)
+        }
+    }
+
+    /// Goes through `moves`, one after another and again, for as long as the launch has time. After each, VoiceOver must be
+    /// on the first paragraph of the page asked for or on the paragraph the skip came to, must have said that one, and no
+    /// other paragraph on its way, and must have landed in the text once.
     ///
-    /// A try takes 6 to 10 seconds on GitHub's Mac and a launch has about 140 for them, so no test has more than four moves.
+    /// A try takes 6 to 10 seconds on GitHub's Mac and a launch has about 140 for them, so no test has more than three moves.
+    /// VoiceOver speaks at its usual rate: the simulator's takes no key for a faster one.
     private func tryTheMoves(_ moves: [Move], playing: Bool) throws {
         guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
         let (service, record) = try voiceOver(place: "formatted-moves")
         let state = playing ? "playing" : "paused"
         let book = try writeFileToSend(named: "VoiceOver Moves Sample.txt", data: Data(Self.pairsText.utf8))
-        let app = try launchIntoTheReader(sendingBookAt: book)
+        let keys = try noteFolder(), log = try noteFolder()
+        let app = try launchIntoTheReader(sendingBookAt: book, environment: [
+            "TEXTMOUTH_UI_KEYS": keys.path, "TEXTMOUTH_UI_LOG": log.path, "TEXTMOUTH_TRACE_LOG": "1",
+        ])
+        let launch = Launch(app: app, service: service, record: record, keys: keys, log: log)
         try showFormattedText(byPage: true, in: app)
         if playing { try pressPlay(in: app) }
         try turnOn(service, record: record)
-        let rate = speakAtTheFastestRate(service, record: record, in: app)
-        /// The paragraph VoiceOver is on, and the one the latest skip or Go to Page came to.
-        var on = Self.leaf(in: record.moveForward(service, untilWordsBegin: "Leaf ", limit: 12)), spoken = 1
+        /// VoiceOver's words where it is, the paragraph they name, and the paragraph the latest skip or Go to Page came to.
+        var words = record.moveForward(service, untilWordsBegin: "Leaf ", limit: 12), on = Self.leaf(in: words), spoken = 1
         XCTAssertNotNil(on, "VoiceOver never came into the text")
+        _ = try focusLines(of: launch)
         var tries: [Move: Int] = [:], failures: [String] = []
-        while record.secondsLeft > Self.lastReadingSeconds, on != nil {
+        /// Writes the counts, by which three launches are added up.
+        func noteTheCounts() {
+            let counts = Move.allCases.filter(moves.contains).map { "\($0.rawValue) \(tries[$0] ?? 0)" }.joined(separator: ", ")
+            record.note("\(state): tries: \(counts); wrong: \(failures.count)")
+        }
+        while record.secondsLeft > Self.lastReadingSeconds {
             for move in moves where record.secondsLeft > Self.lastReadingSeconds {
+                if on == nil {
+                    // A try that lost VoiceOver costs the next one nothing: the commands take it along only from inside the text.
+                    record.note("VoiceOver is brought back into the text")
+                    words = record.moveBackward(service, untilWordsBegin: "Leaf ", limit: 6)
+                        ?? record.moveForward(service, untilWordsBegin: "Leaf ", limit: 12)
+                    on = Self.leaf(in: words)
+                }
                 let page = leafShown(in: app).map { ($0 + 1) / 2 } ?? 1
                 // Far from the last page, and another page each time.
                 let asked = page > Self.pageCount / 2 ? 3 + (tries[.goToPage] ?? 0) : page + 5
                 let before = on
-                let apart = try make(move, askingFor: asked, in: app, service: service, record: record)
+                let press = try make(move, askingFor: asked, in: launch)
+                let phrases = self.phrases(service, record: record, for: 2.5, every: 0.1)
+                // Read before VoiceOver is moved to find its place, which lands it again.
+                let lines = try focusLines(of: launch).filter { $0.at >= press.at.timeIntervalSince1970 }
                 // Until VoiceOver says something new, the service still gives the words from before.
-                let said = listen(service, record: record, after: move.rawValue, for: 2.5, every: 0.1)
-                    .compactMap { Self.leaf(in: $0) }.drop { $0 == before }
-                let now = Self.leaf(in: place(of: service, record: record))
+                let said = phrases.compactMap { Self.leaf(in: $0.words) }.drop { $0 == before }
+                if move == .goToPage, app.textFields["Page"].exists {
+                    throw VoiceOverTestStopped(what: "Go to Page stayed open after \(asked)", lines: record.lines)
+                }
+                let stoodOn = words
+                words = place(of: service, record: record)
+                let now = Self.leaf(in: words)
                 let shown = leafShown(in: app)
                 /// Where VoiceOver may be now.
                 let right: ClosedRange<Int>
@@ -174,92 +222,140 @@ final class FormattedTextPagesVoiceOverUITests: TextMouthUITestCase {
                 // A press too soon after the one before it is no skip.
                 case .quick: right = spoken + 1...spoken + 3
                 }
-                // Presses further apart than the app waits for the next one may land one by one.
-                let isOneLanding = Set(said).count == 1 || apart > 0.5
+                // VoiceOver says a paragraph each time it lands on it. Presses further apart than the app waits for the next one
+                // may land one by one, and a sheet that closes may put VoiceOver back where it was first.
+                let landings = lines.filter { $0.text.hasSuffix("by=point") && !$0.text.contains("block=-1") }.count
+                let isOnce = press.apart > 0.5 || (said.count == 1 && (landings == 1 || move == .goToPage))
                 let isOnThePage = shown.map { now == $0 || now == $0 + 1 } ?? false
                 // Back to the start of the very paragraph VoiceOver is on, it stays there and says nothing.
                 let stayed = playing && move == .back && said.isEmpty && now == before
-                let isRight = now.map(right.contains) == true && isOnThePage && (stayed || (said.last == now && isOneLanding))
+                let isRight = now.map(right.contains) == true && isOnThePage && (stayed || (said.last == now && isOnce))
                 tries[move, default: 0] += 1
+                let outcome = "on \(now.map(String.init) ?? "nothing"), right is \(right), said \(Array(said)), landed \(landings) times"
                 record.note(
-                    "try \(state) \(move.rawValue): \(isRight ? "right" : "WRONG"), from \(before ?? 0) to \(now.map(String.init) ?? "nothing"), "
-                        + "right is \(right), said \(Array(said)), page begins with \(shown ?? 0), presses \(String(format: "%.2f", apart)) s apart"
+                    "try \(state) \(move.rawValue): \(isRight ? "right" : "WRONG"), from \(before ?? 0), \(outcome), "
+                        + "page begins with \(shown ?? 0), presses \(VoiceOverProbeRecord.seconds(press.apart)) s apart"
                 )
-                if !isRight { failures.append("\(state), \(move.rawValue): on \(now.map(String.init) ?? "nothing"), not \(right), said \(Array(said))") }
+                // Everything in the order it happened, from the command's last press on.
+                record.note("  stood on \"\(stoodOn ?? "")\"")
+                let heard = phrases.map { (at: $0.heard.timeIntervalSince1970, text: "said \"\($0.words)\", the last words in \($0.answers) answers") }
+                for line in (heard + lines.map { (at: $0.at, text: "app \($0.text)") }).sorted(by: { $0.at < $1.at }) {
+                    record.note("  +\(VoiceOverProbeRecord.seconds(line.at - press.at.timeIntervalSince1970)) s: \(line.text)")
+                }
+                record.note("  stands on \"\(words ?? "")\"")
+                if !isRight { failures.append("\(state), \(move.rawValue): \(outcome)") }
+                guard app.webViews.firstMatch.exists else {
+                    noteTheCounts()
+                    throw VoiceOverTestStopped(what: "\(move.rawValue) left the reader for \(screen(of: app))", lines: record.lines)
+                }
                 on = now
-                if let now, move != .nextPage, move != .previousPage { spoken = now }
+                // Where VoiceOver didn't go along, the speech has moved all the same.
+                if move != .nextPage, move != .previousPage { spoken = isRight ? now ?? spoken : right.lowerBound }
             }
         }
-        let counts = Move.allCases.filter(moves.contains).map { "\($0.rawValue) \(tries[$0] ?? 0)" }.joined(separator: ", ")
-        record.note("\(state): tries: \(counts); wrong: \(failures.count); at \(rate)")
+        noteTheCounts()
         XCTAssertEqual(failures, [], "VoiceOver did not go along")
         XCTAssertGreaterThanOrEqual(moves.map { tries[$0] ?? 0 }.min() ?? 0, 3, "Too few tries: three launches need eight of each")
     }
 
-    /// Makes `move` as a VoiceOver user does: a skip and Go to Page by their keys, a page by its button in the text. Returns
-    /// the longest time between two presses of a key, in seconds.
-    @available(iOS 27.0, *)
-    private func make(
-        _ move: Move, askingFor page: Int, in app: XCUIApplication, service: XCUIVoiceOverService, record: VoiceOverProbeRecord
-    ) throws -> TimeInterval {
-        /// Presses `key` `count` times, `pause` seconds apart at least.
-        func press(_ key: String, _ count: Int, pause: TimeInterval = 0) -> TimeInterval {
-            var last = Date(), longest: TimeInterval = 0
-            for press in 1...count {
-                if press > 1 { RunLoop.current.run(until: Date().addingTimeInterval(pause)) }
-                app.typeKey(key, modifierFlags: [])
-                if press > 1 { longest = max(longest, Date().timeIntervalSince(last)) }
-                last = Date()
-            }
-            return longest
-        }
-        switch move {
-        case .forward: return press("l", 1)
-        case .back: return press("j", 2, pause: 0.45)
-        case .quick: return press("l", 3)
-        case .goToPage:
-            app.typeKey("g", modifierFlags: [.command, .option])
-            let field = app.textFields["Page"]
-            guard field.appears(within: Self.patience) else {
-                throw VoiceOverTestStopped(what: "Go to Page opened no field", lines: record.lines)
-            }
-            app.typeKey("a", modifierFlags: .command)
-            app.typeText("\(page)\n")
-            XCTAssertTrue(field.waitForNonExistence(timeout: Self.patience), "Go to Page stayed open")
-        case .nextPage, .previousPage:
-            let name = move == .nextPage ? "Next page" : "Previous page"
-            let first = leafShown(in: app)
-            try pressUnderVoiceOver(
-                app.webViews.firstMatch.buttons[name], called: name, until: { self.leafShown(in: app).map { $0 != first } ?? false },
-                service: service, record: record
-            )
-        }
-        return 0
+    /// The title of the screen in front, for a test that finds itself out of the reader.
+    private func screen(of app: XCUIApplication) -> String {
+        Self.snapshot(of: app.navigationBars.firstMatch)?.identifier ?? "a screen without a title"
     }
 
-    /// Raises VoiceOver's speaking rate as far as it goes, by the keys a listener with a keyboard has for it, as the Mac's focus
-    /// bench does: with VoiceOver's two keys, Command and Shift held, Right Arrow goes to the voice's next setting and Up Arrow
-    /// raises it. The test's end lowers it again. Whether the simulator's VoiceOver takes these keys is not known, so the record
-    /// has every answer, and the rate is returned for the summary: at the usual one the tries count as they are.
+    /// What the app has logged of VoiceOver's focus since the last asking, oldest first, each line with its seconds since 1970:
+    /// `FORMATTED_FOCUS block=2` is the page's own focus on a paragraph, `by=point` a landing of VoiceOver's (-1 on a page's
+    /// button), `outside` one beside the text, and `VOICEOVER_NOT_FOLLOWED` a request VoiceOver didn't follow.
     @available(iOS 27.0, *)
-    private func speakAtTheFastestRate(_ service: XCUIVoiceOverService, record: VoiceOverProbeRecord, in app: XCUIApplication) -> String {
-        /// Presses `arrow` with those keys and returns what VoiceOver says to it, once it has had time to.
-        @MainActor func answer(to arrow: XCUIKeyboardKey) -> String {
-            app.typeKey(arrow, modifierFlags: [.control, .option, .command, .shift])
-            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
-            return record.speech("currentSpeech after a speech setting's key") { try service.currentSpeech() } ?? ""
+    private func focusLines(of launch: Launch) throws -> [(at: TimeInterval, text: String)] {
+        try newNotes(in: launch.log, since: &launch.readLog)
+            .filter { $0.contains("FORMATTED_FOCUS") || $0.contains("VOICEOVER_NOT_FOLLOWED") }
+            .compactMap { line in
+                let parts = line.split(separator: " ", maxSplits: 1)
+                return parts.count == 2 ? TimeInterval(parts[0]).map { (at: $0, text: String(parts[1])) } : nil
+            }
+            .sorted { $0.at < $1.at }
+    }
+
+    /// Makes `move` as a VoiceOver user does: a skip and Go to Page by their keys, a page by its button in the text. Returns
+    /// when its last press began, and the longest time between two presses of a key, in seconds.
+    @available(iOS 27.0, *)
+    private func make(_ move: Move, askingFor page: Int, in launch: Launch) throws -> (at: Date, apart: TimeInterval) {
+        let app = launch.app
+        /// Presses `key` `count` times, each by `press` and `pause` seconds apart at least, writes what reached the app, and stops
+        /// the test when that was another key: nothing after it would mean anything.
+        func skip(
+            _ key: String, _ count: Int, pause: TimeInterval = 0, press: () throws -> Void
+        ) throws -> (at: Date, apart: TimeInterval) {
+            _ = try newNotes(in: launch.keys, since: &launch.readKeys)
+            var last = Date(), longest: TimeInterval = 0
+            for number in 1...count {
+                if number > 1 { RunLoop.current.run(until: Date().addingTimeInterval(pause)) }
+                let now = Date()
+                if number > 1 { longest = max(longest, now.timeIntervalSince(last)) }
+                last = now
+                try press()
+            }
+            // The app notes a key once it has taken it.
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+            let met = try newNotes(in: launch.keys, since: &launch.readKeys)
+            launch.record.note("\(key), pressed \(count) times, reached the app \(met.count) times, as \(met)")
+            guard met.allSatisfy({ $0.hasPrefix("\(key): ") }) else {
+                throw VoiceOverTestStopped(
+                    what: "\(key) reached the app as another key, and it is now at \(screen(of: app))", lines: launch.record.lines
+                )
+            }
+            return (last, longest)
         }
-        guard Self.repeatUntil(answer(to: .rightArrow).localizedCaseInsensitiveContains("rate"), atMost: 8, step: {}) else {
-            return "the usual rate (VoiceOver named no rate at its keys)"
+        switch move {
+        case .forward: return try skip("L", 1) { app.typeKey("l", modifierFlags: []) }
+        case .back: return try skip("J", 2, pause: 0.45) { app.typeKey("j", modifierFlags: []) }
+        // `typeKey` waits half a second for the app after each press, as long as the app waits for a next one.
+        case .quick: return try skip("L", 3) { try pressHardwareKey(.keyboardL, called: "L") }
+        case .goToPage:
+            _ = try newNotes(in: launch.keys, since: &launch.readKeys)
+            app.typeKey("g", modifierFlags: [.command, .option])
+            let field = app.textFields["Page"]
+            guard field.appears(within: 15) else {
+                let met = try newNotes(in: launch.keys, since: &launch.readKeys)
+                throw VoiceOverTestStopped(what: "Go to Page opened no field; its key reached the app as \(met)", lines: launch.record.lines)
+            }
+            // The page it proposes goes first. Not by Command-A: the simulator can lose a key as its own keyboard goes away.
+            let number = String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4) + "\(page)"
+            try type(number, into: field, named: "Page field", in: app)
+            let asked = Date()
+            try type("\n", into: field, named: "Page field", in: app)
+            return (asked, 0)
+        case .nextPage, .previousPage:
+            return (try turnThePage(forward: move == .nextPage, in: launch), 0)
         }
-        var last = "", raised = 0
-        while raised < 20, case let words = answer(to: .upArrow), words != last {
-            last = words
-            raised += 1
+    }
+
+    /// Goes to the page's Next page or Previous page as a listener does, by swipes from the paragraph VoiceOver is on, and
+    /// presses it with a double tap. Returns when the double tap began.
+    ///
+    /// Not by a tap on the button: VoiceOver's landing scrolls the page, and XCTest took a button's place from before the
+    /// scrolling once in fourteen presses, 38 points off. The tap then landed on nothing, and the double tap pressed a button
+    /// VoiceOver wasn't on.
+    @available(iOS 27.0, *)
+    private func turnThePage(forward: Bool, in launch: Launch) throws -> Date {
+        let (app, service, record) = (launch.app, launch.service, launch.record)
+        let name = forward ? "Next page" : "Previous page"
+        let reached = forward
+            ? record.moveForward(service, untilWordsBegin: name, limit: 4)
+            : record.moveBackward(service, untilWordsBegin: name, limit: 4)
+        guard reached != nil else { throw VoiceOverTestStopped(what: "VoiceOver's moves never came to \(name)", lines: record.lines) }
+        let button = app.webViews.firstMatch.buttons[name]
+        var frame = button.frame, isStill = false
+        Self.repeatUntil(isStill, atMost: 20) {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+            let now = button.frame
+            (isStill, frame) = (now == frame, now)
         }
-        addTeardownBlock { @MainActor in
-            for _ in 0..<raised { app.typeKey(.downArrow, modifierFlags: [.control, .option, .command, .shift]) }
-        }
-        return "the rate raised \(raised) times, to \"\(last)\""
+        record.note("\(name) is at \(frame)\(isStill ? "" : ", still moving")")
+        let first = leafShown(in: app)
+        let asked = Date()
+        try doubleTapUnderVoiceOver(button, called: name, until: { self.leafShown(in: app).map { $0 != first } ?? false }, record: record)
+        return asked
     }
 }
