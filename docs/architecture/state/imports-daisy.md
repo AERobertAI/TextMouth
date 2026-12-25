@@ -91,7 +91,7 @@ A talking book's placeholder chapter names are named from its audio on the Mac (
   A reference out of the book fails the narration, and a clip of a file the book lacks, or holds encrypted, is passed over, its words counted as left out.
 - `readsTheBook` wants half the letters, or no more than 5,000 left out, which is a guess at what title and copyright pages hold.
 - A heading of the navigation starts a section at the first phrase that reads from its place on; one that leads to text nobody reads is left out.
-  A pause of up to 10 seconds that no phrase plays is heard, inside a section and at its end (`clipsHearingPauses(of:)`).
+  A pause of up to 5 seconds that no phrase plays is heard, inside a section and at its end (`clipsHearingPauses(of:)`).
   A section that starts earlier in its file than the one before it there is marked `goesBack`, which `AudioBookParser` accepts.
 - The book is an audio folder with a manifest, as a DAISY audio ZIP's is, and `publishReadableBook` converts its audio, as it does theirs.
   A clip that ends past its file's end plays to that end, as the standard asks (`endClipsWithTheirFiles`), but a phrase that begins past it fails the narration.

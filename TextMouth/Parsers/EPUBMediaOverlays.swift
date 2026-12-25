@@ -227,9 +227,12 @@ package struct EPUBNarration {
 
     /// The longest pause, in seconds, that is heard between two phrases
     /// (`clipsHearingPauses(of:)`). What the overlays leave out for longer is
-    /// taken for words of the recording that the book doesn't have. The ten
-    /// seconds are TextMouth's choice; the standard names no time.
-    private static let longestPause: TimeInterval = 10
+    /// taken for words of the recording that the book doesn't have, or for a
+    /// silence that would sound like the end. The standard names no time:
+    /// it has nothing between two phrases heard. Five seconds is the longest
+    /// silence that ACX, where Audible's audiobooks are made, takes at a
+    /// file's end.
+    private static let longestPause: TimeInterval = 5
 
     /// The longest stretch, in seconds, that two phrases may share and be
     /// heard as one, with that stretch once.
