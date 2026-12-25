@@ -16,22 +16,27 @@ final class BookWindowsTests: XCTestCase {
     // MARK: - Readers
 
     /// The removed book's window closes, and its reader has stopped and saved
-    /// its place by the time the files go. Another book's window stays.
+    /// its place by the time the files go, in the package too, which can come
+    /// back from the Trash. Another book's window stays.
     func testTheWindowClosesWithItsPlaceSavedBeforeTheBookGoes() async throws {
         let world = try makeWorld("Book Windows Delete")
         let going = try await openBook("Slipway", in: world)
         let staying = try await openBook("Towpath", in: world)
         going.reader.nextHeading()
         XCTAssertEqual(going.reader.currentChapterIndex, 1)
-        var atRemoval: (chapter: Int?, closings: Int, hasClosed: Bool)?
+        var atRemoval: (chapter: Int?, recorded: Int?, closings: Int, hasClosed: Bool)?
 
         let outcome = world.library.removeBooksAndDeleteReturningOutcome([going.book]) { book in
-            atRemoval = (book.readingPosition?.chapterIndex, going.window.closings, going.reader.hasClosed)
+            atRemoval = (
+                book.readingPosition?.chapterIndex, book.ownStoredRecord()?.state.readingPosition?.chapterIndex,
+                going.window.closings, going.reader.hasClosed
+            )
             try FileManager.default.removeItem(at: book.tmbDirectory)
         }
 
         XCTAssertTrue(outcome.succeeded, outcome.message ?? "")
         XCTAssertEqual(atRemoval?.chapter, 1, "The place reached was not saved first")
+        XCTAssertEqual(atRemoval?.recorded, 1, "The package went with an older place")
         XCTAssertEqual(atRemoval?.closings, 1)
         XCTAssertEqual(atRemoval?.hasClosed, true)
         XCTAssertFalse(FileManager.default.fileExists(atPath: going.book.tmbDirectory.path), "The closed reader made the package again")

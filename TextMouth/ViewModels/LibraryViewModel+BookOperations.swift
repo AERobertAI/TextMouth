@@ -218,7 +218,7 @@ extension LibraryViewModel {
                 } else {
                     try SyncCenter.shared.removing(book.id, from: self) {
                         guard deletingPackages else { return }
-                        if let deletePackage { try deletePackage(book) }
+                        if let deletePackage { try takePackage(book, pending: &pending, delete: deletePackage) }
                         else { try takePackage(book, pending: &pending) }
                     }
                 }
