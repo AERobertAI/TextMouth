@@ -322,7 +322,7 @@ extension LibraryViewModel {
     /// TextMouth quits, since no window closes then to release them (B217).
     /// The library starts it once, with its other observers. Heard on the
     /// posting thread, the main thread, while AppKit quits.
-    func observeQuitting(on center: NotificationCenter = .default) {
+    func observeQuitting(on center: NotificationCenter) {
         center.publisher(for: NSApplication.willTerminateNotification)
             .sink { [weak self] _ in
                 MainActor.assumeIsolated { self?.releaseFinishedBooksForQuit() }
@@ -331,15 +331,13 @@ extension LibraryViewModel {
     }
 
     /// Takes every finished book that waits for its reader off the list, as
-    /// closing its window would, and writes the change at once: TextMouth's
-    /// own flush at quit may already have run. Nothing is waited for but that
-    /// write, and with no book waiting nothing is written.
+    /// closing its window would (`removeFinishedBookFromReadingList(_:)`),
+    /// and writes the change at once: TextMouth's own flush at quit may
+    /// already have run. Nothing is waited for but that write, and with no
+    /// book to take off nothing is written.
     private func releaseFinishedBooksForQuit() {
-        let waiting = finishedBooksAwaitingRelease
-        guard !waiting.isEmpty else { return }
-        for bookID in waiting {
-            removeFinishedBookFromReadingList(bookID)
-        }
+        guard readingList.removesFinished, !finishedBooksAwaitingRelease.isEmpty else { return }
+        removeFromReadingList(Array(finishedBooksAwaitingRelease))
         LibraryPersistenceService.flushPendingSave()
     }
 #endif

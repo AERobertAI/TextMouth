@@ -710,7 +710,7 @@ final class LibraryViewModel: ObservableObject {
         observeFinishedBooks()
 #if os(macOS)
         // Those a window still rests on leave it at quit (B217).
-        observeQuitting()
+        observeQuitting(on: dataDirectoryEnvironment.quitNotifications)
 #endif
         // The reading list's books are kept on this Mac in a cloud library.
         observeReadingListKeeping()
@@ -1164,6 +1164,11 @@ struct DataDirectoryEnvironment {
     /// Where volume unmounts are announced: the workspace's notification
     /// center in the app.
     var volumeNotifications: NotificationCenter
+    #if os(macOS)
+    /// Where TextMouth's quitting is announced: the app's center, unless a
+    /// test, which must not tell the rest of the app of a quit, sets its own.
+    var quitNotifications = NotificationCenter.default
+    #endif
     /// The note in a library other Macs can open that this Mac has it open
     /// (`LibrarySessionLease`), held while the library is open; nil holds
     /// none.
