@@ -173,6 +173,36 @@ final class WhereAmIAnnouncementEndTests: XCTestCase {
         XCTAssertFalse(isPlaying(reader))
     }
 
+    /// The timer the gesture restarted keeps its time while the book stays
+    /// silent: after Play/Pause has cut its words short, and after the words
+    /// of a finished book, whose Play only says that it is finished. It once
+    /// ran out over the silence.
+    func testTheRestartedTimerWaitsForABookThatStaysSilent() throws {
+        let harbour = try openPlayingAudiobook("Timer of a Silent Book")
+        let reader = harbour.reader
+        let timer = reader.sleepTimerService
+        defer { timer.stop() }
+        reader.pause()
+        reader.startSleepTimer(duration: .minutes(30))
+        reader.sayInTheBooksVoiceThenPlay("Timer restarted: 30 minutes.")
+        reader.togglePlayPause()
+
+        XCTAssertFalse(reader.whereAmIWillPlayBook, "The book plays after a pause")
+        XCTAssertTrue(timer.isActive)
+        XCTAssertNil(timer._fireCountdownTimerForTesting(), "The timer runs though the listener paused")
+
+        reader.stop()
+        reader.restAtEnd()
+        reader.startSleepTimer(duration: .minutes(30))
+        reader.sayInTheBooksVoiceThenPlay("Timer restarted: 30 minutes.")
+        deliver(finishOf: try XCTUnwrap(harbour.announcements.utterances.last), to: reader)
+        harbour.endSound.passEndSound()
+
+        XCTAssertFalse(isPlaying(reader), "A finished book played its end again")
+        XCTAssertTrue(timer.isActive)
+        XCTAssertNil(timer._fireCountdownTimerForTesting(), "The timer runs over a finished book")
+    }
+
     // MARK: - Fixtures
 
     /// A reader playing a silent audiobook, with what it handed over.

@@ -636,6 +636,8 @@ final class PhoneReaderModel {
         invalidate()
         guard let words = PhoneAnnouncer.joined(said) else { return }
         reader.sayInTheBooksVoiceThenPlay(words)
+        // Refused by the system, as during a call, neither is heard.
+        reader.haltSleepTimerOverSilence()
     }
 
     /// Plays `heard`'s book, on the screen or behind it, once the words of its
