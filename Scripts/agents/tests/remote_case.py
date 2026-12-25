@@ -83,6 +83,14 @@ if arguments[:1] == ["api"]:
     elif "/annotations" in word:
         job_id = word.split("/check-runs/")[1].split("/")[0]
         print(json.dumps([{"message": m} for m in state.get("annotations", {}).get(job_id, [])]))
+    elif "/logs" in word:
+        # `gh api repos/R/actions/jobs/ID/logs`: plain-text job log from state["job_logs"][ID], or 404 when absent.
+        job_id = word.split("/jobs/")[1].split("/")[0]
+        text = state.get("job_logs", {}).get(job_id)
+        if text is None:
+            print("HTTP 404: Not Found", file=sys.stderr)
+            finish(1)
+        print(text, end="")
     else:
         print(json.dumps({"jobs": next_answer("jobs") or []}))
     finish(0)

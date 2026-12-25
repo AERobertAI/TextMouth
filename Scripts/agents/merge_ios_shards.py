@@ -147,22 +147,13 @@ def join_build(summaries, errors_by_shard, expected):
     return out, errors
 
 
-def join_tests(summaries, expected):
-    """The lines of the joined ios-ui-summary.txt. `summaries` is {job: lines or None}."""
-    verdicts = {number: verdict_of(summaries.get(number), "iOS UI tests: ") for number in range(1, expected + 1)}
-    words = set(verdicts.values())
-    if "FAILED" in words:
-        verdict = "FAILED"
-    elif "NOT RUN" in words:
-        verdict = "NOT RUN"
-    elif "PASSED" in words:
-        verdict = "PASSED"
-    else:
-        verdict = "NOT ASKED"
+def _sum_test_counts(line_groups):
+    """Adds up the Executed line, each bundle's counts, and the longest time across `line_groups` (each a list of
+    summary lines). Shared by join_tests and fold_tests so both count the same way."""
     tests = skipped = failed = 0
     seconds = minutes = 0.0
     bundles = {}
-    for lines in summaries.values():
+    for lines in line_groups:
         for line in lines or []:
             found = EXECUTED.match(line)
             if found:
@@ -177,9 +168,25 @@ def join_tests(summaries, expected):
                     ran, skip, fail = (int(counted.group(n)) for n in (3, 4, 5))
                     before = bundles.get(key) or (0, 0, 0)
                     bundles[key] = (before[0] + ran, before[1] + skip, before[2] + fail)
-            minute = re.match(r"^Minutes: ([\d.]+)", line)
+            minute = MINUTES.match(line)
             if minute:
                 minutes = max(minutes, float(minute.group(1)))
+    return tests, skipped, failed, seconds, minutes, bundles
+
+
+def join_tests(summaries, expected):
+    """The lines of the joined ios-ui-summary.txt. `summaries` is {job: lines or None}."""
+    verdicts = {number: verdict_of(summaries.get(number), "iOS UI tests: ") for number in range(1, expected + 1)}
+    words = set(verdicts.values())
+    if "FAILED" in words:
+        verdict = "FAILED"
+    elif "NOT RUN" in words:
+        verdict = "NOT RUN"
+    elif "PASSED" in words:
+        verdict = "PASSED"
+    else:
+        verdict = "NOT ASKED"
+    tests, skipped, failed, seconds, minutes, bundles = _sum_test_counts(summaries.values())
     out = [f"iOS UI tests: {verdict}"]
     if verdict not in ("NOT ASKED", "NOT RUN") or tests:
         out.append(f"Executed {tests} tests, with {skipped} tests skipped and {failed} failures (0 unexpected) in {seconds:.3f} ({seconds:.3f}) seconds")
@@ -194,6 +201,134 @@ def join_tests(summaries, expected):
             continue
         out += [line for line in lines if line.startswith(("FAILED ", "RETRIED ", "ITERATIONS ", "Skipped "))]
         out += [f"Reason: job {number} of {expected}: {line.removeprefix('Reason: ')}" for line in lines if line.startswith("Reason: ")]
+    return out
+
+
+# Optional leading UTF-8 BOM and GitHub Actions ISO timestamp on each line of a job's log.
+LOG_TIMESTAMP = re.compile(r"^\ufeff?(?:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\s+)?")
+# First lines of the two summary blocks printed at the end of run-ios-build.py and run-ios-ui-tests.py.
+BUILD_HEADER = re.compile(r"^iOS build: (?:PASSED|FAILED|NOT RUN)$")
+TEST_HEADER = re.compile(r"^iOS UI tests: (?:PASSED|FAILED|NOT RUN|NOT ASKED)$")
+BUILD_BODY_PREFIXES = ("Errors in the app: ", "Built: ", "Minutes: ", "Retried: ", "Size: ", "Size detail: ", "Reason: ")
+TEST_BODY_PREFIXES = ("Shard: ", "Executed ", "Unit tests (", "Interface tests (", "Classes: ", "Simulator: ",
+                      "Sound: ", "Minutes: ", "Limit ", "FAILED ", "RETRIED ", "ITERATIONS ", "Skipped ", "Reason: ")
+# Missing-job Reason lines written by join_build/join_tests (multi-job) or merge_shards.py (single-job).
+MISSING_SHARD_REASON = re.compile(r"^Reason: iPhone job (\d+) of (\d+) reported nothing\b")
+MISSING_SINGLE_REASON = re.compile(r"^Reason: (?:its job|the step) reported nothing\b")
+
+
+def _extract_last_block(lines, header_re, body_prefixes):
+    """The last contiguous summary block in `lines` starting with `header_re` followed by `body_prefixes`, or None."""
+    found = None
+    index = 0
+    while index < len(lines):
+        if header_re.match(lines[index]):
+            block = [lines[index]]
+            index += 1
+            while index < len(lines) and lines[index].startswith(body_prefixes):
+                block.append(lines[index])
+                index += 1
+            found = block
+            continue
+        index += 1
+    return found
+
+
+def extract_log_summaries(log_text):
+    """(build_lines or None, test_lines or None) read from a GitHub Actions job's plain-text log (TL45).
+    Each script prints its summary file verbatim to stdout at the end of its step."""
+    if not log_text:
+        return None, None
+    cleaned = [LOG_TIMESTAMP.sub("", line).strip() for line in log_text.splitlines()]
+    return (_extract_last_block(cleaned, BUILD_HEADER, BUILD_BODY_PREFIXES),
+            _extract_last_block(cleaned, TEST_HEADER, TEST_BODY_PREFIXES))
+
+
+def missing_jobs(lines):
+    """The sorted list of `(job_number, expected)` pairs named as reporting nothing in a summary's `lines`."""
+    found = set()
+    for line in lines or []:
+        multi = MISSING_SHARD_REASON.match(line)
+        if multi:
+            found.add((int(multi.group(1)), int(multi.group(2))))
+        elif MISSING_SINGLE_REASON.match(line):
+            found.add((1, 1))
+    return sorted(found)
+
+
+def _is_recovered_missing_reason(line, recovered_numbers, expected):
+    """Whether `line` is the 'reported nothing' reason of one of `recovered_numbers`."""
+    multi = MISSING_SHARD_REASON.match(line)
+    if multi:
+        return int(multi.group(1)) in recovered_numbers and int(multi.group(2)) == expected
+    return expected == 1 and 1 in recovered_numbers and bool(MISSING_SINGLE_REASON.match(line))
+
+
+def fold_build(existing_lines, recovered_by_job, expected):
+    """Folds `recovered_by_job` ({job_number: build summary lines}) read from job logs into the joined
+    ios-summary.txt `existing_lines`, removing those jobs' 'reported nothing' reasons (TL45)."""
+    recovered_numbers = set(recovered_by_job)
+    kept_reasons = [line for line in existing_lines if line.startswith("Reason: ")
+                    and not _is_recovered_missing_reason(line, recovered_numbers, expected)]
+    still_missing = any(MISSING_SHARD_REASON.match(r) or MISSING_SINGLE_REASON.match(r) for r in kept_reasons)
+    existing_verdict = verdict_of(existing_lines, "iOS build: ")
+    recovered_verdicts = {verdict_of(lines, "iOS build: ") for lines in recovered_by_job.values()}
+    if existing_verdict == "FAILED" or "FAILED" in recovered_verdicts:
+        verdict = "FAILED"
+    elif still_missing or "NOT RUN" in recovered_verdicts:
+        verdict = "NOT RUN"
+    else:
+        verdict = "PASSED"
+    all_groups = [existing_lines, *recovered_by_job.values()]
+    minutes = max([float(m.group(1)) for lines in all_groups for line in lines if (m := MINUTES.match(line))] or [0.0])
+    errors_line = next((line for lines in all_groups for line in lines if BUILD_ERRORS.match(line)),
+                       "Errors in the app: 0 in 0 files")
+    built = next((line for lines in all_groups for line in lines if line.startswith("Built: ")), None)
+    retried = [line for lines in all_groups for line in lines if line.startswith("Retried: ")]
+    sizes = size_lines(existing_lines) or next((s for s in (size_lines(v) for v in recovered_by_job.values()) if s), [])
+    out = [f"iOS build: {verdict}", errors_line]
+    if built:
+        out.append(built)
+    out.append(f"Minutes: {minutes:.1f}" + (f" (the longest of {expected} jobs)" if expected > 1 else ""))
+    out += retried + sizes + kept_reasons
+    for number in sorted(recovered_by_job):
+        prefix = f"Reason: job {number} of {expected}: " if expected > 1 else "Reason: "
+        out += [prefix + line.removeprefix("Reason: ") for line in recovered_by_job[number] if line.startswith("Reason: ")]
+    return out
+
+
+def fold_tests(existing_lines, recovered_by_job, expected):
+    """Folds `recovered_by_job` ({job_number: test summary lines}) read from job logs into the joined
+    ios-ui-summary.txt `existing_lines`, adding their test counts and removing their 'reported nothing' reasons (TL45)."""
+    recovered_numbers = set(recovered_by_job)
+    kept_reasons = [line for line in existing_lines if line.startswith("Reason: ")
+                    and not _is_recovered_missing_reason(line, recovered_numbers, expected)]
+    still_missing = any(MISSING_SHARD_REASON.match(r) or MISSING_SINGLE_REASON.match(r) for r in kept_reasons)
+    existing_verdict = verdict_of(existing_lines, "iOS UI tests: ")
+    recovered_verdicts = {verdict_of(lines, "iOS UI tests: ") for lines in recovered_by_job.values()}
+    tests, skipped, failed, seconds, minutes, bundles = _sum_test_counts([existing_lines, *recovered_by_job.values()])
+    if existing_verdict == "FAILED" or "FAILED" in recovered_verdicts:
+        verdict = "FAILED"
+    elif still_missing or "NOT RUN" in recovered_verdicts:
+        verdict = "NOT RUN"
+    elif "PASSED" in recovered_verdicts or tests:
+        verdict = "PASSED"
+    else:
+        verdict = "NOT ASKED"
+    out = [f"iOS UI tests: {verdict}"]
+    if verdict not in ("NOT ASKED", "NOT RUN") or tests:
+        out.append(f"Executed {tests} tests, with {skipped} tests skipped and {failed} failures (0 unexpected) in {seconds:.3f} ({seconds:.3f}) seconds")
+        for (kind, bundle), counts in bundles.items():
+            head = f"{kind} ({bundle}): "
+            out.append(head + (f"{counts[0]} ran, {counts[1]} skipped, {counts[2]} failed" if counts else "not asked"))
+        out.append(f"Minutes: {minutes:.1f}" + (f" (the longest of {expected} jobs)" if expected > 1 else ""))
+    kept_details = [line for line in existing_lines if line.startswith(("FAILED ", "RETRIED ", "ITERATIONS ", "Skipped "))]
+    out += kept_details + kept_reasons
+    for number in sorted(recovered_by_job):
+        lines = recovered_by_job[number]
+        out += [line for line in lines if line.startswith(("FAILED ", "RETRIED ", "ITERATIONS ", "Skipped "))]
+        prefix = f"Reason: job {number} of {expected}: " if expected > 1 else "Reason: "
+        out += [prefix + line.removeprefix("Reason: ") for line in lines if line.startswith("Reason: ")]
     return out
 
 

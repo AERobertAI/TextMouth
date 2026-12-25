@@ -754,6 +754,90 @@ FR78_WARNINGS = [f"{FR78_FILE}:758:9: warning: 'ended' mutated after capture by 
                  f"{FR78_FILE}:795:9: warning: 'mayEnd' mutated after capture by sendable closure"]
 
 
+class IPhoneLogRecoveryTests(RemoteTrainCase):
+    """TL45: when an iPhone job ended in success on GitHub but its artifact upload failed, build-train.py reads its
+    summary block from its job log via gh api and notes that it came from the log; a job without both stays NOT RUN."""
+
+    MISSING_BUILD = (
+        "iOS build: NOT RUN\nErrors in the app: 0 in 0 files\nBuilt: scheme TextMouthiOS (...)\n"
+        "Minutes: 3.1 (the longest of 4 jobs)\n"
+        "Reason: iPhone job 4 of 4 reported nothing (it failed before the build, or was cancelled)\n"
+    )
+    MISSING_UI = (
+        "iOS UI tests: NOT RUN\n"
+        "Executed 2900 tests, with 4 tests skipped and 0 failures (0 unexpected) in 1800.000 (1800.000) seconds\n"
+        "Unit tests (TextMouthiOSTests): 2860 ran, 4 skipped, 0 failed\n"
+        "Interface tests (TextMouthiOSUITests): 40 ran, 0 skipped, 0 failed\n"
+        "Minutes: 35.0 (the longest of 4 jobs)\n"
+        "Reason: iPhone job 4 of 4 reported nothing (it failed before the tests, or was cancelled)\n"
+    )
+    JOB4_LOG = (
+        "2026-12-05T06:38:37.0265720Z iOS build: PASSED\n"
+        "2026-12-05T06:38:37.0266630Z Errors in the app: 0 in 0 files\n"
+        "2026-12-05T06:38:37.0268040Z Minutes: 0.4\n"
+        "2026-12-05T06:38:38.0000000Z ##[group]Run the iPhone interface tests\n"
+        "2026-12-05T07:20:51.1360120Z iOS UI tests: PASSED\n"
+        "2026-12-05T07:20:51.1472190Z Shard: 4 of 4\n"
+        "2026-12-05T07:20:51.1506050Z Executed 960 tests, with 2 tests skipped and 0 failures (0 unexpected) in 2136.318 (2136.318) seconds\n"
+        "2026-12-05T07:20:51.1515140Z Unit tests (TextMouthiOSTests): 948 ran, 2 skipped, 0 failed\n"
+        "2026-12-05T07:20:51.1574420Z Interface tests (TextMouthiOSUITests): 12 ran, 0 skipped, 0 failed\n"
+        "2026-12-05T07:20:51.1926880Z Minutes: 37.2 (the simulator's set-up took 1.6)\n"
+        "2026-12-05T07:20:51.3422180Z ##[group]Run if grep -q \"^iOS build: PASSED\" build/remote-ios/ios-summary.txt\n"
+    )
+
+    def run_missing(self, jobs, job_logs=None, build=None, ui=None, view=DONE):
+        """Runs a remote train whose downloaded iPhone summaries are missing job 4, with fake `gh api` jobs and logs."""
+        self.branch("alpha", {"a.txt": "a"}, areas=["stats"], classes=["FooTests"])
+        download = with_interface_tests(
+            with_iphone_build(results(PASSING_SUMMARY, PASSING_LOG), build or self.MISSING_BUILD),
+            ui or self.MISSING_UI,
+        )
+        self.gh_state({"list": [[STARTED]], "view": [view], "download": [download],
+                       "jobs": [jobs], "job_logs": job_logs or {}})
+        self.assertEqual(self.run_train(), "ran")
+        train_dir = next(train.TRAINS.iterdir())
+        return (train_dir / "summary.md").read_text(), self.result_of("alpha"), self.posts_to("alpha")[-1]
+
+    def test_a_passing_job_with_missing_artifact_is_recovered_from_its_log_and_noted(self):
+        jobs = [{"id": 145579953247, "name": "tests / build the iPhone app (job 4 of 4)", "conclusion": "success"}]
+        summary, result, post = self.run_missing(jobs, {"145579953247": self.JOB4_LOG})
+        self.assertIn("- Verdict: PASSED", summary)
+        self.assertIn("Executed 3860 tests, with 6 tests skipped and 0 failures", summary)
+        self.assertIn("unit tests (TextMouthiOSTests): 3808 ran, 6 skipped, 0 failed", summary)
+        self.assertIn("interface tests (TextMouthiOSUITests): 52 ran, 0 skipped, 0 failed", summary)
+        self.assertIn("iPhone results read from the job's log (its artifact was missing): iPhone job 4 of 4", summary)
+        self.assertIn("iPhone results read from the job's log (its artifact was missing): iPhone job 4 of 4", result)
+        self.assertIn("- Verdict of the whole train: PASSED", result)
+        self.assertRegex(post, r"^train \S+: PASSED;")
+
+    def test_a_failing_job_with_missing_artifact_is_not_recovered_from_its_log(self):
+        jobs = [{"id": 145579953247, "name": "tests / build the iPhone app (job 4 of 4)", "conclusion": "failure"}]
+        summary, _, post = self.run_missing(jobs, {"145579953247": self.JOB4_LOG}, view=DONE_FAILED)
+        self.assertIn("- Verdict: FAILED (iPhone tests)", summary)
+        self.assertNotIn("read from the job's log", summary)
+        self.assertRegex(post, r"^train \S+: FAILED \(iPhone tests\);")
+
+    def test_a_passing_job_whose_log_has_no_summary_stays_not_run(self):
+        jobs = [{"id": 145579953247, "name": "tests / build the iPhone app (job 4 of 4)", "conclusion": "success"}]
+        summary, _, _ = self.run_missing(jobs, {"145579953247": "2026-12-05T07:20:51Z nothing useful here\n"})
+        self.assertIn("- Verdict: FAILED (iPhone tests)", summary)
+        self.assertNotIn("read from the job's log", summary)
+
+    def test_recovering_one_of_two_missing_jobs_keeps_verdict_not_run(self):
+        two_missing_ui = (
+            self.MISSING_UI
+            + "Reason: iPhone job 3 of 4 reported nothing (it failed before the tests, or was cancelled)\n"
+        )
+        jobs = [
+            {"id": 145579953239, "name": "tests / build the iPhone app (job 3 of 4)", "conclusion": "failure"},
+            {"id": 145579953247, "name": "tests / build the iPhone app (job 4 of 4)", "conclusion": "success"},
+        ]
+        summary, _, _ = self.run_missing(jobs, {"145579953247": self.JOB4_LOG}, ui=two_missing_ui, view=DONE_FAILED)
+        self.assertIn("- Verdict: FAILED (iPhone tests)", summary)
+        self.assertIn("iPhone job 3 of 4 reported nothing", summary)
+        self.assertNotIn("iPhone job 4 of 4 reported nothing", summary)
+
+
 class SwiftWarningsTests(RemoteTrainCase):
     """A train fails on any Swift warning in its build's log, as make check does, and lists each once (TL56). The logs
     hold excerpts of two real trains' (warning_logs.py); the summaries are made up."""
