@@ -256,19 +256,23 @@ extension MPEG4SoundTracks {
         let boxes = MPEG4Boxes(file)
         guard let movie = boxes.first(["moov"])?.content else { return [] }
         let tracks = boxes.contents(["trak"], in: movie).filter { isSound($0, in: boxes) }
-        return tracks.enumerated().flatMap { index, track in
-            boxes.contents(["mdia", "minf", "stbl", "stsd"], in: track).flatMap { description in
+        return tracks.enumerated().flatMap { index, track -> [NumberedMPEGAudio] in
+            let codeOffsets = boxes.contents(["mdia", "minf", "stbl", "stsd"], in: track).flatMap { description in
                 // The version, the flags, and the number of entries come first.
                 let entries = min(description.lowerBound + 8, description.upperBound)..<description.upperBound
-                return boxes.boxes(in: entries).compactMap { entry -> NumberedMPEGAudio? in
-                    guard entry.type == "mp4a", entry.content.count <= mostDescriptionBytes,
-                          codec(entry.type, file.readUpTo(at: entry.content.lowerBound, count: entry.content.count))?.formatID == ".mp3"
+                return boxes.boxes(in: entries).compactMap { entry -> Int? in
+                    // The code is the four bytes before the content, but for a
+                    // description with a 64-bit size, which nobody writes.
+                    let codeOffset = entry.content.lowerBound - 4
+                    guard entry.content.count <= mostDescriptionBytes, file.readUpTo(at: codeOffset, count: 4) == Array("mp4a".utf8),
+                          codec("mp4a", file.readUpTo(at: entry.content.lowerBound, count: entry.content.count))?.formatID == ".mp3"
                     else { return nil }
-                    // The code is the four bytes before the content.
-                    let layer = layer(ofSoundTrack: index, in: file) ?? 3
-                    return NumberedMPEGAudio(codeOffset: entry.content.lowerBound - 4, code: ".mp\(layer)")
+                    return codeOffset
                 }
             }
+            guard !codeOffsets.isEmpty else { return [] }
+            let code = ".mp\(layer(ofSoundTrack: index, in: file) ?? 3)"
+            return codeOffsets.map { NumberedMPEGAudio(codeOffset: $0, code: code) }
         }
     }
 

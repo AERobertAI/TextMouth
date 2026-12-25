@@ -114,10 +114,11 @@ extension FileImportService {
     /// by QuickTime's code, under its own name. The sound is copied by Apple's
     /// passthrough export, never decoded or encoded again; only the four
     /// bytes of the code are changed first. The source that was imported from
-    /// is not touched. A file the export fails on stays as it is, with a line
-    /// in the debug log, and the reading refuses it as it did.
-    /// - Throws: `ImportCancelled`, or the file system's error when a staged
-    ///   file can't be replaced.
+    /// is not touched. A file the export fails on, or gives back shorter, stays
+    /// as it is, with a line in the debug log, and the reading refuses it as it
+    /// did.
+    /// - Throws: `ImportCancelled`, or `CocoaError.fileWriteOutOfSpace` when
+    ///   the disk is full.
     private static func nameNumberedMPEGAudioAsApplesReadersDo(in files: [URL]) throws {
         for file in files {
             // Never open with Apple's readers a file that no reader may decode
@@ -136,6 +137,8 @@ extension FileImportService {
                 }
             } catch is CancellationError where ImportCancellation.current?.isCancelled == true {
                 throw ImportCancelled()
+            } catch where ErrorLogDescription.isOutOfSpace(error) || (error as? AVError)?.code == .diskFull {
+                throw CocoaError(.fileWriteOutOfSpace)
             } catch {
                 let failure = error as NSError
                 DiagnosticLog.event(
@@ -169,6 +172,7 @@ extension FileImportService {
         try handle.close()
 
         try await exportPassthrough(from: patched, toQuickTime: exported)
+        try await requireAllSound(of: patched, in: exported)
         try copyNeroChapters(of: file, into: exported)
         try SavedFile.renameReplacing(exported, file)
     }
@@ -191,6 +195,19 @@ extension FileImportService {
         try await session.export(to: destination, as: .mov)
     }
 
+    /// Throws unless the movie written at `copy` has as many sound tracks as
+    /// `source` and lasts as long, but for a second of padding: nothing cut
+    /// short may take a book's place.
+    static func requireAllSound(of source: URL, in copy: URL) async throws {
+        /// How many sound tracks `file` has, and its length in seconds.
+        func sound(_ file: URL) async throws -> (tracks: Int, seconds: Double) {
+            let asset = AVURLAsset(url: file) // lint-ok: copies of a file isNeverDecodedInApp let through
+            return (try await asset.loadTracks(withMediaType: .audio).count, try await asset.load(.duration).seconds)
+        }
+        let (asked, written) = (try await sound(source), try await sound(copy))
+        guard written.tracks == asked.tracks, written.seconds >= asked.seconds - 1 else { throw CocoaError(.fileReadCorruptFile) }
+    }
+
     /// Adds `source`'s Nero chapter list (`moov/udta/chpl`), when it has one,
     /// to the movie just written at `destination`, whose `moov` is its last
     /// box: the export keeps a QuickTime chapter track but drops this list.
@@ -200,27 +217,27 @@ extension FileImportService {
               list.content.count <= NeroChapterReader.maxPayloadLength,
               let written = OwnAudioBytes(path: destination.path) else { return }
         let boxes = MPEG4Boxes(written)
-        // Boxes with an eight-byte header, as the list and the writer's are.
-        let chapters = original.readUpTo(at: list.content.lowerBound - 8, count: list.content.count + 8)
-        guard let movie = boxes.first(["moov"]), movie.content.upperBound == written.count, !movie.isCut else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
+        guard let movie = boxes.first(["moov"]) else { throw CocoaError(.fileReadCorruptFile) }
+        // Boxes with an eight-byte header, as Apple's writer makes them.
         let movieStart = movie.content.lowerBound - 8
         var header = written.readUpTo(at: movieStart, count: written.count - movieStart)
-        /// Adds `count` to the four-byte size that starts `offset` into the movie box.
-        func grow(at offset: Int, by count: Int) {
-            let size = BigEndianBytes.uint32(header, at: offset) &+ UInt32(count)
-            for byte in 0..<4 { header[offset + byte] = UInt8(truncatingIfNeeded: size >> (8 * (3 - byte))) }
-        }
-        if let userData = boxes.first(["udta"], in: movie.content) {
-            header.insert(contentsOf: chapters, at: userData.content.upperBound - movieStart)
-            grow(at: userData.content.lowerBound - 8 - movieStart, by: chapters.count)
-            grow(at: 0, by: chapters.count)
+        // Read whole, and with nothing after it.
+        guard header.count > 8, Int(BigEndianBytes.uint32(header, at: 0)) == header.count else { throw CocoaError(.fileReadCorruptFile) }
+        /// The four bytes that give a box of `count` bytes its size.
+        func size(_ count: Int) -> [UInt8] { withUnsafeBytes(of: UInt32(truncatingIfNeeded: count).bigEndian, Array.init) }
+        /// A box of `type` that holds `content`.
+        func box(_ type: String, _ content: [UInt8]) -> [UInt8] { size(content.count + 8) + Array(type.utf8) + content }
+
+        let chapters = box("chpl", original.readUpTo(at: list.content.lowerBound, count: list.content.count))
+        if let userData = boxes.first(["udta"], in: movie.content)?.content {
+            // First in the list, which QuickTime may end with four zero bytes.
+            let start = userData.lowerBound - movieStart
+            header.insert(contentsOf: chapters, at: start)
+            header.replaceSubrange((start - 8)..<(start - 4), with: size(userData.count + 8 + chapters.count))
         } else {
-            let userData = Array(withUnsafeBytes(of: UInt32(chapters.count + 8).bigEndian, Array.init)) + Array("udta".utf8) + chapters
-            header += userData
-            grow(at: 0, by: userData.count)
+            header += box("udta", chapters)
         }
+        header.replaceSubrange(0..<4, with: size(header.count))
         let handle = try FileHandle(forWritingTo: destination)
         defer { try? handle.close() }
         try handle.seek(toOffset: UInt64(movieStart))

@@ -22,6 +22,12 @@ enum MPEG4TestFile {
         return words(size ?? UInt32(clamping: content.count + 8)) + type.unicodeScalars.map { UInt8(truncatingIfNeeded: $0.value) } + content
     }
 
+    /// `box` with its size in the eight bytes after its type, as a box over
+    /// 4 GB has it.
+    static func widelySized(_ box: [UInt8]) -> [UInt8] {
+        words(1) + box[4..<8] + words(0, UInt32(clamping: box.count + 8)) + box[8...]
+    }
+
     /// A file's type box, which names its brand.
     static func fileType(_ brand: String = "isom") -> [UInt8] {
         box("ftyp", Array(brand.utf8), words(512), Array("isomiso2mp41".utf8))

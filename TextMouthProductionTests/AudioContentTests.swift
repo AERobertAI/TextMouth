@@ -454,7 +454,8 @@ final class AudioContentTests: XCTestCase {
 
     /// An `mp4a` that names MPEG audio by MPEG-4's number is found, with the
     /// place of its code and the QuickTime code of its frames' layer; one that
-    /// names it as QuickTime does, and AAC, are not (B233).
+    /// names it as QuickTime does, AAC, and one whose code isn't where every
+    /// writer puts it, are not (B233).
     func testMPEGAudioNamedByNumberIsFound() throws {
         typealias File = MPEG4TestFile
         let track: (UInt8, [UInt8]) -> File.SoundTrack = { layer, entry in
@@ -471,7 +472,7 @@ final class AudioContentTests: XCTestCase {
                 XCTAssertEqual(found.map { String(decoding: bytes[$0.codeOffset..<($0.codeOffset + 4)], as: UTF8.self) }, ["mp4a"])
             }
         }
-        for entry in [File.sound(".mp3"), File.mp4a()] {
+        for entry in [File.sound(".mp3"), File.mp4a(), File.widelySized(File.mp4a(object: 0x6B))] {
             let url = folder.appendingPathComponent("other.mp4")
             try Data(File.file([track(3, entry)])).write(to: url)
             XCTAssertEqual(MPEG4SoundTracks.mpegAudioNamedByNumber(in: try XCTUnwrap(OwnAudioBytes(path: url.path))), [])
@@ -489,14 +490,19 @@ final class AudioContentTests: XCTestCase {
             ("format-samples/mp3-chapters/three-tones.mp3", 522, 104, 576, 0x6B, true),
             ("format-samples/mp2/tones.mp2", 0, 313, 1_152, 0x69, false),
         ]
-        let rest = File.userData(chapters: [("Ebb", 0), ("Flood", 1)], File.quickTimeText("©nam", "Slipway"))
+        let title = File.quickTimeText("©nam", "Slipway")
+        let rest = File.userData(chapters: [("Ebb", 0), ("Flood", 1)], title)
+        let list = Array(File.userData(chapters: [("Ebb", 0), ("Flood", 1)]).dropFirst(8))
         for (index, sample) in samples.enumerated() {
             let frames = [UInt8](try Data(contentsOf: requireFile(sample.sample)))
             let track = try XCTUnwrap(File.mpegTrack(
                 File.mp4a(object: sample.object, rate: 22_050), of: frames,
                 from: sample.start, frame: sample.length, lasting: sample.lasting
             ))
-            let forms = [("indexed", File.file([track], rest: rest)), ("fragmented", File.fragmented(track, rest: rest))]
+            let forms = [
+                ("indexed", File.file([track], rest: rest)), ("fragmented", File.fragmented(track, rest: rest)),
+                ("widely sized", File.file([track], rest: File.box("udta", File.widelySized(list), title))),
+            ]
             for (form, bytes) in forms {
                 let name = "\(form) \(index).m4a"
                 let source = folder.appendingPathComponent(name)
@@ -515,6 +521,24 @@ final class AudioContentTests: XCTestCase {
                 // A hundred frames, at 22,050 Hz.
                 XCTAssertEqual(length, Double(100 * sample.lasting) / 22_050, accuracy: 0.15, name)
             }
+        }
+    }
+
+    /// A copy shorter than its source, or without its sound, never takes the
+    /// place of a book's file (B233); one a little longer may.
+    func testACopyThatLacksSoundIsRefused() async throws {
+        let source = try copyFixture("format-samples/m4b-chapters/three-tones.m4b", as: "whole.m4b")
+        let short = try makeWave(named: "short.wav")
+        let silentPicture = folder.appendingPathComponent("no-sound.mp4")
+        try Data(MPEG4TestFile.header()).write(to: silentPicture)
+
+        try await FileImportService.requireAllSound(of: source, in: source)
+        try await FileImportService.requireAllSound(of: short, in: source)
+        for copy in [short, silentPicture] {
+            do {
+                try await FileImportService.requireAllSound(of: source, in: copy)
+                XCTFail("\(copy.lastPathComponent) passed for the whole")
+            } catch {}
         }
     }
 
