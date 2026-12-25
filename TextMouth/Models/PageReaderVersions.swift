@@ -339,8 +339,14 @@ enum PageReaderVersions {
             // markers; a version is how their books are read again when what
             // the reader makes of them changes. At "1.1.0" a picture is
             // marked as one, so that the Pictures setting applies (B258), and
-            // a Numbers number, currency, percentage, or duration is written
-            // as the other spreadsheet readers write it (FU16).
+            // a Numbers number, currency, or percentage is written as the
+            // other spreadsheet readers write it (FU16). Nothing in a stored
+            // text tells whether either would change it, so each is read once.
+            return "1.1.0"
+        case .spreadsheet:
+            // A sheet has no pages either. At "1.1.0" a number of sixteen
+            // digits or more, which was read as an exponent, and a decimal of
+            // more than ten have every digit (FU16).
             return "1.1.0"
         default:
             return nil
@@ -528,13 +534,14 @@ enum PageReaderVersions {
     /// record describes it, so that the launch re-read needs no compare: a
     /// page reader that read its pages wrote it (V05), or text recognition
     /// did, whose pages a compare would read twice more. Pictures of pages
-    /// came after B12, so whatever their stamp notes; a PDF did not, and only
+    /// came after B12, so whatever their stamp notes, and so did sheets and
+    /// iWork documents, whose first books have no stamp; a PDF did not, and only
     /// a reading that kept the text of a page (B225), or that recognition
     /// stopped in (B252), notes that it is read once more.
     static func vouchesForText(of book: Book) -> Bool {
         let stamp = book.pageReaderVersion
         switch book.format {
-        case .picture, .comic: return true
+        case .picture, .comic, .spreadsheet, .iworkPages, .iworkNumbers: return true
         case .pdf: return notesSuccess(stamp) || isTriedAgain(stamp)
         default: return notesSuccess(stamp)
         }

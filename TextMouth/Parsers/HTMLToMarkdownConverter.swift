@@ -762,7 +762,7 @@ package enum HTMLToMarkdownConverter {
         }.count
         // Where TextMouth's own writer says the list begins, and its delimiter.
         let written = (try? listElement.attr(Self.listStartAttribute)) ?? ""
-        let writtenStart = ordered ? Int(written.dropLast()) : nil
+        let writtenStart = ordered ? Int(written.dropLast()).flatMap { (0...99_999_999).contains($0) ? $0 : nil } : nil
         let numbers = !ordered ? [] : writtenStart.map { start in (0..<items).map { start + $0 } }
             ?? pageNumbers(of: listElement, context: context)
         let numbering = context.listNumbering

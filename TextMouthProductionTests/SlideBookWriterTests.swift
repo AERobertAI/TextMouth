@@ -106,6 +106,21 @@ final class SlideBookWriterTests: XCTestCase {
         XCTAssertFalse(words.contains("5.") || words.contains("1)") || words.contains("9."), words)
     }
 
+    /// A list within an item sounds the same wherever its numbers start.
+    func testAListThatStartsPastOneIsReadAsAnyOther() throws {
+        /// The words of a slide whose inner list starts at `start`.
+        func words(startingAt start: Int) throws -> [String] {
+            let blocks = [
+                slideParagraph("Before sailing"), slideParagraph("Check", list: .numbered, number: 1),
+                slideParagraph("the ladder", level: 1, list: .numbered, number: start),
+                slideParagraph("the lamp", level: 1, list: .numbered, number: start + 1), slideParagraph("Cast off", list: .numbered, number: 2),
+            ]
+            let html = SlideBookWriter.html(of: SlideDeck(slides: [Slide(number: 1, blocks: blocks)]), includesPages: false)
+            return try MarkdownDocParser.parse(markdown: HTMLToMarkdownConverter.convert(html), title: "Deck").chapters.map(\.text)
+        }
+        XCTAssertEqual(try words(startingAt: 5), try words(startingAt: 1))
+    }
+
     /// Without pages the same words are written, and no page.
     func testWithoutPagesNoPageIsWritten() throws {
         let html = SlideBookWriter.html(of: deck, includesPages: false)

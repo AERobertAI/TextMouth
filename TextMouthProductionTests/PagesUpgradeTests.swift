@@ -58,7 +58,7 @@ final class PagesUpgradeTests: XCTestCase {
         case .mobi: return "1.1.4"
         case .braille: return "1.3.0"
         case .daisy: return "1.0.3"
-        case .picture, .comic, .slides, .iworkKeynote, .iworkPages, .iworkNumbers: return "1.1.0"
+        case .picture, .comic, .slides, .spreadsheet, .iworkKeynote, .iworkPages, .iworkNumbers: return "1.1.0"
         default: return "1.0.0"
         }
     }
@@ -81,8 +81,8 @@ final class PagesUpgradeTests: XCTestCase {
             .slides,
             // A Keynote presentation's slides are its pages, at 1.1.0 since FR63.
             .iworkKeynote,
-            // Pages and Numbers documents have no pages; their version has them read again (FU16, B258).
-            .iworkPages, .iworkNumbers,
+            // Pages and Numbers documents and sheets have no pages; their version has them read again (FU16, B258).
+            .iworkPages, .iworkNumbers, .spreadsheet,
         ]
         for format in BookFormat.allCases {
             XCTAssertEqual(
@@ -737,6 +737,52 @@ final class PagesUpgradeTests: XCTestCase {
                     XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: format), what)
                 }
             }
+        }
+    }
+
+    /// Spreadsheets, Pages and Numbers documents, whose books had no stamp, and
+    /// Keynote presentations are read again once for their new readers (FU16,
+    /// B258): each place stays on its words around what changed, no copy of the
+    /// old text is kept, since TextMouth wrote it, and no later launch reads the
+    /// book again, one whose text is as before included.
+    func testSheetsAndIWorkDocumentsReadAgainKeepTheirPlaces() async throws {
+        let card = "<row r=\"1\">\(xlsxText("A1", "Card"))\(xlsxText("B1", "Holder"))</row>"
+            + "<row r=\"2\">\(xlsxNumber("A2", "4111111111111111"))\(xlsxText("B2", "Odile Marchetti"))</row>"
+            + "<row r=\"3\">\(xlsxNumber("A3", "12"))\(xlsxText("B3", "Per Lindqvist"))</row>"
+        let workbook = try makeSheetPackage(named: "Cards.xlsx", parts: xlsxParts(sheets: [XLSXTestSheet(name: "Cards", rows: card)]))
+        /// What the earlier iWork reader wrote for a picture and for the notes.
+        let earlierWords: @Sendable (String) -> String = {
+            $0.replacingOccurrences(of: "!\\[([^\\]]*)\\]\\(<>\\)", with: "Picture: $1", options: .regularExpression)
+                .replacingOccurrences(of: "Speaker notes:\\s+", with: "Notes: ", options: .regularExpression)
+        }
+        let cases: [(file: URL, stamp: String?, places: FixturePlaces, earlier: (@Sendable (String) -> String)?)] = [
+            (workbook, nil, FixturePlaces(position: "Marchetti", bookmark: "Lindqvist", skippedHeading: "Cards"),
+             { $0.replacingOccurrences(of: "4111111111111111", with: "4.111111111E+15") }),
+            (try copyOfFormatSample("pages/allotment-minutes.pages"), nil,
+             FixturePlaces(position: "numbered one to thirty", bookmark: "bring labelled", skippedHeading: "Rota"), earlierWords),
+            (try copyOfFormatSample("numbers/plant-sale.numbers"), nil,
+             FixturePlaces(position: "Runner beans", bookmark: "Odile and Per", skippedHeading: "Trays"), nil),
+            (try copyOfFormatSample("keynote/tide-table-talk.key"), "1.0.0",
+             FixturePlaces(position: "the harbour photograph", bookmark: "two troughs", skippedHeading: "Slide 2"), earlierWords),
+        ]
+        for (file, stamp, places, earlier) in cases {
+            let what = file.lastPathComponent
+            let world = try makeIntegrationWorld("Pages Upgrade \(file.pathExtension)")
+            let fixture = try makeBookBeforePages(file: file, places: places, withPages: true, changingText: earlier, stamp: stamp, in: world)
+            XCTAssertTrue(PageReaderVersions.isDueForPages(fixture.book), what)
+
+            await runBatch(in: world)
+
+            let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+            assertPlaces(of: row, areAt: places, in: try MarkdownCacheService.loadFromCache(for: row))
+            let bytes = try Data(contentsOf: MarkdownCacheService.cacheURL(for: row))
+            XCTAssertEqual(bytes == fixture.bytes, earlier == nil, "\(what): read by the new reader")
+            XCTAssertEqual(
+                bytes, Data(try XCTUnwrap(MarkdownCacheService.extractedText(for: row, includesPages: true)?.markdown).utf8), what)
+            XCTAssertEqual(keptCopies(of: row), [], what)
+            XCTAssertNil(row.editedText, what)
+            XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: row.format), what)
+            XCTAssertFalse(PageReaderVersions.isDueForPages(row), what)
         }
     }
 

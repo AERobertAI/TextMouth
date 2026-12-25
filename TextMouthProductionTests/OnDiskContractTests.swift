@@ -718,6 +718,8 @@ final class OnDiskContractTests: XCTestCase {
             "slides",
             // A Keynote presentation's slides are its pages, from its first reading.
             "iworkKeynote",
+            // Pages and Numbers documents and sheets have no pages; their version only has them read again.
+            "iworkPages", "iworkNumbers", "spreadsheet",
         ]
         let forces = "every book of that format is read again at the next launch (V05, V07)"
         var versions: [String: String] = [:]
@@ -793,19 +795,17 @@ final class OnDiskContractTests: XCTestCase {
                     "picture": "1.1.0", "comic": "1.1.0",
                     // A Keynote presentation's headings say their slides' numbers, as a deck's do (FR63).
                     "iworkKeynote": "1.1.0",
+                    // Pictures marked as pictures (B258), and numbers with every digit (FU16).
+                    "iworkPages": "1.1.0", "iworkNumbers": "1.1.0", "spreadsheet": "1.1.0",
                 ]
                 return (name, raised[name] ?? "1.0.0")
             }),
             Self.because("a page reader's version, or the formats with pages", forces)
         )
-        // A spreadsheet and a delimited text (FMT35, FMT36, FMT15) have sheets and rows, and no pages.
         XCTAssertEqual(
             withoutPages,
-            // Pages keeps no pages in its file, and a Numbers sheet is a heading.
-            [
-                "markdown", "webarchive", "ssml", "audio", "spreadsheet", "csv", "iworkPages", "iworkNumbers", "webVTT", "subRip",
-                "lrc", "ttml", "fictionBook",
-            ],
+            // A delimited text (FMT15) has rows, each cell as it is written.
+            ["markdown", "webarchive", "ssml", "audio", "csv", "webVTT", "subRip", "lrc", "ttml", "fictionBook"],
             Self.because("the formats without pages", forces)
         )
     }

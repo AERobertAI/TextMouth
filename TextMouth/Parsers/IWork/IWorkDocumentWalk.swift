@@ -140,10 +140,9 @@ extension IWorkContentReader {
         // (1) is the notes' text.
         let noteStorage = store.message(slide.reference(27), of: IWorkType.note)?.reference(1)
         if let storage = store.message(noteStorage, of: IWorkType.storage) {
-            try append(.speakerNotes)
-            for paragraph in texts.paragraphs(of: storage) where !paragraph.text.isEmpty {
-                try append(.paragraph(paragraph.text))
-            }
+            let notes = texts.paragraphs(of: storage).filter { !$0.text.isEmpty }
+            if !notes.isEmpty { try append(.speakerNotes) }
+            for paragraph in notes { try append(.paragraph(paragraph.text)) }
         }
     }
 
