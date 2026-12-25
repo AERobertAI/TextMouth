@@ -473,6 +473,7 @@ struct TextInputView: View {
         // A reason that no longer applies is never read beside new input.
         .clearingFailure($failureMessage, whenChanged: model.text)
         #if os(macOS)
+        .escapeInFieldsPressesCancel()
         // Return and Escape both keep the text (Q30).
         .alertWithSafeKeys(
             NewFromTextModel.discardTitle,

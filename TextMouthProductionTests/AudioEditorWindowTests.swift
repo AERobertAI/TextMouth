@@ -322,11 +322,10 @@ final class AudioEditorWindowTests: XCTestCase {
         try checkReturnRunsOnce(in: row, counting: saves, "the rename row")
     }
 
-    /// Escape cancels a renaming under way, the list staying open, as it
-    /// cancels a renaming in the Finder: once the keyboard has left the
-    /// field, which keeps Escape itself, the rename row's Cancel takes the
-    /// key and saves nothing; Close takes it only while no name is typed,
-    /// closing the list.
+    /// Escape cancels a renaming under way and saves nothing, the list
+    /// staying open, as it cancels a renaming in the Finder, with the
+    /// keyboard in the field or out of it, as after a Tab to the buttons.
+    /// Close takes the key only while no name is typed, closing the list.
     func testEscapeCancelsARenamingBeforeClosingTheList() async throws {
         XCTAssertNil(AudioEditorMarkersSheet.closeShortcut(whileRenaming: true))
         XCTAssertEqual(AudioEditorMarkersSheet.closeShortcut(whileRenaming: false), .cancelAction)
@@ -341,15 +340,15 @@ final class AudioEditorWindowTests: XCTestCase {
             cancel: { cancels.count += 1 }
         )
         try withHostedView(row, until: { !self.editableTextFields(in: $0).isEmpty }) { hosting in
-            let window = try XCTUnwrap(hosting.window, "the rename row has no window")
-            // The keyboard out of the field, as after a Tab to the buttons.
-            window.makeFirstResponder(nil)
-            try press(.escape, in: window)
-            guard ran(cancels) else {
-                throw XCTSkip("This macOS hands an offscreen window no key presses")
+            let window = try windowWithKeyboardInField(of: hosting, "the rename row")
+            for place in ["in the field", "out of the field"] {
+                XCTAssertTrue(try pressKeyAsInASheet(.escape, in: hosting), "Escape closed the whole list, the keyboard \(place)")
+                XCTAssertTrue(ran(cancels), "Escape cancelled nothing, the keyboard \(place)")
+                XCTAssertEqual(cancels.count, 1, "Escape cancelled the renaming \(cancels.count) times, the keyboard \(place)")
+                XCTAssertEqual(saves.count, 0, "Escape saved the name, the keyboard \(place)")
+                cancels.count = 0
+                window.makeFirstResponder(nil)
             }
-            XCTAssertEqual(cancels.count, 1, "Escape cancelled the renaming \(cancels.count) times")
-            XCTAssertEqual(saves.count, 0, "Escape saved the name")
         }
 
         let model = try await openRamp(seconds: 4, loadsPreview: false).model
@@ -403,7 +402,7 @@ final class AudioEditorWindowTests: XCTestCase {
     /// Return must not do is run a command both in its field and through
     /// the default button.
     private func press(_ key: KeyEquivalent, in window: NSWindow) throws {
-        window.sendEvent(try XCTUnwrap(keyDown(key, in: window), "no key-down event for \(key.character)"))
+        window.sendEvent(try queuedKeyDown(key, in: window))
     }
 
     /// Whether `runs` counted a run within a second of a key press, waiting

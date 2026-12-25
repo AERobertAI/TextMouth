@@ -473,6 +473,24 @@ final class JumpToTimeTests: XCTestCase {
         }
     }
 
+    /// Escape in a panel's field, where the keyboard is as the panel opens,
+    /// presses Cancel and moves nothing. It had done nothing there (B256).
+    func testEscapeInAPanelsFieldPressesCancel() throws {
+        let reader = Fixtures.makeReader(format: .audio)
+        defer { reader.close() }
+        reader.content = try Fixtures.audioContent(.oneFile)
+        let place = reader.currentCharacterOffset
+        var cancels = 0
+        let panel = JumpToTimePanel(viewModel: reader, onJump: { XCTFail("Escape jumped") }, onCancel: { cancels += 1 })
+
+        try withHostedView(panel, until: { !self.editableTextFields(in: $0).isEmpty }) { hosting in
+            try typeReplacingText("1:02:03", in: try XCTUnwrap(editableTextFields(in: hosting).first), of: hosting)
+            XCTAssertTrue(try pressKeyAsInASheet(.escape, in: hosting), "No view answered Escape")
+            XCTAssertTrue(waitUntil { cancels == 1 }, "Escape pressed Cancel \(cancels) times")
+            XCTAssertEqual(reader.currentCharacterOffset, place)
+        }
+    }
+
     /// A time typed into Go to Time's field is the field's value, and Return
     /// jumps to it and closes the panel. Skipped where an offscreen window
     /// gives the field no keyboard focus or takes no key.

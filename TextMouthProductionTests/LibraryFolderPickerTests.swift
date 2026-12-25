@@ -109,9 +109,8 @@ final class LibraryFolderPickerTests: XCTestCase {
     /// so, and keeps the folder chosen, rather than closing the Move sheet;
     /// once they are closed, a second Escape presses the sheet's Cancel. So
     /// it goes with the keyboard in the name field, where the fields put
-    /// it, or out of it, as after a Tab to the buttons, each Escape offered
-    /// to the window as the app offers a key (`pressKey(_:in:)`). Until
-    /// October 10, 2026 the first Escape closed the whole sheet.
+    /// it, or out of it, as after a Tab to the buttons. From the field the
+    /// first Escape had closed the whole sheet (B256).
     func testEscapeClosesTheNewFolderFieldsBeforeTheSheet() throws {
         for keyboardInField in [true, false] {
             let cancels = CallLog<String>()
@@ -131,12 +130,8 @@ final class LibraryFolderPickerTests: XCTestCase {
                 if !keyboardInField {
                     hostingView.window?.makeFirstResponder(nil)
                 }
-                var tookEscape = false
                 let recorder = try recordingAnnouncements {
-                    tookEscape = pressKey(.escape, in: hostingView)
-                    guard tookEscape else {
-                        throw XCTSkip("This macOS hands an offscreen window no key equivalents")
-                    }
+                    XCTAssertTrue(try pressKeyAsInASheet(.escape, in: hostingView), "Escape closed the whole sheet, the keyboard \(place)")
                     XCTAssertTrue(waitUntil {
                         hostingView.layoutSubtreeIfNeeded()
                         return self.newFolderNameFields(in: hostingView).isEmpty
@@ -153,8 +148,8 @@ final class LibraryFolderPickerTests: XCTestCase {
 
                 // The fields closed, the sheet's Cancel takes Escape back.
                 settleHostedView(hostingView)
-                XCTAssertTrue(pressKey(.escape, in: hostingView), "nothing took the second Escape, the keyboard \(place)")
-                XCTAssertEqual(cancels.calls, ["Cancel"], "the second Escape did not close the sheet, the keyboard \(place)")
+                _ = try pressKeyAsInASheet(.escape, in: hostingView)
+                XCTAssertTrue(waitUntil { cancels.calls == ["Cancel"] }, "the second Escape pressed \(cancels.calls), the keyboard \(place)")
             }
         }
     }
