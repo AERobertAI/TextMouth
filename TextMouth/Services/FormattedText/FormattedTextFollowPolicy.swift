@@ -514,6 +514,11 @@ enum FormattedTextFollowPolicy {
     /// is a move of the listener's, and none means VoiceOver was there already.
     static let landingAfterFocus: TimeInterval = 0.5
 
+    /// The same on a page that has just come in, where VoiceOver can't have
+    /// been already. After a press of the page's button it is still busy with
+    /// the press: measured at 0.17 to 0.77.
+    static let landingOnNewPage: TimeInterval = 1.5
+
     /// How far, in points, a focused element's sides may stand outside the
     /// view's and still count as within its width: a rounding's worth.
     static let frameSlack: CGFloat = 1

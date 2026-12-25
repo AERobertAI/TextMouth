@@ -195,6 +195,9 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// How long VoiceOver may take from the page's focus to its landing there.
     var landingAfterFocus = FormattedTextFollowPolicy.landingAfterFocus
 
+    /// The same on a page that has just come in (`pageIsNew`).
+    var landingOnNewPage = FormattedTextFollowPolicy.landingOnNewPage
+
     /// Whether VoiceOver runs, where its press of a paragraph comes as a
     /// plain click (the iPhone); false where the page tells a press from a
     /// click itself (the Mac, by the click's `detail`).
@@ -293,6 +296,11 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// Waits for VoiceOver's landing on the element the page has just given
     /// focus to (`awaitVoiceOver()`); nil once it has landed or stayed.
     private var voiceOverOnItsWay: Task<Void, Never>?
+
+    /// Whether the page has come in since VoiceOver's last landing in the
+    /// text. VoiceOver can't be on a paragraph of it already, so it reads the
+    /// one a command takes it to, however late it lands.
+    private var pageIsNew = false
 
     /// What a skip has left for VoiceOver to read in the text: said after all
     /// if VoiceOver was on that paragraph already, since it then reads nothing.
@@ -651,6 +659,8 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         landing = nil
         guard holdsListener else { return }
         showSpokenPlace()
+        // VoiceOver reads the paragraph as it comes to the page that loads now.
+        if !isReady { sayIfVoiceOverStays = nil }
         if isReady, let spokenBlock, focusedBlock == spokenBlock {
             voiceOverStayed()
         } else {
@@ -760,7 +770,11 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// takes VoiceOver to its paragraph wherever it is, and Play from
     /// VoiceOver's place plays from where speech stopped.
     func voiceOverMovedInText() {
-        guard isReady else { return }
+        guard isReady else {
+            voiceOverFocusLog("FORMATTED_FOCUS early")
+            return
+        }
+        pageIsNew = false
         let isOnThePagesFocus = voiceOverOnItsWay != nil
         endWaitForVoiceOver()
         if isOnThePagesFocus { sayIfVoiceOverStays = nil } else { focusedBlock = nil }
@@ -770,14 +784,25 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// The page has given an element focus, and VoiceOver, where its landings
     /// are told, lands there within `landingAfterFocus`. When it doesn't, it
     /// was there already: it says nothing then, and tells of no landing.
+    ///
+    /// On a new page it wasn't, and may take `landingOnNewPage`. If no landing
+    /// is told by then, VoiceOver has read the paragraph all the same, as it
+    /// once did on GitHub's simulator.
     private func awaitVoiceOver() {
         endWaitForVoiceOver()
         guard landingsAreTold else { return }
-        voiceOverOnItsWay = Task { [weak self, landingAfterFocus] in
-            try? await Task.sleep(for: .seconds(landingAfterFocus))
+        let wait = pageIsNew ? landingOnNewPage : landingAfterFocus
+        voiceOverOnItsWay = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
             guard !Task.isCancelled, let self else { return }
             self.voiceOverOnItsWay = nil
-            self.voiceOverStayed()
+            guard self.pageIsNew else {
+                self.voiceOverStayed()
+                return
+            }
+            self.pageIsNew = false
+            self.sayIfVoiceOverStays = nil
+            voiceOverFocusLog("FORMATTED_FOCUS untold=\(self.focusedBlock ?? -1)")
         }
     }
 
@@ -1313,6 +1338,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// The page shown is ready: its map held, so it is followed from now.
     private func becomeReady() {
         isReady = true
+        pageIsNew = true
         reloadAwaitsReady = false
         // Before VoiceOver comes to a paragraph, which this makes another element.
         tellOfSwipes()

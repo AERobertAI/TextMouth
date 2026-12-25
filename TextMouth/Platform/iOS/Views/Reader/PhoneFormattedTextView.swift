@@ -227,14 +227,18 @@ final class PhoneFormattedFocusWatcher {
             viewIsCovered: Self.isCovered(webView)
         )
         let change = presence.land(landing)
-        // A listener who went to another control isn't brought back by a
-        // focus still waiting for a loading page (B57).
-        if landing == .outside {
-            // Beside the landings in the text, which the coordinator logs.
+        switch landing {
+        case .outside:
+            // A listener who went to another control isn't brought back by a
+            // focus still waiting for a loading page (B57). The coordinator
+            // logs the landings in the text.
             voiceOverFocusLog("FORMATTED_FOCUS outside")
             text.voiceOverLandedOutside()
+        case .inText:
+            text.voiceOverMovedInText()
+        case .unknown:
+            voiceOverFocusLog("FORMATTED_FOCUS unplaced")
         }
-        if landing == .inText { text.voiceOverMovedInText() }
         apply(change)
     }
 

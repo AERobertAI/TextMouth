@@ -263,10 +263,10 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 - Go to Spoken Passage (`ReaderViewModel.goToSpokenPassage`) moves the view even with focus in it, and in plain text or hidden says where it works.
 - The iPhone's VoiceOver moves no keyboard focus, and UIKit names one element for every paragraph of a page.
   So `PhoneFormattedFocusWatcher` reads from its frame only whether VoiceOver is in the text, outside it (also under a sheet), or unknown, in which the view holds still.
-  The paragraph is told by the page's `focusin` just before VoiceOver lands (`landingAfterFocus`): where the app sent it, on a page's button, and at a swipe onto a paragraph that `tellOfSwipes` made one element.
-  It does so only with Play from VoiceOver's place on, since the paragraph's texts become one item, and never where a link would be lost.
-  Any other landing makes the paragraph unknown (`voiceOverMovedInText()`), and a skip then asks VoiceOver there.
-  When no landing follows, VoiceOver was there, and a paused skip's sentence is announced (`sayIfVoiceOverStays`).
+  The paragraph is told by the page's `focusin` just before VoiceOver lands (`landingAfterFocus`): where the app sent it, on a page's button, and at a swipe onto a paragraph that `tellOfSwipes` made one item.
+  It does so only with Play from VoiceOver's place on, and never where a link would be lost.
+  Any other landing makes it unknown (`voiceOverMovedInText()`), and a skip then asks VoiceOver there.
+  If no landing follows, VoiceOver was there, and a paused skip's sentence is said (`sayIfVoiceOverStays`), except on a new page (`pageIsNew`).
   [Go to Spoken Passage](platforms-phone-reader.md#book-content-and-the-magic-tap) lets Book Actions finish closing before it moves the page.
 - Pressing a paragraph while the book is paused plays from its start: on the Mac a double click or VoiceOver's press, on the iPhone every click with VoiceOver on and a second tap within 0.4 seconds (an estimate) without it.
   On the iPhone it plays through `PhoneReaderModel.listen`, Listen from Here's way in, so the book counts as opened.

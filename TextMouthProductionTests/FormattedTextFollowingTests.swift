@@ -482,7 +482,7 @@ final class FormattedTextFollowingTests: XCTestCase {
         let coordinator = host.coordinator
         coordinator.landingsAreTold = true
         // Longer than the test, so that only a landing ends the wait for it.
-        (coordinator.landingDelay, coordinator.landingAfterFocus) = (0, 3_600)
+        (coordinator.landingDelay, coordinator.landingAfterFocus, coordinator.landingOnNewPage) = (0, 3_600, 3_600)
         host.following.playsFromVoiceOverPlace = true
         let spoken = sample.mark("second").lowerBound
         guard await host.load(place(spoken)) else { return }
@@ -545,6 +545,40 @@ final class FormattedTextFollowingTests: XCTestCase {
             XCTAssertEqual(said, lands ? 0 : 1, "VoiceOver landed: \(lands)")
             XCTAssertEqual(coordinator.focusedBlock, 8)
             XCTAssertFalse(coordinator.landsOnAnotherParagraph)
+        }
+    }
+
+    /// A skip to another page: VoiceOver can't be on its paragraph already.
+    /// However late it lands there, the landing is the one the app asked for,
+    /// and the next one is the listener's own. What the skip left for
+    /// VoiceOver to read is never said besides, told of a landing or not.
+    func testVoiceOverMayLandLateOnAPageThatHasJustComeIn() async throws {
+        for isTold in [true, false] {
+            let host = pagedHost()
+            defer { host.takeDown() }
+            let coordinator = host.coordinator
+            coordinator.landingsAreTold = true
+            // Any landing is late for a page VoiceOver knows.
+            (coordinator.landingDelay, coordinator.landingAfterFocus) = (0, 0)
+            coordinator.landingOnNewPage = isTold ? 3_600 : 0
+            guard await host.load(place(0)) else { return }
+            await moveVoiceOver(toBlock: 0, in: host)
+            host.focusIsInView = true
+            coordinator.voiceOverMovedInText()
+
+            coordinator.commandMoved(to: place(30, chapter: 2))
+            coordinator.sayIfVoiceOverStays = { XCTFail("said besides VoiceOver's own reading, told: \(isTold)") }
+            let hasFocus = await host.wait { coordinator.shown?.window == 22..<39 && coordinator.focusedBlock == 0 }
+            XCTAssertTrue(hasFocus)
+            XCTAssertNil(coordinator.sayIfVoiceOverStays)
+            // Time enough for a wait of no length to end.
+            try await Task.sleep(for: .milliseconds(100))
+            XCTAssertEqual(coordinator.focusedBlock, 0)
+            guard isTold else { continue }
+            coordinator.voiceOverMovedInText()
+            XCTAssertEqual(coordinator.focusedBlock, 0, "the late landing was taken for the listener's")
+            coordinator.voiceOverMovedInText()
+            XCTAssertNil(coordinator.focusedBlock, "the listener's swipe was taken for the landing")
         }
     }
 
