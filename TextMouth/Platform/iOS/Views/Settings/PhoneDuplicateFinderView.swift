@@ -250,6 +250,7 @@ private struct PhoneDuplicateBookRow: View {
         let book = library.livePositions.applied(to: library.bookByID(found.id) ?? found)
         let label = DuplicateFinderWording.phoneBookLabel(
             book,
+            isTranscribed: TranscribedBooks.shared.contains(book.id),
             isInReadingList: library.isInReadingList(book.id),
             isOpen: library.openBookIDs.contains(book.id),
             cloudState: BookCloudStates.shared.listedState(of: book.id)
