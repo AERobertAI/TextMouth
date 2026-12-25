@@ -343,6 +343,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
 
     /// "Slipway", a book of one file of Opus read up to its fifth character,
     /// open in a reader, in a library whose conversions wait for the test.
+    @MainActor
     private struct Scene {
         let world: IntegrationWorld
         /// What the conversion writes.
