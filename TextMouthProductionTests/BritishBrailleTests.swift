@@ -100,6 +100,11 @@ final class BritishBrailleTests: XCTestCase {
         ])
     }
 
+    /// ⠠ before a bracket that closes, "(½)." (6.5.6), where ⠠⠶ was read as one that opens (B219).
+    func testTheSeparationSignBeforeABracket() throws {
+        try assertReads([("7#A2,74", "(1/2)."), ("7#A2,7", "(1/2)"), ("#A2,4", "1/2."), (",7#A7'", "[1]")])
+    }
+
     /// A fraction's denominator is its digits lowered (6.4.1), the cells of
     /// marks: "1." and "¼" are one word. It is a fraction only where a mark
     /// could hardly be.

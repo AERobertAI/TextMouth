@@ -211,7 +211,7 @@ final class BrailleExportSignsTests: XCTestCase {
             ("of a cat", "(A CAT"), ("with a!", ")A6"), ("What for a?", ",:AT =A8"), ("to a.m. and by a.m.", "6A4M4 & 0A4M4"),
         ], contracted)
         // A dash or an ellipsis ends the word "a" too.
-        XCTAssertEqual(try written(["with a--well", "with a\u{2014}well", "of a... pause"], contracted), [")A--WELL", ")A--WELL", "(A''' PAUSE"])
+        XCTAssertEqual(try written(["with a--well", "with a\u{2014}well", "of a... pause"], contracted), [")A--WELL", ")A--WELL", "(A ''' PAUSE"])
     }
 
     /// British braille joins the same words, but leaves "a space ... between such words when one of them is part of a
@@ -293,6 +293,57 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertWrites([("c/o", "C_/O"), ("Mr/s", ",MR_/S"), ("s/he", "S_/HE"), ("I/O", ",I_/,O"), ("item (a)", "ITEM 7A7")], contracted)
         try skipWithoutBritishTables()
         try assertWrites(joined + [("the letters a-j", "! LETT]S ;A-;J"), ("a/c", ";A_/;C"), ("I/O", ";,I_/;,O"), ("(a)", "7;A7"), ("(I)", "7;,I7")], british)
+    }
+
+    // MARK: - Ellipses and Fractions
+
+    /// "The ellipsis should be spaced and punctuated as a word" (Rule I.7), and of four dots one is a full stop: before the ellipsis after
+    /// a word, and after it after a space (the manual, 15.3a). liblouis wrote four dots as two blanks, and joined three to the words (B219).
+    func testAnAmericanEllipsisIsAWord() throws {
+        let samples = [
+            // The documents' own.
+            ("“...life's only sign.”", "8''' LIFE'S ONLY SIGN40"), ("In . . . and out", ",9 ''' & \\"), ("career. . . . As", "C>E]4 ''' ,Z"),
+            ("own . . . . Well", "[N '''4 ,WELL"), ("d..n", "D''N"), ("N.. Y...", ",N'' ,Y'''"),
+            ("He stopped.... Then", ",HE /OPP$4 ''' ,!N"), ("stop... it", "/OP ''' X"), ("stop\u{2026}it", "/OP ''' X"), ("stop\u{2026}, he", "/OP '''1 HE"),
+            ("stop...?", "/OP '''8"), ("“Yes...” he", "8,YES '''0 HE"), ("\"Yes...\" he", "8,YES '''0 HE"), ("‘...and so’", ",8''' & S0'"),
+            ("(...)", "7'''7"), ("to... go", "TO ''' G"), ("yes...--no", "YES '''--NO"), ("1...5", "#A ''' #E"), ("STOP... NOW", ",,/OP ''' ,,N["),
+        ]
+        XCTAssertEqual(try written(samples.map(\.0), contracted), samples.map(\.1))
+        XCTAssertEqual(try written(["He stopped.... Then", "wait...so"], uncontracted), [",HE STOPPED4 ''' ,THEN", "WAIT ''' SO"])
+        // The leaders of a table of contents.
+        XCTAssertEqual(try written(["One.............5"], uncontracted).map { $0.contains("'''") }, [false])
+        try skipWithoutBritishTables()
+        // "Following print's spacing" (British 4.4.3).
+        XCTAssertEqual(try written(["stop... it", "Say pl..."], british), ["/OP''' X", ",SAY PL'''"])
+    }
+
+    /// "In a mixed number, the fraction is joined to the whole number by a hyphen, and the number sign is not repeated", with a space in
+    /// print too, but it is between two numbers (Rule VII.28.c and d). liblouis wrote "½" in Nemeth code, ⠹⠂⠌⠆⠼, and knew no "⅓" (B219).
+    func testAmericanFractions() throws {
+        let samples = [
+            // The documents' own.
+            ("¼", "#A/D"), ("⅓-⅔", "#A/C-#B/C"), ("⅝—¾", "#E/H--#C/D"), ("½-1", "#A/B-#A"), ("2½", "#B-A/B"), ("2⅝-3⅜", "#B-E/H-#C-C/H"),
+            ("4-4⅜", "#D-#D-C/H"), ("16 3/8", "#AF-C/H"), ("3½-4½", "#C-A/B-#D-A/B"),
+            ("2 ½ cups", "#B-A/B CUPS"), ("(½)", "7#A/B7"), ("“½,”", "8#A/B10"), ("½.", "#A/B4"), ("£2½", "L#B-A/B"), ("⅒", "#A/AJ"),
+            // No mixed numbers.
+            ("3/4 cup", "#C/D CUP"), ("on 5 12/6/20", "ON #E #AB/F/BJ"), ("B2 ½", ";,B#B #A/B"),
+        ]
+        XCTAssertEqual(try written(samples.map(\.0), contracted), samples.map(\.1))
+        XCTAssertEqual(try written(["2½ cups"], uncontracted), ["#B-A/B CUPS"])
+    }
+
+    /// The numerator and the denominator "as upper and lower signs" (British 6.4.1), with ⠠ before a mark, and in a whole number whose
+    /// mark "could reasonably be misread as the denominator", "1." (6.5.6). liblouis knew ½ and ¼ alone, and no such sign (B219).
+    func testBritishFractionsAndTheSeparationSign() throws {
+        try skipWithoutBritishTables()
+        let samples = [
+            // The rule book's own.
+            ("¼", "#A4"), ("⅜", "#C8"), ("7½p", "#G#A2;P"), ("½p", "#A2;P"), ("1.", "#A,4"), ("2½", "#B#A2"), ("2½.", "#B#A2,4"), ("3¾", "#C#C4"),
+            ("3½-5", "#C#A2-#E"), ("1066.", "#AJFF4"),
+            ("2 ½ cups", "#B#A2 CUPS"), ("(½)", "7#A2,7"), ("“½”", "8#A2,0"), ("⅒", "#A10"), ("only 3?", "ONLY #C,8"), ("5.", "#E4"), ("1.5", "#A1E"),
+            ("BBC2.", ",,BBC#B4"), ("(1)", "7#A7"),
+        ]
+        XCTAssertEqual(try written(samples.map(\.0), british), samples.map(\.1))
     }
 
     // MARK: - Stammers

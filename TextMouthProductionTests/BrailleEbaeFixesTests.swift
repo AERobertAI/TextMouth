@@ -398,6 +398,19 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         ])
     }
 
+    // MARK: - Ellipses
+
+    /// The marks beside an ellipsis, which liblouis read as letters or as other marks (B219).
+    func testMarksBesideAnEllipsis() throws {
+        try assertFixed([
+            ("YES '''8", "yes . . .?"), ("7'''7", "(. . .)"), (",8YES '''0'", "'yes . . .'"), (",8''' & S0'", "'. . . and so'"), ("'''70", ". . .)\""),
+        ])
+        try assertUnchanged([
+            ("YES '''0", "yes . . .\""), ("8''' &", "\". . . and"), ("/OPP$4 ''' ,!N", "stopped. . . . Then"), (",7,FE$ '''7'", "[Feed . . .]"),
+            ("[N '''4", "own . . .."), ("S'''", "so. . ."),
+        ])
+    }
+
     // MARK: - Initials
 
     /// EBAE writes an initial without a letter sign (Rule II.12.b), so "M." and "More."

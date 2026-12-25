@@ -331,8 +331,8 @@ package struct BritishBraille {
     /// else.
     private mutating func writeSymbol(after index: Int, digits: Int) -> Int {
         switch cell(index) {
-        case Cell.capital where Cell.isLoweredDigit(cell(index + 1)) && !(cell(index + 1) == Cell.bracket && cell(index + 2) != Cell.blank):
-            // The separation sign, before a mark; ⠠⠶ before more is a square bracket.
+        case Cell.capital where Cell.isLoweredDigit(cell(index + 1)) && (isInBrackets || cell(index + 1) != Cell.bracket || cell(index + 2) == Cell.blank):
+            // The separation sign, before a mark; ⠠⠶ before more is a square bracket that opens, unless one is open.
             return index + 1
         case Cell.closingQuote where !isInQuotation:
             written += [Cell.letterSign, Cell.d, Cell.g]

@@ -1316,6 +1316,18 @@ is_digit_cell(widechar cell) {
 	return is_one_of(cell, "abcdefghij");
 }
 
+/* The digit `cell` one dot lower, as in a denominator of British braille: ⠙ becomes ⠲. */
+static widechar
+lowered(widechar cell) {
+	return CELL((cell - CELL_BLANK) << 1);
+}
+
+/* Whether `cell` is a lowered digit (`lowered`), as the marks ⠂ ⠆ ⠒ ⠲ ⠖ ⠶ ⠦ and ⠴ are. */
+static int
+is_lowered_digit(widechar cell) {
+	return cell > CELL_BLANK && cell <= CELL(0x3Fu) && (cell & D1) == 0 && is_digit_cell(CELL((cell - CELL_BLANK) >> 1));
+}
+
 /*
  * The length of liblouis's sign inside a passage's last word, at
  * `cells[i..end)`: the word's sign, again, of a class in `closing`, which
@@ -1609,6 +1621,8 @@ static const struct {
 		{D1 | D2 | D5 | D6, '|'},
 		{D1 | D2 | D4 | D5 | D6, '}'},
 		{D4 | D5, '~'},
+		/* A single quotation mark beside an ellipsis (`sign_ellipsis`). */
+		{D6, '\''},
 		/* No print: a gap between letters and the number sign after them,
 		   and the signs of italics, should any reach liblouis. */
 		{0, 0},
@@ -3342,7 +3356,61 @@ sign_dotted_letters(const widechar *cells, int start, int end, int n, int flag, 
 	}
 }
 
-/* What `rewrite_words` writes a word with: `sign_dotted_letters` and `repeat_capitals`, which have
+/*
+ * Writes the word `cells[start..end)`, one with an ellipsis ⠄⠄⠄, with the marks on either side as
+ * cells of TextMouth's own, for the ellipsis is "punctuated as a word" (Rule I.7) and liblouis takes
+ * it for none: "..."" ⠄⠄⠄⠴⠄ was read as ". . ."'", "...?" as ". . .\"", "(...)" as "]''(", and "'..." ⠠⠦⠄⠄⠄ as
+ * "His. . .". The brackets ⠠⠶ and ⠶⠄, and marks before letters, it reads right.
+ */
+static void
+sign_ellipsis(const widechar *cells, int start, int end, int n, int flag, cell_list *out) {
+	int at = start;
+	int lead = start;
+	int tail;
+	(void)n;
+	(void)flag;
+	while (at < end && !(at + 2 < end && cells[at] == CELL_3 && cells[at + 1] == CELL_3 && cells[at + 2] == CELL_3)) at++;
+	tail = at + 3;
+	if (at == end || (at > start && cells[at - 1] == CELL_3) || (tail < end && cells[tail] == CELL_3)) {
+		put_cells(out, cells, start, end);
+		return;
+	}
+	while (lead < at && (cells[lead] == CELL_6 || cells[lead] == CELL_236 || cells[lead] == CELL_2356)) lead++;
+	if (lead < at) {
+		int k = lead;
+		while (k < at && (is_upper_sign(cells[k]) || cells[k] == CELL_6 || cells[k] == CELL_3)) k++;
+		/* Marks among the letters, as in program code, are read by the letters beside them. */
+		if (k < at && !only_trailing_marks(cells, k, at)) tail = end + 1;
+		lead = start;
+	}
+	if (tail > end) {
+		put_cells(out, cells, start, end);
+		return;
+	}
+	for (int k = start; k < lead; k++) {
+		int is_after_6 = k > start && cells[k - 1] == CELL_6;
+		if (cells[k] == CELL_6 && k + 1 < lead && cells[k + 1] == CELL_236) put_cell(out, CELL_6 | OWN_DOTS);
+		else if (cells[k] == CELL_236 && !is_after_6) put_cell(out, CELL_35 | OWN_DOTS);
+		else if (cells[k] == CELL_2356 && !is_after_6) put_cell(out, CELL_OF | OWN_DOTS);
+		else if (cells[k] != CELL_236) put_cell(out, cells[k]);
+	}
+	put_cells(out, cells, lead, tail);
+	if (!only_trailing_marks(cells, tail, end)) {
+		put_cells(out, cells, tail, end);
+		return;
+	}
+	for (int k = tail; k < end; k++) {
+		int is_before_3 = k + 1 < end && cells[k + 1] == CELL_3;
+		if (cells[k] == CELL_36 || cells[k] == ITALIC_ENDS || cells[k] == CELL_3) put_cell(out, cells[k]);
+		else if (cells[k] == CELL_2356 && is_before_3) put_cells(out, cells, k, k + 1);
+		else if (cells[k] == CELL_2356) put_cell(out, CELL_WITH | OWN_DOTS);
+		else if (cells[k] == CELL_356 && is_before_3) put_cell(out, CELL_6 | OWN_DOTS);
+		else put_cell(out, cells[k] | OWN_DOTS);
+		if (cells[k] == CELL_356 && is_before_3) k++;
+	}
+}
+
+/* What `rewrite_words` writes a word with: `sign_dotted_letters`, `sign_ellipsis`, and `repeat_capitals`, which have
    no use for its `flag`; `sign_numbers`, whose `flag` says whether the table is contracted; or
    `fix_ebae_word`, whose says whether it reads ⠰ (`has_letter_sign`). */
 typedef void (*word_writer)(const widechar *cells, int start, int end, int n, int flag, cell_list *out);
@@ -3380,24 +3448,34 @@ rewrite_words(const widechar *cells, int n, int flag, word_writer write, int *co
 }
 
 /*
- * Rewrites what liblouis misreads in EBAE's cells `cells[0..n)`: the capitals
- * (`repeat_capitals`) and the numbers (`sign_numbers`), when `signs` is set,
- * and then, in contracted EBAE, the stammered words (`spell_stammers`) and all
- * others (`fix_ebae_word`). Returns the new cells, which the caller frees, and
+ * Rewrites what liblouis misreads in EBAE's cells `cells[0..n)`: the ellipses
+ * (`sign_ellipsis`), the capitals (`repeat_capitals`), and the numbers
+ * (`sign_numbers`), when `signs` is set, and then, in contracted EBAE, the
+ * stammered words (`spell_stammers`), `signs` again, and all others (`fix_ebae_word`). Returns the new cells, which the caller frees, and
  * sets `*count` to how many there are; or returns NULL and leaves `*count` alone,
  * for the caller to read the cells as they are, when there is nothing to rewrite
  * or no memory.
  */
 static widechar *
 fix_ebae_cells(const table_emphasis *emphasis, const widechar *cells, int n, int signs, int *count) {
-	widechar *capitals = signs ? rewrite_words(cells, n, 0, repeat_capitals, &n) : NULL;
-	widechar *numbers = capitals != NULL ? rewrite_words(capitals, n, emphasis->contracted, sign_numbers, &n) : NULL;
-	widechar *stammers = emphasis->contracted ? rewrite_words(numbers != NULL ? numbers : cells, n, emphasis->has_letter_sign, spell_stammers, &n) : NULL;
-	widechar *words = stammers != NULL ? rewrite_words(stammers, n, emphasis->has_letter_sign, fix_ebae_word, &n) : NULL;
-	free(capitals);
-	free(stammers);
-	if (words != NULL) free(numbers);
-	else words = numbers;
+	const struct {
+		int is_used;
+		int flag;
+		word_writer write;
+	} passes[] = {
+			{signs, 0, sign_ellipsis},
+			{signs, 0, repeat_capitals},
+			{signs, emphasis->contracted, sign_numbers},
+			{signs && emphasis->contracted, emphasis->has_letter_sign, spell_stammers},
+			{emphasis->contracted, emphasis->has_letter_sign, fix_ebae_word},
+	};
+	widechar *words = NULL;
+	for (size_t k = 0; k < sizeof passes / sizeof passes[0]; k++) {
+		widechar *next = passes[k].is_used ? rewrite_words(words != NULL ? words : cells, n, passes[k].flag, passes[k].write, &n) : NULL;
+		if (next == NULL) continue;
+		free(words);
+		words = next;
+	}
 	/* After both, which copy computer braille as it is (`rewrite_words`). */
 	if (words != NULL) *count = signs ? write_computer_braille(words, n) : n;
 	return words;
@@ -4199,9 +4277,13 @@ read_braille(const char *table, const table_emphasis *emphasis, const widechar *
 /* "£" in print. */
 #define POUND_SIGN 0xA3
 
+/* "…" in print. */
+#define ELLIPSIS 0x2026
+
 /* The typeset single quotation marks, of which the closing one is the apostrophe too. */
 #define OPENING_QUOTE 0x2018
 #define CLOSING_QUOTE 0x2019
+#define CLOSING_DOUBLE_QUOTE 0x201D
 
 /* A word of print, or one other character, `print[i..next)`, and the cells
    `chars[start..end)` that liblouis wrote for it. */
@@ -4218,10 +4300,39 @@ is_print_digit(widechar c) {
 	return c >= '0' && c <= '9';
 }
 
+/* The fraction "1/2" and so on that the character `c` is, or NULL. */
+static const char *
+fraction_of(widechar c) {
+	static const char *const latin[] = {"1/4", "1/2", "3/4"};
+	static const char *const others[] = {"1/7", "1/9", "1/10", "1/3", "2/3", "1/5", "2/5", "3/5", "4/5", "1/6", "5/6", "1/8", "3/8", "5/8", "7/8"};
+	if (c >= 0xBC && c <= 0xBE) return latin[c - 0xBC];
+	return c >= 0x2150 && c <= 0x215E ? others[c - 0x2150] : NULL;
+}
+
 /* Whether `c` is a letter of print, with an accent or without. */
 static int
 is_print_letter(widechar c) {
 	return ((c | 0x20) >= 'a' && (c | 0x20) <= 'z') || (c >= 0xC0 && c < 0x250 && c != 0xD7 && c != 0xF7);
+}
+
+/* Whether `c` is a letter or a digit of print. */
+static int
+is_word_character(widechar c) {
+	return is_print_letter(c) || is_print_digit(c);
+}
+
+/* Whether `print[start..end)` is one of the lowercase words of `list`, which has a space before and after each. */
+static int
+is_listed(const widechar *print, int start, int end, const char *list) {
+	char word[12] = " ";
+	size_t length = 1;
+	if (end <= start || end - start > (int)sizeof word - 3) return 0;
+	for (int k = start; k < end; k++) {
+		if (print[k] > 'z') return 0;
+		word[length++] = (char)(print[k] | 0x20);
+	}
+	word[length] = ' ';
+	return strstr(list, word) != NULL;
 }
 
 /* Whether `c` is a letter of Roman numerals in capitals. */
@@ -4299,18 +4410,20 @@ word_end(const widechar *print, int i, int count) {
 
 /*
  * How the word at `print[i]`, whose cells go after `out`, follows a number:
- * CELL_3456 right after its last digit, or the last cell of the one mark
- * between them; CELL_BLANK where no number is, or one in the lowered digits
+ * CELL_3456 right after its last digit or a fraction, or the last cell of the one
+ * mark between them; CELL_BLANK where no number is, or one in the lowered digits
  * of computer braille.
  */
 static widechar
 cell_after_number(const widechar *print, int i, const cell_list *out) {
 	const widechar *cells = out->cells;
 	int n = out->count;
+	int is_fraction = i > 0 && n > 0 && fraction_of(print[i - 1]) != NULL;
 	int has_mark = i > 0 && !is_print_digit(print[i - 1]);
 	int is_slash = has_mark && n > 1 && joint_length(cells, n - 2, n) == 2;
 	int digit = i - 1 - has_mark;
 	int cell = n - 1 - has_mark - is_slash;
+	if (is_fraction) return CELL_3456;
 	if (digit < 0 || cell < 0 || !is_print_digit(print[digit]) || !is_digit_cell(cells[cell])) return CELL_BLANK;
 	return has_mark ? cells[n - 1] : CELL_3456;
 }
@@ -4790,6 +4903,11 @@ put_mark(const widechar *print, int count, int contracted, int is_inside, const 
 	const widechar *cells = t->chars + mark.start;
 	int length = mark.end - mark.start;
 	widechar cell = is_inside && length > 0 && mark.next < count ? mark_cell(print[mark.i]) : 0;
+	/* "...the ellipsis should be ... punctuated as a word" (Rule I.7), ⠄⠄⠄⠂, not ⠄⠄⠄⠈⠂. */
+	if (length == 2 && cells[0] == CELL_4 && mark.i > 0 && (print[mark.i - 1] == ELLIPSIS || (print[mark.i - 1] == '.' && mark.i > 1 && print[mark.i - 2] == ELLIPSIS))) {
+		put_cell(out, cells[1]);
+		return;
+	}
 	/* A sign of emphasis among the cells, which has a blank, stays there. */
 	if (cell != 0 && is_print_letter(print[mark.next]) && cells[0] != CELL_BLANK && cells[length - 1] != CELL_BLANK) {
 		/* The sign of a single letter after the mark comes before it from liblouis: "a,b" ⠁⠰⠠⠃. "a;b" has
@@ -4873,6 +4991,273 @@ put_quote(const widechar *print, const translation *t, print_piece mark, cell_li
 	return k > mark.end;
 }
 
+/* MARK: - The ellipsis and fractions in American and British braille */
+
+/*
+ * What takes other characters than print's before liblouis translates it, `settle_print`.
+ *
+ * The ellipsis in American braille: "The ellipsis should be spaced and punctuated as a
+ * word", ⠄⠄⠄, also where print has no space ("...life's only sign." is ⠦⠄⠄⠄⠀⠇⠊⠋⠑⠄⠎ in Rule
+ * I.7), and is "3 dots or asterisks in print". A fourth dot is a full stop: before the
+ * ellipsis where print has it at the end of a word, "career. . . . As" ⠲⠀⠄⠄⠄, and after it
+ * where a space is before the first dot, "own . . . . Well" ⠄⠄⠄⠲ (the manual, 15.3a). But
+ * dots for "the omission of letters in words" are as many ⠄, unspaced, "d..n" ⠙⠄⠄⠝ (Rule
+ * I.7.a). liblouis wrote four dots as two blanks, so that "stopped.... Then" had lost them,
+ * and joined three to the words beside them (B219). Eight or more are the leaders of a
+ * table of contents, and stay as liblouis writes them. British braille follows "print's
+ * spacing" (4.4), as liblouis does.
+ *
+ * A fraction of one character, "½". In American braille it is ⠼⠁⠌⠃, and after a whole
+ * number, spaced in print or not, "joined to the whole number by a hyphen, and the number
+ * sign is not repeated", "2½" ⠼⠃⠤⠁⠌⠃ (Rule VII.28.c and d), but it is after the hyphen
+ * between two fractions, "½-¾" ⠼⠁⠌⠃⠤⠼⠉⠌⠙ (`begins_second_number`). liblouis wrote Nemeth
+ * code's ⠹⠂⠌⠆⠼. In British braille it is "written with the numerator and denominator as
+ * upper and lower signs", "¼" ⠼⠁⠲ and "2½" ⠼⠃⠼⠁⠆ (6.4.1 and 6.4.2, `put_fraction`), and
+ * "the mathematical separation sign (dot 6) should always be used to separate a fraction
+ * from following punctuation", as well as a whole number whose mark could be misread as a
+ * denominator, "1." ⠼⠁⠠⠲ (6.5.6, `needs_separation`). liblouis knew ¼ and ½ alone, and
+ * no such sign.
+ */
+
+/* The number that the digits `print[i..)` write, four at most, and in `*end` where they end; -1 for no digit or more. */
+static int
+number_at(const widechar *print, int i, int count, int *end) {
+	int value = 0;
+	for (*end = i; *end < count && is_print_digit(print[*end]); (*end)++) {
+		if (*end - i == 4) return -1;
+		value = 10 * value + (int)(print[*end] - '0');
+	}
+	return *end > i ? value : -1;
+}
+
+/* Whether a typed fraction is at `print[i]`, "1/2" or "15/16", and no date or other row of numbers. */
+static int
+is_typed_fraction(const widechar *print, int i, int count) {
+	int slash, end;
+	int top = number_at(print, i, count, &slash);
+	int bottom;
+	if (top < 1 || slash == count || print[slash] != '/') return 0;
+	bottom = number_at(print, slash + 1, count, &end);
+	return top < bottom && end - slash <= 3 && (end == count || (print[end] != '/' && !is_print_letter(print[end])));
+}
+
+/* Whether the blank `print[i]` is between a whole number and its fraction, "2 ½", or in American braille "2 1/2" too. */
+static int
+is_blank_in_mixed_number(int rules, const widechar *print, int i, int count) {
+	int start = i;
+	if (!is_print_blank(print[i]) || i + 1 == count) return 0;
+	while (start > 0 && is_print_digit(print[start - 1])) start--;
+	if (start == i || (start > 0 && (is_print_letter(print[start - 1]) || strchr(".,/:", (int)(print[start - 1] & 0x7F)) != NULL))) return 0;
+	return fraction_of(print[i + 1]) != NULL || (rules == RULES_AMERICAN && is_typed_fraction(print, i + 1, count));
+}
+
+/*
+ * Where the ellipsis at `print[i]` ends, characters … or dots, side by side or with one
+ * blank between each; `i` for none, and for fewer than three dots, more than seven, or,
+ * spaced, more than four. `*dots` is how many dots there are, 3 for characters.
+ */
+static int
+ellipsis_end(const widechar *print, int i, int count, int *dots) {
+	int is_spaced = i + 2 < count && is_print_blank(print[i + 1]) && print[i + 2] == '.';
+	int step = 1 + is_spaced;
+	int end = i;
+	*dots = 3;
+	if (print[i] == ELLIPSIS) {
+		while (end < count && print[end] == ELLIPSIS) end++;
+		return end;
+	}
+	while (end < count && print[end] == '.' && (end == i || !is_spaced || is_print_blank(print[end - 1]))) end += step;
+	*dots = (end - i) / step;
+	return *dots < 3 || *dots > (is_spaced ? 4 : 7) ? i : end - step + 1;
+}
+
+/* Whether the dots `print[i..end)` stand for letters left out: after a single letter that is no word, "N.. Y...", or
+   inside a word before its last letter, "da..n". */
+static int
+are_omitted_letters(const widechar *print, int i, int end, int count) {
+	if (end - i < 2 || end - i > 7 || i == 0 || !is_print_letter(print[i - 1])) return 0;
+	if ((i == 1 || !is_word_character(print[i - 2])) && (print[i - 1] > 'z' || strchr("AIOaio", (char)print[i - 1]) == NULL)) return 1;
+	return end < count && is_print_letter(print[end]) && word_end(print, end, count) == end + 1 && strchr("AIOaio", (char)print[end]) == NULL;
+}
+
+/* Whether `c` is a typed quotation mark, which may open or close; ` opens and closes code. */
+static int
+is_typed_quote(widechar c) {
+	return c == '"' || c == '\'' || c == '`';
+}
+
+/* Whether a quotation mark at `print[i]` opens a quotation, or a bracket, a blank, or a dash is there. */
+static int
+is_before_word(const widechar *print, int i) {
+	return begins_word(print[i]) || (is_typed_quote(print[i]) && begins_quotation(print, i));
+}
+
+/* Whether a word or a number begins at `print[i]`, after the marks that open one. */
+static int
+is_word_at(const widechar *print, int i, int count) {
+	while (i < count && (is_opening_mark(print[i]) || is_typed_quote(print[i]) || print[i] == CLOSING_QUOTE)) i++;
+	return i < count && is_word_character(print[i]);
+}
+
+/*
+ * What liblouis is given for `print[i]`: a digit for the fraction of a British text, so that
+ * the marks and letters after it are written as after a number, and a letter for an ellipsis
+ * of an American one, since it is "punctuated as a word", but not after "to", "into", and "by",
+ * which are joined to a word and never to a mark (Rule XIII.41.d). `put_fraction` and
+ * `put_ellipsis_cells` write their own cells. British text has its ellipses as print has them.
+ */
+static widechar
+stand_in(int rules, const widechar *print, int i, int count) {
+	int end = i;
+	int start;
+	if (fraction_of(print[i]) != NULL) return '2';
+	if (rules != RULES_AMERICAN || print[i] != ELLIPSIS || is_in_address(print, i, count)) return print[i];
+	while (end > 0 && is_print_blank(print[end - 1])) end--;
+	for (start = end; start > 0 && is_print_letter(print[start - 1]); start--) {}
+	return is_listed(print, start, end, " to into by ") ? ELLIPSIS : 'x';
+}
+
+/* Writes the cells of the ellipsis `piece`, translated as a letter (`stand_in`), in place of that letter's to `out`. */
+static void
+put_ellipsis_cells(const translation *t, print_piece piece, cell_list *out) {
+	for (int k = piece.start; k < piece.end; k++) {
+		if (t->chars[k] == letter_cell('x')) put_letters(out, "'''");
+		else if (t->chars[k] != CELL_56) put_cell(out, t->chars[k]);
+	}
+}
+
+/* Whether the typed " at `print[i]` closes a quotation after another mark, "(...)"", where liblouis wrote ⠦, the
+   opening one. */
+static int
+closes_after_mark(const widechar *print, int i, int count) {
+	if (print[i] != '"' || i == 0 || is_word_at(print, i, count)) return 0;
+	return print[i - 1] == ELLIPSIS || (print[i - 1] <= '}' && print[i - 1] != '\0' && strchr(".,;:!?)]}", (int)print[i - 1]) != NULL);
+}
+
+/* Print as liblouis is given it (`settle_print`), each character with the bits of `source` of the one it stands for. */
+typedef struct {
+	widechar *print;
+	formtype *typeform;
+	const formtype *source;
+	int count;
+} settled_print;
+
+/* Appends `c` to `out` in place of the print character at `at`. */
+static void
+put_print(settled_print *out, widechar c, int at) {
+	if (out->typeform != NULL) out->typeform[out->count] = out->source[at];
+	out->print[out->count++] = c;
+}
+
+/* Writes the ellipsis `print[i..end)` of `dots` dots to `out`, with the blanks and the full stop that it has in American braille. */
+static void
+put_ellipsis(const widechar *print, int i, int end, int count, int dots, settled_print *out) {
+	int is_attached = i > 0 && !is_before_word(print, i - 1);
+	int is_followed = end < count && is_word_at(print, end, count);
+	if (is_attached) {
+		if (dots > 3) put_print(out, '.', i);
+		put_print(out, ' ', i);
+	}
+	put_print(out, ELLIPSIS, i);
+	if (is_followed) put_print(out, ' ', end - 1);
+	else if (dots > 3 && !is_attached) put_print(out, '.', end - 1);
+}
+
+/*
+ * Settles the ellipses and the fractions of `print[0..count)` in `out`, whose arrays have
+ * room for them, as the comment above says.
+ */
+static void
+settle_print(int rules, const widechar *print, int count, settled_print *out) {
+	int is_american = rules == RULES_AMERICAN;
+	for (int i = 0; i < count; i++) {
+		const char *fraction = is_american ? fraction_of(print[i]) : NULL;
+		int is_blank_dropped = is_blank_in_mixed_number(rules, print, i, count);
+		int end = i;
+		int dots = 0;
+		if (is_american && (print[i] == '.' || print[i] == ELLIPSIS) && !is_in_address(print, i, count)) {
+			for (dots = i; dots < count && print[dots] == '.'; dots++) {}
+			if (are_omitted_letters(print, i, dots, count)) {
+				for (; i < dots; i++) put_print(out, '\'', i);
+				i--;
+				continue;
+			}
+			end = ellipsis_end(print, i, count, &dots);
+		}
+		if (end > i) {
+			put_ellipsis(print, i, end, count, dots, out);
+			i = end - 1;
+		} else if (is_blank_dropped) {
+			if (is_american) put_print(out, '-', i);
+		} else if (fraction != NULL) {
+			if (i > 0 && is_print_digit(print[i - 1])) put_print(out, '-', i);
+			for (; *fraction != '\0'; fraction++) put_print(out, (widechar)*fraction, i);
+		} else if (closes_after_mark(print, i, count)) {
+			put_print(out, CLOSING_DOUBLE_QUOTE, i);
+		} else {
+			put_print(out, print[i], i);
+			/* Two dots, or the leaders of a table of contents. */
+			while (print[i] == '.' && i + 1 < count && print[i + 1] == '.') put_print(out, '.', ++i);
+		}
+	}
+}
+
+/*
+ * Whether the digit at `print[i]` begins the second of two numbers that a hyphen joins and
+ * one of which has a fraction, "½-¾" or "4-4⅜": "the number sign must be repeated after
+ * the hyphen" (Rule VII.28.c(2) and d(2)), which liblouis does not. A whole number's own
+ * fraction is none, "2-1/2".
+ */
+static int
+begins_second_number(const widechar *print, int i, int count) {
+	int start = i - 1;
+	int end;
+	if (!is_print_digit(print[i]) || !is_compound_hyphen(print, i - 1, count) || i < 2 || !is_print_digit(print[i - 2])) return 0;
+	while (start > 0 && is_print_digit(print[start - 1])) start--;
+	if (start > 1 && print[start - 1] == '/' && is_print_digit(print[start - 2])) return 1;
+	(void)number_at(print, i, count, &end);
+	return is_compound_hyphen(print, end, count) && is_typed_fraction(print, end + 1, count);
+}
+
+/* Writes the cells of the character `piece` that is a fraction, translated as a digit, in British braille: "¾" ⠼⠉⠲. */
+static void
+put_fraction(const widechar *print, const translation *t, print_piece piece, cell_list *out) {
+	int is_lowered = 0;
+	for (int k = piece.start; k < piece.end; k++) {
+		if (t->chars[k] == CELL_3456) continue;
+		if (!is_digit_cell(t->chars[k])) {
+			put_cell(out, t->chars[k]);
+			continue;
+		}
+		put_cell(out, CELL_3456);
+		for (const char *c = fraction_of(print[piece.i]); *c != '\0'; c++) {
+			widechar cell = *c == '/' ? 0 : letter_cell(*c == '0' ? 'j' : (char)(*c - '1' + 'a'));
+			if (*c == '/') is_lowered = 1;
+			else put_cell(out, is_lowered ? lowered(cell) : cell);
+		}
+	}
+}
+
+/*
+ * Whether British braille has the separation sign ⠠ between the number before `print[i]` and
+ * the mark there, whose cell is `mark`: after a fraction, and after a number that would be a
+ * proper fraction with it, "1." and "3?". No letter stands before such a number or after the
+ * mark, "A1." and "2.txt".
+ */
+static int
+needs_separation(const widechar *print, int i, int count, widechar mark) {
+	if (i == 0 || !is_lowered_digit(mark)) return 0;
+	if (fraction_of(print[i - 1]) != NULL) return 1;
+	if (i + 1 < count && is_word_character(print[i + 1])) return 0;
+	if (!is_print_digit(print[i - 1]) || print[i - 1] == '0' || print[i] > '?' || strchr(",;:.!?", (int)print[i]) == NULL) return 0;
+	/* The digits above that number's. */
+	for (char digit = (char)('a' + print[i - 1] - '0'); mark != lowered(letter_cell(digit)); digit++)
+		if (digit > 'i') return 0;
+	return i == 1 || !(is_word_character(print[i - 2]) || print[i - 2] == '.' || print[i - 2] == ',' || is_print_hyphen(print[i - 2]));
+}
+
+/* MARK: - Mending American and British braille */
+
 /*
  * Begins the mending of `t` in `out`, with room for `room` cells. Returns 1,
  * or 0 when memory runs out, leaving `t` empty.
@@ -4907,20 +5292,28 @@ mend_cells(const table_emphasis *emphasis, const widechar *print, int count, tra
 	int in_computer = 0;
 	/* Room for two cells in place of each of liblouis's, as `put_pound` may
 	   write, and, for each character, a letter and two signs: a word of one
-	   letter has no more, ⠰ and ⠠. */
+	   letter has no more, ⠰ and ⠠. A fraction has four, "⅒" ⠼⠁⠂⠴. */
 	cell_list out;
 	print_piece piece = {0, 0, 0, 0};
 	capital_range capitals = {-1, 0, 0};
-	if (!begin_mending(&out, 2 * (size_t)t->length + 3 * (size_t)count, t)) return 0;
+	if (!begin_mending(&out, 2 * (size_t)t->length + 4 * (size_t)count, t)) return 0;
 	for (; piece.i < count; piece.i = piece.next, piece.start = piece.end) {
 		int is_word = is_print_letter(print[piece.i]);
 		int written = out.count;
 		piece.next = is_word ? word_end(print, piece.i, count) : piece.i + 1;
 		while (piece.end < t->length && t->input_pos[piece.end] < piece.next) piece.end++;
+		if (piece.start < piece.end && !in_computer) {
+			if (is_american && t->chars[piece.start] != CELL_3456 && begins_second_number(print, piece.i, count)) put_cell(&out, CELL_3456);
+			if (!is_american && needs_separation(print, piece.i, count, t->chars[piece.start])) put_cell(&out, CELL_6);
+		}
 		if (piece.start == piece.end && written > 0 && is_print_blank(print[piece.i])) {
 			if (stand_apart(emphasis->rules, print, piece.i, count, out.cells[written - 1])) put_cell(&out, CELL_BLANK);
 		} else if (in_computer)
 			put_cells(&out, t->chars, piece.start, piece.end);
+		else if (!is_american && fraction_of(print[piece.i]) != NULL)
+			put_fraction(print, t, piece, &out);
+		else if (is_american && print[piece.i] == ELLIPSIS)
+			put_ellipsis_cells(t, piece, &out);
 		else if (is_word)
 			put_word(emphasis->rules, print, count, t, piece, &capitals, &out);
 		else if (print[piece.i] == '\'' || print[piece.i] == OPENING_QUOTE || print[piece.i] == CLOSING_QUOTE)
@@ -4956,26 +5349,6 @@ mend_cells(const table_emphasis *emphasis, const widechar *print, int count, tra
  * side of the mark (7.6.15). It leaves ' for each apostrophe, ‘ for each opening
  * mark, and ’ for each closing one, which only the mending after liblouis reads.
  */
-
-/* Whether `c` is a letter or a digit of print. */
-static int
-is_word_character(widechar c) {
-	return is_print_letter(c) || is_print_digit(c);
-}
-
-/* Whether `print[start..end)` is one of the lowercase words of `list`, which has a space before and after each. */
-static int
-is_listed(const widechar *print, int start, int end, const char *list) {
-	char word[12] = " ";
-	size_t length = 1;
-	if (end <= start || end - start > (int)sizeof word - 3) return 0;
-	for (int k = start; k < end; k++) {
-		if (print[k] > 'z') return 0;
-		word[length++] = (char)(print[k] | 0x20);
-	}
-	word[length] = ' ';
-	return strstr(list, word) != NULL;
-}
 
 /* Whether the typed ' at `print[i]`, where a word begins, is that word's apostrophe: "'twas", "'n'", or "'90s". */
 static int
@@ -5032,7 +5405,9 @@ settle_quotes(int rules, widechar *print, int count) {
 	for (int i = 0; i < count; i++) {
 		int is_typed = print[i] == '\'';
 		int is_after = i > 0 && is_word_character(print[i - 1]);
-		int is_before = i + 1 < count && is_word_character(print[i + 1]);
+		int is_before_dots = i + 1 < count && begins_quotation(print, i) &&
+				(print[i + 1] == ELLIPSIS || (print[i + 1] == '.' && i + 2 < count && print[i + 2] == '.'));
+		int is_before = is_before_dots || (i + 1 < count && is_word_character(print[i + 1]));
 		if (print[i] == OPENING_QUOTE) {
 			end = closing_quote(print, i, count);
 		} else if (!is_apostrophe(print[i]) || is_in_address(print, i, count)) {
@@ -5483,6 +5858,44 @@ look_up_emphasis(const char *table, table_emphasis *emphasis) {
 }
 
 /*
+ * Translates the print `*print`, `count` characters with the bits `*typeform` or NULL, to braille in
+ * `*result`: first what `settle_print` and `settle_quotes` settle in it, which may put new arrays in
+ * place of both, then liblouis's braille, with some characters' `stand_in`s, and that `mend`ed. Returns 1, or 0 when that fails or memory runs out.
+ */
+static int
+write_braille(const char *table, const table_emphasis *emphasis, widechar **print, formtype **typeform, int count, translation *result) {
+	int rules = emphasis->rules;
+	int is_settled = rules == RULES_AMERICAN || rules == RULES_BRITISH;
+	widechar *stand_ins = NULL;
+	int ok;
+	if (is_settled) {
+		/* "⅒" after a digit, "-1/10", is the most that one character becomes. */
+		size_t room = 5 * (size_t)count + 1;
+		settled_print out = {malloc(room * sizeof(widechar)), *typeform != NULL ? malloc(room * sizeof(formtype)) : NULL, *typeform, 0};
+		if (out.print == NULL || (*typeform != NULL && out.typeform == NULL)) {
+			free(out.print);
+			free(out.typeform);
+			return 0;
+		}
+		settle_print(rules, *print, count, &out);
+		free(*print);
+		free(*typeform);
+		*print = out.print;
+		*typeform = out.typeform;
+		count = out.count;
+	}
+	if (rules != RULES_OTHER) settle_quotes(rules, *print, count);
+	if (is_settled) {
+		stand_ins = malloc((size_t)count * sizeof(widechar));
+		if (stand_ins == NULL) return 0;
+		for (int i = 0; i < count; i++) stand_ins[i] = stand_in(rules, *print, i, count);
+	}
+	ok = translate(table, 1, is_settled ? stand_ins : *print, *typeform, count, 0, result) && mend(table, emphasis, *print, count, result);
+	free(stand_ins);
+	return ok;
+}
+
+/*
  * Translates one record, the text `line[0..bytes)` and its codes
  * `codes[0..code_bytes)`, each as `getline` read it, and writes its record
  * to `output`. A text of more than `max_chars` characters (at most MAX_LINE)
@@ -5543,8 +5956,7 @@ translate_record(const char *table, int forward, const table_emphasis *emphasis,
 			return status;
 		}
 	}
-	if (forward && emphasis->rules != RULES_OTHER) settle_quotes(emphasis->rules, chars, (int)count);
-	translated = forward ? translate(table, 1, chars, typeform, (int)count, 0, &out) && mend(table, emphasis, chars, (int)count, &out)
+	translated = forward ? write_braille(table, emphasis, &chars, &typeform, (int)count, &out)
 						 : read_braille(table, emphasis, chars, (int)count, &out);
 	free(chars);
 	free(typeform);
