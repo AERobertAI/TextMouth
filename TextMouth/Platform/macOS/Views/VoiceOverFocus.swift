@@ -269,6 +269,9 @@ final class VoiceOverLanding: NSObject {
     private var lastLanding: (element: WeakElement, window: WeakElement)?
     /// The element of the app that VoiceOver is on, or was on as it left the app; nil without VoiceOver.
     var voiceOverElement: AnyObject? { Self.voiceOverRuns() ? lastLanding?.element.element : nil }
+    /// Each window's identifiers around the element that VoiceOver landed on last there (`isInside(_:in:)`): its own, and those of
+    /// the elements that hold it.
+    private var landedInside: [ObjectIdentifier: Set<String>] = [:]
     /// The element VoiceOver stood on when each window's sheet began.
     private var returnPoints: [ObjectIdentifier: WeakElement] = [:]
     /// The sheets whose closing sees VoiceOver back to where it stood, held without keeping them.
@@ -368,6 +371,7 @@ final class VoiceOverLanding: NSObject {
         end(window)
         returnPoints[ObjectIdentifier(window)] = nil
         arrivalCounts[ObjectIdentifier(window)] = nil
+        landedInside[ObjectIdentifier(window)] = nil
         keyboards[ObjectIdentifier(window)] = nil
         if lastLanding?.window.element === window { lastLanding = nil }
     }
@@ -600,14 +604,8 @@ final class VoiceOverLanding: NSObject {
     static func roles(of element: AnyObject?) -> String? {
         let element = (element as? NSControl)?.cell ?? element
         guard let role = element?.accessibilityRole?() ?? nil else { return nil }
-        // Up through the elements that hold it. A chain that never ends must not keep the main thread busy.
-        var holder = element?.accessibilityParent?() as AnyObject?
-        for _ in 0..<64 {
-            guard let held = holder else { break }
-            if held.accessibilityRole?() == .toolbar { return "\(role.rawValue)/\(NSAccessibility.Role.toolbar.rawValue)" }
-            holder = held.accessibilityParent?() as AnyObject?
-        }
-        return role.rawValue
+        let isInToolbar = element.map { climb(from: $0).dropFirst().contains { ($0 as AnyObject).accessibilityRole?() == .toolbar } } ?? false
+        return isInToolbar ? "\(role.rawValue)/\(NSAccessibility.Role.toolbar.rawValue)" : role.rawValue
     }
 
     /// AppKit identifies the window title separately from its controls.
@@ -624,6 +622,7 @@ final class VoiceOverLanding: NSObject {
         lastLanding = (WeakElement(element: element), WeakElement(element: window))
         (element as? LongListElement)?.voiceOverLanded()
         guard let window else { return }
+        landedInside[ObjectIdentifier(window)] = Set(Self.climb(from: element).compactMap { ($0 as? NSObject).flatMap(Self.identifier(of:)) })
         if let sheet = window.attachedSheet {
             enteredFromBeneath.add(sheet)
             comingIn.add(sheet)
@@ -731,6 +730,16 @@ final class VoiceOverLanding: NSObject {
     /// The element of `window` that VoiceOver is on, as far as the app was told.
     func element(in window: NSWindow) -> AnyObject? {
         voiceOverElement.flatMap { Self.window(of: $0) === window ? $0 : nil }
+    }
+
+    /// Whether VoiceOver is in the part of `window` whose accessibility identifier is `identifier`, such as the book's plain text:
+    /// on that element, or on one that it holds, where VoiceOver lands when it is brought to a scroll area.
+    ///
+    /// It is known from VoiceOver's last landing in the window, and noted then: SwiftUI replaces a text whose book begins to play,
+    /// under a VoiceOver that stays there without another landing. A landing elsewhere, such as in the menu that a command is
+    /// chosen from, or in a sheet, changes nothing.
+    func isInside(_ identifier: String, in window: NSWindow) -> Bool {
+        Self.voiceOverRuns() && landedInside[ObjectIdentifier(window)]?.contains(identifier) == true
     }
 
     /// Presses the element VoiceOver is on, as VO-Space does: for a key meant for the button in hand (B229). On one that
@@ -887,14 +896,20 @@ final class VoiceOverLanding: NSObject {
     /// The window `element` is in: its own, for a view, else that of the first view or window among its accessibility
     /// parents. Nil for an element that has left its window.
     static func window(of element: Any) -> NSWindow? {
-        var current: Any? = element
-        for _ in 0..<64 {
-            if let window = current as? NSWindow { return window }
-            if let view = current as? NSView { return view.window }
-            guard let object = current as? NSObject, object.responds(to: AccessibilityGetter.parent) else { return nil }
-            current = object.perform(AccessibilityGetter.parent)?.takeUnretainedValue()
+        for holder in climb(from: element) {
+            if let window = holder as? NSWindow { return window }
+            if let view = holder as? NSView { return view.window }
         }
         return nil
+    }
+
+    /// `element`, then the elements that hold it, each the accessibility parent of the one before. Sixty-four at most: a chain that
+    /// never ends must not keep the main thread busy.
+    private static func climb(from element: Any) -> some Sequence<Any> {
+        sequence(first: element) { held in
+            guard let object = held as? NSObject, object.responds(to: AccessibilityGetter.parent) else { return nil }
+            return object.perform(AccessibilityGetter.parent)?.takeUnretainedValue()
+        }.prefix(64)
     }
 
     /// Whether VoiceOver, on `landed`, is on `target`: the same element, or, since SwiftUI may hand out another object

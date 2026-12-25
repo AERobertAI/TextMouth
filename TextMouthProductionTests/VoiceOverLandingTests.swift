@@ -274,6 +274,42 @@ final class VoiceOverLandingTests: XCTestCase {
         }
     }
 
+    /// VoiceOver lands on the text in the book's scroll area, never on the area: it is in the area then, also once SwiftUI has put
+    /// another text in that one's place, and while VoiceOver is in a menu or another window, until it lands elsewhere in this one (B249).
+    func testVoiceOverIsInAnAreaUntilItLandsElsewhereInTheWindow() throws {
+        let place = Place(), elsewhere = Place()
+        defer { elsewhere.window.close() }
+        let area = NSScrollView(frame: NSRect(x: 0, y: 0, width: 100, height: 50))
+        area.setAccessibilityIdentifier("area")
+        place.window.contentView?.addSubview(area)
+        func isInTheArea() -> Bool { VoiceOverLanding.shared.isInside("area", in: place.window) }
+        XCTAssertFalse(isInTheArea(), "VoiceOver has landed nowhere yet")
+
+        try autoreleasepool {
+            let text = NSTextField(labelWithString: "The clerk copied the times out by hand.")
+            area.documentView = text
+            VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(text.cell))
+            XCTAssertTrue(isInTheArea(), "VoiceOver is on the text")
+            XCTAssertFalse(VoiceOverLanding.shared.isInside("another area", in: place.window))
+            area.documentView = nil
+        }
+        XCTAssertTrue(isInTheArea(), "Another text took the place of the one VoiceOver is on")
+        VoiceOverLanding.shared.voiceOverLanded(on: NSMenuItem(title: "Hidden", action: nil, keyEquivalent: ""))
+        VoiceOverLanding.shared.voiceOverLanded(on: elsewhere.other)
+        XCTAssertTrue(isInTheArea(), "VoiceOver was in a menu, and then in another window")
+        XCTAssertFalse(VoiceOverLanding.shared.isInside("area", in: elsewhere.window))
+
+        VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+        XCTAssertFalse(isInTheArea(), "VoiceOver has left the area")
+        VoiceOverLanding.shared.voiceOverLanded(on: area)
+        XCTAssertTrue(isInTheArea(), "VoiceOver is on the area itself")
+        VoiceOverLanding.voiceOverRuns = { false }
+        XCTAssertFalse(isInTheArea(), "VoiceOver has been turned off")
+        VoiceOverLanding.voiceOverRuns = { true }
+        place.window.close()
+        XCTAssertFalse(isInTheArea(), "The window has closed")
+    }
+
     /// With VoiceOver off nothing waits as Control-Tab leaves the text.
     func testWithoutVoiceOverPlayIsNotWaitedFor() {
         VoiceOverLanding.voiceOverRuns = { false }

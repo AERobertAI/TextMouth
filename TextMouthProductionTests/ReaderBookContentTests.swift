@@ -178,49 +178,90 @@ final class ReaderBookContentTests: XCTestCase {
         XCTAssertNotNil(reader.formattedText)
     }
 
-    /// Control-Tab into the text while VoiceOver is still on its way to Play,
-    /// as in a book that has just opened: the keyboard no longer goes to
-    /// Play, which would take VoiceOver out of the text again (B241).
-    func testControlTabIntoTheTextEndsVoiceOversWayToPlay() throws {
-        try TestMachine.skipUnlessGitHubRunner("It makes a real reader, which hosted tests cannot yet be sure is silent (B53)")
+    /// The text of a reader on `mode`, with a Play of the test's own under it, hosted off screen as if VoiceOver ran and the window were in
+    /// front, once SwiftUI has made its elements. What brings VoiceOver to an element only counts in `led` then.
+    private func hostWithPlay(_ mode: BookContentMode) throws -> (reader: ReaderViewModel, window: NSWindow, view: NSView) {
+        let settings = makeSettings()
+        settings.bookContentMode = mode
+        let reader = makeReader(format: .txt, settings: settings)
+        let view = VStack {
+            ReaderBookContent(viewModel: reader)
+            Button("Play") {}.accessibilityIdentifier(voiceOverFocusID)
+        }
+        let hosted = hostOffscreen(view.frame(width: 700, height: 500), size: NSSize(width: 700, height: 500))
+        reader.hostWindow = hosted.window
+        XCTAssertTrue(wait(in: hosted.hostingView) {
+            // SwiftUI makes its elements at a client's question.
+            !clientElements(in: hosted.hostingView).isEmpty && VoiceOverLanding.markedElement(in: hosted.window) != nil
+        }, "Play is not in the window")
+
         let (runs, front, mover) = (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.keyboardMover)
-        defer {
+        addTeardownBlock { @MainActor in
             VoiceOverLanding.voiceOverRuns = runs
             VoiceOverLanding.isFront = front
             VoiceOverLanding.keyboardMover = mover
         }
         VoiceOverLanding.voiceOverRuns = { true }
         VoiceOverLanding.isFront = { _ in true }
-        var led = 0
-        VoiceOverLanding.keyboardMover = { _, _ in led += 1 }
+        led = 0
+        VoiceOverLanding.keyboardMover = { [weak self] _, _ in self?.led += 1 }
+        return (reader, hosted.window, hosted.hostingView)
+    }
 
+    /// How many times the keyboard was to lead VoiceOver to Play since `hostWithPlay(_:)`.
+    private var led = 0
+
+    /// Posts the command `name` from `window`, as its keys and the menu do, for the text way `mode` if it takes one.
+    private func command(_ name: Notification.Name, _ mode: BookContentMode? = nil, from window: NSWindow) {
+        NotificationCenter.default.post(
+            name: name, object: nil,
+            userInfo: ["sourceWindow": window].merging(mode.map { [BookContentMode.userInfoKey: $0.rawValue] } ?? [:]) { $1 }
+        )
+    }
+
+    /// Control-Tab into the text while VoiceOver is still on its way to Play,
+    /// as in a book that has just opened: the keyboard no longer goes to
+    /// Play, which would take VoiceOver out of the text again (B241).
+    func testControlTabIntoTheTextEndsVoiceOversWayToPlay() throws {
+        try TestMachine.skipUnlessGitHubRunner("It makes a real reader, which hosted tests cannot yet be sure is silent (B53)")
         for mode in [BookContentMode.plain, .formatted] {
             for isPressed in [true, false] {
-                let settings = makeSettings()
-                settings.bookContentMode = mode
-                let reader = makeReader(format: .txt, settings: settings)
-                let view = VStack {
-                    ReaderBookContent(viewModel: reader)
-                    Button("Play") {}.accessibilityIdentifier(voiceOverFocusID)
-                }
-                let hosted = hostOffscreen(view.frame(width: 700, height: 500), size: NSSize(width: 700, height: 500))
+                let hosted = try hostWithPlay(mode)
                 defer { takeDown(hosted.window) }
-                reader.hostWindow = hosted.window
-                XCTAssertTrue(wait(in: hosted.hostingView) {
-                    // SwiftUI makes its elements at a client's question.
-                    !clientElements(in: hosted.hostingView).isEmpty && VoiceOverLanding.markedElement(in: hosted.window) != nil
-                }, "Play is not in the window")
-
-                led = 0
                 VoiceOverLanding.shared.markedElementAppeared(in: hosted.window, windowRemembers: true)
                 if isPressed {
-                    NotificationCenter.default.post(
-                        name: .moveBetweenContentAndControls, object: nil, userInfo: ["sourceWindow": hosted.window]
-                    )
-                    settle(hosted.hostingView, seconds: 0.1)
+                    command(.moveBetweenContentAndControls, from: hosted.window)
+                    settle(hosted.view, seconds: 0.1)
                 }
-                VoiceOverLanding.shared.voiceOverLanded(on: hosted.hostingView)
+                VoiceOverLanding.shared.voiceOverLanded(on: hosted.view)
                 XCTAssertEqual(led, isPressed ? 0 : 1, "\(mode), Control-Tab pressed: \(isPressed)")
+            }
+        }
+    }
+
+    /// VoiceOver lands on the plain text's words, inside the scroll area. From there Control-Tab leads to Play, and so does hiding the text by
+    /// the menu, and a switch to Formatted Text takes VoiceOver along into that. From Play the same three leave VoiceOver out of it (B249).
+    func testVoiceOverOnThePlainTextIsInTheText() throws {
+        try TestMachine.skipUnlessGitHubRunner("It makes a real reader, which hosted tests cannot yet be sure is silent (B53)")
+        for isInTheText in [true, false] {
+            for (name, mode) in [(.moveBetweenContentAndControls, nil), (.showBookContentAs, .hidden), (.showBookContentAs, .formatted)]
+                as [(Notification.Name, BookContentMode?)] {
+                let hosted = try hostWithPlay(.plain), what = "\(name.rawValue) \(mode?.rawValue ?? ""), VoiceOver in the text: \(isInTheText)"
+                defer { takeDown(hosted.window) }
+                VoiceOverLanding.shared.markedElementAppeared(in: hosted.window, windowRemembers: true)
+                let play = try XCTUnwrap(VoiceOverLanding.markedElement(in: hosted.window) as? NSObject)
+                let words = try XCTUnwrap(appElement(under: hosted.view) { $0.accessibilityRole?() == .staticText }, "The text has no element")
+                VoiceOverLanding.shared.voiceOverLanded(on: play)
+                if isInTheText { VoiceOverLanding.shared.voiceOverLanded(on: words) }
+                led = 0
+
+                command(name, mode, from: hosted.window)
+                settle(hosted.view, seconds: VoiceOverLanding.keyboardDelay + 0.3)
+                XCTAssertEqual(led, isInTheText && mode != .formatted ? 1 : 0, what)
+                if mode == .formatted {
+                    let text = try XCTUnwrap(hosted.reader.formattedText, what)
+                    XCTAssertEqual(text.owesFocus || text.focusIsInView(), isInTheText, what)
+                }
             }
         }
     }

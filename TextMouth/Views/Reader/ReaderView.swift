@@ -527,12 +527,23 @@ struct ReaderBookContent: View {
         if let window = viewModel.hostWindow, VoiceOverLanding.shared.isLeavingText(in: window) { return false }
         #endif
         switch shownMode {
-        case .plain: return plainTextHasFocus
+        case .plain: return voiceOverIsInPlainText
         // A focus that waits for a loading page counts: the person asked
         // for focus in the text (B57).
         case .formatted: return viewModel.formattedText.map { $0.focusIsInView() || $0.owesFocus } ?? false
         case .hidden: return false
         }
+    }
+
+    /// Whether VoiceOver is in the plain text. It lands on the text inside
+    /// the scroll area, never on the area itself, so whether the area has it
+    /// was always answered no, and Control-Tab never led to Play (B249).
+    private var voiceOverIsInPlainText: Bool {
+        #if os(macOS)
+        return viewModel.hostWindow.map { VoiceOverLanding.shared.isInside(ReaderTextArea.accessibilityID, in: $0) } ?? false
+        #else
+        return false
+        #endif
     }
 
     /// Control-Tab (`ShortcutAction.moveBetweenContentAndControls`): from
@@ -592,6 +603,9 @@ struct ReaderTextArea: View {
         InterfaceText.line("readerTextArea.accessibilityLabel", "Book content")
     }
 
+    /// The scroll area's accessibility identifier, by which VoiceOver is known to be in the text and is brought to it.
+    nonisolated static let accessibilityID = "book-plain-text"
+
     var body: some View {
         let _ = ViewBodyCounter.record("ReaderTextArea")
         ScrollView {
@@ -612,6 +626,7 @@ struct ReaderTextArea: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityLabel(Self.accessibilityLabel)
+        .accessibilityIdentifier(Self.accessibilityID)
     }
 
     /// The paused reader's text, which can be selected and copied.
