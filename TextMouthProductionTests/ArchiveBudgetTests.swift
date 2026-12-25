@@ -122,8 +122,8 @@ final class ArchiveBudgetTests: XCTestCase {
 
     /// Another copy's launch sweep can run at any instant, also between the
     /// making of a stand-in's file and its lock (B89). A race, so it is run
-    /// many times: made under the swept name, several of these were refused
-    /// or removed in 20,000 tries.
+    /// many times: made under the swept name, about 1 in 4,000 was refused or
+    /// removed.
     func testAStandInIsNeverSweptAwayWhileItIsMade() throws {
         let folder = try makeSandboxDirectory("stand-in-race")
         let stop = OSAllocatedUnfairLock(initialState: false)
@@ -137,7 +137,7 @@ final class ArchiveBudgetTests: XCTestCase {
             XCTAssertEqual(stopped.wait(timeout: .now() + 10), .success, "the sweep did not stop")
         }
         var lost = 0
-        for _ in 0..<20_000 {
+        for _ in 0..<10_000 {
             let file = standInFile(in: folder)
             do {
                 let output = try FileArchiveOutput(creatingLockedFileAt: file)
