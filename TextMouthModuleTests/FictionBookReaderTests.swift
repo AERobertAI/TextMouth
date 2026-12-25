@@ -541,6 +541,7 @@ final class FictionBookReaderTests: XCTestCase {
             ("</first-name>", ""), ("</first-name>", "</firstname>"), ("</last-name>", ""), ("</author>", ""), ("</author>", "</autor>"),
             ("</last-name></author>", ""), ("</book-title>", ""), ("</book-title>", "</title>"), ("</lang>", ""),
             ("</annotation>", ""), ("</p></annotation>", ""), ("</annotation>", "</anotation>"),
+            ("</date>", ""), ("</coverpage>", ""),
         ] {
             let damaged = info.replacingOccurrences(of: tags, with: wrong)
             let book = try read(fictionBook(titleInfo: damaged, "<body>\(section("One", "<p>a</p>"))</body>"))

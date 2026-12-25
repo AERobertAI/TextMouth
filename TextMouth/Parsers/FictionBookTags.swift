@@ -16,18 +16,18 @@ struct FictionBookTags {
     /// The parts of a person's name and address in the description, which hold words alone.
     private static let nameParts: Set<String> = ["first-name", "middle-name", "last-name", "nickname", "home-page", "email", "id"]
     /// The other elements of the description that hold words alone.
-    private static let facts: Set<String> = ["genre", "book-title", "book-name", "keywords", "lang", "src-lang", "city", "year", "isbn"]
+    private static let facts: Set<String> = ["genre", "book-title", "book-name", "keywords", "date", "lang", "src-lang", "city", "year", "isbn"]
     /// The elements of the description that hold a person's name.
     private static let people: Set<String> = ["author", "translator"]
     /// The other elements that are blocks.
     private static let blocks: Set<String> = [
-        "section", "title", "epigraph", "annotation", "cite", "poem", "stanza", "table", "tr", "empty-line", "coverpage", "sequence",
+        "section", "title", "epigraph", "annotation", "cite", "poem", "stanza", "table", "tr", "empty-line", "sequence",
     ]
-    /// The elements that hold no other block.
-    private static let lines = paragraphs.union(nameParts).union(facts)
+    /// The elements that hold no other block. A cover holds pictures alone.
+    private static let lines = paragraphs.union(nameParts).union(facts).union(["coverpage"])
     /// What comes beside an annotation, or after it, and never lies in one: the rest of the description, and a chapter's
     /// sections. Inside an annotation that never ends, the book's language and its cover would go unread (FU111).
-    private static let besideAnnotation = facts.union(people).union(["date", "coverpage", "sequence", "section"])
+    private static let besideAnnotation = facts.union(people).union(["coverpage", "sequence", "section"])
     /// The elements that make a section the text of a chapter, which holds no further section.
     private static let text = paragraphs.union(["cite", "poem", "table"])
     /// The most read ahead of wrong tags, all together, so that a file made of wrong tags takes a second or two at most: in
