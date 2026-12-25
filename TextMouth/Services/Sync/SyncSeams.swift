@@ -1,5 +1,6 @@
 import Foundation
 import os
+import TextMouthBase
 import TextMouthFeeds
 
 // SyncSeams.swift: the engine's seams, the library's side, and the app's one
