@@ -142,9 +142,9 @@ A missing, empty, or other value, "unicode" included, since TextMouth recognizes
 It chooses the characters for books imported from then on, and the Export dialog starts a BRF with them; a book already in the library keeps the characters it was imported with (see [Where TextMouth keeps your library](book-packages.md)).
 
 ### Sounds settings
-<!-- id: sounds-settings; keys: soundEffectsEnabled, soundEffectsVolume, soundEffectAssignments, sound events; src: TextMouth/Services/ConfigService.swift, TextMouth/Views/Settings/SoundEffectsSettingsView.swift -->
+<!-- id: sounds-settings; keys: soundEffectsEnabled, soundEffectsVolume, soundEffectAssignments, sound events, Picture Description; src: TextMouth/Services/ConfigService.swift, TextMouth/Views/Settings/SoundEffectsSettingsView.swift, TextMouth/Services/SoundEffectService.swift -->
 
-Sounds: soundEffectsEnabled, soundEffectsVolume (0 to 1, in hundredths), and soundEffectAssignments, an object naming each playback event as Settings shows it, with the sound it plays; "None" plays nothing.
+Sounds: soundEffectsEnabled, soundEffectsVolume (0 to 1, in hundredths), and soundEffectAssignments, an object naming each playback event as Settings shows it, including "Picture Description" ("tm-highTone" at first), with the sound it plays; "None" plays nothing.
 An event the file leaves out keeps its sound.
 
 A sound of macOS goes by its name, such as "Glass".
