@@ -341,6 +341,32 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertFalse(VoiceOverLanding.shared.isInside("area", in: place.window), "Control-Tab would go to Play once more")
     }
 
+    /// The plain text is asked for once, and VoiceOver's way to another control ends with it. Nothing is asked for without VoiceOver, or when a
+    /// sheet or another window has come in front meanwhile, nor for a text that isn't there (B243).
+    func testATextIsAskedForOnceAndOnlyInFront() {
+        let place = Place()
+        defer { place.window.close() }
+        let area = NSScrollView(frame: NSRect(x: 0, y: 0, width: 100, height: 50))
+        area.setAccessibilityIdentifier("area")
+        place.window.contentView?.addSubview(area)
+        for (runs, isFront) in [(false, true), (true, false)] {
+            VoiceOverLanding.voiceOverRuns = { runs }
+            VoiceOverLanding.isFront = { _ in isFront }
+            VoiceOverLanding.shared.move(toElement: "area", in: place.window)
+            XCTAssertEqual(moves, [], "VoiceOver runs: \(runs), the window is in front: \(isFront)")
+        }
+        VoiceOverLanding.isFront = { _ in true }
+        VoiceOverLanding.shared.move(toElement: "another area", in: place.window)
+        XCTAssertEqual(moves, [], "A text that isn't there")
+
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window, windowRemembers: true)
+        VoiceOverLanding.shared.move(toElement: "area", in: place.window)
+        VoiceOverLanding.shared.voiceOverLanded(on: area)
+        letTheMainQueueRun(for: VoiceOverArrival.patience + 0.3)
+        XCTAssertEqual(moves, [area])
+        XCTAssertEqual(keyboardMoves, [], "The keyboard took VoiceOver out of the text again")
+    }
+
     /// With VoiceOver off nothing waits as Control-Tab leaves the text.
     func testWithoutVoiceOverPlayIsNotWaitedFor() {
         VoiceOverLanding.voiceOverRuns = { false }

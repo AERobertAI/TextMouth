@@ -844,15 +844,18 @@ final class VoiceOverLanding: NSObject {
     }
 
     /// Asks VoiceOver once for the element of `window` whose accessibility identifier is `identifier`, where the element can't have
-    /// the keyboard for VoiceOver to follow, such as a text. Returns whether the window has it.
+    /// the keyboard for VoiceOver to follow, such as a text.
     ///
     /// The request names the element alone. SwiftUI's `AccessibilityFocusState` sends a list of changed elements with it, and for
     /// that list VoiceOver adds "1 updated item" to the element's name (B243).
-    @discardableResult
-    func move(toElement identifier: String, in window: NSWindow) -> Bool {
-        guard let content = window.contentView, let target = Self.element(marked: identifier, under: content, depth: 0) else { return false }
+    ///
+    /// It ends the window's arrival, which would take VoiceOver on from there. Without VoiceOver, or once a sheet or another window is in
+    /// front, nothing is asked.
+    func move(toElement identifier: String, in window: NSWindow) {
+        guard Self.voiceOverRuns(), Self.isFront(window), let content = window.contentView,
+              let target = Self.element(marked: identifier, under: content, depth: 0) else { return }
+        end(window)
         move(to: target, in: window)
-        return true
     }
 
     /// The app's own mover: the keyboard's focus, when the target is a view, and VoiceOver's, by telling it that the
