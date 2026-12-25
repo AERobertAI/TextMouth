@@ -72,12 +72,22 @@ AFTER_VOICEOVER = (
 )
 # The app's library in the user's home.
 LIBRARY = ".TextMouth"
+# How long make_ready waits after restarting coreaudiod for the sound service to answer with an output device, and how
+# long it pauses between tries, in seconds (TL103).
+AUDIO_WAIT_SECONDS = 60
+AUDIO_POLL_SECONDS = 2
+# The command that checks whether macOS's sound service answers with an output device (tests.yml asks system_profiler
+# SPAudioDataType for the devices).
+AUDIO_OUTPUT_CHECK = ("bash", "-c", 'system_profiler SPAudioDataType | grep -q "Output Channels:"')
 # What a part may leave running, by the programs' names: `log` is the reader of the system's log that the VoiceOver bench starts.
 LEFT_RUNNING = ("TextMouth", "xcodebuild", "Simulator", "log", "VoiceOver")
 # The file in which the script of each kind that runs tests says how they went.
 SUMMARIES = {"voiceover": "run-summary.txt", "mac-tests": "run-summary.txt", "iphone-tests": "ios-ui-summary.txt"}
 # The verdict on a part of such a kind whose commands all ended well without a test.
 RAN_NOTHING = "FAILED: ran no test"
+# The words run-ios-ui-tests.py writes to ios-ui-summary.txt when its simulator could not be made ready (SIMULATOR_NOT_READY,
+# pinned by a test so the two files cannot drift apart, TL103).
+NO_SIMULATOR_WORDS = "the simulator could not be made ready"
 # What the VoiceOver bench writes to its log when its tests stop early, since window after window told nothing (runner_voiceover_focus.py, measure).
 GAVE_UP = re.compile(r"FAILED: the tests (gave up after \d+ windows)")
 # Where the VoiceOver bench works: its builds are folders there, and everything else is one measurement's.
@@ -166,8 +176,13 @@ def ran_a_test(part, folder):
     return any(int(counted[1]) > int(counted[2] or 0) for counted in test_bundles.EXECUTED.finditer(text))
 
 
-def failure_of(folder):
-    """The verdict on a part one of whose commands failed: FAILED, and that the VoiceOver bench gave up, if its log in `folder` says so."""
+def failure_of(folder, kind=None):
+    """The verdict on a part one of whose commands failed: NO_SIMULATOR when an iPhone part's summary says the simulator could
+    not be made ready (TL103), FAILED with the VoiceOver bench's words when its log says it gave up, else FAILED."""
+    if kind == "iphone-tests":
+        summary = folder / SUMMARIES[kind]
+        if summary.exists() and NO_SIMULATOR_WORDS in summary.read_text(encoding="utf-8", errors="replace"):
+            return shared_list.NO_SIMULATOR
     log = folder / "run.log"
     gave_up = GAVE_UP.search(log.read_text(encoding="utf-8", errors="replace")) if log.exists() else None
     return f"FAILED: {gave_up[1]}" if gave_up else "FAILED"
@@ -238,7 +253,9 @@ class Job:
         left = shared_list.LIST_MINUTES - (now - self.state["began"]) / 60
         marks = self.marks()
         own = {each["name"] for each in self.state["parts"]}
-        others = [part for part in self.parts if part.name not in own]
+        no_simulator = any(each["verdict"] == shared_list.NO_SIMULATOR for each in self.state["parts"])
+        others = [part for part in self.parts
+                  if part.name not in own and not (no_simulator and part.kind == "iphone-tests")]
         # This job's last claim counts even if it can't be seen yet: once it can, the others leave the part to this job.
         last = {shared_list.Claim(*self.state["claim"])} if "claim" in self.state else set()
         choice = shared_list.choose(others, marks._replace(claims=marks.claims | last), now, left, self.number, self.attempt)
@@ -249,7 +266,8 @@ class Job:
             choice = next(part for part in self.parts if part.name == unsent["name"]), unsent["turn"]
         if choice is None:
             open_parts = [part.name for part in self.parts if part.name not in marks.done]
-            print(f"Nothing is left for this job, which has {left:.0f} minutes. With other jobs, or too long for it: "
+            skipped = " (this Mac could not boot a simulator, so it left iPhone parts to other Macs)" if no_simulator else ""
+            print(f"Nothing is left for this job, which has {left:.0f} minutes{skipped}. With other jobs, or too long for it: "
                   f"{', '.join(open_parts) or 'none'}.")
             self.tell("GITHUB_ENV", LIST_OVER="true")
         else:
@@ -339,7 +357,7 @@ class Job:
         if status is None:
             return "STOPPED"
         if status != 0:
-            return failure_of(folder)
+            return failure_of(folder, part.kind)
         if part.kind in SUMMARIES and not ran_a_test(part, folder):
             return RAN_NOTHING
         # The result bundle is large, and only a failure is looked into.
@@ -404,9 +422,16 @@ class Job:
             if "iphone-tests" in kinds:
                 order("xcrun", "simctl", "shutdown", "all")
                 order("xcrun", "simctl", "erase", "all")
-        # As the other jobs do before their tests (tests.yml, "Restart the audio service").
+        # As the other jobs do before their tests (tests.yml, "Restart the audio service"), restart coreaudiod and wait
+        # until the sound service answers with an output device, up to AUDIO_WAIT_SECONDS, instead of a fixed sleep (TL103).
         order("sudo", "killall", "coreaudiod")
-        order("sleep", "5")
+        deadline = self.clock() + AUDIO_WAIT_SECONDS
+        while order(*AUDIO_OUTPUT_CHECK) != 0:
+            left = deadline - self.clock()
+            if left <= 0:
+                notes.append(f"the sound service gave no output device in {AUDIO_WAIT_SECONDS} s")
+                break
+            order("sleep", str(min(AUDIO_POLL_SECONDS, max(1, int(left)))))
         if order("pgrep", "-x", "VoiceOver") == 0:
             notes.append("VoiceOver was still on")
         self.keep_state()
@@ -420,6 +445,8 @@ class Job:
         for part in self.state["parts"]:
             told = "" if part["name"] in marks.done else ", but its results may not have been uploaded"
             print(f"{part['name']}: {part['verdict']}{told}")
+        if any(part["verdict"] == shared_list.NO_SIMULATOR for part in self.state["parts"]):
+            print("This Mac could not boot a simulator, so it took no more iPhone parts.")
         if not self.state["parts"]:
             print("This job did no part.")
         over = self.environment.get("LIST_OVER") == "true"
