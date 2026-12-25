@@ -8,11 +8,11 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
 The edit history (FR04): an edited audiobook's audioEdits/edits.json, and a recording's original take until its first edit.
 
-- Owner: the package. edits.json (AudioEditHistory, in layout AudioEditHistory.currentVersion, 1) is a record, pretty-printed with sorted keys and ISO 8601 dates.
+- Owner: the package. edits.json (`AudioEditHistory`, in layout `AudioEditHistory.currentVersion`, 1, or `unfinishedSaveVersion`, 2, while any file holds an `unfinishedSave`) is a record, pretty-printed with sorted keys and ISO 8601 dates.
   It holds the book's own original policy (policyOverride, with the saved policy as fallback), and one AudioEditList for each audio file edited, named by its path inside the package.
   A list is the file's version control.
   It holds its edits in order (AudioEditEntry: an identity, when it was made, and an AudioEdit, whose times are seconds on the audio as the edits before it left it).
-  It holds a cursor (how many are applied; the rest were undone and can be redone until a new edit discards them), renderedCursor (how many the book's file holds as last rendered), and when it was last rendered.
+  It holds a cursor (how many are applied; the rest were undone and can be redone until a new edit discards them), renderedCursor (how many the book's file holds as last rendered), its checksum (`audioChecksum`), when it was last rendered, and `unfinishedSave` while a save is under way (B260).
   It holds its original (AudioOriginal: its file, and when the audio was last edited from it), or when the policy deleted it.
   It holds, too, the editor's markers (AudioEditMarker: an identity, a time on the audio as the applied edits leave it, and a name), written only when there are any, so a list without them is written as before.
   An earlier TextMouth reads such a list and drops the markers when it next writes it.
@@ -151,9 +151,11 @@ The originals, and the original policy.
 - Who may write it: Storage settings' Audio Editing group (AudioEditingSettingsSection, whose AudioEditingSettingsModel follows the store through PreferenceObserver) and config.json, for the global policy.
   LibraryViewModel.setAudioOriginalPolicy(_:forBook:), for a book's own, which the editor's Audio Info calls (AudioEditSession.setPolicyOverride(_:)).
   Only AudioOriginalSweep deletes an original, at launch (startLibrary), after each recording or edit is saved, and after a book's own policy changes (sweepAudioOriginalsInBackground), off the main thread as storage work.
-  It deletes only when the policy says its time is up, the book's file holds exactly the applied edits (AudioEditList.canForgetOriginal), and AudioEditActivity says the book is neither open in a reader nor being edited or rendered.
+  It deletes only when the policy says its time is up, the book's file is here and matches `audioChecksum` with no `unfinishedSave` (`AudioEditList.canForgetOriginal`, `continues(from:)`), and AudioEditActivity says the book is neither open in a reader nor being edited or rendered.
   Its open-in-reader mark is set at once as a reader registers or unregisters, and `openBookIDs` follows a turn later ([why](windows.md#the-registry-of-open-readers-and-when-it-publishes)).
   It asks under the history's lock, which a render takes only once its use has begun, so a render never loses the original it reads.
+  At launch (`sweepAudioOriginalsAtLaunch`, `finishStoppedSaves(_:)`), it also finishes stopped saves whose audio is already in place without rendering, leaving books in use alone.
+  A stopped save that can't be finished logs AUDIO_EDITS_LEFT_UNFINISHED.
   It also deletes the hidden files that renders were writing when TextMouth was stopped (`AudioEditBookRender.removeLeftovers`, B175), or originals that were being copied (`AudioEditPackage.keepOriginal`, B182), once they are an hour old: another TextMouth may still be writing a newer one.
   A book's own file with such a name stays.
 - How others observe it: the list notes when its original was deleted, and undo stops at the audio as last rendered.

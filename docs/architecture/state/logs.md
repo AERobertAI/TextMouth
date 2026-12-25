@@ -88,7 +88,7 @@ The diagnostic logs.
 - `SYNC_RUN` counts keys from a later version by kind and file (see [Reading a sync run in the log](../../developer/testing-sync.md#reading-a-sync-run-in-the-log)).
 
 ### Log tags: transcripts, recordings, and audio editing
-<!-- id: log-tags-transcripts-recordings-audio; keys: TRANSCRIPT_FILE, TRANSCRIPTION_STARTED, RECORDING_STARTED, AUDIO_EDITS_SAVED, AUDIO_EDITOR; src: TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorLauncher.swift, TextMouth/Platform/macOS/Views/Recording/RecordingWindowController.swift, TextMouth/Services/AudioEditing/AudioEditHistoryStore.swift, TextMouth/Services/AudioEditing/AudioFilterPresets.swift, TextMouth/Services/AudioEditing/AudioOriginalSweep.swift, TextMouthProductionTests/LogContentPolicyTests.swift -->
+<!-- id: log-tags-transcripts-recordings-audio; keys: TRANSCRIPT_FILE, TRANSCRIPTION_STARTED, RECORDING_STARTED, AUDIO_EDITS_SAVED, AUDIO_EDITOR, AUDIO_CONVERTED_SHORT, RECORDING_ENCODED_SHORT, AUDIO_EDITS_LEFT_UNFINISHED; src: TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorLauncher.swift, TextMouth/Platform/macOS/Views/Recording/RecordingWindowController.swift, TextMouth/Services/AudioEditing/AudioEditHistoryStore.swift, TextMouth/Services/AudioEditing/AudioFilterPresets.swift, TextMouth/Services/AudioEditing/AudioOriginalSweep.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/RecordingEncoder.swift, TextMouth/ViewModels/LibraryViewModel+AudioEditing.swift, TextMouthProductionTests/LogContentPolicyTests.swift -->
 
 - Transcripts:
   - TRANSCRIPT_FILE, for a transcript.json that can't be used, preserved beside itself;
@@ -102,17 +102,18 @@ The diagnostic logs.
   None quotes the transcript or a rule.
 - Recordings:
   - RECORDING_STARTED, RECORDING_START_FAILED, RECORDING_STOPPED, RECORDING_STOP_FAILED, RECORDING_INTERRUPTED, RECORDING_CAPTURE_FAILED, and RECORDING_FORMAT_FALLBACK, for a take starting, stopping, or ending on its own, and a capture in the microphone's own format;
-  - RECORDING_SAVED, for a take saved as a book;
+  - RECORDING_SAVED, for a take saved as a book, and RECORDING_ENCODED_SHORT, when an encoded recording came out shorter than its take;
   - RECORDING_TAKES_RECOVERED, for the takes left in the Recordings folder that launch found;
   - and RECORDING_WINDOW_REFUSED, for a Record window asked for before there was a library to save into.
 - Audio editing:
   - AUDIO_EDITS_FILE, for an edit history that can't be used, preserved beside itself, which never quotes the history, since it can hold chapter titles;
-  - AUDIO_EDITS_SAVED, for edits saved into a book's audio;
+  - AUDIO_EDITS_SAVED, for edits saved into a book's audio, and AUDIO_EDITS_LEFT_UNFINISHED, when a launch couldn't finish a stopped save;
   - AUDIO_ORIGINALS_SWEPT and AUDIO_ORIGINAL_REMOVAL_FAILED, for the originals of recordings and edited audiobooks the policy deleted or couldn't, the first also for the half-written files of stopped edits;
   - AUDIO_FILTERS_FILE, for the filter presets' file, unusable or only in the cloud;
   - AUDIO_EDIT_CACHES_SWEPT, for the folders a crash, or a quit with editors open, left in this Mac's audio editing caches, removed at launch;
   - AUDIO_MARKERS_NOT_WRITTEN, for a render whose WAVE, AIFF, or CAF file could not be given its chapter markers, naming the file and an error, never a folder;
   - AUDIO_CHAPTERS_NOT_KEPT, for a converted .m4a whose source's chapters could not be written into it, naming the file and an error's domain and code;
+  - AUDIO_CONVERTED_SHORT, for a converted audio file that came out more than 0.2 seconds shorter than its source (B266);
   - and AUDIO_EDITOR, for a book the editor couldn't open, a command it couldn't carry out, a save or an export it couldn't finish, and markers it couldn't keep, naming an error by its kind, never by a path.
 
 ### Log tags: feeds
