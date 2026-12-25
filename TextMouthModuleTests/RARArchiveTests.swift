@@ -284,6 +284,24 @@ final class RARArchiveTests: XCTestCase {
         XCTAssertEqual(RARVolumeNames.droppingLaterVolumes([]), [])
     }
 
+    /// A later volume of RAR 3's newer naming that begins with a whole member is refused without its first, and not read
+    /// as an archive that lacks what came before. RAR marks the first volume, by the flag 0x0100.
+    func testALaterVolumeThatBeginsWithAMemberIsNoArchive() throws {
+        /// A RAR 3 archive of one member, whose main header has `flags`.
+        func volume(_ flags: UInt16) throws -> [UInt8] {
+            var bytes = try RARSamples.bytes("ext_time_rar420.rar")
+            // After the marker's 7 bytes: a checksum of 2, the type, the flags, the size, and 6 more bytes.
+            (bytes[10], bytes[11]) = (UInt8(flags & 0xFF), UInt8(flags >> 8))
+            let check = ArchiveCRC32.checksum(bytes[9..<20])
+            (bytes[7], bytes[8]) = (UInt8(truncatingIfNeeded: check), UInt8(truncatingIfNeeded: check >> 8))
+            return bytes
+        }
+        assertThrows(.missingVolume, try RARSamples.open(volumeBytes: [volume(0x0011)]))
+        for whole: UInt16 in [0x0111, 0x0001, 0x0010] {
+            XCTAssertEqual(try RARSamples.open(volumeBytes: [volume(whole)]).members.count, 1, "flags \(whole)")
+        }
+    }
+
     func testVolumesAreFoundBesideTheFirstByName() throws {
         let volumes = RARFileVolumes(first: try RARSamples.url("solid_multivol.part01.rar"))
         _ = try RARArchive(volumes: volumes)
