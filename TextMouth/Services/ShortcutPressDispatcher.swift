@@ -491,11 +491,14 @@ extension ShortcutPressDispatcher {
         /// wherever a shortcut has it there; otherwise, for a key written in
         /// another script, the same press of the Latin key `latin` gives, so
         /// that K works in a Russian layout too. One stroke is chosen before
-        /// matching, so one press never matches two commands. `latin` is
-        /// asked only for a key in another script.
+        /// matching, so one press never matches two commands. A letter alone
+        /// in a Library window stays the list's: the Latin key beneath it may
+        /// be a mark, as the comma is beneath the Russian "б", which a
+        /// shortcut could have there. `latin` is asked only for a key in
+        /// another script.
         func stroke(matching stroke: KeyBinding, latin: () -> String?, in kind: ShortcutWindowKind?) -> KeyBinding {
-            guard let kind, stroke.isWrittenInAnotherScript, !claims(stroke, in: kind),
-                  let other = stroke.inLatin(latin()) else { return stroke }
+            guard let kind, stroke.isWrittenInAnotherScript, !(kind.navigatesByLetter && stroke.isLetterAlone),
+                  !claims(stroke, in: kind), let other = stroke.inLatin(latin()) else { return stroke }
             return other
         }
 

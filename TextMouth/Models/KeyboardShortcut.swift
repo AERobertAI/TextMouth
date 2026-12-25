@@ -1340,21 +1340,16 @@ extension KeyBinding {
     }
 
     /// Whether the key is written in a script other than Latin, such as a
-    /// Russian, Greek, Hebrew, or Arabic letter, or an Arabic digit: letters,
-    /// digits, and marks only, none of them ASCII or Latin. Such a key has a
-    /// Latin one beneath it (B242). A French "é" is Latin, and a named key,
-    /// its name or AppKit's private-use character, is not such a key.
+    /// Russian, Greek, Hebrew, or Arabic letter, digit, or mark. Such a key
+    /// has a Latin one beneath it (B242). The marks count: W is a geresh in a
+    /// Hebrew layout, and Shift-L a separator in an Arabic one. What Latin
+    /// shares doesn't, so a French "é" and a German "§" stay themselves, as
+    /// does a named key, its name or AppKit's private-use character.
     var isWrittenInAnotherScript: Bool {
-        !key.isEmpty && key.unicodeScalars.allSatisfy { scalar in
-            guard !scalar.isASCII else { return false }
-            switch scalar.properties.generalCategory {
-            case .lowercaseLetter, .uppercaseLetter, .titlecaseLetter, .otherLetter,
-                 .nonspacingMark, .spacingMark, .decimalNumber:
-                return true
-            default:
-                return false
-            }
-        } && key.range(of: #"\p{Latin}"#, options: .regularExpression) == nil // l10n: no (a regular expression)
+        key.range(
+            of: #"^[^\p{ASCII}\p{scx=Latin}\p{scx=Common}\p{scx=Inherited}\p{scx=Unknown}]+$"#, // l10n: no (a regular expression)
+            options: .regularExpression
+        ) != nil
     }
 
     /// The binding with `latin` for its key, in lower case, as the key
