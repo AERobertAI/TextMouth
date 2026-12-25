@@ -133,15 +133,15 @@ final class BookPictureCountTests: XCTestCase {
         let text = noted("![Pier](<p.png>)\n\nWords.\n\n![](<a.png>)")
         let count = "2, 1 without a description"
         let page = try book(.html, text: text)
-        try assertShown(count, in: LibraryBookInfoSheet(book: page, libraryViewModel: LibraryViewModel(initializeServices: false)))
+        assertShown(count, in: LibraryBookInfoSheet(book: page, libraryViewModel: LibraryViewModel(initializeServices: false)))
         let epub = try book(.epub, text: text)
         let editor = MetadataEditorView(metadata: epub.storedEPUBMetadata, isEPUB: true) { _, _, _ in .success(nil) }
-        try assertShown(count, in: editor.countingPictures(of: epub))
+        assertShown(count, in: editor.countingPictures(of: epub))
     }
 
     /// Asserts that `sheet`, once drawn, has the row with `count`.
-    private func assertShown(_ count: String, in sheet: some View, line: UInt = #line) throws {
-        try withHostedView(sheet, size: NSSize(width: 450, height: 640), until: { self.clientDump(in: $0).contains(count) }) { hosting in
+    private func assertShown(_ count: String, in sheet: some View, line: UInt = #line) {
+        withHostedView(sheet, size: NSSize(width: 450, height: 640), until: { self.clientDump(in: $0).contains(count) }) { hosting in
             let dump = clientDump(in: hosting)
             XCTAssertTrue(dump.contains(count), dump, line: line)
             XCTAssertTrue(dump.contains(PictureWording.countRow), dump, line: line)

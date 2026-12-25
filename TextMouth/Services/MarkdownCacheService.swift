@@ -490,9 +490,8 @@ enum MarkdownCacheService {
         // pages gives the text of before, for the launch's compare, and a
         // Markdown book is written by hand: it is read as it stands.
         if book.format != .markdown {
-            let noted = PictureMarkdown.notingUndescribed(
-                result.markdown, words: includesPages ? PictureWording.noDescription(ofPictures:) : nil
-            )
+            let words: ((Int) -> String)? = includesPages ? { PictureWording.noDescription(ofPictures: $0) } : nil
+            let noted = PictureMarkdown.notingUndescribed(result.markdown, words: words)
             result.markdown = noted.markdown
             // Then the chapters are read from the Markdown, as a later load reads them.
             if noted.wroteAny { result.chapters = nil }
