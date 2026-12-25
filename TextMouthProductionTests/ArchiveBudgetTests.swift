@@ -1,3 +1,4 @@
+import os
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
@@ -88,7 +89,7 @@ final class ArchiveBudgetTests: XCTestCase {
         let folder = try makeSandboxDirectory("stand-ins")
         let manager = FileManager.default
         let id = UUID().uuidString
-        let otherNames = ["rar-not-a-uuid.zip", "rar-\(id).zip.bak", "book-\(id).zip", "rar-\(id).ZIP"]
+        let otherNames = ["rar-not-a-uuid.zip", "rar-\(id).zip.bak", "book-\(id).zip", "rar-\(id).ZIP", "rar-\(id).zip.making"]
         for name in otherNames { try Data([1]).write(to: folder.appendingPathComponent(name)) }
         let directory = standInFile(in: folder)
         try manager.createDirectory(at: directory, withIntermediateDirectories: false)
@@ -106,6 +107,35 @@ final class ArchiveBudgetTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: nested), Data([2]))
     }
 
+    /// A stop between a stand-in's making and its renaming leaves it under its
+    /// first name (B89). The sweep clears it once it is an hour old: the writer
+    /// of a newer one may be about to lock it, and one that is locked is in use.
+    func testAStandInStoppedBeforeItsRenamingIsClearedOnceItIsOld() throws {
+        let folder = try makeSandboxDirectory("stand-in-stopped")
+        let manager = FileManager.default
+        /// A file under the first name of `standIn`, last written `age` seconds ago.
+        func making(_ standIn: String, age: TimeInterval) throws -> String {
+            let file = folder.appendingPathComponent(standIn).appendingPathExtension(FileArchiveOutput.makingExtension)
+            try Data().write(to: file)
+            try manager.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -age)], ofItemAtPath: file.path)
+            return file.lastPathComponent
+        }
+        let old = try making(standInFile(in: folder).lastPathComponent, age: 3_700)
+        let inUse = try making(standInFile(in: folder).lastPathComponent, age: 3_700)
+        let kept = try [
+            inUse, making(standInFile(in: folder).lastPathComponent, age: 0), making(standInFile(in: folder).lastPathComponent, age: 3_500),
+            // The clock was set back since.
+            making(standInFile(in: folder).lastPathComponent, age: -3_700), making("rar-not-a-uuid.zip", age: 3_700),
+        ]
+        let descriptor = open(folder.appendingPathComponent(inUse).path, O_RDONLY | O_EXLOCK | O_NONBLOCK)
+        XCTAssertGreaterThanOrEqual(descriptor, 0)
+        defer { close(descriptor) }
+
+        ArchiveStandIn.removeLeftovers(in: folder)
+
+        XCTAssertEqual(try manager.contentsOfDirectory(atPath: folder.path).sorted(), kept.sorted(), "\(old) should be cleared")
+    }
+
     /// A writer owns its file even before the first byte and before it can
     /// enter the cache. Closing without unlinking simulates a quick quit.
     func testStandInSweepSkipsAWriterUntilItCloses() throws {
@@ -117,6 +147,37 @@ final class ArchiveBudgetTests: XCTestCase {
         output.close()
         ArchiveStandIn.removeLeftovers(in: folder)
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "Kept a ZIP after its writer closed")
+    }
+
+    /// Another copy's launch sweep can run at any instant, also between the
+    /// making of a stand-in's file and its lock (B89). A race, so it is run
+    /// many times: made under the swept name, about 1 in 4,000 was refused or
+    /// removed.
+    func testAStandInIsNeverSweptAwayWhileItIsMade() throws {
+        let folder = try makeSandboxDirectory("stand-in-race")
+        let stop = OSAllocatedUnfairLock(initialState: false)
+        let stopped = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            while !stop.withLock({ $0 }) { ArchiveStandIn.removeLeftovers(in: folder) }
+            stopped.signal()
+        }
+        defer {
+            stop.withLock { $0 = true }
+            XCTAssertEqual(stopped.wait(timeout: .now() + 10), .success, "the sweep did not stop")
+        }
+        var lost = 0
+        for _ in 0..<10_000 {
+            let file = standInFile(in: folder)
+            do {
+                let output = try FileArchiveOutput(creatingLockedFileAt: file)
+                if !FileManager.default.fileExists(atPath: file.path) { lost += 1 }
+                try? FileManager.default.removeItem(at: file)
+                output.close()
+            } catch {
+                lost += 1
+            }
+        }
+        XCTAssertEqual(lost, 0, "stand-ins refused or removed as they were made")
     }
 
     /// The lock must survive the handoff from the writer to the cache.

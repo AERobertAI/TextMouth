@@ -58,7 +58,7 @@ class GlossaryError(ValueError):
     """The glossary file cannot be read or is malformed; the message says where."""
 
 
-def _fold(text):
+def fold(text):
     """`text` lower-cased with its accents removed, so "Biblioteca" and "bibliotecas" and "Índice" and "indice" match."""
     if text.isascii():
         return text.lower()
@@ -68,8 +68,8 @@ def _fold(text):
 
 @functools.lru_cache(maxsize=4096)
 def _fold_fragment(text):
-    """Cached `_fold` for glossary term fragments, which `unused_terms` tests against every translation."""
-    return _fold(text)
+    """Cached `fold` for glossary term fragments, which `unused_terms` tests against every translation."""
+    return fold(text)
 
 
 def _has_whole_word(word, text):
@@ -295,7 +295,7 @@ class Glossary:
             for term in self.terms:
                 entry = term.get("translations", {}).get(language)
                 if entry:
-                    by_text.setdefault(_fold(entry["text"]), []).append((term["term"], entry["text"]))
+                    by_text.setdefault(fold(entry["text"]), []).append((term["term"], entry["text"]))
             for terms in by_text.values():
                 if len(terms) > 1:
                     names = " and ".join(repr(name) for name, _ in terms)
@@ -404,6 +404,6 @@ class Glossary:
         found = self.found_in(english, language)
         if not found:
             return []
-        folded = _fold(translation)
+        folded = fold(translation)
         return [entry["text"] for _, entry in found
                 if not any(_fold_fragment(fragment) in folded for fragment in self.fragments(entry))]

@@ -167,6 +167,30 @@ final class ArchiveListingTests: XCTestCase {
         }
     }
 
+    // MARK: - Rewriting
+
+    /// A file is rewritten only when its end record is where the format puts
+    /// it (B65). With more bytes after it than a comment can hold, the file
+    /// is still read, but a rewrite, which keeps nothing after the record,
+    /// is refused: nothing tells whether those bytes are padding or, say, a
+    /// second archive that was joined on and cut short (B77).
+    func testAFileIsNotRewrittenWhenMoreFollowsItsEndThanACommentCanHold() throws {
+        for (bytesAfter, rewrites) in [(65_535, true), (65_536, false)] {
+            let url = try archive(of: [TestZIPEntry("page.txt", Data("Page".utf8))])
+            try (Data(contentsOf: url) + Data(count: bytesAfter)).write(to: url)
+            let opened = try Archive(url: url, accessMode: .read)
+            XCTAssertNoThrow(try refuseShortListing(of: opened), "\(bytesAfter) bytes after")
+            let rewrite = { try ArchiveListing.refuseShortListing(of: opened, inFileAt: url, damage: Refusal.init) }
+            if rewrites {
+                XCTAssertNoThrow(try rewrite())
+            } else {
+                XCTAssertThrowsError(try rewrite()) {
+                    XCTAssertEqual($0.localizedDescription, "The archive is damaged, incomplete, or not a ZIP archive.")
+                }
+            }
+        }
+    }
+
     // MARK: - Each Reader
 
     /// A folder does not crowd the preview out of a Pages document.

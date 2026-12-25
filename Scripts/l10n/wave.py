@@ -70,6 +70,8 @@ def area_order(keys, locations):
     groups = {area: [] for area in order}
     for key in keys:
         files = locations.get(key, [])
+        if not isinstance(files, list) or any(not isinstance(place, dict) or not isinstance(place.get("file"), str) for place in files):
+            raise l10n.Refused(f"malformed location for {key}", l10n.EXIT_USAGE)
         choices = (areas.area_of(place["file"]) for place in files)
         owner = min(choices, key=rank.get, default=areas.OTHER)
         groups[owner].append(key)
@@ -128,7 +130,7 @@ def partition(args):
 def git(root, *args):
     """Run git only in the chosen checkout, including when called from a hook."""
     result = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True,
-                            env=l10n.repo_paths._git_environment(), timeout=120)
+                            env=l10n.repo_paths.git_environment(), timeout=120)
     if result.returncode:
         raise l10n.Refused(f"git {args[0]} failed: {result.stderr or result.stdout}")
     return result.stdout
@@ -186,6 +188,27 @@ def except_language(entry, code):
     return rest, translations
 
 
+def is_ancestor(root, older, newer):
+    """Whether `older` is already in `newer`'s history."""
+    result = subprocess.run(["git", "merge-base", "--is-ancestor", "--", older, newer],
+                            cwd=root, capture_output=True, text=True,
+                            env=l10n.repo_paths.git_environment(), timeout=120)
+    if result.returncode not in (0, 1):
+        raise l10n.Refused(f"git merge-base failed: {result.stderr or result.stdout}")
+    return result.returncode == 0
+
+
+def assigned_ids(cat, branch, files):
+    """The active IDs assigned to `branch` by `files`, or every active ID when `files` is empty."""
+    active = set(cat.translatable())
+    mine = {key for path in files for key in l10n.keys_from_file(path)} if files else active
+    if not mine:
+        raise l10n.Refused(f"{branch} needs at least one active ID")
+    if mine - active:
+        raise l10n.Refused(f"{branch} has unknown or inactive IDs: {l10n.describe(sorted(mine - active))}")
+    return mine
+
+
 def check_branch(root, base, branch, code, files):
     """Check the entire diff against the fork point and the assigned IDs at the tip.
 
@@ -203,10 +226,7 @@ def check_branch(root, base, branch, code, files):
         raise l10n.Refused(f"{branch} changed the catalog header")
     if before.strings.keys() != after.strings.keys():
         raise l10n.Refused(f"{branch} added or removed IDs")
-    active = set(before.translatable())
-    mine = {key for path in files for key in l10n.keys_from_file(path)} if files else active
-    if not mine or mine - active:
-        raise l10n.Refused(f"{branch} needs active IDs, unknown or inactive: {l10n.describe(sorted(mine - active))}")
+    mine = assigned_ids(before, branch, files)
     changed = {key for key, entry in after.strings.items() if entry != before.strings[key]}
     if changed - mine:
         raise l10n.Refused(f"{branch} changed unassigned IDs: {l10n.describe(sorted(changed - mine))}")
@@ -249,10 +269,15 @@ def branches(args):
     merging = args.command != "check-branch"
     if merging:
         integration_tree(args)
+    base = args.base
+    if base is None:
+        if git(args.root, "branch", "--show-current").strip() == "main":
+            raise l10n.Refused("this checkout is on main; pass --base REF or --worktree pointing to the integration checkout")
+        base = "HEAD"
     checked, assigned, refused = [], set(), []
     for branch, code, *files in args.branch:
         try:
-            tip, mine = check_branch(args.root, args.base, branch, code, files)
+            tip, mine = check_branch(args.root, base, branch, code, files)
             if any((code, key) in assigned for key in mine):
                 raise l10n.Refused(f"{branch}: overlapping assignments for {code}")
         except l10n.Refused as error:
@@ -298,7 +323,7 @@ def collisions(candidate, known, code, changes):
     for term in candidate.terms:
         entry = term["translations"].get(code)
         if entry:
-            groups.setdefault(glossary._fold(entry["text"]), []).append(term["term"])
+            groups.setdefault(glossary.fold(entry["text"]), []).append(term["term"])
     order = {name: index for index, name in enumerate(changes)}
     dropped = set()
     for names in groups.values():
@@ -416,9 +441,9 @@ def consistency(args):
         test_glossary(args.root, path, text)
         plans[code] = text, accepted, dropped
         original = text
-    for item in checked:
-        merge_tip(args, *item)
-    for code, (text, accepted, dropped) in plans.items():
+    def commit_plan(code):
+        """Write and commit one language's fitted glossary changes."""
+        text, accepted, dropped = plans[code]
         if not merging and args.out:
             write_json(args.out, accepted)
         summary = f"{code}: {len(accepted)} glossary entries, dropped: {', '.join(dropped) or 'none'}"
@@ -426,6 +451,13 @@ def consistency(args):
             catalog.write_text_atomic(path, text)
             commit_file(args, path, f"Fit {summary}")
         print(summary)
+
+    if merging:
+        for tip, branch, code in checked:
+            merge_tip(args, tip, branch, code)
+            commit_plan(code)
+    else:
+        commit_plan(args.lang)
 
 
 def displayed(value):
@@ -510,7 +542,12 @@ def merge_review(args):
     language(code)
     path = args.root / "Scripts/l10n/reviews" / f"{code}.json"
     integration_tree(args, path)
-    tip, mine = check_branch(args.root, args.base, branch, code, files)
+    tip = git(args.root, "rev-parse", "--verify", "--end-of-options", f"{branch}^{{commit}}").strip()
+    already_merged = is_ancestor(args.root, tip, "HEAD")
+    if already_merged:
+        mine = assigned_ids(catalog_at(args.root, "HEAD"), branch, files)
+    else:
+        tip, mine = check_branch(args.root, args.base, branch, code, files)
     data = read_json(path, dict) if path.exists() else {"language": code, "reviews": []}
     if (data.get("language") != code or not isinstance(data.get("reviews"), list)
             or any(not isinstance(r, dict) or not isinstance(r.get("part"), int) for r in data["reviews"])):
@@ -523,7 +560,8 @@ def merge_review(args):
             raise l10n.Refused(f"unassigned review ID {fix['id']}")
         merged.setdefault(fix["id"], fix).update(after=fix["after"], why=fix["why"])
     described = args.area or [Path(path).stem for path in files] or ["the whole language"]
-    merge_tip(args, tip, branch, code)
+    if not already_merged:
+        merge_tip(args, tip, branch, code)
     # Replace this part only, omitting reversions and proposals the catalog did not take.
     cat = catalog.Catalog.load(args.root / ids.CATALOG_PATH)
     kept = [fix for key, fix in sorted(merged.items()) if fix["before"] != fix["after"]
@@ -560,7 +598,8 @@ def parser():
         sub.add_argument("--branch", nargs=3, action="append", required=True, metavar=("NAME", "LANG", "IDS"),
                          help="a branch, its language and its ID file (repeat for each translator)")
         if name == "check-branch":
-            sub.add_argument("--base", default="HEAD", help="compare from the merge base with this ref (default HEAD)")
+            sub.add_argument("--base", default=None,
+                             help="compare from the merge base with this ref (default: checkout's HEAD; required on main)")
     passes = add("merge-consistency", "check and merge whole languages and fit their terms", consistency, writes=True)
     passes.add_argument("--branch", nargs=3, required=True, action="append", metavar=("NAME", "LANG", "CHANGES"),
                         help="branch, language and glossary changes file (repeat for each pass)")

@@ -1,3 +1,4 @@
+import os
 import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
@@ -271,18 +272,104 @@ final class AudioEditPlacesTests: XCTestCase {
         XCTAssertEqual(offsets(of: try XCTUnwrap(fixture.library.bookByID(fixture.book.id))), [80])
     }
 
+    /// A save that TextMouth's end cut short is finished by the next window,
+    /// which moves the bookmarks with the sound, whether or not an original
+    /// is kept to make the edits from; when the library had them moved
+    /// already, and only the note of the save was left, they stay (B260).
+    func testAStoppedSaveMovesTheBookmarksOnce() async throws {
+        for policy in [AudioOriginalPolicy.keep, .delete] {
+            let fixture = try AudioEditorTestBook.ramp(seconds: 10, for: self), library = fixture.library, book = fixture.book
+            try recordLayout(of: fixture)
+            let first = try await EditorHarness.open(fixture, for: self)
+            place(in: first, bookmarksAt: [8], positionAt: 9)
+            first.model.select(AudioTimeRange(start: 4, end: 6))
+            await first.model.cut()
+            let note = try await stopSave(of: first, policy: policy)
+            XCTAssertEqual(offsets(of: try XCTUnwrap(library.bookByID(book.id))), [80])
+
+            for stop in ["before the library was written", "before the note was taken away"] {
+                let context = "\(policy), \(stop)"
+                try note.write(to: AudioEditPackage.historyURL(in: fixture.package))
+                let next = try await EditorHarness.open(fixture, for: self)
+                next.model.windowClosed()
+
+                let row = try XCTUnwrap(library.bookByID(book.id))
+                XCTAssertEqual(offsets(of: row), [60], context)
+                XCTAssertEqual(row.readingPosition?.characterOffset, 70, context)
+                XCTAssertEqual(try XCTUnwrap(row.audioDuration), 8, accuracy: 0.01, context)
+                XCTAssertNil(next.model.session.list.unfinishedSave, context)
+                XCTAssertFalse(next.model.session.hasUnsavedEdits, context)
+            }
+        }
+    }
+
+    /// A launch finishes a save that TextMouth's end cut short (FU119): with
+    /// no editor opened, the row has the new length and its bookmark is with
+    /// its sound. A book that a reader has open by then is left as it is.
+    func testALaunchFinishesAStoppedSave() async throws {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 10, for: self), library = fixture.library, id = fixture.book.id
+        try recordLayout(of: fixture)
+        let harness = try await EditorHarness.open(fixture, for: self)
+        place(in: harness, bookmarksAt: [8], positionAt: 9)
+        harness.model.select(AudioTimeRange(start: 4, end: 6))
+        await harness.model.cut()
+        _ = try await stopSave(of: harness, policy: .keep)
+        let found = expectation(description: "the sweep finished")
+        found.assertForOverFulfill = false
+        let saves = OSAllocatedUnfairLock(initialState: [AudioOriginalSweep.StoppedSave]())
+        library.sweepAudioOriginalsInBackground { result in
+            saves.withLock { $0 = result.stoppedSaves }
+            found.fulfill()
+        }
+        await fulfillment(of: [found], timeout: 20)
+        let stopped = saves.withLock { $0 }
+        XCTAssertEqual(stopped.map(\.bookID), [id])
+
+        library.audioEditActivity.setOpenInReaders([id])
+        await library.finishStoppedSaves(stopped)
+        XCTAssertEqual(offsets(of: try XCTUnwrap(library.bookByID(id))), [80], "a book open in a reader was changed")
+
+        library.audioEditActivity.setOpenInReaders([])
+        await library.finishStoppedSaves(stopped)
+        let row = try XCTUnwrap(library.bookByID(id))
+        XCTAssertEqual(offsets(of: row), [60])
+        XCTAssertEqual(row.readingPosition?.characterOffset, 70)
+        XCTAssertEqual(try XCTUnwrap(row.audioDuration), 8, accuracy: 0.01)
+        let note = AudioEditHistoryStore.read(fromPackage: fixture.package, bookFile: fixture.book.fileInPackage)
+        guard case .found(let history, _) = note else { return XCTFail("no history: \(note)") }
+        XCTAssertEqual(history.version, AudioEditHistory.currentVersion, "the save is still noted as unfinished")
+    }
+
+    /// In a book of tracks nothing but the note tells that a stopped save was
+    /// one that keeps the length, as a move does. Its bookmark follows the
+    /// sound all the same, once, and one that the listener set after the
+    /// stop, on the new sound, stays (B260).
+    func testAStoppedSaveOfATrackThatKeepsItsLengthMovesTheBookmarksOnce() async throws {
+        let fixture = try ramps(named: ["a.wav", "b.wav"])
+        try recordLayout(of: fixture)
+        let library = fixture.library, id = fixture.book.id
+        let track = AudioEditorTrack(path: "audio/b.wav", title: "b")
+        let first = try await EditorHarness.open(fixture, for: self, track: track)
+        library.library.addBookmark(bookID: id, chapterIndex: 0, characterOffset: 5)
+        library.library.addBookmark(bookID: id, chapterIndex: 1, characterOffset: 5)
+        // The first second goes behind the third.
+        _ = try await first.model.session.perform(.move(AudioTimeRange(start: 0, end: 1), to: 3))
+        let note = try await stopSave(of: first, policy: .keep)
+        library.library.addBookmark(bookID: id, chapterIndex: 1, characterOffset: 7)
+
+        for stop in ["before the library was written", "before the note was taken away"] {
+            try note.write(to: AudioEditPackage.historyURL(in: fixture.package))
+            let next = try await EditorHarness.open(fixture, for: self, track: track)
+            next.model.windowClosed()
+            XCTAssertEqual(offsets(of: try XCTUnwrap(library.bookByID(id))), [5, 25, 7], stop)
+            XCTAssertNil(next.model.session.list.unfinishedSave, stop)
+        }
+    }
+
     /// In a book of two tracks, saving a cut in the second moves only the
     /// second track's bookmark.
     func testOnlyTheEditedTracksBookmarksMove() async throws {
-        let fixture = try AudioEditorTestBook.make(named: "audio", for: self) { folder in
-            for name in ["a.wav", "b.wav"] {
-                try AudioTestFixtures.writeIdentityRamp(
-                    to: folder.appendingPathComponent(name),
-                    frames: Int(AudioEditorTestBook.rate * 4),
-                    sampleRate: AudioEditorTestBook.rate
-                )
-            }
-        }
+        let fixture = try ramps(named: ["a.wav", "b.wav"])
         let harness = try await EditorHarness.open(fixture, for: self, track: AudioEditorTrack(path: "audio/b.wav", title: "b"))
         addTeardownBlock { @MainActor in harness.model.windowClosed() }
         AudioEditorPreferences.playAfterMoves.write(false, to: harness.store)
@@ -302,6 +389,43 @@ final class AudioEditPlacesTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// A book of the tracks `names`, each four seconds of an identity ramp.
+    private func ramps(named names: [String]) throws -> AudioEditorTestBook {
+        try AudioEditorTestBook.make(named: "audio", for: self) { folder in
+            for name in names {
+                try AudioTestFixtures.writeIdentityRamp(
+                    to: folder.appendingPathComponent(name),
+                    frames: Int(AudioEditorTestBook.rate * 4),
+                    sampleRate: AudioEditorTestBook.rate
+                )
+            }
+        }
+    }
+
+    /// Writes the record of `fixture`'s book with its chapters as they are
+    /// now, as its import would have.
+    private func recordLayout(of fixture: AudioEditorTestBook) throws {
+        LibraryPersistenceService.saveBookInfo(for: fixture.book, contentIndex: try BookContentAnalysisService.load(book: fixture.book).index)
+        LibraryPersistenceService.writePendingBookInfoNow(bookID: fixture.book.id)
+    }
+
+    /// Closes the window of `harness` and saves its edits as TextMouth does
+    /// when it ends right after the edited file took the book's place: the
+    /// library hears nothing of it. `policy` says whether an original is
+    /// kept. Returns the history with the note the save left.
+    private func stopSave(of harness: EditorHarness, policy: AudioOriginalPolicy) async throws -> Data {
+        let fixture = harness.fixture, session = harness.model.session, audioFile = session.audioFile
+        let book = try XCTUnwrap(fixture.library.bookByID(fixture.book.id))
+        let move = AudioEditPlaces.Move(of: book, along: try XCTUnwrap(session.savedFileRoute))
+        harness.model.windowClosed()
+        _ = try await AudioEditBookRender.run(AudioEditBookRender.Request(
+            package: fixture.package, bookFile: book.fileInPackage, audioFile: audioFile, globalPolicy: policy,
+            metadata: AudioRenderMetadata(title: book.title, author: nil), scratch: try AudioEditScratch.folder(for: book.id),
+            makeProcessor: fixture.library.audioEditProcessorFactory(), ffmpeg: nil, mayReplace: { true }, move: move
+        ))
+        return try Data(contentsOf: AudioEditPackage.historyURL(in: fixture.package))
+    }
 
     /// `edit`, made when the audio lasted `before` seconds, leaving it
     /// `after` seconds long, as a fresh entry.

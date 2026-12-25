@@ -521,7 +521,16 @@ extension LibraryViewModel {
                 + String(format: "%.1f", Date().timeIntervalSince(started) / 60)
                 + " minute(s), \(before) bytes before, \(after) bytes after"
         )
-        return .converted(tracks: conversions.count, notice: FileImportService.partlyDecodedNotice(of: conversions))
+        return .converted(tracks: conversions.count, notice: Self.notice(of: conversions, isEpisode: book.feedLink != nil))
+    }
+
+    /// What the listener is told of `conversions`, a book's files: which lack
+    /// sound, and that their originals stay in the package
+    /// (`originalsToKeep(of:)`), which a feed's episode's don't. Nil when all
+    /// have all of theirs.
+    private static func notice(of conversions: [ImportAudioConverter.Conversion], isEpisode: Bool) -> String? {
+        guard let lost = FileImportService.partlyDecodedNotice(of: conversions) else { return nil }
+        return isEpisode ? lost : SentenceWording.joined([lost, FFmpegImportWording.originalKeptInBook])
     }
 
     /// Whether each of `files` has the size and time that `stamps` gives it.

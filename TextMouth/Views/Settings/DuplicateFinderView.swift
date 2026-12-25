@@ -446,30 +446,37 @@ enum DuplicateFinderWording {
     /// A duplicate's row, everything it shows in one label: "Atlas, by
     /// Dorothy Vance, EPUB, in Travel, added October 6, 2026". The date the
     /// book was added tells two copies apart, so it is spoken, not only
-    /// shown. What goes with this copy and no other comes last (`ownWork(in:)`).
-    static func bookLabel(_ book: Book) -> String {
+    /// shown. What goes with this copy and no other comes last
+    /// (`ownWork(in:isTranscribed:)`).
+    static func bookLabel(_ book: Book, isTranscribed: Bool) -> String {
         // Translators: A duplicate book's row, spoken and shown as one label in Find Duplicate Books. %1$@ is the title, %2$@ the author, %3$@ the format, %4$@ the library folder it is in, and %5$@ the date it was added.
         let row = InterfaceText.line("duplicateFinder.bookLabel", "\(book.title), by \(book.author), \(book.format.displayName), in \(book.folderPath.isEmpty ? libraryRoot : book.folderPath), added \(book.dateAdded.interfaceFormatted(date: .long, time: .omitted))")
-        return SentenceWording.commaJoined([row] + ownWork(in: book))
+        return SentenceWording.commaJoined([row] + ownWork(in: book, isTranscribed: isTranscribed))
     }
 
     /// The listener's own work that `book` holds, which the same file
-    /// elsewhere doesn't: its bookmarks, and a text changed with Edit Text.
-    static func ownWork(in book: Book) -> [String] {
+    /// elsewhere doesn't: its bookmarks, a text changed with Edit Text, and
+    /// a transcript, which took hours to make, in the word of the Library's
+    /// rows. Two copies of one audiobook are the same file with or without it.
+    static func ownWork(in book: Book, isTranscribed: Bool) -> [String] {
         // Translators: Said and shown last in a book's row in Find Duplicate Books: the listener changed the text of this copy with the command Edit Text, so it is not the same as the other copies. Lower case, after a comma: "Atlas, by Dorothy Vance, EPUB, in Travel, added October 6, 2026, 2 bookmarks, edited text".
         let editedText = InterfaceText.line("duplicateFinder.editedText", "edited text")
-        return (book.bookmarks.isEmpty ? [] : [CountWording.bookmarks(book.bookmarks.count)]) + (book.editedText == nil ? [] : [editedText])
+        return (book.bookmarks.isEmpty ? [] : [CountWording.bookmarks(book.bookmarks.count)])
+            + (book.editedText == nil ? [] : [editedText])
+            + (isTranscribed ? [TranscriptionWording.transcribedNote] : [])
     }
 
     /// A duplicate's row on the iPhone: the Mac's row, then what tells the
     /// copy the listener reads from the others, in the words and the order of
     /// the Library's rows (`BookRow.rowAccessibilityLabel`): "In reading list,
     /// Now Reading, In Cloud, 42 percent".
-    static func phoneBookLabel(_ book: Book, isInReadingList: Bool, isOpen: Bool, cloudState: BookCloudState?) -> String {
+    static func phoneBookLabel(
+        _ book: Book, isTranscribed: Bool, isInReadingList: Bool, isOpen: Bool, cloudState: BookCloudState?
+    ) -> String {
         let readingState: String? = book.isUnopened ? LibrarySubviewWording.new : isOpen ? LibrarySubviewWording.nowReading : nil
         let progress = BookRow.spokenProgress(for: book, besideDownloadPercentage: cloudState?.speaksPercentage ?? false)
         let notes = [isInReadingList ? ReadingListWording.inReadingListNote : nil, readingState, cloudState?.spokenNote, progress]
-        return SentenceWording.commaJoined([bookLabel(book)] + notes.compactMap { $0 })
+        return SentenceWording.commaJoined([bookLabel(book, isTranscribed: isTranscribed)] + notes.compactMap { $0 })
     }
 
     /// What a book's switch does on the iPhone, where a switch among books
@@ -867,14 +874,16 @@ struct DuplicateGroupList: View {
                     // Books in this group — each is a native checkbox Toggle
                     ForEach(group.books) { book in
                         Toggle(isOn: Self.selectionBinding(for: book.id, in: $selection)) {
-                            DuplicateBookLabel(book: book)
+                            DuplicateBookLabel(book: book, isTranscribed: TranscribedBooks.shared.contains(book.id))
                         }
                         .checkboxToggleStyle()
                         .padding(.horizontal)
                         .padding(.vertical, 6)
                         .background(selection.contains(book.id)
                             ? Color.red.opacity(0.08) : Color.clear)
-                        .accessibilityLabel(DuplicateFinderWording.bookLabel(book))
+                        .accessibilityLabel(DuplicateFinderWording.bookLabel(
+                            book, isTranscribed: TranscribedBooks.shared.contains(book.id)
+                        ))
                         Divider().padding(.leading)
                     }
                 }
@@ -900,6 +909,8 @@ struct DuplicateGroupList: View {
 /// The label content for a duplicate book row (used inside the native Toggle)
 struct DuplicateBookLabel: View {
     let book: Book
+    /// Whether this copy has a transcript.
+    let isTranscribed: Bool
 
     var body: some View {
         HStack(spacing: 8) {
@@ -924,7 +935,7 @@ struct DuplicateBookLabel: View {
                         .font(.caption)
                         .foregroundColor(.secondary)
 
-                    let ownWork = DuplicateFinderWording.ownWork(in: book)
+                    let ownWork = DuplicateFinderWording.ownWork(in: book, isTranscribed: isTranscribed)
                     if !ownWork.isEmpty { Text(SentenceWording.commaJoined(ownWork)).font(.caption) }
                 }
             }

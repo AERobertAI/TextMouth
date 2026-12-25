@@ -79,7 +79,7 @@ class JobTests(unittest.TestCase):
                           (letter([*old, {**new, "kind": "sped"}]), "not one of"),
                           (letter([*old, {**new, "kind": []}]), "not one of"), (letter("abc"), "must hold"),
                           (letter([*old, {**new, "version": "--help"}]), "a commit's whole number"),
-                          (letter([practice(name) for name in NAMES[:21]]), "1 to 20 parts"), (letter([*old, new], run=7002), ""),
+                          (letter([practice(name) for name in NAMES[:24]]), "at most 20 unfinished parts"), (letter([*old, new], run=7002), ""),
                           ('{"list": []}', "")):
             with self.subTest(text=text), tempfile.TemporaryDirectory() as folder:
                 world = list_world.World(folder, {"list": old})
@@ -131,6 +131,37 @@ class JobTests(unittest.TestCase):
             world.at((number - 2) * 4 * MINUTE, lambda number=number: world.push(letter(listed[:number])))
         world.go()
         self.assertEqual(self.order(world), NAMES[:shared_list.MOST_PARTS])
+
+    def test_a_job_that_has_done_parts_accepts_a_letter_with_more_than_twenty_parts_in_all(self):
+        old = [practice(name, 2) for name in NAMES[:15]]
+        more = [practice(f"b{number:02}", 2) for number in range(1, 11)]
+        world = list_world.World(self.work, {"list": old})
+        job = world.add(1)
+        # After ~10 parts (~25 minutes), push a letter with 25 parts in all (15 unfinished <= 20).
+        world.at(26 * MINUTE, lambda: world.push(letter([*old, *more])))
+        world.go()
+        done = [name for name, *_ in world.done]
+        self.assertEqual(len(done), len(set(done)), "no finished part is done again")
+        self.assertEqual(set(done), {entry["name"] for entry in [*old, *more]})
+        self.assertIs(job.ended, True)
+        self.assertEqual(world.results()["b01"]["mail"], "")
+
+    def test_a_job_that_begins_under_a_letter_with_more_than_twenty_parts_skips_done_and_held_parts(self):
+        old = [practice(name, 5) for name in NAMES[:15]]
+        more = [practice(f"b{number:02}", 5) for number in range(1, 11)]
+        world = list_world.World(self.work, {"list": old})
+        job1 = world.add(1)
+        # Job 1 finishes ~10 parts by 55m, then letter arrives with 25 parts (15 unfinished),
+        # and job 2 starts at 57m while job 1 is holding a11 or a12.
+        world.at(56 * MINUTE, lambda: world.push(letter([*old, *more])))
+        job2 = world.add(2, starts=57 * MINUTE)
+        world.go()
+        done = [name for name, *_ in world.done]
+        self.assertEqual(len(done), len(set(done)), "no part is done twice or lost from another job")
+        self.assertEqual(set(done), {entry["name"] for entry in [*old, *more]})
+        self.assertTrue(any(job == 2 for _, job, _, _ in world.done), "the late job helped with the letter's parts")
+        self.assertEqual((job1.ended, job2.ended), (True, True))
+        self.assertEqual({name: res["mail"] for name, res in world.results().items() if res["mail"]}, {})
 
     def test_in_many_chance_runs_with_letters_each_part_is_done_once_and_all_that_were_mailed_in_time(self):
         """60 runs of 1 to 5 jobs, in which every letter adds up to 4 parts at any places."""
@@ -320,11 +351,18 @@ class RehearsalTests(remote_case.RemoteTestCase):
 
     def test_a_part_that_needs_a_mac_waits_for_the_next_run_when_this_one_is_on_linux(self):
         self.github()
-        self.events = [(MINUTE, lambda: self.add({"name": "speed", "kind": "speed"}, before="b"))]
-        outcome = self.send(practice("a", 4), practice("b", 4))
+        seen_pending = []
+        self.events = [
+            (MINUTE, lambda: self.add({"name": "speed", "kind": "speed"}, before="b")),
+            (11 * MINUTE, lambda: seen_pending.append(github_run.read_record(self.folder / "results" / github_run.PENDING_FILE))),
+        ]
+        outcome = self.send(practice("a", 4), practice("b", 4), practice("c", 6))
         self.assertEqual([(run.world.machine["RUNNER_OS"], [name for name, *_ in run.world.done]) for run in self.hub.runs],
-                         [("Linux", ["a", "b"]), ("macOS", ["speed"])])
+                         [("Linux", ["a", "b", "c"]), ("macOS", ["speed"])])
         self.assertRegex(outcome["done"]["b"]["mail"], "^mail not taken: .* a Mac")
+        self.assertTrue(any("mail refused by Mac 1 for speed:" in text and "a Mac" in text for _, text in self.said), self.said)
+        self.assertEqual(seen_pending[0].get("mail_refused", {}).get("parts"), ["speed"])
+        self.assertIn("a Mac", seen_pending[0].get("mail_refused", {}).get("reason", ""))
 
     def test_what_is_added_after_the_sender_has_ended_is_done_when_it_is_started_again(self):
         self.github()
@@ -494,6 +532,66 @@ class RehearsalTests(remote_case.RemoteTestCase):
         for thread in threads:
             thread.join()
         self.assertEqual({entry["name"] for entry in github_run.read_list(folder)["request"]["list"]}, {"a", *NAMES[:8]})
+
+    def test_parts_that_ended_in_an_earlier_run_do_not_count_against_the_twenty_part_limit(self):
+        # 19 parts of 35 minutes: one job finishes 9 in the first run, so the second run is asked for 10.
+        self.github(jobs=1)
+        added = [practice(f"b{number:02}", 1) for number in range(1, 4)]
+        too_many = [practice(f"c{number:02}", 1) for number in range(1, 9)]
+        checked = []
+
+        def during_second_run():
+            """Adds 3 parts once the second run has begun, and checks that 8 more are refused with the free count."""
+            self.assertEqual(len(self.hub.runs), 2)
+            self.assertEqual(len(self.hub.runs[0].world.done), 9)
+            self.assertTrue(self.add(*added, before="a11"))
+            with self.assertRaisesRegex(ValueError, r"7 places are free \(13 held by a10, b01, b02, b03, a11, .*a19\)"):
+                self.add(*too_many)
+            checked.append("added")
+
+        def after_mailed_part_ends():
+            """A part that ended in this run frees its place for further parts."""
+            done = shared_list.results(self.folder / "results")
+            self.assertLessEqual({"a10", "b01", "b02", "b03"}, set(done))
+            too_many_now = [practice(f"c{number:02}", 1) for number in range(1, 13)]
+            with self.assertRaisesRegex(ValueError, r"11 places are free \(9 held by a11, .*a19\)"):
+                self.add(*too_many_now)
+            checked.append("freed")
+
+        self.events = [(340 * MINUTE, during_second_run), (370 * MINUTE, after_mailed_part_ends)]
+        outcome = self.send(*(practice(name, 35) for name in NAMES[:19]))
+        self.assertEqual(checked, ["added", "freed"])
+        self.assertEqual((outcome["missing"], len(outcome["done"])), ([], 22))
+        self.assertEqual(set(outcome["done"]), {*NAMES[:19], "b01", "b02", "b03"})
+        # The second run was asked for its 10 missing parts, and its letter held those 10 plus the 3 added, not the 9 done in run 1.
+        self.assertEqual([entry["name"] for entry in self.hub.runs[1].world.request["list"]], NAMES[9:19])
+        second_names = [entry["name"] for entry in json.loads(self.hub.runs[1].world.tip)["list"]]
+        self.assertEqual(second_names, ["a10", "b01", "b02", "b03", *NAMES[10:19]])
+
+    def test_a_single_run_can_be_mailed_more_than_twenty_parts_as_earlier_ones_finish(self):
+        self.github(jobs=2)
+        more = [practice(f"b{number:02}", 5) for number in range(1, 11)]
+        checked = []
+
+        def mail_more():
+            """After 10 of 15 parts finish, adds 10 more to the same run and verifies 11 more are refused."""
+            done = shared_list.results(self.folder / "results")
+            self.assertGreaterEqual(len(done), 10)
+            unfinished = 15 - len(done)
+            self.assertTrue(self.add(*more))
+            free = shared_list.MOST_PARTS - (unfinished + len(more))
+            with self.assertRaisesRegex(ValueError, rf"{free} places are free"):
+                self.add(*(practice(f"c{number:02}", 1) for number in range(1, free + 2)))
+            checked.append("mailed")
+
+        self.events = [(35 * MINUTE, mail_more)]
+        outcome = self.send(*(practice(name, 5) for name in NAMES[:15]))
+        self.assertEqual(checked, ["mailed"])
+        self.assertEqual((outcome["missing"], len(outcome["runs"]), len(self.hub.runs)), ([], 1, 1))
+        done = [name for name, *_ in self.hub.runs[0].world.done]
+        self.assertEqual(len(done), len(set(done)), "no part is done twice")
+        self.assertEqual(set(outcome["done"]), {*NAMES[:15], *(entry["name"] for entry in more)})
+        self.assertEqual({name: res["mail"] for name, res in outcome["done"].items() if res["mail"]}, {})
 
 
 class VersionTests(remote_case.RemoteTestCase):

@@ -190,7 +190,7 @@ class Job:
         listed = json.loads((root / REQUEST_FILE).read_text(encoding="utf-8"))[shared_list.LIST_KEY]
         fresh = {"list": listed, "mail": "", "began": clock(), "rounds": 0, "parts": []}
         self.state = json.loads(self.state_file.read_text()) if self.state_file.exists() else fresh
-        self.parts = shared_list.parts({shared_list.LIST_KEY: self.state["list"]})
+        self.parts = shared_list.parts({shared_list.LIST_KEY: self.state["list"]}, most=None)
 
     def keep_state(self):
         """Writes the state for the next step."""
@@ -216,15 +216,16 @@ class Job:
         try:
             if any(self.run(command, MAIL_SECONDS, log, self.root) != 0 for command in (fetch, show)):
                 raise ValueError("it could not be fetched")
+            done = self.marks().done | {each["name"] for each in self.state["parts"] if each["sent"]}
             listed = shared_list.from_letter(json.loads(letter.read_text(encoding="utf-8")), self.environment["GITHUB_RUN_ID"],
-                                             self.state["list"])
+                                             self.state["list"], done=done)
         except (OSError, ValueError) as problem:
             self.state["mail"] = f"mail not taken: {problem}"
             print(self.state["mail"])
             return
         if listed is not None and listed != self.state["list"]:
             print(f"The sender has added to the list, which is now: {', '.join(entry['name'] for entry in listed)}.")
-            self.state["list"], self.parts = listed, shared_list.parts({shared_list.LIST_KEY: listed})
+            self.state["list"], self.parts = listed, shared_list.parts({shared_list.LIST_KEY: listed}, most=None)
 
     def unsent(self, marks):
         """What the state says of a part whose results this job has sent once, and which `marks` don't call done; None without one."""

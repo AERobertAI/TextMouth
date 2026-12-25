@@ -156,6 +156,37 @@ final class PhoneReaderControlsTests: XCTestCase {
         XCTAssertEqual(PhoneReaderControl.showTextAs.focusKind, .showTextAs)
     }
 
+    /// Show text by (FR95) is on the screen only while formatted text can show
+    /// one page at a time: after Show text as, in a row of its own, so no
+    /// other control moves and Show text as stays the same button.
+    func testShowTextByFollowsShowTextAsOnlyWhereItIsOffered() {
+        for fromList in [false, true] {
+            let rows = PhoneReaderControl.gridRows(readFromReadingList: fromList)
+            XCTAssertEqual(PhoneReaderControl.gridRows(readFromReadingList: fromList, offersTextBy: true), rows + [[.showTextBy]])
+            let screen = PhoneReaderControl.screen(timerRuns: false, readFromReadingList: fromList)
+            XCTAssertFalse(screen.contains(.showTextBy))
+            XCTAssertEqual(
+                PhoneReaderControl.screen(timerRuns: false, readFromReadingList: fromList, offersTextBy: true),
+                screen + [.showTextBy]
+            )
+        }
+    }
+
+    /// Show text by is a button whose value is the amount in force, "Show
+    /// text by, Page, button"; it opens no sheet and is not adjustable.
+    func testShowTextBySaysTheAmountInForce() {
+        for (scope, value) in [(FormattedTextScope.chapter, "Chapter"), (.page, "Page")] {
+            let button = describe(.showTextBy, in: state { $0.textShownBy = scope })
+            XCTAssertEqual(button.label, "Show text by")
+            XCTAssertEqual(button.value, value)
+            XCTAssertEqual(button.hint, "Changes how much of this book's formatted text is shown at once: a chapter or a page.")
+            XCTAssertEqual(button.traits, .button)
+            XCTAssertEqual(button.actions, [])
+        }
+        XCTAssertNil(PhoneReaderControl.showTextBy.sheet)
+        XCTAssertNil(PhoneReaderControl.showTextBy.adjustment)
+    }
+
     /// While Show text as says Hidden, Book content is not on the screen and
     /// every other control keeps its place, Show text as still last; with or
     /// without a timer, and whatever VoiceOver passes over.
@@ -220,8 +251,8 @@ final class PhoneReaderControlsTests: XCTestCase {
     /// (FR51).
     func testBookActionsGathersTheLessFrequentActions() {
         XCTAssertEqual(PhoneReaderControl.bookActionItems, [.searchInBook, .sleepTimer, .voice, .bookInfo, .export])
-        // A book read from the Reading List has every control there is.
-        let screen = PhoneReaderControl.screen(timerRuns: false, readFromReadingList: true)
+        // A book with pages read from the Reading List has every control there is.
+        let screen = PhoneReaderControl.screen(timerRuns: false, readFromReadingList: true, offersTextBy: true)
         XCTAssertTrue(Set(screen).isDisjoint(with: PhoneReaderControl.bookActionItems), "\(screen)")
         XCTAssertEqual(Set(screen).union(PhoneReaderControl.bookActionItems), Set(PhoneReaderControl.allCases))
         for item in PhoneReaderControl.bookActionItems {

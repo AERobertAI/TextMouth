@@ -49,6 +49,25 @@ extension ReaderViewModel {
         bookPages.position(atChapter: displayChapterIndex, offset: displayCharacterOffset)
     }
 
+    // MARK: - The formatted text by pages (FR95)
+
+    /// How much of the formatted text shows at once, as the listener chose
+    /// for this book; nil in a book without several pages, which always shows
+    /// a chapter and offers no choice.
+    var formattedTextScope: FormattedTextScope? {
+        hasSeveralPages ? FormattedTextScope(kept: book.formattedTextScope) : nil
+    }
+
+    /// The listener chose `scope` for this book: it is kept with the book,
+    /// and the formatted text, where it shows, follows. Does nothing for the
+    /// scope in force, and in a book that offers no choice.
+    func showFormattedText(by scope: FormattedTextScope) {
+        guard let current = formattedTextScope, scope != current else { return }
+        book.formattedTextScope = scope.rawValue
+        libraryViewModel.updateFormattedTextScope(bookID: book.id, scope: scope)
+        formattedText?.scopeChanged()
+    }
+
     // MARK: - Choosing the page
 
     /// The first page that starts after a place and is not passed over; nil
