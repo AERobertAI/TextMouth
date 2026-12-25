@@ -71,12 +71,17 @@ extension String {
     package func closesQuotation(at index: Index) -> Bool {
         guard self[index].unicodeScalars.first?.properties.generalCategory == .initialPunctuation else { return false }
         let preceding = self[..<index].reversed().prefix(Self.longestMarkRun)
-        guard let mark = preceding.first(where: { !$0.isQuotationMark && !$0.isClosingMark }),
+        guard let mark = preceding.first(where: { !$0.quotesOrCloses }),
               Self.marksBeforeAClosingQuote.contains(mark) else { return false }
-        let following = self[self.index(after: index)...].prefix(Self.longestMarkRun)
-        guard let next = following.first(where: { !$0.isQuotationMark && !$0.isClosingMark }) else { return true }
+        let following = self[self.index(after: index)...].prefix(Self.longestMarkRun).drop(while: \.quotesOrCloses)
+        guard let next = following.first else { return true }
+        // The sentence around it may end here („Er rief ‚Halt!‘.“). With words
+        // after that mark it opens instead: “...No,” must not be passed over.
+        if next.isSentenceTerminal {
+            return following.first(where: { !$0.isSentenceTerminal && !$0.quotesOrCloses })?.isWhitespace != false
+        }
         // A note's number or bracket may follow with no space.
-        return next.isWhitespace || next.isNumber || next.isSentenceTerminal || ",;:[".contains(next)
+        return next.isWhitespace || next.isNumber || ",;:[".contains(next)
     }
 
     /// Whether the mark at `index`, after a space, still belongs to the
@@ -129,8 +134,9 @@ extension String {
 }
 
 extension Character {
-    /// Whether Unicode calls this a quotation mark, of either direction.
-    fileprivate var isQuotationMark: Bool {
-        unicodeScalars.first?.properties.isQuotationMark == true
+    /// Whether this is a quotation mark, of either direction, or a bracket
+    /// that closes: one of the marks that stack up at a quotation's end.
+    fileprivate var quotesOrCloses: Bool {
+        isClosingMark || unicodeScalars.first?.properties.isQuotationMark == true
     }
 }
