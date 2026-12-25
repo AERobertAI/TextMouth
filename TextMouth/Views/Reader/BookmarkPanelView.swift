@@ -461,6 +461,7 @@ struct BookmarkPanelView: View {
             }
         }
         .padding()
+        .escapeInFieldsPressesCancel()
     }
 
     // MARK: - Edit Bookmark (Inline)
@@ -491,6 +492,7 @@ struct BookmarkPanelView: View {
             }
         }
         .padding()
+        .escapeInFieldsPressesCancel()
     }
 }
 
