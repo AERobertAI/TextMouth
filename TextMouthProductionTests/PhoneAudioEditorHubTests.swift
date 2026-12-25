@@ -156,10 +156,10 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         let fixture = try AudioEditorTestBook.ramp(seconds: 1, for: self)
         let hub = try World(for: self).hub
 
-        async let yes = hub.confirmStartOver(for: fixture.book)
+        async let yes = hub.confirmStartOver(for: fixture.book, reason: .historyUnreadable)
         let asked = await eventually { hub.alert != nil }
         XCTAssertTrue(asked)
-        XCTAssertEqual(hub.alert, .startOver(bookTitle: "Harbour Survey"))
+        XCTAssertEqual(hub.alert, .startOver(bookTitle: "Harbour Survey", reason: .historyUnreadable))
         XCTAssertEqual(hub.alert?.title, AudioEditorWording.historyUnusableQuestion(book: "Harbour Survey"))
         XCTAssertEqual(hub.alert?.message, AudioEditorWording.historyUnusableExplanation)
         // The alert may be told closed before its button's action runs: the button's answer still wins.
@@ -169,7 +169,7 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         XCTAssertTrue(startsOver)
         XCTAssertNil(hub.alert)
 
-        async let no = hub.confirmStartOver(for: fixture.book)
+        async let no = hub.confirmStartOver(for: fixture.book, reason: .historyUnreadable)
         let askedAgain = await eventually { hub.alert != nil }
         XCTAssertTrue(askedAgain)
         hub.alertClosed()

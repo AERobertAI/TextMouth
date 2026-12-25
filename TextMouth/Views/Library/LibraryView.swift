@@ -2291,7 +2291,7 @@ struct LibraryView: View {
                 MetadataEditorView(
                     metadata: metadata,
                     isEPUB: true,
-                    handEdits: book.handEdits,
+                    editedByHand: book.fieldsEditedByHand,
                     onSave: { edited, opened, writeToFile in
                         // Writing an EPUB only in the cloud would download it
                         // first while the interface waited, so the editor
@@ -2326,7 +2326,7 @@ struct LibraryView: View {
                 // Audio books get the rich metadata editor with album, genre, etc.
                 MetadataEditorView(
                     audioMetadata: metadata,
-                    handEdits: book.handEdits,
+                    editedByHand: book.fieldsEditedByHand,
                     book: book,
                     onSave: { edited, opened in
                         // Compared with what the editor opened with, which

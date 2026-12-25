@@ -95,7 +95,9 @@ package final class TableExtraction: Sendable {
 ///   words wait for the next cell's words, or for the row's end.
 /// - The lines after a cell's words that read as nothing, a marker or such a
 ///   picture in a paragraph of its own, wait in the same way. The separator
-///   before the next cell's words would otherwise begin a paragraph.
+///   before the next cell's words would otherwise begin a paragraph. So do
+///   those before the words of a cell that others precede, or the separator
+///   would end one (B195).
 package struct TableRowMarkdown {
     /// Something a cell holds that reads as no words, as Markdown.
     private struct Silent {
@@ -152,8 +154,12 @@ package struct TableRowMarkdown {
             return
         }
         // Words already on the row's line are an earlier cell's.
+        var ownWords = words
         if let last = row.unicodeScalars.last, last != "\n" {
             row += SheetBookWriter.cellSeparator
+            let start = Self.splittingSilentStart(of: words)
+            waiting += start.silent
+            ownWords = start.words
         }
         // The markers belong to these words; the pictures wait on.
         for silent in waiting {
@@ -163,7 +169,7 @@ package struct TableRowMarkdown {
                 MarkdownMarkerWriter.write(silent.markdown, inline: true, into: &row)
             }
         }
-        let (text, silent) = Self.splittingSilentEnd(of: words)
+        let (text, silent) = Self.splittingSilentEnd(of: ownWords)
         row += text
         waiting = silent
     }
@@ -211,6 +217,20 @@ package struct TableRowMarkdown {
         return String(markdown[..<scalars.index(after: last)])
     }
 
+    /// `words`, the Markdown of a cell of words, without the lines at its start
+    /// that read as nothing, and what those lines hold, in order.
+    private static func splittingSilentStart(of words: String) -> (silent: [Silent], words: String) {
+        var kept = Substring(words)
+        var found: [Silent] = []
+        while let lineFeed = kept.utf8.firstIndex(of: UInt8(ascii: "\n")) {
+            let line = silent(in: String(kept[..<lineFeed]), markersInline: true)
+            guard line.isAll else { break }
+            found += line.found
+            kept = kept[kept.utf8.index(after: lineFeed)...]
+        }
+        return (found, String(kept))
+    }
+
     /// `words`, the Markdown of a cell of words, without the lines at its end
     /// that read as nothing, and what those lines hold, in order.
     private static func splittingSilentEnd(of words: String) -> (words: String, silent: [Silent]) {
@@ -225,10 +245,26 @@ package struct TableRowMarkdown {
         return (trimmingEnd(of: kept), lines.reversed().flatMap { $0 })
     }
 
+    /// Whether `markdown`, a book's stored text, has a row that ended at a
+    /// picture above its caption, as rows did until B195: a line whose words
+    /// end with the separator, and then a picture that the book doesn't
+    /// describe, though the computer may have since, instead of the next
+    /// cell's words. Only such a line keeps a space after its last comma. Each
+    /// line is looked at once.
+    package static func hasRowEndingAtPicture(in markdown: String) -> Bool {
+        markdown.utf8.split(separator: UInt8(ascii: "\n")).contains { line in
+            guard line.contains(UInt8(ascii: "!")) else { return false }
+            let (found, rest, _) = silent(in: PictureMarkdown.unweaving(String(Substring(line))), markersInline: true)
+            guard found.contains(where: \.isPicture), rest.last?.isWhitespace == true else { return false }
+            return trimmingEnd(of: Substring(rest)).hasSuffix(",")
+        }
+    }
+
     /// What `markdown` holds that reads as nothing, in order: every marker of
     /// ours, and every picture with no description, each as a paragraph of
-    /// its own. `isAll` is whether it holds nothing else but whitespace.
-    private static func silent(in markdown: String, markersInline: Bool) -> (found: [Silent], isAll: Bool) {
+    /// its own. `rest` is all it holds beside them, and `isAll` is whether
+    /// that is only whitespace.
+    private static func silent(in markdown: String, markersInline: Bool) -> (found: [Silent], rest: String, isAll: Bool) {
         let markers = markers(in: markdown).map {
             (range: $0.range, silent: Silent(markdown: $0.marker, isPicture: false, isInline: markersInline))
         }
@@ -244,7 +280,8 @@ package struct TableRowMarkdown {
             position = item.range.upperBound
         }
         rest += bytes[position...]
-        return (found.map(\.silent), trimmingEnd(of: Substring(decoding: rest, as: UTF8.self)).isEmpty)
+        let words = String(decoding: rest, as: UTF8.self)
+        return (found.map(\.silent), words, trimmingEnd(of: Substring(words)).isEmpty)
     }
 
     /// Every marker of ours that `markdown` holds, in order and as written,

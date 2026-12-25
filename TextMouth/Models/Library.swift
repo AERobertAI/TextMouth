@@ -618,6 +618,23 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
         books[index].bookmarks.append(bookmark)
     }
 
+    /// Gives `bookmark`, one of the book `bookID`, the note `label`.
+    ///
+    /// The note was written over a copy of the bookmark, and another device may have deleted it meanwhile. To save the
+    /// note is to keep the bookmark (B214): it comes back as the copy has it, with the note, among the others by the order
+    /// that a merge gives them.
+    mutating func updateBookmarkLabel(bookID: UUID, bookmark: Bookmark, label: String) {
+        guard let book = books.firstIndex(where: { $0.id == bookID }) else { return }
+        if let held = books[book].bookmarks.firstIndex(where: { $0.id == bookmark.id }) {
+            books[book].bookmarks[held].label = label
+        } else {
+            var kept = bookmark
+            kept.label = label
+            books[book].bookmarks.append(kept)
+            books[book].bookmarks.numberByDate()
+        }
+    }
+
     mutating func removeBookmark(bookID: UUID, bookmarkID: UUID) {
         guard let bookIndex = books.firstIndex(where: { $0.id == bookID }) else { return }
         books[bookIndex].bookmarks.removeAll { $0.id == bookmarkID }

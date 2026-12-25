@@ -89,12 +89,12 @@ enum AudioEditorAlerts {
         return tracks.indices.contains(index) ? tracks[index] : nil
     }
 
-    /// Asks whether to start `book`'s edit history over.
-    static func confirmStartOver(_ book: Book, _ window: NSWindow?) async -> Bool {
+    /// Asks whether to start `book`'s edits over, for `reason`.
+    static func confirmStartOver(_ book: Book, _ reason: AudioEditorLauncher.StartOverReason, _ window: NSWindow?) async -> Bool {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = AudioEditorWording.historyUnusableQuestion(book: book.title)
-        alert.informativeText = AudioEditorWording.historyUnusableExplanation
+        alert.messageText = reason.question(book: book.title)
+        alert.informativeText = reason.explanation
         alert.addButton(withTitle: AudioEditorWording.startOverButton)
         alert.addEscapeButton(withTitle: AudioEditorWording.cancelButton)
         return await run(alert, on: window) == .alertFirstButtonReturn

@@ -171,9 +171,9 @@ enum TextReread: Sendable {
     /// braille file characters' name), or nil when that could not be learnt;
     /// and the copy kept of text TextMouth did not write, if any.
     case readAgain(TextCacheUpdate, reading: String?, keptCopy: URL?)
-    /// Nothing changed, for the reason given, in full. `lasts` when the
-    /// book's own file is why, and would be refused again as it is
-    /// (`RereadFailure.isLasting`).
+    /// Nothing changed, for the reason given, in full. `lasts` when what the
+    /// book holds is why, and would be refused again as it is: its own file
+    /// (`RereadFailure.isLasting`), or text the listener edited.
     case refused(String, lasts: Bool = false)
 }
 
@@ -308,8 +308,9 @@ extension LibraryViewModel {
     ///   only a book of its kind, since a book that arrived by sync has no source file here for Book
     ///   Information to offer the encoding by, and nothing is said aloud, unless a sync replaced text
     ///   edited here: then the listener hears where it was kept (`SyncWording.replacedEditedText`).
-    /// - Parameter notingLastingRefusal: Called before a failure returns when the book's file is why, and
-    ///   would be refused again as it is, for a caller that would otherwise try again by itself.
+    /// - Parameter notingLastingRefusal: Called before a failure returns when what the book holds is why, and
+    ///   would be refused again as it is (`TextReread.refused`), for a caller that would otherwise try again by
+    ///   itself.
     func readTextAgain(
         bookID: UUID,
         choosing choice: TextRereadChoice,
@@ -482,9 +483,10 @@ extension LibraryViewModel {
             // the read guesses as an import does.
             if option != .automatic {
                 guard let validated = try validatedChoice(of: option, for: book) else {
-                    return .refused(TextEncodingWording.notValidRefusal(
-                        bookTitle: book.title, encoding: TextEncodingChoices.name(of: option)
-                    ))
+                    return .refused(
+                        TextEncodingWording.notValidRefusal(bookTitle: book.title, encoding: TextEncodingChoices.name(of: option)),
+                        lasts: true
+                    )
                 }
                 chosen = validated
             }
@@ -513,7 +515,7 @@ extension LibraryViewModel {
         // not made for this book, or kept beside the new text, the copies
         // already there noted first.
         if choice.leavesEditedText(of: book), try unwrittenText(of: book, access: access) != nil {
-            return .refused(BookTextEditWording.keptOnReRead(bookTitle: book.title))
+            return .refused(BookTextEditWording.keptOnReRead(bookTitle: book.title), lasts: true)
         }
         let copiesBefore = Set(keptTextCopies(of: book))
         let keptCopy = try keptUnwrittenText(of: book, access: access)
@@ -675,9 +677,10 @@ extension LibraryViewModel {
         do {
             try BrailleBookReader.requireReadable(book.bookFileURL, as: code)
         } catch let error as BrailleFileError {
-            return .refused(BrailleFileCodeWording.notReadableRefusal(
-                bookTitle: book.title, codeName: code.name, reason: error.localizedDescription
-            ))
+            return .refused(
+                BrailleFileCodeWording.notReadableRefusal(bookTitle: book.title, codeName: code.name, reason: error.localizedDescription),
+                lasts: ReaderRefusal.isLasting(error)
+            )
         }
         updated.brailleFileCode = code.id
         return nil

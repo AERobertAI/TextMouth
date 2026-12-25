@@ -20,6 +20,9 @@ package enum OggHeaderReader {
     /// carry is empty.
     package struct Tags: Equatable, Sendable {
         package var title = "", artist = "", album = "", genre = "", date = ""
+        /// The series, the book's number there, and the narrator (FR110,
+        /// FR114), by `AudiobookTags`' rule.
+        package var details = NamedDetails()
         /// The chapters its CHAPTERnnn comments list (FMT17), in their
         /// numbers' order, each with its CHAPTERnnnNAME (empty when it has
         /// none); see `chapters(in:)`.
@@ -706,6 +709,8 @@ package enum OggHeaderReader {
         var index = vendor.next + 4
 
         var values: [String: String] = [:]
+        // Every comment, for the details: a name given again is another narrator's.
+        var texts: [AudiobookTags.Tag] = []
         for _ in 0..<min(Int(count), maxComments) {
             guard let comment = block(at: index) else { break }
             index = comment.next
@@ -713,16 +718,17 @@ package enum OggHeaderReader {
             guard let equals = comment.bytes.firstIndex(of: 0x3D) else { continue }
             let name = String(decoding: comment.bytes[comment.bytes.startIndex..<equals], as: UTF8.self)
                 .uppercased()
-            if values[name] == nil {
-                values[name] = String(decoding: comment.bytes[(equals + 1)...], as: UTF8.self)
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-            }
+            let value = String(decoding: comment.bytes[(equals + 1)...], as: UTF8.self)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if values[name] == nil { values[name] = value }
+            texts.append((name, value))
         }
 
         // The artist is ARTIST, else PERFORMER.
         let artist = values["ARTIST"].flatMap { $0.isEmpty ? nil : $0 } ?? values["PERFORMER"] ?? ""
         return Tags(title: values["TITLE"] ?? "", artist: artist, album: values["ALBUM"] ?? "",
-                    genre: values["GENRE"] ?? "", date: values["DATE"] ?? "", chapters: chapters(in: values))
+                    genre: values["GENRE"] ?? "", date: values["DATE"] ?? "",
+                    details: AudiobookTags.details(of: texts, author: artist), chapters: chapters(in: values))
     }
 
     // MARK: - Chapters (FMT17)

@@ -193,4 +193,16 @@ final class PageImageTextTests: XCTestCase {
             XCTAssertEqual(page.earlierText, missed == nil ? nil : earlier, "\(letters) letters")
         }
     }
+
+    /// Japanese has fewer letters than the same page read as Latin nonsense,
+    /// and stands all the same; a page of Japanese that lost some of its own
+    /// does not, and neither does one that turned into nonsense, or a page of
+    /// English with a few letters of Cyrillic seen in its poor print.
+    func testAPageReadInItsOwnScriptAtLastIsNotTheWorse() {
+        let nonsense = String(repeating: "LUL lJ EA ", count: 12), japanese = "渡し船は六時十分に出た。喫茶店の雨戸はまだ閉まっていた。"
+        XCTAssertNil(PageImageText.lettersMissed(by: japanese, of: nonsense))
+        XCTAssertEqual(PageImageText.lettersMissed(by: "渡し船は六時十分に出た。", of: japanese), 15)
+        XCTAssertEqual(PageImageText.lettersMissed(by: "LUL", of: japanese), 23)
+        XCTAssertEqual(PageImageText.lettersMissed(by: "The gates close early, Оєраті кодрпф.", of: "The gates close early, and dogs travel free with us."), 11)
+    }
 }

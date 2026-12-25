@@ -248,9 +248,11 @@ With nil (`ReadingFlow.unknownSource`), every attribute of the element is search
 
 
 ## VisionTextRecognition
-<!-- id: vision-text-recognition; keys: OCR, RecognizedTextLine, scanned PDF, VNRecognizeTextRequest, LostRows, letters touch, LOST_ROWS_NOT_READ, LONG_LINES_LOST; status: incomplete; issues: T10; src: TextMouth/Parsers/VisionTextRecognition.swift, TextMouth/Parsers/PDFTextRecognizer.swift, TextMouth/Parsers/PageImageReader.swift, TextMouth/Parsers/RecognizedTextLine.swift, TextMouth/Parsers/LostRows.swift, TextMouth/Parsers/LetterRows.swift, TextMouth/Parsers/RowSheet.swift -->
+<!-- id: vision-text-recognition; keys: OCR, languages, VNRecognizeTextRequest, LostRows, PageScripts, LOST_ROWS_NOT_READ, LONG_LINES_LOST, UPRIGHT_LINES_LEFT_OUT; status: incomplete; issues: T10; src: TextMouth/Parsers/VisionTextRecognition.swift, TextMouth/Parsers/PDFTextRecognizer.swift, TextMouth/Parsers/PageImageReader.swift, TextMouth/Parsers/RecognizedTextLine.swift, TextMouth/Parsers/LostRows.swift, TextMouth/Parsers/LetterRows.swift, TextMouth/Parsers/RowSheet.swift -->
 
-VisionTextRecognition is the one text recognition TextMouth runs: Vision's accurate recognizer with language correction, in English, which Vision reads when no language is named (T10).
+VisionTextRecognition is the one text recognition TextMouth runs: Vision's accurate recognizer with language correction.
+It names no language, since the first one named chooses the recognizer for the whole page: with Japanese named, a German page loses letters.
+With none, Vision reads the Latin alphabet, and Cyrillic too on macOS 27, and passes over any other script without an error.
 A scanned PDF's pages (VisionPDFTextRecognizer) and pictures of pages (PageImageReader) both read through it, so both read text in the same order.
 It returns RecognizedTextLine values, each with a box as fractions of the picture, the origin at the bottom left.
 
@@ -264,6 +266,13 @@ It returns RecognizedTextLine values, each with a box as fractions of the pictur
   So long lost rows have sheets of their own, and one of which nothing is found is read once more in parts of about 40 letters (`LetterRow.partings(in:)`), joined into one line again.
   LONG_LINES_LOST says how many needed it.
   A sheet is at most 3,600 pixels high, since Vision reads higher ones badly.
-- **Cancel** is asked before each sheet in a picture's or a comic's reading, and not in a PDF's, which finishes its book.
+- **The model cache** (`com.apple.e5rt.e5bundlecache` in the program's Caches folder): macOS compiles the models at the first reading, which takes a minute or more, and the languages' own at the first look for them.
+  When the disk is nearly full, macOS empties the folder under a running program, and every reading then fails until the program starts again, with an error that names `e5rt_execution_stream_operation`.
+- **Other scripts** (B224): a page of which that reading leaves most unread, and the rows of any page of which it finds nothing, are read once more with `automaticallyDetectsLanguage`.
+  That reading sees letters in drawings and in a table's dots, so it counts only where `PageScripts.othersAre(in:)` finds it mostly in another script, with 4 different letters Vision is sure of, or 10 in all.
+  `PageScripts` learns from a book's pages: a book in another script is read so at once, and in one known to be Latin a page with hardly a word isn't looked at twice.
+  Which scripts there are depends on the system's version, so the code lists none.
+  Chinese and Japanese set down the page come back only in scraps, which are left out: UPRIGHT_LINES_LEFT_OUT says how many.
+- **Cancel** is asked before each second reading in a picture's or a comic's reading, and not in a PDF's, which finishes its book.
 
 Error codes that mean recognition cannot run in the process at all (unavailableCodes) are told apart from a failure on one picture.

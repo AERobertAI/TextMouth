@@ -274,15 +274,23 @@ struct ImportedFileMetadata {
     /// The version of the braille books' reader. 1.1.0: a BRF's title and
     /// author are read from its braille title page (`BrailleTitlePage`), so
     /// each braille book is read again once at launch, and no other format's
-    /// book is (`readerVersion(for:)`).
-    static let brailleReaderVersion = "1.1.0"
+    /// book is (`readerVersion(for:)`). 1.2.0: as `detailsReaderVersion`, for
+    /// an eBraille book.
+    static let brailleReaderVersion = "1.2.0"
+    /// The version of the reader of the formats that may name a series or a
+    /// narrator, which 1.1.0 reads (`details`; FR110, FR114).
+    static let detailsReaderVersion = "1.1.0"
 
     /// The version of the reader of `format`'s metadata: what a row of that
     /// format is stamped with, and what the launch refresh compares its stamp
     /// with, so a better reader of one format reads only that format's books
     /// again.
     static func readerVersion(for format: BookFormat) -> String {
-        format == .braille ? brailleReaderVersion : readerVersion
+        switch format {
+        case .braille: return brailleReaderVersion
+        case .epub, .fictionBook, .comic, .daisy, .audio: return detailsReaderVersion
+        default: return readerVersion
+        }
     }
 
     /// Whether this reader opens a file of `format` at all: a plain text,
@@ -302,6 +310,8 @@ struct ImportedFileMetadata {
 
     var title: String
     var author = Book.unknownAuthor
+    /// The series, the book's number there, and the narrator (FR110, FR114).
+    var details = NamedDetails()
     /// Everything an EPUB's package document says about the book.
     var epub: EPUBMetadata?
     /// Caption books can name a language without any EPUB metadata.
@@ -351,18 +361,19 @@ struct ImportedFileMetadata {
         brailleReading: (table: String, fileCode: String?)? = nil
     ) throws -> ImportedFileMetadata {
         var metadata = ImportedFileMetadata(title: fallbackTitle ?? url.deletingPathExtension().lastPathComponent)
-        /// Adopts the title and author a format's metadata names, keeping
-        /// the defaults for any it leaves empty.
-        func adopt(title: String, author: String) {
+        /// Adopts the title, the author, and the details a format's metadata
+        /// names, keeping the defaults for any it leaves empty.
+        func adopt(title: String, author: String, details: NamedDetails = NamedDetails()) {
             if !title.isEmpty { metadata.title = title }
             if !author.isEmpty { metadata.author = author }
+            metadata.details = details
         }
 
         switch format {
         case .epub:
             if let epub = try ImportCancellation.attempt({ try EPUBParser.readMetadata(url: url) }) {
                 metadata.epub = epub
-                adopt(title: epub.title, author: epub.author)
+                adopt(title: epub.title, author: epub.author, details: epub.details)
             }
         case .docx:
             // Title and author from the document's core properties.
@@ -394,7 +405,7 @@ struct ImportedFileMetadata {
             // book only because its package document said so
             // (`BookFormat.promotingEBraille(_:at:)`).
             if let named = EBraillePackage.readMetadata(from: url) {
-                adopt(title: named.title, author: named.author)
+                adopt(title: named.title, author: named.author, details: named.epub.details)
                 metadata.epub = named.epub
             }
         case .braille:
@@ -442,12 +453,12 @@ struct ImportedFileMetadata {
                 adopt(title: named.title, author: named.author)
             }
         case .fictionBook:
-            // Title, author, language, publisher, year, and ISBN from the
-            // book's description (FMT26), kept as an EPUB's are. A damaged
-            // file keeps the defaults, and the import's own reading of the
-            // text fails with its sentence.
+            // Title, author, series, language, publisher, year, and ISBN
+            // from the book's description (FMT26), kept as an EPUB's are. A
+            // damaged file keeps the defaults, and the import's own reading
+            // of the text fails with its sentence.
             if let named = try ImportCancellation.attempt({ try FictionBookParser.readMetadata(url: url) }) {
-                adopt(title: named.title, author: named.author)
+                adopt(title: named.title, author: named.author, details: named.details)
                 metadata.epub = named
             }
         case .spreadsheet:
@@ -455,10 +466,11 @@ struct ImportedFileMetadata {
             let named = try SpreadsheetReader.readMetadata(from: url)
             adopt(title: named.title ?? "", author: named.author ?? "")
         case .comic:
-            // Title and writer from the archive's ComicInfo.xml (FMT34), when
-            // it names them; an archive without one keeps its file's name.
+            // Title, writer, and series from the archive's ComicInfo.xml
+            // (FMT34), when it names them; an archive without one keeps its
+            // file's name.
             if let named = try PageImageArchive.metadata(ofArchiveAt: url) {
-                adopt(title: named.title ?? "", author: named.author ?? "")
+                adopt(title: named.title ?? "", author: named.author ?? "", details: named.details)
             }
         case .slides:
             // Title and author from the deck's own properties (FMT33, FMT36),
@@ -468,15 +480,15 @@ struct ImportedFileMetadata {
             let named = try SlideBookReader.readMetadata(from: url)
             adopt(title: named.title, author: named.author)
         case .daisy:
-            // Title and author from the OPF or ncc.html.
+            // Title, author, and narrator from the OPF or ncc.html.
             if let daisy = try ImportCancellation.attempt({
                 try DAISYParser.readMetadata(in: daisyProvider ?? DAISYParser.makeFileProvider(from: url))
             }) {
-                adopt(title: daisy.title, author: daisy.author)
+                adopt(title: daisy.title, author: daisy.author, details: NamedDetails(narrators: daisy.narrators))
             }
         case .audio:
             let tags = audioTags(of: url)
-            adopt(title: tags.title, author: tags.artist)
+            adopt(title: tags.title, author: tags.artist, details: tags.details)
             if !tags.album.isEmpty { metadata.audioAlbum = tags.album }
             if !tags.genre.isEmpty { metadata.audioGenre = tags.genre }
             if !tags.year.isEmpty { metadata.audioYear = tags.year }
@@ -546,6 +558,14 @@ struct ImportedFileMetadata {
         if let tag = language.flatMap(ExportBookDetails.languageTag) { captionLanguage = tag }
     }
 
+    /// The series and the narrator of the book whose tracks lie in `folder`
+    /// (FR110, FR114): what its first track's tags name, since the tracks of
+    /// one book are tagged alike. `scan` says which files are tracks.
+    static func details(ofTracksIn folder: URL, scan: AudioBookParser.TrackScan) -> NamedDetails {
+        guard let first = try? AudioBookParser.audioFiles(in: folder, scan: scan).first else { return NamedDetails() }
+        return audioTags(of: first).details
+    }
+
     /// The common metadata tags of the audio file at `url`, read through
     /// AVFoundation's asynchronous loading while this thread waits, as an
     /// import runs off the main thread. Reading tags never throws, so the
@@ -561,7 +581,8 @@ struct ImportedFileMetadata {
     private static func audioTags(of url: URL) -> AudioMetadata {
         _ = OwnAudioBytes(path: url.path)?.readUpTo(at: 0, count: 1)
         if let own = OwnAudioConverter.tags(of: url) {
-            return AudioMetadata(title: own.title, artist: own.artist, album: own.album, genre: own.genre, year: own.date)
+            return AudioMetadata(title: own.title, artist: own.artist, album: own.album, genre: own.genre, year: own.date,
+                                 details: own.details)
         }
         let ffmpeg = FFmpegAudioConverter.tool
         return (try? AsyncBridge.waitForResult(reading: url, timeLimit: AsyncBridge.audioTagsTimeLimit) {
@@ -1249,6 +1270,9 @@ enum FileImportService {
         if repaired.localSkipBackwardUnit == nil {
             repaired.localSkipBackwardUnit = managedPackageBook.localSkipBackwardUnit
         }
+        if !repaired.hasUnreadableDetails {
+            repaired.details = repaired.details.filled(from: managedPackageBook.details)
+        }
 
         return repaired
     }
@@ -1501,6 +1525,7 @@ enum FileImportService {
                 // names from elsewhere than the file the refresh reads, and
                 // a package keeps the record it carries.
                 handEdits: .noneSinceImport,
+                details: BookDetails(metadata.details),
                 // A braille book keeps the table it is read with (FMT21): the
                 // Braille setting's, as it stands for this import. Every
                 // later reading of the book uses this one, and one of this
@@ -3433,6 +3458,7 @@ enum FileImportService {
                 id: bookID,
                 title: metadata.title,
                 author: metadata.author,
+                details: metadata.details,
                 audioDirectory: audioDirectory,
                 md5Hash: hash,
                 folderPath: folderPath,
@@ -3701,6 +3727,8 @@ enum FileImportService {
                 id: bookID,
                 title: title,
                 author: author,
+                // Read here, before the conversion, which keeps fewer tags.
+                details: ImportedFileMetadata.details(ofTracksIn: audioDirectory, scan: .importing),
                 audioDirectory: audioDirectory,
                 md5Hash: hash,
                 folderPath: folderPath,
@@ -3730,6 +3758,7 @@ enum FileImportService {
         id: UUID,
         title: String,
         author: String,
+        details: NamedDetails,
         audioDirectory: URL,
         md5Hash: String,
         folderPath: String,
@@ -3747,7 +3776,8 @@ enum FileImportService {
             folderPath: folderPath,
             dateAdded: dateAdded,
             tmbDirectoryName: staging.name,
-            sourceFilePath: source.path
+            sourceFilePath: source.path,
+            details: BookDetails(details)
         )
     }
 

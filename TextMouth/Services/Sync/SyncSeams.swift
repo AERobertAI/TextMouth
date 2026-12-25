@@ -99,6 +99,8 @@ struct SyncStatus: Equatable, Sendable {
     var removalsWaiting = 0
     /// How many books "All books" would download but cannot, for want of room on this device (FR45).
     var booksShortOfRoom = 0
+    /// What of the library doesn't sync, since this version can't read it (B134).
+    var unreadable = SyncUnreadableParts()
 }
 
 /// Makes the folder access for a bookmark; the iPhone sets its own.
@@ -211,6 +213,10 @@ enum SyncActivity {
     /// then no feed key is recorded or applied, and nothing reads as a feed removed. The host's
     /// `applySync` carries out `SyncApplication.feeds`.
     var syncFeeds: [Feed]? { get }
+    /// The lists of rules (FR117), as they are at this moment: they are read with the library, with nothing
+    /// awaited in between, so no record takes what a merge has just written for a change made here. The host's
+    /// `applySync` carries out `SyncApplication.rules`.
+    var syncRules: SyncRuleFiles { get }
     /// Where `book`'s package is on this device; the library's own place for it by default.
     func syncPackage(of book: Book) -> BookPackage
     /// Whether the book `id` is in use now (open in a reader, being edited, exported, transcribed, or
@@ -224,7 +230,7 @@ enum SyncActivity {
     func loadWebBookForSync(_ id: UUID) async throws
     /// Brings a book this device holds to a shared value another device chose for it (FU25): a text
     /// encoding, a braille table, braille file characters, an HTML book's reading, or how a book's
-    /// tables are read (`BookSharedValues.all`). A book never read here takes the value for its first
+    /// tables are read (`BookSharedValues.choices`). A book never read here takes the value for its first
     /// reading; one read here is read again with it, its places moving with the text, when it is free
     /// and its file is here.
     func syncApplySharedValue(_ update: SyncSharedValueUpdate) async -> SyncSharedValueOutcome
@@ -243,6 +249,9 @@ extension SyncLibraryHost {
 
     /// A host that keeps no feeds leaves them alone.
     var syncFeeds: [Feed]? { nil }
+
+    /// A host that keeps no rules has none to sync.
+    var syncRules: SyncRuleFiles { SyncRuleFiles() }
 
     /// A host that keeps no removed books has none to put back.
     func returnRemovedBooks(_ ids: Set<UUID>) async -> Bool { false }

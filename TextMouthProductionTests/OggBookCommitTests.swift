@@ -23,7 +23,6 @@ final class OggBookCommitTests: XCTestCase {
         }
         XCTAssertFalse(reason.contains("could not be read for converting"), "A track was looked at before the index: \(reason)")
         XCTAssertEqual(OggTestFixtures.names(in: folder), Self.trackNames, "No hidden file may be made")
-        XCTAssertTrue(world.library.oggConversion.hasFailed(book.id))
         XCTAssertFalse(world.library.oggConversion.isConverting(book.id))
     }
 

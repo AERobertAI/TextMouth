@@ -105,6 +105,9 @@ struct SyncCenterEnvironment {
     @Published private(set) var status = SyncStatus()
     /// The books kept on all devices, from the registers (section 16).
     @Published private(set) var keptBookIDs: Set<UUID> = []
+    /// The rules of each list that stand in more than one version, since several devices changed the same one before
+    /// they synced (FR117, `SyncRules.versions(of:in:)`). The lists' screens name them.
+    @Published private(set) var ruleVersions: [SyncRuleList: [[String]]] = [:]
     /// The ID of the store this device syncs with, nil while sync is off: what a placeholder's
     /// pointer names (`StoreFetch.placeholderPointer`).
     private(set) var storeID: UUID?
@@ -127,6 +130,8 @@ struct SyncCenterEnvironment {
     /// The bookmark of the sync folder in use, kept in `SyncPreferences`.
     private var bookmark: Data?
     private var local: SyncLocalFiles?
+    /// The store's files here while `installTask` looks whether this library may use them; nil before and after.
+    private var installing: SyncLocalFiles?
     private var scheduler = SyncScheduler()
     private var recorder: SyncRecorder?
     /// The run going now, and the moments that came during it, folded into one.
@@ -162,6 +167,9 @@ struct SyncCenterEnvironment {
     private var lastPath: NetworkPathReport?
     /// The shared values the host left alone in this run of the app, by key (`applySharedValues`).
     private var sharedValuesLeft: [SyncKey: JSONValue] = [:]
+    /// The shared values whose book could not be read again for now, by key: the value, how often it was tried, and when
+    /// the next try is due (`applySharedValues`).
+    private var sharedValuesFailed: [SyncKey: (value: JSONValue, tries: Int, due: Date)] = [:]
     /// Books whose copy is made and whose upload is awaited, with what they hold.
     private var awaitingUpload: [UUID: AwaitingBook] = [:]
     /// Books refused by the backup (a symbolic link, an error), not tried again this launch.
@@ -193,7 +201,6 @@ struct SyncCenterEnvironment {
     private struct BackupCandidate: Sendable {
         var bookID: UUID
         var package: URL
-        var source: String
         /// The package's size in bytes, scanned once for the run.
         var bytes: Int64
         /// The manifest the registers name for the book already, or nil for a book never backed up.
@@ -201,8 +208,6 @@ struct SyncCenterEnvironment {
         /// Whether a book whose content the registers lack holds this store's pointer already: a version
         /// recorded before, as a library restored from a backup holds it, which is recorded as old as it is.
         var tracked: Bool
-        /// The book's content for a manifest name.
-        var content: @Sendable (String) -> SyncContent
     }
 
     /// A center in `environment`; nil means the live one.
@@ -225,23 +230,31 @@ struct SyncCenterEnvironment {
         self.dataDirectory = dataDirectory
         let preferences = environment.preferences
         installTask?.cancel()
+        installing = nil
         guard let bookmark = SyncPreferences.bookmark.read(from: preferences),
               let storeID = SyncPreferences.storeID.read(from: preferences) else { return }
         let files = SyncLocalFiles(dataDirectory: dataDirectory, storeID: storeID)
+        installing = files
         // R6 and this store's files are looked at off the main actor (R2); sync is on once they are found.
         installTask = Task { [weak self] in
-            guard let self, await self.libraryIsLocal(dataDirectory) else { return }
-            let hasStoreFiles = await Task.detached { FileManager.default.fileExists(atPath: files.deviceURL.path) }.value
-            guard hasStoreFiles, !Task.isCancelled, self.dataDirectory == dataDirectory else { return }
-            guard self.activate(bookmark: bookmark, storeID: storeID) else { return }
+            guard let self else { return }
+            var mayStart = await self.libraryIsLocal(dataDirectory)
+            if mayStart { mayStart = await Task.detached { FileManager.default.fileExists(atPath: files.deviceURL.path) }.value }
+            // Whoever cancelled this look has said what comes after it.
+            guard !Task.isCancelled else { return }
+            self.installing = nil
+            guard mayStart, self.activate(bookmark: bookmark, storeID: storeID) else { return }
             self.moment(.launch)
         }
     }
 
     /// Only a local command writes a removal receipt. The sync applier uses
     /// the same package operations but already has the other device's mark.
+    ///
+    /// A launch's look at the store's files takes a moment, and a book removed before it ends gets its receipt too: the
+    /// engine that opens after it sends the removal (B228).
     func removing<T>(_ book: UUID, from source: any SyncLibraryHost, perform: () throws -> T) throws -> T {
-        guard host === source, let local else { return try perform() }
+        guard host === source, let local = local ?? installing else { return try perform() }
         return try local.removing(book, at: environment.now(), perform: perform)
     }
 
@@ -270,10 +283,12 @@ struct SyncCenterEnvironment {
         writers = [:]
         deviceNames = [:]
         sharedValuesLeft = [:]
+        sharedValuesFailed = [:]
         scheduler.turnOff()
         SyncActivity.set(false)
         status = SyncStatus()
         keptBookIDs = []
+        ruleVersions = [:]
     }
 
     /// Starts the engine (off the main actor) and the timers for the store `storeID` in the folder
@@ -396,6 +411,7 @@ struct SyncCenterEnvironment {
     /// Forgets the folder; deletes nothing, on this device or in the cloud.
     func stop() {
         installTask?.cancel()
+        installing = nil
         // A batch held back was never confirmed. Joining again is then the way to have its books back here.
         local?.forgetHeldRemovals()
         deactivate()
@@ -662,9 +678,9 @@ struct SyncCenterEnvironment {
         }
         // The library is read after the flags are looked at, and nothing awaits in between.
         let library = host.library
-        let feeds = host.syncFeeds
+        let feeds = host.syncFeeds, rules = host.syncRules
         // A record that throws leaves what was held as it was.
-        try? await record(library, feeds: feeds, with: engine)
+        try? await record(library, feeds: feeds, rules: rules, with: engine)
         let pending = await engine.pendingChanges()
         if self.engine === engine { status.pendingChanges = pending }
     }
@@ -675,22 +691,31 @@ struct SyncCenterEnvironment {
         guard engine === candidate else { throw CancellationError() }
     }
 
-    /// Records what `library` and `feeds` changed, and reports the removals held back.
-    private func record(_ library: Library, feeds: [Feed]?, with engine: SyncEngine) async throws {
+    /// Records what `library`, `feeds`, and `rules` changed, and reports the removals held back.
+    private func record(_ library: Library, feeds: [Feed]?, rules: SyncRuleFiles, with engine: SyncEngine) async throws {
         try requireCurrent(engine)
         let readAgain = wasReadAgain
         let requests = try local?.removalIDs() ?? []
         wasReadAgain = false
-        let result = try await engine.record(library: library, feeds: feeds, readAgain: readAgain, removalIDs: requests)
+        let result = try await engine.record(library: library, feeds: feeds, rules: rules, readAgain: readAgain, removalIDs: requests)
         try requireCurrent(engine)
         let newlyHeld = result.heldRemovals > 0 && status.heldRemovals != result.heldRemovals
         status.heldRemovals = result.heldRemovals
         status.heldFeedRemovals = result.heldFeedRemovals
+        status.unreadable = result.unreadable
         if newlyHeld, !status.isSyncing {
             environment.announce(heldRemovalReport)
         }
         // The next sync applies even if it reads nothing new: the store's newer values are for a row that was away.
         if result.returnsBooks { applyAgain = true }
+        try await findRuleVersions(with: engine)
+    }
+
+    /// Takes up which rules stand in more than one version now (FR117).
+    private func findRuleVersions(with engine: SyncEngine) async throws {
+        let versions = await engine.ruleVersions()
+        try requireCurrent(engine)
+        if versions != ruleVersions { ruleVersions = versions }
     }
 
     /// The same count and next action the Sync section gives.
@@ -859,13 +884,16 @@ struct SyncCenterEnvironment {
             recorder?.isApplying = true
             // Reset however this ends: a record that throws must not leave recording off for good.
             defer { recorder?.isApplying = false }
-            var source: Library, sourceFeeds: [Feed]?, application: SyncApplication
+            var source: Library, sourceFeeds: [Feed]?, sourceRules: SyncRuleFiles, application: SyncApplication
             repeat {
                 source = host.library
                 // The feeds are read with the library, so the merge is made from the subscriptions recorded (FR56).
                 sourceFeeds = host.syncFeeds
-                try await record(source, feeds: sourceFeeds, with: engine)
-                application = await engine.application(for: source, feeds: sourceFeeds, voices: host.availableVoiceIDs)
+                sourceRules = host.syncRules
+                try await record(source, feeds: sourceFeeds, rules: sourceRules, with: engine)
+                application = await engine.application(
+                    for: source, feeds: sourceFeeds, rules: sourceRules, voices: host.availableVoiceIDs
+                )
                 // A book that was removed here and that the merge puts back comes with its own files where the device
                 // still has them (FR103), and the merge is made again from its row.
             } while await host.returnRemovedBooks(application.addedBookIDs)
@@ -886,7 +914,7 @@ struct SyncCenterEnvironment {
             try requireCurrent(engine)
             // The choices another device made of how a book is read (FU25): each key lands once its book
             // follows it, and a book that is busy is asked again at the next sync.
-            let values = await applySharedValues(application.sharedValueUpdates, host: host)
+            let values = await applySharedValues(application.sharedValueUpdates, host: host, asked: reason == .syncNow)
             applied.formUnion(values.landed)
             try requireCurrent(engine)
             // Keys the host left alone are applied again at the next sync, and so are feeds' keys
@@ -997,8 +1025,8 @@ struct SyncCenterEnvironment {
                     let next = queue.removeFirst()
                     // A book over what is left of the local budget waits, unless nothing is held: then it goes alone.
                     if held > 0, held + next.bytes > budget { break }
-                    // Replaced or moved since the scan: the next run looks at the book where it is then.
-                    guard await self.stillBackingUp(next.bookID, in: next.package, with: engine) else {
+                    // Replaced, moved or in use since the scan: the next run looks at the book as it is then.
+                    guard let book = await self.rowToCopy(next, with: engine) else {
                         await self.noteBackupDone(next.bookID)
                         continue
                     }
@@ -1015,7 +1043,7 @@ struct SyncCenterEnvironment {
                             mayFetch: { bytes in mayDownload && bytes <= free - StoreBackupBudget.reserve },
                             mayReplace: { [weak self] in await self?.isFree(next.bookID) ?? false }
                         )
-                        let result = try backup.back(up: next.package, bookID: next.bookID, source: next.source, budget: held == 0 ? .max : budget - held)
+                        let result = try backup.back(up: next.package, bookID: next.bookID, source: book.bookFileURL.lastPathComponent, budget: held == 0 ? .max : budget - held)
                         // None of the book's traveling files differs after all (a file was only touched): the
                         // registers name this version already, and nothing is recorded.
                         if result.manifestName == next.recorded {
@@ -1024,7 +1052,7 @@ struct SyncCenterEnvironment {
                         }
                         let waiting = AwaitingBook(
                             result: result, bytes: result.bytesCopied, package: next.package,
-                            content: next.content(result.manifestName), replaces: next.recorded, joining: next.tracked, scanned: scannedAt
+                            content: SyncContent(manifest: result.manifestName, of: book), replaces: next.recorded, joining: next.tracked, scanned: scannedAt
                         )
                         await self.noteCopied(next.bookID, waiting)
                         await self.finishUpload(of: next.bookID, waiting, backup: backup, engine: engine)
@@ -1085,25 +1113,13 @@ struct SyncCenterEnvironment {
 
     /// What the library says of a book the backup may take: no file work is needed to read it.
     private struct BackupRow: Sendable {
-        var bookID: UUID
+        var book: Book
         var package: URL
-        var source: String
-        var isPackage: Bool
-        var isText: Bool
-        var format: BookFormat
-        var dateAdded: Date
-        var md5Hash: String
-        var totalWordCount: Int?
-        var audioDuration: TimeInterval?
         /// The manifest the registers name for the book, and the one this device holds; nil for none.
         var recorded: String?
         var held: String?
-
-        /// What this device knows of a book that has no register yet.
-        func content(_ manifest: String) -> SyncContent {
-            SyncContent(manifest: manifest, format: format, dateAdded: dateAdded, md5Hash: md5Hash,
-                        totalWordCount: totalWordCount, audioDuration: audioDuration)
-        }
+        var bookID: UUID { book.id }
+        var source: String { book.bookFileURL.lastPathComponent }
     }
 
     /// What the backup's scan found: the books to back up, and the books whose package holds another version
@@ -1133,17 +1149,14 @@ struct SyncCenterEnvironment {
             // A book in use is looked at once it is free: a file half written is never a version of the book.
             if recorded != nil, host.isBookBusyForSync(book.id) { return nil }
             let package = host.syncPackage(of: book)
-            return BackupRow(
-                bookID: book.id, package: package.url, source: book.bookFileURL.lastPathComponent, isPackage: package.isPackage, isText: !book.format.isAudio, format: book.format,
-                dateAdded: book.dateAdded, md5Hash: book.md5Hash, totalWordCount: book.totalWordCount, audioDuration: book.audioDuration,
-                recorded: recorded, held: held[book.id]?.manifest
-            )
+            guard package.isPackage else { return nil }
+            return BackupRow(book: book, package: package.url, recorded: recorded, held: held[book.id]?.manifest)
         }
         let looked = await Task.detached { () -> (found: [(BackupRow, Int64, Bool)], otherVersions: [SyncContentUpdate]) in
             var found: [(BackupRow, Int64, Bool)] = []
             var otherVersions: [SyncContentUpdate] = []
             for row in rows {
-                guard row.isPackage, FileManager.default.fileExists(atPath: row.package.path) else { continue }
+                guard FileManager.default.fileExists(atPath: row.package.path) else { continue }
                 // Whether a first copy's package names this store's version of the book already.
                 var tracked = false
                 if let recorded = row.recorded {
@@ -1164,7 +1177,7 @@ struct SyncCenterEnvironment {
                         // Even before this device has the register, its
                         // older pointer can name a revision it missed.
                         if pointer.needsSourceCheck(in: row.package, source: row.source) {
-                            otherVersions.append(SyncContentUpdate(bookID: row.bookID, content: row.content(pointer.manifest)))
+                            otherVersions.append(SyncContentUpdate(bookID: row.bookID, content: SyncContent(manifest: pointer.manifest, of: row.book)))
                             continue
                         }
                         tracked = true
@@ -1182,13 +1195,11 @@ struct SyncCenterEnvironment {
         // The status counts books: a changed book's next version adds none.
         status.booksToBackUp = contents.count + found.filter { $0.0.recorded == nil }.count
         status.booksBackedUp = contents.count
-        let ordered = StoreBackup.order(found.map { StoreBackupCandidate(bookID: $0.0.bookID, isText: $0.0.isText, bytes: $0.1) })
+        let ordered = StoreBackup.order(found.map { StoreBackupCandidate(bookID: $0.0.bookID, isText: !$0.0.book.format.isAudio, bytes: $0.1) })
         let byID = Dictionary(found.map { ($0.0.bookID, $0) }, uniquingKeysWith: { first, _ in first })
         let candidates = ordered.compactMap { candidate -> BackupCandidate? in
             guard let (row, bytes, tracked) = byID[candidate.bookID] else { return nil }
-            return BackupCandidate(bookID: row.bookID, package: row.package, source: row.source, bytes: bytes, recorded: row.recorded, tracked: tracked) { manifest in
-                row.content(manifest)
-            }
+            return BackupCandidate(bookID: row.bookID, package: row.package, bytes: bytes, recorded: row.recorded, tracked: tracked)
         }
         return BackupScan(candidates: candidates, otherVersions: looked.otherVersions)
     }
@@ -1209,8 +1220,14 @@ struct SyncCenterEnvironment {
         }
         // A removal can precede the recorder. Check the current row too, then
         // let the engine check for a removal or competing version in one step.
-        guard await stillBackingUp(id, in: waiting.package, with: engine),
-              (try? await engine.recordContent(
+        guard await stillBackingUp(id, in: waiting.package, with: engine) else {
+            await self.forgetAwaiting(id)
+            return
+        }
+        // A stop between the record and the pointer isn't to pass for another device's version (B236). A pointer that
+        // can't be written now stays as it was, and the version is recorded all the same.
+        try? StoreFetch.noteRecording(waiting.result.manifestName, in: waiting.package)
+        guard (try? await engine.recordContent(
                   waiting.content, for: id, replacing: waiting.replaces, scanned: waiting.scanned, joining: waiting.joining
               )) == true else {
             await self.forgetAwaiting(id)
@@ -1231,6 +1248,18 @@ struct SyncCenterEnvironment {
     /// book.
     private func stillBackingUp(_ id: UUID, in package: URL, with candidate: SyncEngine) -> Bool {
         self.package(of: id, with: candidate) == package
+    }
+
+    /// The row of a book whose turn in the backup has come, or nil where the next run is to look at it: once it isn't in
+    /// the scan's package any more, and while a changed one is in use, as at the scan.
+    ///
+    /// A run can last hours. With the row of the scan, a file that an edit has replaced since would go up with the
+    /// checksum of the one before, and on another device the book would pass for a copy of that one, perhaps the last
+    /// (B218).
+    private func rowToCopy(_ next: BackupCandidate, with candidate: SyncEngine) -> Book? {
+        guard stillBackingUp(next.bookID, in: next.package, with: candidate), let host,
+              next.recorded == nil || !host.isBookBusyForSync(next.bookID) else { return nil }
+        return host.bookByID(next.bookID)
     }
 
     /// Where the book `id` is now, or nil once it is removed, or once another library than the scan's is here.
@@ -1279,7 +1308,7 @@ struct SyncCenterEnvironment {
     private func updateContents(_ updates: [SyncContentUpdate], host: any SyncLibraryHost, mayDownload: Bool) async -> Set<SyncKey> {
         guard !updates.isEmpty, let access, let storeID, let local, let dataDirectory else { return [] }
         let staging = local.stagingFolder
-        let room = environment.freeSpace(dataDirectory) - StoreBackupBudget.reserve
+        let freeSpace = environment.freeSpace
         var landed = Set<SyncKey>()
         for update in updates {
             // The library is read anew for each book: the fetch before it took time.
@@ -1311,11 +1340,16 @@ struct SyncCenterEnvironment {
                     return try await fetch.update(
                         package: package.url, to: update.content.manifest, takesDerivedText: takesDerivedText,
                         source: book.bookFileURL.lastPathComponent,
-                        mayFetch: { bytes in mayDownload && bytes <= room },
+                        // Read for each book: the ones before it may have filled the disk (FU21).
+                        mayFetch: { bytes in mayDownload && bytes <= freeSpace(dataDirectory) - StoreBackupBudget.reserve },
                         // Asked again once the files are here: the book may have been opened meanwhile.
                         mayReplace: { [weak self] in await self?.mayReplaceFiles(of: id) ?? false }
                     )
                 }
+                // Asked once more: Replace Existing can have put another package in its place as the files moved in. The
+                // row must not take a file name from the old one, and the next sync brings this version to the new (B227).
+                // A package that only moved to another folder keeps its name, and is up to date.
+                guard host.bookByID(id)?.tmbDirectoryName == book.tmbDirectoryName else { continue }
                 host.syncDidUpdateContent(bookID: book.id, content: update.content, outcome: outcome)
                 landed.insert(key)
             } catch SyncProblem.notASyncFolder {
@@ -1331,11 +1365,15 @@ struct SyncCenterEnvironment {
     // MARK: Another device's choice of how a book is read (FU25)
 
     /// Has the host carry out each of `updates` (`SyncLibraryHost.syncApplySharedValue`), one at a time.
-    /// Returns the keys that landed, and whether any book was busy and waits for the next sync. A value
+    /// Returns the keys that landed, and whether any book waits for a later sync. A value
     /// the host left alone (an import's guess for a book already read here, a file the value does not
     /// read) is not offered again in this run of the app, so no sync reads a book again for nothing.
+    ///
+    /// A sync comes every few minutes while a person reads, and each try reads the book's whole file. So a book that
+    /// failed (B93) is due after ten minutes, then twenty, and so on up to a day, and at once with Sync Now, which `asked`
+    /// says this is.
     private func applySharedValues(
-        _ updates: [SyncSharedValueUpdate], host: any SyncLibraryHost
+        _ updates: [SyncSharedValueUpdate], host: any SyncLibraryHost, asked: Bool
     ) async -> (landed: Set<SyncKey>, waiting: Bool) {
         var landed = Set<SyncKey>()
         var waiting = false
@@ -1344,9 +1382,21 @@ struct SyncCenterEnvironment {
                 waiting = true
                 break
             }
+            let failed = sharedValuesFailed[update.key].flatMap { $0.value == update.value ? $0 : nil }
+            if let failed, !asked, environment.now() < failed.due {
+                waiting = true
+                continue
+            }
             switch await host.syncApplySharedValue(update) {
-            case .landed: landed.insert(update.key)
+            case .landed:
+                landed.insert(update.key)
+                sharedValuesFailed[update.key] = nil
             case .waits: waiting = true
+            case .failed:
+                let tries = (failed?.tries ?? 0) + 1
+                let pause = min(TimeInterval(600 << min(tries - 1, 8)), 24 * 60 * 60)
+                sharedValuesFailed[update.key] = (update.value, tries, environment.now().addingTimeInterval(pause))
+                waiting = true
             case .left: sharedValuesLeft[update.key] = update.value
             }
         }

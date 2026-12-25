@@ -21,6 +21,8 @@ import XCTest
         whileRecording?()
         return nil
     }
+    /// The lists of rules the host keeps (FR117).
+    var syncRules = SyncRuleFiles()
     /// How often the center asked for the device's voices, and which it has.
     var voiceReads = 0
     var availableVoiceIDs: Set<String>? {
@@ -42,12 +44,24 @@ import XCTest
     func returnLostPackages(of contents: [UUID: SyncContent], storeID: UUID, staging: URL, deletedInFinder: Bool) async {
         lostPackageLooks.append((Set(contents.keys), deletedInFinder, appliedCount))
     }
+    /// What another device's reading choice for a book comes to here, and how often the center gave the host one.
+    var sharedValueOutcome = SyncSharedValueOutcome.landed
+    var sharedValueTries = 0
+    func syncApplySharedValue(_ update: SyncSharedValueUpdate) async -> SyncSharedValueOutcome {
+        sharedValueTries += 1
+        return sharedValueOutcome
+    }
     func applySync(_ application: SyncApplication, from start: Library) async -> Set<SyncKey> {
         appliedCount += 1
         lastStart = start
         lastAdded = application.addedBookIDs
         if let pauseApply { await pauseApply() }
-        return defersEverything ? [] : application.appliedKeys
+        guard !defersEverything else { return [] }
+        // The text rules are the one part of a merge that this host carries out, so the next record finds them (FR117).
+        for merged in application.rules.changed where merged.list == .text {
+            syncRules.text = merged.textRules(keeping: syncRules.text ?? [])
+        }
+        return application.appliedKeys
     }
     func syncDidApply(keptBookIDs: Set<UUID>, mayDownload: Bool) { lastKept = keptBookIDs }
 }
@@ -90,6 +104,8 @@ final class SyncCenterTests: XCTestCase {
         private var asked: [TimeInterval] = []
         /// The time now.
         var now: Date { lock.withLock { time } }
+        /// Moves the time on by `seconds`, with no sleep.
+        func pass(_ seconds: TimeInterval) { lock.withLock { time += seconds } }
         /// How long each sleep asked for since `run(sleeps:)` was to last, in order.
         var sleeps: [TimeInterval] { lock.withLock { asked } }
         /// Lets the next `count` sleeps be over at once.
@@ -415,6 +431,46 @@ final class SyncCenterTests: XCTestCase {
         XCTAssertEqual(try presence(of: kept, in: world), .bool(true), "no stale request or inferred deletion")
     }
 
+    /// A book removed as the Library appears, while the launch still looks whether this library syncs, is removed on the
+    /// other devices like any other. It got no receipt, so they kept it, and offered it to this device again (B228).
+    func testARemovalRightAfterLaunchIsNoted() async throws {
+        let world = try makeWorld()
+        let gone = SyncTestFixtures.book(), kept = SyncTestFixtures.book()
+        world.host.library = library([gone, kept])
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        let files = SyncLocalFiles(dataDirectory: world.dataDirectory, storeID: try XCTUnwrap(world.center.storeID))
+
+        let second = laterLaunch(world)
+        second.install(host: world.host, dataDirectory: world.dataDirectory)
+        XCTAssertFalse(second.status.isOn, "nothing has had the main thread since the launch")
+        try second.removing(gone.id, from: world.host) { world.host.library = library([kept]) }
+        XCTAssertEqual(try files.removalIDs().count, 1)
+        await second.waitUntilIdle()
+        XCTAssertEqual(try presence(of: gone, in: world), .null)
+        XCTAssertEqual(try presence(of: kept, in: world), .bool(true))
+        XCTAssertTrue(try files.removalIDs().isEmpty)
+    }
+
+    /// A launch that finds the library in a cloud folder never syncs (R6), and notes no removal once it has found that.
+    func testARemovalInALibraryThatMayNotSyncIsNotNoted() async throws {
+        let world = try makeWorld()
+        let first = SyncTestFixtures.book()
+        world.host.library = library([first])
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        let files = SyncLocalFiles(dataDirectory: world.dataDirectory, storeID: try XCTUnwrap(world.center.storeID))
+
+        let second = laterLaunch(world, library: .cloud(.iCloudDrive))
+        second.install(host: world.host, dataDirectory: world.dataDirectory)
+        await second.waitUntilIdle()
+        XCTAssertFalse(second.status.isOn)
+        try second.removing(first.id, from: world.host) {}
+        XCTAssertTrue(try files.removalIDs().isEmpty)
+    }
+
     /// An offline launch (the folder lost), and more moments after it, never record a book missing at launch as removed (R7).
     func testAnOfflineLaunchNeverRemovesWhatWasMissing() async throws {
         let world = try makeWorld()
@@ -563,6 +619,38 @@ final class SyncCenterTests: XCTestCase {
         XCTAssertEqual(world.host.appliedCount, settled)
     }
 
+    /// A book that could not be read again with another device's choice is tried again after ten minutes, then after
+    /// twenty, however many syncs come between, since each try reads its whole file (B93). Sync Now tries it at once.
+    func testABookThatCannotBeReadAgainIsTriedLessAndLess() async throws {
+        let clock = TimerClock()
+        let world = try makeWorld(clock: clock)
+        var book = SyncTestFixtures.book()
+        world.host.library = library([book])
+        world.host.sharedValueOutcome = .failed
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        book.textEncodingRecord = TextEncodingRecord(identifier: "koi8-r", source: .chosen)
+        let (other, folder) = try anotherDevice(in: world)
+        try await other.record(library: library([book]))
+        _ = try await other.exchange(in: folder)
+
+        /// How often the host is asked in a sync `minutes` after the last one.
+        func tries(after minutes: TimeInterval, _ reason: SyncReason = .active) async -> Int {
+            let before = world.host.sharedValueTries
+            clock.pass(minutes * 60)
+            world.center.moment(reason)
+            await world.center.waitUntilIdle()
+            return world.host.sharedValueTries - before
+        }
+        // Due at once, then 10 minutes after minute 1, then 20 after minute 12.
+        var made: [Int] = []
+        for minutes: TimeInterval in [1, 3, 8, 3, 18] { made.append(await tries(after: minutes)) }
+        XCTAssertEqual(made, [1, 0, 1, 0, 1])
+        let asked = await tries(after: 1, .syncNow)
+        XCTAssertEqual(asked, 1)
+    }
+
     /// Removals held back are reported in the status, and Sync Now, chosen while they are held, sends them.
     func testHeldRemovalsAreReportedAndSyncNowSendsThem() async throws {
         let world = try makeWorld()
@@ -586,6 +674,21 @@ final class SyncCenterTests: XCTestCase {
         await world.center.waitUntilIdle()
         XCTAssertEqual(try presence(of: books[0], in: world), .null)
         XCTAssertEqual(world.center.status.heldRemovals, 0)
+    }
+
+    /// The status says that a list this version can't read isn't syncing, until the list can be read (B134).
+    func testTheStatusFollowsWhatCantBeRead() async throws {
+        let world = try makeWorld()
+        world.host.library = library([SyncTestFixtures.book()])
+        world.host.library.readingList.unreadable.fields["continuation"] = .string("later")
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        XCTAssertEqual(world.center.status.unreadable, SyncUnreadableParts(readingList: true))
+
+        world.host.library.readingList.unreadable = UnreadableFields()
+        await world.center.recordNow()
+        XCTAssertEqual(world.center.status.unreadable, SyncUnreadableParts())
     }
 
     /// A batch held back, and never confirmed, is taken back by leaving the store: joined again, it puts the books back.
@@ -802,6 +905,8 @@ final class SyncCenterTests: XCTestCase {
         XCTAssertEqual(world.host.lostPackageLooks.count, 0, "sync is off")
         try await world.center.setUp(in: world.parent)
         await world.center.waitUntilIdle()
+        // The first sync's backup would say that the folder is gone, if it came to it after this.
+        await world.center.waitUntilBackupEnds()
         try FileManager.default.removeItem(at: world.parent.appendingPathComponent("TextMouth Sync"))
         let merges = world.host.appliedCount
         world.host.lostPackageLooks = []
@@ -859,6 +964,37 @@ final class SyncCenterTests: XCTestCase {
         _ = try await other.exchange(in: folder)
         XCTAssertNotNil(storeID)
         return book
+    }
+
+    // MARK: - Rules changed on several devices (FR117)
+
+    /// Once a rule changed here and on another device has come together, the center says so, for the lists' screens to
+    /// name it, and it stops when the sync does.
+    func testTheCenterTellsWhichRulesStandInSeveralVersions() async throws {
+        /// The standard text rules, with "Dr." read as `replacement`.
+        func rules(doctor replacement: String) -> SyncRuleFiles {
+            SyncRuleFiles(text: TextSubstitutionService.defaultRules.map { rule in
+                var rule = rule
+                if rule.name == "Dr." { rule.replacement = replacement }
+                return rule
+            })
+        }
+        let world = try makeWorld()
+        world.host.syncRules = rules(doctor: "Doc")
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        XCTAssertEqual(world.center.ruleVersions[.text] ?? [], [])
+
+        let (other, folder) = try anotherDevice(in: world)
+        try await other.record(library: Library(), rules: rules(doctor: "Physician"))
+        _ = try await other.exchange(in: folder)
+        world.center.moment(.active)
+        await world.center.waitUntilIdle()
+        XCTAssertEqual(world.center.ruleVersions[.text]?.map(\.count), [2])
+
+        world.center.stop()
+        XCTAssertEqual(world.center.ruleVersions, [:])
     }
 
     // MARK: - A library read again (B98)

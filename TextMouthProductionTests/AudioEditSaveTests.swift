@@ -150,9 +150,10 @@ final class AudioEditSaveTests: XCTestCase {
     }
 
     /// A raw AAC book, which TextMouth can't write again as it is, is saved
-    /// as AAC in an .m4a file: the book's record names the new file, the old
-    /// one is deleted after that, as on the user's other devices at the next
-    /// sync (B203), and the edit list follows the file.
+    /// as AAC in an .m4a file: the book's record and the library on the disk
+    /// name the new file, the old one is deleted after that, as on the user's
+    /// other devices at the next sync (B203), and the edit list follows the
+    /// file.
     func testAFileOfAFormatTextMouthCantWriteIsSavedUnderANewName() async throws {
         let (model, book, package) = try makeLibraryBook(named: "Lock Keeper's Log.aac", frames: 24_000, writer: .adts)
         try book.writeSyncPointer(away: [], here: ["Lock Keeper's Log.aac"])
@@ -171,7 +172,72 @@ final class AudioEditSaveTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: book.bookFileURL.path), "the old file stayed")
         XCTAssertEqual(StoreFetch.pointer(in: package)?.deleted, ["Lock Keeper's Log.aac": "Lock Keeper's Log.m4a"])
         XCTAssertEqual(try StoredBookRecord.read(from: package).info.metadata.originalFileName, "Lock Keeper's Log.m4a")
+        let onDisk = LibraryPersistenceService.load().library?.books.first { $0.id == book.id }
+        XCTAssertEqual(onDisk?.bookFileURL.lastPathComponent, "Lock Keeper's Log.m4a", "a stop now would leave a row naming the deleted file")
         XCTAssertEqual(session.list.audioFile, "Lock Keeper's Log.m4a")
+    }
+
+    /// A FLAC track of a book of several, which TextMouth can't write again,
+    /// is saved as .m4a and listed once, in its old place, with and without a
+    /// manifest (B239): the FLAC file, still there while the book is read
+    /// afresh, is passed over, and goes once the record is written.
+    func testASavedTrackUnderANewNameIsListedOnce() async throws {
+        for manifest in [false, true] {
+            let (model, book, package) = try makeLibraryBookOfTracks(withManifest: manifest)
+            let session = try await AudioEditSession.open(bookID: book.id, audioFile: "audio/2.flac", in: model)
+            defer { session.close() }
+            try await session.perform(.trimEnd(at: 1))
+
+            let outcome = try await session.save()
+
+            XCTAssertEqual(outcome.audioFile, "audio/2.m4a")
+            let loaded = try BookContentAnalysisService.load(book: try XCTUnwrap(model.bookByID(book.id)))
+            XCTAssertTrue(loaded.usedPersistedIndex, "the save's own index is what is read, manifest: \(manifest)")
+            XCTAssertEqual(
+                loaded.audioFilePaths?.map { ($0 as NSString).lastPathComponent },
+                ["1.wav", "2.m4a", "3.wav"],
+                "manifest: \(manifest)"
+            )
+            XCTAssertFalse(FileManager.default.fileExists(atPath: package.appendingPathComponent("audio/2.flac").path))
+        }
+    }
+
+    /// While one track is still to be downloaded, no other can be edited, nor
+    /// can edits made before be saved: the save reads every track afresh, so
+    /// the missing one's chapter would go, and a bookmark in it would name
+    /// another chapter.
+    func testAnEditWaitsForATrackThatIsAway() async throws {
+        let (model, book, package) = try makeLibraryBookOfTracks(withManifest: false)
+        model.updateBook(id: book.id) { $0.bookmarks = [Bookmark(number: 1, chapterIndex: 1, characterOffset: 5)] }
+        let session = try await AudioEditSession.open(bookID: book.id, audioFile: "audio/1.wav", in: model)
+        try await session.perform(.trimEnd(at: 1))
+        let before = try XCTUnwrap(model.bookByID(book.id))
+        try book.writeSyncPointer(away: ["audio/2.flac"], here: ["audio/1.wav", "audio/3.wav"])
+        try FileManager.default.removeItem(at: package.appendingPathComponent("audio/2.flac"))
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+
+        do {
+            try await session.save()
+            XCTFail("a book without one of its tracks was saved")
+        } catch {
+            XCTAssertEqual(error as? AudioEditError, .audioInCloud)
+        }
+        session.close()
+        do {
+            try await AudioEditSession.open(bookID: book.id, audioFile: "audio/1.wav", in: model).close()
+            XCTFail("a book without one of its tracks was opened")
+        } catch {
+            XCTAssertEqual(error as? AudioEditError, .audioInCloud)
+        }
+
+        XCTAssertEqual(try AudioTestFixtures.floatSamples(of: package.appendingPathComponent("audio/1.wav")).count, 16_000)
+        XCTAssertEqual(model.bookByID(book.id), before)
+        // The iPhone doesn't speak of a Mac.
+        XCTAssertEqual(
+            AudioEditError.audioIsInCloud(isPhone: true), "This book's file isn't on this iPhone. Download the book, then try again."
+        )
     }
 
     // MARK: - Helpers
@@ -183,6 +249,8 @@ final class AudioEditSaveTests: XCTestCase {
         case ramp
         /// AAC silence in an ADTS stream (raw AAC, ".aac").
         case adts
+        /// An empty folder of tracks, for the caller to fill.
+        case folder
     }
 
     /// A library of one audiobook named `name`, `frames` frames long, in a
@@ -213,8 +281,31 @@ final class AudioEditSaveTests: XCTestCase {
             try AudioTestFixtures.writeIdentityRamp(to: book.bookFileURL, frames: frames, sampleRate: Self.rate)
         case .adts:
             try writeADTSSilence(to: book.bookFileURL, frames: frames)
+        case .folder:
+            try FileManager.default.createDirectory(at: book.bookFileURL, withIntermediateDirectories: true)
         }
         model.library.addBook(book)
+        return (model, book, package)
+    }
+
+    /// A library of one audiobook of three tracks, 1.wav, 2.flac, and 3.wav,
+    /// each two seconds of tone, with a manifest naming them or without one,
+    /// and its package.
+    private func makeLibraryBookOfTracks(withManifest: Bool) throws -> (LibraryViewModel, Book, URL) {
+        let (model, book, package) = try makeLibraryBook(named: "audio", frames: 0, writer: .folder)
+        let folder = book.bookFileURL
+        try AudioTestFixtures.writeIdentityRamp(to: folder.appendingPathComponent("1.wav"), frames: 16_000, sampleRate: Self.rate)
+        try AudioTestFixtures.writeTone(
+            to: folder.appendingPathComponent("2.flac"),
+            frames: 16_000,
+            sampleRate: Self.rate,
+            settings: [AVFormatIDKey: kAudioFormatFLAC]
+        )
+        try AudioTestFixtures.writeIdentityRamp(to: folder.appendingPathComponent("3.wav"), frames: 16_000, sampleRate: Self.rate)
+        if withManifest {
+            let tracks = ["1.wav", "2.flac", "3.wav"].map { "{\"file\": \"\($0)\"}" }.joined(separator: ", ")
+            try Data("{\"tracks\": [\(tracks)]}".utf8).write(to: folder.appendingPathComponent("manifest.json"))
+        }
         return (model, book, package)
     }
 

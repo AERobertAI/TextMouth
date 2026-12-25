@@ -922,6 +922,12 @@ final class StoreFetchTests: XCTestCase {
         try await checkOlderCopy(named: "content.md.notes.txt", role: nil)
     }
 
+    /// Nor can one that omits a book's own file named like a kept copy. That one alone was not recovered: the book couldn't
+    /// be downloaded any more on a device where it was only in the cloud (B178).
+    func testAnOlderBackupOmittingAFileNamedLikeAKeptCopyCannotHideTheDownload() async throws {
+        try await checkOlderCopy(named: "content.md.edited-notes.txt", role: nil)
+    }
+
     /// A device which missed the revision sends its old bytes with
     /// new descriptions, both before and after Remove Download.
     private func checkOlderCopy(named name: String, role: String?) async throws {

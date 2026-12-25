@@ -318,3 +318,41 @@ final class ScriptedTextRecognizer: PDFPageTextRecognizer, @unchecked Sendable {
         return try script(request)
     }
 }
+
+/// A recognizer that finds the same sentence of Japanese on every page, of a
+/// PDF or of pictures, and records whether the pages before had told it that
+/// the book is printed in another script than the Latin (B224).
+final class ScriptLearningRecognizer: PDFPageTextRecognizer, PageImageTextRecognizer, @unchecked Sendable {
+    private static let sentence = "渡し船は六時十分に出た。喫茶店の雨戸はまだ閉まっていた。"
+
+    private let lock = NSLock()
+    private var recorded: [Bool] = []
+
+    /// For each page read so far, in order, whether it was known.
+    var knewTheScript: [Bool] { lock.withLock { recorded } }
+
+    func lines(in image: CGImage, scripts: inout PageScripts) -> [RecognizedTextLine] {
+        let knew = scripts.areOthers
+        lock.withLock { recorded.append(knew) }
+        let lines = [RecognizedTextLine(text: Self.sentence, normalizedBounds: CGRect(x: 0.1, y: 0.8, width: 0.8, height: 0.05))]
+        scripts.learn(from: lines)
+        return lines
+    }
+
+    func recognizeLines(in region: CGRect, of page: PDFPage, scripts: inout PageScripts) throws -> [PDFRecognizedLine] {
+        let blank = try XCTUnwrap(CGContext(
+            data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0
+        )?.makeImage())
+        return lines(in: blank, scripts: &scripts).map { PDFRecognizedLine(text: $0.text, bounds: region) }
+    }
+
+    func lines(in image: CGImage) -> [RecognizedTextLine] {
+        var scripts = PageScripts()
+        return lines(in: image, scripts: &scripts)
+    }
+
+    func recognizeLines(in region: CGRect, of page: PDFPage) throws -> [PDFRecognizedLine] {
+        var scripts = PageScripts()
+        return try recognizeLines(in: region, of: page, scripts: &scripts)
+    }
+}

@@ -171,6 +171,8 @@ NAMES_ONLY = {
     "PhoneBookTextViewTests.swift": ("ReaderViewModel",),
     # The name of a source file, which the test reads as text.
     "PhoneLaunchRequestTests.swift": ("PhoneAppModel",),
+    # The Library screen's model for a list of thousands of books (FU28): its sounds go to SilentSoundEffectPlayer, and it opens no book.
+    "PhoneLongListTests.swift": ("PhoneAppModel",),
     # The Play or Pause command, a case of ShortcutAction: the test reads the words for its keys and runs no command.
     "PhoneShortcutKeysTests.swift": ("togglePlayback",),
     # What keeps a test silent (B53): extensions of the two types that hand their speech to nothing, by the hooks that take it.

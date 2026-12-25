@@ -121,6 +121,7 @@ When a transcript edit fails, or a synced edit is refused, TextMouth restores th
 An edit TextMouth took stays the book's text after it quits, and TextMouth's automatic reads of the book's file again, such as one after a new version of TextMouth reads the book's format better, leave it as it is, logging TEXT_EDIT_KEPT in the debug log.
 Only Redo Text Extraction and a choice in a book's Text Encoding pop-up read the text from the book's own file again over such an edit.
 Redo Text Extraction's question says in how many books it would.
+It leaves out a book of which any file, the edited text or another, is only in the cloud, and doesn't count it.
 On the iPhone, look in Book Information under [Kept Copies](book-information.md#kept-copies-on-the-iphone) for Put Back….
 Each first keeps a copy of the text it replaces in the book's package as content.md.edited- followed by the date and time, which TextMouth leaves for you to delete.
 Bookmarks keep their chapter and position, so an edit earlier in a chapter can shift the words they point at.

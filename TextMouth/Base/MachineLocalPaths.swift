@@ -131,6 +131,23 @@ package enum MachineLocalPaths {
         caches.appendingPathComponent("Reading Text", isDirectory: true)
     }
 
+    /// What opening a transcribed audiobook last found each of its audio
+    /// files to be, when it had to read one whole to tell that it still
+    /// holds what was transcribed (`TranscriptAudioSecondLook`, B118): read
+    /// again only after the file changes once more, and made again whenever
+    /// macOS or iOS empties the Caches folder.
+    package static var transcriptAudioChecks: URL {
+        caches.appendingPathComponent("Transcript Audio Checks", isDirectory: true)
+    }
+
+    /// Why the analysis of an audiobook failed, how often, and what its files,
+    /// TextMouth, and the system were then (`AudioAnalysisFailures`, B105):
+    /// after some failures in a row, the launch leaves such a book alone until
+    /// one of them changes.
+    package static var audioAnalysisFailures: URL {
+        caches.appendingPathComponent("Audio Analysis Failures", isDirectory: true)
+    }
+
     /// Each EPUB's chapter-to-document map, kept for the formatted Book
     /// content (`FormattedDocumentMapCache`): found again from the book's
     /// file whenever macOS or iOS empties the Caches folder.

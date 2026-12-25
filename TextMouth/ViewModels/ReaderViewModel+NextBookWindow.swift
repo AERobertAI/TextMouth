@@ -49,16 +49,28 @@ extension ReaderViewModel {
             isMiniaturized: window.isMiniaturized,
             appIsHidden: NSApp.isHidden,
             hasSheet: window.attachedSheet != nil,
-            fieldIsBeingEdited: (window.firstResponder as? NSTextView)?.isFieldEditor == true
+            fieldIsBeingEdited: (window.firstResponder as? NSTextView)?.isFieldEditor == true,
+            screenIsLocked: Self.screenIsLocked
         )
         #else
-        // Phase 0 (iOS): the standing is read from AppKit's window, which
-        // iOS lacks, so no iOS reader has a window to stand in. Phase 1
-        // will read the scene instead; until then a reader stands as one
-        // with no window and claims no listener's attention.
-        return .noWindow
+        // An iPhone's reader has no window of its own to stand in, and claims
+        // no listener's attention. What covers the screen is told while the
+        // listener is there; with the phone locked nobody is in a sheet.
+        var standing = NextBookWindowStanding.noWindow
+        standing.hasSheet = libraryViewModel.listenerPlace() == .library && libraryViewModel.isScreenCovered()
+        return standing
         #endif
     }
+
+    #if os(macOS)
+    /// Whether the Mac's screen is locked, or shows another user's session.
+    /// Apple documents the second key alone; should macOS no longer give the
+    /// first, a locked screen counts as open.
+    private static var screenIsLocked: Bool {
+        guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
+        return session["CGSSessionScreenIsLocked"] as? Bool == true || session["kCGSSessionOnConsoleKey"] as? Bool == false
+    }
+    #endif
 
     /// Whether switching the window to another book could lose something,
     /// so that the book opens in a new window as before instead:

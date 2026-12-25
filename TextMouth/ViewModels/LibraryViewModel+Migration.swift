@@ -570,6 +570,9 @@ extension LibraryViewModel {
         do {
             try access.requireOnThisMac(book, reading: .all)
             guard access.presence(of: book.bookFileURL) == .present else { return nil }
+            // An audiobook the analyzer refuses launch after launch is left
+            // until it, TextMouth, or the system changes (B105).
+            guard !book.format.isAudio || !AudioAnalysisFailures.stillStands(for: book) else { return nil }
             return try access.read(book.bookFileURL) {
                 guard try needsContentAnalysis(book) || recordHoldsOtherWordCount(than: book) else { return nil }
                 let analysis = try BookContentAnalysisService.load(
@@ -593,7 +596,10 @@ extension LibraryViewModel {
             skips.record(book)
             return nil
         } catch {
-            // Silently skip books that fail to parse — they'll be parsed when opened
+            // A book that fails to parse is skipped, and parsed when it is
+            // opened. An audiobook's failure is logged and remembered (B105);
+            // a text book's is the cache pass's to say (B79).
+            if book.format.isAudio { AudioAnalysisFailures.note(error, of: book, access: access) }
             return nil
         }
     }
@@ -1444,9 +1450,9 @@ extension LibraryViewModel {
     ///   wrote, which read its pages (`PageReaderVersions.notesSuccess(_:)`),
     ///   when its record still describes it and the book's file (V05): a
     ///   build that records every edit wrote it. One changed since its
-    ///   record is looked at as below. When only its line breaks can differ
-    ///   (`PageReaderVersions.isBehindInLineBreaksAlone(_:)`), it is read again
-    ///   where two of its lines run together, and only stamped otherwise.
+    ///   record is looked at as below. When the text tells by itself whether
+    ///   it would differ (`PageReaderVersions.changeToldByText(of:)`), it is
+    ///   read again only then, and only stamped otherwise.
     /// - A content.md that is exactly the file's text with its pages is
     ///   TextMouth's own too (`writtenWithPages`): a batch wrote it, then
     ///   stopped before it committed the book's record, since a quit does
@@ -1506,24 +1512,20 @@ extension LibraryViewModel {
                 contentChanged = true
             }
         }
-        // Text whose page reader has changed only its line breaks since tells
-        // by itself whether the reader of now would give it other words (B159).
-        if contentAsRecorded, PageReaderVersions.isBehindInLineBreaksAlone(book) {
+        // Text whose page reader has changed only its line breaks (B159) or
+        // its rows with pictures (B195) since tells by itself whether the
+        // reader of now would give it other words.
+        if contentAsRecorded, let isChanged = PageReaderVersions.changeToldByText(of: book) {
             let markdown = String(decoding: try access.read(cacheURL) { try Data(contentsOf: cacheURL) }, as: UTF8.self)
-            return MarkdownTree.read(markdown) { $0.runsLinesTogether } ? .readAgain : .writtenWithPages
+            return isChanged(markdown) ? .readAgain : .writtenWithPages
         }
         // Text an earlier page reader wrote, which read its pages, as its
         // record describes it, is read again without the compare (V05): a
         // build that records every edit wrote it (B12), and an edit taken is
         // kept before this check is asked. Compared, it would differ from
         // what the newer reader writes, and the first bump of a format's page
-        // reader would keep a copy of every one of its books. Pictures of
-        // pages came after B12, so their text is TextMouth's own whatever the
-        // stamp notes, and to compare it would take text recognition twice
-        // over every page.
-        if contentAsRecorded, PageReaderVersions.notesSuccess(book.pageReaderVersion) || book.format == .picture || book.format == .comic {
-            return .readAgain
-        }
+        // reader would keep a copy of every one of its books.
+        if contentAsRecorded, PageReaderVersions.vouchesForText(of: book) { return .readAgain }
         guard sourceStamp != nil || contentChanged else { throw CocoaError(.fileReadNoSuchFile) }
         let kept = try access.read(cacheURL) { try Data(contentsOf: cacheURL) }
         if !contentChanged {

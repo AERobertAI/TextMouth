@@ -125,7 +125,11 @@ struct PhoneReaderCloudGate<Normal: View>: View {
             if let reader, let phase = watcher.phase(of: reader) {
                 PhoneReaderCloudPhaseView(reader: reader, phase: phase)
             } else {
-                normal()
+                VStack(spacing: 0) {
+                    // The conversion Play waits for, with Cancel, while there is one (FR118).
+                    if let reader { ReaderConversionStrip(reader: reader) }
+                    normal()
+                }
             }
         }
         // The same reader keeps the same watch; the next book's is a new one.

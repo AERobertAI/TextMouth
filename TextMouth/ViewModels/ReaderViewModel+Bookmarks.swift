@@ -234,9 +234,10 @@ extension ReaderViewModel {
         }
     }
 
-    /// Update the user-facing label on an existing bookmark
+    /// Gives `bookmark` the note `label`. One that a sync took out of the list while its note was being written is kept
+    /// (`Library.updateBookmarkLabel`).
     func updateBookmarkLabel(_ bookmark: Bookmark, label: String) {
-        libraryViewModel.updateBookmarkLabel(bookID: book.id, bookmarkID: bookmark.id, label: label)
+        libraryViewModel.updateBookmarkLabel(bookID: book.id, bookmark: bookmark, label: label)
         bookmarks = libraryViewModel.bookmarksForBook(book.id)
     }
 

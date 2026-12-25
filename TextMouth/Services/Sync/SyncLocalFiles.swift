@@ -24,6 +24,9 @@ struct SyncDeviceState: Codable, Equatable, Sendable {
     /// of them, at the upgrade that brought them, is stamped as a joining one, so the choices every book
     /// already held never outrank a choice a person makes on another device afterwards.
     var hasRecordedSharedValues: Bool?
+    /// The lists of rules this device has recorded into the store (FR117), by name (`SyncRuleList`): the
+    /// first record of each is a joining one, as the shared values' is.
+    var recordedRuleLists: [String]?
 }
 
 /// Each other device's last `seq` this device has merged (`cursors.json`).

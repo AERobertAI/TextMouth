@@ -496,6 +496,60 @@ final class ReaderCloudDownloadTests: XCTestCase {
         XCTAssertNil(reader.savedTextNote)
     }
 
+    /// An audiobook that lacks a track opens offline with the tracks that are
+    /// here (B223), and the screen and VoiceOver name the chapter that isn't.
+    /// Its record, its place and its bookmarks stay as they were, though its
+    /// manifest doesn't name the missing track, and the place is saved as it
+    /// moves. Playing the missing chapter tries the download again. When the
+    /// track is back, the note goes and nothing moves.
+    func testAnAudiobookOpensOfflineWithTheTracksThatAreHere() throws {
+        let cloud = try makeCloudReaders("Cloud Missing Track", clone: Self.failingClone)
+        let made = try cloud.world.makeSilentAudioBook(
+            title: "Ferry Timetable", trackDurations: [2, 2, 2], manifest: #"{"title": "Ferry Timetable"}"#
+        )
+        let offset = AudioBookParser.characterOffset(forTime: 1)
+        cloud.world.library.updateBook(id: made.id) { row in
+            row.readingPosition = ReadingPosition(chapterIndex: 2, characterOffset: offset)
+            row.bookmarks = [Bookmark(number: 1, chapterIndex: 2, characterOffset: offset, label: "Last boat")]
+        }
+        LibraryPersistenceService.flushPendingSave()
+        let book = try XCTUnwrap(cloud.world.library.bookByID(made.id))
+        let second = book.bookFileURL.appendingPathComponent("02.wav")
+        let audio = try Data(contentsOf: second)
+        try FileManager.default.removeItem(at: second)
+        let folder = book.bookFileURL.lastPathComponent
+        try book.writeSyncPointer(away: ["\(folder)/02.wav"], here: ["\(folder)/01.wav", "\(folder)/03.wav"])
+        cloud.storage.setState(.inCloud, of: book.id)
+        cloud.storage.scriptDownload(of: book.id, steps: [], failingWith: .offline)
+        let mark = announcementMark()
+
+        let reader = cloud.open(book)
+        waitForReaderToLoad(reader)
+
+        let note = "Part of Ferry Timetable isn't on this Mac and couldn't be downloaded. Chapters not here: 2. Play one of them to try again."
+        XCTAssertEqual(reader.savedTextNote, note)
+        waitFor("the note") { self.announcements(since: mark).last == note }
+        XCTAssertEqual(reader.content?.chapters.count, 3)
+        XCTAssertEqual(reader.content?.contentIndex.totalAudioDuration ?? 0, 6, accuracy: 0.1)
+        XCTAssertEqual([reader.currentChapterIndex, reader.currentCharacterOffset], [2, offset])
+        XCTAssertEqual(cloud.world.library.bookByID(book.id)?.bookmarks.map(\.chapterIndex), [2])
+        XCTAssertEqual(book.storedBookInfo()?.contentIndex?.chapters.map(\.audioFilePath), ["01.wav", "02.wav", "03.wav"])
+
+        cloud.storage.scriptDownload(of: book.id, steps: [], failingWith: .offline)
+        reader.play()
+        reader.navigateTo(chapterIndex: 1, characterOffset: offset)
+        waitFor("the offline alert") { reader.errorAlert != nil }
+        XCTAssertEqual(cloud.storage.downloadsStarted, [book.id, book.id])
+
+        try audio.write(to: second)
+        cloud.states.record(.downloaded, for: book.id)
+        XCTAssertNil(reader.savedTextNote)
+        XCTAssertEqual([reader.currentChapterIndex, reader.currentCharacterOffset], [1, offset])
+        reader.close()
+        let position = cloud.world.library.bookByID(book.id)?.readingPosition
+        XCTAssertEqual([position?.chapterIndex, position?.characterOffset], [1, offset])
+    }
+
     /// With sync off, a book whose download was removed opens from its saved
     /// text as before, and now says that its file isn't here. Nothing tried to
     /// download it, so the note doesn't say so.
@@ -2489,15 +2543,19 @@ final class ReaderCloudWordingTests: XCTestCase {
         )
     }
 
-    /// What an iPhone's reader says of a book read from its saved text (FR115).
+    /// What an iPhone's reader says of a book read from its saved text (FR115),
+    /// and of an audiobook without some of its tracks (B223).
     func testTheNotesOfASavedTextNameTheIPhone() {
-        let notes = [MissingBookFiles.file, .undownloadedFile, .part].map {
+        let away = SavedTextWording.chapterList(IndexSet([1, 4, 5, 6, 8, 9]))
+        let notes = [MissingBookFiles.file, .undownloadedFile, .part, .chapters(away)].map {
             SavedTextWording.note(for: $0, title: "Tide Tables", isPhone: true)
         }
         XCTAssertEqual(notes, [
             "This book's file isn't on this iPhone. TextMouth is reading the text it saved.",
             "This book's file isn't on this iPhone and couldn't be downloaded. TextMouth is reading the text it saved.",
             "Part of Tide Tables isn't on this iPhone. TextMouth is reading the text it saved.",
+            "Part of Tide Tables isn't on this iPhone and couldn't be downloaded. "
+                + "Chapters not here: 2, 5 to 7, 9, 10. Play one of them to try again.",
         ])
     }
 

@@ -126,6 +126,98 @@ class SendTests(MacListCase):
             self.assertEqual((status, "mails them to its run" in said), (0, True))
         self.assertEqual([entry["name"] for entry in github_run.read_list(self.results)["request"]["list"]], ["c", "a", "b", "d"])
 
+    def commit_fake_iphone_scripts(self):
+        """Commits minimal Scripts/agents files with made-up iPhone classes, times, and runner limits."""
+        ios_ui_tests_code = (
+            "UI = ['AlphaUITests', 'BetaUITests', 'GammaUITests', 'DeltaUITests']\n"
+            "TIMES = {name: 1500.0 for name in UI}\n"
+            "def wanted(req):\n"
+            "    named = [n for n in req.get('ios_ui_classes', []) if n in UI]\n"
+            "    return named or (list(UI) if req.get('ios_ui') else [])\n"
+            "def slice_for(classes, number, count):\n"
+            "    return [c for i, c in enumerate(classes) if i % count == number - 1] if count > 1 else list(classes)\n"
+            "def estimated_seconds(classes):\n"
+            "    return {c: TIMES[c] for c in classes}\n"
+            "def ui_classes():\n"
+            "    return list(UI)\n"
+        )
+        run_on_runner_code = (
+            "import sys\nfrom pathlib import Path\n"
+            "sys.path.insert(0, str(Path(__file__).resolve().parent))\n"
+            "import ios_ui_tests\n"
+        )
+        self.commit("TextMouthiOSUITests/AlphaUITests.swift", "final class AlphaUITests: TextMouthUITestCase {}")
+        self.commit("Scripts/agents/ios_ui_tests.py", ios_ui_tests_code)
+        self.commit("Scripts/agents/run-on-runner.py", run_on_runner_code)
+        self.head = self.commit("Scripts/agents/run-ios-ui-tests.py", "DEFAULT_LIMIT_MINUTES = 40\nSTEP_BUDGET_MINUTES = 54\n")
+        return self.head
+
+    def test_send_and_add_refuse_an_iphone_part_past_runner_limits_and_allow_older_versions(self):
+        self.commit_fake_iphone_scripts()
+        too_big = [{"name": "phone-1", "kind": "iphone-tests", "request": {"ios_ui": True}, "slice": [1, 2]}]
+        fits = [{"name": "phone-1", "kind": "iphone-tests", "request": {"ios_ui": True}, "slice": [1, 4]}]
+        few = [{"name": "alpha", "kind": "iphone-tests", "request": {"ios_ui_classes": ["AlphaUITests"]}}]
+        # send --dry-run refuses 2 pieces (proposing 4), accepts 4 pieces, and accepts a few classes.
+        status, said = self.do("send", self.results, "--dry-run", entries=too_big)
+        self.assertEqual(status, 1, said)
+        self.assertEqual(said, "mac-list: phone-1 would be cut off: its interface tests are estimated at 47.5 minutes "
+                               "(limit 40), so use at least 4 pieces.\n")
+        for ok in (fits, few):
+            status, said = self.do("send", self.results, "--dry-run", entries=ok)
+            self.assertEqual(status, 0, said)
+            self.assertIn("It could be sent.", said)
+        # add refuses 2 pieces and accepts 4 pieces.
+        self.results.mkdir()
+        github_run.write_list(self.results, github_run.request_key(self.repo, self.head, {"list": [practice("a")]}))
+        status, said = self.do("add", self.results, entries=too_big)
+        self.assertEqual(status, 1, said)
+        self.assertIn("so use at least 4 pieces", said)
+        status, said = self.do("add", self.results, entries=fits)
+        self.assertEqual(status, 3, said)  # no sender is at work, so exit 3 after adding
+        self.assertIn("Added: phone-1.", said)
+        # An older version whose scripts lack the limits is let through with a line saying it wasn't checked.
+        older = self.commit("Scripts/agents/run-ios-ui-tests.py", "# older version without limits\n")
+        self.head = older
+        status, said = self.do("send", self.results, "--dry-run", entries=too_big)
+        self.assertEqual(status, 0, said)
+        self.assertIn("phone-1: not checked against the iPhone runner's time limits", said)
+        status, said = self.do("add", self.results, "--version", older, entries=[{**too_big[0], "name": "phone-old"}])
+        self.assertEqual(status, 3, said)
+        self.assertIn("phone-old: not checked against the iPhone runner's time limits", said)
+
+    def test_send_refuses_an_iphone_part_whose_unit_tests_would_be_cut_off_under_old_rule(self):
+        # An older runner without divide_step_time refuses 4 pieces of Dec 25 numbers (35.56m UI + 5.52m unit each) and proposes 5.
+        ios_ui_tests_code = (
+            "UI = [f'Screen{i:02d}UITests' for i in range(20)]\n"
+            "UNIT = [f'Core{i:02d}Tests' for i in range(20)]\n"
+            "TIMES = {**{n: 35.56 * 60 / 5 for n in UI}, **{n: 5.52 * 60 / 5 for n in UNIT}}\n"
+            "def wanted(req):\n"
+            "    return [*UNIT, *UI] if req.get('ios_ui') else []\n"
+            "def slice_for(classes, number, count):\n"
+            "    return [c for i, c in enumerate(classes) if i % count == number - 1] if count > 1 else list(classes)\n"
+            "def estimated_seconds(classes):\n"
+            "    return {c: TIMES[c] for c in classes}\n"
+            "def ui_classes():\n"
+            "    return list(UI)\n"
+        )
+        run_on_runner_code = (
+            "import sys\nfrom pathlib import Path\n"
+            "sys.path.insert(0, str(Path(__file__).resolve().parent))\n"
+            "import ios_ui_tests\n"
+        )
+        self.commit("Scripts/agents/ios_ui_tests.py", ios_ui_tests_code)
+        self.commit("Scripts/agents/run-on-runner.py", run_on_runner_code)
+        self.head = self.commit("Scripts/agents/run-ios-ui-tests.py", "DEFAULT_LIMIT_MINUTES = 40\nSTEP_BUDGET_MINUTES = 54\n")
+        four = [{"name": "phone-1", "kind": "iphone-tests", "request": {"ios_ui": True}, "slice": [1, 4]}]
+        five = [{"name": "phone-1", "kind": "iphone-tests", "request": {"ios_ui": True}, "slice": [1, 5]}]
+        status, said = self.do("send", self.results, "--dry-run", entries=four)
+        self.assertEqual(status, 1, said)
+        self.assertIn("unit tests", said)
+        self.assertIn("so use at least 5 pieces", said)
+        status, said = self.do("send", self.results, "--dry-run", entries=five)
+        self.assertEqual(status, 0, said)
+        self.assertIn("It could be sent.", said)
+
 
 class StatusTests(MacListCase):
     """How a list stands."""

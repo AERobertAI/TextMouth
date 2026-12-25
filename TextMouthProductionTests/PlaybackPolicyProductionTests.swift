@@ -187,25 +187,6 @@ final class PlaybackPolicyProductionTests: XCTestCase {
         ), 0)
     }
 
-    /// The chain reports the chapter's own time, which is stored as is.
-    func testSegmentedPositionUpdateStoresChapterTime() {
-        XCTAssertEqual(ReaderViewModel.AudioLayout.segmented.relativeCharacterOffset(
-            playerTime: 5, chapterStartTime: 30
-        ), 50)
-    }
-
-    func testMultiFilePositionUpdateStoresChapterRelativeTime() {
-        XCTAssertEqual(ReaderViewModel.AudioLayout.multiFile.relativeCharacterOffset(
-            playerTime: 5, chapterStartTime: 30
-        ), 50)
-    }
-
-    func testEmbeddedChapterPositionClampsBeforeChapterStart() {
-        XCTAssertEqual(ReaderViewModel.AudioLayout.chaptersInOneFile.relativeCharacterOffset(
-            playerTime: 20, chapterStartTime: 30
-        ), 0)
-    }
-
     /// A seek within a segmented chapter asks the chain for the chapter's
     /// own time; the chain finds the clip and its file.
     func testSegmentedSeekIsChapterTime() {

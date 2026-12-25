@@ -23,14 +23,15 @@ final class LibraryBookInfoSheetTests: XCTestCase {
             tmbDirectoryName: "Harbour Soundings.tmb"
         )
         let opened = LibraryBookInfoSheet.values(title: " \(book.title)\n", author: book.author)
-        XCTAssertEqual(opened, [.title: "Harbour Soundings", .author: Book.unknownAuthor])
+        let noDetails: Book.MetadataValues = [.series: "", .seriesNumber: "", .narrator: ""]
+        XCTAssertEqual(opened, noDetails.merging([.title: "Harbour Soundings", .author: Book.unknownAuthor]) { $1 })
 
         XCTAssertNil(LibraryBookInfoSheet.edit(from: opened, title: "", author: "Port Authority"))
         XCTAssertNil(LibraryBookInfoSheet.edit(from: opened, title: " \n\t", author: "Port Authority"))
 
         let edit = LibraryBookInfoSheet.edit(from: opened, title: "  Tide Tables ", author: " Port Authority\n")
         XCTAssertEqual(edit?.opened, opened)
-        XCTAssertEqual(edit?.saved, [.title: "Tide Tables", .author: "Port Authority"])
+        XCTAssertEqual(edit?.saved, noDetails.merging([.title: "Tide Tables", .author: "Port Authority"]) { $1 })
 
         let blankAuthor = LibraryBookInfoSheet.edit(from: opened, title: book.title, author: "")
         XCTAssertEqual(blankAuthor?.changes, [.author: ""], "an author may be left blank")

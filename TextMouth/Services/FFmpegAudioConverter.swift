@@ -211,9 +211,9 @@ enum FFmpegAudioConverter {
     /// file's CHAPTER comments (`OggHeaderReader`), a CAF file's and an
     /// AIFF or AIFF-C file's markers (`CAFMarkerReader`, DR29;
     /// `AIFFMarkerReader`), which the Mac has from afinfo, and an MPEG-4
-    /// file's Nero list (`NeroChapterReader`). Each is read from the file's
-    /// own bytes, by hand. None for any other container: afinfo lists no
-    /// markers of them.
+    /// file's chapter track or Nero list (`NeroChapterReader.chaptersToKeep(of:)`).
+    /// Each is read from the file's own bytes, by hand. None for any other
+    /// container: afinfo lists no markers of them.
     static func chaptersTheMacKeeps(of source: URL, as container: FFmpegContainer) -> [NeroChapterReader.Chapter] {
         switch container {
         case .ogg:

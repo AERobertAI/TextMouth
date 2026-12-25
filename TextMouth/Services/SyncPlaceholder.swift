@@ -48,7 +48,7 @@ enum SyncPlaceholder {
         let package = packageDirectory(of: book, in: libraryDirectory)
         book.nameFile(in: package)
         book.dateAdded = content.dateAdded
-        book.takeFiles(of: content, checksumIsFree: true)
+        book.takeFiles(of: content)
         try write(book, holding: content, storeID: storeID, at: package)
         return book
     }
@@ -71,8 +71,8 @@ enum SyncPlaceholder {
     static let webMarkerName = ".webNotLoaded"
 
     /// Makes the package of `book`, a book another device reloads from the web on a schedule
-    /// (`SyncApplication.webBooksToAdd`), in the library directory, and returns its row, ready to join
-    /// the library: its bookInfo.json, and a marker saying its file is still to be fetched from its
+    /// (`SyncApplication.webBooksToAdd`), or one whose package is gone (`LibraryViewModel.lookForWebBook(_:)`,
+    /// B196), in the library directory, and returns its row, ready to join the library: its bookInfo.json, and a marker saying its file is still to be fetched from its
     /// address. It holds no pointer: the sync's store has no copy of it. The first fetch replaces the
     /// whole package (`LibraryViewModel.reloadFromWeb`). Making it again writes the same files.
     /// - Throws: `Failure` for a name or folder the library refuses, or the file system's error.
@@ -160,15 +160,14 @@ extension Book {
     }
 
     /// Takes what `content`, the book's files as a sync has them, says of them: the format, the checksum, and the counts
-    /// it gives.
-    /// - Parameter checksumIsFree: False when another book of the library has that checksum: this one then keeps its own,
-    ///   since the library lists one book for each.
-    mutating func takeFiles(of content: SyncContent, checksumIsFree: Bool) {
+    /// it gives. Another book of the library may have that checksum, as Keep Both allows: with its old file's, this one
+    /// passed in Find Duplicate Books for a copy of a book that holds the old file, perhaps the last one (B218).
+    mutating func takeFiles(of content: SyncContent) {
         format = content.format
         // Read from another file, the ISBN would make another edition a copy in Find Duplicate Books, which reads the new
         // file's once the row has none.
         if md5Hash != content.md5Hash { epubISBN = nil }
-        if checksumIsFree, !content.md5Hash.isEmpty { md5Hash = content.md5Hash }
+        if !content.md5Hash.isEmpty { md5Hash = content.md5Hash }
         totalWordCount = content.totalWordCount ?? totalWordCount
         audioDuration = content.audioDuration ?? audioDuration
     }

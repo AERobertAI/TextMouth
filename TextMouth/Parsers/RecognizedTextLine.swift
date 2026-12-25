@@ -19,6 +19,18 @@ package struct RecognizedTextLine: Equatable, Sendable {
     package var corners: LineCorners?
     /// How sure the recognizer is of the text, from 0 to 1.
     package var confidence: Float = 1
+
+    /// Whether the recognizer is as sure of the text as Vision is of nearly
+    /// all print set apart (of 467 of 469 lines measured, tight, small,
+    /// capitals, or scanned; the other two were wrong), and seldom of what it
+    /// sees in a drawing.
+    package var isSure: Bool { confidence >= 0.9 }
+
+    /// Whether the line has letters of Chinese or Japanese, which may be set
+    /// down the page.
+    var maySetUpright: Bool {
+        text.unicodeScalars.contains { [.han, .kana].contains(WordScript.script(ofLetter: $0)) }
+    }
 }
 
 /// The corners of a line's leaning box, as fractions of the picture's width
@@ -73,14 +85,22 @@ extension RecognizedTextLine {
     }
 
     /// `lines` from the top of the page to its bottom, and from the left to
-    /// the right where they stand on one row, however the page leans in the
-    /// picture.
+    /// the right where they stand on one row, or from the right on a page of
+    /// Arabic, however the page leans in the picture.
     package static func inReadingOrder(_ lines: [RecognizedTextLine]) -> [RecognizedTextLine] {
-        zip(lines, levelled(lines)).map { (line: $0, level: $1) }.sortedStably { first, second in
-            first.level.isOnRow(of: second.level)
-                ? first.level.normalizedBounds.midX < second.level.normalizedBounds.midX
-                : first.level.normalizedBounds.midY > second.level.normalizedBounds.midY
+        let fromRight = areReadFromTheRight(lines)
+        return zip(lines, levelled(lines)).map { (line: $0, level: $1) }.sortedStably { first, second in
+            let one = first.level.normalizedBounds, other = second.level.normalizedBounds
+            guard first.level.isOnRow(of: second.level) else { return one.midY > other.midY }
+            return fromRight ? one.midX > other.midX : one.midX < other.midX
         }.map(\.line)
+    }
+
+    /// Whether most of the letters of `lines` are of a script written from the
+    /// right, so that of two pieces on one row the right one is read first.
+    static func areReadFromTheRight(_ lines: [RecognizedTextLine]) -> Bool {
+        let letters = lines.lazy.flatMap(\.text.unicodeScalars).filter(\.properties.isAlphabetic)
+        return 2 * letters.count(where: \.isWrittenFromTheRight) > letters.count
     }
 
     /// `lines` in the boxes they would have if the page were level. On one
@@ -125,5 +145,16 @@ extension RecognizedTextLine {
             .sortedStably { $0.lean < $1.lean }
         var left = leaning.map(\.length).reduce(0, +) / 2
         return leaning.first { left -= $0.length; return left <= 0 }?.lean
+    }
+}
+
+private extension Unicode.Scalar {
+    /// Whether the scalar lies in the blocks of Hebrew, Arabic, and the other
+    /// scripts written from the right.
+    var isWrittenFromTheRight: Bool {
+        switch value {
+        case 0x590...0x8FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF, 0x10800...0x10FFF, 0x1E800...0x1EFFF: true
+        default: false
+        }
     }
 }

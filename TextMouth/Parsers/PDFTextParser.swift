@@ -125,6 +125,11 @@ package enum PDFTextParser {
     ///   `/PageLabels` ("i", "ii", "1", "A-1"), or its number when it has
     ///   none. A page without text keeps its marker. False writes exactly
     ///   what cache format 3.0.7 wrote.
+    /// - Parameter earlierMarkdown: the content.md the book has, for a book
+    ///   that is read again: a page that needed OCR keeps its text there where
+    ///   this reading is clearly the poorer (`PageImageText.lettersMissed(by:of:)`,
+    ///   B225), and the report names it
+    ///   (`PDFExtractionDiagnostics.pagesKeepingEarlierText`).
     /// - Throws: `PDFParserError.passwordProtected` when the PDF is locked
     ///   by a password, `.ocrFailed` when no page has embedded text
     ///   and OCR could not run, `.noTextContent` when there is no text at
@@ -132,7 +137,8 @@ package enum PDFTextParser {
     package static func extract(
         from url: URL,
         recognizer: (any PDFPageTextRecognizer)? = defaultRecognizer,
-        includesPages: Bool = true
+        includesPages: Bool = true,
+        keeping earlierMarkdown: String? = nil
     ) throws -> Extraction {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw PDFParserError.fileNotFound(url.path)
@@ -160,33 +166,33 @@ package enum PDFTextParser {
         // paragraphs, drop caps, etc.). Only use font heuristics when there's
         // no outline to provide structure.
         let hasOutline = !outline.isEmpty
-        var pageTexts: [PageText] = []
+        // Each page's Markdown, empty for a page without text.
+        var pageTexts: [String] = []
         var diagnoses: [PDFPageDiagnosis] = []
         var ocr = OCRSession(recognizer: recognizer)
-        // Every page's label as PDFKit gives it, in page order, one entry
-        // per page whether or not it has text (PG06). It stays empty, and
-        // so marks nothing, when pages are not included: `pageTexts` holds
-        // only the pages with text, as it always did, so the output without
-        // pages is untouched. An empty label means "use the page's number".
+        // Every page's label as PDFKit gives it, in page order, whether or
+        // not the page has text (PG06). An empty label means "use the page's
+        // number".
         var pageLabels: [String] = []
 
         for i in 0..<document.pageCount {
             let page = document.page(at: i)
-            if includesPages { pageLabels.append(page?.label ?? "") }
-            guard let page else { continue }
+            pageLabels.append(page?.label ?? "")
+            guard let page else {
+                pageTexts.append("")
+                continue
+            }
             // Each page's text, attributes, and pictures are temporary;
             // draining them page by page keeps a long PDF's memory flat.
             let reading = autoreleasepool {
                 readPage(page, number: i + 1, detectsHeadings: !hasOutline, ocr: &ocr)
             }
             diagnoses.append(reading.diagnosis)
-            if !reading.markdown.isEmpty {
-                pageTexts.append(PageText(pageIndex: i, markdown: reading.markdown))
-            }
+            pageTexts.append(reading.markdown)
         }
 
-        let diagnostics = PDFExtractionDiagnostics(pages: diagnoses, ocrUnavailableReason: ocr.unavailableReason)
-        guard !pageTexts.isEmpty else {
+        var diagnostics = PDFExtractionDiagnostics(pages: diagnoses, ocrUnavailableReason: ocr.unavailableReason)
+        guard pageTexts.contains(where: { !$0.isEmpty }) else {
             // Without embedded text anywhere, OCR was the only way to read
             // the PDF: say why it could not, when that is what happened.
             if let reason = diagnostics.firstOCRFailureReason {
@@ -195,24 +201,26 @@ package enum PDFTextParser {
             throw PDFParserError.noTextContent
         }
 
-        let markdown: String
-        if hasOutline {
-            // If we have an outline, use it to insert chapter markers
-            markdown = buildMarkdownWithOutline(
-                pageTexts: pageTexts,
-                outline: outline,
-                document: document,
-                pageLabels: includesPages ? pageLabels : nil
-            )
-        } else if includesPages {
-            // No outline, with a marker before every page (PG06).
-            markdown = buildMarkdownWithPageMarkers(pageTexts: pageTexts, pageLabels: pageLabels)
-        } else {
-            // No outline — just concatenate page text (with font-based headings)
-            markdown = pageTexts.map(\.markdown)
-                .joined(separator: "\n\n")
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+        if hasOutline { insertHeadings(of: outline, into: &pageTexts) }
+        // A page OCR read keeps the text its book has where that is clearly more.
+        let earlierTexts = earlierMarkdown.map(PageImageText.pageTexts) ?? []
+        if earlierTexts.count == pageTexts.count, diagnoses.count == pageTexts.count {
+            for (index, earlier) in earlierTexts.enumerated() where diagnoses[index].recognition != .notNeeded {
+                guard let missed = PageImageText.lettersMissed(by: pageTexts[index], of: earlier) else { continue }
+                pageTexts[index] = earlier
+                diagnostics.noteEarlierTextKept(onPageAt: index, missing: missed)
+            }
         }
+
+        // The pages one after another, each after its marker (PG06) when pages
+        // are included. Taking the markers, and the blank lines after them,
+        // back out leaves exactly the text without pages.
+        var markdown = ""
+        for (index, text) in pageTexts.enumerated() {
+            if includesPages { writePageMarker(pageIndex: index, pageLabels: pageLabels, into: &markdown) }
+            if !text.isEmpty { markdown += text + "\n\n" }
+        }
+        markdown = markdown.trimmingCharacters(in: .whitespacesAndNewlines)
         return Extraction(markdown: markdown, report: ExtractionReport(container: "this PDF", pdf: diagnostics)) // l10n: no (a parser's damage reason: finishes a page's reason, inside the pages' translated warning)
     }
 
@@ -232,13 +240,6 @@ package enum PDFTextParser {
     }
 
     // MARK: - Reading One Page
-
-    /// One page's Markdown, kept with the index of the page it came from
-    /// until the document is assembled.
-    package struct PageText {
-        package var pageIndex: Int
-        package var markdown: String
-    }
 
     /// What reading one page produced: its Markdown (empty when it holds no
     /// text) and how its text was obtained.
@@ -411,6 +412,8 @@ package enum PDFTextParser {
         /// Why OCR cannot run, once a page has needed it and found it
         /// unavailable; nil until then.
         private(set) var unavailableReason: String?
+        /// What the regions read so far tell of the document's script.
+        private var scripts = PageScripts()
 
         init(recognizer: (any PDFPageTextRecognizer)?) {
             self.recognizer = recognizer
@@ -430,7 +433,7 @@ package enum PDFTextParser {
                     break
                 }
                 do {
-                    result.lines += try recognizer.recognizeLines(in: region, of: page)
+                    result.lines += try recognizer.recognizeLines(in: region, of: page, scripts: &scripts)
                 } catch let error as PDFTextRecognitionError {
                     if case .unavailable(let reason) = error { unavailableReason = reason }
                     result.failure = result.failure ?? error.reason
@@ -905,86 +908,23 @@ package enum PDFTextParser {
         return digits
     }
 
-    /// Join the pages of a PDF without an outline (PG06): each page's marker,
-    /// then its text when it has any, with the paragraph break between
-    /// pages that the plain join writes. Taking the markers (and the blank
-    /// lines after them) back out leaves exactly that plain join.
-    /// - Parameters:
-    ///   - pageTexts: The pages that have text, in page order.
-    ///   - pageLabels: The label of every page, with or without text.
-    private static func buildMarkdownWithPageMarkers(pageTexts: [PageText], pageLabels: [String]) -> String {
-        let textByPage = Dictionary(
-            pageTexts.map { ($0.pageIndex, $0.markdown) },
-            uniquingKeysWith: { first, _ in first }
-        )
-        var markdown = ""
-        for pageIndex in pageLabels.indices {
-            writePageMarker(pageIndex: pageIndex, pageLabels: pageLabels, into: &markdown)
-            if let text = textByPage[pageIndex] {
-                markdown += text + "\n\n"
+    /// Writes the headings of a PDF's `outline` into the Markdown of the pages
+    /// they lead to, `pageTexts`, each at the head of its page. A page without
+    /// text gets none.
+    private static func insertHeadings(of outline: [OutlineEntry], into pageTexts: inout [String]) {
+        let entries = Dictionary(grouping: outline, by: \.pageIndex)
+        for index in pageTexts.indices where !pageTexts[index].isEmpty {
+            var blocks: [String] = []
+            for entry in entries[index] ?? [] {
+                let level = min(entry.level + 1, 6) // outline depth 0 → h1
+                blocks.append("\n\(String(repeating: "#", count: level)) \(entry.title)")
+                // The page's text often has the heading's words as well,
+                // possibly in different case: they are read once.
+                pageTexts[index] = removeHeadingDuplicate(entry.title, from: pageTexts[index])
             }
+            let text = pageTexts[index].trimmingCharacters(in: .whitespacesAndNewlines)
+            pageTexts[index] = (blocks + (text.isEmpty ? [] : [text])).joined(separator: "\n\n")
         }
-        return markdown.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    /// Build Markdown with chapter markers derived from the PDF outline.
-    /// Inserts heading markers at the appropriate page boundaries.
-    /// - Parameter pageLabels: The label of every page (PG06): when not nil,
-    ///   each page's marker is written before that page's headings and text,
-    ///   and a page without text gets its marker alone (its outline headings
-    ///   are still left out). Nil writes no markers.
-    private static func buildMarkdownWithOutline(
-        pageTexts: [PageText],
-        outline: [OutlineEntry],
-        document: PDFDocument,
-        pageLabels: [String]?
-    ) -> String {
-        // Build a map from page index → outline entries that start on that page
-        var pageOutlineMap: [Int: [OutlineEntry]] = [:]
-        for entry in outline {
-            pageOutlineMap[entry.pageIndex, default: []].append(entry)
-        }
-
-        var markdown = ""
-
-        // With pages, every page is visited so a page without text keeps its
-        // marker; without, only the pages with text, as before.
-        let textByPage = Dictionary(
-            pageTexts.map { ($0.pageIndex, $0) },
-            uniquingKeysWith: { first, _ in first }
-        )
-        let pageIndexes = pageLabels.map { Array($0.indices) } ?? pageTexts.map(\.pageIndex)
-
-        for pageIndex in pageIndexes {
-            if let pageLabels {
-                writePageMarker(pageIndex: pageIndex, pageLabels: pageLabels, into: &markdown)
-            }
-            guard let pageText = textByPage[pageIndex] else { continue }
-            var cleanedPageMarkdown = pageText.markdown
-
-            // Insert outline headings for this page
-            if let entries = pageOutlineMap[pageIndex] {
-                for entry in entries {
-                    let level = min(entry.level + 1, 6) // outline depth 0 → h1
-                    let prefix = String(repeating: "#", count: level)
-                    markdown += "\n\(prefix) \(entry.title)\n\n"
-
-                    // Remove the heading text from the page content to avoid
-                    // duplication (the page text often contains the same text
-                    // as the outline entry, possibly in different case)
-                    cleanedPageMarkdown = removeHeadingDuplicate(
-                        entry.title, from: cleanedPageMarkdown
-                    )
-                }
-            }
-
-            let trimmed = cleanedPageMarkdown.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty {
-                markdown += trimmed + "\n\n"
-            }
-        }
-
-        return markdown.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Remove a heading's duplicate text from page content.

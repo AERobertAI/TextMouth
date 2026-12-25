@@ -120,6 +120,7 @@ extension FileImportService {
             id: bookID,
             title: metadata.title,
             author: metadata.author,
+            details: metadata.details,
             audioDirectory: audioDirectory,
             md5Hash: epub.md5Hash,
             folderPath: epub.folderPath,

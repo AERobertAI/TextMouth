@@ -354,6 +354,10 @@ final class OnDiskContractTests: XCTestCase {
             // key, read leniently; an older TextMouth keeps it among a row's unknown keys (V04), and
             // reads the book's tables with spaces whenever it reads the book's file again.
             "tableReading",
+            // FR110 and FR114: the book's series, its number there, and its narrator, with the names of those
+            // the person typed, written only for a book that has one. An optional key, read leniently; an
+            // older TextMouth from 0.5.0 on keeps it among a row's unknown keys (V04) and shows none of it.
+            "details",
         ]
         XCTAssertEqual(Set(row.keys), expected, Self.because("a library row's key", Self.keyForces))
         // Every property but the feed link is a key; the feed link is the
@@ -394,6 +398,8 @@ final class OnDiskContractTests: XCTestCase {
             "htmlReading", "webSource",
             // B26: how the book's tables are read, as in a library row.
             "tableReading",
+            // FR110 and FR114: the series, its number, and the narrator, as in a library row.
+            "details",
             // Risk 4 of the local-first research: Move to Library's note,
             // in the record alone; an older TextMouth drops it.
             "movedToLibrary",
@@ -485,6 +491,9 @@ final class OnDiskContractTests: XCTestCase {
             // B26: how a book's tables were read, so that a book added back reads them as it did, though
             // its content.md were gone. An optional key, read leniently; an older TextMouth ignores it.
             "tableReading",
+            // FR110 and FR114: the series, its number, and the narrator, so that a book added back keeps what
+            // the person typed. An optional key, read leniently; an older TextMouth ignores it.
+            "details",
         ]
         XCTAssertEqual(
             Set(written.keys),
@@ -733,7 +742,9 @@ final class OnDiskContractTests: XCTestCase {
         // and Kindle at 1.1.3, for books with such tables. DAISY is at 1.0.2
         // for that, for the words, pictures, links, and producer's notes of
         // DAISY 3 (B194, B201, B207), and for the line breaks and the numbers
-        // of sentences of DAISY 2.02 (B201).
+        // of sentences of DAISY 2.02 (B201). Since December 24, 2026 a picture
+        // above its caption leaves its row whole (B195): each of the four went
+        // one version on, for books whose text has a row that ends at one.
         XCTAssertEqual(
             versions,
             Dictionary(uniqueKeysWithValues: withPages.map { name -> (String, String) in
@@ -747,7 +758,7 @@ final class OnDiskContractTests: XCTestCase {
                 // own readers at 1.1.0; Word 2003 XML is at 1.2.0 (a row marked hidden hides
                 // nothing of its own) and 1.3.0 (symbols by font).
                 let raised = [
-                    "epub": "1.0.4", "html": "1.0.6", "rtf": "1.2.0", "rtfd": "1.2.0", "doc": "1.3.0",
+                    "epub": "1.0.5", "html": "1.0.7", "rtf": "1.2.0", "rtfd": "1.2.0", "doc": "1.3.0",
                     "docx": "1.4.0", "odt": "1.1.0", "wordml": "1.3.0",
                     // Plain text went to 1.0.1 with the text decoder's steps for unmarked Unicode, and to
                     // 1.1.0 (December 22, 2026) when a line in a script without capitals stopped being a
@@ -755,7 +766,7 @@ final class OnDiskContractTests: XCTestCase {
                     "txt": "1.1.0",
                     // DAISY was at 1.0.1: a page with no words is labelled by its place in the
                     // whole book, not in its DTBook file.
-                    "daisy": "1.0.2",
+                    "daisy": "1.0.3",
                     // Braille reached 1.1.2 on November 23, 2026: a running head that
                     // repeats on three or more pages is left out of the text (one
                     // that differs only by a part number counts as the same), a
@@ -773,7 +784,7 @@ final class OnDiskContractTests: XCTestCase {
                     "braille": "1.3.0",
                     // B73 rebuilds Kindle text changed by a page file. At 1.1.2 such a
                     // page begins at its word in Chinese, Japanese, and Thai too (B81).
-                    "mobi": "1.1.3",
+                    "mobi": "1.1.4",
                     // Pictures of pages and comics are read again once at 1.1.0, for the lines whose
                     // letters touch (B56) and for a comic's words in the story's order (DR14).
                     "picture": "1.1.0", "comic": "1.1.0",
@@ -947,6 +958,7 @@ final class OnDiskContractTests: XCTestCase {
             pageReaderVersion: "pages",
             metadataReaderVersion: "reader",
             handEdits: Book.HandEdits(fields: [.title], sinceImport: true),
+            details: BookDetails(NamedDetails(series: "Series", number: "2", narrators: ["Narrator"])),
             feedLink: FeedBookLink(feedID: UUID(), itemID: "item"),
             brailleTable: "table.ctb",
             brailleTableVersion: "liblouis",
@@ -984,6 +996,34 @@ final class OnDiskContractTests: XCTestCase {
         XCTAssertEqual(
             SyncPlaybackValues.value(of: .speech, in: scope),
             .object(["voiceID": .string("voice"), "speed": .integer(300), "pitch": .number(1.2)]), why
+        )
+    }
+
+    /// A rule (FR117) syncs under an ID made from what it does, the same in
+    /// every version of TextMouth, with its fields under the names its file
+    /// has, and its list's order and edition under keys of their own.
+    func testARuleSyncsUnderExactlyThisKeyAndValue() throws {
+        let why = Self.because("a rule's sync key or value", "two versions of TextMouth take one rule for two")
+        let rule = SubstitutionRule(name: "Town", pattern: "Bree", replacement: "Bray", caseSensitive: true, wholeWord: true)
+        let text = SyncRules(text: TextSubstitutionService.defaultRules + [rule]).values
+        XCTAssertEqual(Set(text.keys.map(\.text)), ["rule/text/a2fcc7e722c439b04c2a328f43d63d37", "ruleOrder/text"], why)
+        XCTAssertEqual(text[.rule(.text, id: "a2fcc7e722c439b04c2a328f43d63d37")], .object(["rule": .object([
+            "name": .string("Town"), "pattern": .string("Bree"), "replacement": .string("Bray"), "isRegex": .bool(false),
+            "isEnabled": .bool(true), "caseSensitive": .bool(true), "wholeWord": .bool(true),
+        ])]), why)
+
+        let copy = #"{"version": 2, "date": "2026-12-21", "rules": [{"pattern": "Froddo", "replacement": "Frodo"}]}"#
+        let cleanup = try XCTUnwrap(SyncRules(cleanup: Data(copy.utf8))).values
+        let id = "2a2a891e8b480b8a1a95ba0a5a5d6549"
+        XCTAssertEqual(cleanup, [
+            .rule(.cleanup, id: id): .object(["rule": .object([
+                "pattern": .string("Froddo"), "replacement": .string("Frodo"), "wholeWord": .bool(true),
+            ])]),
+            .ruleOrder(.cleanup): .array([.string(id)]),
+            .ruleEdition(.cleanup): .object(["version": .integer(2), "date": .string("2026-12-21")]),
+        ], why)
+        XCTAssertEqual(
+            Set(cleanup.keys.map(\.text)), ["rule/cleanup/\(id)", "ruleOrder/cleanup", "ruleEdition/cleanup"], why
         )
     }
 
@@ -1032,6 +1072,9 @@ final class OnDiskContractTests: XCTestCase {
         let sayingKeys = try Self.object(from: SyncFormats.encode(saying))
         XCTAssertEqual(Set(sayingKeys.keys), ["formatVersion", "bookID", "files", "madeFrom"])
         XCTAssertEqual(sayingKeys["madeFrom"] as? [String], ["beginning"])
+        // 0.6.11 and earlier pass over this one, which only a version with several files of the book's own has (B237).
+        saying.opens = "a"
+        XCTAssertEqual(Set(try Self.object(from: SyncFormats.encode(saying)).keys), ["formatVersion", "bookID", "files", "madeFrom", "opens"])
         let manifestFile = try XCTUnwrap((manifestKeys["files"] as? [[String: Any]])?.first)
         XCTAssertEqual(Set(manifestFile.keys), ["path", "sha256", "blob", "role", "size"])
         let pointer = StorePointer(
@@ -1048,6 +1091,18 @@ final class OnDiskContractTests: XCTestCase {
             Set(try Self.object(from: SyncFormats.encode(made)).keys),
             ["formatVersion", "storeID", "bookID", "manifest", "uploaded", "files", "madeFrom", "madeHere", "notesDeletions"]
         )
+        // Only while a step is under way that a stop can leave half done. 0.6.11 and earlier pass over them (B236).
+        var underWay = pointer
+        underWay.recording = StorePointer.Recording(manifest: "n", isReplaced: true)
+        underWay.arriving = StorePointer.Arrival(files: pointer.files, keptBothFiles: true)
+        let underWayKeys = try Self.object(from: SyncFormats.encode(underWay))
+        XCTAssertEqual(Set(underWayKeys.keys).subtracting(pointerKeys.keys), ["recording", "arriving"])
+        XCTAssertEqual(Set(try XCTUnwrap(underWayKeys["recording"] as? [String: Any]).keys), ["manifest", "isReplaced"])
+        XCTAssertEqual(Set(try XCTUnwrap(underWayKeys["arriving"] as? [String: Any]).keys), ["files", "keptBothFiles"])
+        // Only where a book has two names that differ only in capitals. 0.6.11 and earlier pass over it (B176).
+        var beside = pointer
+        beside.unheld = manifest.files
+        XCTAssertEqual(Set(try Self.object(from: SyncFormats.encode(beside)).keys).subtracting(pointerKeys.keys), ["unheld"])
         let pointerFile = try XCTUnwrap((pointerKeys["files"] as? [[String: Any]])?.first)
         XCTAssertEqual(Set(pointerFile.keys), ["path", "sha256", "size", "modified", "onThisDevice"])
     }

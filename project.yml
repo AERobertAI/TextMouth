@@ -1784,6 +1784,7 @@ targets:
       - TextMouthProductionTests/LogTestSupport.swift
       - TextMouthProductionTests/LongBookSupport.swift
       - TextMouthProductionTests/LostPackageTests.swift
+      - TextMouthProductionTests/LostWebBookTests.swift
       - TextMouthProductionTests/MOBIBookStructureTests.swift
       - TextMouthProductionTests/MOBIFixture.swift
       - TextMouthModuleTests/MPEG4SoundTracksTests.swift
@@ -1805,6 +1806,7 @@ targets:
       - TextMouthProductionTests/MediaGestureDetectorTests.swift
       - TextMouthProductionTests/MediaOverlayImportTests.swift
       - TextMouthProductionTests/NarratedEPUBFixture.swift
+      - TextMouthProductionTests/NarratedPlacesTests.swift
       - TextMouthProductionTests/NarrationTranscriptTests.swift
       - TextMouthProductionTests/NetworkReachabilityTests.swift
       - TextMouthProductionTests/ObjCExceptionTests.swift

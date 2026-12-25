@@ -121,7 +121,8 @@ is read again with its pages too, once TextMouth has kept a copy of its text bes
 If no copy can be made, the book keeps its text, without pages, and every automatic rebuild keeps it, as it keeps text you changed with Edit Text.
 If the file is missing from its folder or TextMouth recognizes damage or copy protection, the book keeps its existing text and pages.
 TextMouth checks again when it detects a change to the file or has a new way to read it.
-It retries at each launch after a temporary problem such as a disconnected drive, a full disk, an empty file, or text recognition that fails on a page whose words the book has already.
+It retries at each launch after a temporary problem such as a disconnected drive, a full disk, or an empty file.
+A page of a scanned PDF that text recognition can't read again, or reads with clearly fewer words, keeps the words it had, and the next launch tries the book once more.
 It also retries when it can't read a DAISY or BARD book made up of several files in a folder.
 Files only in the cloud wait until they're on the device.
 If an automatic update or Redo Text Extraction stops halfway through saving a book's text, the next launch restores its earlier text unless you've edited it since.
@@ -272,9 +273,12 @@ audioEdits: present once a book's audio has been edited, or a marker dropped in 
 
 - edits.json, the edit history of each of its audio files, with the editor's markers, and the book's own original policy;
 - originals, the original audio of an imported book's files, for as long as the policy keeps it, or, when Replace Existing brought it from an earlier copy, as long as the book;
-- and takes, the new takes of punch-ins and the audio pasted or recorded at the cursor, as Apple Lossless when that loses nothing.
+- takes, the new takes of punch-ins and the audio pasted or recorded at the cursor, as Apple Lossless when that loses nothing;
+- and takes-set-aside, copies of the takes whose edit history you started over, or was missing or unreadable.
 
-A history that can't be read is kept beside itself as edits.json.unreadable- followed by a date and time; one written by a later version of TextMouth is left alone.
+A history that can't be read is kept beside itself as edits.json.unreadable- followed by a date and time, and one whose edits no longer fit the audio as edits.json.set-aside- followed by the same, when you choose Start Over.
+TextMouth never deletes these copies, nor takes-set-aside.
+A history written by a later version of TextMouth is left alone.
 Earlier versions of TextMouth leave the folder alone.
 
 ## removedFromLibrary.json

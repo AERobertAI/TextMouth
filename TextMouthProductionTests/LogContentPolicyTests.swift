@@ -284,9 +284,9 @@ final class LogContentPolicyTests: XCTestCase {
         // there.
         "BRAILLE_FILE_CODE_CHANGED", "BRAILLE_TABLE_CHANGED",
         // An HTML book read again in another reading, reader mode's article or the whole page; a
-        // file fetched from a web address for its import, or not; and a book reloaded from its web
-        // address, or kept as it was (FR67).
-        "HTML_READING_CHANGED", "WEB_ADDED", "WEB_ADD_FAILED", "WEB_RELOADED", "WEB_RELOAD_KEPT",
+        // file fetched from a web address for its import, or not; a book reloaded from its web
+        // address, or kept as it was (FR67); and one whose package was gone (B196).
+        "HTML_READING_CHANGED", "WEB_ADDED", "WEB_ADD_FAILED", "WEB_RELOADED", "WEB_RELOAD_KEPT", "WEB_BOOK_LOST",
         // A book read again with the table reading another device gave it (B26).
         "TABLE_READING_CHANGED",
         // The data directory: a move and what it waits for (TODO S04); a library found again, lost,
@@ -329,6 +329,9 @@ final class LogContentPolicyTests: XCTestCase {
         "READER_DOWNLOAD_STARTED", "READER_READ_REFUSED",
         // A text book read from its saved text without its file, or not (FR115).
         "READER_SAVED_TEXT", "READER_SAVED_TEXT_REFUSED",
+        // A Play that waits for its book's audio to be converted (FU81); a conversion cancelled (FR118), and one
+        // that found TextMouth had not run for a while.
+        "READER_WAITS_FOR_CONVERSION", "OGG_CONVERSION_CANCELLED", "OGG_CONVERSION_STOOD_STILL",
         "WORKING_COPIES_SWEPT", "WORKING_COPY_LEFT", "WORKING_COPY_MADE", "WORKING_COPY_REMOVED",
         "WORKING_COPY_SKIPPED", "MAINTENANCE_SKIPPED_IN_CLOUD",
         // Search Library run before the app installed its file access (FR76's seam, R109): every

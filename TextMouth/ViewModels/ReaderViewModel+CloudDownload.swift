@@ -142,12 +142,17 @@ struct ReaderCloudSession {
     /// Watches for the files the reader does without while it reads the
     /// book's saved text (FR115).
     var missingFilesWatch: AnyCancellable?
+    /// A Play that waits for the book's audio to be converted (FU81).
+    var conversionWait: ReaderConversionWait?
+    /// Loads a book whose audio had to be converted before it could be read,
+    /// once it is.
+    var loadsOnceConverted: AnyCancellable?
 }
 
 // MARK: - Announcements
 
-/// Which of a download's milestones VoiceOver has heard: 25, 50, and 75
-/// percent, each at most once. When progress jumps past several at once,
+/// Which milestones of a download, or of a conversion a Play waits for,
+/// VoiceOver has heard: 25, 50, and 75 percent, each at most once. When progress jumps past several at once,
 /// only the highest is announced.
 struct ReaderDownloadAnnouncements: Equatable {
     /// The milestones, in percent.
@@ -159,7 +164,12 @@ struct ReaderDownloadAnnouncements: Equatable {
     /// The milestone `progress` has newly reached, which is now counted as
     /// announced; nil when it reached none.
     mutating func milestone(reachedBy progress: BookDownloadProgress) -> Int? {
-        guard let reached = Self.milestones.last(where: { progress.percent >= $0 && $0 > announcedPercent }) else {
+        milestone(reachedAt: progress.percent)
+    }
+
+    /// The milestone newly reached at `percent`, as above.
+    mutating func milestone(reachedAt percent: Int) -> Int? {
+        guard let reached = Self.milestones.last(where: { percent >= $0 && $0 > announcedPercent }) else {
             return nil
         }
         announcedPercent = reached
@@ -410,6 +420,25 @@ extension ReaderViewModel {
         }
     }
 
+    /// Goes on opening a book that its web address brings
+    /// (`Book.staysOffSyncBackup`), whose load failed with `error` at
+    /// `filePath`: when its package is gone from this device, or was never
+    /// here, the page is fetched as a book not here is downloaded, and the
+    /// load after it finds the place by its words (B196). A book that is here
+    /// shows the error.
+    func fetchFromWebAddress(insteadOf error: Error, readFrom filePath: String) {
+        Task { @MainActor [weak self] in
+            guard let self, !self.hasClosed else { return }
+            let files = await self.libraryViewModel.lookForWebBook(self.book.id)
+            guard !self.hasClosed else { return }
+            if files == .atItsAddress {
+                self.startDownload(.opening)
+            } else if !self.loadAgainAfterMove(ofFilesReadAt: filePath) {
+                self.endLoading(withFailure: error, readFrom: filePath)
+            }
+        }
+    }
+
     /// Whether `state`, a book's cloud state as a check found it, says that
     /// every file of the book is on this Mac, so the book can be read now.
     static func isWhollyOnThisMac(_ state: BookCloudState) -> Bool {
@@ -586,7 +615,8 @@ extension ReaderViewModel {
         cloudSession.downloadGeneration += 1
         cloudSession.downloadPurpose = purpose
         cloudSession.announcements = ReaderDownloadAnnouncements()
-        let provider = cloudProvider
+        // A book not fetched from its web address yet comes from no sync service, but from that server.
+        let provider = book.awaitsFirstWebLoad ? book.webSource.map { .other(FeedHost.of($0.address)) } : cloudProvider
         cloudPhase = .downloading(ReaderDownload(
             provider: provider,
             chapterNumber: purpose.chapterNumber,
@@ -745,8 +775,9 @@ extension ReaderViewModel {
     }
 
     /// The download failed with `error`, recorded for the library list. A
-    /// text book opens from its saved text, where it can (FR115); any other
-    /// opening shows why, with Try Again and Close; a chapter's download
+    /// text book opens from its saved text, where it can (FR115), and an
+    /// audiobook with the tracks that are here (B223); an opening that can't
+    /// shows why, with Try Again and Close; a chapter's download
     /// stops the reader at that chapter, with an alert offering Try Again.
     private func downloadDidFail(_ error: Error, purpose: ReaderDownloadPurpose) {
         endDownloadWork(cancelling: false)
@@ -761,7 +792,7 @@ extension ReaderViewModel {
         case .opening where !isAudioBook:
             openSavedText(insteadOf: cloudError)
         case .opening:
-            stopOpening(at: .failed(.download(cloudError)), announcing: explanation)
+            openTracksOnDevice(insteadOf: cloudError)
         case .chapter:
             cloudPhase = nil
             stopAtChapter(because: .download(cloudError), message: explanation)
@@ -821,8 +852,11 @@ extension ReaderViewModel {
     /// Tells VoiceOver `message` at `priority`, keeping it as the reader's
     /// latest announcement, as `announceToVoiceOver(_:)` does.
     private func announceCloud(_ message: String, priority: NSAccessibilityPriorityLevel = .high) {
-        // Only explicit answers and failures may interrupt playback.
-        if priority == .medium && VoiceOverAnnouncer.audioIsBusy { return }
+        // How far a download has come is never said over a book that plays. A
+        // reader that waits for its chapter counts as one, but is silent, and
+        // its listener waits to hear just that (B99).
+        let waitsInSilence = cloudSession.downloadPurpose?.chapterNumber != nil && !isWhereAmISpeaking
+        if priority == .medium && !waitsInSilence && VoiceOverAnnouncer.audioIsBusy { return }
         lastAnnouncement = message
         VoiceOverAnnouncer.announce(message, priority: priority)
     }

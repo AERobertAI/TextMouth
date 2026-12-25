@@ -331,6 +331,10 @@ package enum AudioBookParser {
     /// - Parameter prober: checks that each file plays and measures it,
     ///   probing each file once; the app's AVFoundation probe unless a test
     ///   stands in for it.
+    /// - Parameter replaced: paths from `url` of files that are still in the
+    ///   folder but are not the book's tracks any more: a track an audio
+    ///   edit's save has written anew under another name, which stays until
+    ///   the book's record names the new file (B239).
     /// - Returns: the book's content, one file path per heading (for a
     ///   section of several clips, its first clip's file), and, for a
     ///   manifest with sections, the sections as the book plays them: a
@@ -343,9 +347,11 @@ package enum AudioBookParser {
     ///   `boundedSegments(_:fileDurations:)` describes.
     package static func parseDirectory(
         url: URL,
-        prober: AudioMediaProber = .avFoundation
+        prober: AudioMediaProber = .avFoundation,
+        leavingOut replaced: Set<String> = []
     ) async throws -> (content: DocumentContent, filePaths: [String], segments: [AudioSegment]?) {
         let audioFiles = try Self.audioFiles(in: url, scan: .package)
+            .filter { replaced.isEmpty || !replaced.contains(relativeName(of: $0, in: url)) }
 
         guard !audioFiles.isEmpty else {
             throw AudioParseError.noAudioFiles
@@ -603,6 +609,7 @@ package enum AudioBookParser {
     ///   such books. The later clips of a section are not
     ///   compared: a section may return to an earlier part of a file, as a
     ///   note recorded at the end of a file interrupts the text before it.
+    ///   Nor is a section the book itself plays there (`AudioSegment.goesBack`).
     private static func boundedSegments(
         _ segments: [AudioSegment],
         fileDurations: [String: TimeInterval]
@@ -610,8 +617,8 @@ package enum AudioBookParser {
         var bounded: [AudioSegment] = []
         // In the order the files' first clips were moved back.
         var clampedFiles: [ClampedFile] = []
-        // The latest section so far in each file, which, as starts never go
-        // back within a file, starts last of that file's sections so far.
+        // The latest section so far in each file. As starts go back within a
+        // file only where the book says so, it is what the next one is held to.
         var latestSectionInFile: [String: (name: AudioSectionName, start: TimeInterval)] = [:]
 
         for (index, segment) in segments.enumerated() {
@@ -651,7 +658,7 @@ package enum AudioBookParser {
                 return fitted
             }
 
-            if let earlier = latestSectionInFile[segment.file], segment.startTime < earlier.start {
+            if let earlier = latestSectionInFile[segment.file], segment.startTime < earlier.start, !segment.goesBack {
                 throw AudioParseError.sectionStartsBeforeEarlierSection(
                     section: name, file: segment.file, start: segment.startTime,
                     earlierSection: earlier.name, earlierStart: earlier.start
