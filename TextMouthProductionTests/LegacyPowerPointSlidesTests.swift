@@ -136,6 +136,14 @@ final class LegacyPowerPointSlidesTests: XCTestCase {
             try blocks([box(PPTRawText.halfBodyType, "Half"), box(PPTRawText.centerBodyType, "Sub")], masters: [subtitle]),
             [item("Half"), plain("Sub")]
         )
+        // A subtitle whose own style says nothing of bullets, or that has none, has the body's.
+        let silent = PPTDeckBuilder.Master(styles: [
+            PPTDeckBuilder.MasterStyle(type: PPTRawText.bodyType, levels: [true]),
+            PPTDeckBuilder.MasterStyle(type: PPTRawText.centerBodyType, levels: [nil]),
+        ])
+        for master in [silent, bodyMaster([true])] {
+            XCTAssertEqual(try blocks([box(PPTRawText.centerBodyType, "Sub")], masters: [master]), [item("Sub")])
+        }
         let boxStyle = PPTDeckBuilder.MasterStyle(type: PPTRawText.otherType, levels: [true])
         XCTAssertEqual(
             try blocks([box(PPTRawText.otherType, "Boxed")], masters: [bodyMaster([false])], document: [boxStyle]), [item("Boxed")]
@@ -147,14 +155,20 @@ final class LegacyPowerPointSlidesTests: XCTestCase {
     }
 
     /// A slide follows its own master, through a title master to the main
-    /// one, and a master that names itself ends the search.
+    /// one, and masters that name themselves or each other, or one the file
+    /// lacks, end the search.
     func testASlideTakesItsOwnMaster() throws {
         let body = [box(PPTRawText.bodyType, "Line")]
         let masters = [bodyMaster([false]), PPTDeckBuilder.Master(follows: 2), bodyMaster([true])]
         XCTAssertEqual(try blocks(body, masters: masters, on: 1), [item("Line")])
         XCTAssertEqual(try blocks(body, masters: masters, on: 2), [item("Line")])
         XCTAssertEqual(try blocks(body, masters: masters), [plain("Line")])
-        XCTAssertEqual(try blocks(body, masters: [PPTDeckBuilder.Master(follows: 0)]), [plain("Line")])
+        for circle in [[0], [1, 0], [1, 2, 0], [9]] {
+            let masters = circle.map { PPTDeckBuilder.Master(follows: $0) }
+            XCTAssertEqual(try blocks(body, masters: masters), [plain("Line")], "\(circle)")
+            let bodyStyle = PPTDeckBuilder.MasterStyle(type: PPTRawText.bodyType, levels: [true])
+            XCTAssertEqual(try blocks(body, masters: masters, document: [bodyStyle]), [item("Line")], "\(circle), the document's")
+        }
     }
 
     /// Two slides that reach one main master, one by way of a title master,
