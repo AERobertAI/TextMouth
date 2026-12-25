@@ -221,7 +221,8 @@ enum PageReaderVersions {
             // braille, "SELF-MADE", stammered and spelled words are read in
             // letters, "w-will" and "s-t-o-p", initials with one capital sign
             // in capitals, "B.B.C.", and "rock 'n' roll", "egg's", "a.m.'s",
-            // "(...)", "yes:no", and ".NET" are read right (B219). 1.3.0
+            // "(...)", "yes:no", and ".NET" are read right (B219), and so is
+            // a bracket in quotation marks in contracted UEB (B226). 1.3.0
             // shipped in 0.6.11, so every braille book is read again once
             // more; one with none of these reads byte for byte as before.
             return "1.4.0"

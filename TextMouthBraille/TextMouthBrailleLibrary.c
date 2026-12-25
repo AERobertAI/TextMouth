@@ -3949,7 +3949,9 @@ fix_ueb_part(const char *table, const widechar *cells, int part, int stop, int i
 	for (int i = closing; i < stop; i += length) {
 		int bracket = ueb_bracket_at(cells, i, stop, 1);
 		widechar mark = i > core ? cells[i - 1] : CELL_BLANK;
-		int is_misread = mark == CELL_2 || mark == CELL_23 || mark == CELL_25 || mark == CELL_235;
+		/* "ea", "bb", "cc", "ff", and between two brackets "dis" (10.5 to 10.6). */
+		int is_misread = mark == CELL_2 || mark == CELL_23 || mark == CELL_25 || mark == CELL_235 ||
+				(mark == CELL_256 && i - 2 >= core && cells[i - 2] == CELL_345);
 		/* Transcribers write no ⠰ before a letter between a hyphen and the end of
 		   their note, "ge-r" (BANA's Braille Formats): it stays a letter. */
 		int is_part_of_word = bracket == 3 && !is_first;
@@ -3967,55 +3969,169 @@ fix_ueb_part(const char *table, const widechar *cells, int part, int stop, int i
 	}
 }
 
+/* A bracket alone in quotation marks (`find_quoted_ueb_bracket`): the cells of the mark before it begin at `opening`, its
+   own at `bracket`, those of the mark after it at `closing`, and what follows at `rest`. */
+typedef struct {
+	int opening;
+	int bracket;
+	int closing;
+	int rest;
+	/* Whether the bracket is one that closes, and how many open before the mark before it, less those that close after the
+	   other mark. */
+	int closes;
+	int around;
+} quoted_bracket;
+
+/* The length of the quotation mark at `cells[i]`, before `cells[end]`, ⠦ or ⠴, or ⠠ and ⠦, ⠴, or ⠶; 0 for none. */
+static int
+ueb_quote_at(const widechar *cells, int i, int end) {
+	int has_prefix = i < end && cells[i] == CELL_6;
+	widechar mark = i + has_prefix < end ? cells[i + has_prefix] : CELL_BLANK;
+	return mark == CELL_236 || mark == CELL_356 || (has_prefix && mark == CELL_2356) ? has_prefix + 1 : 0;
+}
+
 /*
- * Whether the word `cells[start..end)` is a bracket alone in quotation marks, with or
- * without brackets around them and marks after them: `type "(" first`, `(")").` The
- * lower sign beside such a bracket is the other quotation mark, and not the "was",
- * "his", or "were" of the same cells, as it is in `"(his)"` and `(his)?`. liblouis
- * writes the mark after an opening bracket as an opening one, ⠦.
+ * Whether the word `cells[start..end)` may be a bracket alone in quotation marks, with or
+ * without brackets around them and marks after them: `type "(" first`, `(")").` Puts where it
+ * is in `*quoted`. The lower sign beside such a bracket is the other quotation mark, and not the
+ * "was", "his", or "were" of the same cells, as it is in `"(his)"` and `(his)?`. liblouis writes
+ * the mark after an opening bracket as an opening one, ⠦, that before a closing one after a
+ * blank as a closing one, ⠴, and typed marks as ⠠⠶ here and there. `is ")"` and `(it was)"`
+ * have the same cells then, ⠴⠐⠜⠴: the paragraph tells (`bracket_balance`).
  */
 static int
-is_quoted_ueb_bracket(const widechar *cells, int start, int end) {
+find_quoted_ueb_bracket(const widechar *cells, int start, int end, quoted_bracket *quoted) {
 	int i = start;
-	int around = 0;
 	int length;
-	int has_prefix;
-	int bracket;
-	int closes;
-	widechar quote;
-	for (; (length = ueb_bracket_at(cells, i, end, 0)) > 0; i += length) around++;
-	/* ⠠ is before both marks or neither: ⠠⠦ and ⠠⠴, or ⠠⠶ twice. */
-	has_prefix = i < end && cells[i] == CELL_6;
-	bracket = i + has_prefix + 1;
-	if (bracket >= end) return 0;
-	quote = cells[bracket - 1];
-	if (quote != CELL_236 && !(has_prefix && quote == CELL_2356)) return 0;
-	closes = ueb_bracket_at(cells, bracket, end, 1) > 0;
-	for (i = bracket; (length = ueb_bracket_at(cells, i, end, closes)) > 0;) i += length;
-	if (i == bracket || i + has_prefix >= end || (has_prefix && cells[i] != CELL_6)) return 0;
-	i += has_prefix;
-	if (cells[i] != (quote == CELL_236 ? CELL_356 : quote) && (closes || cells[i] != quote)) return 0;
-	for (i++; i < end; i += length) {
+	quoted->around = 0;
+	for (; (length = ueb_bracket_at(cells, i, end, 0)) > 0; i += length) quoted->around++;
+	quoted->opening = i;
+	quoted->bracket = i += ueb_quote_at(cells, i, end);
+	if (i == quoted->opening) return 0;
+	quoted->closes = ueb_bracket_at(cells, i, end, 1) > 0;
+	while ((length = ueb_bracket_at(cells, i, end, quoted->closes)) > 0) i += length;
+	quoted->closing = i;
+	quoted->rest = i += ueb_quote_at(cells, i, end);
+	if (quoted->closing == quoted->bracket || quoted->rest == quoted->closing) return 0;
+	/* ⠦ after a closing bracket is a question mark. */
+	if (quoted->closes && cells[i - 1] == CELL_236) return 0;
+	for (; i < end; i += length) {
 		length = ueb_bracket_at(cells, i, end, 1);
-		if (length > 0 ? --around < 0 : !is_trailing_mark(cells[i])) return 0;
-		if (length == 0) length = 1;
+		quoted->around -= length > 0;
+		if (length > 0) continue;
+		length = 1 + (cells[i] == CELL_56 && i + 1 < end);
+		if (!is_trailing_mark(cells[i + length - 1])) return 0;
 	}
-	/* A closing bracket with one open before the marks closes that one: `(his)"`. */
-	return !closes || around == 0;
+	return 1;
+}
+
+/* Writes the word `cells[start..end)`, a bracket in quotation marks, to `out`: ⠦ before the bracket and ⠴ after it, which
+   liblouis reads as such, but two of ⠠⠦, ⠠⠴, and ⠠⠶ as they are, a semicolon with ⠰, not as "be", and a gap after a
+   mark before a bracket, where a full stop is no "dis". */
+static void
+put_quoted_ueb_bracket(const widechar *cells, int start, int end, const quoted_bracket *quoted, cell_list *out) {
+	int is_plain = quoted->bracket == quoted->opening + 1 || quoted->rest == quoted->closing + 1;
+	put_cells(out, cells, start, quoted->opening);
+	out->at = quoted->opening;
+	if (is_plain) put_cell(out, CELL_236);
+	else put_cells(out, cells, quoted->opening, quoted->bracket);
+	put_cells(out, cells, quoted->bracket, quoted->closing);
+	out->at = quoted->closing;
+	if (is_plain) put_cell(out, CELL_356);
+	else put_cells(out, cells, quoted->closing, quoted->rest);
+	for (int i = quoted->rest; i < end; i++) {
+		if (i > quoted->rest && ueb_bracket_at(cells, i, end, 1) > 0 && is_trailing_mark(cells[i - 1])) put_gap(out);
+		out->at = i;
+		if (cells[i] == CELL_23 && cells[i - 1] != CELL_56) put_cell(out, CELL_56);
+		put_cell(out, cells[i]);
+	}
+}
+
+/* How many brackets after a word close one before its end: `all`, and without those of labels, "a)" and "1)" (`is_ueb_label`),
+   which may close none. */
+typedef struct {
+	int all;
+	int sure;
+} closing_brackets;
+
+/*
+ * Whether the word `cells[start..end)` is a bracket in quotation marks, which it puts in `*quoted`, and no
+ * word beside brackets, with `open` brackets open before it and `left` that close one of those after it:
+ * in `"(not his)"` one is open that nothing after it closes, `"(was)"` would close one that isn't open, and
+ * after `"(was so)"` one closes that isn't.
+ */
+static int
+is_quoted_ueb_bracket(const widechar *cells, int start, int end, int open, closing_brackets left, quoted_bracket *quoted) {
+	if (!find_quoted_ueb_bracket(cells, start, end, quoted)) return 0;
+	open += quoted->around;
+	return quoted->closes ? open <= left.all : open >= left.sure;
+}
+
+/* Whether the word `cells[start..end)` is a number or a letter with its sign and a closing bracket, ⠼⠁⠐⠜ or ⠰⠁⠐⠜. */
+static int
+is_ueb_label(const widechar *cells, int start, int end) {
+	int is_letter = cells[start] == CELL_56;
+	int i = start + 1;
+	if (!is_letter && cells[start] != CELL_3456) return 0;
+	while (i < end && is_letter_cell(cells[i]) && !(is_letter && i > start + 1)) i++;
+	return ueb_bracket_at(cells, i, end, 1) == end - i;
+}
+
+/* Takes the brackets that close (`closes`) and open in `cells[start..end)` into `*count` of those without their other one,
+   from the first to the last, or from the last to the first to count those that close. */
+static void
+count_ueb_brackets(const widechar *cells, int start, int end, int closes, int *count) {
+	int step = closes ? -1 : 1;
+	for (int i = closes ? end - 1 : start; i >= start && i < end; i += step) {
+		if (cells[i] != CELL_345 && cells[i] != CELL_126) continue;
+		if (i == start || ueb_bracket_at(cells, i - 1, end, cells[i] == CELL_345) != 2) continue;
+		if ((cells[i] == CELL_345) == closes) ++*count;
+		else if (*count > 0) --*count;
+	}
+}
+
+/*
+ * Puts at the first cell of each word of `cells[0..count)` how many brackets after the word close one before
+ * its end, in `left`. What may be a bracket in quotation marks is none that closes (`is_quoted_ueb_bracket`).
+ */
+static void
+count_left_brackets(const widechar *cells, int count, closing_brackets *left) {
+	quoted_bracket quoted;
+	closing_brackets closing = {0, 0};
+	for (int end = count, start; end > 0; end = start - 1) {
+		for (start = end; start > 0 && cells[start - 1] != CELL_BLANK; start--) {}
+		if (start == end) continue;
+		left[start] = closing;
+		if (find_quoted_ueb_bracket(cells, start, end, &quoted)) {
+			closing.all = closing.all > quoted.around ? closing.all - quoted.around : 0;
+			closing.sure = closing.sure > quoted.around ? closing.sure - quoted.around : 0;
+		} else {
+			count_ueb_brackets(cells, start, end, 1, &closing.all);
+			if (!is_ueb_label(cells, start, end)) count_ueb_brackets(cells, start, end, 1, &closing.sure);
+		}
+	}
 }
 
 /* Writes the word `cells[start..end)` part by part (`fix_ueb_part`): between hyphens
-   ⠤, dashes ⠠⠤, and long dashes ⠐⠠⠤, beside which a word stands alone too (2.6.1). */
+   ⠤, dashes ⠠⠤, and long dashes ⠐⠠⠤, beside which a word stands alone too (2.6.1). `*open` brackets are open
+   before it, which this changes, and `left` close after it (`is_quoted_ueb_bracket`). */
 static void
-fix_ueb_word(const char *table, const widechar *cells, int start, int end, cell_list *out) {
+fix_ueb_word(const char *table, const widechar *cells, int start, int end, int *open, closing_brackets left, cell_list *out) {
+	quoted_bracket quoted;
 	int hyphen;
 	int has_sign = 0;
 	/* ⠬ alone is no "ing", which begins no word (10.4.3), but the visible space (6.2). */
 	for (hyphen = start; hyphen < end && cells[hyphen] == CELL_346;) hyphen++;
-	if (hyphen == end || is_quoted_ueb_bracket(cells, start, end)) {
+	if (hyphen == end) {
 		put_cells(out, cells, start, end);
 		return;
 	}
+	if (is_quoted_ueb_bracket(cells, start, end, *open, left, &quoted)) {
+		*open = *open > -quoted.around ? *open + quoted.around : 0;
+		put_quoted_ueb_bracket(cells, start, end, &quoted, out);
+		return;
+	}
+	count_ueb_brackets(cells, start, end, 0, open);
 	for (int part = start; part < end; part = hyphen + 1) {
 		int written = out->count;
 		int stop;
@@ -4087,11 +4203,13 @@ rewrite_ueb(const char *table, const table_emphasis *emphasis, const widechar *c
 	int *places = malloc(((size_t)n + 1) * sizeof *places);
 	int count = 0;
 	int in_passage = 0;
+	closing_brackets *left = malloc(((size_t)n + 1) * sizeof *left);
+	int open = 0;
 	int ok;
 	memset(out, 0, sizeof *out);
 	out->cells = malloc(room * sizeof *out->cells);
 	out->places = malloc(room * sizeof *out->places);
-	ok = bare != NULL && places != NULL && out->cells != NULL && out->places != NULL;
+	ok = bare != NULL && places != NULL && left != NULL && out->cells != NULL && out->places != NULL;
 	for (int i = 0; ok && i < n; i++) {
 		int length = ueb_terminator_at(emphasis, cells, i, n);
 		if (length > 0) {
@@ -4106,6 +4224,7 @@ rewrite_ueb(const char *table, const table_emphasis *emphasis, const widechar *c
 			i += 2;
 		}
 	}
+	if (ok && emphasis->contracted) count_left_brackets(bare, count, left);
 	for (int i = 0; ok && i < count;) {
 		int end = i;
 		while (end < count && bare[end] != CELL_BLANK) end++;
@@ -4114,7 +4233,7 @@ rewrite_ueb(const char *table, const table_emphasis *emphasis, const widechar *c
 		else if (!emphasis->contracted || touches_ueb_grade_1(bare, i, end, &in_passage))
 			put_cells(out, bare, i, end);
 		else
-			fix_ueb_word(table, bare, i, end, out);
+			fix_ueb_word(table, bare, i, end, &open, left[i], out);
 		i = end;
 	}
 	/* The places were those in `bare`. */
@@ -4122,6 +4241,7 @@ rewrite_ueb(const char *table, const table_emphasis *emphasis, const widechar *c
 		if (out->places[k] >= 0) out->places[k] = places[out->places[k]];
 	free(bare);
 	free(places);
+	free(left);
 	return ok;
 }
 

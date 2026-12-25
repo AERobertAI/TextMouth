@@ -132,6 +132,23 @@ final class BrailleUebFixesTests: BrailleReadingTestCase {
         ])
     }
 
+    /// `is ")"` and `(it was)"` have the same cells, ⠴⠐⠜⠴, and so have `")"` and `his)"`: the word is the one that closes a
+    /// bracket which nothing after it does (10.5.1 and 7.6). liblouis writes the mark before the bracket in three ways (B226).
+    func testABracketInQuotationMarksIsToldByTheOthers() throws {
+        let samples = [
+            // `it is ")".` read "it is was).", and is ")"? "is his)?".
+            ("X IS 0\">04", "it is \")\"."), ("X IS 0\">0", "it is \")\""), ("X IS 8\">0;8", "it is \")\"?"), ("8\">,7 IS", "\")\" is"), ("TYPE ,7\"<0", "type \"(\""),
+            ("8\"<02", "\"(\";"), ("\"<TYPE 8\"<0\">", "(type \"(\")"), ("\"<TYPE 0\">0\">", "(type \")\")"), ("\"<8.>04\">", "(\"]\".)"),
+            ("TYPE 8\"<0 & 0\">04", "type \"(\" and \")\"."),
+            // The word, with a bracket open before it.
+            ("\"<X 0\">0", "(it was)\""), ("8\"<N 8\">0", "\"(not his)\""), ("8X \"<N 8\">0 & 0\">0", "\"it (not his)\" and \")\""), ("8\"<0 S\">0", "\"(was so)\""),
+            // A full stop between two brackets is no "dis".
+            ("\"<S \"<X\">4\">", "(so (it).)"),
+            ("\"<S 8\">0 IS\">", "(so \")\" is)"), ("8\"<0\">0", "\"(was)\""), (";A\"> 8\"<0 & ;B\"> 8\">0", "a) \"(\" and b) \")\""),
+        ]
+        for (cells, print) in samples { XCTAssertEqual(try read(cells, "en-ueb-g2.ctb").text, print, cells) }
+    }
+
     // MARK: - Marks
 
     /// ⠂ ⠆ ⠒ ⠖ before a closing bracket read as the "ea", "bb", "cc", and "ff" that they
