@@ -110,7 +110,7 @@ final class FormattedTextSkipsVoiceOverUITests: TextMouthUITestCase {
         guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
         let launch = try launchTheMoves(text: Leaves.pairsText, playing: false, arguments: ["-playsFromVoiceOverPlace", "<true/>"])
         let (app, service, record) = (launch.app, launch.service, launch.record)
-        XCTAssertNotNil(record.moveForward(service, untilWordsBegin: "Leaf ", limit: 12), "VoiceOver never came into the text")
+        comeToTheFirstParagraph(in: launch)
         var swipes = 0, failures: [String] = []
         while record.secondsLeft > Leaves.lastReadingSeconds {
             // On each page from its first paragraph to its second, to Next page, and the same way back.
@@ -120,7 +120,8 @@ final class FormattedTextSkipsVoiceOverUITests: TextMouthUITestCase {
                     ? record.speech("moveForward") { try service.moveForward() }
                     : record.speech("moveBackward") { try service.moveBackward() }
                 RunLoop.current.run(until: Date().addingTimeInterval(0.7))
-                let lines = try focusLines(of: launch).map(\.text)
+                // By name, since both can come in one millisecond, the finest the log tells.
+                let lines = try focusLines(of: launch).map(\.text).sorted()
                 let block = Leaves.leaf(in: words).flatMap { leaf in leafShown(in: app).map { leaf - $0 } } ?? -1
                 let wanted = ["FORMATTED_FOCUS block=\(block)", "FORMATTED_FOCUS moved=to the page's focus"]
                 swipes += 1
@@ -299,6 +300,15 @@ private extension TextMouthUITestCase {
         return Launch(app: app, service: service, record: record, keys: keys, log: log)
     }
 
+    /// Brings VoiceOver to the first paragraph, where the speech begins, and gives its words there. It goes one paragraph too
+    /// far and back, since its words begin with the text's name as it comes in.
+    @available(iOS 27.0, *)
+    @discardableResult
+    func comeToTheFirstParagraph(in launch: Launch) -> String? {
+        XCTAssertNotNil(launch.record.moveForward(launch.service, untilWordsBegin: "Leaf ", limit: 12), "VoiceOver never came into the text")
+        return launch.record.moveBackward(launch.service, untilWordsBegin: "Leaf ", limit: 1)
+    }
+
     /// Goes through `moves`, one after another and again, for as long as the launch has time. After each, VoiceOver must be
     /// on the first paragraph of the page asked for or on the paragraph the skip came to, must have said that one, and no
     /// other paragraph on its way, and must have landed in the text once. Where it was there already it must stay.
@@ -310,10 +320,8 @@ private extension TextMouthUITestCase {
         let state = playing ? "playing" : "paused"
         let launch = try launchTheMoves(text: text, playing: playing)
         let (app, service, record) = (launch.app, launch.service, launch.record)
-        // VoiceOver begins where the speech does, on the first paragraph: its words begin with the text's name there, coming in.
-        XCTAssertNotNil(record.moveForward(service, untilWordsBegin: "Leaf ", limit: 12), "VoiceOver never came into the text")
         /// VoiceOver's words where it is, the paragraph they name, and the paragraph the latest skip or Go to Page came to.
-        var words = record.moveBackward(service, untilWordsBegin: "Leaf ", limit: 1), on = Leaves.leaf(in: words), spoken = 1
+        var words = comeToTheFirstParagraph(in: launch), on = Leaves.leaf(in: words), spoken = 1
         _ = try focusLines(of: launch)
         var tries: [Move: Int] = [:], stays = 0, failures: [String] = []
         /// Writes the counts, by which three launches are added up.
