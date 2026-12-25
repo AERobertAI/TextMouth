@@ -219,11 +219,59 @@ final class BrailleExportSignsTests: XCTestCase {
         ], british)
     }
 
+    // MARK: - Capitals
+
+    /// One double capital sign stands for a whole word in capitals, and "should not be repeated after the hyphen or
+    /// apostrophe" (Rule II.9.b); "do not repeat a capital indicator following an apostrophe in a fully capitalized word" (the
+    /// manual, 3.2a). liblouis repeated it (B219).
+    func testAnAmericanWordInCapitalsHasOneSign() throws {
+        try assertWrites([
+            // Rule II.9.b, and the manual, 3.2a and 13.2a.
+            ("O'CONNOR", ",,O'3NOR"), ("A SELF-MADE MAN", ",A ,,SELF-MADE ,,MAN"), ("AAIB-AAWB", ",,AAIB-AAWB"),
+            ("McGRAW-HILL", ",MC,,GRAW-HILL"), ("O'NEIL'S PUB", ",,O'NEIL'S ,,PUB"), ("AFL-CIO", ",,AFL-CIO"),
+            // "The appropriate capital" comes back where a part has only one capital letter, and after a full stop.
+            ("NYU-Albany", ",,NYU-,ALBANY"), ("R.A.F.", ",R4,A4,F4"),
+            ("KING'S CROSS", ",,K+'S ,,CROSS"), ("I DON'T KNOW", ",I ,,DON'T ,,\"K"), ("I'LL GO", ",,I'LL ,,G"),
+            // Numerals have a sign each, "V-VI" (Rule VII.30.a), and so has what a dash or a slash parts (the manual, 15.9).
+            ("V-VI", ";,V-,,VI"), ("ATC/CN", ",,ATC_/,,CN"), ("Smith-JONES", ",SMI?-,,J\"OS"),
+        ], contracted)
+        try assertWrites([
+            ("O'CONNOR", ",,O'CONNOR"), ("SELF-MADE MEN", ",,SELF-MADE ,,MEN"), ("O'NEIL'S PUB", ",,O'NEIL'S ,,PUB"),
+            ("NYU-Albany", ",,NYU-,ALBANY"), ("McGRAW-HILL", ",MC,,GRAW-HILL"),
+        ], uncontracted)
+    }
+
+    /// "When in print a hyphen follows [a] capitalized portion of a word, the termination sign must be inserted before the
+    /// hyphen" (Rule II.11, whose own example is "DO-ing"): the capitals would go on after it. The manual writes none before
+    /// an apostrophe, "OK'd" and "GI's" (15.8b).
+    func testAmericanCapitalsThatEndAtAHyphenHaveTheTerminationSign() throws {
+        try assertWrites([
+            ("DO-ing", ",,DO,'-ING"), ("BBC-funded", ",,BBC,'-FUNDED"), ("US-led", ",,US,'-LED"), ("CD-ROM-based", ",,CD-ROM,'-BASED"),
+            ("He OK'd the GI's hat", ",HE ,,OK'D THE ,,GI'S HAT"),
+        ], uncontracted)
+        try assertWrites([
+            ("BBC-funded", ",,BBC,'-FUND$"), ("US-led", ",,U,'-L$"), ("Self-made", ",SELF-MADE"),
+            ("He OK'd the GI's hat", ",HE ,,OK'D ! ,,GI'S HAT"),
+        ], contracted)
+    }
+
+    /// In British braille the sign holds over an apostrophe, and not over a hyphen: the rule's own examples (5.2.3).
+    func testABritishWordInCapitalsHasOneSignForEachPart() throws {
+        try skipWithoutBritishTables()
+        try assertWrites([
+            ("HENRY'S", ",,H5RY'S"), ("LEFT-HAND", ",,LEFT-,,H&"), ("LEFT-hand", ",,LEFT-H&"), ("I'M HERE", ",,I'M ,,\"H"),
+            ("BBC-funded", ",,BBC-FUND$"), ("KING'S CROSS", ",,K+'S ,,CROSS"),
+        ], british)
+    }
+
     // MARK: - Emphasis
 
     /// Underlining, the one emphasis these tables carry, keeps its signs beside what is mended, and every letter.
     func testUnderliningBesideWhatIsMended() throws {
-        let whole = [("", "5a", " and b"), ("the ", "22B", " and"), ("", "£25", " a.m."), ("at ", "a.m.", " too")]
+        let whole = [
+            ("", "5a", " and b"), ("the ", "22B", " and"), ("", "£25", " a.m."), ("at ", "a.m.", " too"),
+            ("a ", "SELF-MADE", " man"), ("a SELF-", "MADE", " man"), ("a ", "BBC", "-funded man"), ("", "O'NEIL'S PUB", " too"),
+        ]
         // The signs stand between blanks, so a part of a word is a word of its own there, and contracted "m" is "more".
         let parts = [("5", "abc", ""), ("22", "B", " and"), ("£", "25", " a.m."), ("a.", "m", ".")]
         for (table, samples) in [(contracted, whole), (uncontracted, whole + parts)] {

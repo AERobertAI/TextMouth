@@ -55,7 +55,7 @@ final class PagesUpgradeTests: XCTestCase {
         case .docx: return "1.4.0"
         case .odt: return "1.1.0"
         case .mobi: return "1.1.3"
-        case .braille: return "1.3.0"
+        case .braille: return "1.4.0"
         case .daisy: return "1.0.2"
         case .picture, .comic: return "1.1.0"
         default: return "1.0.0"
@@ -119,7 +119,7 @@ final class PagesUpgradeTests: XCTestCase {
         // which 0.6.10 still wrote, is behind it and is read again once more.
         let braille = Book(title: "Outdated", format: .braille, filePath: "/tmp/outdated.brf", md5Hash: "m", folderPath: "")
         XCTAssertTrue(PageReaderVersions.isOutdated(braille), "no page reader recorded")
-        for (stored, outdated) in [("1.0.0", true), ("1.1.0", true), ("1.1.1", true), ("1.1.2", true), ("1.2.0", true), ("1.3.0", false), ("1.4.0", false)] {
+        for (stored, outdated) in [("1.0.0", true), ("1.1.0", true), ("1.1.1", true), ("1.1.2", true), ("1.2.0", true), ("1.3.0", true), ("1.4.0", false), ("1.5.0", false)] {
             var book = braille
             book.pageReaderVersion = stored
             XCTAssertEqual(PageReaderVersions.isOutdated(book), outdated, "stored \"\(stored)\" of a braille book")

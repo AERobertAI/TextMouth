@@ -118,6 +118,14 @@ final class BritishBrailleTests: XCTestCase {
 
     // MARK: - Capitals and Italics
 
+    /// ⠠⠠ holds over an apostrophe, and not over a hyphen: the rule's own examples (5.2.3). In EBAE it holds over both.
+    func testAWordInCapitals() throws {
+        try assertReads([
+            (",,H5RY'S ,,H\\SE", "HENRY'S HOUSE"), (",,LEFT-,,H&", "LEFT-HAND"), (",,LEFT-H&", "LEFT-hand"), ("A ,,BBC-FUND$ %[", "a BBC-funded show"),
+            (",,SELF-;,B", "SELF-B"), (",,K+--S", "KING -- so"),
+        ])
+    }
+
     /// ⠠⠠⠠ begins a passage in capitals and ⠠⠄ ends it (5.2.4), where EBAE
     /// writes ⠠⠠ before each word. Its table read only the first word in
     /// capitals.

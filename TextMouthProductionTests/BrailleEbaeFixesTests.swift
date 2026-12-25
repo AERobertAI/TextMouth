@@ -339,6 +339,33 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         try assertUnchanged([(",',N ALL,'", "Not all"), (",',X IS", "It is")])
     }
 
+    /// "The double capital sign ... indicates that all of the letters of the word, hyphenated compound word, or letter-group
+    /// are capitalized. It should not be repeated after the hyphen or apostrophe" (Rule II.9.b), and liblouis read the
+    /// rule's own "SELF-MADE" as "SELF-made" (B219). Another capital sign or ⠠⠄ ends it.
+    func testCapitalsHoldOverHyphensAndApostrophes() throws {
+        try assertFixed([
+            // Rule II.9.b, and the manual, 3.2a and 13.2a.
+            (",A ,,SELF-MADE ,,MAN", "A SELF-MADE MAN"), (",,O'3NOR", "O'CONNOR"), (",,AAIB-AAWB", "AAIB-AAWB"), (",MC,,GRAW-HILL", "McGRAW-HILL"),
+            (",,AFL-CIO", "AFL-CIO"), (",,O'NEIL'S ,,PUB", "O'NEIL'S PUB"),
+            (",,DON'T", "DON'T"), (";,,X-RAY", "X-RAY"), (",,S-S", "SO-SO"),
+        ])
+        try assertUnchanged([
+            (",,NYU-,ALBANY", "NYU-Albany"), (",,PLAN-;,B", "PLAN-B"), (",,BBC,'-FUND$", "BBC-funded"), (",,U,'-L$", "US-led"), (",,Y'RE", "YOU'RE"),
+        ])
+    }
+
+    /// An ending in lowercase has no sign of its own, "OK'd" and "GI's" (the manual, 15.8b), and so the same cells as one in
+    /// capitals: it is one beside words in lowercase, unless the word has a contraction, as no letter-group has.
+    func testAnEndingAfterCapitalsIsReadByWhatStandsAroundIt() throws {
+        let samples = [
+            (",HE ,,OK'D ! ,,GI'S HAT", "He OK'd the GI's hat"), ("! ,,BBC'S ,,CEO", "the BBC's CEO"), ("! ,,AFL-CIO'S PLAN", "the AFL-CIO's plan"),
+            (",,! ,,BBC'S ,,CEO", "THE BBC'S CEO"), (",,MAN'S ,,_W", "MAN'S WORLD"), ("! ,,K+'S HAT", "the KING'S hat"),
+        ]
+        for (braille, print) in samples { XCTAssertEqual(try read(braille, contracted).text, print, braille) }
+        XCTAssertEqual(try read(",,KING'S ,,CROSS", uncontracted).text, "KING'S CROSS")
+        XCTAssertEqual(try read("THE ,,GI'S HAT", uncontracted).text, "the GI's hat")
+    }
+
     // MARK: - Initials
 
     /// EBAE writes an initial without a letter sign (Rule II.12.b), so "M." and "More."
@@ -554,9 +581,9 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
     func testCapitalsAfterALetterSignAreAllCapitals() throws {
         try assertFixed([
             ("#DF-;,,TH", "46-TH"), (";,W-#B;,,GS", "W-2GS"), ("#G;,,UP", "7UP"), (";,,PD", "PD"), ("A ;,,CD1", "a CD,"), (";,,LL4,D4", "LL.D."),
-            (";,,CD'S", "CD's"),
+            (";,,CD'S", "CD's"), (";,,AB-CD", "AB-CD"),
         ])
-        try assertUnchanged([(";,E", "E"), (";,,AB-CD", "Ab-cd")])
+        try assertUnchanged([(";,E", "E")])
     }
 
     /// The symbols that braille writes as letters beside a number, in the

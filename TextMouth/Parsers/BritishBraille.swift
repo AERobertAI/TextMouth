@@ -22,7 +22,8 @@ import Foundation
 /// - **Symbols after a number.** The degree sign is ⠴, feet are ⠈⠔ and inches
 ///   ⠈⠔⠔, and per cent is ⠒⠏ (2.6).
 /// - **Capitals.** ⠠⠠⠠ begins a passage in capitals and ⠠⠄ ends it (5.2.4),
-///   where EBAE writes ⠠⠠ before each word (Rule II.9).
+///   where EBAE writes ⠠⠠ before each word (Rule II.9). A hyphen ends those
+///   of ⠠⠠, "LEFT-hand" ⠠⠠⠇⠑⠋⠞⠤⠓⠯ (5.2.3), where EBAE needs ⠠⠄ (Rule II.11).
 /// - **Italics.** ⠨ goes before a word and ⠨⠨ before a passage, as in EBAE,
 ///   and ⠨⠄ ends the passage (5.5.1); before 2004 it was ⠨ before the last
 ///   word, as in EBAE (Rule II.10). ⠨⠂ and ⠨⠄ stand around a part of a word
@@ -203,6 +204,7 @@ package struct BritishBraille {
         if sign == Cell.hyphen || isStroke {
             // A word's italics end at a dash or a stroke (5.5.1, 5.5.15).
             if italics == .word, isStroke || next == Cell.hyphen { endItalics() }
+            if !isStroke, endsCapitals(at: index, in: word) { written += [Cell.capital, Cell.dot3] }
             written += isStroke ? [sign, next] : [sign]
             startLetters()
             return index + (isStroke ? 2 : 1)
@@ -226,6 +228,16 @@ package struct BritishBraille {
         if isAtLetters, !isMark { return writeBeginning(at: index, in: word) }
         written.append(sign)
         return index + 1
+    }
+
+    /// Whether the hyphen at `index` of `word` ends capitals that ⠠⠠ began,
+    /// and more of the word follows it without a capital sign of its own.
+    private func endsCapitals(at index: Int, in word: Range<Int>) -> Bool {
+        let next = cell(index + 1)
+        guard !isInCapitals, ![Cell.blank, Cell.hyphen, Cell.capital].contains(next) else { return false }
+        // After a letter ⠠ begins "ation" or "ally".
+        let last = cells[word.lowerBound..<index].indices.last { cells[$0] == Cell.capital && ($0 == 0 || !Cell.isUpper(cells[$0 - 1])) }
+        return last.map { $0 > word.lowerBound && cells[$0 - 1] == Cell.capital } ?? false
     }
 
     /// Writes the first sign of a word's letters, at `index`, and in a passage
