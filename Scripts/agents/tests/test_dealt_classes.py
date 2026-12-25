@@ -1,13 +1,16 @@
-"""Tests of dealt_classes.py and of github_run.dealt, which asks it (TL95): which test classes a part of a list would run.
+"""Tests of dealt_classes.py and of github_run.dealt, which asks it (TL95, TL96): which test classes a part of a list would run,
+and whether an iPhone part fits within its runner's time limits.
 
 Run with: python3 -I -B -m unittest discover -s Scripts/agents/tests -p test_dealt_classes.py
 
 The repository's own scripts and tests are asked, as before a list is sent. What the sender does with the answer is in test_mailbox.py.
 """
+import importlib.util
 import json
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 
@@ -17,14 +20,42 @@ import ios_ui_tests  # noqa: E402
 import runner_skips  # noqa: E402
 import shared_list  # noqa: E402
 
+_spec = importlib.util.spec_from_file_location("dealt_classes", remote_case.AGENTS / "dealt_classes.py")
+dealt_classes = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(dealt_classes)
+
 REPO = remote_case.AGENTS.parents[1]
 
 
-def asked(tree, **parts):
+def asked(tree, *flags, **parts):
     """The answers for `parts`, {name: [kind, request, I, N]}, by the files in the folder `tree`."""
-    done = subprocess.run([sys.executable, "-I", "-B", str(remote_case.AGENTS / "dealt_classes.py"), str(tree)], input=json.dumps(parts),
-                          capture_output=True, text=True, check=True)
+    done = subprocess.run([sys.executable, "-I", "-B", str(remote_case.AGENTS / "dealt_classes.py"), str(tree), *flags],
+                          input=json.dumps(parts), capture_output=True, text=True, check=True)
     return json.loads(done.stdout)
+
+
+def fake_ios_tests(ui, unit, times):
+    """A stand-in ios_ui_tests module with made-up `ui` and `unit` classes and `times` ({name: seconds})."""
+    all_names = [*unit, *ui]
+
+    def wanted(request):
+        """Returns the named classes, or all classes when ios_ui is true."""
+        named = [name for name in [*request.get("ios_ui_classes", []), *request.get("classes", [])] if name.split("/")[0] in all_names]
+        return named or (list(all_names) if request.get("ios_ui") else [])
+
+    def slice_for(classes, number, count):
+        """Deals `classes` into `count` pieces by descending time, returning piece `number` (1-based)."""
+        if count <= 1:
+            return list(classes)
+        bins, totals = [[] for _ in range(count)], [0.0] * count
+        for name in sorted(classes, key=lambda each: (-times.get(each, 0.0), each)):
+            lightest = min(range(count), key=lambda i: (totals[i], i))
+            bins[lightest].append(name)
+            totals[lightest] += times.get(name, 0.0)
+        return sorted(bins[number - 1])
+
+    return types.SimpleNamespace(wanted=wanted, slice_for=slice_for, estimated_seconds=lambda names: {n: times[n] for n in names},
+                                 ui_classes=lambda: list(ui))
 
 
 class DealtClassesTests(unittest.TestCase):
@@ -63,6 +94,66 @@ class VersionTests(unittest.TestCase):
             empty = github_run.git(folder, "hash-object", "-t", "tree", "-w", "--stdin", input_text="")
             with self.assertRaisesRegex(github_run.RemoteFailure, f"^{empty[:9]} can't say which tests its parts would run: .*run-on-runner.py"):
                 github_run.dealt(Path(folder), empty, [part])
+
+
+class IphoneFitTests(unittest.TestCase):
+    """Refusing iPhone parts that exceed the runner's limits, proposing pieces, and letting older versions through (TL96)."""
+
+    def test_interface_limit_refuses_too_few_pieces_and_proposes_the_fewest_that_fit(self):
+        # Four UI classes of 25 minutes each (23.75 after margin) plus two short unit classes, against limits (40, 54).
+        ui = ["AlphaUITests", "BetaUITests", "GammaUITests", "DeltaUITests"]
+        unit = ["FirstUnitTests", "SecondUnitTests"]
+        times = {**dict.fromkeys(ui, 25 * 60), **dict.fromkeys(unit, 2 * 60)}
+        tests = fake_ios_tests(ui, unit, times)
+        # In 2 pieces, each has 2 UI classes (47.5 min > 40); 3 pieces still puts 2 in one; 4 pieces fits (23.75 <= 40).
+        refused = dealt_classes.iphone_checked(tests, (40, 54), {"ios_ui": True}, 1, 2)
+        self.assertEqual(refused, {"refused": "would be cut off: its interface tests are estimated at 47.5 minutes (limit 40), "
+                                              "so use at least 4 pieces"})
+        accepted = dealt_classes.iphone_checked(tests, (40, 54), {"ios_ui": True}, 1, 4)
+        self.assertIsInstance(accepted, list)
+        self.assertTrue(accepted)
+        # A part that names only a few classes passes.
+        few = dealt_classes.iphone_checked(tests, (40, 54), {"ios_ui_classes": ["AlphaUITests"]}, 1, 1)
+        self.assertEqual(few, ["AlphaUITests"])
+
+    def test_step_budget_refuses_long_total_even_when_interface_tests_fit(self):
+        # UI is 19.0 min (within 40), but total is 76.0 min (past step limit 54); 2 pieces fits (38.0 <= 54).
+        ui = ["OneUITests", "TwoUITests"]
+        unit = [f"Unit{i}Tests" for i in range(6)]
+        times = dict.fromkeys([*ui, *unit], 10 * 60)
+        tests = fake_ios_tests(ui, unit, times)
+        refused = dealt_classes.iphone_checked(tests, (40, 54), {"ios_ui": True}, 1, 1)
+        self.assertEqual(refused, {"refused": "would be cut off: its tests are estimated at 76.0 minutes (step limit 54), "
+                                              "so use at least 2 pieces"})
+        self.assertIsInstance(dealt_classes.iphone_checked(tests, (40, 54), {"ios_ui": True}, 1, 2), list)
+
+    def test_a_single_class_past_the_limit_is_refused_without_proposing_pieces(self):
+        tests = fake_ios_tests(["GiantUITests"], [], {"GiantUITests": 50 * 60})
+        refused = dealt_classes.iphone_checked(tests, (40, 54), {"ios_ui": True}, 1, 1)
+        self.assertEqual(refused, {"refused": "would be cut off: its interface tests are estimated at 47.5 minutes (limit 40), "
+                                              "and a single class exceeds the limit"})
+
+    def test_an_older_version_lacking_limits_or_estimates_is_let_through_unchecked(self):
+        tests = fake_ios_tests(["AlphaUITests"], [], {"AlphaUITests": 50 * 60})
+        no_limits = dealt_classes.iphone_checked(tests, None, {"ios_ui": True}, 1, 1)
+        self.assertEqual(no_limits["classes"], ["AlphaUITests"])
+        self.assertIn("time limits", no_limits["unchecked"])
+        older_tests = types.SimpleNamespace(wanted=tests.wanted, slice_for=tests.slice_for)
+        no_estimates = dealt_classes.iphone_checked(older_tests, (40, 54), {"ios_ui": True}, 1, 1)
+        self.assertEqual(no_estimates["classes"], ["AlphaUITests"])
+        self.assertIn("estimated_seconds", no_estimates["unchecked"])
+
+    def test_the_real_suite_refuses_two_pieces_and_accepts_four_and_a_few_classes(self):
+        found = asked(REPO, "--check-limits",
+                      two_1=["iphone-tests", {"ios_ui": True}, 1, 2], two_2=["iphone-tests", {"ios_ui": True}, 2, 2],
+                      four_1=["iphone-tests", {"ios_ui": True}, 1, 4], four_4=["iphone-tests", {"ios_ui": True}, 4, 4],
+                      few=["iphone-tests", {"ios_ui_classes": ["ReaderUITests"]}, 1, 1])
+        for name in ("two_1", "two_2"):
+            self.assertIn("refused", found[name])
+            self.assertIn("at least 4 pieces", found[name]["refused"])
+        self.assertIsInstance(found["four_1"], list)
+        self.assertIsInstance(found["four_4"], list)
+        self.assertEqual(found["few"], ["ReaderUITests"])
 
 
 if __name__ == "__main__":
