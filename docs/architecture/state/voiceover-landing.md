@@ -106,8 +106,7 @@ The listener counts as out of the text then (`isLeavingText`), so Control-Tab ag
 VoiceOver hears only of a keyboard that moves, so where the control has it already, the window takes it for one turn of the main queue.
 A key in that turn gives the control the keyboard first, and what it does there stands.
 A field that is typed in keeps the keyboard, or its text would be selected, and is asked for.
-The window takes it too where a long list has the keyboard on another row (`isInListWithKeyboard`).
-Told only of the list's new row, VoiceOver followed in none of 39 presses of Current Heading, and came 1.8 seconds later by the second request; where the list had just got the keyboard, it followed in 79 of 79 (run 51655231354).
+A long list keeps it, since it tells of its rows itself: after a Delete VoiceOver was on the next bookmark after 0.33 seconds without that turn and 0.43 with it, 20 of 20 in both (`final-keys` and `final-lead-long`).
 A control that can't have the keyboard, such as a text, a progress bar or a dimmed button, is asked for in such a sheet after VoiceOver is told its window, as at every second request.
 That doesn't help yet: in 22 of 22 sheets that start on a text VoiceOver stayed on Close (run 51602777650).
 The window names the control as its focused element once the app has moved the keyboard there, so only a landing counts as VoiceOver's arrival then.
@@ -133,7 +132,7 @@ On its way there it has ten rows to each side, and the others a second after its
 VoiceOver asks about every row it has before it lands and again as it begins to speak: with 3,000 rows it landed after 6.5 seconds, and with 203 the second round broke off what it said.
 The keyboard has the list as one stop, the view behind the rows takes its keys, and it comes in at the row VoiceOver is on.
 VoiceOver sets the keyboard to each row on its way there (AXFocused), though not as the sheet opens, and the list takes it, as SwiftUI's own buttons do.
-Where the app moves the keyboard to a row (`keyboardMover`), it also tells VoiceOver, since the list takes the keyboard without telling it.
+The list tells VoiceOver of the row then, and as a key or the app moves the keyboard ([why](#current-heading-a-landing-asked-for-again)).
 So Return, Space and the arrows act on VoiceOver's row, and a press on a bookmark's group does what its row's button does.
 Return and Space press that row, or the button beside it that VoiceOver is on, and Control-Return opens its menu from macOS 15 on, the keyboard's own way to those buttons.
 Where the level filter takes the row the list was at, its place is the row before it, the heading that one was under.
@@ -157,6 +156,11 @@ With the same book, 7 of 7 openings were right and said whole, after 1.6 seconds
 
 The button (FR119) counts up `LongListLanding.request`, the list brings the row to its middle, and the keyboard leads VoiceOver to it ([Where the keyboard leads](#where-the-keyboard-leads-voiceover-on-the-mac)).
 VoiceOver says nothing of a move to the row it is on, so markedElementAppeared then has the row's name announced.
+VoiceOver doesn't follow to the long list's row that it was told of last.
+While the list told it nothing of its own moves, Current Heading brought it back to the heading that the keyboard had come to as the sheet opened only by the second request, after 1.8 seconds.
+The window's turn changed nothing there (26 of 26), and naming the row it was on just before left 20 of 32 so slow.
+Now the list tells it of each row before it lands there, as SwiftUI does of its own controls: it came after 0.1 to 0.3 seconds, 27 of 27, and said the rows it moved through once, 117 of 117 (run 51685744115).
+A bookmark's Edit Note and Delete take no keyboard, so it is told of neither: gone back to them from the next row, it follows Delete to that row only by the second request, and Down Arrow not at all (by the code, not measured).
 In a short list the marked row and the others have one shape (InitialVoiceOverFocusModifier): a row that is marked, or no longer is, stays the element VoiceOver may be on.
 A short list scrolls with a ScrollViewReader and gives the row's landing the new count.
 On the iPhone `PhoneListFocus.focus(_:named:state:)` asks for the row, and says its name if VoiceOver ends on the element it began on.
