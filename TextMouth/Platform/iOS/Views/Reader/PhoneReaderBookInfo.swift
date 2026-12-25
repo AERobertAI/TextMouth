@@ -29,7 +29,8 @@ struct PhoneReaderBookInfo: View {
 
     var body: some View {
         if let loaded {
-            PhoneBookInfoSheet(book: loaded.book, library: library, info: loaded.info)
+            // With the reader, whose unlocked book Remove Password acts on.
+            PhoneBookInfoSheet(book: loaded.book, library: library, info: loaded.info, reader: reader)
         } else {
             reading
         }

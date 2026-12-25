@@ -417,7 +417,7 @@ final class ImportStagingTests: XCTestCase {
     /// in its folder, and only those: a package another import is still
     /// building, books, and other hidden directories stay.
     func testStagingRemovesAbandonedPackagesAndNothingElse() throws {
-        let abandoned = try makeDirectory(".import-\(UUID().uuidString).tmb", holding: "bookInfo.json")
+        let abandoned = try makeDirectory(ImportStaging.freshName(), holding: "bookInfo.json")
         let lookalike = try makeDirectory(".import-staging.tmb", holding: "bookInfo.json")
         let book = try makeDirectory("Kept Book.tmb", holding: "book.txt")
         let split = try makeDirectory(".textmouth-split-\(UUID().uuidString)", holding: "book.txt")
@@ -437,6 +437,39 @@ final class ImportStagingTests: XCTestCase {
         let removals = debugLogLines(containing: "IMPORT_STAGING_REMOVED: ")
             .filter { $0.contains(abandoned.lastPathComponent) }
         XCTAssertEqual(removals.count, 1, "\(removals)")
+    }
+
+    /// A package that another Mac sharing the library may still be building stays, whatever date the files copied into it
+    /// have, until nothing in it has changed for a day (B253). It used to go by its name alone, under that Mac's import.
+    func testAnotherMacsStagedPackageStaysForADay() throws {
+        let theirs = try makeDirectory(".import-\(UUID().uuidString).tmb", holding: "track.mp3")
+        let track = theirs.appendingPathComponent("track.mp3")
+        try FileManager.default.setAttributes([.modificationDate: Self.lockedDate], ofItemAtPath: track.path)
+        XCTAssertTrue(ImportStaging.isStagedPackageName(theirs.lastPathComponent))
+
+        XCTAssertEqual(ImportStaging.removeAbandoned(in: folder), 0)
+        XCTAssertEqual(ImportStaging.removeAbandoned(in: folder, now: Date() + ImportScratchSpace.abandonedAge - 60), 0)
+        XCTAssertTrue(exists(track))
+
+        // A part that can't be looked into may be changing.
+        XCTAssertEqual(chmod(theirs.path, 0), 0)
+        XCTAssertEqual(ImportStaging.removeAbandoned(in: folder, now: .distantFuture), 0)
+        XCTAssertEqual(chmod(theirs.path, 0o700), 0)
+        XCTAssertTrue(exists(track))
+
+        XCTAssertEqual(ImportStaging.removeAbandoned(in: folder, now: Date() + ImportScratchSpace.abandonedAge + 60), 1)
+        XCTAssertFalse(exists(theirs))
+    }
+
+    /// The name of what an import makes says which device made it, and is new each time.
+    func testAHalfMadeItemsNameHasThisDevicesMark() throws {
+        let names = [ImportScratchSpace.freshUUID(), ImportScratchSpace.freshUUID()]
+        XCTAssertEqual(Set(names).count, names.count)
+        for name in names {
+            XCTAssertNotNil(UUID(uuidString: name), name)
+            XCTAssertTrue(name.hasSuffix("-" + ImportScratchSpace.deviceMark), name)
+        }
+        XCTAssertTrue(ImportStaging.isStagedPackageName(ImportStaging.freshName()))
     }
 
     // MARK: - Fixtures

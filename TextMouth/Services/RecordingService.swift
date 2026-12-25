@@ -381,8 +381,9 @@ final class RecordingService: ObservableObject {
             DiagnosticLog.event(.playback, "RECORDING_STOPPED: \(Self.seconds(recorded.duration)) seconds")
             state = .finished(recorded)
         } else {
-            // The file holds no audio: there is no take to keep.
-            state = .failed(.nothingRecorded, nil)
+            // The file holds no audio, and is gone, or can't be opened.
+            let isKept = FileManager.default.fileExists(atPath: take.url.path)
+            state = .failed(isKept ? .couldNotFinish : .nothingRecorded, nil)
         }
     }
 
@@ -480,12 +481,16 @@ final class RecordingService: ObservableObject {
     // MARK: Helpers
 
     /// The take `take` became, measured from its file off the main thread;
-    /// nil when the file holds no audio, which is then removed.
+    /// nil when the file holds no audio, which is then removed, or when it
+    /// can't be opened. That one may hold everything that was said, so it
+    /// stays, for the Record window to list among the recovered recordings
+    /// (B253).
     private func finished(_ take: Take) async -> RecordedTake? {
         let url = take.url
         let measured = await Task.detached { RecordingTakeFiles.duration(of: url) }.value
         guard let duration = measured, duration > 0 else {
-            RecordingTakeFiles.remove(url)
+            let isEmptyFile = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize == 0
+            if measured != nil || isEmptyFile { RecordingTakeFiles.remove(url) }
             return nil
         }
         elapsed = duration

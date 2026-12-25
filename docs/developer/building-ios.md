@@ -153,7 +153,7 @@ Xcode 27's explicit modules add a third failure, "Failed to query serialized dep
   When the build's only errors are cache failures of any kind, the train's summary and its board post say the module cache failed the build, not the branch's code, and that nothing is to fix in any file; a real error beside one is shown as an error.
 - A Mac shard's retry first moves the first try's result bundle to `result.first-try.xcresult` (a number follows when that name is taken), since xcodebuild refuses a `-resultBundlePath` that is already there; the retry writes `result.xcresult`, which the workflow uploads.
 - The iPhone build reads the Swift frontend's `<unknown>:0: error:` lines as errors, so a stale module that fails that way is counted as the stale cache's only error.
-- The iPhone build omits a `fatal error:` after a path, line and column only if `cache_failure` recognizes the message, such as `module file ... not found`.
+- The iPhone build omits a `fatal error:` after a path, line and column only if `cache_failure` recognizes the message, such as `module file ... not found` or `module file ... is out of date and needs to be rebuilt`.
   A missing header on another line still counts against its file.
 
 A script that puts its own folder on `sys.path` sets `sys.dont_write_bytecode = True` first, or importing a sibling leaves a `__pycache__` folder in the repository.

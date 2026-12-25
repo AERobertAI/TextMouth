@@ -202,6 +202,7 @@ extension XCTestCase {
         xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" \
         xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" \
         xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" \
+        xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" \
         xmlns:dc="http://purl.org/dc/elements/1.1/"
         """
 

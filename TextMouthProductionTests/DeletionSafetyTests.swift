@@ -96,6 +96,28 @@ final class DeletionSafetyTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
     }
 
+    /// A package in a folder that can't be looked into now counted as gone: the row went, the listener heard that the book
+    /// was in the Trash, and its files stayed. The removal is tried, and its failure told (B253). One that is gone needs none.
+    func testWhatCannotBeLookedForIsNotTakenForGone() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let package = folder.appendingPathComponent("Book.tmb")
+        /// Removes the package, however the setting says; each way fails.
+        func remove() throws {
+            try FileImportService.removeItemRespectingTrashSetting(
+                at: package, trashItem: { _ in throw SimulatedTrashError() }, removeItem: { _ in throw SimulatedTrashError() }
+            )
+        }
+
+        XCTAssertNoThrow(try remove())
+        try Data("keep me".utf8).write(to: package)
+        XCTAssertEqual(chmod(folder.path, 0), 0)
+        defer { chmod(folder.path, 0o755) }
+
+        XCTAssertThrowsError(try remove())
+    }
+
     func testFailedPackageDeletionKeepsBookInLibrary() {
         let book = makeBook(title: "Cannot Delete")
         let viewModel = makeLibrary(holding: [book])

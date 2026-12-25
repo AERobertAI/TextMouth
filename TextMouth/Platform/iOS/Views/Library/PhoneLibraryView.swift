@@ -716,6 +716,8 @@ struct PhoneLibraryView: View {
         PhoneExportSheet(
             books: books,
             library: library,
+            // The Reading List's screen, as its rows open their books (FR09).
+            fromReadingList: rows.location.keepsItsOwnOrder,
             beginHold: { [lifeCycle = model.lifeCycle] name in lifeCycle.beginHold(name) },
             checkSelection: checkSelection
         )

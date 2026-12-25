@@ -146,6 +146,8 @@ package enum PageImageReader {
         case recognitionFailed(String)
         /// Text recognition cannot run at all, for `reason`.
         case recognitionUnavailable(String)
+        /// Text recognition stopped working on this page, for `reason` (B252).
+        case recognitionStopped(String)
     }
 
     /// `book`, read page by page.
@@ -166,6 +168,7 @@ package enum PageImageReader {
         var firstRecognitionFailure: String?
         // Once text recognition proves unavailable, no later page asks it.
         var unavailableReason: String?
+        var stops = TextRecognitionStops()
         var scripts = PageScripts()
 
         try ImportPageProgress.pagesRead(0, of: total)
@@ -185,6 +188,7 @@ package enum PageImageReader {
             let recognition: PDFPageDiagnosis.Recognition
             switch outcome {
             case .read(let found):
+                if !found.isEmpty { stops.wordsWereRead() }
                 paragraphs = found
                 recognition = found.isEmpty ? .foundNothing : .recognizedText
             case .unreadable(let error):
@@ -196,6 +200,10 @@ package enum PageImageReader {
             case .recognitionUnavailable(let reason):
                 unavailableReason = reason
                 recognition = .couldNotRun(reason)
+            case .recognitionStopped(let reason):
+                stops.pageFailed()
+                if stops.isSettled { unavailableReason = reason }
+                recognition = .couldNotRun(reason)
             }
             pages.append(PageImagePageText(title: book.title(ofPage: index), paragraphs: paragraphs))
             diagnoses.append(PDFPageDiagnosis(
@@ -204,14 +212,17 @@ package enum PageImageReader {
             try ImportPageProgress.pagesRead(number, of: total)
         }
 
-        var diagnostics = PDFExtractionDiagnostics(pages: diagnoses, ocrUnavailableReason: unavailableReason, medium: .pictures)
+        var diagnostics = PDFExtractionDiagnostics(
+            pages: diagnoses, ocrUnavailableReason: unavailableReason, medium: .pictures, recognitionStop: stops.stop
+        )
         guard pages.contains(where: \.hasText) else {
             throw refusal(of: book, diagnostics: diagnostics, firstUnreadable: firstUnreadable,
                           firstRecognitionFailure: firstRecognitionFailure)
         }
         let earlierTexts = earlierMarkdown.map(PageImageText.pageTexts) ?? []
         for index in earlierTexts.indices where earlierTexts.count == total {
-            guard let missed = pages[index].keep(earlierTexts[index]) else { continue }
+            let isUnread = diagnostics.wasLeftByStop(pageAt: index)
+            guard let missed = pages[index].keep(earlierTexts[index], isUnread: isUnread) else { continue }
             diagnostics.noteEarlierTextKept(onPageAt: index, missing: missed)
         }
         return Extraction(
@@ -253,13 +264,15 @@ package enum PageImageReader {
             return .recognitionUnavailable(reason)
         } catch PDFTextRecognitionError.failed(let reason) {
             return .recognitionFailed(reason)
+        } catch PDFTextRecognitionError.stopped(let reason) {
+            return .recognitionStopped(reason)
         } catch {
             return .recognitionFailed("text recognition failed: \(error.localizedDescription)") // l10n: no (a parser's damage reason: finishes a page's reason, inside the pages' translated warning)
         }
     }
 
     /// Why a book on none of whose pages text was found imports nothing, in
-    /// the most telling words: text recognition could not run; the one
+    /// the most telling words: text recognition stopped, or could not run; the one
     /// page's own refusal, for a book of one; the pages that could not be
     /// read, when some could not; or that no text was found.
     private static func refusal(
@@ -267,17 +280,18 @@ package enum PageImageReader {
         diagnostics: PDFExtractionDiagnostics,
         firstUnreadable: PageImageError?,
         firstRecognitionFailure: String?
-    ) -> PageImageError {
+    ) -> any Error {
+        if let stop = diagnostics.recognitionStop { return TextRecognitionStopped(stop) }
         if let reason = diagnostics.ocrUnavailableReason {
-            return .recognitionUnavailable(book.subject, reason: reason)
+            return PageImageError.recognitionUnavailable(book.subject, reason: reason)
         }
         if book.pageCount == 1 {
             if let firstUnreadable { return firstUnreadable }
-            if let firstRecognitionFailure { return .recognitionUnavailable(book.subject, reason: firstRecognitionFailure) }
+            if let firstRecognitionFailure { return PageImageError.recognitionUnavailable(book.subject, reason: firstRecognitionFailure) }
         }
         if let problem = diagnostics.problem {
-            return .noPageReadable(problem)
+            return PageImageError.noPageReadable(problem)
         }
-        return .noText(book.subject, pageCount: book.pageCount)
+        return PageImageError.noText(book.subject, pageCount: book.pageCount)
     }
 }

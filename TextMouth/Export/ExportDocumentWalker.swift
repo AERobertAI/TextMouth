@@ -31,13 +31,14 @@ package enum ExportDocumentWalker {
         options: ExportWalkOptions = .plain,
         pictures: ExportPictureFinder? = nil,
         deepChapters: ExportDeepChapterDecider? = nil,
-        cancellation: BookExportCancellation? = nil
+        cancellation: BookExportCancellation? = nil,
+        chapterReached: ExportChapterReport? = nil
     ) throws -> ExportDocument {
         // A table is exported as a table, however its cells are read aloud.
         let markdown = try ContentMarkdown.cacheText(from: bytes, at: url, tables: nil)
         return try document(
             fromMarkdown: markdown, book: book, options: options, pictures: pictures, deepChapters: deepChapters,
-            cancellation: cancellation
+            cancellation: cancellation, chapterReached: chapterReached
         )
     }
 
@@ -70,6 +71,8 @@ package enum ExportDocumentWalker {
     ///     picture of a walk given nil, is its alternative text as plain text.
     ///   - deepChapters: What to do with a chapter nested too deeply; nil
     ///     refuses it, as Edit Text's check does.
+    ///   - chapterReached: Told, on the walk's own thread, how many chapters of
+    ///     a text of several are walked as each is begun, and once all are (DR23).
     /// - Throws: `ExportWalkError.nestedTooDeeply` for the first chapter that
     ///   nests past the limit when there is no decider, and
     ///   `CancellationError` when stopped or when the decider says to cancel.
@@ -79,7 +82,8 @@ package enum ExportDocumentWalker {
         options: ExportWalkOptions = .plain,
         pictures: ExportPictureFinder? = nil,
         deepChapters: ExportDeepChapterDecider? = nil,
-        cancellation: BookExportCancellation? = nil
+        cancellation: BookExportCancellation? = nil,
+        chapterReached: ExportChapterReport? = nil
     ) throws -> ExportDocument {
         var sections = ContentMarkdown.splitChapters(markdown)
         // Whether the text has chapter markers: a refusal names a chapter only if it does.
@@ -100,7 +104,8 @@ package enum ExportDocumentWalker {
                 limits: limits,
                 pictures: options.keepsPictures ? pictures : nil,
                 deepChapters: deepChapters,
-                cancellation: cancellation
+                cancellation: cancellation,
+                chapterReached: chapters.count > 1 ? chapterReached : nil
             )
         }
     }
@@ -118,13 +123,15 @@ package enum ExportDocumentWalker {
         limits: MarkupGuard.Limits,
         pictures: ExportPictureFinder?,
         deepChapters: ExportDeepChapterDecider?,
-        cancellation: BookExportCancellation?
+        cancellation: BookExportCancellation?,
+        chapterReached: ExportChapterReport?
     ) throws -> ExportDocument {
         var state = Walk(options: options, limits: limits, pictures: pictures, deepChapters: deepChapters)
         var blocks: [ExportBlock] = []
         var chapterStarts: [ExportChapterStart] = []
         for (index, section) in sections.enumerated() {
             try cancellation?.checkCancelled()
+            chapterReached?(index, sections.count)
             if options.keepsChapters {
                 chapterStarts.append(ExportChapterStart(blockIndex: blocks.count, title: section.title))
             }
@@ -135,6 +142,8 @@ package enum ExportDocumentWalker {
                 content: section.content
             )
         }
+
+        chapterReached?(sections.count, sections.count)
 
         // The book's title heads a document that has no level-1 heading of
         // its own, wherever in the text such a heading would be. It is
@@ -147,6 +156,10 @@ package enum ExportDocumentWalker {
         return ExportDocument(book: book, titleHeading: titleHeading, blocks: blocks, chapterStarts: chapterStarts)
     }
 }
+
+/// How a walk tells how far through a text of several chapters it is (DR23):
+/// `done` of the `total` chapters are walked.
+package typealias ExportChapterReport = @Sendable (_ done: Int, _ total: Int) -> Void
 
 // MARK: - Why a Walk Stops
 

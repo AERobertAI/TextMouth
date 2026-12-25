@@ -50,8 +50,8 @@ package struct LegacyPowerPointDeck: Equatable, Sendable {
 
     /// One slide.
     package struct Slide: Equatable, Sendable {
-        /// The slide's place in the show, counted from 1 with the hidden
-        /// slides among them, as the .pptx reader counts.
+        /// The number PowerPoint shows for the slide, hidden slides
+        /// counted, as the .pptx reader counts.
         package var number: Int
         /// Whether the slide is hidden in the show.
         package var isHidden = false
@@ -161,9 +161,10 @@ private struct LegacyPowerPointReader {
         // the records together are no longer than the stream.
         var claims = PPTObjectClaims(streamLength: stream.bytes.count)
         guard slideEntries.count <= SlideDeckLimits.maximumSlides else { throw SlideDeckError.tooManySlides }
+        let firstNumber = firstSlideNumber(in: children)
         for (position, entry) in slideEntries.enumerated() {
             try checkCancellation()
-            var slide = LegacyPowerPointDeck.Slide(number: position + 1)
+            var slide = LegacyPowerPointDeck.Slide(number: position + firstNumber)
             let listTexts = PPTTextRecords.texts(in: stream.records(in: entry.textRange), of: stream)
             if let offset = directory.offsets[entry.persistIdentifier],
                let record = stream.record(at: offset, ofType: PPTRecordType.slide), claims.claim(record) {
@@ -176,6 +177,13 @@ private struct LegacyPowerPointReader {
             deck.slides.append(slide)
         }
         return deck
+    }
+
+    /// The number the deck begins at: in the DocumentAtom, after the sizes
+    /// and zoom (24 bytes) and two masters' identifiers ([MS-PPT] 2.4.2).
+    private func firstSlideNumber(in documentChildren: PPTRecordSequence) -> Int {
+        let atom = documentChildren.first { $0.type == PPTRecordType.documentAtom && $0.length >= 34 }
+        return SlideDeckLimits.firstNumber(atom.flatMap { try? stream.bytes.u16($0.dataOffset + 32) })
     }
 
     /// The entries of the document's slide list with instance `instance`:
@@ -459,7 +467,7 @@ private struct PPTShapeReader {
         if let text, !paragraphs.isEmpty {
             shape.element = .text(kind: text.kind, paragraphs: paragraphs)
         } else if let description {
-            let words = SlideBookWriter.tidied(description)
+            let words = PictureMarkdown.words(description: description)
             if !words.isEmpty { shape.element = .picture(description: words) }
         }
         return shape

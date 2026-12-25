@@ -221,6 +221,8 @@ package enum UnlockedSources {
     private struct Entry {
         var held: Held
         var holders: Int
+        /// The file's stamp before it was read for `held`.
+        var stamp: FileStamp?
     }
 
     /// Everything held, by standardized file path.
@@ -239,6 +241,7 @@ package enum UnlockedSources {
             // A book that is not protected holds nothing, and needs nothing.
             throw UnlockFailure.notProtected
         }
+        let stamp = FileStamp(of: url)
         let held: Held
         switch scheme {
         case .zip:
@@ -292,10 +295,11 @@ package enum UnlockedSources {
             let path = key(url)
             if var existing = all[path] {
                 existing.held = held
+                existing.stamp = stamp
                 existing.holders += 1
                 all[path] = existing
             } else {
-                all[path] = Entry(held: held, holders: 1)
+                all[path] = Entry(held: held, holders: 1, stamp: stamp)
             }
         }
     }
@@ -316,6 +320,30 @@ package enum UnlockedSources {
         }
     }
 
+    /// Adds a hold to what is held for the book at `url`, let go of by a
+    /// `release(_:)` of its own, for work that needs the plain form to its
+    /// end though every window of the book closes meanwhile
+    /// (`LibraryViewModel.removePassword(of:)`).
+    /// - Returns: Whether the book was unlocked, and so is held once more.
+    package static func hold(_ url: URL) -> Bool {
+        entries.withLock { all in
+            guard all[key(url)] != nil else { return false }
+            all[key(url)]?.holders += 1
+            return true
+        }
+    }
+
+    /// Takes one hold on the book at `old` along to `new`, where its file is
+    /// now. Each window of the book calls this as it hears of the move.
+    package static func moveHold(from old: URL, to new: URL) {
+        entries.withLock { all in
+            guard key(old) != key(new), var entry = all.removeValue(forKey: key(old)) else { return }
+            entry.holders -= 1
+            if entry.holders > 0 { all[key(old)] = entry }
+            all[key(new), default: Entry(held: entry.held, holders: 0, stamp: entry.stamp)].holders += 1
+        }
+    }
+
     /// Whether the book at `url` is unlocked for now.
     package static func isUnlocked(_ url: URL) -> Bool {
         entries.withLock { $0[key(url)] != nil }
@@ -332,8 +360,14 @@ package enum UnlockedSources {
     }
 
     /// The plain archive held for the book at `url`, for rewriting its file
-    /// without the password (`ProtectionRemoval`); nil when none is held.
-    package static func plainArchiveData(for url: URL) -> Data? { archiveData(for: url) }
+    /// without the password (`ProtectionRemoval`); nil when none is held, or
+    /// when the file is no longer the one it was made from, as another Mac
+    /// that shares the library can replace it: that file's words would go.
+    package static func plainArchiveData(for url: URL) -> Data? {
+        guard let made = entries.withLock({ $0[key(url)]?.stamp }), let now = FileStamp(of: url),
+              now.byteCount == made.byteCount, now.hasSameModificationTime(as: made) else { return nil }
+        return archiveData(for: url)
+    }
 
     /// The ZIP archive at `url`, opened for reading: from memory when the
     /// book is unlocked for now, from the file otherwise. A RAR archive is

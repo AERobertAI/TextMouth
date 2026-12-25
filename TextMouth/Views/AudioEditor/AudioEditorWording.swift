@@ -113,10 +113,12 @@ enum AudioEditorWording {
         InterfaceText.line("audioEditor.historyUnusableQuestion", "The edit history of \(book) couldn't be read.")
     }
 
-    /// What starting over does.
+    /// What starting over does to a history that can't be read: every track's
+    /// edits and markers go, recordings stay, and a copy of the history is made
+    /// first, which a full disk may not have allowed yet (FU110).
     static var historyUnusableExplanation: String {
-        // Translators: Explains the question about an unreadable audio edit history: what Start Over and Cancel do.
-        InterfaceText.line("audioEditor.historyUnusableExplanation", "A copy was kept in the book's package. Start over with no edits, or cancel.")
+        // Translators: Explains the question about an unreadable audio edit history: what Start Over does. Markers are places the listener marked in the audio; recordings are what they recorded over or into the book's audio.
+        InterfaceText.line("audioEditor.historyUnusableExplanation", "Start over to edit the audio as it is now. The edits and markers of every track of this book are removed. Your recordings stay in the book's package, and a copy of the old history is kept there first.")
     }
 
     /// The question asked when saved edits no longer fit the book's audio.

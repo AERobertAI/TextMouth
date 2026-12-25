@@ -221,3 +221,28 @@ struct UnlockBookPanel: View {
         onUnlock(UnlockChoice(password: Secret(typed), remember: remembers, removePassword: removes))
     }
 }
+
+// MARK: - The Question Before an Open Book's Password Comes Off
+
+extension View {
+    /// Asks whether to take the password off `reader`'s book (FU09), and
+    /// takes it off when told to. Cancel is the safe answer: Return and
+    /// Escape both press it.
+    func removePasswordQuestion(of reader: ReaderViewModel, isAsked: Binding<Bool>) -> some View {
+        let question = ProtectionWording.removeQuestion(bookTitle: reader.book.title)
+        #if os(macOS)
+        return alertWithSafeKeys(
+            question, message: ProtectionWording.removeExplanation, isPresented: isAsked,
+            cancel: ProtectionWording.cancel, answer: ProtectionWording.removeCommand
+        ) { reader.removePassword() }
+        #else
+        return alert(question, isPresented: isAsked) {
+            Button(ProtectionWording.cancel, role: .cancel) {}
+                .keyboardShortcut(.defaultAction)
+            Button(ProtectionWording.removeCommand, role: .destructive) { reader.removePassword() }
+        } message: {
+            Text(ProtectionWording.removeExplanation)
+        }
+        #endif
+    }
+}

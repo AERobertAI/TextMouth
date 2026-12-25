@@ -41,6 +41,8 @@ extension FileImportService {
     /// - Parameters:
     ///   - existingBooks: the checksums and IDs of the books the library
     ///     holds, asked for only by a batch, which skips them.
+    ///   - match: what the library's books hold of a checksum among those
+    ///     (`importSupportedFiles`).
     ///   - chapterNames: what hears a DAISY talking book's audio to name the
     ///     chapters its book names only with numbers (FMT63); nil names none.
     /// - Throws: what each import throws.
@@ -50,6 +52,7 @@ extension FileImportService {
         toFolder folderPath: String,
         observers: CollectionImportObservers,
         existingBooks: () -> (hashes: Set<String>, ids: Set<UUID>),
+        match: @escaping (String) -> LibraryChecksumMatch = { _ in .held },
         isCancelled: @escaping ImportCancellationCheck,
         chapterNames: (any ChapterNameTranscriber)? = nil
     ) throws -> CollectionImport {
@@ -62,7 +65,7 @@ extension FileImportService {
             let existing = existingBooks()
             return .batch(try importLargeArchive(
                 archive, from: url, toFolder: folderPath,
-                existingHashes: existing.hashes, existingBookIDs: existing.ids,
+                existingHashes: existing.hashes, existingBookIDs: existing.ids, match: match,
                 progress: observers.batch, isCancelled: isCancelled))
         case .zip(let archiveURL):
             let original = collection.original
@@ -87,7 +90,7 @@ extension FileImportService {
             let existing = existingBooks()
             return .batch(try importZip(
                 from: archiveURL, standingInFor: original, toFolder: folderPath,
-                existingHashes: existing.hashes, existingBookIDs: existing.ids,
+                existingHashes: existing.hashes, existingBookIDs: existing.ids, match: match,
                 progress: observers.batch, isCancelled: isCancelled))
         }
     }

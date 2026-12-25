@@ -12,6 +12,7 @@ import importlib.util
 import io
 import json
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -706,6 +707,17 @@ class SummaryTests(TypecheckTestsCase):
         self.assertEqual(count, 1)
         self.assertEqual(errors, "TextMouthiOSUITests/LibraryUITests.swift:42:3: error: cannot find 'x' in scope\n")
 
+    def test_fatal_errors_and_modulemap_errors_are_reported(self):
+        # Clang 21 reports missing headers as "fatal error:" and module map problems in "module.modulemap" (TL74).
+        summary, count, errors = self.summarize([
+            f"{self.src / 'TextMouthBraille/TextMouthBrailleLibrary.c'}:12:10: fatal error: 'missing.h' file not found",
+            f"{self.src / 'TextMouthBraille/include/module.modulemap'}:3:12: error: header 'missing.h' not found",
+        ])
+        self.assertEqual(count, 2)
+        self.assertIn("TextMouthBraille/TextMouthBrailleLibrary.c:12:10: error: 'missing.h' file not found", errors)
+        self.assertIn("TextMouthBraille/include/module.modulemap:3:12: error: header 'missing.h' not found", errors)
+        self.assertIn("Errors in the app and its tests: **2**", summary)
+
     def test_two_builds_succeed_only_when_both_finished(self):
         one = "Build of target: 'TextMouthiOSTests' complete! (1.00s)"
         two = "Build of target: 'TextMouthiOSUITests' complete! (1.00s)"
@@ -1304,6 +1316,49 @@ class MainTests(TypecheckTestsCase):
             status = typecheck.main(["--agent", "t", "--platform", "macos", "--tests", "--ref", "no-such-ref"])
         self.assertEqual(status, 2)
         self.assertEqual(self.commands, [])
+
+
+class PreparePackagesTests(unittest.TestCase):
+    """prepare_packages must never reuse a package copy that was cut short (TL73)."""
+
+    def make_repo(self, path):
+        """Creates a tiny git repo with one source file and returns its HEAD revision."""
+        path.mkdir(parents=True)
+        for args in (
+            ["init", "-q"],
+            ["config", "user.email", "t@example"],
+            ["config", "user.name", "T"],
+        ):
+            subprocess.run(["git", "-C", str(path), *args], check=True)
+        (path / "Package.swift").write_text("// whole package\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(path), "add", "Package.swift"], check=True)
+        subprocess.run(["git", "-C", str(path), "commit", "-q", "-m", "init"], check=True)
+        return subprocess.run(["git", "-C", str(path), "rev-parse", "HEAD"],
+                              check=True, capture_output=True, text=True).stdout.strip()
+
+    def test_a_truncated_package_copy_with_valid_git_head_is_replaced_not_reused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            checkouts = root / "checkouts"
+            pkgs = root / "pkgs"
+            source = checkouts / "pkg-checkout"
+            rev = self.make_repo(source)
+            # Simulate an interrupted copy: .git is present (so rev-parse HEAD matches),
+            # but Package.swift and the completion marker were never written.
+            target = pkgs / "Pkg"
+            shutil.copytree(source / ".git", target / ".git")
+            self.assertEqual(typecheck.revision_of(target), rev)
+            self.assertFalse((target / "Package.swift").exists())
+
+            with mock.patch.object(typecheck, "PACKAGES", (("pkg-id", "pkg-checkout", "Pkg"),)), \
+                 mock.patch.object(typecheck, "CHECKOUTS", checkouts):
+                typecheck.prepare_packages(pkgs, {"pkg-id": ("https://example/pkg", rev)}, lambda _: None)
+                self.assertTrue((target / "Package.swift").exists(), "truncated copy was reused")
+                self.assertEqual((target / typecheck.PACKAGE_COMPLETE).read_text().strip(), rev)
+
+                # Once whole, a second call reuses it without re-copying.
+                with mock.patch.object(shutil, "copytree", side_effect=AssertionError("should reuse whole copy")):
+                    typecheck.prepare_packages(pkgs, {"pkg-id": ("https://example/pkg", rev)}, lambda _: None)
 
 
 if __name__ == "__main__":

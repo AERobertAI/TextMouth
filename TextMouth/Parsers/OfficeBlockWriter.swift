@@ -81,43 +81,11 @@ package final class OfficeBlockWriter {
     /// - Throws: `DocumentTooLargeError`.
     package func finish() throws -> (blocks: [RTFBlock], pageBreaks: Int) {
         var blocks = try main.builder.finish(lastParagraph: .body, inTable: false)
-        if !hasHeadings { blocks = Self.withHeadingsBySize(blocks) }
+        // A picture's description is no part of a paragraph's text, so the
+        // guess neither counts it nor makes a heading of it.
+        if !hasHeadings { blocks = RTFSizeHeadings.apply(to: blocks) }
         try appendNotes(of: main, to: &blocks)
         return (blocks, main.builder.pageBreaks)
-    }
-
-    /// `blocks` with the headings found by size, as the rich-text reader
-    /// finds them, but without the descriptions of pictures: those are not
-    /// the document's text, so they are neither counted in the body size nor
-    /// ever a heading. (The guess ignores a paragraph with no words, so the
-    /// descriptions are emptied for it and the original paragraphs put back.)
-    private static func withHeadingsBySize(_ blocks: [RTFBlock]) -> [RTFBlock] {
-        let emptied = blocks.map { block -> RTFBlock in
-            switch block {
-            case .paragraph(let paragraph): return .paragraph(withoutDescription(paragraph))
-            case .heading(let paragraph, let level): return .heading(withoutDescription(paragraph), level: level)
-            case .listItem(let paragraph, let level, let numbered):
-                return .listItem(withoutDescription(paragraph), level: level, numbered: numbered)
-            case .table(var table):
-                table.rows = table.rows.map { $0.map { $0.map(withoutDescription) } }
-                return .table(table)
-            }
-        }
-        let guessed = RTFSizeHeadings.apply(to: emptied)
-        // A paragraph the guess made a heading, with its own words back.
-        return zip(blocks, guessed).map { original, found in
-            guard case .paragraph(let paragraph) = original, case .heading(_, let level) = found else { return original }
-            return .heading(paragraph, level: level)
-        }
-    }
-
-    /// `paragraph`, or an empty one if it is a description.
-    private static func withoutDescription(_ paragraph: RTFParagraph) -> RTFParagraph {
-        let isDescription = paragraph.inlines.contains { inline in
-            if case .text(_, _, _, let size) = inline { return size == OfficeRun.descriptionSize }
-            return false
-        }
-        return isDescription ? RTFParagraph() : paragraph
     }
 
     /// Appends the blocks of the notes of `flow`, each followed by the notes
@@ -154,6 +122,33 @@ package final class OfficeBlockWriter {
         guard let last = flow.paragraphs.indices.last else { return }
         try charge(text.utf8.count)
         flow.paragraphs[last].addExplicit(text)
+    }
+
+    /// A picture read as `words` where it stands in the paragraph open.
+    /// - Throws: `DocumentTooLargeError`.
+    package func addPicture(_ words: String) throws {
+        guard let last = flow.paragraphs.indices.last else { return }
+        try charge(words.utf8.count)
+        flow.paragraphs[last].addPicture(words)
+    }
+
+    /// How many blocks wait for the paragraph open to be written.
+    package var waitingCount: Int { flow.paragraphs.last?.deferred.count ?? 0 }
+
+    /// Floating pictures read as `words`, each a paragraph of its own after
+    /// the paragraph open, ahead of what began to wait at `index` (the words
+    /// of the boxes drawn with them).
+    /// - Throws: `DocumentTooLargeError`.
+    package func addFloatingPictures(_ words: [String], at index: Int) throws {
+        guard let last = flow.paragraphs.indices.last else { return }
+        let paragraphs = try words.map { words -> OfficeDeferred in
+            try charge(words.utf8.count)
+            var paragraph = OfficeOpenParagraph(kind: .body, run: OfficeRun())
+            paragraph.addPicture(words)
+            return .paragraph(paragraph)
+        }
+        let position = min(index, flow.paragraphs[last].deferred.count)
+        flow.paragraphs[last].deferred.insert(contentsOf: paragraphs, at: position)
     }
 
     /// A line break inside the paragraph open.
@@ -266,14 +261,19 @@ package final class OfficeBlockWriter {
         try record(paragraph)
         for piece in paragraph.pieces {
             switch piece {
-            case .text(let words, let run):
+            case .text(let words, _), .picture(let words):
                 let isCounted = words.unicodeScalars.contains(where: TextutilPageBreaks.isCounted)
-                // The pages that wait begin at the first letter or digit.
+                // The pages that wait begin at the first letter or digit, a
+                // picture's words among them.
                 if isCounted, pendingBreaks > 0, flow === main {
                     for _ in 0..<pendingBreaks { flow.builder.addPageBreak() }
                     pendingBreaks = 0
                 }
-                try flow.builder.appendText(words, bold: run.bold, italic: run.italic, size: run.size)
+                if case .text(_, let run) = piece {
+                    try flow.builder.appendText(words, bold: run.bold, italic: run.italic, size: run.size)
+                } else {
+                    try flow.builder.appendPicture(words)
+                }
                 if isCounted, flow === main, anchoredDepth == 0, flow.listsOutsideTextBoxes.isEmpty { hasCountedText = true }
             case .lineBreak:
                 flow.builder.appendLineBreak()

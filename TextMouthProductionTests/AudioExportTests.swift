@@ -250,6 +250,40 @@ final class AudioExportTests: XCTestCase {
         XCTAssertEqual(try AVAudioFile(forReading: mp3).length, 16_000, "the MP3 does not last as long as the edits")
     }
 
+    /// An export over a file of an earlier one, as the save panel allows, that is stopped partway leaves that file: it went
+    /// before the new one was begun, and neither was left (B253). An export that ends replaces it. No other file stays.
+    @MainActor
+    func testAStoppedExportLeavesTheFileItWasToReplace() async throws {
+        let (model, book) = try makeLibraryBook(frames: 240_000)
+        let session = try await AudioEditSession.open(bookID: book.id, in: model)
+        defer { session.close() }
+        // Two stretches, so that the render looks at least once more whether it is stopped.
+        try await session.perform(.cut(AudioTimeRange(start: 1, end: 2)))
+        let folder = try AudioTestFixtures.makeTemporaryDirectory()
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let exported = folder.appendingPathComponent("Canal Survey.wav")
+        let earlier = Data("An earlier export".utf8)
+        try earlier.write(to: exported)
+
+        // The export stops itself at its first report. It can't begin before this test waits for it.
+        let running = OSAllocatedUnfairLock<Task<Void, any Error>?>(initialState: nil)
+        let export = Task {
+            _ = try await session.export(to: exported, as: .wav) { _ in running.withLock { $0?.cancel() } }
+        }
+        running.withLock { $0 = export }
+        do {
+            try await export.value
+            XCTFail("the export was not stopped")
+        } catch {}
+
+        XCTAssertEqual(try Data(contentsOf: exported), earlier)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [exported.lastPathComponent])
+
+        try await session.export(to: exported, as: .wav)
+        XCTAssertEqual(try AudioTestFixtures.floatSamples(of: exported).count, 232_000)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [exported.lastPathComponent])
+    }
+
     // MARK: - Helpers
 
     /// The progress a render reported, in order, from whatever thread it

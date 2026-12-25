@@ -658,10 +658,10 @@ enum DAISYArchiveWording {
     /// Said when "After Importing a Book" would have deleted the archive, or
     /// asked, and the archive was kept: "The original file was kept:
     /// TextMouth imported the audio of “Harbour Pilots” from the archive
-    /// “pilots.zip”, and the archive is the only copy of its text. The
-    /// archive also holds 2 other books that were not imported; unzip it to
-    /// import them." The second sentence is for an archive with other books,
-    /// and a talking book with no text, in an archive of other books, says
+    /// “pilots.zip”, and the archive is the only copy of its text. Not
+    /// imported from the archive: “tides.epub”. To import the rest, unzip
+    /// the archive." The last two sentences are for an archive with other
+    /// books, and a talking book with no text, in an archive of other books, says
     /// "TextMouth imported only the DAISY book “Harbour Pilots” from the
     /// archive “pilots.zip”" in the first.
     static func originalKept(bookTitle: String, leftovers: DAISYArchiveLeftovers) -> String {
@@ -671,10 +671,13 @@ enum DAISYArchiveWording {
             ? InterfaceText.line("daisyArchive.originalKept.audio", "The original file was kept: TextMouth imported the audio of “\(bookTitle)” from the archive “\(name)”, and the archive is the only copy of its text.")
             // Translators: Notice after one DAISY book was imported from an archive of other books, so the original file was kept. %1$@ is the book's title and %2$@ the archive's file name. A sentence about the other books follows.
             : InterfaceText.line("daisyArchive.originalKept.book", "The original file was kept: TextMouth imported only the DAISY book “\(bookTitle)” from the archive “\(name)”.")
-        let others = leftovers.otherBookCount
-        guard others > 0 else { return lead }
-        // Translators: Second sentence of the notice about an archive that holds other books than the one imported. %lld is the number of other books.
-        let rest = InterfaceText.line("daisyArchive.originalKept.import", "The archive also holds \(number: others) other books that were not imported; unzip it to import them.")
-        return SentenceWording.joined([lead, rest])
+        return SentenceWording.joined(leftovers.otherBooks.isEmpty ? [lead] : [lead, notImported(leftovers.otherBooks)])
+    }
+
+    /// What an archive holds beside its DAISY book and TextMouth didn't
+    /// import, by `names`, the first few by name (`CountWording.quotedNames(_:)`).
+    static func notImported(_ names: [String]) -> String {
+        // Translators: Two sentences about an archive that holds other files than the DAISY book that was imported from it. %@ is one or more names of files or folders in curly quotes, listed as a sentence lists them. After importing one book, they follow the sentence that the original file was kept; in the alert about a ZIP batch, the name of the book's folder or file and a colon come first.
+        InterfaceText.line("daisyArchive.notImported", "Not imported from the archive: \(CountWording.quotedNames(names)). To import the rest, unzip the archive.")
     }
 }

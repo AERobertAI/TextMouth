@@ -284,11 +284,14 @@ extension LibraryViewModel {
 
     /// Recheck every entry point before closing a reader. In particular
     /// a refused export must not stop a book playing behind Settings.
-    func phoneRemovalRefusal(_ book: Book, shared: Set<String>) -> String? {
-        guard recentlyDeleted != nil, !book.isFeedItem else { return nil }
+    /// - Parameter shared: The packages of several books (`sharedPackages()`),
+    ///   which stay on the Mac too, where nothing else is asked here.
+    func packageRemovalRefusal(_ book: Book, shared: Set<String>) -> String? {
+        guard !book.isFeedItem else { return nil }
         if shared.contains(RecentlyDeleted.Recovery.key(book)) {
-            return "\(book.title): \(PhoneLibraryEditWording.changed)"
+            return "\(book.title): \(RemovalText.filesAreShared)"
         }
+        guard recentlyDeleted != nil else { return nil }
         if let reason = PhoneLibraryEdit.fileRefusal(
             for: [book], moving: false, transcribing: TranscribedBooks.shared.transcribingBookID,
             exporting: BookExportModel.booksBeingExported, cloud: { BookCloudStates.shared.state(of: $0) }

@@ -116,6 +116,22 @@ final class ImportAndShortcutPolicyTests: XCTestCase {
         XCTAssertTrue(TextImportPolicy.reloadMayBeMisreadAnnouncement.contains("may be wrong"))
     }
 
+    /// The file an outside editor had goes once New from Text is done with it. One that the editor saved since TextMouth
+    /// last read it holds the listener's only copy of that text, and goes to the Trash (B253).
+    func testTextSavedInAnEditorAndNotReloadedGoesToTheTrash() throws {
+        let folder = try makeSandboxDirectory("editor-file")
+        for savedSince in [false, true] {
+            let file = try XCTUnwrap(TextImportPolicy.writeForEditor("Draft", inFolder: folder))
+            if savedSince { try Data("Draft, and an hour's work".utf8).write(to: file) }
+            var trashed: [URL] = []
+
+            TextImportPolicy.retireEditorFile(at: file, knowing: Data("Draft".utf8)) { trashed.append($0) }
+
+            XCTAssertEqual(trashed, savedSince ? [file] : [])
+            XCTAssertEqual(FileManager.default.fileExists(atPath: file.path), savedSince, "this Trash moves nothing")
+        }
+    }
+
     /// Open in Editor's file is written by the policy, which says when it
     /// cannot: a folder that is not there is a real failure, and the text is
     /// untouched either way.

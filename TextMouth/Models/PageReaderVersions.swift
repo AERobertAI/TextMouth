@@ -130,8 +130,11 @@ enum PageReaderVersions {
             // break (w:br) is a line's end, as in an EPUB, where it was
             // written as the end of a wrapped line. That reads as a space, so
             // only a Chinese or Japanese document, whose lines would run
-            // together (B159), is read again for it (`toldByText`).
-            return "1.4.0"
+            // together (B159), was read again for it. At "1.5.0" a picture is
+            // read as its description (DR35), and a table style's symbol font
+            // is read as its signs (DR20), so every .docx book is read again
+            // once more.
+            return "1.5.0"
         case .rtf, .rtfd:
             // TextMouth's own reader reads rich text (FMT47) instead of
             // textutil: headings from the style sheet, bold and italic, and
@@ -141,8 +144,9 @@ enum PageReaderVersions {
             // read, a list item inside a table cell is a list in the Markdown
             // (the reading text leaves every list's number out), footnotes
             // and endnotes are read after the text, and a shape's text box
-            // right after the paragraph that holds it.
-            return "1.2.0"
+            // right after the paragraph that holds it. At "1.3.0" a picture or
+            // shape is read as its description (DR35).
+            return "1.3.0"
         case .doc:
             // Word 97-2003 is read by TextMouth's own reader (FMT47) from
             // "1.1.0", which finds the pages and the headings by the
@@ -157,15 +161,18 @@ enum PageReaderVersions {
             // the Mac): their headings from the style sheet, their hidden
             // text, tracked deletions, numbering and notes by the same
             // policy, and Far East and Cyrillic text in the code page their
-            // fonts name, so every .doc book is read again once more.
-            return "1.3.0"
+            // fonts name, so every .doc book is read again once more. At
+            // "1.4.0" a Word 97 picture is read as its description (DR35).
+            return "1.4.0"
         case .odt:
             // OpenDocument text (FMT27) is read by TextMouth's own reader from
             // "1.1.0": the document's own headings, the pages of its style
             // breaks, master pages, and soft page breaks, hidden text left
             // out, and notes after the text, so every such book is read again
-            // once.
-            return "1.1.0"
+            // once. At "1.2.0" a picture's description is marked as one, so
+            // that the Pictures setting applies to it (B257), and every such
+            // book is read again once more.
+            return "1.2.0"
         case .wordml:
             // Word 2003 XML (FMT53) is read by TextMouth's own reader from
             // "1.1.0", with the same policy for hidden text and notes. At
@@ -175,8 +182,10 @@ enum PageReaderVersions {
             // read again once more. At "1.3.0" a symbol (w:sym) and text
             // typed in a symbol font are read through the tables by font
             // that the Word 97 reader uses, so every such book is read again
-            // once more.
-            return "1.3.0"
+            // once more. At "1.4.0" a picture is read as its description
+            // (DR35), and a table style's symbol font is read as its signs
+            // (DR20).
+            return "1.4.0"
         case .braille:
             // Braille gained its pages later, each braille page of a BRF or
             // a PEF (PG12), so its own case reads again only braille books
@@ -307,14 +316,20 @@ enum PageReaderVersions {
             // reading: each slide that is shown is a page, labelled with its
             // number in the deck (`SlideBookWriter`). Raise this when either
             // slide reader or the writer changes what a deck's book holds.
-            return "1.0.0"
+            // At "1.1.0" a slide's heading says its number before its title
+            // (FR63, `SlideWording.heading(number:title:)`), and a deck that
+            // begins at another number is numbered from it, so every such
+            // book is read again once. A picture's description is marked as
+            // one there too, so that the Pictures setting applies (B257).
+            return "1.1.0"
         case .iworkKeynote:
             // A Keynote presentation's pages are its slides, from its first
             // reading. Pages keeps no pages in its file, and a Numbers
             // sheet is a heading, so neither format writes any; a Pages
             // document of iWork '09, read from the PDF it carries, is the
-            // one exception, and is not read again for a version.
-            return "1.0.0"
+            // one exception, and is not read again for a version. At
+            // "1.1.0" the headings say their slides' numbers, as a deck's do.
+            return "1.1.0"
         default:
             return nil
         }
@@ -336,11 +351,9 @@ enum PageReaderVersions {
     /// has the words the newer reader would give it, so its book is not read
     /// again: only its stamp is raised
     /// (`LibraryViewModel.pageUpgradeCheck(of:access:)`).
-    /// - DOCX writes a line break as one (B159): two lines run together.
-    /// - The others leave a row whole at a picture above its caption (B195): a
-    ///   row ends at one.
+    /// - These leave a row whole at a picture above its caption (B195): a row
+    ///   ends at one.
     private static let toldByText: [BookFormat: (before: String, now: String, mark: @Sendable (String) -> Bool)] = [
-        .docx: ("1.3.0", "1.4.0", { MarkdownTree.read($0) { $0.runsLinesTogether } }),
         .epub: ("1.0.4", "1.0.5", TableRowMarkdown.hasRowEndingAtPicture(in:)),
         .html: ("1.0.6", "1.0.7", TableRowMarkdown.hasRowEndingAtPicture(in:)),
         .mobi: ("1.1.3", "1.1.4", TableRowMarkdown.hasRowEndingAtPicture(in:)),
@@ -373,13 +386,14 @@ enum PageReaderVersions {
     ///
     /// A stamp's failure note is not part of its version (`stamp(for:pageRunFailed:previous:)`):
     /// "1.0.0+failed" is page reader 1.0.0, which tried and is not tried
-    /// again, while "1.0.0+failed-once" is behind, so that the book is read
-    /// once more, unless a newer TextMouth on another Mac wrote it (FR02).
+    /// again, while "1.0.0+failed-once" and "1.0.0+pages-unread" are behind,
+    /// so that the book is read once more, unless a newer TextMouth on another
+    /// Mac wrote it (FR02).
     static func isOutdated(format: BookFormat, stored: String?, tables: TableReading?) -> Bool {
         guard let current = current(for: format) else { return false }
         guard let stored else { return true }
         let version = reader(named: stored, format: format, tables: tables)
-        if stored.hasSuffix(failedOnceNote) {
+        if isTriedAgain(stored) {
             // Tried once more by this reader or a newer one, never an older.
             return !SemanticVersion.isOutdated(stored: current, current: version)
         }
@@ -394,6 +408,11 @@ enum PageReaderVersions {
     /// The note of a page run that failed once: the book is read again for
     /// its pages at the next launch.
     private static let failedOnceNote = "+failed-once"
+
+    /// The note of a book some of whose pages text recognition has not read,
+    /// because it stopped (B252): they are read at the next launch, and the
+    /// reader says so meanwhile (`leavesPagesUnread(_:)`).
+    private static let pagesUnreadNote = "+pages-unread"
 
     /// The note of a page run that failed again, or of a book whose file
     /// could not be read for its pages at all: it is not read again for
@@ -411,9 +430,31 @@ enum PageReaderVersions {
     /// too, so a document that always fails is not read at every launch. So
     /// it is with a book of pictures or a PDF, a page of which keeps its earlier
     /// text because it was read clearly worse this time (B56, B225).
-    static func stamp(for format: BookFormat, pageRunFailed: Bool, previous: String?) -> String? {
+    ///
+    /// Text recognition that stopped (`stop`, B252) is no fault of the book's,
+    /// so it never ends the trying; but when words were read after it, the
+    /// fault may be a page's own, and a second failure ends it as ever.
+    /// - Parameter leavesPagesUnread: Whether the text written lacks a page
+    ///   that `stop` left unread.
+    static func stamp(
+        for format: BookFormat, pageRunFailed: Bool, previous: String?,
+        stop: TextRecognitionStop? = nil, leavesPagesUnread: Bool = false
+    ) -> String? {
         guard pageRunFailed, let current = current(for: format) else { return current(for: format) }
-        return current + (previous == current + failedOnceNote ? failedNote : failedOnceNote)
+        let isLastTry = previous == current + failedOnceNote || previous == current + pagesUnreadNote
+        if isLastTry, stop?.worksAgain != false { return current + failedNote }
+        return current + (stop != nil && leavesPagesUnread ? pagesUnreadNote : failedOnceNote)
+    }
+
+    /// Whether `stamp` notes a failure after which the book is read once more.
+    private static func isTriedAgain(_ stamp: String?) -> Bool {
+        stamp?.hasSuffix(failedOnceNote) == true || leavesPagesUnread(stamp)
+    }
+
+    /// Whether `stamp` says that text recognition stopped before it had read
+    /// every page of the book, whose text lacks them until a later launch.
+    static func leavesPagesUnread(_ stamp: String?) -> Bool {
+        stamp?.hasSuffix(pagesUnreadNote) == true
     }
 
     /// The stamp of a book of `format` whose file could not be read for its
@@ -462,12 +503,13 @@ enum PageReaderVersions {
     /// page reader that read its pages wrote it (V05), or text recognition
     /// did, whose pages a compare would read twice more. Pictures of pages
     /// came after B12, so whatever their stamp notes; a PDF did not, and only
-    /// a reading that kept the text of a page (B225) notes it as failed once.
+    /// a reading that kept the text of a page (B225), or that recognition
+    /// stopped in (B252), notes that it is read once more.
     static func vouchesForText(of book: Book) -> Bool {
         let stamp = book.pageReaderVersion
         switch book.format {
         case .picture, .comic: return true
-        case .pdf: return notesSuccess(stamp) || stamp?.hasSuffix(failedOnceNote) == true
+        case .pdf: return notesSuccess(stamp) || isTriedAgain(stamp)
         default: return notesSuccess(stamp)
         }
     }
@@ -476,7 +518,7 @@ enum PageReaderVersions {
     /// `stamp` notes it, with what is known of the `problem`, saying whether
     /// the next launch reads it again.
     static func failedRunLogLine(title: String, problem: String?, stamp: String?) -> String {
-        let next = stamp?.hasSuffix(failedOnceNote) == true
+        let next = isTriedAgain(stamp)
             ? "It is read again at the next launch."
             : "It keeps the text it has until Redo Text Extraction."
         return "PAGES_RUN_FAILED: \(title): \(problem ?? "Its pages could not be read.") \(next)"
