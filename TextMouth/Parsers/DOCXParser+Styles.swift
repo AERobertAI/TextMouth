@@ -73,6 +73,10 @@ package struct DOCXStyles {
     /// The font each character style names, resolved the same way.
     package var characterFonts: [String: String] = [:]
 
+    /// The font each table style names (in the style's own run properties,
+    /// not in its conditional formatting), resolved the same way.
+    package var tableFonts: [String: String] = [:]
+
     /// The font the document defaults name (`w:rFonts` in
     /// `w:docDefaults`): nil when they name none.
     package var documentDefaultsFont: String?
@@ -84,16 +88,18 @@ package struct DOCXStyles {
 
     /// The name of the font of a run: the font the run itself names
     /// (`direct`), else its character style's, else its paragraph style's,
-    /// else the document defaults', each through the styles it is based on,
-    /// as the Word 97 reader settles it (`WordStyleSheet.fontIndex`); nil
-    /// when none names one. Table styles are not asked.
-    /// - Parameter paragraphStyle: the paragraph's style ID (the default
-    ///   paragraph style's when the paragraph names none).
-    package func fontName(paragraphStyle: String, characterStyle: String, direct: String?) -> String? {
+    /// else its table style's, else the document defaults', each through the
+    /// styles it is based on; nil when none names one.
+    /// - Parameters:
+    ///   - paragraphStyle: the paragraph's style ID (the default paragraph
+    ///     style's when the paragraph names none).
+    ///   - tableStyle: the style ID of the table the run is in, empty outside
+    ///     a table.
+    package func fontName(paragraphStyle: String, characterStyle: String, tableStyle: String, direct: String?) -> String? {
         if let direct { return direct }
         if let font = characterFonts[characterStyle] { return font }
         let style = paragraphStyle.isEmpty ? (defaultParagraphStyle ?? "") : paragraphStyle
-        return paragraphFonts[style] ?? documentDefaultsFont
+        return paragraphFonts[style] ?? tableFonts[tableStyle] ?? documentDefaultsFont
     }
 }
 
@@ -221,6 +227,7 @@ package class DOCXStylesParser: DOCXSAXParser {
         let fonts = Self.inherited(through: declarations, own: \.ownFont)
         styles.paragraphFonts = fonts.filter { declarations[$0.key]?.type == "paragraph" }
         styles.characterFonts = fonts.filter { declarations[$0.key]?.type == "character" }
+        styles.tableFonts = fonts.filter { declarations[$0.key]?.type == "table" }
         return styles
     }
 

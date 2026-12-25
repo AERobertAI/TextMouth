@@ -1099,10 +1099,19 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
 
     /// The name of the font of the run being read: the font its own
     /// properties name, else its character style's, else its paragraph
-    /// style's, else the document defaults' (`DOCXStyles.fontName`). Nil when
-    /// none is named.
+    /// style's, else its table style's, else the document defaults'
+    /// (`DOCXStyles.fontName`). Nil when none is named.
     private var fontOfRun: String? {
-        styles.fontName(paragraphStyle: paragraph.style, characterStyle: paragraph.runStyle, direct: paragraph.runFont)
+        styles.fontName(
+            paragraphStyle: paragraph.style, characterStyle: paragraph.runStyle, tableStyle: tableStyle,
+            direct: paragraph.runFont
+        )
+    }
+
+    /// The style of the innermost table being read, or the default table
+    /// style for one that names none; empty outside a table.
+    private var tableStyle: String {
+        tables.last.map { $0.style.isEmpty ? (styles.defaultTableStyle ?? "") : $0.style } ?? ""
     }
 
     /// Settle whether the run being read is hidden, by its own toggle alone:
@@ -1115,7 +1124,6 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         // A paragraph that names no style takes the default paragraph style,
         // and a table that names none the default table style.
         let paragraphStyle = paragraph.style.isEmpty ? (styles.defaultParagraphStyle ?? "") : paragraph.style
-        let tableStyle = tables.last.map { $0.style.isEmpty ? (styles.defaultTableStyle ?? "") : $0.style } ?? ""
         paragraph.runIsHidden = DOCXHiding.isHidden(
             documentDefaults: styles.documentDefaultsHiding,
             table: styles.tableHiding[tableStyle],
