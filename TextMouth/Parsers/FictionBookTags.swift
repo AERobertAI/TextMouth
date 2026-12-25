@@ -1,11 +1,13 @@
 import Foundation
+import SwiftSoup
 import TextMouthBase
 
 /// Puts right the closing tags of a FictionBook that isn't well-formed XML (FU84). Many are made by hand, and one wrong
 /// closing tag stops an XML parser, though the text around it is whole.
 ///
-/// Only closing tags are added, exchanged, or taken out, so no word of the file can be lost or read twice. Where the
-/// tags leave open what a stretch of the text is, nothing is put right, and the file is refused as damaged.
+/// Only closing tags are added, exchanged, or taken out, and signs of the text that XML takes for its own, or doesn't know,
+/// are written as it has them (`XMLTagScanner.escapingLoneSigns(in:)`), so no word of the file can be lost or read twice. Where the tags
+/// leave open what a stretch of the text is, nothing is put right, and the file is refused as damaged.
 struct FictionBookTags {
     /// The elements a FictionBook holds directly in its root, and nowhere else.
     private static let parts: Set<String> = ["description", "body", "binary"]
@@ -14,15 +16,18 @@ struct FictionBookTags {
     /// The parts of a person's name and address in the description, which hold words alone.
     private static let nameParts: Set<String> = ["first-name", "middle-name", "last-name", "nickname", "home-page", "email", "id"]
     /// The other elements of the description that hold words alone.
-    private static let facts: Set<String> = ["genre", "book-title", "book-name", "keywords", "lang", "src-lang", "city", "year", "isbn"]
+    private static let facts: Set<String> = ["genre", "book-title", "book-name", "keywords", "date", "lang", "src-lang", "city", "year", "isbn"]
     /// The elements of the description that hold a person's name.
     private static let people: Set<String> = ["author", "translator"]
     /// The other elements that are blocks.
     private static let blocks: Set<String> = [
-        "section", "title", "epigraph", "annotation", "cite", "poem", "stanza", "table", "tr", "empty-line",
+        "section", "title", "epigraph", "annotation", "cite", "poem", "stanza", "table", "tr", "empty-line", "sequence",
     ]
-    /// The elements that hold no other block.
-    private static let lines = paragraphs.union(nameParts).union(facts)
+    /// The elements that hold no other block. A cover holds pictures alone.
+    private static let lines = paragraphs.union(nameParts).union(facts).union(["coverpage"])
+    /// What comes beside an annotation, or after it, and never lies in one: the rest of the description, and a chapter's
+    /// sections. Inside an annotation that never ends, the book's language and its cover would go unread (FU111).
+    private static let besideAnnotation = facts.union(people).union(["coverpage", "sequence", "section"])
     /// The elements that make a section the text of a chapter, which holds no further section.
     private static let text = paragraphs.union(["cite", "poem", "table"])
     /// The most read ahead of wrong tags, all together, so that a file made of wrong tags takes a second or two at most: in
@@ -44,6 +49,8 @@ struct FictionBookTags {
     private var scanner: XMLTagScanner
     /// The elements open now, from the root.
     private var open: [Element] = []
+    /// How many signs of the text were written as XML has them.
+    private let signs: Int
     /// Each closing tag put in, taken out, or exchanged: the bytes it replaces, and what stands there instead.
     private var corrections: [(bytes: Range<Int>, tag: String)] = []
     private var readAhead = 0
@@ -51,34 +58,36 @@ struct FictionBookTags {
     /// it only decides where a section's closing tag is missing.
     private let keepsSectionsApart: Bool
 
-    private init(_ bytes: [UInt8], keepsSectionsApart: Bool = false) {
+    private init(_ bytes: [UInt8], signs: Int, keepsSectionsApart: Bool = false) {
         scanner = XMLTagScanner(bytes: bytes)
+        self.signs = signs
         self.keepsSectionsApart = keepsSectionsApart
     }
 
-    /// `data` with its closing tags put right, and how many were. Nil when none of them is wrong, and where it isn't
-    /// clear what the file means: it ends inside an element, holds a tag that is none, a title without an end, or
-    /// something between its bodies.
+    /// `data` with its closing tags and its signs put right, and how many were. Nil when none of them is wrong, and where
+    /// it isn't clear what the file means: it ends inside an element, holds a tag that is none, a title without an end,
+    /// or something between its bodies.
     ///
     /// A chapter without its end would take every later one into itself. Read again with sections kept apart, the file is
     /// taken so when that explains it with no more corrections.
     /// - Throws: `ImportCancelled`.
     static func mended(_ data: Data) throws -> (data: Data, corrections: Int)? {
-        var tags = FictionBookTags(Array(data))
-        guard try tags.read(), !tags.corrections.isEmpty else { return nil }
+        let escaped = XMLTagScanner.escapingLoneSigns(in: Array(data))
+        var tags = FictionBookTags(escaped.bytes, signs: escaped.count)
+        guard try tags.read(), tags.signs > 0 || !tags.corrections.isEmpty else { return nil }
         if tags.corrections.contains(where: { $0.tag.hasSuffix("section>") }) {
-            var apart = FictionBookTags(tags.scanner.bytes, keepsSectionsApart: true)
+            var apart = FictionBookTags(escaped.bytes, signs: escaped.count, keepsSectionsApart: true)
             if try apart.read(), apart.corrections.count <= tags.corrections.count { tags = apart }
         }
         var mended = Data()
-        var copied = data.startIndex
+        var copied = 0
         for correction in tags.corrections.sortedStably(by: { $0.bytes.lowerBound < $1.bytes.lowerBound }) {
-            mended.append(data[copied..<data.startIndex + correction.bytes.lowerBound])
+            mended.append(contentsOf: escaped.bytes[copied..<correction.bytes.lowerBound])
             mended.append(Data(correction.tag.utf8))
-            copied = data.startIndex + correction.bytes.upperBound
+            copied = correction.bytes.upperBound
         }
-        mended.append(data[copied...])
-        return (mended, tags.corrections.count)
+        mended.append(contentsOf: escaped.bytes[copied...])
+        return (mended, tags.corrections.count + tags.signs)
     }
 
     /// Reads every tag and notes what is wrong with the closing ones; false where that isn't clear.
@@ -92,8 +101,8 @@ struct FictionBookTags {
             guard tag.kind == .closing ? try close(tag) : begin(tag), open.count <= PortableXMLDocument.maximumDepth else { return false }
             if open.isEmpty { break }
         }
-        // Something after the root's end is no part of the book.
-        return open.isEmpty && scanner.next() == nil && !scanner.isUnclear
+        // Something after the root's end is no part of the book, and a file without any tag is none.
+        return count > 0 && open.isEmpty && scanner.next() == nil && !scanner.isUnclear
     }
 
     /// Opens the element that `tag` begins, after ending what can't hold it.
@@ -105,7 +114,7 @@ struct FictionBookTags {
             }
         } else if open.count == 1, localName != "stylesheet" {
             return false
-        } else if Self.isBlock(localName) {
+        } else {
             while let ended = lastIndexOfElement(thatCannotHold: localName) {
                 while open.count > ended {
                     guard endInnermost(at: tag.bytes.lowerBound, titleEndsHere: true) else { return false }
@@ -169,16 +178,14 @@ struct FictionBookTags {
                 depth -= 1
             case .opening, .empty:
                 let localName = ParserUtilities.stripNamespacePrefix(tag.name)
-                if depth == 0, Self.parts.contains(localName) || Self.isBlock(localName) && !Self.canHold(localName, in: element) {
-                    return false
-                }
+                if depth == 0, Self.parts.contains(localName) || !Self.canHold(localName, in: element) { return false }
                 if tag.kind == .opening { depth += 1 }
             }
         }
         return false
     }
 
-    /// Where, among the open elements, the innermost block is, if it can't hold the block `name`.
+    /// Where, among the open elements, the innermost block is, if it can't hold the element `name`.
     private func lastIndexOfElement(thatCannotHold name: String) -> Int? {
         guard let index = open.lastIndex(where: { Self.isBlock($0.localName) }),
               !Self.canHold(name, in: open[index]) else { return nil }
@@ -187,9 +194,11 @@ struct FictionBookTags {
 
     private static func isBlock(_ name: String) -> Bool { lines.contains(name) || people.contains(name) || blocks.contains(name) }
 
-    /// Whether `container` may hold the block `name`: a line of words holds none, a title only paragraphs, and a person only
-    /// the parts of a name.
+    /// Whether `container`, a block, may hold the element `name`. A line of words holds no block, a title only paragraphs, a
+    /// person only the parts of a name, and an annotation nothing that comes beside it. Any of them holds what is no block.
     private static func canHold(_ name: String, in container: Element) -> Bool {
+        if container.localName == "annotation", besideAnnotation.contains(name) { return false }
+        guard isBlock(name) else { return true }
         if container.localName == "title" { return ["p", "v", "empty-line"].contains(name) }
         if people.contains(container.localName) { return nameParts.contains(name) }
         return !lines.contains(container.localName) && !(name == "section" && container.endsAtNextSection)
@@ -225,15 +234,8 @@ struct XMLTagScanner {
             if bytes[position] != UInt8(ascii: "<") {
                 if !Self.isWhitespace(bytes[position]) { passedWords = true }
                 position += 1
-            } else if starts(with: "<!--") {
-                pass("-->")
-            } else if starts(with: "<![CDATA[") {
-                passedWords = true
-                pass("]]>")
-            } else if starts(with: "<?") {
-                pass("?>")
-            } else if starts(with: "<!") {
-                pass(">")
+            } else if passOtherMarkup() {
+                continue
             } else if let tag = tag() {
                 position = tag.bytes.upperBound
                 return tag
@@ -267,6 +269,95 @@ struct XMLTagScanner {
             }
         }
         return nil
+    }
+
+    /// Passes over the comment, the literal text, the instruction, or the declaration that begins here; false where none does.
+    private mutating func passOtherMarkup() -> Bool {
+        if starts(with: "<!--") {
+            pass("-->")
+        } else if starts(with: "<![CDATA[") {
+            passedWords = true
+            pass("]]>")
+        } else if starts(with: "<?") {
+            pass("?>")
+        } else if starts(with: "<!") {
+            pass(">")
+        } else {
+            return false
+        }
+        return true
+    }
+
+    // MARK: Signs that stand for themselves
+
+    /// `bytes` with every "&" and "<" that stands for itself written as XML has it, and how many did: a "&" that begins no
+    /// reference, as in "AT&T", and a "<" that can begin no tag, as in "3 < 5" (FU111). XML takes both for its own, in
+    /// words and in an address alike, and an XML parser stops there. It stops as well at a name that only HTML gives a
+    /// character, such as "&nbsp;", which a book converted from a web page may keep: the character's number stands there.
+    static func escapingLoneSigns(in bytes: [UInt8]) -> (bytes: [UInt8], count: Int) {
+        var scanner = XMLTagScanner(bytes: bytes)
+        var escaped: [UInt8] = []
+        var copied = 0, count = 0
+        // What each name stands for, looked up once. No book has more than a few names; a file made of them isn't looked up whole.
+        var characters: [String: String?] = [:]
+        while scanner.position < bytes.count {
+            let position = scanner.position
+            var found: (length: Int, text: String)?
+            switch bytes[position] {
+            case UInt8(ascii: "&"):
+                if let name = scanner.referenceName {
+                    if characters[name] == nil { characters[name] = .some(characters.count < 300 ? references(forHTMLName: name) : nil) }
+                    found = characters[name]?.map { (name.utf8.count + 2, $0) }
+                } else {
+                    found = (1, "&amp;")
+                }
+            case UInt8(ascii: "<"):
+                if scanner.passOtherMarkup() { continue }
+                if !scanner.mayBeginTag { found = (1, "&lt;") }
+            default: break
+            }
+            if let found {
+                escaped += bytes[copied..<position]
+                escaped += Array(found.text.utf8)
+                copied = position + found.length
+                count += 1
+            }
+            scanner.position += 1
+        }
+        return count == 0 ? (bytes, 0) : (escaped + bytes[copied...], count)
+    }
+
+    /// The name or number, "#" and all, of the reference that the "&" here begins, known or not: a ";" follows either.
+    private var referenceName: String? {
+        var end = position + 1
+        if end < bytes.count, bytes[end] == UInt8(ascii: "#") { end += 1 }
+        let start = end
+        while end < bytes.count, Self.isPartOfName(bytes[end]) { end += 1 }
+        guard end > start, end < bytes.count, bytes[end] == UInt8(ascii: ";") else { return nil }
+        return String(decoding: bytes[position + 1..<end], as: UTF8.self)
+    }
+
+    /// The characters that HTML gives `name`, each by its number, which an XML parser reads in any encoding; nil for a
+    /// number, for one of the five names that XML has itself, and for a name that HTML doesn't know either.
+    private static func references(forHTMLName name: String) -> String? {
+        guard !name.hasPrefix("#"), !["amp", "lt", "gt", "quot", "apos"].contains(name),
+              let text = try? MarkupGuard.parseBodyFragment("x&\(name);").body()?.getChildNodes().first as? TextNode
+        else { return nil }
+        // HTML leaves an unknown name as it stands, and reads "&notit;" as the "¬" of its beginning and the rest.
+        let characters = text.getWholeText().unicodeScalars.dropFirst()
+        guard characters.last != ";" else { return nil }
+        return characters.map { "&#\($0.value);" }.joined()
+    }
+
+    /// Whether the "<" here may begin a tag: a "/" follows, or what a name may begin with. In a file that was cut off here,
+    /// or that writes a letter in two bytes, it may as well.
+    private var mayBeginTag: Bool {
+        guard position + 1 < bytes.count else { return true }
+        switch bytes[position + 1] {
+        case UInt8(ascii: "/"), 0: return true
+        case UInt8(ascii: "0")...UInt8(ascii: "9"), UInt8(ascii: "-"), UInt8(ascii: "."): return false
+        case let next: return Self.isPartOfName(next)
+        }
     }
 
     private func starts(with text: StaticString) -> Bool {

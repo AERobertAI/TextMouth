@@ -93,9 +93,10 @@ It plays, keeps its place and bookmarks, and syncs like any other audiobook.
 When recording stops on its own, because the microphone was disconnected, the disk has less than 512 megabytes free, or the microphone reported a problem, the window says why and saves what was recorded.
 
 ### A save that fails
-<!-- id: new-recording-save-fails; keys: Save Again, Discard Recording, encoding failure, kept take; src: TextMouth/Services/RecordingEncoder.swift, TextMouth/ViewModels/RecordingWindowModel.swift, TextMouth/Views/Recording/RecordingWording.swift -->
+<!-- id: new-recording-save-fails; keys: Save Again, Discard Recording, encoding failure, kept take; src: TextMouth/Services/RecordingEncoder.swift, TextMouth/Services/RecordingService.swift, TextMouth/ViewModels/RecordingWindowModel.swift, TextMouth/Views/Recording/RecordingWording.swift -->
 
 A save that fails keeps the recording, with Save Again and Discard Recording.
+A recording whose file can't be opened at the end stays on your device, and you hear that it couldn't be finished.
 A recording your library already has counts as saved only after Keep Both or Replace Existing; until then, and after Cancel, it is kept, with Save Again, and later under Recovered recordings.
 
 ### Closing the window

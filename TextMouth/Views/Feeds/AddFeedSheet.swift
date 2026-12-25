@@ -286,6 +286,7 @@ struct AddFeedSheet: View {
         .padding()
         .frame(width: 480)
         .navigationTitle(FeedWording.addFeedTitle)
+        .escapeInFieldsPressesCancel()
         .clearingFailure($model.failureMessage, whenChanged: model.address)
         .clearingFailure($model.searchFailure, whenChanged: model.searchTerm)
         .clearingFailure($model.searchNote, whenChanged: model.searchTerm)

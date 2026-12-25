@@ -92,6 +92,7 @@ struct RecordingWindowView: View {
         #if os(macOS)
         // The window's close question must still protect a take.
         .background(WindowCloseKey())
+        .escapeInFieldsPressesCancel()
         #endif
     }
 

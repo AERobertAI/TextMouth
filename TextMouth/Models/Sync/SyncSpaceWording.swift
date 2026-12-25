@@ -92,6 +92,24 @@ extension SyncWording {
         InterfaceText.line("sync.status.shortOfRoom", "There isn't room on \(device) to download \(CountWording.books(books)). The books already here stay.")
     }
 
+    /// Books the backup could not copy, in the status's details (B255). `titles` names them.
+    static func notCopied(_ titles: [String]) -> String {
+        // Translators: A line of the sync status: some books' newest files are only on this device, since copying them to iCloud Drive failed. %@ is one or more book titles in quotation marks, such as "“Emma” and “Persuasion”".
+        InterfaceText.line("sync.status.notCopied", "Not copied to iCloud Drive yet, because a file couldn't be read or copied: \(CountWording.quotedNames(titles)). TextMouth will try again.")
+    }
+
+    /// Books that don't go up because their files hold nothing (FU94), in the status's details. `titles` names them.
+    static func emptied(_ titles: [String]) -> String {
+        // Translators: A line of the sync status: the files of some books in the library are empty, as a power cut can leave them, so TextMouth doesn't copy them. %@ is one or more book titles in quotation marks, such as "“Emma” and “Persuasion”".
+        InterfaceText.line("sync.status.emptied", "Not copied to iCloud Drive, because the book's file is empty: \(CountWording.quotedNames(titles)). To repair a book, import its file again.")
+    }
+
+    /// Places that wait for their books' new files to go up (B250), in the status's details. `titles` names the books.
+    static func placesWaiting(of titles: [String], device: String) -> String {
+        // Translators: A line of the sync status: a book's file was replaced by its recording, or a recording by a text, and what the listener saved in it goes to the other devices only once the new file is in iCloud Drive. %1$@ is "this Mac" or "this iPhone"; %2$@ is one or more book titles in quotation marks, such as "“Emma” and “Persuasion”".
+        InterfaceText.line("sync.status.placesWaiting", "Staying on \(device) for now, until the book's new file is in iCloud Drive: the reading position, bookmarks, and skipped headings of \(CountWording.quotedNames(titles)).")
+    }
+
     // MARK: - The settings
 
     /// The label of the setting that says which books this device keeps.

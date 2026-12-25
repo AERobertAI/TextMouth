@@ -602,6 +602,36 @@ final class DuplicateReplacementTests: XCTestCase {
         try assertRefused("a damaged pointer")
     }
 
+    /// With sync off nothing can bring those files, and the book is replaced all the same. The new copy names the version it
+    /// replaced, and what that has besides the book's own file, so that it goes up once sync is on and deletes none of it
+    /// (B255). A book that was never downloaded knows only the version.
+    func testWithSyncOffTheNewCopyKeepsWhatIsAwayInTheBook() throws {
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(false)
+        defer { SyncActivity.set(wasOn) }
+        for isDownloaded in [true, false] {
+            let scene = try makeScene()
+            let existing = try scene.importText(Self.oldWords, named: "Earlier Atlas", into: scene.shelf)
+            let copy = try scene.importText(Self.newWords, named: "Revised Atlas", into: scene.imports)
+            var pointer = try pointerAfterRemovingSource(of: existing)
+            let content = try XCTUnwrap(pointer.files.first)
+            var transcript = content
+            transcript.path = TextMouthPaths.transcriptFileName
+            pointer.files = isDownloaded ? [content, transcript] : []
+            try StoreFetch.write(pointer, in: existing.tmbDirectory)
+
+            let prepared = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+            let carried = try XCTUnwrap(StoreFetch.pointer(in: prepared.movedTo))
+            XCTAssertEqual(carried.manifest, pointer.manifest)
+            XCTAssertEqual(carried.formatVersion, StorePointer.replacementVersion)
+            XCTAssertEqual(carried.unheld?.map(\.path), isDownloaded ? [transcript.path] : nil)
+            XCTAssertEqual(Set(carried.files.map(\.path)), Set([TextMouthPaths.bookInfoFileName] + (isDownloaded ? [content.path] : [])))
+            XCTAssertFalse(StoreFetch.isMissingFiles(prepared.movedTo))
+            prepared.undo()
+            XCTAssertEqual(StoreFetch.pointer(in: existing.tmbDirectory), pointer)
+        }
+    }
+
     /// A legacy book can really be named like a kept copy. The manifest's
     /// content marker survives Remove Download and allows the replacement
     /// even when the pointer lists nothing else (B135, FU76).
@@ -1144,6 +1174,32 @@ final class DuplicateReplacementTests: XCTestCase {
             XCTAssertEqual(library.books.map(\.tmbDirectoryName), [newer], "the later written is \(newer)")
             XCTAssertEqual(library.books.map(\.md5Hash), ["newer"], "the later written is \(newer)")
             XCTAssertEqual(try records.map { try Data(contentsOf: $0) }, recordsBefore, "the later written is \(newer)")
+        }
+    }
+
+    /// An index rebuilt from the packages lists both copies of a book that
+    /// the listener kept with Keep Both, each with its own ID, whichever the
+    /// folder lists first. A copy of a book the library listed already stays
+    /// out, as one a crash left, and its package stays as it is.
+    func testARebuiltIndexListsBothCopiesOfABook() throws {
+        let libraryDirectory = try makeSandboxDirectory("KeptBoth")
+        let copies = try ["Atlas.tmb", "Atlas 2.tmb"].map {
+            try Self.writePackage(named: $0, id: UUID(), hash: "same", in: libraryDirectory)
+        }
+
+        var rebuilt = Library(books: [])
+        XCTAssertEqual(FileImportService.adoptOrphanedTMBPackages(library: &rebuilt, libraryDirectory: libraryDirectory), 2)
+        XCTAssertEqual(Set(rebuilt.books.map(\.id)), Set(copies.map(\.id)))
+        XCTAssertEqual(FileImportService.adoptOrphanedTMBPackages(library: &rebuilt, libraryDirectory: libraryDirectory), 0)
+
+        for listed in copies {
+            var library = Library(books: [listed])
+            XCTAssertEqual(FileImportService.adoptOrphanedTMBPackages(library: &library, libraryDirectory: libraryDirectory), 0)
+            XCTAssertEqual(library.books.map(\.id), [listed.id])
+            for copy in copies {
+                let package = libraryDirectory.appendingPathComponent(copy.tmbDirectoryName, isDirectory: true)
+                XCTAssertEqual(try BookInfo.load(from: package).metadata.bookID, copy.id)
+            }
         }
     }
 
