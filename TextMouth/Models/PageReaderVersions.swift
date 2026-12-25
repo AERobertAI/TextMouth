@@ -253,7 +253,9 @@ enum PageReaderVersions {
             // the quotation marks of two cells are read, and in American
             // braille "George V", "beefsteak", "girlfriend", a quotation after
             // a hyphen, a question mark after a dash, and "2 1/2" for a mixed
-            // number, which had a hyphen in it (FU99). 1.3.0 shipped
+            // number, which had a hyphen in it (FU99). Uncontracted British
+            // braille is read as contracted is, and British web addresses
+            // by their own computer code. 1.3.0 shipped
             // in 0.6.11, so every braille book is read again once more; one
             // with none of these reads byte for byte as before.
             return "1.4.0"
