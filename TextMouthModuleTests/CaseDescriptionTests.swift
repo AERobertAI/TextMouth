@@ -544,6 +544,12 @@ final class CaseDescriptionTests: XCTestCase {
         }
     }
 
+    /// A reading that recognition stopped (B252) prints what the log says.
+    func testAStoppedRecognitionPrintsItsReason() {
+        let stopped: any Error = TextRecognitionStopped(TextRecognitionStop(freeBytes: nil))
+        XCTAssertEqual(String(describing: stopped), "text recognition stopped")
+    }
+
     /// The one case of `SheetCellMap.Refusal`, which prints its name.
     func testCasesOfSheetCellMapRefusal() {
         assertText(SheetCellMap.Refusal.rowMissing, "rowMissing", "TextMouthParsers.SheetCellMap.Refusal")
