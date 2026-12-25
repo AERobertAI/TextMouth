@@ -203,8 +203,10 @@ A file that you rename there comes back under its old name as well.
 If you edited a book's text on this device while it was downloading, the edit is kept and not overwritten by the version that arrives.
 If a power cut or a forced restart damages a book's file on one device, the damaged file isn't sent to the others, and the good copy comes back from iCloud Drive.
 It comes back by itself when the file was cut short, and with the next download when it is empty: the book's row then says In Cloud.
-If the copy in iCloud Drive itself is damaged, opening the book says "Its copy in iCloud Drive is damaged. If another of your devices has the book, it may still open there."
-If a file hasn't arrived there, it says "Its copy in iCloud Drive isn't complete. A file is missing, or hasn't arrived there yet."
+If the copy in iCloud Drive itself is damaged, opening the book says "Its copy in iCloud Drive is damaged.
+If another of your devices has the book, it may still open there."
+If a file hasn't arrived there, it says "Its copy in iCloud Drive isn't complete.
+A file is missing, or hasn't arrived there yet."
 A stalled download says "iCloud Drive stopped sending this book's files.", and on a cellular or hotspot connection adds "If iCloud Drive can't use cellular data, connect to Wi-Fi."
 
 Your Mac copies its books into the TextMouth Sync folder in the background: text books first, smaller ones first.
