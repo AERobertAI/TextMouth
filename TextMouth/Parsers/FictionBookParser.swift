@@ -98,7 +98,7 @@ package enum FictionBookParser {
 }
 
 /// Why a FictionBook cannot be read.
-package enum FictionBookError: LocalizedError, LogDescribing, Equatable {
+package enum FictionBookError: LocalizedError, LogDescribing, Equatable, SelfDescribingCase {
     /// The file is damaged, or is no FictionBook; `reason` completes "This
     /// FictionBook is damaged or incomplete: …", as `PackageSAXParser` words
     /// it, with the line where there is one.
@@ -118,6 +118,16 @@ package enum FictionBookError: LocalizedError, LogDescribing, Equatable {
         switch self {
         case .damaged(let reason):
             return "This FictionBook is damaged or incomplete: \(reason). Get a fresh copy, then import it again." // l10n: no (debug log)
+        }
+    }
+}
+
+/// The text Swift's reflection printed for each case, which the libraries'
+/// own build no longer holds the metadata for (`SelfDescribingCase`).
+extension FictionBookError {
+    package var description: String {
+        switch self {
+        case .damaged(let reason): return "damaged(reason: \(String(reflecting: reason)))"  // l10n: no (log text)
         }
     }
 }
