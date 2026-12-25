@@ -233,7 +233,8 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
 
     /// When part of a file's sound can't be decoded, the listener is told so
     /// with the news that the book is ready, and that file's original, which
-    /// may be its only copy, stays in the package though Settings keeps none.
+    /// may be its only copy, stays in the package though Settings keeps none:
+    /// the news says that too, or it would sound like a loss (B266).
     func testAFileDecodedInPartIsToldOfAndItsOriginalKept() async throws {
         let (world, aac) = try makeWorld("MPEG-4 Damaged")
         world.library.oggConversion.tool.ffmpeg = ffmpegTool(helper: try standInOfTwoSeconds(refusedPackets: 3))
@@ -246,7 +247,8 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
         XCTAssertEqual(world.library.errorTitle, "Harbor Dramas")
         XCTAssertEqual(
             world.library.errorMessage,
-            "“Harbor Dramas” is ready to play. Part of “03.mp3” could not be decoded and is kept as silence."
+            "“Harbor Dramas” is ready to play. Part of “03.mp3” could not be decoded and is kept as silence. "
+                + "The original audio is kept with the book, and Export offers it."
         )
         XCTAssertEqual(OggTestFixtures.names(in: tracks), ["01.wav", "02.m4a", "03.m4a", "manifest.json"])
         XCTAssertEqual(try Data(contentsOf: tracks.appendingPathComponent("02.m4a")), aac)
