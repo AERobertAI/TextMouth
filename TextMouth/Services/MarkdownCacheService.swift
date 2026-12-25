@@ -1040,7 +1040,7 @@ enum MarkdownCacheService {
             return extractFromKindle(try KFXParser.prepareBook(url: url, includesPages: includesPages))
         case .fictionBook:
             // A FictionBook's chapters are kept as a Kindle book's are (FMT26).
-            return extractFromKindle(try FictionBookParser.prepareBook(url: url))
+            return extractFromKindle(try FictionBookParser.prepareBook(url: url, notesPictures: includesPages))
         case .pdf:
             // The report says how each page was read and names any page
             // whose pictures OCR could not read, so an import warns and

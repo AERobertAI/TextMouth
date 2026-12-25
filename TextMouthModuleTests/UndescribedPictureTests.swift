@@ -175,6 +175,18 @@ final class UndescribedPictureTests: XCTestCase {
         }
     }
 
+    /// A text without pages, which the launch compares with the stored one and
+    /// a web page's reload with the page it had, is what it was before the
+    /// notes: file names stand in it, and nothing is called decoration.
+    func testATextWithoutPagesIsTheTextOfBefore() throws {
+        let html = "<html><body><h1>One <img src=\"r.png\"></h1><p><img src=\"boat.png\" alt=\"boat.png\"> <img src=\"q.png\" alt=\"\">"
+            + "<img src=\"t.png\" title=\"A quay\"></p></body></html>"
+        XCTAssertEqual(
+            try HTMLToMarkdownConverter.convert(html, includesPages: false),
+            "# One\n\n![](<r.png>)\n\n![boat\\.png](<boat.png>) ![](<q.png>)![](<t.png>)"
+        )
+    }
+
     /// An old Kindle book gives its pictures numbers and no address: the one it
     /// shows time after time is an ornament there too.
     func testAnOldKindleBooksOrnamentIsSilent() throws {

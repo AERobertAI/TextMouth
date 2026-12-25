@@ -27,21 +27,24 @@ package enum FictionBookParser {
 
     /// Reads the FictionBook at `url` in its chapters. The direct reader and
     /// the Markdown cache both read one here, so they hear the same words.
-    /// - Parameter fallbackTitle: The title for a book that names none; its
-    ///   file's name when nil.
+    /// - Parameters:
+    ///   - fallbackTitle: The title for a book that names none; its file's
+    ///     name when nil.
+    ///   - notesPictures: Whether its pictures without a description get their
+    ///     notes (`MOBIParser.preparedBook`).
     /// - Throws: `FictionBookError` for a file that is damaged, nests too
     ///   deeply, or is no FictionBook, `EPUBParserError.unsafeFile` for one
     ///   that defines entities of its own or is in an encoding TextMouth
     ///   cannot check, `DocumentTooLargeError` for one past `DocumentByteLimit`,
     ///   `FileImportError.noTextToRead` for one with no words, and
     ///   `ImportCancelled` when the import running it was cancelled.
-    package static func prepareBook(url: URL, fallbackTitle: String? = nil) throws -> PreparedBook {
+    package static func prepareBook(url: URL, fallbackTitle: String? = nil, notesPictures: Bool = true) throws -> PreparedBook {
         let reader = try read(url, stopsAtText: false)
         let names = reader.metadata
         return try MOBIParser.preparedBook(
             sections: reader.sections,
             metadata: MOBIBook.Metadata(title: names.title, author: names.author, language: names.language),
-            fallbackTitle: fallbackTitle ?? url.deletingPathExtension().lastPathComponent
+            fallbackTitle: fallbackTitle ?? url.deletingPathExtension().lastPathComponent, notesPictures: notesPictures
         )
     }
 
