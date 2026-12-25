@@ -13,8 +13,8 @@ import XCTest
 /// themselves, so nothing is heard. Their texts are longer than the render
 /// limit, so nothing is rendered either. Their watchdogs never tick, unless
 /// a test gives them timers it ticks by hand (`ManualWatchdogTimers`), so
-/// no test waits for one. Only the opt-in benchmark uses the synthesizer,
-/// muted.
+/// no test waits for one. Only the benchmarks use the synthesizer, muted
+/// or into memory.
 @MainActor
 final class SpeechDirectChunkingTests: XCTestCase {
 
@@ -2252,6 +2252,59 @@ final class SpeechDirectChunkingTests: XCTestCase {
             "silenceBetweenChunksQueuedMilliseconds": queued.gap ?? -1,
             "silenceBetweenChunksHandedOverAfterTheEndMilliseconds": afterTheEnd.gap ?? -1,
         ])
+    }
+
+    /// How soon a voice makes its first sound, by the length of the text it
+    /// is handed: in English, which `directModeFirstChunkSize` was measured
+    /// in, and in Chinese, Japanese, and Thai, where as many units hold more
+    /// words (B164). For each, one voice of Apple's own kind and one Eloquence
+    /// voice, which reads slowest. Written to memory and never heard, on
+    /// GitHub only, where nobody's speech waits for it. It judges no time.
+    func testBenchmarkTheFirstSoundInScriptsWithoutSpaces() async throws {
+        try TestMachine.skipUnlessGitHubRunner("This test has voices write speech some seventy times")
+        let samples = [
+            ("en-US", "The ferry waited at the slip. "), ("zh-CN", "老周推船下水。他没有回答。"),
+            ("ja-JP", "彼は駅へ行きました。それから帰りました。"), ("th-TH", "ฉันรักประเทศไทย ฝนตกหนักมาก "),
+        ]
+        var times: [String: [Double]] = [:]
+        for (language, sample) in samples {
+            let long = String(repeating: sample, count: 5_000 / sample.utf16.count + 1)
+            let voices = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == language }.map(\.identifier)
+            let isEloquence = { (voice: String) in voice.contains("eloquence") }
+            for voice in [voices.first { !isEloquence($0) }, voices.first(where: isEloquence)].compactMap({ $0 }) {
+                // Warmed first, so that no length pays for loading the voice.
+                _ = await Self.millisecondsToTheFirstSound(of: sample, voice: voice)
+                for length in [300, SpeechService.directModeFirstChunkSize, SpeechService.directModeChunkSize] {
+                    let text = String(long[..<long.index(atUTF16Offset: length)])
+                    for _ in 0..<3 {
+                        guard let time = await Self.millisecondsToTheFirstSound(of: text, voice: voice) else { continue }
+                        times["\(voice) \(language) \(length)", default: []].append(time)
+                    }
+                }
+            }
+        }
+        reportBenchmark("B164 first sound", ["millisecondsByVoiceAndLength": times])
+        XCTAssertFalse(times.isEmpty, "no voice wrote anything")
+    }
+
+    /// How long the voice takes to its first buffer with sound for `text`,
+    /// written to memory and stopped there; nil when none came in 20 seconds.
+    private nonisolated static func millisecondsToTheFirstSound(of text: String, voice: String) async -> Double? {
+        // Off the main thread, which the synthesizer's buffers come on.
+        await Task.detached {
+            let synthesizer = SystemSpeechBufferSynthesizer(
+                stallLimits: .init(firstBufferFloor: 20, firstBufferPerUnit: 0, betweenBuffers: 20)
+            )
+            let utterance = SpeechExportUtterance(text: text, voiceIdentifier: voice, rate: 0.5, pitchMultiplier: 1)
+            var milliseconds: Double?
+            let start = ContinuousClock.now
+            _ = try? synthesizer.write(utterance, cancellation: BookExportCancellation()) { buffer in
+                guard buffer.frameLength > 0 else { return }
+                milliseconds = start.duration(to: .now) / .milliseconds(1)
+                throw CancellationError()
+            }
+            return milliseconds
+        }.value
     }
 
     // MARK: - The old chunking
