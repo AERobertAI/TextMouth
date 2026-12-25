@@ -479,6 +479,8 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
             (",K+ ,GEORGE ,V 0", "King George V was"), (",H5RY ,V4", "Henry V."), (",*>LES ,V1 KING", "Charles V, king"), (",L\\IS ,X 0", "Louis X was"),
         ])
         try assertUnchanged([
+            // A play's speaker, and a king who has no tenth.
+            (",,GEORGE ,V WELL4", "GEORGE Very well."), (",,*>LES ,X RA9S4", "CHARLES It rains."), (",GEORGE ,X 0 HE", "George It was he"),
             (",*>LES ,V]Y WROTE", "Charles Very wrote"), (",HE IS ,V GD", "He is Very good"), (",! ,V ,HUNGRY", "The Very Hungry"),
         ])
     }

@@ -1222,6 +1222,7 @@ follows_number(const widechar *cells, int at) {
  * reads as emphasis, as it cannot be told from it.
  */
 static int spells(const widechar *cells, int from, int end, const char *letters);
+static int spells_one_of(const widechar *cells, int from, int end, const char *const *words, size_t count);
 
 static int
 is_sign_before_m_word(const widechar *cells, int sign, int next, int end) {
@@ -2792,6 +2793,14 @@ spells(const widechar *cells, int from, int end, const char *letters) {
 	return 1;
 }
 
+/* Whether `cells[from..end)` is one of the `count` words of `words` (`spells`). */
+static int
+spells_one_of(const widechar *cells, int from, int end, const char *const *words, size_t count) {
+	for (size_t k = 0; k < count; k++)
+		if (spells(cells, from, end, words[k])) return 1;
+	return 0;
+}
+
 /*
  * The first letter of the ending after the apostrophe at `cells[i]`, 's or 'll: one or
  * two letters up to the word's closing marks or a hyphen, and maybe the capital signs
@@ -2897,23 +2906,29 @@ put_capital_ending(const widechar *cells, int lead, int i, int end, int is_spell
  * before a capitalized word, a question mark, or an exclamation mark: "The Part It
  * Played". L is none there: "Act Like a Lady". V and X are numerals by the same rules
  * after a king's or a pope's name, for a transcriber spells "Very" out where a numeral
- * could be meant (the manual, 14.1f): "George V was".
+ * could be meant (the manual, 14.1f): "George V was". X is one after the names alone that
+ * have a tenth, and neither is after a name in capitals before a word without them, which
+ * is who speaks in a play: "GEORGE It was cold."
  */
 static int
 is_numeral(const widechar *cells, int start, int end, int n) {
 	static const char *const divisions[] = {"*apt]", "\"p", "book", "act", "sc5e", "sec;n", "volume"};
-	/* As liblouis writes them, the names of the kings and popes that books number most often. */
-	static const char *const rulers[] = {"george", "h5ry", "*>les", "$w>d", "james", "l\\is", "philip", "f]d9&", "fr$]ick", "pius", "leo", "paul"};
+	/* As liblouis writes them, the names of the kings and popes that books number most often: those with a tenth, and the others. */
+	static const char *const tenths[] = {"*>les", "l\\is", "fr$]ick", "pius", "leo"};
+	static const char *const fifths[] = {"george", "h5ry", "$w>d", "james", "philip", "f]d9&", "paul"};
 	size_t count = sizeof divisions / sizeof divisions[0];
 	size_t k = 0;
 	int is_ruler = 0;
 	int last_end;
 	int last = word_before(cells, start, &last_end);
+	int has_capitals = last + 1 < last_end && cells[last] == CELL_6 && cells[last + 1] == CELL_6;
 	int next = word_after(cells, end, n);
 	widechar mark = start + 2 < end ? (widechar)(cells[start + 2] & ~OWN_DOTS) : CELL_BLANK;
 	if (start + 1 >= end || cells[start] != CELL_6 || (start + 2 < end && !is_closing_mark(mark))) return 0;
 	while (last < last_end && cells[last] == CELL_6) last++;
-	for (size_t name = 0; name < sizeof rulers / sizeof rulers[0]; name++) is_ruler = is_ruler || spells(cells, last, last_end, rulers[name]);
+	if (!(has_capitals && mark == CELL_BLANK && next < n && cells[next] != CELL_6))
+		is_ruler = spells_one_of(cells, last, last_end, tenths, sizeof tenths / sizeof tenths[0]) ||
+				(cells[start + 1] == letter_cell('v') && spells_one_of(cells, last, last_end, fifths, sizeof fifths / sizeof fifths[0]));
 	/* "Chapters V and X". */
 	if (last_end - last > 1 && cells[last_end - 1] == letter_cell('s')) last_end--;
 	while (k < count && !spells(cells, last, last_end, divisions[k])) k++;
