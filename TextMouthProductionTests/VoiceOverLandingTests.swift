@@ -379,6 +379,108 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertTrue(VoiceOverLanding.shared.isInside("area", in: place.window), "VoiceOver stayed, and Control-Tab would not lead to Play")
     }
 
+    /// What became of a plain text and of the request for Play, in order: "hidden", "asked", "shown".
+    private var steps: [String] = []
+
+    /// `placeLedToPlay()`, whose Play has the keyboard as in a reader, just after Control-Tab has led from its plain text to Play (B249).
+    private func placeLeftForPlay() -> Place {
+        let place = placeLedToPlay()
+        VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+        VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+        place.marked.hasKeyboard = true
+        steps = []
+        VoiceOverLanding.mover = { [weak self] target, _ in self?.steps.append(target as? NSView === place.marked ? "asked" : "asked elsewhere") }
+        leaveTheText(of: place)
+        return place
+    }
+
+    /// Goes from the plain text of `place` to Play, as Control-Tab does.
+    private func leaveTheText(of place: Place) {
+        VoiceOverLanding.shared.moveToMarkedElement(in: place.window, leavesText: true) { [weak self] in self?.steps.append($0 ? "hidden" : "shown") }
+    }
+
+    /// VoiceOver leaves a plain text only while it can't see it, so the text is hidden before Play is asked for. It comes back half a second after
+    /// VoiceOver's landing on Play: sooner could break off "Play button". If no landing is told, it comes back all the same, a little later (B249).
+    func testAPlainTextIsHiddenUntilVoiceOverIsOnPlay() {
+        for lands in [true, false] {
+            let place = placeLeftForPlay()
+            defer { place.window.close() }
+            XCTAssertEqual(steps, ["hidden", "asked"], "VoiceOver lands: \(lands)")
+            if lands { VoiceOverLanding.shared.voiceOverLanded(on: place.marked) }
+            letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay - 0.2)
+            XCTAssertFalse(steps.contains("shown"), "The text came back too soon, VoiceOver lands: \(lands)")
+            letTheMainQueueRun(for: 0.4)
+            XCTAssertEqual(steps.contains("shown"), lands, "VoiceOver lands: \(lands)")
+            letTheMainQueueRun(for: VoiceOverLanding.longestHiding - VoiceOverLanding.keyboardDelay)
+            XCTAssertEqual(steps.filter { $0 != "asked" }, ["hidden", "shown"], "VoiceOver lands: \(lands)")
+        }
+    }
+
+    /// Whatever comes between brings the text back at once: Control-Tab into it again, a click, a sheet, another window in front, another book in the
+    /// same window, and the window's closing, before VoiceOver has landed on Play and after it. It is shown once, and stays (B249).
+    func testAHiddenTextIsBackAtOnceWhenSomethingElseComes() {
+        VoiceOverLanding.shared.start()
+        let causes: [(String, (Place) -> Void)] = [
+            ("into the text again", { VoiceOverLanding.shared.move(toElement: "no text by this name", in: $0.window) }),
+            ("a click", { VoiceOverLanding.shared.listenerActed(in: $0.window) }),
+            ("a sheet", { VoiceOverLanding.shared.sheetBegins(over: $0.window) }),
+            ("another window", { NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: $0.window) }),
+            ("another book", { VoiceOverLanding.shared.markedElementAppeared(in: $0.window, windowRemembers: true) }),
+            ("the window closes", { $0.window.close() }),
+        ]
+        for hasLanded in [false, true] {
+            for (name, comes) in causes {
+                let place = placeLeftForPlay(), what = "\(name), VoiceOver is on Play: \(hasLanded)"
+                defer { place.window.close() }
+                if hasLanded { VoiceOverLanding.shared.voiceOverLanded(on: place.marked) }
+                XCTAssertEqual(steps, ["hidden", "asked"], what)
+                comes(place)
+                XCTAssertEqual(steps.filter { $0 != "asked" }, ["hidden", "shown"], what)
+            }
+        }
+        letTheMainQueueRun(for: VoiceOverLanding.longestHiding + 0.2)
+        XCTAssertEqual(steps.filter { $0 != "asked" }, ["hidden", "shown"], "The last text")
+    }
+
+    /// Out, in and out again within the time that a text is hidden: the end of the first time shows nothing of the second. And one window's text
+    /// comes back without another's (B249).
+    func testEachWayOutHidesItsOwnText() {
+        let place = placeLeftForPlay()
+        defer { place.window.close() }
+        letTheMainQueueRun(for: 0.6)
+        VoiceOverLanding.shared.listenerActed(in: place.window)
+        leaveTheText(of: place)
+        letTheMainQueueRun(for: VoiceOverLanding.longestHiding - 0.5)
+        XCTAssertEqual(steps.filter { !$0.hasPrefix("asked") }, ["hidden", "shown", "hidden"], "The first way's time ended the second's")
+
+        let other = Place()
+        defer { other.window.close() }
+        var shown: [String] = []
+        for (name, window) in [("the first", place.window), ("the other", other.window)] {
+            VoiceOverLanding.shared.moveToMarkedElement(in: window, leavesText: true) { if !$0 { shown.append(name) } }
+        }
+        VoiceOverLanding.shared.listenerActed(in: other.window)
+        XCTAssertEqual(shown, ["the other"], "The wrong window's text came back")
+    }
+
+    /// Where the keyboard leads VoiceOver from the text to Play, the text stays there, unless VoiceOver didn't follow and is asked after all. Without
+    /// VoiceOver no text is ever hidden (B249).
+    func testATextIsHiddenOnlyWhereVoiceOverIsAsked() {
+        for (runs, follows) in [(true, true), (true, false), (false, false)] {
+            let place = placeLedToPlay(), what = "VoiceOver runs: \(runs), and follows: \(follows)"
+            defer { place.window.close() }
+            VoiceOverLanding.voiceOverRuns = { runs }
+            (steps, keyboardMoves) = ([], [])
+            leaveTheText(of: place)
+            letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.2)
+            XCTAssertEqual(steps, [], what)
+            XCTAssertEqual(keyboardMoves, runs ? [place.marked] : [], what)
+            if follows { VoiceOverLanding.shared.voiceOverLanded(on: place.marked) }
+            letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.2)
+            XCTAssertEqual(steps, runs && !follows ? ["hidden"] : [], what)
+        }
+    }
+
     /// The plain text is asked for once, and VoiceOver's way to another control ends with it. Nothing is asked for without VoiceOver, or when a
     /// sheet or another window has come in front meanwhile, nor for a text that isn't there (B243).
     func testATextIsAskedForOnceAndOnlyInFront() {
