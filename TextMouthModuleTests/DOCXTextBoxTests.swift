@@ -62,6 +62,19 @@ final class DOCXTextBoxTests: XCTestCase {
         }
     }
 
+    /// A page that begins at a picture in the middle of a paragraph begins with
+    /// its description, not with the words after it.
+    func testAPageBeginsAtThePictureThatStandsFirstOnIt() throws {
+        let markdown = try docxMarkdown(
+            body: docxParagraph(docxRun("One") + "<w:r><w:br w:type=\"page\"/></w:r>" + drawing("descr=\"A red boat\"") + docxRun(" sails.")),
+            includesPages: true
+        )
+        let chapter = try MarkdownDocParser.parseChapter(markdown: markdown)
+        XCTAssertEqual(chapter.text, "One A red boat sails.")
+        XCTAssertEqual(chapter.pages.map(\.label), ["1", "2"])
+        XCTAssertEqual(chapter.pages.map(\.characterOffset), [0, 4])
+    }
+
     /// The title stands for a missing description, the picture's own for a
     /// drawing that has none, and Office's note is left out of one that holds more.
     func testTheTitleAndThePicturesOwnDescriptionAreRead() throws {
