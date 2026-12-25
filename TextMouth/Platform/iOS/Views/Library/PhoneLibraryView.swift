@@ -937,7 +937,8 @@ struct PhoneLibraryView: View {
                     isCurrent: folderHistory.arrivalIsCurrent(at: routeFolder)
                 )
             }
-            if let wanted { requestFocus(.row(wanted)) }
+            // A turn later: before the list has laid out its rows, no scroll reaches one below the screen.
+            if let wanted { DispatchQueue.main.async { requestFocus(.row(wanted)) } }
             return
         }
         if let wanted {

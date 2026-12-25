@@ -69,6 +69,45 @@ final class PhoneLongListTests: XCTestCase {
         XCTAssertTrue(eventually(within: Self.patience) { shows(path, in: window) }, "The list didn't reach the row by its identity")
     }
 
+    /// A folder shown for one of its rows, as the folder of a book whose audio editor has closed (FU28), opens with that row
+    /// on screen, however far down it is: VoiceOver can't be sent to one below it. The wish is taken once.
+    func testAFolderOpensAtTheRowItIsShownFor() throws {
+        let books = (0..<400).map { PhoneLibraryFixture.book(String(format: "Harbour %03d", $0), in: "Shelf", opened: false) }
+        let library = PhoneLibraryFixture.model(books: books, folders: [BookFolder(name: "Shelf")])
+        let model = try makeModel(over: library)
+        let location = LibraryLocation(category: .folders, folderPath: "Shelf")
+        let wanted = PhoneRowID.book(books[300].id)
+        let item = try XCTUnwrap(PhoneLibraryFixture.rows(of: library, at: location).rowIDs.firstIndex(of: wanted))
+        model.path = [.folder(path: "Shelf")]
+        model.pendingRowFocus = wanted
+        let window = try phoneWindow(showing: NavigationStack { PhoneLibraryView(model: model, location: location) })
+        defer { window.isHidden = true }
+        let isShown = eventually(within: Self.patience) {
+            // The books stand in one section, whose place depends on what the list shows above them.
+            guard let list = collection(in: window),
+                  let section = (0..<list.numberOfSections).first(where: { list.numberOfItems(inSection: $0) == books.count })
+            else { return false }
+            return list.indexPathsForVisibleItems.contains(IndexPath(item: item, section: section))
+        }
+        XCTAssertTrue(isShown, "The folder opened away from the row it was shown for")
+        XCTAssertNil(model.pendingRowFocus)
+    }
+
+    /// The app's model over `library`, with settings, sounds and a session of the test's own.
+    private func makeModel(over library: LibraryViewModel) throws -> PhoneAppModel {
+        let preferences = makeSandboxedPreferences("long-list-model")
+        let config = makeConfigService(fileURL: try makeSandboxDirectory("Long List").appendingPathComponent("config.json"))
+        let settings = SettingsViewModel(
+            notificationCenter: NotificationCenter(), initializeServices: false, userDefaults: preferences
+        )
+        let sounds = SoundEffectService(preferences: preferences, player: SilentSoundEffectPlayer())
+        let session = PhoneSession(
+            library: library, settings: settings, soundEffects: sounds, notificationCenter: NotificationCenter(),
+            preferences: preferences, config: config
+        )
+        return PhoneAppModel(library: library, settings: settings, soundEffects: sounds, session: session, config: config)
+    }
+
     /// Among thousands of rows, Headings opens at the current heading and Bookmarks at the bookmark at the place being read. The
     /// row must be on screen when VoiceOver is asked for it, since VoiceOver can't be sent to one below it.
     func testHeadingsAndBookmarksOpenAtTheirPlace() throws {
