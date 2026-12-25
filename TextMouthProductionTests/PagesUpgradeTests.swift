@@ -677,7 +677,7 @@ final class PagesUpgradeTests: XCTestCase {
             if isEdited {
                 XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), fixture.bytes)
             } else {
-                XCTAssertEqual(content.pages.map(\.label), ["1", "2"])
+                XCTAssertEqual(content.pages.breaks.map(\.label), ["1", "2"])
                 XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .docx))
             }
         }
