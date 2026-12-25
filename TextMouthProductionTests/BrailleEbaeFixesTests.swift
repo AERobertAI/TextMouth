@@ -521,9 +521,12 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
     }
 
     /// "A space is necessary after a dash if it ends an incomplete sentence" (EBAE I.6), so ⠦ after a dash
-    /// is a question mark before a capitalized word: "What did you--? He" read "you -- his He" (FU99).
+    /// is a question mark before a word that begins a sentence: "What did you--? He" read "you -- his He" (FU99).
     func testAQuestionMarkAfterADashEndsItsSentence() throws {
         try assertFixed([(",:AT DID Y--8 ,HE", "What did you -- ? He"), ("Y--8 8,NO0", "you -- ? \"No\"")])
+        // Braille programs write "his" so where print has blanks around the dash.
+        try assertFixed([("! ,K+--8 ,MAJE/Y", "the King -- his Majesty")])
+        try assertUnchanged([("TWO M5--8 ,UNCLE", "two men -- his Uncle")])
     }
 
     /// A quotation after a hyphen opens there, and one before it closes: "stop"-"go" read "stop"-8go", and

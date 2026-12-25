@@ -2074,20 +2074,40 @@ is_full_stop(const word_part *part, const widechar *cells, int start, int i, int
 }
 
 /*
+ * Whether the word after the one that ends at `cells[end]` in `cells[0..n)` is capitalized
+ * and one that begins a sentence and never follows "his": "He" does, and "Majesty" doesn't.
+ */
+static int
+next_word_begins_a_sentence(const widechar *cells, int end, int n) {
+	/* "He", "She", "It", "We", "You", "They", "The", "This", "That", "But", "And", "Not", "No", "Yes", "What", "Why",
+	   "How", "Who", "When", "Where", "There", "So", "As", "Do", "Will", "Can", "Oh", "Well", "My", "If", as liblouis writes them. */
+	static const char *const words[] = {"he", "%e", "x", "we", "y", "!y", "!", "?", "t", "b", "&", "n", "no", "yes", ":at", ":y",
+			"h[", ":o", ":5", "\":", "\"!", "s", "z", "d", "w", "c", "oh", "well", "my", "if", "i"};
+	int first = word_after(cells, end, n);
+	int stop;
+	if (first >= n || cells[first] != CELL_6) return 0;
+	stop = ++first;
+	/* Up to a mark or an apostrophe: "No," and "I'm". */
+	while (stop < n && cells[stop] != CELL_BLANK && !is_trailing_mark(cells[stop])) stop++;
+	return spells_one_of(cells, first, stop, words, sizeof words / sizeof words[0]);
+}
+
+/*
  * Whether the lower sign at `cells[i]`, alone after a dash, is a mark in contracted
  * EBAE, where it also is "were", "was", "his", or "be". A book writes no such word
  * beside a dash (the manual, 7.2a), but liblouis does where print has blanks around
  * the dash, "it – was" ⠭⠤⠤⠴. So a closing mark needs an open one before it, "But
  * I--"", and a question mark or a semicolon the end of the paragraph `cells[0..n)`; or
- * a question mark a capitalized word after it: "a space is necessary after a dash if it
- * ends an incomplete sentence" (EBAE I.6), "What did you--? He".
+ * a question mark a word after it that begins a sentence: "a space is necessary after a
+ * dash if it ends an incomplete sentence" (EBAE I.6), "What did you--? He", but "the
+ * King -- his Majesty".
  */
 static int
 is_mark_after_dash(const widechar *cells, int i, int n) {
 	widechar mark = cells[i];
 	if (mark == CELL_2356 || mark == CELL_356)
 		return is_pair_open(cells, i - 1, -1, n, mark) && !is_pair_open(cells, i + 1, 1, n, mark);
-	if (mark == CELL_236 && next_word_is_capitalized(cells, i + 1, n)) return 1;
+	if (mark == CELL_236 && next_word_begins_a_sentence(cells, i + 1, n)) return 1;
 	return (mark != CELL_236 && mark != CELL_23) || i + 1 == n;
 }
 
