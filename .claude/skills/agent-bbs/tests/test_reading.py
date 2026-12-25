@@ -418,6 +418,18 @@ class InboxViewTests(ReadingTestCase):
         alone = self.inbox("alpha", "--unread")
         self.assertIn(f"corrected by #{second}: 99 worlds: nothing lost", alone)
 
+    def test_a_corrected_post_stays_when_its_correction_is_only_counted(self) -> None:
+        with self.clock(NOON):
+            first = self.post("orchestrator", "The lane is closed", "--tag", "rule")
+            self.post(
+                "orchestrator", "It is closed until one", "--corrects", str(first), "--tag", "rule",
+                "--until", "2026-10-02T13:00Z",
+            )
+        with self.clock(NOON + dt.timedelta(hours=2)):
+            text = self.inbox()
+            self.assertIn("The lane is closed", text)
+            self.assertIn("1 routine post, such as", text)
+
     def test_the_correction_of_a_post_to_the_reader_comes_before_it(self) -> None:
         first = self.post("beta", "The limit is 5", "--to", "alpha", "--body", self.LONG)
         self.post("beta", "The limit is 6", "--corrects", str(first), "--to", "all", "--body", self.LONG)
@@ -589,6 +601,14 @@ class AbsenceTests(ReadingTestCase):
             text = self.say(*file)
             self.assertIn("No other agent at work claims these files.", text)
             self.assertIn("no longer at work: alpha (TextMouth/Services/), gamma", text)
+
+    def test_register_and_claims_name_the_holders_no_longer_at_work(self) -> None:
+        path = "TextMouth/Services/Zip.swift"
+        with self.clock(NOON):
+            self.post("alpha", "done: feature/alpha")
+            line = f"beta claims {path} and alpha (no longer at work) claims TextMouth/Services/"
+            self.assertIn(line, self.ok("register", "beta", "--files", path))
+            self.assertIn("  alpha (no longer at work): TextMouth/Services/\n  beta: ", self.ok("claims", path))
 
     def test_questions_say_who_will_not_answer(self) -> None:
         with self.clock(NOON):

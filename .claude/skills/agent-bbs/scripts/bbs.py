@@ -1220,6 +1220,11 @@ def departure(conn: sqlite3.Connection, name: str) -> str:
     return ""
 
 
+def gone_agents(conn: sqlite3.Connection, claims: Iterable[dict]) -> FrozenSet[str]:
+    """Return which of the agents that hold these claims are no longer at work."""
+    return frozenset(agent for agent in {claim["agent"] for claim in claims} if departure(conn, agent))
+
+
 def unlikely_reader(conn: sqlite3.Connection, name: str) -> str:
     """Say in a sentence why an agent won't read a new post, or "" when nothing speaks for that.
 
@@ -1284,7 +1289,7 @@ def cmd_register(args: argparse.Namespace, conn: sqlite3.Connection) -> Outcome:
     verb = "Registered" if created else "Updated"
     lines = [f"{verb} {name}.", describe_agent(agent)]
     if agent["claims"]:
-        lines.append(describe_overlaps(overlaps, none="No overlaps with other agents' claims."))
+        lines.append(describe_overlaps(conn, overlaps, none="No overlaps with other agents' claims."))
     lines.extend(f"Joined team {team}." for team in joined)
     if rules:
         lines.append(describe_rules(rules))
@@ -1390,25 +1395,35 @@ def overlaps_involving(conn: sqlite3.Connection, name: str) -> List[dict]:
     return overlaps
 
 
-def describe_overlaps(overlaps: List[dict], *, none: str) -> str:
-    """List overlapping claims, one pair per line, or return ``none``."""
+def describe_overlaps(conn: sqlite3.Connection, overlaps: List[dict], *, none: str) -> str:
+    """List overlapping claims, one pair per line, or return ``none``.
+
+    An agent no longer at work is named as such: it will not mind.
+    """
     if not overlaps:
         return none
+    gone = gone_agents(conn, [claim for overlap in overlaps for claim in overlap.values()])
+
+    def holds(claim: dict) -> str:
+        """Say who claims what."""
+        absent = " (no longer at work)" if claim["agent"] in gone else ""
+        return f"{claim['agent']}{absent} claims {claim['pattern']}"
+
     lines = [f"{plural(len(overlaps), 'overlap')} between agents:"]
-    for overlap in overlaps:
-        first, second = overlap["first"], overlap["second"]
-        lines.append(
-            f"  {first['agent']} claims {first['pattern']} and {second['agent']} claims {second['pattern']}"
-        )
+    lines += [f"  {holds(overlap['first'])} and {holds(overlap['second'])}" for overlap in overlaps]
     return "\n".join(lines)
 
 
-def describe_claims(claims: List[dict]) -> List[str]:
-    """Return one line per agent listing its claims in order."""
+def describe_claims(conn: sqlite3.Connection, claims: List[dict]) -> List[str]:
+    """Return one line per agent listing its claims in order, and whether it is still at work."""
     by_agent: Dict[str, List[str]] = {}
     for claim in claims:
         by_agent.setdefault(claim["agent"], []).append(claim["pattern"])
-    return [f"  {agent}: {', '.join(patterns)}" for agent, patterns in by_agent.items()]
+    gone = gone_agents(conn, claims)
+    return [
+        f"  {agent}{' (no longer at work)' if agent in gone else ''}: {', '.join(patterns)}"
+        for agent, patterns in by_agent.items()
+    ]
 
 
 def cmd_claim(args: argparse.Namespace, conn: sqlite3.Connection) -> Outcome:
@@ -1422,7 +1437,7 @@ def cmd_claim(args: argparse.Namespace, conn: sqlite3.Connection) -> Outcome:
     text = "\n".join(
         [
             f"{name} now claims: {', '.join(claims)}.",
-            describe_overlaps(overlaps, none="No overlaps with other agents' claims."),
+            describe_overlaps(conn, overlaps, none="No overlaps with other agents' claims."),
         ]
     )
     return Outcome({"agent": name, "claims": claims, "overlaps": overlaps}, text)
@@ -1471,8 +1486,8 @@ def cmd_claims(args: argparse.Namespace, conn: sqlite3.Connection) -> Outcome:
         text = f"No agent claims {path}." if path else "No claims."
     else:
         heading = f"Claims covering {path}:" if path else "Claims:"
-        overlap_text = describe_overlaps(overlaps, none="No overlaps between agents.")
-        text = "\n".join([heading, *describe_claims(claims), overlap_text])
+        overlap_text = describe_overlaps(conn, overlaps, none="No overlaps between agents.")
+        text = "\n".join([heading, *describe_claims(conn, claims), overlap_text])
     return Outcome({"path": path, "claims": claims, "overlaps": overlaps}, text)
 
 
@@ -1918,7 +1933,7 @@ def cmd_post(args: argparse.Namespace, conn: sqlite3.Connection) -> Outcome:
             for claim in load_claims(conn)
             if claim["agent"] != sender and any(patterns_overlap(claim["pattern"], path) for path in files)
         ]
-        gone = {holder["agent"] for holder in holders if departure(conn, holder["agent"])}
+        gone = gone_agents(conn, holders)
     replying = f", {'correcting' if args.corrects else 'in reply to'} #{parent['id']}" if parent else ""
     lines = [f"Posted #{message['id']} ({message['tag']}{describe_standing(message)}) to {recipient}{replying}."]
     if warning:
@@ -2088,16 +2103,18 @@ def covers_claims(message: dict, reader: Reader) -> bool:
 
 
 def concern(message: dict, reader: Optional[Reader]) -> int:
-    """Say how much a post concerns a reader; for no one in particular, None, only a question to all does.
+    """Say how much a post concerns a reader; None is no one in particular, whom only the first of each kind concerns.
 
-    FOR_YOU: it is addressed to the reader, answers a post of the reader's,
-    or corrects one from or to the reader.
+    FOR_YOU: it is a rule in force, is addressed to the reader, answers a
+    post of the reader's, or corrects one from or to the reader.
     TOUCHES: it is a question to all, went to a channel of the reader's, is
     tied to a file the reader claims, or names the reader, the reader's
     branch, or a post of the reader's. The board's own lines in a channel
     touch only whom they name.
     NOT_YOURS: anything else.
     """
+    if message.get("in_force"):
+        return FOR_YOU
     question_to_all = message["tag"] == "question" and message["to"] == EVERYONE
     if reader is None:
         return TOUCHES if question_to_all else NOT_YOURS
@@ -2145,13 +2162,13 @@ def only_routine(messages: List[dict], answers: Dict[int, List[int]], reader: Op
 def describe_at(level: int, message: dict, *, mark_unread: bool = False) -> str:
     """Describe a post with as much of its text as its concern to the reader (``level``) is worth.
 
-    What is written to the reader, and a rule in force, is whole, since the
-    reader has to act on it. What touches the reader begins with
+    A rule in force and what is written to the reader are whole, since the
+    reader has to act on them. What touches the reader begins with
     EXCERPT_WORDS. The rest is a topic, with its text only if that is short;
     a topic that says little brings the beginning of its text.
     """
     body, topic = message["body"].split(), message["topic"].split()
-    if level == FOR_YOU or message.get("in_force"):
+    if level == FOR_YOU:
         words = None
     elif level == TOUCHES:
         words = EXCERPT_WORDS
@@ -2180,21 +2197,19 @@ def describe_listing(
     would only show its topic is left out. With ``grouped``, routine posts are
     a count and the ``command`` that lists them.
     """
-    shown = {message["id"] for message in messages}
+    routine = [message["id"] for message in only_routine(messages, answers, reader)] if grouped else []
+    shown = {message["id"] for message in messages} - set(routine)
     sections: Dict[str, List[str]] = {"Rules in force:": [], "These concern you:": [], "The others, by topic:": []}
     first, yours, others = sections
-    routine = []
 
     def after_its_correction(message: dict) -> Tuple[int, bool]:
         """Sort key: posts by id, a corrected one right after its correction."""
         correction = message.get("corrected_by", message)["id"]
         return (correction, correction != message["id"]) if correction in shown else (message["id"], False)
 
-    for message in sorted(messages, key=after_its_correction):
+    for message in sorted((message for message in messages if message["id"] in shown), key=after_its_correction):
         level = concern(message, reader)
-        if grouped and is_routine(message, level, answers):
-            routine.append(message["id"])
-        elif level != NOT_YOURS or message.get("corrected_by", {}).get("id") not in shown:
+        if level != NOT_YOURS or message.get("corrected_by", {}).get("id") not in shown:
             title = first if message.get("in_force") else yours if level != NOT_YOURS else others
             entry = describe_at(level, message, mark_unread=mark_unread)
             # Entries of one line follow each other; a longer one ends with a blank line.
@@ -2206,7 +2221,7 @@ def describe_listing(
     if routine:
         parts.append(
             f"{plural(len(routine), 'routine post')}, such as commits without a text: "
-            f"{command} --routine --since {min(routine) - 1}"
+            f"{command} --routine --since {routine[0] - 1}"
         )
     return "\n\n".join(parts)
 
