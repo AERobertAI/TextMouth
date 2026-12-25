@@ -63,6 +63,7 @@ enum SyncStatusLine {
         if status.removalsWaiting > 0 { lines.append(SyncWording.removalsWaiting(books: status.removalsWaiting, device: device)) }
         if status.booksShortOfRoom > 0 { lines.append(SyncWording.shortOfRoom(books: status.booksShortOfRoom, device: device)) }
         if !status.booksNotCopied.isEmpty { lines.append(SyncWording.notCopied(status.booksNotCopied)) }
+        if !status.booksEmptied.isEmpty { lines.append(SyncWording.emptied(status.booksEmptied)) }
         if !status.booksAwaitingUpload.isEmpty {
             lines.append(SyncWording.placesWaiting(of: status.booksAwaitingUpload, device: device))
         }

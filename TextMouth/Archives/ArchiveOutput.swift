@@ -47,13 +47,29 @@ package struct FileArchiveOutput: ArchiveOutput {
         handle = try FileHandle(forWritingTo: url)
     }
 
+    /// What a stand-in's name ends with until its file is locked.
+    static let makingExtension = "making" // l10n: no (temporary file name)
+
     /// Creates a temporary stand-in exclusively and locks it until the
     /// writer and the cache both release the handle. A launch sweep must
-    /// never find an unlocked file between creation and the first write.
+    /// never find an unlocked file of that name, and `open` makes a file
+    /// before it locks it, so it is made under a name the sweep leaves alone
+    /// while it is new, and renamed once locked (a rename keeps the lock, B89).
     init(creatingLockedFileAt url: URL) throws {
-        let descriptor = open(url.path, O_WRONLY | O_CREAT | O_EXCL | O_EXLOCK | O_NONBLOCK | O_CLOEXEC, 0o600)
-        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        let making = url.appendingPathExtension(Self.makingExtension)
+        let descriptor = open(making.path, O_WRONLY | O_CREAT | O_EXCL | O_EXLOCK | O_NONBLOCK | O_CLOEXEC, 0o600)
+        guard descriptor >= 0 else { throw Self.lastError() }
         handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        guard renamex_np(making.path, url.path, UInt32(RENAME_EXCL)) == 0 else {
+            let error = Self.lastError()
+            unlink(making.path)
+            throw error
+        }
+    }
+
+    /// The system's error for the call that has just failed.
+    private static func lastError() -> POSIXError {
+        POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
     }
 
     package mutating func append(_ bytes: ArraySlice<UInt8>) throws {
