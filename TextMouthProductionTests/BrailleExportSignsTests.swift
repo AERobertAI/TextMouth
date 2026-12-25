@@ -187,6 +187,37 @@ final class BrailleExportSignsTests: XCTestCase {
         }
     }
 
+    // MARK: - Word Signs Written Together
+
+    /// "And", "for", "of", "the", "with", and the word "a" have no blank between them (Rule XI.37, whose own examples are the
+    /// first five). liblouis joined them to any "a" that begins what comes next, so that "the a.m. train" read back as
+    /// "theaddm. train" (B219).
+    func testAmericanWordSignsStandApartFromWhatIsNoWord() throws {
+        try assertWrites([
+            ("He is with the officer of the watch.", ",HE IS )! (FIC] (! WAT*4"),
+            ("And of course you are right.", ",&( C\\RSE Y >E \"R4"), ("And, of course, you are right.", ",&1 ( C\\RSE1 Y >E \"R4"),
+            ("Him we think of and love.", ",HM WE ?9K (& LOVE4"), ("GONE WITH THE WIND", ",,G\"O ,,) ,,! ,,W9D"),
+            ("the a.m. train", "! A4M4 TRA9"), ("of a.m.", "( A4M4"), ("for a.k.a.", "= A4K4A4"), ("with a.c. power", ") A4C4 P[]"),
+            ("the a's", "! A'S"), ("the a-b", "! A-;B"), ("the a/b", "! A_/;B"), ("the a(n)", "! A7;N7"), ("the a1 road", "! A#A ROAD"),
+            ("into the a.m. of the day", "96! A4M4 (! \"D"), ("THE a.m.", ",,! A4M4"),
+            // The word "a", whatever mark follows it, and "to" and "by", which join anything but a mark (Rule XIII.41.a).
+            ("of a cat", "(A CAT"), ("with a!", ")A6"), ("What for a?", ",:AT =A8"), ("to a.m. and by a.m.", "6A4M4 & 0A4M4"),
+        ], contracted)
+        // A dash or an ellipsis ends the word "a" too.
+        XCTAssertEqual(try written(["with a--well", "with a\u{2014}well", "of a... pause"], contracted), [")A--WELL", ")A--WELL", "(A''' PAUSE"])
+    }
+
+    /// British braille joins the same words, but leaves "a space ... between such words when one of them is part of a
+    /// hyphenated compound word" (8.2.7, whose own examples these are).
+    func testBritishWordSignsStandApartFromACompound() throws {
+        try skipWithoutBritishTables()
+        try assertWrites([
+            ("of- and for-organisations", "(- & =-ORGANIS,NS"), ("uncalled-for and out of order", "UNCALL$-= & \\ ( ORD]"),
+            ("the with-profits scheme", "! )-PR(ITS S*EME"), ("the a's", "! A'S"), ("the a-b", "! A-;B"),
+            ("He is with the officer of the watch.", ",HE IS )! (FIC] (! WAT*4"), ("Him we think of and love.", ",HM WE ?9K (& LOVE4"),
+        ], british)
+    }
+
     // MARK: - Emphasis
 
     /// Underlining, the one emphasis these tables carry, keeps its signs beside what is mended, and every letter.

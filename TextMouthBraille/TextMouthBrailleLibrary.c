@@ -3791,6 +3791,14 @@ read_braille(const char *table, const table_emphasis *emphasis, const widechar *
  * and before a number after letters a decimal point, for the full stop of
  * "p.12" ⠏⠲⠼⠁⠃ (17.5a). Web addresses, which it writes in computer braille,
  * keep those cells.
+ *
+ * The blank between word signs (`stand_apart`). "The word signs "a," "and,"
+ * "for," "of," "the," and "with" should follow one another without a space
+ * between" (Rule XI.37; British 8.2.7), "a cat of the" ⠁⠀⠉⠁⠞⠀⠷⠮. liblouis joins
+ * them to any "a" that begins what comes next, no word at all: "the a.m."
+ * was ⠮⠁⠲⠍⠲, "theaddm.", and "the a's" ⠮⠁⠄⠎. In British braille "a space should
+ * be left between such words when one of them is part of a hyphenated compound
+ * word", "the with-profits scheme". American braille has no such rule.
  */
 
 /* "£" in print. */
@@ -3821,6 +3829,25 @@ is_print_letter(widechar c) {
 static int
 is_apostrophe(widechar c) {
 	return c == '\'' || c == 0x2019;
+}
+
+/* Whether `c` is a blank of print. */
+static int
+is_print_blank(widechar c) {
+	return c <= ' ' || c == 0xA0 || (c >= 0x2000 && c <= 0x200A);
+}
+
+/* Whether `c` is a hyphen of print, of which two are a dash. */
+static int
+is_print_hyphen(widechar c) {
+	return c == '-' || c == 0x2010 || c == 0x2011;
+}
+
+/* Whether the hyphen of a compound is at `print[i]`, and no dash of several hyphens. */
+static int
+is_compound_hyphen(const widechar *print, int i, int count) {
+	return i >= 0 && i < count && is_print_hyphen(print[i]) && (i == 0 || !is_print_hyphen(print[i - 1])) &&
+			(i + 1 == count || !is_print_hyphen(print[i + 1]));
 }
 
 /*
@@ -4052,9 +4079,8 @@ mark_cell(widechar mark) {
  */
 static int
 begins_word(widechar c) {
-	int is_blank = c <= ' ' || c == 0xA0 || (c >= 0x2000 && c <= 0x200A);
 	int is_dash = c == '-' || (c >= 0x2010 && c <= 0x2015);
-	return is_blank || is_dash || c == '/' || c == '(' || c == '[' || c == '{' || c == 0x2018 || c == 0x201C;
+	return is_print_blank(c) || is_dash || c == '/' || c == '(' || c == '[' || c == '{' || c == 0x2018 || c == 0x201C;
 }
 
 /*
@@ -4085,6 +4111,41 @@ put_mark(const widechar *print, int count, int contracted, int is_inside, const 
 }
 
 /*
+ * Whether the "a" at `print[i]`, no letter right after it, is the word:
+ * nothing but marks follow it before the next blank, dash, or ellipsis. It is
+ * none in "a.m.", "a's", "a-b", "a/c", "a(n)", and "a5".
+ */
+static int
+is_word_a(const widechar *print, int i, int count) {
+	for (int k = i + 1; k < count; k++) {
+		widechar c = print[k];
+		int is_double = k + 1 < count && print[k + 1] == c && (c == '-' || c == '.');
+		if (is_print_blank(c) || is_double || (c >= 0x2012 && c <= 0x2015) || c == 0x2026) return 1;
+		if (is_print_letter(c) || is_print_digit(c) || is_print_hyphen(c) || c == '/' || c == '&' || c == '+') return 0;
+	}
+	return 1;
+}
+
+/*
+ * Whether two words whose word signs liblouis wrote together, with no cell
+ * for the blank at `print[blank]` between them, stand apart by the rules of
+ * the comment above; the first word's sign is the cell `sign`.
+ */
+static int
+stand_apart(int rules, const widechar *print, int blank, int count, widechar sign) {
+	int next = blank + 1;
+	int last = blank - 1;
+	/* "to", "into", and "by" are joined to anything but a mark (Rule XIII.41; British 8.4.5). */
+	if (!is_word_sign_cell(sign)) return 0;
+	while (next < count && is_print_blank(print[next])) next++;
+	if (next == count || !is_print_letter(print[next])) return 0;
+	if ((print[next] | 0x20) == 'a' && next + 1 < count && !is_print_letter(print[next + 1]) && !is_word_a(print, next, count)) return 1;
+	if (rules != RULES_BRITISH) return 0;
+	while (last >= 0 && is_print_letter(print[last])) last--;
+	return is_compound_hyphen(print, last, count) || is_compound_hyphen(print, word_end(print, next, count), count);
+}
+
+/*
  * Mends `t`, which liblouis wrote from the print `print[0..count)` with a
  * table of `emphasis->rules`, not RULES_OTHER, as the comment above says. The
  * places in `t->input_pos` no longer fit then; nothing reads them after this.
@@ -4111,7 +4172,9 @@ mend_cells(const table_emphasis *emphasis, const widechar *print, int count, tra
 		int written = out.count;
 		piece.next = is_word ? word_end(print, piece.i, count) : piece.i + 1;
 		while (piece.end < t->length && t->input_pos[piece.end] < piece.next) piece.end++;
-		if (in_computer || (!is_word && !is_american))
+		if (piece.start == piece.end && written > 0 && is_print_blank(print[piece.i])) {
+			if (stand_apart(emphasis->rules, print, piece.i, count, out.cells[written - 1])) put_cell(&out, CELL_BLANK);
+		} else if (in_computer || (!is_word && !is_american))
 			put_cells(&out, t->chars, piece.start, piece.end);
 		else if (is_word)
 			put_word(emphasis->rules, print, count, t, piece, &out);
