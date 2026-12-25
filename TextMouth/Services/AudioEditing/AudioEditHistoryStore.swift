@@ -45,7 +45,7 @@ enum AudioEditHistoryStore {
         case found(AudioEditHistory, Source)
         /// The history, or the origin record that holds a recording's take,
         /// is only in the cloud, so it was not read: reading it would have
-        /// downloaded it first.
+        /// downloaded it first, or the sync has yet to bring it here.
         case inCloud
         /// A history of a layout this TextMouth does not read, as a later
         /// version on another Mac can write: it is left as it is.
@@ -105,6 +105,9 @@ enum AudioEditHistoryStore {
         case .contents(let bytes):
             return lookup(decoding: bytes, at: url)
         case .missing:
+            // A new history started now would count as this device's change,
+            // and take the place of the one still to come on every device.
+            guard !isStillToBeFetched(in: package) else { return .inCloud }
             let origin: BookOrigin?
             do {
                 origin = try loadOrigin(package)
@@ -117,6 +120,16 @@ enum AudioEditHistoryStore {
             }
             return .found(adopting(take, of: bookFile), .recordingOrigin(origin))
         }
+    }
+
+    /// Whether the sync has a history of the package at `package` that it has
+    /// not brought to this device, as while the book downloads, or once that
+    /// stopped part way. Without a sync nothing would bring it, so the audio
+    /// can be edited all the same.
+    private static func isStillToBeFetched(in package: URL) -> Bool {
+        guard SyncActivity.isOn, let pointer = StoreFetch.storedPointer(in: package) else { return false }
+        let history = "\(AudioEditPackage.folderName)/\(AudioEditPackage.historyFileName)"
+        return pointer.files.contains { $0.path == history && !$0.onThisDevice }
     }
 
     /// What the bytes `bytes`, read from the history at `url`, hold: a

@@ -413,6 +413,25 @@ final class AudioEditListTests: XCTestCase {
         }
     }
 
+    /// A history the sync has yet to bring, as while a book downloads, is not
+    /// taken for none: a new one would replace it on every device. Once the
+    /// sync is off nothing brings it, and the audio can be edited.
+    func testAHistoryStillToBeFetchedIsNotReplacedByANewOne() throws {
+        let package = try makePackage(), wasOn = SyncActivity.isOn
+        try writeStorePointer(away: ["audioEdits/edits.json"], here: ["Ferry.m4b"], in: package)
+        defer { SyncActivity.set(wasOn) }
+        SyncActivity.set(true)
+
+        XCTAssertEqual(AudioEditHistoryStore.read(fromPackage: package, bookFile: "Ferry.m4b"), .inCloud)
+        XCTAssertThrowsError(try AudioEditHistoryStore.update(package: package, bookFile: "Ferry.m4b") { $0.policyOverride = .delete }) { error in
+            XCTAssertEqual(error as? AudioEditError, .historyInCloud)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: AudioEditPackage.historyURL(in: package).path))
+
+        SyncActivity.set(false)
+        XCTAssertEqual(AudioEditHistoryStore.read(fromPackage: package, bookFile: "Ferry.m4b"), .found(AudioEditHistory(), .noRecord))
+    }
+
     /// A change that changes nothing writes nothing.
     func testAnUnchangedHistoryIsNotWritten() throws {
         let package = try makePackage()
