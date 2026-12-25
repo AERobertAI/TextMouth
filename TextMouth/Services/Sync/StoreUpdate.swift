@@ -383,7 +383,8 @@ extension StoreFetch {
     /// names the version the old one held, so the backup finds its files changed and uploads them as the
     /// book's next version; without a pointer the new copy would never travel.
     ///
-    /// The new package is whole, so it lists no file away and always has its record. A package with no
+    /// The new package is whole, so it lists no file away and always has its record. What only the sync folder has, and the
+    /// new copy doesn't stand in for, waits in `unheld` (`StorePointer.replacementVersion`). A package with no
     /// pointer hands nothing on. A failed write must stop the replacement or the new copy would go untracked.
     ///
     /// The old files' times stay behind: a new file with an old one's name, size and time would pass for it, and
@@ -393,7 +394,11 @@ extension StoreFetch {
         guard var carried = pointer else { return }
         carried.recording?.isReplaced = true
         carried.arriving = nil
-        carried.unheld = nil
+        // Those that waited already, as the book is replaced once more before a sync, go on waiting.
+        let waiting = (carried.formatVersion == StorePointer.replacementVersion ? carried.unheld ?? [] : [])
+            + carried.files.filter { !isReplaced($0) && $0.travels && isSafePackagePath($0.path) }.map(\.manifestEntry)
+        carried.unheld = waiting.isEmpty ? nil : waiting
+        if carried.files.isEmpty || !waiting.isEmpty { carried.formatVersion = StorePointer.replacementVersion }
         let partial = carried.files.contains { !$0.onThisDevice }
         carried.files = carried.files.compactMap { file in
             // A replacement can have a different name. Claiming the old
@@ -404,6 +409,7 @@ extension StoreFetch {
                 return nil
             }
             var entry = file
+            guard isReplaced(file) else { return nil }
             if partial, file.role == "content" {
                 // A source with a reserved name goes (B135): once a version
                 // left it out, its entry would be kept as a kept copy's.
@@ -416,7 +422,6 @@ extension StoreFetch {
                 // more (FU76).
                 entry.onThisDevice = true
             }
-            guard entry.onThisDevice else { return nil }
             entry.modified = 0
             return entry
         }
@@ -433,21 +438,23 @@ extension StoreFetch {
     /// drop any other missing file from every device, even a whole originals folder that the package's listing cannot show
     /// (B125, FU76). A placeholder whose manifest hasn't supplied its files yet proves nothing of them either.
     static func canCarry(_ pointer: StorePointer, of bookID: UUID) -> Bool {
-        guard pointer.bookID == bookID, !pointer.manifest.isEmpty, !pointer.files.isEmpty else { return false }
-        return pointer.files.allSatisfy { file in
-            if file.onThisDevice { return true }
-            guard isSafePackagePath(file.path), file.role == "content" else { return false }
-            // Only a source named like a kept copy has this exception (B135). A bad flag must never turn a transcript or
-            // an actual dated safety copy into content.
-            return file.reservedContent != true || (PackageFileNames.isKeptCopy(file.path) && !isNamedAsKeptHere(file.path))
-        }
+        pointer.bookID == bookID && !pointer.manifest.isEmpty && !pointer.files.isEmpty && pointer.files.allSatisfy(isReplaced)
     }
 
-    /// Does what `carryPointer` does for a new package that holds all it will hold: whatever it lacks of the old one was
-    /// replaced with it, and goes from the other devices too.
+    /// Whether a replacement stands in for `file` of the old copy: one that was here, or one of the book's own that is away.
+    private static func isReplaced(_ file: StorePointer.File) -> Bool {
+        if file.onThisDevice { return true }
+        guard isSafePackagePath(file.path), file.role == "content" else { return false }
+        // Only a source named like a kept copy has this exception (B135). A bad flag must never turn a transcript or
+        // an actual dated safety copy into content.
+        return file.reservedContent != true || (PackageFileNames.isKeptCopy(file.path) && !isNamedAsKeptHere(file.path))
+    }
+
+    /// Does what `carryPointer` does for a new package that holds all it will hold: whatever it lacks of what it stands in
+    /// for was replaced with it, and goes from the other devices too.
     static func handOn(_ pointer: StorePointer, to new: URL) throws {
         try carryPointer(pointer, to: new)
-        noteDeleted(pointer.files.map(\.path), in: new)
+        noteDeleted(pointer.files.filter(isReplaced).map(\.path), in: new)
     }
 
     /// The update was not made now, with the package as it was: there is no room, the network is one that
@@ -609,7 +616,7 @@ extension StoreFetch {
     ) async throws -> StoreUpdateOutcome {
         guard var pointer = Self.pointer(in: package) else { throw SyncProblem.notASyncFolder }
         if pointer.storeID != storeID { throw SyncProblem.anotherStore }
-        pointer = try await afterStop(pointer, in: package, for: manifestName)
+        pointer = try await afterStop(learningFiles(of: pointer, in: package), in: package, for: manifestName)
         // The package is this version already: a placeholder made for it, an update that ended before its key
         // landed, or a book of a library restored from a backup, which knows no version of its books and is asked
         // about every one. Nothing is read, since reading a manifest can download it.
@@ -766,6 +773,7 @@ extension StoreFetch {
         pointer.recording = nil
         pointer.arriving = nil
         pointer.unheld = incoming.unheld
+        pointer.formatVersion = SyncFormats.currentVersion
         try Self.write(pointer, in: package)
 
         outcome.contentPath = plan.keepsSource ? original : manifest.nameToOpen(in: package)

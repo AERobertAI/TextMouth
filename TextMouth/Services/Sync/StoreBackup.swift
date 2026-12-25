@@ -502,15 +502,15 @@ struct StoreBackup: Sendable {
     /// edit made while it was read is still found; it is written only when a time differs.
     private func unchangedResult(for pointer: StorePointer, in package: URL, times: [String: Int64], files: [PackageFile]) throws -> StoreBackupResult {
         let traveling = Set(files.lazy.filter(\.travels).map(\.path))
-        var refreshed = pointer
-        refreshed.files = pointer.files.map { entry in
+        var refreshed = pointer.listingFilesThatWaited(in: package)
+        refreshed.files = refreshed.files.map { entry in
             guard traveling.contains(entry.path), let time = times[entry.path] else { return entry }
             var entry = entry
             entry.modified = time
             return entry
         }
         if refreshed != pointer { try StoreFetch.write(refreshed, in: package) }
-        let stored = pointer.contents
+        let stored = refreshed.contents
         return StoreBackupResult(
             manifestName: pointer.manifest, manifest: stored,
             bytesCopied: 0, uploadNames: Array(Set(stored.files.map(\.blob))).sorted() + [pointer.manifest],
@@ -658,7 +658,7 @@ struct StoreBackup: Sendable {
         files: [PackageFile], times: [String: Int64], uploaded: String?
     ) throws {
         let found = Set(files.map(\.path))
-        let previous = StoreFetch.pointer(in: package)
+        let previous = StoreFetch.pointer(in: package)?.listingFilesThatWaited(in: package)
         // Those stay in the sync folder only, and another store's folder lacks them.
         let unheld = previous?.storeID == storeID ? previous?.unheld?.filter { !found.contains($0.path) } : nil
         let entries = contents.files.filter { entry in unheld?.contains { $0.path == entry.path } != true }

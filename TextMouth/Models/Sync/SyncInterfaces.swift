@@ -620,8 +620,18 @@ struct StorePointer: Codable, Equatable, Sendable {
     var arriving: Arrival?
     /// The files of the version `manifest` names that this volume can't hold, since it ignores capitals and has another file
     /// by that name (B176, `StoreManifest.split`). They stay in the book: the next version made here lists them as they are.
-    /// TextMouth 0.6.11 and earlier pass over this key and drop it.
+    /// TextMouth 0.6.11 and earlier pass over this key and drop it. In a pointer of the `replacementVersion`, also those
+    /// that a replacement found away, whatever their names.
     var unheld: [StoreManifest.File]?
+
+    /// The `formatVersion` of the pointer that Replace Existing hands on where files of the old copy were only in the sync
+    /// folder, and sync was off, so that nothing could bring them (B255). The new copy stands in for the book's own. The
+    /// others wait in `unheld` for the book's next version, or are still to be learned from the version the pointer names,
+    /// for a book never downloaded here, whose pointer lists none (`StoreFetch.learningFiles`).
+    ///
+    /// TextMouth 0.6.12 and earlier would drop those files from the book on every device. To them this is no pointer, so
+    /// they send nothing of such a book.
+    static let replacementVersion = 2
 
     /// The version made from this package's files that is about to become the book's newest. What the package holds is
     /// that version, or was changed since, even while `manifest` names the one before it.
