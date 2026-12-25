@@ -21,8 +21,8 @@ struct KeptCopiesOffering: ViewModifier {
 
     /// Counts the copies, off the main thread.
     private func count() async {
-        let copies = await PhoneKeptCopy.list(of: book)
-        if !Task.isCancelled { summary = KeptCopyWording.summary(copies) }
+        let summary = await KeptCopiesModel.summary(of: book)
+        if !Task.isCancelled { self.summary = summary }
     }
 }
 
@@ -50,7 +50,7 @@ struct KeptCopiesSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             OperationFailureNotice(message: model.problem)
-            if model.isWorking { SheetWorkIndicator(label: PhoneAppWording.loading) }
+            if model.isWorking { SheetWorkIndicator(label: Words.working) }
             HStack {
                 Spacer()
                 Button(FeedItemBookInfoWording.done) { dismiss() }
@@ -71,14 +71,14 @@ struct KeptCopiesSheet: View {
         .alertWithSafeKeys(
             model.question?.title ?? "", message: model.question?.message ?? "",
             isPresented: Binding(get: { model.question != nil }, set: { if !$0 { model.question = nil } }),
-            cancel: PhoneAppWording.cancel, answer: model.question?.answer ?? "", isDestructive: model.question?.isDeleting ?? false
+            cancel: LibraryWindowWording.cancel, answer: model.question?.answer ?? "", isDestructive: model.question?.isDeleting ?? false
         ) { [model, request = model.question] in
             if let request { say { await model.carryOut(request) } }
         }
     }
 
     /// The row of `copy`: its words, and the menu of what can be done with it.
-    private func row(_ copy: PhoneKeptCopy) -> some View {
+    private func row(_ copy: KeptCopiesModel.Copy) -> some View {
         let commands = commands(for: copy)
         return Menu(copy.label) {
             ForEach(Array(commands.enumerated()), id: \.offset) { _, command in Button(command.name, action: command.perform) }
@@ -88,7 +88,7 @@ struct KeptCopiesSheet: View {
     }
 
     /// What can be done with `copy`, in the iPhone's order.
-    private func commands(for copy: PhoneKeptCopy) -> [VoiceOverAction] {
+    private func commands(for copy: KeptCopiesModel.Copy) -> [VoiceOverAction] {
         var commands = [VoiceOverAction(BookExportWording.commandTitle) { export(copy) }]
         if model.canPutBack(copy) {
             commands.append(VoiceOverAction(RemovalText.withEllipsis(Words.putBack)) { model.question = .init(copy: copy, isDeleting: false) })
@@ -98,7 +98,7 @@ struct KeptCopiesSheet: View {
     }
 
     /// Asks for a folder, and copies the files of `copy` there.
-    private func export(_ copy: PhoneKeptCopy) {
+    private func export(_ copy: KeptCopiesModel.Copy) {
         let panel = BookExportModel.makeDestinationPanel(startingIn: BookExportModel.defaultDestination).makePanel()
         let take: (NSApplication.ModalResponse) -> Void = { [model] response in
             guard response == .OK, let folder = panel.url else { return }

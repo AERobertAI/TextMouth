@@ -5,11 +5,12 @@ import Foundation
 @MainActor
 final class KeptCopiesModel: ObservableObject {
     typealias Words = KeptCopyWording
+    typealias Copy = PhoneKeptCopy
 
     /// What the listener is asked before a copy goes, or takes the place of the book's text. It owns the exact snapshot
     /// chosen, even across a refresh.
     struct Question {
-        let copy: PhoneKeptCopy
+        let copy: Copy
         let isDeleting: Bool
         /// The question, which names the copy.
         var title: String { isDeleting ? Words.deleteQuestion(copy) : copy.label }
@@ -24,7 +25,7 @@ final class KeptCopiesModel: ObservableObject {
     /// The library that holds it.
     let library: LibraryViewModel
     /// The copies, the newest first, as the last look found them.
-    @Published private(set) var copies: [PhoneKeptCopy] = []
+    @Published private(set) var copies: [Copy] = []
     /// Whether a copy is being deleted, put back or handed out. The list takes no other command meanwhile.
     @Published private(set) var isWorking = false
     /// The question on show, if any.
@@ -39,11 +40,16 @@ final class KeptCopiesModel: ObservableObject {
         self.library = library
     }
 
+    /// How many copies `book` has and their size, for the row that opens the list; nil for none.
+    static func summary(of book: Book) async -> String? {
+        await Words.summary(Copy.list(of: book))
+    }
+
     /// Lists the copies afresh.
     func reload() async {
-        let found = await PhoneKeptCopy.list(of: book), package = book.tmbDirectory
+        let found = await Copy.list(of: book), package = book.tmbDirectory
         let hasTranscript = await BookTextEditSessions.hasText(book)
-        let hasCache = await OffMainWork.run { PhoneKeptCopy.hasEditableCache(in: package) }
+        let hasCache = await OffMainWork.run { Copy.hasEditableCache(in: package) }
         guard !Task.isCancelled else { return }
         self.hasTranscript = hasTranscript
         self.hasCache = hasCache
@@ -51,7 +57,7 @@ final class KeptCopiesModel: ObservableObject {
     }
 
     /// Whether `copy` can be the book's text again.
-    func canPutBack(_ copy: PhoneKeptCopy) -> Bool {
+    func canPutBack(_ copy: Copy) -> Bool {
         hasCache && copy.canPutBack(in: book, hasTranscript: hasTranscript)
     }
 
@@ -90,13 +96,13 @@ final class KeptCopiesModel: ObservableObject {
     }
 
     /// Makes files of `copy` for the system's share sheet, in a folder of their own; nil where that failed.
-    func share(_ copy: PhoneKeptCopy) async -> [URL]? {
+    func share(_ copy: Copy) async -> [URL]? {
         let package = book.tmbDirectory, name = name(of: copy)
         return await working { try await OffMainWork.runThrowing { try copy.share(in: package, named: name) } }
     }
 
     /// Copies the files of `copy` into `folder`, which the listener chose, and gives what to say; nil where any failed.
-    func export(_ copy: PhoneKeptCopy, to folder: URL) async -> String? {
+    func export(_ copy: Copy, to folder: URL) async -> String? {
         guard !BookExportModel.isInsideDataDirectory(folder) else {
             problem = BookExportWording.destinationInLibrary
             return nil
@@ -111,7 +117,7 @@ final class KeptCopiesModel: ObservableObject {
     }
 
     /// What a file handed out is called where its old name isn't known.
-    private func name(of copy: PhoneKeptCopy) -> String { copy.label + " - " + book.title }
+    private func name(of copy: Copy) -> String { copy.label + " - " + book.title }
 
     /// Why a command wasn't done, where more is known than that the copy is unavailable.
     private struct Refusal: Error { let message: String }

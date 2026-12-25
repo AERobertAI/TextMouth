@@ -43,8 +43,8 @@ struct PhoneInfoDetails<Details: View>: View {
     /// A re-read or a deletion can change the count while this form is up. While the copies show, the row stays as it
     /// is: their sheet would close with it, and the row goes with the last copy.
     private func refresh() async {
-        let copies = await PhoneKeptCopy.list(of: book)
-        if !Task.isCancelled && !showing { summary = KeptCopyWording.summary(copies) }
+        let summary = await KeptCopiesModel.summary(of: book)
+        if !Task.isCancelled && !showing { self.summary = summary }
     }
 }
 
@@ -76,7 +76,7 @@ private struct PhoneKeptCopies: View {
         NavigationStack {
             ScrollViewReader { proxy in
                 List {
-                    if model.isWorking { ProgressView().accessibilityLabel(PhoneAppWording.loading) }
+                    if model.isWorking { ProgressView().accessibilityLabel(Words.working) }
                     ForEach(model.copies) { copy in
                         Menu { actions(copy) } label: {
                             PhoneMenuRowLabel(title: copy.label)

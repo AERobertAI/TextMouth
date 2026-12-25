@@ -326,6 +326,9 @@ enum KeptCopyWording {
         InterfaceText.line("keptCopy.unavailable", "This copy is unavailable. Try again later.")
     }
 
+    /// What the list says while a copy is deleted, put back or handed out.
+    static var working: String { PhoneAppWording.loading }
+
     /// Name the contents, never the internal file or its digest. Of the book's own files, `count` of them, `oldName` is
     /// what the first was called, or nil where that isn't known.
     static func name(_ kind: PhoneKeptCopy.Kind, oldName: String? = nil, count: Int = 1) -> String {
