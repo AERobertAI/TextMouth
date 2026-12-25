@@ -176,16 +176,20 @@ final class BrailleDividedWordsTests: XCTestCase {
     /// word of the book is one word again. One of the two conditions alone
     /// says nothing, nor does it for a compound, which has a word of the book.
     func testAWordOfNoWordsIsOneWordInALongBookThatDividesWords() {
-        /// The print of "pumper-/nickel" and "mantel-/piece" after `count` other divided words that `elsewhere` has whole.
-        func reading(divided count: Int, elsewhere: String) -> [String] {
-            let firsts = (0..<count).map { "harbor" + String(UnicodeScalar(UInt8(97 + $0))) }
-            let words: [(first: String, second: String)] = firsts.map { ($0, "master") } + [("pumper", "nickel"), ("mantel", "piece")]
+        /// `count` words that begin with `beginning`, no two of them the same.
+        func names(_ count: Int, _ beginning: String) -> [String] { (0..<count).map { beginning + String(UnicodeScalar(UInt8(97 + $0))) } }
+        /// The print of "pumper-/nickel" and "mantel-/piece" after `count` other divided words that the book has whole
+        /// elsewhere, and `compounds` that it has with their hyphen.
+        func reading(divided count: Int, compounds: Int = 0, elsewhere: String) -> [String] {
+            let firsts = names(count, "harbor"), lamps = names(compounds, "lantern")
+            let words: [(first: String, second: String)] = firsts.map { ($0, "master") } + lamps.map { ($0, "post") }
+                + [("pumper", "nickel"), ("mantel", "piece")]
             let prints = words.map { EmphasizedText("\($0.first)- \($0.second)") }
             let dividedWords = BrailleDividedWords(
                 blocks: prints.map { .paragraph(text: brailleCells($0.text.uppercased())) },
                 divisions: words.indices.map { BrailleDivision(blockIndex: $0, cellOffset: words[$0].first.count + 2) }
             )
-            let known = firsts.map { $0 + "master" } + ["piece", elsewhere]
+            let known = firsts.map { $0 + "master" } + lamps.map { $0 + "-post" } + ["piece", elsewhere]
             let changes = dividedWords.changes(
                 in: prints + [EmphasizedText(known.joined(separator: " "))],
                 words: words.map { EmphasizedText($0.first + $0.second) }[...]
@@ -194,6 +198,9 @@ final class BrailleDividedWordsTests: XCTestCase {
         }
         XCTAssertEqual(reading(divided: 10, elsewhere: manyWords(5_000)), ["pumpernickel", "mantel-piece"])
         XCTAssertEqual(reading(divided: 9, elsewhere: manyWords(5_000)), ["pumper-nickel", "mantel-piece"], "a book that divides few words")
+        XCTAssertEqual(
+            reading(divided: 10, compounds: 10, elsewhere: manyWords(5_000)), ["pumper-nickel", "mantel-piece"], "a book with as many compounds there"
+        )
         XCTAssertEqual(reading(divided: 10, elsewhere: manyWords(4_000)), ["pumper-nickel", "mantel-piece"], "a short book")
         XCTAssertEqual(
             reading(divided: 10, elsewhere: manyWords(5_000) + " nickel"), ["pumper-nickel", "mantel-piece"], "a word of the book"

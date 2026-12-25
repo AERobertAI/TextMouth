@@ -513,6 +513,8 @@ final class BrailleTranslatorTests: XCTestCase {
             ))),
             "ab coop x and/or \u{2014}so \u{2764} \u{645}\u{6CC}\u{200C}\u{62E} \u{E01}\u{200B}\u{E02}"
         )
+        // Of braille, whose pages are counted in its characters, they stay.
+        XCTAssertEqual(BrailleTranslator.prepared("⠁\u{200E}⠃", direction: .brailleToPrint).count, 3)
         // A CR then an LF is one break; two LFs are two.
         XCTAssertEqual(BrailleTranslator.prepared("\r\n\n", direction: .printToBraille).count, 2)
     }

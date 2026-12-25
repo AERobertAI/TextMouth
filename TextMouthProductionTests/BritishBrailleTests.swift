@@ -102,8 +102,8 @@ final class BritishBrailleTests: XCTestCase {
             ("#A,4", "1."), ("#AJFF4", "1066."),
             // Symbols (2.6, 7.5.5).
             ("#CD 3P", "34%"), ("#EJ 3P1", "50%,"), ("#E@9", "5'"), ("#AJ@99", "10\""), ("#HI;P", "89p"), (",A@4#FJ", "A$60"),
-            // "ble" is ⠼ too.
-            ("TA#D1 STA#1 _U#D4", "tabled, stable, _ubled."),
+            // "ble" is ⠼ too, and ⠴ after it no degree sign, though the quotation it ends began in another paragraph.
+            ("TA#D1 STA#1 _U#D4", "tabled, stable, _ubled."), ("TROU#D0 HE SD", "troubled\" he said"), ("TROU#'D0 HE SD", "trouble'd\" he said"),
         ])
     }
 
@@ -205,6 +205,9 @@ final class BritishBrailleTests: XCTestCase {
         ]
         let braille = try BrailleTranslator.translate(prints, table: table, direction: .printToBraille, workingIn: work)
         XCTAssertEqual(try BrailleTranslator.translate(braille, table: table, direction: .brailleToPrint, workingIn: work), prints)
+        // As TextMouth 0.6.12 wrote it, with the point before the number sign: "+45" was read.
+        let point = try BrailleTranslator.translate([brailleCells("+4#E")], table: table, direction: .brailleToPrint, workingIn: work)
+        XCTAssertEqual(point, ["+.5"])
     }
 
     /// A British book is read with EBAE's table, which both apps carry, so it
@@ -236,8 +239,8 @@ final class BritishBrailleTests: XCTestCase {
             // As TextMouth 0.6.12 wrote it, in braille ASCII.
             (",+HTTP://WWW4BBC4CO4UK/NEWS-2_A,,+ %E", "http://www.bbc.co.uk/news-2_a, she"),
         ])
-        // Nothing ends it, a blank is at its edge, and ⠐⠁ is no sign.
-        for cells in [",+A/B", ",+ AB ,+", ",+A\"AB,+"].map({ Array(brailleCells($0).unicodeScalars) }) {
+        // Nothing ends it, a blank is at either edge, and ⠐⠁ is no sign.
+        for cells in [",+A/B", ",+ AB,+", ",+AB ,+", ",+A\"AB,+"].map({ Array(brailleCells($0).unicodeScalars) }) {
             XCTAssertEqual(BritishBraille.inEBAE(cells), cells)
         }
         let addresses = ["ATLAS@trade123.co.uk", "http://www.w3.org/pub/WWW/TR/WD-xml-lang-970331.html", "See www.a.org/x_y?z=1&b={c}|~#[d]\\!, or (www.b.org)."]
