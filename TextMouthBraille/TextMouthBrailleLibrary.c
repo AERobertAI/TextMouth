@@ -3162,13 +3162,46 @@ spell_compound(const widechar *cells, int i, int end, cell_list *out) {
 }
 
 /*
+ * Writes the letters at `cells[i]`, before `end`, with a cell of our own among them that reads as nothing, where
+ * liblouis's table would read them as a shortform though more letters follow: "armchair" ⠜⠍⠡⠁⠊⠗ as "armuchair",
+ * "Lloyd" ⠠⠇⠇⠕⠽⠙ as "Littleoyd", and "broadcloth" as "broadeclareoth". `begins` says whether a word, or its part after
+ * a hyphen, begins there. Returns the cell to go on with, `i` when it wrote nothing.
+ */
+static int
+part_letters(const widechar *cells, int i, int end, int begins, cell_list *out) {
+	/* The letters, how many of them stand before our cell, whether they are the word's first (1), are not (0), or may be
+	   either (-1), and the cells that must follow; none are any letter or sign of letters. */
+	static const struct {
+		const char *letters;
+		int before;
+		int is_first;
+		const char *next;
+	} lookalikes[] = {
+			{"m*", 1, 0, ""}, {"p]h", 1, -1, ""}, {"tgr", 1, 0, ""}, {"dcl", 1, 0, "aeio"}, {"ll", 1, 1, "aeiouy&>\\["},
+			{"turnab", 5, -1, ""},
+	};
+	for (size_t k = 0; k < sizeof lookalikes / sizeof lookalikes[0]; k++) {
+		int after = i + (int)strlen(lookalikes[k].letters);
+		if (after >= end || (lookalikes[k].is_first == !begins && lookalikes[k].is_first >= 0) || !begins_with(cells, i, end, lookalikes[k].letters)) continue;
+		if (lookalikes[k].next[0] == '\0' ? !is_letter_sign_inside(cells[after]) && cells[after] != CELL_2 : !is_one_of(cells[after], lookalikes[k].next))
+			continue;
+		put_cells(out, cells, i, i + lookalikes[k].before);
+		put_cell(out, OWN_DOTS);
+		put_cells(out, cells, i + lookalikes[k].before, after);
+		return after;
+	}
+	return i;
+}
+
+/*
  * Writes `cells[lead..end)`, a word that no other fix took, with the rest of
  * the fixes: "be" and a letter where the word or its part after a hyphen begins,
  * with a capital sign or without (`spell_be`), and a longer word with a shortform
  * there (`spell_compound`); a contraction before an apostrophe
  * (`spell_before_apostrophe`); each "be" after a parenthesis
  * (`spell_be_after_bracket`); "first" and "friend" inside a word
- * (`spell_shortform_inside`); and each "ing" ⠬ after the word's first cell and
+ * (`spell_shortform_inside`); letters that look like another shortform
+ * (`part_letters`); and each "ing" ⠬ after the word's first cell and
  * before a hyphen ⠤, spelled out.
  */
 static void
@@ -3206,6 +3239,7 @@ spell_inside_word(const widechar *cells, int start, int lead, int end, int has_l
 		if (next == i && has_letter_sign) next = put_capital_ending(cells, lead, i, end, i == spelled, out);
 		if (next == i) next = spell_be_after_bracket(cells, start, i, end, out);
 		if (next == i) next = spell_shortform_inside(cells, lead, i, end, out);
+		if (next == i) next = part_letters(cells, i, end, begins, out);
 		if (next > i) {
 			i = next;
 			continue;
@@ -7228,6 +7262,9 @@ static const char *const BRITISH_SHORTFORMS[] = {
 	"noback always would 2456-145",
 };
 
+/* liblouis's table for contracted American braille writes "hafnium" ⠋⠁⠋⠝⠒⠥⠍, a typing error (B277). */
+static const char *const AMERICAN_WORDS[] = {"match - hafnium - 125-1-124-1345-24-136-134"};
+
 /* Gives `table` our own rules for it, if there are any, before its first use, after which liblouis takes none. Returns 1,
    or 0 when it can't be loaded or doesn't take one. */
 static int
@@ -7238,6 +7275,7 @@ add_rules(const char *table) {
 		size_t count;
 	} added[] = {
 			{"en_GB.tbl", BRITISH_SHORTFORMS, sizeof BRITISH_SHORTFORMS / sizeof BRITISH_SHORTFORMS[0]},
+			{"en_US.tbl", AMERICAN_WORDS, sizeof AMERICAN_WORDS / sizeof AMERICAN_WORDS[0]},
 	};
 	for (size_t k = 0; k < sizeof added / sizeof added[0]; k++) {
 		if (strcmp(table_name(table), added[k].table) != 0) continue;

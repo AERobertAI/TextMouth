@@ -183,6 +183,13 @@ final class BrailleExportSignsTests: XCTestCase {
         ], british)
     }
 
+    // MARK: - Words
+
+    /// liblouis's American table writes "hafnium" `FAFN3UM`, a typing error (B277).
+    func testHafniumIsWrittenInItsOwnLetters() throws {
+        try assertWrites([("hafnium", "HAFNIUM"), ("Hafnium", ",HAFNIUM")], contracted)
+    }
+
     // MARK: - British Shortforms
 
     /// A shortform keeps its cells with an addition before or after it, "goodies", "greatest", and "lettered" (8.7.2), on
