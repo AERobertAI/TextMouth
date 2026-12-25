@@ -185,6 +185,48 @@ final class PDFImportReportTests: XCTestCase {
         )
     }
 
+    /// A scan of which a page is read clearly worse this time keeps that page's
+    /// words when a rebuild reads it again, takes the new text of the other,
+    /// and is tried once more. Redo Text Extraction leaves all of it as it is
+    /// and names the book, until every page reads as well as before (B225).
+    @MainActor
+    func testAScanReadWorseThanBeforeKeepsItsWords() async throws {
+        let previous = PDFTextParser.defaultRecognizer
+        defer { PDFTextParser.defaultRecognizer = previous }
+        /// Has the scan's two pages read as `first` and `second` from now on.
+        func recognize(_ first: String, _ second: String) {
+            PDFTextParser.defaultRecognizer = ScriptedTextRecognizer { request in
+                [PDFFixtures.line(request.pageNumber == 1 ? first : second, at: request.region)]
+            }
+        }
+        let title = Self.uniqueTitle(), timetable = "The ferry timetable changes on Monday"
+        let pdf = try PDFFixtures.makePDF(for: self, pages: 2, named: "\(title).pdf") { _, _ in }
+        recognize("Notice", timetable)
+        var book = try importWithReport(pdf).book
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        /// The book's text with the first page reading `first`, the second `second`.
+        func text(_ first: String, _ second: String) -> String { "<!-- page: 1 -->\n\n\(first)\n\n<!-- page: 2 -->\n\n\(second)" }
+        XCTAssertEqual(try String(contentsOf: cache, encoding: .utf8), text("Notice", timetable))
+
+        recognize("Notice of works", "The ferry")
+        XCTAssertNotNil(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
+        XCTAssertEqual(try String(contentsOf: cache, encoding: .utf8), text("Notice of works", timetable))
+        XCTAssertTrue(PageReaderVersions.notesFailure(book.pageReaderVersion), book.pageReaderVersion ?? "no stamp")
+
+        let library = Self.emptyLibrary()
+        library.library = Library(books: [book])
+        recognize("Notice of the works", "The ferry")
+        let refused = await library.redoAllTextExtractionReturningOutcome()
+        XCTAssertEqual(refused, LibraryViewModel.textReextractionOutcome(skippedInCloud: 0, unread: [book.title]))
+        XCTAssertEqual(try String(contentsOf: cache, encoding: .utf8), text("Notice of works", timetable))
+
+        recognize("Notice of the works", "\(timetable), the third of May")
+        let redone = await library.redoAllTextExtractionReturningOutcome()
+        XCTAssertEqual(redone, LibraryViewModel.textReextractionOutcome(skippedInCloud: 0))
+        XCTAssertEqual(try String(contentsOf: cache, encoding: .utf8), text("Notice of the works", "\(timetable), the third of May"))
+        XCTAssertEqual(library.bookByID(book.id)?.pageReaderVersion, PageReaderVersions.current(for: .pdf))
+    }
+
     // MARK: - Helpers
 
     /// What OCR being unavailable leaves missing from the one-page PDF with

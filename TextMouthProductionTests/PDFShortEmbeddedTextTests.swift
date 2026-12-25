@@ -206,6 +206,48 @@ final class PDFShortEmbeddedTextTests: XCTestCase {
         XCTAssertEqual(recognizer.knewTheScript, [false, true, true, false, true, true])
     }
 
+    // MARK: - A Scan That Is Read Again (B225)
+
+    /// A page of a scan that OCR fails on this time, or finds clearly less
+    /// on, keeps the text it has in the book's content.md, as a page of a
+    /// comic does, and the others take the new reading. The heading the
+    /// outline puts on a page counts in neither text. The page whose text is
+    /// embedded is never compared.
+    func testAPageOfAScanReadWorseThanBeforeKeepsItsText() throws {
+        let url = try PDFFixtures.makePDF(
+            for: self, pages: 5, outline: PDFFixtures.outline([("The Summer Timetable of the North Pier", 1)])
+        ) { context, index in
+            if index == 4 { PDFFixtures.drawText("Printed by the harbour office", size: 12, at: CGPoint(x: 72, y: 700), in: context) }
+        }
+        /// The PDF read by a recognizer that finds `words` on its first four pages, a failure for nil, for a book whose content.md is `earlier`.
+        func read(_ words: [String?], keeping earlier: String? = nil) throws -> PDFTextParser.Extraction {
+            let recognizer = ScriptedTextRecognizer { request in
+                guard let words = words[request.pageNumber - 1] else { throw PDFTextRecognitionError.failed("the model gave up") }
+                return words.split(separator: "/").map { PDFFixtures.line(String($0), at: request.region) }
+            }
+            return try PDFTextParser.extract(from: url, recognizer: recognizer, keeping: earlier)
+        }
+        let earlier = try read(["Notice", "Ferries leave at seven", "Tickets are sold/on the quay beside the crane.", "The gates close early."])
+        XCTAssertTrue(earlier.markdown.contains("# The Summer Timetable of the North Pier\n\nFerries leave at seven"), earlier.markdown)
+        XCTAssertEqual(earlier.report.pdf?.pagesKeepingEarlierText, [])
+
+        let again = try read(["Notice of works", "Ferries leave at seven", "Tickets are sold", nil], keeping: earlier.markdown)
+
+        XCTAssertEqual(again.markdown, earlier.markdown.replacingOccurrences(of: "Notice", with: "Notice of works"))
+        XCTAssertEqual(again.report.pdf?.pagesKeepingEarlierText, [3, 4])
+        XCTAssertTrue(again.report.isComplete, again.report.message)
+        XCTAssertEqual(
+            again.report.logMessage,
+            "2 of 5 pages keep the text they had: page 3 (it was read with 23 letters fewer); page 4 (the model gave up)."
+        )
+        // A text without pages, or of another number of them, says nothing of these.
+        for other in ["Tickets are sold on the quay beside the crane.", "<!-- page: 1 -->\n\nNotice of the works at the harbour"] {
+            let reread = try read(["Notice", "Ferries", "Tickets", "Gates"], keeping: other)
+            XCTAssertEqual(reread.report.pdf?.pagesKeepingEarlierText, [])
+            XCTAssertFalse(reread.markdown.contains("quay") || reread.markdown.contains("works"), reread.markdown)
+        }
+    }
+
     // MARK: - When OCR Cannot Run
 
     /// Without OCR, embedded text is kept and the report says, page by

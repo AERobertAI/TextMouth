@@ -385,8 +385,8 @@ enum PageReaderVersions {
     /// record its pages as done: "1.0.0+failed-once" the first time, which
     /// the next launch reads again, and "1.0.0+failed" when that try fails
     /// too, so a document that always fails is not read at every launch. So
-    /// it is with a book of pictures, a page of which keeps its earlier text
-    /// because it was read clearly worse this time (B56).
+    /// it is with a book of pictures or a PDF, a page of which keeps its earlier
+    /// text because it was read clearly worse this time (B56, B225).
     static func stamp(for format: BookFormat, pageRunFailed: Bool, previous: String?) -> String? {
         guard pageRunFailed, let current = current(for: format) else { return current(for: format) }
         return current + (previous == current + failedOnceNote ? failedNote : failedOnceNote)
