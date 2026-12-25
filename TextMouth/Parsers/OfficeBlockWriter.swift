@@ -293,23 +293,19 @@ package final class OfficeBlockWriter {
         try record(paragraph)
         for piece in paragraph.pieces {
             switch piece {
-            case .text(let words, let run):
+            case .text(let words, _), .picture(let words):
                 let isCounted = words.unicodeScalars.contains(where: TextutilPageBreaks.isCounted)
-                // The pages that wait begin at the first letter or digit.
+                // The pages that wait begin at the first letter or digit, a
+                // picture's words among them.
                 if isCounted, pendingBreaks > 0, flow === main {
                     for _ in 0..<pendingBreaks { flow.builder.addPageBreak() }
                     pendingBreaks = 0
                 }
-                try flow.builder.appendText(words, bold: run.bold, italic: run.italic, size: run.size)
-                if isCounted, flow === main, anchoredDepth == 0, flow.listsOutsideTextBoxes.isEmpty { hasCountedText = true }
-            case .picture(let words):
-                // A page that waits begins with a picture's words as with any.
-                let isCounted = words.unicodeScalars.contains(where: TextutilPageBreaks.isCounted)
-                if isCounted, pendingBreaks > 0, flow === main {
-                    for _ in 0..<pendingBreaks { flow.builder.addPageBreak() }
-                    pendingBreaks = 0
+                if case .text(_, let run) = piece {
+                    try flow.builder.appendText(words, bold: run.bold, italic: run.italic, size: run.size)
+                } else {
+                    try flow.builder.appendPicture(words)
                 }
-                try flow.builder.appendPicture(words)
                 if isCounted, flow === main, anchoredDepth == 0, flow.listsOutsideTextBoxes.isEmpty { hasCountedText = true }
             case .lineBreak:
                 flow.builder.appendLineBreak()
