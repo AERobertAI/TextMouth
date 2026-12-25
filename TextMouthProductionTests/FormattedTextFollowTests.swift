@@ -316,18 +316,54 @@ final class FormattedTextFollowTests: XCTestCase {
     }
 
     /// A page longer than the view shows at once is shown as a long chapter
-    /// is: a window around the place, with parts that tile it.
-    func testAPageLongerThanTheLimitIsShownInParts() {
+    /// is: a window around the place, with parts that tile it. Its parts end
+    /// where it does, so the short pages beside it are each shown once and
+    /// whole, both by Next page and Previous page and as speech goes on.
+    func testAPageLongerThanTheLimitIsShownInPartsOfItsOwn() throws {
         let long = (0..<1_000).map { "Paragraph \($0) goes here." }.joined(separator: "\n\n")
-        let pages = BookPages(breaks: [PageBreak(label: "1", characterOffset: 0)])
         let limit = 400
-        let window = Policy.window(in: long, around: 5_000, pages: pages, maximumLength: limit)
+        /// The pages that begin at the numbered paragraphs.
+        func makePages(at paragraphs: [Int]) -> BookPages {
+            BookPages(breaks: paragraphs.map {
+                PageBreak(label: "\($0)", characterOffset: (long as NSString).range(of: "Paragraph \($0) ").location)
+            })
+        }
+        let only = makePages(at: [0])
+        let window = Policy.window(in: long, around: 5_000, pages: only, maximumLength: limit)
         XCTAssertEqual(window, Policy.window(in: long, around: 5_000, maximumLength: limit))
         XCTAssertLessThanOrEqual(window.count, limit)
-        XCTAssertEqual(
-            Policy.part(.next, of: long, from: window, pages: pages, maximumLength: limit),
-            Policy.part(.next, of: long, from: window, maximumLength: limit)
+
+        // Two short pages, a long one, and two short ones again.
+        let pages = makePages(at: [0, 5, 10, 60, 65])
+        let starts = pages.breaks.map(\.characterOffset) + [long.utf16Length]
+        for direction in [Policy.PartDirection.next, .previous] {
+            var shown = Policy.window(
+                in: long, around: direction == .next ? 0 : starts[4] - 1, pages: pages, maximumLength: limit
+            )
+            var parts = [shown]
+            while parts.count < 60, direction == .next ? shown.upperBound < starts[4] : shown.lowerBound > 0 {
+                shown = try XCTUnwrap(Policy.part(direction, of: long, from: shown, pages: pages, maximumLength: limit))
+                XCTAssertLessThanOrEqual(shown.count, limit)
+                XCTAssertTrue((long as NSString).substring(with: NSRange(shown)).contains("goes"), "a part at \(shown) has no words")
+                parts.append(shown)
+            }
+            if direction == .previous { parts.reverse() }
+            XCTAssertEqual(parts.map(\.lowerBound).dropFirst(), parts.map(\.upperBound).dropLast(), "text left out, or shown twice")
+            for start in starts.dropLast() {
+                XCTAssertTrue(parts.contains { $0.lowerBound == start }, "\(direction): no part begins where the page at \(start) does")
+            }
+        }
+
+        // Speech that comes to the next page finds it whole, not the end of
+        // the long page's window; and no window of the long page has any of it.
+        let last = Policy.window(in: long, around: starts[3] - 1, pages: pages, maximumLength: limit)
+        XCTAssertEqual(last.upperBound, starts[3])
+        let step = Policy.step(
+            for: ReaderSpokenPlace(chapterIndex: 0, offset: starts[3]), in: long,
+            shown: Policy.Shown(chapterIndex: 0, window: last, textLength: long.utf16Length),
+            mayMove: true, pages: pages, maximumLength: limit
         )
+        XCTAssertEqual(step, .load(window: starts[3]..<starts[4]))
     }
 
     // MARK: - Previous Part and Next Part

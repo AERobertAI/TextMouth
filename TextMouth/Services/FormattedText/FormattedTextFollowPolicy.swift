@@ -138,13 +138,7 @@ enum FormattedTextFollowPolicy {
         guard let block = block?.clamped(to: 0..<text.utf16Length), block.contains(offset) else {
             return SpokenSentencePolicy.spokenSentence(inPassage: text, passageStart: 0, place: offset)
         }
-        // The block's units decoded as they are, so the passage is as long
-        // as the block (a block may end between a carriage return and its
-        // line feed, which a Character holds whole).
-        let units = text.utf16
-        let start = units.index(units.startIndex, offsetBy: block.lowerBound)
-        let passage = String(decoding: units[start..<units.index(start, offsetBy: block.count)], as: UTF16.self)
-        return SpokenSentencePolicy.spokenSentence(inPassage: passage, passageStart: block.lowerBound, place: offset)
+        return SpokenSentencePolicy.spokenSentence(inPassage: stretch(block, of: text), passageStart: block.lowerBound, place: offset)
             .map { ($0.lowerBound + block.lowerBound)..<($0.upperBound + block.lowerBound) }
     }
 
@@ -154,7 +148,8 @@ enum FormattedTextFollowPolicy {
     /// show for a place at `offset`: all of it up to `maximumLength`, and
     /// otherwise the reader's own window around the place, which keeps whole
     /// paragraphs where it can (`VisibleTextWindowPolicy.bounds`). With
-    /// `pages`, the book's pages, it is the page the place is on (FR95).
+    /// `pages`, the book's pages, it is the page the place is on (FR95), or a
+    /// window of a page that is longer than that.
     static func window(
         in text: String,
         around offset: Int,
@@ -162,9 +157,30 @@ enum FormattedTextFollowPolicy {
         pages: BookPages? = nil,
         maximumLength: Int = maximumWindowLength
     ) -> Range<Int> {
-        let span = span(in: text, around: offset, chapterIndex: chapterIndex, pages: pages, maximumLength: maximumLength)
+        let span = span(in: text, around: offset, chapterIndex: chapterIndex, pages: pages)
         guard span.count > maximumLength else { return span }
-        return VisibleTextWindowPolicy.bounds(in: text, around: offset, maximumLength: maximumLength)
+        return cut(in: text, around: offset, within: span, maximumLength: maximumLength)
+    }
+
+    /// The reader's own window of `text` around `offset`, cut from `span`
+    /// alone, a page or the whole chapter, so that a page's window ends where
+    /// the page does and holds none of the next one.
+    private static func cut(in text: String, around offset: Int, within span: Range<Int>, maximumLength: Int) -> Range<Int> {
+        guard span.count < text.utf16Length else {
+            return VisibleTextWindowPolicy.bounds(in: text, around: offset, maximumLength: maximumLength)
+        }
+        let start = span.lowerBound
+        let window = VisibleTextWindowPolicy.bounds(in: stretch(span, of: text), around: offset - start, maximumLength: maximumLength)
+        return (window.lowerBound + start)..<(window.upperBound + start)
+    }
+
+    /// The part of `text` at `range`, its units decoded as they are, so that
+    /// it is as long as the range (one may end between a carriage return and
+    /// its line feed, which a Character holds whole).
+    private static func stretch(_ range: Range<Int>, of text: String) -> String {
+        let units = text.utf16
+        let start = units.index(units.startIndex, offsetBy: range.lowerBound)
+        return String(decoding: units[start..<units.index(start, offsetBy: range.count)], as: UTF16.self)
     }
 
     /// What the view shows at once around `offset` of `text`, the reading
@@ -175,16 +191,8 @@ enum FormattedTextFollowPolicy {
     /// (`PageBreak.firstWordStart`), to where the next one does, wherever in
     /// a paragraph, a list, or a table that is, and never past the chapter.
     /// White space at the chapter's start or end is part of its first or
-    /// last page, so no page is empty. A page longer than `maximumLength`,
-    /// as in a book that numbers only a few, counts as the whole chapter:
-    /// it shows as a long chapter does.
-    private static func span(
-        in text: String,
-        around offset: Int,
-        chapterIndex: Int,
-        pages: BookPages?,
-        maximumLength: Int
-    ) -> Range<Int> {
+    /// last page, so no page is empty.
+    private static func span(in text: String, around offset: Int, chapterIndex: Int, pages: BookPages?) -> Range<Int> {
         let units = text.utf16
         let whole = 0..<units.count
         guard let pages,
@@ -200,8 +208,7 @@ enum FormattedTextFollowPolicy {
         }
         let place = min(max(offset, words.lowerBound), words.upperBound)
         let index = pages.index(ofPageAtChapter: chapterIndex, offset: place) ?? -1
-        let page = (start(ofPage: index) ?? 0)..<(start(ofPage: index + 1) ?? whole.upperBound)
-        return page.count > maximumLength ? whole : page
+        return (start(ofPage: index) ?? 0)..<(start(ofPage: index + 1) ?? whole.upperBound)
     }
 
     /// The page breaks that `window`, a page of chapter `chapterIndex` whose
@@ -233,8 +240,9 @@ enum FormattedTextFollowPolicy {
     /// it, up to `maximumLength`, with not a character between the two left
     /// out or shown twice. Its far edge is cut as any window's is, on a
     /// paragraph where it can be (`VisibleTextWindowPolicy.bounds`). With
-    /// `pages`, the book's pages, it is the whole page there (FR95). Nil
-    /// when the window shown already reaches that end of the chapter.
+    /// `pages`, the book's pages, it is the whole page there (FR95), or the
+    /// next part of a page longer than that. Nil when the window shown
+    /// already reaches that end of the chapter.
     static func part(
         _ direction: PartDirection,
         of text: String,
@@ -248,18 +256,17 @@ enum FormattedTextFollowPolicy {
         let next = direction == .next
         guard next ? shown.upperBound < length : shown.lowerBound > 0 else { return nil }
         let span = span(
-            in: text, around: next ? shown.upperBound : shown.lowerBound - 1,
-            chapterIndex: chapterIndex, pages: pages, maximumLength: maximumLength
+            in: text, around: next ? shown.upperBound : shown.lowerBound - 1, chapterIndex: chapterIndex, pages: pages
         )
         guard span.count > maximumLength else { return span }
         switch direction {
         case .next:
             // A window cut around the middle of the part, begun where the
             // window shown ends.
-            let cut = VisibleTextWindowPolicy.bounds(in: text, around: shown.upperBound + half, maximumLength: maximumLength)
+            let cut = cut(in: text, around: shown.upperBound + half, within: span, maximumLength: maximumLength)
             return shown.upperBound..<max(cut.upperBound, shown.upperBound)
         case .previous:
-            let cut = VisibleTextWindowPolicy.bounds(in: text, around: shown.lowerBound - half, maximumLength: maximumLength)
+            let cut = cut(in: text, around: shown.lowerBound - half, within: span, maximumLength: maximumLength)
             return min(cut.lowerBound, shown.lowerBound)..<shown.lowerBound
         }
     }
@@ -575,9 +582,7 @@ enum FormattedTextFollowPolicy {
 
         let sameChapter = shown.chapterIndex == place.chapterIndex && shown.textLength == textLength
         // The chapter, or the page, the place is in.
-        let span = span(
-            in: text, around: place.offset, chapterIndex: place.chapterIndex, pages: pages, maximumLength: maximumLength
-        )
+        let span = span(in: text, around: place.offset, chapterIndex: place.chapterIndex, pages: pages)
         // The window to load, when the page shown is the wrong one.
         var target: Range<Int>?
         if !sameChapter {
