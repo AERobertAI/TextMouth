@@ -90,9 +90,10 @@ VoiceOver follows the keyboard there and says the control as it comes, and a req
   VoiceOver said "Play button" once in 34 of 34 (run 51637923677).
   Where the keyboard came to Play after a request instead, VoiceOver broke the words off and began again in 142 of 142 (run 51602777650).
 - To a control that takes the keyboard anyway: a text field, a bookmark's row, and Current Heading's row.
-  Bookmarks is an exception while it is open (Where the keyboard follows VoiceOver on the Mac).
   Where the keyboard came 0.5 seconds after a request instead, VoiceOver began Current Heading's row again in 5 of 5, and broke the name of Search in Book's field off in 11 of 30 (runs 51637923677 and 51655231354).
   Headings and the Sleep Timer take no keyboard as they open, and nothing broke off what VoiceOver said there after a request.
+
+In a short list of bookmarks the keyboard leads VoiceOver to a row only as the sheet opens ([after a Delete](#the-next-bookmark-after-a-delete-add-save-or-cancel)).
 
 While VoiceOver is still coming into the window, the keyboard waits 0.5 seconds after its first landing there (`comingIn`); once VoiceOver is in it, as for Current Heading, it moves at once.
 Any key or click in that time, a shortcut's too, leaves VoiceOver where it is; a field that takes the keyboard gets it with that key.
@@ -133,8 +134,8 @@ A small copy of the panel in a window that is never shown gave (macOS 27.2):
 The cure isn't measured with VoiceOver yet.
 Tests press through accessibility with `pressButton(named:in:)`; a click doesn't show the fault.
 
-## Where the keyboard follows VoiceOver on the Mac
-<!-- id: voiceover-keyboard-follows; keys: B240, keyboardFollows, keyboardDelay, BookmarkPanelFocusRequest, Delete in Bookmarks; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Views/Reader/BookmarkPanelView.swift, TextMouthProductionTests/VoiceOverLandingTests.swift, TextMouthProductionTests/BookmarkKeyboardAccessTests.swift -->
+## The next bookmark after a Delete, Add, Save or Cancel
+<!-- id: bookmark-asked-then-keyboard; keys: B240, keyboardFollows, BookmarkPanelFocusRequest, next bookmark said twice; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Views/Reader/BookmarkPanelView.swift, TextMouthProductionTests/VoiceOverLandingTests.swift, TextMouthProductionTests/BookmarkKeyboardAccessTests.swift -->
 
 After a Delete, Add, Save or Cancel in SwiftUI's own list of bookmarks VoiceOver is asked, and the keyboard follows 0.5 seconds after its landing (`keyboardFollows`).
 What VoiceOver was on goes there, and it falls back on the window.
@@ -144,6 +145,7 @@ So right before the keyboard comes, VoiceOver is told of the bookmark once more:
 Then it said the bookmark once and whole after 16 of 16 Deletes, in lists of 5 and of 60.
 Its price is a slower Down Arrow from there in the list of 60: VoiceOver followed after 0.7 to 1.1 seconds instead of 0.5 to 0.8, and once not within 1.4.
 Why isn't known (all in run 51685744115; Add, Save and Cancel weren't measured there).
+A key pressed before the keyboard has come is lost to the row: SwiftUI moves the keyboard by `@FocusState` only in a later turn (a small program without VoiceOver).
 
 ## Lists with very many rows
 <!-- id: reader-long-lists; keys: B221, B222, LongList, thousands of headings, freeze with VoiceOver, updateFocusResponder, rows VoiceOver is given, LazyVStack; src: TextMouth/Platform/macOS/Views/LongList.swift, TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/Views/Reader/BookmarkPanelView.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouthProductionTests/LongListTests.swift, TextMouth/Platform/iOS/Views/VoiceOverFocus+iOS.swift, TextMouth/Platform/iOS/Views/Reader/PhoneHeadingsSheet.swift, TextMouth/Platform/iOS/Views/Reader/PhoneBookmarksSheet.swift, TextMouthiOSTests/PhoneLongListTests.swift -->
