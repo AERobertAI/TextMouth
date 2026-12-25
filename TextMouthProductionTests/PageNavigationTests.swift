@@ -363,7 +363,7 @@ final class PageNavigationTests: XCTestCase {
     /// An audiobook has no words to find a sentence or paragraph in: a skip by either says so and moves nothing, in both
     /// directions (B160). It once did nothing forward, silently, and went to the chapter's start backward.
     func testASkipBySentenceOrParagraphInAnAudiobookSaysItCannot() {
-        let reader = makePagedReader(pages: [], format: .mp3)
+        let reader = makePagedReader(pages: [], format: .audio)
         defer { reader.close() }
         reader.currentChapterIndex = 1
         reader.currentCharacterOffset = 50
