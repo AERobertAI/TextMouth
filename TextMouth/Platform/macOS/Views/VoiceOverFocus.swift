@@ -191,7 +191,7 @@ final class VoiceOverFocusTriggerView: NSView {
 }
 
 /// A book's text that VoiceOver can't see while it goes from there to Play (`VoiceOverLanding.moveToMarkedElement(in:leavesText:hidesText:)`).
-/// It is hidden from the start, and shown once, by whoever asks first. Nobody has to: its own timer keeps it and shows it, so no text can stay hidden.
+/// It is hidden from the start, and shown once, by whoever asks first. Nobody has to: its own timer keeps it and shows it.
 @MainActor
 private final class HiddenText {
     /// Hides the text or shows it; nil once it has been shown.
@@ -205,7 +205,8 @@ private final class HiddenText {
         DispatchQueue.main.asyncAfter(deadline: .now() + VoiceOverLanding.longestHiding) { self.show() }
     }
 
-    /// Lets VoiceOver see the text again.
+    /// Lets VoiceOver see the text again. Not to be called while SwiftUI updates a view: it loses the change then, and the text stays hidden
+    /// (macOS 27.2). A sheet over the window is no such case, since SwiftUI begins it after the update.
     func show() {
         setHidden?(false)
         setHidden = nil
@@ -940,11 +941,10 @@ final class VoiceOverLanding: NSObject {
     /// front, nothing is asked.
     func move(toElement identifier: String, in window: NSWindow) {
         guard Self.voiceOverRuns(), Self.isFront(window), let content = window.contentView else { return }
-        // A text that was hidden is an element again once SwiftUI has laid the window out, and not a turn later (measured on macOS 27.2).
-        hiddenTexts[ObjectIdentifier(window)]?.show()
+        end(window)
+        // A text that was hidden until now is an element again once SwiftUI has laid the window out, and not a turn later (macOS 27.2).
         content.layoutSubtreeIfNeeded()
         guard let target = Self.element(marked: identifier, under: content, depth: 0) else { return }
-        end(window)
         move(to: target, in: window)
     }
 
