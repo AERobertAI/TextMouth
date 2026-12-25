@@ -706,6 +706,17 @@ class SummaryTests(TypecheckTestsCase):
         self.assertEqual(count, 1)
         self.assertEqual(errors, "TextMouthiOSUITests/LibraryUITests.swift:42:3: error: cannot find 'x' in scope\n")
 
+    def test_fatal_errors_and_modulemap_errors_are_reported(self):
+        # Clang 21 reports missing headers as "fatal error:" and module map problems in "module.modulemap" (TL74).
+        summary, count, errors = self.summarize([
+            f"{self.src / 'TextMouthBraille/TextMouthBrailleLibrary.c'}:12:10: fatal error: 'missing.h' file not found",
+            f"{self.src / 'TextMouthBraille/include/module.modulemap'}:3:12: error: header 'missing.h' not found",
+        ])
+        self.assertEqual(count, 2)
+        self.assertIn("TextMouthBraille/TextMouthBrailleLibrary.c:12:10: error: 'missing.h' file not found", errors)
+        self.assertIn("TextMouthBraille/include/module.modulemap:3:12: error: header 'missing.h' not found", errors)
+        self.assertIn("Errors in the app and its tests: **2**", summary)
+
     def test_two_builds_succeed_only_when_both_finished(self):
         one = "Build of target: 'TextMouthiOSTests' complete! (1.00s)"
         two = "Build of target: 'TextMouthiOSUITests' complete! (1.00s)"

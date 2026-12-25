@@ -331,10 +331,12 @@ extension LibraryViewModel: SyncLibraryHost {
     }
 
     /// Whether something is writing the package of the book `id`, so that it must not be taken away or put back
-    /// meanwhile: an edit of its audio, a conversion of it, a transcription, a download, or the removal of one.
+    /// meanwhile: an edit of its audio, a conversion of it, a transcription, a download, the removal of one, or the
+    /// removal of its password.
     func isPackageBeingWritten(_ id: UUID) -> Bool {
         audioEditActivity.isBeingEdited(id) || TranscribedBooks.shared.transcribingBookID == id
             || booksBeingFreed.contains(id) || oggConversion.isConverting(id)
+            || textRereads.works[id] == .passwordRemoval
             || BookCloudStates.shared.state(of: id)?.isDownloading == true
     }
 
@@ -664,6 +666,8 @@ extension LibraryViewModel: SyncLibraryHost {
             }
             if readsTextAgain { row.cacheFormatVersion = nil }
         }
+        // The other device may have taken the book's password off (FU09): its row stops saying "Locked".
+        if outcome.changedContent, let updated = bookByID(bookID) { lookForProtectedBooks(among: [updated]) }
     }
 
     /// Brings the book of `update` to a shared value another device chose for it (FU25).

@@ -411,6 +411,8 @@ final class ReaderRefreshTests: XCTestCase {
                 log?.entries.append("tracks rearranged")
             case .ownPlaybackRemoved:
                 log?.entries.append("own playback removed")
+            case .passwordRemoved:
+                log?.entries.append("password removed")
             }
         }
         defer { log.subscription?.cancel() }

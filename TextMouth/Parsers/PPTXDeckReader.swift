@@ -78,7 +78,9 @@ package enum PPTXDeckReader {
             // its number, so the slides after it keep theirs.
             guard let path = relationships.part(for: relationshipID), let data = try package.part(path) else { continue }
             try budget.spend(part: data)
-            deck.slides.append(try slide(number: index + 1, at: path, data: data, in: package, budget: budget))
+            deck.slides.append(try slide(
+                number: index + presentation.firstSlideNumber, at: path, data: data, in: package, budget: budget
+            ))
         }
         if let names = try self.names(in: package) {
             deck.title = names.title
@@ -253,6 +255,8 @@ package final class PPTXPresentationReader: PPTXXMLReader {
     package private(set) var isPresentation = false
     /// The relationship ID of each slide, in the order they are shown.
     package private(set) var slideRelationshipIDs: [String] = []
+    /// The number the deck begins at (`firstSlideNum`).
+    package private(set) var firstSlideNumber = SlideDeckLimits.firstNumber(nil)
 
     /// Whether the slide list is open.
     private var inSlideList = false
@@ -262,6 +266,7 @@ package final class PPTXPresentationReader: PPTXXMLReader {
         switch name {
         case "p:presentation" where depth == 1:
             isPresentation = true
+            firstSlideNumber = SlideDeckLimits.firstNumber(attributes["firstSlideNum"].flatMap { Int($0) })
         case "p:sldIdLst":
             inSlideList = true
         case "p:sldId" where inSlideList:
