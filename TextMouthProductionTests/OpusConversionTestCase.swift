@@ -3,6 +3,20 @@ import XCTest
 @testable import TextMouthBase
 @testable import TextMouthParsers
 
+extension OggConversionProgress {
+    /// Stands in for a conversion of the book `bookID` that goes on until it
+    /// is cancelled, takes a moment to clear up, and tells `cleared` that it
+    /// has.
+    func enqueueUntilCancelled(bookID: UUID, _ cleared: @escaping @MainActor () -> Void) {
+        enqueue(bookID: bookID) {
+            try? await Task.sleep(for: .seconds(60))
+            await Task.detached { try? await Task.sleep(for: .milliseconds(100)) }.value
+            cleared()
+            return .cancelled
+        }
+    }
+}
+
 /// What the tests of a library's conversions share: books whose files say
 /// they hold Opus, and a converter that copies silent AAC in their place.
 ///
@@ -75,6 +89,26 @@ class OpusConversionTestCase: XCTestCase {
             let arguments = copy(source, output, info, target).arguments
             return (URL(fileURLWithPath: "/bin/sh"), ["-c", #"cp "$1" "$2" && "# + command, "sh"] + arguments + [source.path])
         }
+    }
+
+    /// Has each conversion in `world` wait, once it has written its file, for
+    /// the file this returns, about thirty seconds at most.
+    func holdConversions(in world: IntegrationWorld) throws -> URL {
+        let gate = try makeSandboxDirectory("Conversion Gate").appendingPathComponent("Finish")
+        afterEachCopy(in: world, run: #"i=0; while [ ! -e '\#(gate.path)' ] && [ $i -lt 600 ]; do sleep 0.05; i=$((i + 1)); done"#)
+        return gate
+    }
+
+    /// Waits until VoiceOver has heard `words`, said after the first `mark`
+    /// announcements; `name` tells one case of a loop from the others. Every
+    /// test that has a conversion cancelled ends with this: what came of the
+    /// Cancel is said a moment after the conversion has gone, and would
+    /// otherwise be heard in the next test.
+    func waitUntilHeard(_ words: String, after mark: Int, _ name: String = "", line: UInt = #line) async {
+        let isHeard = await eventually(timeout: 10) {
+            VoiceOverAnnouncer.recordedAnnouncements.dropFirst(mark).contains { $0.message == words }
+        }
+        XCTAssertTrue(isHeard, "VoiceOver never heard “\(words)” \(name)", line: line)
     }
 
     /// Waits for the conversion of `book` that something asked for.

@@ -261,6 +261,9 @@ final class LibraryViewModel: ObservableObject {
     /// device now (FR46), which the editors, an export, a transcription,
     /// and a sync's removal wait for.
     let booksBeingFreed = BooksBeingFreed()
+    /// The books whose conversions a removal is stopping now
+    /// (`readyForRemoval(_:)`, FU81).
+    var booksBeingRemoved: Set<UUID> = []
     /// The books being edited with Edit Text, whose feed downloads the
     /// feeds' rules leave for their next pass (`feedBooksInUse`): the app's
     /// sessions, unless a test gives the model sessions of its own.

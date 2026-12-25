@@ -254,7 +254,7 @@ final class PhoneSessionTests: XCTestCase {
         XCTAssertEqual(library.deletionMessage("It goes.", deleting: [pair.secondBook]), "It goes.")
         XCTAssertEqual(
             library.deletionMessage("They go.", deleting: [pair.secondBook, pair.firstBook]),
-            "They go. “\(pair.firstBook.title)” stops playing."
+            "They go. “\(pair.firstBook.title)” stops playing and closes."
         )
         pair.session.closeBook(id: pair.firstBook.id)
         XCTAssertNil(pair.session.playingBookID)

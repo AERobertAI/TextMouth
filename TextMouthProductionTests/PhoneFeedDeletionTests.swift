@@ -116,6 +116,41 @@ final class PhoneFeedDeletionTests: XCTestCase {
         XCTAssertNotNil(episode.world.library.bookByID(episode.book.id))
     }
 
+    // MARK: - A Download Being Converted
+
+    /// Delete Download, Delete Episode…, and Delete Feed… stop the conversion of the episode's audio before its files go
+    /// (FU81), and the two that ask say so.
+    func testEachDeletionStopsTheConversionFirst() async throws {
+        let commands: [(name: String, run: @MainActor (OpenEpisode) throws -> Void)] = [
+            ("Delete Download", { try $0.perform(.deleteDownload) }),
+            ("Delete Episode…", { episode in
+                try episode.perform(.deleteItem)
+                let question = try XCTUnwrap(episode.presenter.confirmation)
+                XCTAssertTrue(question.message.hasSuffix(" The conversion of its audio stops."), question.message)
+                episode.presenter.confirm(question, in: episode.context)
+            }),
+            ("Delete Feed…", { episode in
+                let question = try XCTUnwrap(episode.presenter.deleteFeedConfirmation(for: episode.feed.id, in: episode.context))
+                XCTAssertTrue(question.message.hasSuffix(" The conversion of its audio stops."), question.message)
+                episode.presenter.confirm(question, in: episode.context)
+            }),
+        ]
+        for (name, run) in commands {
+            let episode = try await OpenEpisode(self, label: "PhoneDeleteConverting")
+            let library = episode.world.library
+            var wasListed: Bool?
+            library.oggConversion.enqueueUntilCancelled(bookID: episode.book.id) {
+                wasListed = library.bookByID(episode.book.id) != nil
+            }
+
+            try run(episode)
+
+            await waitFor("\(name) deletes the episode") { library.bookByID(episode.book.id) == nil }
+            XCTAssertEqual(wasListed, true, "\(name): the episode went before its conversion had ended")
+            XCTAssertNil(episode.takeRefusal(), name)
+        }
+    }
+
     // MARK: - The Questions
 
     /// Each question before a deletion of the episode that plays says last that it stops, and says nothing of it while
@@ -140,7 +175,7 @@ final class PhoneFeedDeletionTests: XCTestCase {
         library.playingBookID = { UUID() }
         XCTAssertEqual(try questions(), silent, "another book's playing was said")
         library.playingBookID = { episode.book.id }
-        XCTAssertEqual(try questions(), silent.map { "\($0) “\(episode.book.title)” stops playing." })
+        XCTAssertEqual(try questions(), silent.map { "\($0) “\(episode.book.title)” stops playing and closes." })
     }
 
     // MARK: - Delete Downloads After Playing (B206)

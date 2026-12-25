@@ -225,7 +225,7 @@ extension LibraryViewModel {
     }
 
     /// Puts the next book of `pass` in line, and the one after it once that
-    /// has ended, until none is left or one is cancelled.
+    /// has ended, until none is left or the listener cancels one.
     private func convertNextBook(of pass: OggConversionPass) {
         guard let bookID = pass.bookIDs.first else { return pass.ended(pass) }
         oggConversion.enqueue(bookID: bookID, asked: false) { [weak self] in
@@ -245,8 +245,11 @@ extension LibraryViewModel {
                 pass.outcome.waiting += 1
                 if case let .space(needed, _) = wait, let title { pass.waitingForSpace.append((title, needed)) }
             case .cancelled:
-                // This book and those left wait for the next launch.
-                pass.outcome.waiting += 1 + pass.bookIDs.count
+                pass.outcome.waiting += 1
+                // A removal stopped the conversion of its own book alone.
+                guard title != nil, !self.booksBeingRemoved.contains(bookID) else { break }
+                // Those left wait for the next launch too.
+                pass.outcome.waiting += pass.bookIDs.count
                 pass.bookIDs = []
             }
             self.convertNextBook(of: pass)
@@ -280,8 +283,9 @@ extension LibraryViewModel {
         } then: { [weak self] result in
             // Whoever cancelled it told the reader and the listener then
             // (`cancelConversion(ofBook:saying:)`). A reader that waits now
-            // was asked to play since, and waits for the next conversion.
-            guard let self, result != .cancelled else { return }
+            // was asked to play since, and waits for the next conversion. Of a
+            // book on its way out nobody hears that it can or can't be played.
+            guard let self, result != .cancelled, !self.booksBeingRemoved.contains(bookID) else { return }
             guard let title = self.bookByID(bookID)?.title else {
                 // The book was removed: a reader still open waits no more.
                 self.oggConversion.tellWaiting(for: bookID, .cancelled)

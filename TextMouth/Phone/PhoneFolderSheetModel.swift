@@ -98,7 +98,7 @@ struct PhoneFolderOperations {
     var removeFolderMovingContents: @MainActor (_ folder: BookFolder, _ path: String) async -> OperationOutcome
     /// Deletes `folder` and everything in it. The library's own error alert
     /// names whatever couldn't be deleted, as on the Mac.
-    var removeFolderAndEverything: @MainActor (_ folder: BookFolder) -> Void
+    var removeFolderAndEverything: @MainActor (_ folder: BookFolder) async -> Void
 
     /// The Mac's own calls on `library`.
     @MainActor
@@ -110,7 +110,10 @@ struct PhoneFolderOperations {
             moveBooks: { await library.moveBooksReturningOutcome($0, toFolder: $1, announceCompletion: announceMove) },
             moveToLibrary: { await $0.move(toFolder: $1, in: library) },
             removeFolderMovingContents: { await library.removeFolderMovingContentsReturningOutcome($0, toPath: $1) },
-            removeFolderAndEverything: { library.removeFolderAndEverything($0) }
+            removeFolderAndEverything: { folder in
+                await library.readyForRemoval(library.library.booksInFolderTree(folder.fullPath))
+                library.removeFolderAndEverything(folder)
+            }
         )
     }
 }
@@ -524,9 +527,11 @@ final class PhoneFolderSheetModel: ObservableObject {
     /// folder is gone, and nil when it isn't, as when a file couldn't be
     /// deleted and the library's alert says so; the sheet closes either way,
     /// as the Mac's question does. Nothing for the other sheets.
-    func deleteEverything() -> PhoneFolderSheetResult? {
+    func deleteEverything() async -> PhoneFolderSheetResult? {
         guard case .deleteFolder(let folder) = task, !isWorking else { return nil }
-        operations.removeFolderAndEverything(folder)
+        isWorking = true
+        defer { isWorking = false }
+        await operations.removeFolderAndEverything(folder)
         let isGone = !library.library.folders.contains { $0.id == folder.id }
         return isGone ? .deletedFolder(id: folder.id, contentsMovedTo: nil) : nil
     }

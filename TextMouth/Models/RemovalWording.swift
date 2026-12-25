@@ -24,13 +24,37 @@ enum RemovalText {
         InterfaceText.line("removal.filesAreShared", "Another book in your library uses the same files, so they were not deleted.")
     }
 
-    /// What the question before a deletion adds while the book or episode
-    /// titled `title`, one of those that go, plays: "“Ep. 368” stops playing."
-    /// The hint of a button that replaces the book, or removes its download,
-    /// adds it too.
+    /// What the hint of a button that replaces the book or episode titled
+    /// `title`, or removes its download, adds while it plays: "“Ep. 368”
+    /// stops playing."
     static func playbackStops(title: String) -> String {
-        // Translators: Last sentence of the iPhone's question before books, podcast episodes, or a whole podcast feed are deleted, while one of them is playing: deleting it stops the playback. Also the last sentence of the VoiceOver hint of two buttons, Replace Existing and Remove Download, while the book in question is playing. %@ is the title of the one that is playing.
+        // Translators: Last sentence of the VoiceOver hint of two buttons, Replace Existing and Remove Download, while the book in question is playing. %@ is the title of the one that is playing.
         InterfaceText.line("removal.playbackStops", "“\(title)” stops playing.")
+    }
+
+    // MARK: What a Removal Stops
+
+    /// The one sentence that the question before a removal adds for what it
+    /// stops, `clauses`, of which it may name several: "“Ep. 368” stops
+    /// playing and closes; the conversion of 2 books stops."
+    static func stopping(_ clauses: [String]) -> String {
+        sentence(SentenceWording.semicolonJoined(clauses))
+    }
+
+    /// The clause for the book or episode titled `title`, which plays.
+    static func playingCloses(title: String) -> String {
+        // Translators: Clause of the last sentence of the question before books, podcast episodes, or a whole podcast feed are removed, while one of them is playing: removing it stops the playback and closes its reader. The sentence may go on after a semicolon. %@ is the title of the one that is playing.
+        InterfaceText.line("removal.playingCloses", "“\(title)” stops playing and closes")
+    }
+
+    /// The clause for the conversion of `count` books' audio, or, when only
+    /// one book is removed, `ofOneBook`, of that one's.
+    static func conversionsStop(_ count: Int, ofOneBook: Bool) -> String {
+        ofOneBook
+            // Translators: Clause of the last sentence of the question before a book is removed, while TextMouth converts the book's audio to a format it plays: removing the book stops that. It may stand alone, or follow another clause and a semicolon.
+            ? InterfaceText.line("removal.conversionStops", "the conversion of its audio stops")
+            // Translators: Clause of the last sentence of the question before several books are removed, while TextMouth converts the audio of some of them to a format it plays: removing them stops that. It may stand alone, or follow another clause and a semicolon. %lld is how many of the books are being converted, or wait for it.
+            : InterfaceText.line("removal.conversionsStop", "the conversion of the audio of \(number: count) books stops")
     }
 
     /// `title` as a question: "Move Book to Trash?".

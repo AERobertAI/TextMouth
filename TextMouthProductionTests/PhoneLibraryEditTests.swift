@@ -1071,8 +1071,9 @@ extension PhoneLibraryEditTests {
 }
 
 extension PhoneLibraryEditTests {
-    /// A book whose audio is being converted stays until that has ended, as
-    /// the refusal says (B88). Its reader isn't closed for nothing.
+    /// The removal's own last look keeps a book that a conversion works on,
+    /// one begun after the listener's removal had stopped the others (B88,
+    /// FU81): it would write into a book that is gone.
     func testABookBeingConvertedIsNotRemoved() throws {
         let (_, book, folder) = try removalFixture(current: true)
         let host = PhoneLibraryFixture.model(books: [book], folders: [folder])
@@ -1082,10 +1083,10 @@ extension PhoneLibraryEditTests {
         host.oggConversion.begin(bookID: book.id, title: book.title, tracks: 1)
         host.removeBooksAndDelete([book])
         XCTAssertEqual(host.library.books, [book])
-        XCTAssertEqual(closed, [])
         XCTAssertTrue(host.errorMessage?.contains(ReaderOggWording.beingConverted) == true, host.errorMessage ?? "no refusal")
 
         host.oggConversion.end(bookID: book.id)
+        closed = []
         host.removeBooksAndDelete([book])
         XCTAssertEqual(host.library.books, [])
         XCTAssertEqual(closed, [book.id])

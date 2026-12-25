@@ -25,16 +25,18 @@ extension LibraryViewModel {
         if configService.config.confirmBeforeDelete {
             pendingRemoveBooks = books
             showRemoveBookDialog = true
-        } else if let report = performRemoveBooks(books, deleteTMB: true) {
+        } else {
             // Default: remove from library and delete .tmb
-            VoiceOverAnnouncer.announce(report)
+            whenReadyForRemoval(of: books) { [self] in
+                if let report = performRemoveBooks(books, deleteTMB: true) { VoiceOverAnnouncer.announce(report) }
+            }
         }
     }
 
     /// Deletion and Remove from Library Only both need the package's
     /// current path. Until publication, the old path can look empty, so
     /// neither deletion nor its removal marker would reach the package.
-    private func removalRefusalWhileMoving(_ book: Book) -> String? {
+    func removalRefusalWhileMoving(_ book: Book) -> String? {
         guard StorageBoundary.shared.heldFor == .movingBooksBetweenFolders,
               bookUpdates.isPackageMoving(book.id) else { return nil }
         return "\(book.title): \(StorageBusyError(reason: .movingBooksBetweenFolders).localizedDescription)"
@@ -70,6 +72,7 @@ extension LibraryViewModel {
                 continue
             }
             do {
+                try requireNoConversion(of: book)
                 let retirement = try SyncCenter.shared.removing(book.id, from: self) {
                     try LibraryPersistenceService.retirePackage(of: book)
                 }
@@ -244,16 +247,6 @@ extension LibraryViewModel {
         let failureMode: RemovalMode = recentlyDeleted == nil ? mode : .keepFiles
         let report = [completion, failureMode.failureMessage(failures)].compactMap { $0 }
         return .failure(report.joined(separator: "\n\n"))
-    }
-
-    /// `message`, which the question before deleting `books` says, with one
-    /// sentence more while one of them plays: that it stops, since its reader
-    /// closes as it goes (`playingBookID`). So does the hint of a button that
-    /// replaces a book or removes its download, which close it too (B192).
-    func deletionMessage(_ message: String, deleting books: some Sequence<Book>) -> String {
-        let playing = playingBookID()
-        guard let book = books.first(where: { $0.id == playing }) else { return message }
-        return SentenceWording.joined([message, RemovalText.playbackStops(title: book.title)])
     }
 
     /// The report of a removal that deleted `removed` in `mode`, or nil when

@@ -909,16 +909,21 @@ struct LibraryView: View {
         ) {
             Button(deleteEverythingWording.buttonTitle, role: .destructive) {
                 if let folder = libraryViewModel.pendingDeleteFolder {
-                    libraryViewModel.removeFolderAndEverything(folder)
                     libraryViewModel.pendingDeleteFolder = nil
+                    libraryViewModel.whenReadyForRemoval(of: libraryViewModel.library.booksInFolderTree(folder.fullPath)) {
+                        libraryViewModel.removeFolderAndEverything(folder)
+                    }
                 }
             }
             Button(LibraryWindowWording.cancel, role: .cancel) {
                 libraryViewModel.pendingDeleteFolder = nil
             }
         } message: {
-            if libraryViewModel.pendingDeleteFolder != nil {
-                Text(deleteEverythingWording.confirmationMessage(syncIsOn: SyncCenter.shared.status.isOn))
+            if let folder = libraryViewModel.pendingDeleteFolder {
+                Text(libraryViewModel.deletionMessage(
+                    deleteEverythingWording.confirmationMessage(syncIsOn: SyncCenter.shared.status.isOn),
+                    deleting: libraryViewModel.library.booksInFolderTree(folder.fullPath)
+                ))
             }
         }
         // Move contents destination picker

@@ -525,7 +525,32 @@ final class RemovalOutcomeTests: XCTestCase {
 
         let silent = try question(playing: nil)
         XCTAssertEqual(try question(playing: staying.id), silent)
-        XCTAssertEqual(try question(playing: checked.id), "\(silent) “Edition” stops playing.")
+        XCTAssertEqual(try question(playing: checked.id), "\(silent) “Edition” stops playing and closes.")
+    }
+
+    /// Find Duplicate Books stops the conversion of a book's audio before
+    /// the book goes (FU81).
+    func testTheFinderStopsAConversionBeforeItsBookGoes() async throws {
+        let copies = try identicalBooks(2, titled: "Edition")
+        let checked = try XCTUnwrap(copies.last)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: copies)
+        let finder = DuplicateFinderModel(library: library, sayOutcome: { _ in })
+        scan(with: finder)
+        finder.selectedForRemoval = [checked.id]
+        var wasListed: Bool?
+        library.oggConversion.enqueueUntilCancelled(bookID: checked.id) { wasListed = library.bookByID(checked.id) != nil }
+
+        finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+        let question = try XCTUnwrap(finder.pendingRemoval)
+        XCTAssertTrue(question.question.hasSuffix(" The conversion of its audio stops."), question.question)
+        // The book goes a moment later, in the mode that is in force then.
+        keepDeletionsOutOfTheTrash()
+        finder.confirm(question)
+
+        let isGone = await eventually(timeout: 10) { library.bookByID(checked.id) == nil }
+        XCTAssertTrue(isGone, finder.removalOutcome?.message ?? "nothing was said")
+        XCTAssertEqual(wasListed, true, "The book went before its conversion had ended")
     }
 
     /// The Mac says what a removal did, or why it did nothing, a moment after

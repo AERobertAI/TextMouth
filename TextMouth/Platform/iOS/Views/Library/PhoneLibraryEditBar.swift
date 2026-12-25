@@ -121,14 +121,16 @@ extension PhoneLibraryView {
     /// One report per answer. The library's error alert reads the whole
     /// report on partial failure. On success let the question close first.
     func removeSelection(_ request: PhoneLibraryRemoval) {
-        let outcome = rows.removeConfirmed(
-            request, syncIsOn: SyncCenter.shared.status.isOn,
-            remove: { library.removeBooksAndDeleteReturningOutcome($0) }
-        )
-        switch outcome {
-        case .failure: library.presentFailure(of: outcome)
-        case .success(let report):
-            if let report { PhoneLibraryEdit.announceResult(report, from: nil) }
+        library.whenReadyForRemoval(of: request.books) {
+            let outcome = rows.removeConfirmed(
+                request, syncIsOn: SyncCenter.shared.status.isOn,
+                remove: { library.removeBooksAndDeleteReturningOutcome($0) }
+            )
+            switch outcome {
+            case .failure: library.presentFailure(of: outcome)
+            case .success(let report):
+                if let report { PhoneLibraryEdit.announceResult(report, from: nil) }
+            }
         }
     }
 }

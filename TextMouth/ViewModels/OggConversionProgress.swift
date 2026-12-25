@@ -223,6 +223,23 @@ final class OggConversionProgress: ObservableObject {
         }
     }
 
+    /// Whether a conversion works on the files of the book `bookID`, if only
+    /// to see which must be converted, or was asked for and waits its turn. A
+    /// book whose turn in the pass at launch hasn't come is left out: the pass
+    /// passes over one that is gone by then.
+    func holds(_ bookID: UUID) -> Bool {
+        line.contains { ($0.hasBegun || $0.isAsked) && $0.bookID == bookID }
+    }
+
+    /// Stops the conversion of the book `bookID`, for its removal, and
+    /// returns once nothing writes into the book any more. What had begun has
+    /// then taken its own files away, also one cancelled earlier; or, if it
+    /// had come as far as the book's files, it has finished with them.
+    func stop(_ bookID: UUID) async {
+        _ = cancel(bookID)
+        for job in line where job.bookID == bookID { await job.task?.value }
+    }
+
     /// Notes that the book `bookID`, whose conversion is under way, plays a
     /// converted file from now on: should the rest of it fail, no Cancel may
     /// say that the book is unchanged (FU107).

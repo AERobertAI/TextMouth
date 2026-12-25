@@ -576,18 +576,6 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         return Scene(world: world, aac: aac, book: book, file: file, reader: reader, nowPlaying: nowPlaying, gate: gate)
     }
 
-    /// Waits until VoiceOver has heard `words`, said after the first `mark`
-    /// announcements; `name` tells one case of a loop from the others. Every
-    /// test that has a conversion cancelled ends with this: what came of the
-    /// Cancel is said a moment after the conversion has gone, and would
-    /// otherwise be heard in the next test.
-    private func waitUntilHeard(_ words: String, after mark: Int, _ name: String = "", line: UInt = #line) async {
-        let isHeard = await eventually(timeout: 10) {
-            VoiceOverAnnouncer.recordedAnnouncements.dropFirst(mark).contains { $0.message == words }
-        }
-        XCTAssertTrue(isHeard, "VoiceOver never heard “\(words)” \(name)", line: line)
-    }
-
     /// Puts "Breakwater" ahead of the scene's book: its conversion, which
     /// nobody waits for, is under way when this returns.
     private func convertAnotherBook(in scene: Scene) async throws -> Book {
@@ -597,14 +585,6 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         let begun = await eventually(timeout: 30) { scene.conversion.underWay?.id == book.id }
         XCTAssertTrue(begun, "The conversion ahead never began")
         return book
-    }
-
-    /// Has each conversion in `world` wait, once it has written its file, for
-    /// the file this returns, about thirty seconds at most.
-    private func holdConversions(in world: IntegrationWorld) throws -> URL {
-        let gate = try makeSandboxDirectory("Conversion Gate").appendingPathComponent("Finish")
-        afterEachCopy(in: world, run: #"i=0; while [ ! -e '\#(gate.path)' ] && [ $i -lt 600 ]; do sleep 0.05; i=$((i + 1)); done"#)
-        return gate
     }
 
     /// The system's continued tasks, recorded in place of the iPhone's.
