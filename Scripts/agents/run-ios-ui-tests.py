@@ -255,6 +255,11 @@ HANDOFF_POLL_SECONDS = 1
 MERGE_SECONDS = 120
 
 
+# The words ios-ui-summary.txt's Reason line begins with when ready_simulator fails; runner_list.py reads the same words
+# to recognize NO SIMULATOR (TL103).
+SIMULATOR_NOT_READY = "the simulator could not be made ready"
+
+
 class SimulatorFailure(Exception):
     """The simulator could not be made ready; the message says which step failed and why."""
 
@@ -1505,7 +1510,7 @@ def main(argv):
                 log.write(f"$ xcrun simctl list devices booted\n{simctl('list', 'devices', 'booted').stdout}\n")
             except SimulatorFailure as again:
                 log.write(f"(and the devices could not be listed: {again})\n")
-            return finish(not_run_lines("FAILED", f"the simulator could not be made ready: {failure}: no test was run"), 1)
+            return finish(not_run_lines("FAILED", f"{SIMULATOR_NOT_READY}: {failure}: no test was run"), 1)
         boot_done = time.time()
         log.write(boot_line(boot_began, boot_done) + "\n")
         log.flush()
