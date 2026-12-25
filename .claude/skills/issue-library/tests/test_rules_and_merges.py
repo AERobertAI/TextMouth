@@ -55,12 +55,33 @@ class RuleTests(RepositoryCase):
 
     def test_on_a_branch_the_assignee_comments_and_sets_in_progress_or_blocked(self) -> None:
         self.git("switch", "-q", "-c", "fix/float64-render")
+        short = self.git("rev-parse", "--short", "HEAD").stdout.strip()
         self.assertEqual(self.as_agent("set", "B16", "status", "in-progress")[0], 0)
         self.assertEqual(self.as_agent("comment", "B16", "Waiting for the reader's fix.")[0], 0)
         self.assertEqual(self.as_agent("set", "B16", "status", "blocked")[0], 0)
         text = self.read("Issues/B16.md")
         self.assertIn("status: blocked\n", text)
-        self.assertTrue(text.endswith("### 2026-11-16, floatrender, 1 line\n\nWaiting for the reader's fix.\n"))
+        self.assertTrue(text.endswith(
+            f"### 2026-11-16, floatrender, at {short} (fix/float64-render), 1 line\n\nWaiting for the reader's fix.\n"))
+
+    def test_comment_at_records_the_given_commit_or_defaults_to_head(self) -> None:
+        first = self.git("rev-parse", "--short", "HEAD").stdout.strip()
+        self.git("switch", "-q", "-c", "fix/float64-render")
+        self.commit_all("a second commit on the branch")
+        second = self.git("rev-parse", "--short", "HEAD").stdout.strip()
+        self.assertNotEqual(first, second)
+        status, _out, err = self.as_agent("comment", "B16", "About the first commit.", "--at", first)
+        self.assertEqual(status, 0, err)
+        self.assertIn(f"### 2026-11-16, floatrender, at {first} (fix/float64-render), 1 line\n", self.read("Issues/B16.md"))
+        status, _out, err = self.as_agent("comment", "B16", "About HEAD.")
+        self.assertEqual(status, 0, err)
+        self.assertIn(f"### 2026-11-16, floatrender, at {second} (fix/float64-render), 1 line\n", self.read("Issues/B16.md"))
+        # A bad --at ref is a usage error and writes nothing.
+        before = self.read("Issues/B16.md")
+        status, _out, err = self.as_agent("comment", "B16", "Bad ref.", "--at", "no-such-commit")
+        self.assertEqual(status, 2)
+        self.assertIn("not a commit", err)
+        self.assertEqual(self.read("Issues/B16.md"), before)
 
     def test_on_a_branch_any_named_agent_may_comment_on_any_existing_issue(self) -> None:
         self.write_tree({"Issues/B17.md": B16.replace("id: B16", "id: B17")})

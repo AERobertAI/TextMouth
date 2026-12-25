@@ -203,7 +203,12 @@ def cmd_show(store: Store, args: Any) -> int:
     if args.json:
         data = issue_object(issue)
         data["description"] = issue.description
-        data["comment_list"] = [{"date": c.date, "author": c.author, "text": c.text} for c in issue.comments]
+        data["comment_list"] = [
+            {"date": c.date, "author": c.author, "text": c.text,
+             **({"commit": c.commit} if c.commit else {}),
+             **({"branch": c.branch} if c.branch else {})}
+            for c in issue.comments
+        ]
         data["cited_by"] = [{"path": s.path, "start": s.start, "end": s.end, "heading": s.heading,
                              "id": s.section_id, "status": s.status} for s in sections]
         print(json.dumps(data, ensure_ascii=False))
@@ -369,7 +374,7 @@ def cmd_assign(store: Store, args: Any) -> int:
 def cmd_comment(store: Store, args: Any) -> int:
     """``comment ID TEXT``: add a dated comment by --as at the issue's end."""
     text = read_text_argument(args.text, args.file, "comment")
-    return finish(issuestore.add_comment(store, args.id, text, args.as_name))
+    return finish(issuestore.add_comment(store, args.id, text, args.as_name, at=args.at or ""))
 
 
 def cmd_close(store: Store, args: Any) -> int:
@@ -535,6 +540,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_argument("id", metavar="ID")
     sub.add_argument("text", nargs="?", metavar="TEXT")
     sub.add_argument("--file", help="a file holding the comment (- for standard input)")
+    sub.add_argument("--at", metavar="COMMIT", help="the commit the comment speaks of (default: HEAD)")
     sub = add("close", cmd_close, "close an issue at its merge, or with a reason", writes=True)
     sub.add_argument("id", metavar="ID")
     sub.add_argument("--merged", metavar="HASH", help="the merge commit that closes it")

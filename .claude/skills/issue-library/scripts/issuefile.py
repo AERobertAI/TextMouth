@@ -77,10 +77,13 @@ AGENT_STATUSES = ("in-progress", "blocked")
 FENCE = "---"
 DESCRIPTION_HEADING = "## Description"
 COMMENTS_HEADING = "## Comments"
-# A comment's heading: its date, its author, and how many lines its text has
-# ("### 2026-11-16, floatrender, 3 lines"). The count is a second guard of a merge:
-# a comment whose lines were mixed with another's no longer has its count.
-COMMENT_HEADING = re.compile(r"^### (\d{4}-\d{2}-\d{2}), ([^,]+?)(?:, (\d+) lines?)?\s*$")
+# A comment's heading: its date, its author, an optional commit and branch
+# ("at abc1234 (fix/x)"), and how many lines its text has ("3 lines"). The count
+# is a second guard of a merge: a comment whose lines were mixed with another's no
+# longer has its count.
+COMMENT_HEADING = re.compile(r"^### (\d{4}-\d{2}-\d{2}), (.+?)\s*$")
+_LINE_COUNT = re.compile(r"^(\d+) lines?$")
+_COMMIT_REF = re.compile(r"^at ([0-9a-f]{7,40})(?: \(([^)]+)\))?$")
 # A line no comment may hold, since it would end the comment or the Comments section.
 _COMMENT_BREAKER = re.compile(r"^#{1,3}(?:\s|$)")
 
@@ -108,13 +111,15 @@ class Problem:
 @dataclass
 class Comment:
     """One comment: the line of its heading, its date and author, its text without the heading,
-    and the line count its heading gives (None when it gives none)."""
+    the line count its heading gives (None when it gives none), and its optional commit and branch."""
 
     line: int
     date: str
     author: str
     text: str
     count: Optional[int] = None
+    commit: str = ""
+    branch: str = ""
 
 
 @dataclass
@@ -233,6 +238,34 @@ def _read_header(lines: List[str], issue: Issue) -> int:
     return len(lines)
 
 
+def parse_comment_heading(line: str, number: int) -> Optional[Comment]:
+    """Parse one ``### YYYY-MM-DD, ...`` heading into a Comment with empty text, or None if not a comment heading."""
+    match = COMMENT_HEADING.match(line)
+    if not match:
+        return None
+    date = match.group(1)
+    parts = [part.strip() for part in match.group(2).split(",")]
+    if not parts or any(not part for part in parts):
+        return None
+    count: Optional[int] = None
+    count_match = _LINE_COUNT.match(parts[-1])
+    if count_match and len(parts) > 1:
+        count = int(count_match.group(1))
+        parts.pop()
+    author = parts.pop(0)
+    commit, branch = "", ""
+    if parts:
+        commit_match = _COMMIT_REF.match(parts[0])
+        if not commit_match:
+            return None
+        commit = commit_match.group(1)
+        branch = commit_match.group(2) or ""
+        parts.pop(0)
+    if parts:
+        return None
+    return Comment(number, date, author, "", count, commit=commit, branch=branch)
+
+
 def _read_body(lines: List[str], start: int, issue: Issue) -> None:
     """Find the body's two headings and its comments, outside fenced code.
 
@@ -270,11 +303,10 @@ def _read_body(lines: List[str], start: int, issue: Issue) -> None:
                 issue.problems.append(Problem(number, f"'{COMMENTS_HEADING}' comes before '{DESCRIPTION_HEADING}'"))
             continue
         elif comments_at >= 0 and line.startswith("#"):
-            heading = COMMENT_HEADING.match(line)
-            if heading:
+            parsed = parse_comment_heading(line, number)
+            if parsed is not None:
                 finish()
-                count = int(heading.group(3)) if heading.group(3) else None
-                current = Comment(number, heading.group(1), heading.group(2).strip(), "", count)
+                current = parsed
                 text_lines = []
                 if not is_date(current.date):
                     issue.problems.append(Problem(number, f"comment date {current.date} is not a real date"))
@@ -371,10 +403,14 @@ def line_count(text: str) -> int:
     return len(text.split("\n")) if text else 0
 
 
-def comment_heading(date: str, author: str, text: str) -> str:
-    """A comment's heading: "### 2026-11-16, floatrender, 3 lines" (1 line, for one)."""
+def comment_heading(date: str, author: str, text: str, commit: str = "", branch: str = "") -> str:
+    """A comment's heading: "### 2026-11-16, floatrender, at abc1234 (fix/x), 3 lines" (commit optional)."""
     count = line_count(text)
-    return f"### {date}, {author}, {count} {'line' if count == 1 else 'lines'}"
+    parts = [date, author]
+    if commit:
+        parts.append(f"at {commit} ({branch})" if branch else f"at {commit}")
+    parts.append(f"{count} {'line' if count == 1 else 'lines'}")
+    return "### " + ", ".join(parts)
 
 
 def check_comments(issue: Issue) -> List[Problem]:
@@ -385,8 +421,8 @@ def check_comments(issue: Issue) -> List[Problem]:
         if not actual:
             found.append(Problem(comment.line, f"the comment of {comment.date} by {comment.author} has no text"))
         elif comment.count is None:
-            found.append(Problem(comment.line, f"the heading gives no line count: "
-                                               f"'{comment_heading(comment.date, comment.author, comment.text)}'"))
+            suggested = comment_heading(comment.date, comment.author, comment.text, comment.commit, comment.branch)
+            found.append(Problem(comment.line, f"the heading gives no line count: '{suggested}'"))
         elif comment.count != actual:
             found.append(Problem(comment.line, f"the heading says {comment.count} lines, and the comment has {actual}"
                                                " (lines of two comments mixed in a merge, or an edit that left the count)"))
@@ -459,7 +495,7 @@ def check_comment_text(text: str) -> str:
     return trimmed
 
 
-def with_comment(issue: Issue, date: str, author: str, text: str) -> str:
+def with_comment(issue: Issue, date: str, author: str, text: str, commit: str = "", branch: str = "") -> str:
     """The file's text with one comment added at its end, and nothing else changed.
 
     The comment is a blank line, its heading, a blank line, and its text, added to
@@ -471,9 +507,13 @@ def with_comment(issue: Issue, date: str, author: str, text: str) -> str:
         raise IssueFormatError(f"comment date {date!r} is not a date written YYYY-MM-DD")
     if not is_agent_name(author):
         raise IssueFormatError(f"comment author {author!r} is not a name: letters, digits, '.', '_', '-'")
+    if commit and not is_hash(commit):
+        raise IssueFormatError(f"comment commit {commit!r} is not a commit: 7 to 40 lowercase hexadecimal digits")
+    if branch and not _BRANCH.match(branch):
+        raise IssueFormatError(f"comment branch {branch!r} is not a branch name")
     original = issue.text if issue.text.endswith("\n") else issue.text + "\n"
     trimmed = check_comment_text(text)
-    return original + f"\n{comment_heading(date, author, trimmed)}\n\n{trimmed}\n"
+    return original + f"\n{comment_heading(date, author, trimmed, commit, branch)}\n\n{trimmed}\n"
 
 
 def fill_template(template: str, path: str, values: Dict[str, str]) -> str:

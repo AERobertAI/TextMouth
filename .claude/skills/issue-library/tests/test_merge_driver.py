@@ -19,10 +19,14 @@ SHARED = ("Train 1116-1739: PASSED.\nExecuted 1305 tests, with 15 tests skipped 
           "iOS errors in your files: 0.\nThe run is on GitHub.\nSee the result file.")
 
 
-def comment(date: str, author: str, text: str) -> str:
+def comment(date: str, author: str, text: str, commit: str = "", branch: str = "") -> str:
     """A comment block as issuelib appends one."""
     count = len(text.split("\n"))
-    return f"\n### {date}, {author}, {count} {'line' if count == 1 else 'lines'}\n\n{text}\n"
+    parts = [date, author]
+    if commit:
+        parts.append(f"at {commit} ({branch})" if branch else f"at {commit}")
+    parts.append(f"{count} {'line' if count == 1 else 'lines'}")
+    return f"\n### {', '.join(parts)}\n\n{text}\n"
 
 
 class TextTests(RepositoryCase):
@@ -111,12 +115,13 @@ class GitTests(RepositoryCase):
 
     def test_two_comments_sharing_lines_merge_whole_and_check_passes(self) -> None:
         self.make_repository()
+        base = self.git("rev-parse", "--short", "HEAD").stdout.strip()
         self.comment_on_both_sides(SHARED + "\nThe branch's conclusion.", SHARED + "\nMain's conclusion.")
         merge = self.merge("fix/float64-render")
         self.assertEqual(merge.returncode, 0, merge.stdout + merge.stderr)
         self.assertEqual(self.read("Issues/B16.md"), ASSIGNED
-                         + comment("2026-11-16", "orchestrator", SHARED + "\nMain's conclusion.")
-                         + comment("2026-11-17", "floatrender", SHARED + "\nThe branch's conclusion."))
+                         + comment("2026-11-16", "orchestrator", SHARED + "\nMain's conclusion.", base, "main")
+                         + comment("2026-11-17", "floatrender", SHARED + "\nThe branch's conclusion.", base, "fix/float64-render"))
         self.assertEqual(self.run_cli("check")[:2], (0, ""))
 
     def test_a_rebase_onto_main_keeps_both_comments_whole(self) -> None:
@@ -158,32 +163,35 @@ class GitTests(RepositoryCase):
             self.assertEqual(self.as_orchestrator("assign", "B16", "floatrender", "--branch", "fix/float64-render-2")[0], 0)
         self.commit_all("orchestrator: triage")
 
-    def assert_triaged_and_started(self) -> None:
+    def assert_triaged_and_started(self, base: str) -> None:
         """Both sides' header changes are in one header, the comment is whole, and check passes."""
         text = self.read("Issues/B16.md")
         expected = (ASSIGNED.replace("status: open", "status: in-progress").replace("priority: P2", "priority: P1")
                     .replace("labels: audio", "labels: audio, editor").replace("branch: fix/float64-render", "branch: fix/float64-render-2")
-                    .replace("updated: 2026-11-16", "updated: 2026-11-18")) + comment("2026-11-17", "floatrender", "Started.")
+                    .replace("updated: 2026-11-16", "updated: 2026-11-18")) + comment("2026-11-17", "floatrender", "Started.", base, "fix/float64-render")
         self.assertEqual(text, expected)
         self.assertEqual(self.run_cli("check")[:2], (0, ""))
 
     def test_triage_on_main_while_the_branch_is_out_merges_into_one_header(self) -> None:
         self.make_repository()
+        base = self.git("rev-parse", "--short", "HEAD").stdout.strip()
         self.triage_while_the_branch_is_out()
         merge = self.merge("fix/float64-render")
         self.assertEqual(merge.returncode, 0, merge.stdout + merge.stderr)
-        self.assert_triaged_and_started()
+        self.assert_triaged_and_started(base)
 
     def test_triage_on_main_while_the_branch_is_out_rebases_into_one_header(self) -> None:
         self.make_repository()
+        base = self.git("rev-parse", "--short", "HEAD").stdout.strip()
         self.triage_while_the_branch_is_out()
         self.git("switch", "-q", "fix/float64-render")
         rebase = self.git("rebase", "main", check=False)
         self.assertEqual(rebase.returncode, 0, rebase.stdout + rebase.stderr)
-        self.assert_triaged_and_started()
+        self.assert_triaged_and_started(base)
 
     def test_one_field_changed_both_ways_stops_the_merge_with_markers_in_the_header(self) -> None:
         self.make_repository()
+        base = self.git("rev-parse", "--short", "HEAD").stdout.strip()
         self.git("switch", "-q", "-c", "fix/float64-render")
         self.as_agent("set", "B16", "status", "blocked")
         self.as_agent("comment", "B16", "Blocked on the reader.")
@@ -197,7 +205,7 @@ class GitTests(RepositoryCase):
         text = self.read("Issues/B16.md")
         self.assertIn("<<<<<<< current\nstatus: in-progress\n=======\nstatus: blocked\n>>>>>>> other\n", text)
         # Everything else merged: the branch's comment is there once, whole.
-        self.assertTrue(text.endswith(comment("2026-11-16", "floatrender", "Blocked on the reader.")))
+        self.assertTrue(text.endswith(comment("2026-11-16", "floatrender", "Blocked on the reader.", base, "fix/float64-render")))
         status, out, _err = self.run_cli("check")
         self.assertEqual(status, 1)
         self.assertIn("a header line must read 'name: value'", out)

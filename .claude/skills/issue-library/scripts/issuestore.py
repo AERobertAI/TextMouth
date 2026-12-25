@@ -233,6 +233,13 @@ class Store:
             return False
         return self._git("cat-file", "-e", f"{MAIN_BRANCH}:{ISSUES_DIR}/{issue_id}.md") is not None
 
+    def short_commit(self, ref: str = "HEAD") -> Optional[str]:
+        """The short hash of ``ref`` in git, or None outside git or when ``ref`` names no commit."""
+        if not self.in_git():
+            return None
+        out = self._git("rev-parse", "--short", f"{ref}^{{commit}}")
+        return out.strip() if out and out.strip() else None
+
     def changed_paths(self) -> Optional[Set[str]]:
         """The files that differ from HEAD (a merge's staged result included) and new ones; None outside git."""
         if not self.in_git():
@@ -510,15 +517,33 @@ def assign(store: Store, issue_id: str, agent: str, as_name: str, branch: Option
     return Change(store.path_of(issue_id), _changed(issue, changes), f"{issue.path}: " + "; ".join(said))
 
 
-def _commented(issue: Issue, date: str, author: str, text: str) -> str:
+def _commented(issue: Issue, date: str, author: str, text: str, commit: str = "", branch: str = "") -> str:
     """``issuefile.with_comment``, with its refusal turned into Refused."""
     try:
-        return issuefile.with_comment(issue, date, author, text)
+        return issuefile.with_comment(issue, date, author, text, commit=commit, branch=branch)
     except IssueFormatError as error:
         raise Refused(str(error)) from None
 
 
-def add_comment(store: Store, issue_id: str, text: str, as_name: str) -> Change:
+def _resolve_comment_ref(store: Store, at: str) -> Tuple[str, str]:
+    """The (short_hash, branch) a comment speaks of: ``at`` if given, else HEAD in git; ("", "") outside git."""
+    if at:
+        if store.in_git():
+            commit = store.short_commit(at)
+            if not commit:
+                raise UsageError(f"--at {at!r} is not a commit in this repository")
+        else:
+            if not issuefile.is_hash(at):
+                raise UsageError(f"--at {at!r} is not a commit: 7 to 40 lowercase hexadecimal digits")
+            commit = at
+    else:
+        commit = store.short_commit("HEAD") or ""
+    branch_name = store.branch()
+    branch = branch_name if commit and branch_name and branch_name != "(no branch)" else ""
+    return commit, branch
+
+
+def add_comment(store: Store, issue_id: str, text: str, as_name: str, at: str = "") -> Change:
     """Add a comment by ``as_name``, dated today, at the end of the issue; the header stays as it was."""
     permit(store, "commenting", as_name, allow_branch=True)
     path = store.path_of(issue_id)
@@ -531,7 +556,8 @@ def add_comment(store: Store, issue_id: str, text: str, as_name: str) -> Change:
             raise Refused(f"{issue_id} has no file in {ISSUES_DIR}/ on {branch}{store.whereabouts(issue_id)}; "
                           f"if it was filed on {MAIN_BRANCH} since, merge {MAIN_BRANCH} first")
     issue = _sound(store, issue_id)
-    new_text = _commented(issue, store.today(), as_name, text)
+    commit, branch = _resolve_comment_ref(store, at)
+    new_text = _commented(issue, store.today(), as_name, text, commit=commit, branch=branch)
     lines = len(issuefile.check_comment_text(text).split("\n"))
     return Change(path, new_text,
                   f"{issue.path}: comment by {as_name} on {store.today()} added ({lines} line{'s' if lines != 1 else ''})")

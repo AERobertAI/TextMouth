@@ -51,17 +51,32 @@ GIT_TIMEOUT_SECONDS = 60
 ENCODING, ERRORS = "utf-8", "surrogateescape"
 
 
+@dataclass(frozen=True)
+class MergedComment:
+    """One comment carried through a three-way merge: its heading metadata and its body text."""
+
+    date: str
+    author: str
+    text: str
+    commit: str = ""
+    branch: str = ""
+
+    def identity(self) -> Tuple[str, str, str, str]:
+        """The heading fields that identify a base comment across edits to its text."""
+        return (self.date, self.author, self.commit, self.branch)
+
+
 @dataclass
 class Parts:
     """An issue file in the three parts the driver merges.
 
     ``description`` is the lines from the header's closing fence to ``## Comments``,
-    as written; ``comments`` is each comment's (date, author, text).
+    as written; ``comments`` is each comment's metadata and text.
     """
 
     fields: Dict[str, str]
     description: List[str]
-    comments: List[Tuple[str, str, str]]
+    comments: List[MergedComment]
 
 
 def split(text: str) -> Optional[Parts]:
@@ -71,7 +86,8 @@ def split(text: str) -> Optional[Parts]:
         return None
     lines = text.split("\n")
     description = lines[issue.body_line - 1:issue.comments_line - 1]
-    return Parts(dict(issue.fields), description, [(c.date, c.author, c.text) for c in issue.comments])
+    comments = [MergedComment(c.date, c.author, c.text, c.commit, c.branch) for c in issue.comments]
+    return Parts(dict(issue.fields), description, comments)
 
 
 def merge_lines(base: str, current: str, other: str, size: int) -> Tuple[str, int]:
@@ -140,31 +156,34 @@ def merge_header(base: Dict[str, str], current: Dict[str, str], other: Dict[str,
     return lines, conflicts
 
 
-def merge_comments(base: List[Tuple[str, str, str]], current: List[Tuple[str, str, str]],
-                   other: List[Tuple[str, str, str]], size: int) -> Optional[Tuple[List[Tuple[str, str, str]], int]]:
+def merge_comments(base: List[MergedComment], current: List[MergedComment],
+                   other: List[MergedComment], size: int) -> Optional[Tuple[List[MergedComment], int]]:
     """The merged comments and their conflicts, or None when a side dropped or reordered the base's."""
     kept = len(base)
+    base_ids = [c.identity() for c in base]
     for side in (current, other):
-        if len(side) < kept or [(d, a) for d, a, _t in side[:kept]] != [(d, a) for d, a, _t in base]:
+        if len(side) < kept or [c.identity() for c in side[:kept]] != base_ids:
             return None
-    merged: List[Tuple[str, str, str]] = []
+    merged: List[MergedComment] = []
     conflicts = 0
-    for (date, author, old), (_d1, _a1, mine), (_d2, _a2, theirs) in zip(base, current, other):
-        text, count = merge_lines(as_text(old.split("\n")), as_text(mine.split("\n")), as_text(theirs.split("\n")), size)
-        merged.append((date, author, "\n".join(as_lines(text))))
+    for old, mine, theirs in zip(base, current, other):
+        text, count = merge_lines(as_text(old.text.split("\n")), as_text(mine.text.split("\n")),
+                                  as_text(theirs.text.split("\n")), size)
+        merged.append(MergedComment(old.date, old.author, "\n".join(as_lines(text)), old.commit, old.branch))
         conflicts += count
     added = list(current[kept:])
     added += [comment for comment in other[kept:] if comment not in added]
     # A stable sort: on one date the current side's come first, each side's in its own order.
-    added.sort(key=lambda comment: comment[0])
+    added.sort(key=lambda comment: comment.date)
     return merged + added, conflicts
 
 
-def render(header: List[str], description: List[str], comments: List[Tuple[str, str, str]]) -> str:
+def render(header: List[str], description: List[str], comments: List[MergedComment]) -> str:
     """An issue file's text from its merged parts, each comment written as issuelib writes one."""
     lines = header + description + [issuefile.COMMENTS_HEADING]
-    for date, author, text in comments:
-        lines += ["", issuefile.comment_heading(date, author, text), "", *text.split("\n")]
+    for comment in comments:
+        heading = issuefile.comment_heading(comment.date, comment.author, comment.text, comment.commit, comment.branch)
+        lines += ["", heading, "", *comment.text.split("\n")]
     return "\n".join(lines) + "\n"
 
 
