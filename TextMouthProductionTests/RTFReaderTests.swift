@@ -498,6 +498,23 @@ final class RTFReaderTests: XCTestCase {
         XCTAssertEqual(try heard("See " + shape + picture("A map") + " here.\\par").text, "See A map here.\n\nTwo arrows")
     }
 
+    /// The picture that stands in for a drawing in the line has no need to say
+    /// that it has no description (FR62) where the drawing has one or is a text
+    /// box. A picture beside a text box, in no field, has.
+    func testAStandInPictureIsNoneWithoutADescription() throws {
+        let box = "{\\shp{\\*\\shpinst{\\shptxt{\\pard In a box\\par}}}}"
+        let arrows = "{\\shp{\\*\\shpinst{\\sp{\\sn wzDescription}{\\sv Two arrows}}}}"
+        for (words, holdsPicture) in [
+            ("{\\field{\\*\\fldinst SHAPE}{\\fldrslt " + box + picture("") + "}}", false),
+            ("{\\field{\\*\\fldinst SHAPE}{\\fldrslt " + arrows + picture("") + "}}", false),
+            (box + picture(""), true), ("{\\field{\\*\\fldinst SHAPE}{\\fldrslt " + box + "Words" + picture("") + "}}", true),
+        ] {
+            let html = try rtfHTML("{\\rtf1\\ansi See " + words + " here.\\par}", includesPages: true)
+            XCTAssertEqual(html.contains("<img src="), holdsPicture, html)
+            XCTAssertTrue(html.contains(words.contains("In a box") ? "In a box" : "Two arrows"), html)
+        }
+    }
+
     /// A picture inside a text box leaves the shapes around it as they were.
     func testAPictureInsideATextBoxKeepsTheShapesAroundIt() throws {
         let box = "{\\shp{\\*\\shpinst{\\shptxt{\\pard " + picture("Inner picture") + "\\par}}}}"

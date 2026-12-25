@@ -54,7 +54,8 @@ final class WordDocumentReaderTests: XCTestCase {
     /// The record of a shape `identifier` with the description `words`, hidden
     /// if asked. With `points`, an array of that many points of 4 bytes comes
     /// before the description, its stated length without its own header's 6 bytes.
-    private func shape(_ identifier: Int, _ words: String, isHidden: Bool = false, points: Int = 0) -> [UInt8] {
+    /// One that `isPicture` is of the kind that frames a picture.
+    private func shape(_ identifier: Int, _ words: String, isHidden: Bool = false, points: Int = 0, isPicture: Bool = false) -> [UInt8] {
         let units: [[UInt8]] = words.utf16.map { WordDocumentBuilder.le16(Int($0)) }
         let text: [UInt8] = units.flatMap { $0 } + [0, 0]
         var table: [UInt8] = [], array: [UInt8] = []
@@ -70,7 +71,7 @@ final class WordDocumentReaderTests: XCTestCase {
             table += WordDocumentBuilder.le16(0x3BF) + WordDocumentBuilder.le32(0x0002_0002)
             count += 1
         }
-        let id = record(0xF00A, WordDocumentBuilder.le32(identifier) + WordDocumentBuilder.le32(0))
+        let id = record(0xF00A, WordDocumentBuilder.le32(identifier) + WordDocumentBuilder.le32(0), instance: isPicture ? 75 : 0)
         // The further table Word writes, whose value of the same property is
         // about other things than hidden (as in the sample tdf120761_zOrder.dot).
         let further = record(0xF122, WordDocumentBuilder.le16(0x3BF) + WordDocumentBuilder.le32(0x8200_0000), instance: 1)
@@ -101,8 +102,8 @@ final class WordDocumentReaderTests: XCTestCase {
     }
 
     /// The `PICF` and drawing record of a picture described as `words`.
-    private func inlinePicture(_ words: String, isHidden: Bool = false, points: Int = 0) -> [UInt8] {
-        let drawing = shape(1, words, isHidden: isHidden, points: points)
+    private func inlinePicture(_ words: String, isHidden: Bool = false, points: Int = 0, isPicture: Bool = false) -> [UInt8] {
+        let drawing = shape(1, words, isHidden: isHidden, points: points, isPicture: isPicture)
         let header = 0x44
         var bytes = WordDocumentBuilder.le32(header + drawing.count) + WordDocumentBuilder.le16(header)
             + WordDocumentBuilder.le16(0x64)
@@ -203,6 +204,23 @@ final class WordDocumentReaderTests: XCTestCase {
             builder.paragraphs = [.init(runs: [.init("See \u{13} SHAPE \u{14}\u{8}"), pictureRun(at: 0), .init("\u{15} here.")])]
             builder.extraStructures = [.shapeAnchors: anchor(of: 1027, at: 13), .drawings: drawings(shape(1027, "Two arrows"))]
             XCTAssertEqual(try body(of: builder.build()), expected)
+        }
+    }
+
+    /// Such a stand-in picture has no need to say that it has no description
+    /// (FR62) where its shape has one or is no picture; a picture that only
+    /// comes right after an anchor, in no field, has.
+    func testAStandInPictureIsNoneWithoutADescription() throws {
+        for (words, isField, expected) in [
+            ("Two arrows", true, "<p>See here.</p>\n<p><img alt=\"Two arrows\"></p>\n"), ("", true, "<p>See here.</p>\n"),
+            ("", false, "<p>See <img src=\"\"> here.</p>\n"),
+        ] {
+            var builder = WordDocumentBuilder()
+            builder.dataStream = inlinePicture("", isPicture: true)
+            let before = isField ? "See \u{13} SHAPE \u{14}\u{8}" : "See \u{8}"
+            builder.paragraphs = [.init(runs: [.init(before), pictureRun(at: 0), .init(isField ? "\u{15} here." : " here.")])]
+            builder.extraStructures = [.shapeAnchors: anchor(of: 1027, at: before.utf16.count - 1), .drawings: drawings(shape(1027, words))]
+            XCTAssertEqual(try body(of: builder.build()), expected, words)
         }
     }
 
@@ -931,6 +949,14 @@ final class WordDocumentReaderTests: XCTestCase {
         let last = try XCTUnwrap(body.range(of: "ww.ekomel.com.pl"), body)
         XCTAssertLessThan(main.lowerBound, box.lowerBound)
         XCTAssertLessThan(box.lowerBound, last.lowerBound)
+    }
+
+    /// Word keeps a picture of a text box right after the box's anchor. The
+    /// box is read, so nothing says that a picture has no description (FR62).
+    func testATextBoxIsNoPictureWithoutADescription() throws {
+        let body = try sampleBody("doc/poi-textboxes.doc", pages: true)
+        XCTAssertFalse(body.contains("<img"), body)
+        XCTAssertTrue(body.contains("inwestycje.cekcyn@las.pl"), body)
     }
 
     func testOnlyEndnotesOrOnlyFootnotesFollowTheMainStory() throws {

@@ -66,6 +66,9 @@ package struct WordHTMLWriter {
     /// What the floating shapes anchored in the paragraph being written are
     /// read as: written right after it, as a text box's words are.
     private var floatingWords: [String] = []
+    /// Where the last anchor stands whose shape is no picture without a
+    /// description: it has one, or it is a text box, whose words are read.
+    private var toldAnchor: Int?
     /// About what they take when they are written.
     private var floatingSize = 0
     /// Whether the last thing written to the paragraph was a picture.
@@ -273,9 +276,11 @@ package struct WordHTMLWriter {
             // A picture in the line, unless the character's place holds other data.
             let format = characters.format(at: position) ?? WordCharacterFormat()
             if let location = format.pictureLocation, !format.isData, !format.isObject, !isHidden(at: position) {
-                let words = pictures.inlineWords(at: location)
+                var words = pictures.inlineWords(at: location)
                 // A drawing in the line is stored twice (a SHAPE field): as the
-                // anchor of its shape and, right after, as a picture of it.
+                // anchor of its shape and, right after, as a picture of it, which
+                // has no need to say that it has no description.
+                if !fields.isEmpty, toldAnchor == position - 1 { words.removeAll(where: PictureMarkdown.isUnsaid(_:)) }
                 while let last = floatingWords.last,
                       words.contains(last) || (PictureMarkdown.isUnsaid(last) && words.contains(where: PictureMarkdown.isUnsaid(_:))) {
                     floatingWords.removeLast()
@@ -290,6 +295,7 @@ package struct WordHTMLWriter {
                 floatingSize += words.reduce(0) { $0 + PictureMarkdown.element($1).utf8.count }
                 try checkOutputSize(with: floatingSize)
             }
+                if !words.contains(where: PictureMarkdown.isUnsaid(_:)) { toldAnchor = position }
         case 0x00..<0x20, 0x7F, 0xFFFE, 0xFFFF:
             // Objects, footnote and comment marks, and the rest
             // of the control characters have no words to read.

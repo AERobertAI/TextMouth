@@ -127,6 +127,10 @@ package struct RTFInterpreter {
     /// How many text boxes waited when the drawing began: its own
     /// description is read before the words of the boxes it holds.
     private var shapeBoxIndex = 0
+    /// What the body had spent when the last shape ended that is no picture
+    /// without a description: it has one, or it is a text box, whose words are
+    /// read. As long as the body has spent no more, that shape was right before.
+    private var spentAtToldShape: Int64?
     /// The property of a shape being read.
     private var propertyName = ""
     private var propertyValue = ""
@@ -382,6 +386,7 @@ package struct RTFInterpreter {
             default: return .skipped
             }
         }
+        if name == "fldrslt" { state.isInFieldResult = true }
         if let known = RTFDestination.named(name) { return known }
         return starred ? .skipped : nil
     }
@@ -391,15 +396,23 @@ package struct RTFInterpreter {
     /// stands; a floating shape is read right after the paragraph that holds
     /// its anchor, as a text box is (in a note or a box, where it stands).
     private mutating func writeDescriptions(floating: Bool) throws {
-        let words = PictureMarkdown.unrepeated(shapes.map(\.words))
+        var words = PictureMarkdown.unrepeated(shapes.map(\.words))
         shapes = []
-        guard !words.isEmpty, !state.isUnreadRun else { return }
+        guard !state.isUnreadRun else { return }
+        // A drawing in the line is stored twice (a SHAPE field): as a shape
+        // and, right after, as a picture of it, which has no need to say that
+        // it has no description.
+        if floating {
+            spentAtToldShape = words.contains(where: PictureMarkdown.isUnsaid(_:)) ? nil : builder.spentBytes
+        } else if state.isInFieldResult, spentAtToldShape == builder.spentBytes {
+            words.removeAll(where: PictureMarkdown.isUnsaid(_:))
+        }
+        guard !words.isEmpty else { return }
         if floating && !isReadingSideText {
             pendingBoxBlocks.insert(contentsOf: words.map(Self.floatingBlock), at: min(shapeBoxIndex, pendingBoxBlocks.count))
         } else {
             lastParagraphProperties = state.paragraph
-            // A drawing in the line is stored twice (a SHAPE field): as a shape
-            // and, right after, as a picture of it.
+            // What both say of the drawing is read once, in the line.
             while let last = pendingBoxBlocks.last,
                   words.contains(where: { last == Self.floatingBlock($0) || (PictureMarkdown.isUnsaid($0) && Self.isUnsaid(last)) }) {
                 pendingBoxBlocks.removeLast()
@@ -462,6 +475,7 @@ package struct RTFInterpreter {
         ))
         builder = RTFBlockBuilder(includesPages: false, limit: builder.limit, budget: builder.remainingBudget)
         listMarker = nil
+        spentAtToldShape = nil
         state.paragraph = RTFParagraphProperties()
         state.isBold = false
         state.isItalic = false
