@@ -190,6 +190,107 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertWrites([("hafnium", "HAFNIUM"), ("Hafnium", ",HAFNIUM")], contracted)
     }
 
+    /// The contraction for "ch" is the abbreviation of "chapter" before a full stop alone, for ⠡ is "child" (the manual, 13.2c;
+    /// B277).
+    func testTheAbbreviationOfChapter() throws {
+        try assertWrites([("Ch. 5", ",*4 #E"), ("Ch 5", ",CH #E"), ("A child. A child", ",A *4 ,A *")], contracted)
+    }
+
+    // MARK: - Sections, Paragraphs, and Arithmetic
+
+    /// § is ⠎⠄ and ¶ ⠏⠜ in both codes (the manual, 13.1; British 2.6): liblouis wrote "ß" and a code in American braille, and in
+    /// both they came back as "s'" and "par" (B277).
+    func testSectionsAndParagraphs() throws {
+        try skipWithoutBritishTables()
+        for table in [contracted, british] {
+            try assertWrites([("§ 5", "S' #E"), ("§12", "S'#AB"), ("see §VII", "SEE S',,VII"), ("§§ 3", "S'S' #C"), ("¶3", "P>#C"), ("par 3", "P> #C")], table)
+        }
+    }
+
+    /// American braille "uses words to express common mathematical signs", and "by" for the × between measurements (the manual,
+    /// 14.5), which liblouis wrote as "child", and − as a code (B277).
+    func testAmericanSignsOfArithmeticAreWords() throws {
+        let samples = [
+            ("4 × 6 = 24", "4 times 6 = 24"), ("a 9×12 rug", "a 9 by 12 rug"), ("a 10× lens", "a 10 times lens"), ("7 \u{2212} 3", "7 minus 3"),
+            ("\u{2212}5", "-5"),
+        ]
+        for table in [contracted, uncontracted] {
+            XCTAssertEqual(try written(samples.map(\.0), table), try written(samples.map(\.1), table), table)
+        }
+    }
+
+    /// The British ones have signs of their own, with "a space … before" and none after (2.5 and 6.5.3), which came back as ⟨2 "3 {6⟩;
+    /// unspaced in print they were written as ⠬ and ⠿ and came back as "Cinging" and "Eformc" (B277).
+    func testBritishSignsOfArithmetic() throws {
+        try skipWithoutBritishTables()
+        try assertWrites(
+            [
+                ("2 × 3 = 6", "#B ;8#C ;7#F"), ("6 ÷ 2 + 1", "#F ;4#B ;6#A"), ("Collie × Alsatian", ",COLLIE ;8,ALSATIAN"),
+                ("7 \u{2212} 3", "#G ;-#C"), ("It was \u{2212}5.", ",X 0 ;-#E4"), ("C++", ";,C;6;6"), ("15 days+;", "#AE \"DS;6,2"),
+                ("(=in)", "7;7IN7"), ("a + being", "A ;6BE+"),
+            ], british
+        )
+        // "1+2−3=0" is an example of 6.5.3.
+        XCTAssertEqual(try written(["1+2\u{2212}3=0", "9×12", "x=5"], british), ["#A ;6#B ;-#C ;7#J", "#I ;8#AB", ";X ;7#E"])
+    }
+
+    // MARK: - Raised and Lowered Figures
+
+    /// UEB puts ⠰⠔ before a superscript and ⠰⠢ before a subscript, and the grouping signs round one that is no single number or
+    /// letter (3.24 and 11.4). All but ² and ³ were written as codes, "'\x00b9'" cell for cell (B276).
+    func testRaisedAndLoweredFiguresInUEB() throws {
+        try assertWrites(
+            [
+                ("H₂O", ",H;5#B,O"), ("CO₂", ",,CO;5#B"), ("10²⁵", "#AJ;9#BE"), ("m²", "M;9#B"), ("s⁻¹", "S;;9<\"-#A>"), ("Fe³⁺", ",FE;;9<#C\"6>"),
+                ("xⁿ", "X;9N"), ("aₙ", "A;5N"), ("x²a", "X;9#B;A"), ("²³⁵U", ";9#BCE,U"), ("word¹", "^W;9#A"), ("word,⁵ and", "^W1;9#E &"), ("Here.¹²", ",\"H4;9#AB"),
+            ], "en-ueb-g2.ctb"
+        )
+    }
+
+    /// British braille has ⠬ and ⠡ with "lower numbers without the numeral sign", and the separation sign before a mark (6.5.7 and
+    /// 7.5.14; most of these are its examples), which are "ing" and "ch" in a word (B276).
+    func testRaisedAndLoweredFiguresInBritishBraille() throws {
+        try skipWithoutBritishTables()
+        try assertWrites(
+            [
+                ("m²", ";M+2"), ("cm³", "CM+3"), ("x⁻⁵", ";X+;-5"), ("H₂O", ";,H*2,O"), ("CO₂", ",,CO*2"), ("H₂SO₄", ";,H*2,,SO*4"), ("vitamin B₁₂", "VITAM9 ;,B*12"),
+                ("3 m²; 5mm².", "#C ;M+2,2 #E;MM+2,4"), ("10⁸", "#AJ+8"), ("xⁿ", ";X+;N"), ("aₙ", ";A*;N"), ("A₁, a²", ";,A*1,1 ;A+2"), ("Fe³⁺", ",FE+3;6"),
+                ("the ring, much; bring:", "! R+1 M*2 BR+3"),
+            ], british
+        )
+    }
+
+    /// American braille puts them "in parentheses" in their place (the manual, 14.6), and so they come back.
+    func testRaisedAndLoweredFiguresInAmericanBraille() throws {
+        let samples = [("H₂O", "H(2)O"), ("CO₂", "CO(2)"), ("10²⁵", "10(25)"), ("x⁻¹", "x(-1)"), ("25 m²; 3 cm³.", "25 m(2); 3 cm(3)."), ("xⁿ and aₙ", "x(n) and a(n)")]
+        for table in [contracted, uncontracted] {
+            let braille = try BrailleTranslator.translate(samples.map(\.0), table: table, direction: .printToBraille, workingIn: work)
+            XCTAssertEqual(try BrailleTranslator.translate(braille, table: table, direction: .brailleToPrint, workingIn: work), samples.map(\.1), table)
+        }
+        XCTAssertEqual(try written(["H₂O"], contracted), [";,H7#B7,O"])
+    }
+
+    /// The number of a note stands after an asterisk in American and British braille, with a space before the two and after (the
+    /// manual, 17.3; British 7.2.3 to 7.2.5). American braille writes the mark that follows it before it.
+    func testNumbersOfNotes() throws {
+        try skipWithoutBritishTables()
+        let samples = [("a note¹ and", "A NOTE 99#A &"), ("The end.²", ",! 5D4 99#B"), ("“So.”¹² He", "8,S40 99#AB ,HE"), ("³ The note", "99#C ,! NOTE"), ("in 1945⁴", "9 #AIDE 99#D")]
+        for table in [contracted, british] { XCTAssertEqual(try written(samples.map(\.0), table), samples.map(\.1), table) }
+        XCTAssertEqual(try written(["word⁵, and"], contracted), ["^W1 99#E &"])
+        XCTAssertEqual(try written(["word⁵, and"], british), ["^W 99#E1 &"])
+    }
+
+    /// British braille has word signs beside a stroke, "in/out" (4.6.5), which came back as "in/ou", and a word sign joined to
+    /// "and/or" stands apart from it in print in both codes: "a and/or" read "aand/or" (B277).
+    func testWordSignsBesideAStroke() throws {
+        try skipWithoutBritishTables()
+        try assertWrites(
+            [("in/out", "IN_/\\"), ("Out/in,", ",\\_/IN1"), ("do/don't", "D_/DON'T"), ("you's", "Y'S"), ("either/or", "EI_/OR"), ("typist/stenographer", "TYPI/_//5OGRAPH]")],
+            british
+        )
+        for table in [contracted, british] { try assertWrites([("the and/or rule", "!&_/OR RULE"), ("and with/without", "&)_/)\\T")], table) }
+    }
+
     // MARK: - British Shortforms
 
     /// A shortform keeps its cells with an addition before or after it, "goodies", "greatest", and "lettered" (8.7.2), on
@@ -569,7 +670,7 @@ final class BrailleExportSignsTests: XCTestCase {
     /// 6.3.1, whose own example is the first). liblouis wrote ⠲⠼⠛, which reads "$7".
     func testABritishDecimalMayBeginWithItsPoint() throws {
         try skipWithoutBritishTables()
-        try assertWrites([(".7", "#1G"), ("0.7", "#J1G"), ("a .22 rifle", "A #1BB RIFLE"), (".75-1.5", "#1GE-#A1E"), ("he.", "HE4"), ("+.5", "+#1E"), ("$.50", "@4#1EJ")], british)
+        try assertWrites([(".7", "#1G"), ("0.7", "#J1G"), ("a .22 rifle", "A #1BB RIFLE"), (".75-1.5", "#1GE-#A1E"), ("he.", "HE4"), ("+.5", ";6#1E"), ("$.50", "@4#1EJ")], british)
         XCTAssertEqual(try written(["a .22 rifle"], "en-gb-g1.utb"), ["A #1BB RIFLE"])
     }
 

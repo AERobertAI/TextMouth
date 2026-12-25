@@ -537,7 +537,7 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
     func testLongerWordsWithAShortform() throws {
         try assertFixed([
             ("AF?\"\\", "afterthought"), (",AFMA?", "Aftermath"), (",,AFMA?", "AFTERMATH"), ("AFLIFE1", "afterlife,"),
-            ("AF%OCKS", "aftershocks"), ("AFTA/E", "aftertaste"), ("R.DABS4", "roundabouts."), ("\"H9AF", "hereinafter"), ("2HH&", "behindhand"),
+            ("AF%OCKS", "aftershocks"), ("AFTA/E", "aftertaste"), ("R.DABS4", "roundabouts."), ("\"H9AF", "hereinafter"), ("2HH&", "behindhand"), ("R.DAB'S", "roundabout's"),
         ])
         try assertUnchanged([
             ("AFT]E6ECTS", "aftereffects"), (",AF<AN", "Afghan"), ("AFT", "aft"), ("AFLAME", "aflame"), ("SCAB", "scab"), (",,AFL", "AFL"),
@@ -550,10 +550,18 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         try assertFixed([
             (">M*AIR", "armchair"), (",LLOYD", "Lloyd"), (",LLEWELLYN", "Llewellyn"), ("LLAMAS", "llamas"), ("BROADCLO?", "broadcloth"),
             ("COPP]H1D", "copperhead"), ("KNOTGRASS", "knotgrass"), ("RETURNABIL;Y", "returnability"),
+            ("L1F/ALK", "leafstalk"), ("TRA99'", "trainin'"), (",*4 #E", "Ch. 5"),
         ])
         try assertUnchanged([
-            ("9SOM*", "insomuch"), ("LLR", "littler"), ("LL/", "littlest"), ("P]H4", "perhaps."), ("DCLD", "declared"), ("TGR", "together"),
+            ("9SOM*", "insomuch"), ("LLR", "littler"), ("LL/", "littlest"), ("P]H4", "perhaps."), ("P]H1", "perhaps,"), ("DCLD", "declared"), ("TGR", "together"),
         ])
+    }
+
+    /// A word between two asterisks or underscores, plain text's italics, is read as if it stood alone, a shortform too: "*gd*" and
+    /// "manych_" (B277).
+    func testAWordBetweenAsterisksOrUnderscores() throws {
+        try assertFixed([("99GD99", "*good*"), ("_M*_", "_much_"), ("_CD_1", "_could_,"), ("99,XS994", "*Its*.")])
+        try assertUnchanged([("99#A", "*1"), ("_C", "cannot"), ("GD 99", "good *")])
     }
 
     /// "be" and its shortforms after a parenthesis, in one that a hyphen follows: "(before)-man" read "(bef)-man" (FU99).

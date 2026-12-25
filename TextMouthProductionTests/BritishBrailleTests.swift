@@ -65,6 +65,16 @@ final class BritishBrailleTests: XCTestCase {
         ])
     }
 
+    /// ⠬ and ⠡ raise and lower a number after a number, a unit, a formula, or a letter with its sign alone. The same cells are "ing" and
+    /// "ch" with marks after them (B276).
+    func testIngAndChBeforeMarksAreNoIndexes() throws {
+        try assertReads([
+            (",GO+47", "Going.)"), ("L;G+3", "longing:"), (",M*1", "Much,"), (",S*2", "Such;"), (",BA*1", "Bach,"), (",,*UR*1", "CHURCH,"),
+            ("M5;N+4", "mentioning."), ("-;T+1", "commenting,"), ("WILL+;S1", "willingness,"), ("ATTA*;T4", "attachment."), (",R+2", "Ring;"),
+            ("CM+2", "cm²"), (",B*12", "B₁₂"), (",,CO*2", "CO₂"), (",H*2,O", "H₂O"), ("+14,C", "¹⁴C"), (",FE+3;6", "Fe³⁺"), (";,Y'S", "Y's"),
+        ])
+    }
+
     /// The marks of numbers, as liblouis writes them with the British table.
     func testNumbersComeBack() throws {
         try assertComeBack([

@@ -34,8 +34,11 @@ import Foundation
 ///   ⠠⠬, with the digits and marks of a code of its own (2.7 and 5.3),
 ///   where EBAE has ⠸⠬, braille ASCII, and ⠸⠱.
 ///
-/// Not rewritten, being rare in books: small raised and lowered figures, and
-/// the signs of mathematics.
+/// - **Signs of mathematics.** × is ⠰⠦, ÷ ⠰⠲, + ⠰⠖, = ⠰⠶, and − ⠰⠤ (2.5). They become signs of the braille helper's own too.
+/// - **Word signs beside a stroke.** "in/out" is ⠊⠝⠸⠌⠳ (4.6.5), where EBAE spells the word (Rule VII.28.e).
+///
+/// - **Raised and lowered figures.** ⠬ or ⠡ and lowered digits, "m²" ⠰⠍⠬⠆ and "H₂O" ⠠⠓⠡⠆⠠⠕ (6.5.7), which are "ing" and "ch" and a
+///   mark in a word, get signs of the braille helper's own.
 package struct BritishBraille {
     /// The signs that are rewritten or looked for, each cell the byte of its
     /// dots, as a Unicode braille pattern's low byte is.
@@ -52,7 +55,7 @@ package struct BritishBraille {
         /// The full stop ⠲, which before a number is the dollar sign.
         static let stop: UInt8 = 0x32
         static let `in`: UInt8 = 0x14, to: UInt8 = 0x16, of: UInt8 = 0x37, con: UInt8 = 0x12
-        static let d: UInt8 = 0x19, g: UInt8 = 0x1B, l: UInt8 = 0x07, p: UInt8 = 0x0F
+        static let d: UInt8 = 0x19, g: UInt8 = 0x1B, l: UInt8 = 0x07, m: UInt8 = 0x0D, p: UInt8 = 0x0F, s: UInt8 = 0x0E, y: UInt8 = 0x3D, out: UInt8 = 0x33, ch: UInt8 = 0x21
         /// The letters a to j, the digits 1 to 9 and 0.
         static let digits: [UInt8] = [0x01, 0x03, 0x09, 0x19, 0x11, 0x0B, 0x1B, 0x13, 0x0A, 0x1A]
         /// The consonants, without y.
@@ -65,6 +68,16 @@ package struct BritishBraille {
         /// The helper's own signs, with dots 7 and 8, which begin and end
         /// italics (`ITALIC_BEGINS` in TextMouthBrailleLibrary.c).
         static let beginsItalics: UInt8 = 0xF8, endsItalics: UInt8 = 0xC4
+        /// The one that reads as nothing, but ends the word before it, and takes a blank after it along (`APP_CELLS` there).
+        static let gap: UInt8 = 0xC0
+        /// The two that raise and lower the number after them (`RAISES` and `LOWERS` there).
+        static let raises: UInt8 = 0xD7, lowers: UInt8 = 0xFA
+        /// The letters of the units that have an index, "cm²", and of "mc²": "ring," ends in ⠗⠬⠂ too.
+        static let unitsWithIndex: Set<[UInt8]> = [[0x09, 0x0D], [0x0D, 0x0D], [0x05, 0x0D], [0x19, 0x0D], [0x1D, 0x0D], [0x0B, 0x1E], [0x3D, 0x19], [0x0D, 0x09]]
+        /// The capitals before the number of a formula, "CO₂", "SO₄", "NO₃", "NH₃", and "PO₄".
+        static let formulas: Set<[UInt8]> = [[0x09, 0x15], [0x0E, 0x15], [0x1D, 0x15], [0x1D, 0x13], [0x0F, 0x15]]
+        /// Those of the signs that a letter sign and a mark write: × ⠰⠦, ÷ ⠰⠲, + ⠰⠖, and = ⠰⠶.
+        static let mathematics: [UInt8: UInt8] = [openingQuote: 0xED, stop: 0xD9, to: 0xCF, bracket: 0xDF, hyphen: 0xCD]
 
         static func isDigit(_ cell: UInt8) -> Bool { digits.contains(cell) }
         /// Whether `cell` is a digit moved down a row: its dots 1, 2, 4, and
@@ -95,6 +108,8 @@ package struct BritishBraille {
     private var isInWord = false
     /// Where in `written` the last number ended.
     private var numberEnd = 0
+    /// Where the last word with a raised or lowered number begins.
+    private var indexedWord = -1
     /// Whether a bracket or a quotation is open, which ⠶ or ⠴ then closes.
     private var isInBrackets = false
     private var isInQuotation = false
@@ -231,10 +246,16 @@ package struct BritishBraille {
             // A word's italics end at a dash or a stroke (5.5.1, 5.5.15).
             if italics == .word, isStroke || next == Cell.hyphen { endItalics() }
             if !isStroke, endsCapitals(at: index, in: word) { written += [Cell.capital, Cell.dot3] }
+            // Beside a gap a word sign is its word, "in/out" ⠊⠝⠸⠌⠳. "s's" is a letter's, and no "so's".
+            let gap = isStroke ? [Cell.gap, Cell.blank] : []
+            let second = cell(index + 2) == Cell.capital ? index + 3 : index + 2
+            if index > word.lowerBound, Cell.isUpper(cells[index - 1]) { written += gap }
             written += isStroke ? [sign, next] : [sign]
+            if Cell.isUpper(cell(second)), !has(Cell.s, Cell.dot3, at: second) { written += gap }
             startLetters()
             return index + (isStroke ? 2 : 1)
         }
+        if let end = writeIndex(at: index, in: word) { return end }
         // Alone, ⠦ and ⠶ are "his" and "were", and after letters a bracket
         // that opens has more than a mark after it.
         let opens = (sign == Cell.openingQuote || sign == Cell.bracket) && next != Cell.blank && (isAtLetters || !Cell.isLower(next))
@@ -250,10 +271,84 @@ package struct BritishBraille {
             // The letter of a sign with ⠈, such as "€" ⠈⠑, is no word's.
             isInWord = true
         }
+        if sign == Cell.letterSign, let own = Cell.mathematics[next] {
+            // They are spaced before and not after: "2 × 3" ⠼⠃⠀⠰⠦⠼⠉. A − before a number, with no other number or single letter before it, is the
+            // number's, "at −5".
+            let isSpaced = index > 0 && index == word.lowerBound && index + 2 < word.upperBound
+            let isBetween = next != Cell.hyphen || cell(index + 2) != Cell.numberSign || numberEnd == written.count - 1 || (Cell.isUpper(cell(index - 2)) && !Cell.isUpper(cell(index - 3)))
+            written += isSpaced && isBetween ? [own, Cell.blank] : [own]
+            startLetters()
+            return writeSymbol(after: index + 2, digits: 0)
+        }
         let isMark = opens || [Cell.capital, Cell.letterSign, Cell.dot3, Cell.dot4].contains(sign)
         if isAtLetters, !isMark { return writeBeginning(at: index, in: word) }
         written.append(sign)
         return index + 1
+    }
+
+    /// Whether ⠬ or ⠡ at `index` of `word` raises or lowers the `figures` after it. "Going.)" ⠠⠛⠕⠬⠲⠶ and "Bach," ⠠⠃⠁⠡⠂ are the same
+    /// cells, so it does so only
+    /// - right after a number, "10⁸", or before a capital where the word begins, "¹⁴C";
+    /// - after letters that a letter sign or another index of the word stands before, "x²" ⠰⠭⠬⠆ and the "H" of "C₆H₁₂", though not
+    ///   the sign of "mentioning" ⠍⠢⠰⠝⠬; before a letter, "xⁿ", nowhere else, for "willingness" is ⠺⠊⠇⠇⠬⠰⠎;
+    /// - after a unit, "cm³";
+    /// - as ⠡ after a single capital that is no vowel, "B₁₂", but for "Much" and "Such", or the capitals of an oxide and its like,
+    ///   "CO₂"; and
+    /// - before a sign, "Fe³⁺".
+    private func isIndexSign(at index: Int, figures: Range<Int>, in word: Range<Int>) -> Bool {
+        let isRaised = cells[index] == Cell.ing
+        if index == word.lowerBound { return isRaised && [Cell.capital, Cell.letterSign].contains(cell(figures.upperBound)) }
+        if numberEnd == written.count { return true }
+        let letters = Array(cells[word.lowerBound..<index].reversed().prefix(while: Cell.isUpper).reversed())
+        var start = index - letters.count
+        // The digits of "5mm²" ⠼⠑⠍⠍⠬⠆ are such cells too.
+        let unit = start > word.lowerBound && cells[start - 1] == Cell.numberSign ? Array(letters.drop(while: Cell.isDigit)) : letters
+        guard !letters.isEmpty else { return false }
+        if isRaised, Cell.unitsWithIndex.contains(unit) { return true }
+        let isLetter = figures.count > 1 && Cell.isUpper(cells[figures.lowerBound + 1])
+        if !isLetter, cells[figures].contains(Cell.letterSign) { return true }
+        let capitals = cells[word.lowerBound..<start].reversed().prefix { $0 == Cell.capital }.count
+        start -= capitals
+        if letters.count <= 3, start > word.lowerBound, cells[start - 1] == Cell.letterSign {
+            return indexedWord == word.lowerBound
+                || cells[word.lowerBound..<(start - 1)].allSatisfy { [Cell.bracket, Cell.openingQuote, Cell.capital].contains($0) }
+        }
+        guard !isLetter else { return false }
+        if letters.count <= 2, capitals > 0, indexedWord == word.lowerBound { return true }
+        guard !isRaised else { return false }
+        return capitals == 1 ? letters.count == 1 && Cell.consonants.subtracting([Cell.m, Cell.s]).contains(letters[0]) : capitals == 2 && Cell.formulas.contains(letters)
+    }
+
+    /// Writes the figures that ⠬ or ⠡ at `index` of `word` raises or lowers: digits, the signs + ⠰⠖ and − ⠰⠤, and one letter, ⠰⠝.
+    /// Returns the index after them, and after a separation sign; nil, with nothing written, where it is "ing" or "ch".
+    private mutating func writeIndex(at index: Int, in word: Range<Int>) -> Int? {
+        guard cells[index] == Cell.ing || cells[index] == Cell.ch else { return nil }
+        var figures: [UInt8] = []
+        var end = index + 1
+        while end < word.upperBound {
+            let digits = cells[end..<word.upperBound].prefix(while: Cell.isLoweredDigit)
+            let next = cell(end + 1)
+            if !digits.isEmpty {
+                figures += [Cell.numberSign] + digits.map { $0 >> 1 }
+                end = digits.endIndex
+            } else if cells[end] == Cell.letterSign, next == Cell.hyphen || next == Cell.to, let own = Cell.mathematics[next] {
+                figures.append(own)
+                end += 2
+            } else if cells[end] == Cell.letterSign, figures.isEmpty, Cell.isUpper(next), !Cell.isUpper(cell(end + 2)) {
+                figures += [Cell.letterSign, next]
+                end += 2
+            } else {
+                break
+            }
+        }
+        guard !figures.isEmpty, isIndexSign(at: index, figures: (index + 1)..<end, in: word) else { return nil }
+        indexedWord = word.lowerBound
+        written += [cells[index] == Cell.ing ? Cell.raises : Cell.lowers] + figures
+        startLetters()
+        numberEnd = written.count
+        // A digit's cell is a letter there, "x²a".
+        if Cell.isDigit(cell(end)) { written.append(Cell.letterSign) }
+        return writeSymbol(after: end, digits: 0)
     }
 
     /// Whether the hyphen at `index` of `word` ends capitals that ⠠⠠ began,
@@ -277,6 +372,11 @@ package struct BritishBraille {
         if isInCapitals, signs.count > 1, !Cell.isUpper(cell(signs.endIndex)) {
             written += signs.map { capitals + [$0] }.joined(separator: [Cell.blank])
             return signs.endIndex
+        }
+        // "you's", where EBAE has a letter's plural; that has a letter sign here too.
+        if has(Cell.y, Cell.dot3, Cell.s, at: index), !Cell.isUpper(cell(index + 3)), !cells[word.lowerBound..<index].contains(Cell.letterSign) {
+            written += capitals + [Cell.y, Cell.out]
+            return index + 1
         }
         let next = has(Cell.in, Cell.to, at: index) ? index + 2 : index + 1
         written += capitals + cells[index..<next]
