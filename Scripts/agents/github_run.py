@@ -658,6 +658,12 @@ def jobs_of(run_id):
     return gh_json("api", f"repos/{REPO}/actions/runs/{run_id}/jobs?per_page=100").get("jobs", [])
 
 
+def job_log(job_id):
+    """The plain-text log of one job from `gh api repos/<repo>/actions/jobs/<id>/logs`, or None when unreadable."""
+    result = gh_call(["api", f"repos/{REPO}/actions/jobs/{job_id}/logs"])
+    return result.stdout if result.returncode == 0 else None
+
+
 def failed_jobs(run_id, run_conclusion):
     """({the names of the jobs of the run's latest attempt that never had a runner}, [the names of the other jobs that
     ended without success]): the jobs are read with `gh api` (see is_lost_job). A job's annotations that cannot be read
@@ -917,8 +923,8 @@ def run_remotely(cwd, parent, request, destination, message, limit_minutes=None,
         write_record(pending, None)
     # From the push to the results in hand, which is what the Mac waits for.
     minutes = round((CLOCK() - started) / 60, 1)
-    result = {"commit": commit, "url": state["url"], "conclusion": state.get("conclusion") or "unknown",
-              "minutes": minutes, "downloaded": downloaded}
+    result = {"commit": commit, "run_id": run["databaseId"], "url": state["url"],
+              "conclusion": state.get("conclusion") or "unknown", "minutes": minutes, "downloaded": downloaded}
     if state.get("lost_minutes"):
         result["lost_minutes"] = state["lost_minutes"]
     if rerun:

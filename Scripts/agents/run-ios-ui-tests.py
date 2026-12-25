@@ -191,6 +191,8 @@ FIRST_BOOT_SECONDS = 180
 # The longest the simulator may take to boot, in seconds, and one `simctl` call to answer.
 BOOT_SECONDS = 300
 SIMCTL_SECONDS = 60
+# Time limit for each `simctl` call that lists or removes preinstalled device pairs before xcodebuild (TL68).
+PAIR_SIMCTL_SECONDS = 30
 # How many `simctl` calls the set-up makes besides the boots' waits, at the most: the listing, the runtimes, the devices, the
 # device made when there is none, the shutdown of a device that did not boot, and the new device made for the second try (the
 # workflow test adds their limits up, with FIRST_BOOT_SECONDS and BOOT_SECONDS). The keyboard's settings are not written: the
@@ -342,6 +344,39 @@ def wait_for_boot(udid, seconds, log):
         raise SimulatorFailure(f"the simulator {udid} did not boot: {(booted.stderr or booted.stdout).strip()[-300:]}")
 
 
+def unpair_device_pairs(log):
+    """Removes every simulator device pair before the first xcodebuild of the job (TL68: CoreSimulator's
+    SimDeviceSet.addDevicePairAsync crashed xcodebuild on a devicePair XPC notification in run 49049002238).
+    Each simctl call has a time limit (PAIR_SIMCTL_SECONDS), and any failure is logged so set-up goes on."""
+    try:
+        listed = simctl("list", "pairs", "-j", timeout=PAIR_SIMCTL_SECONDS, tolerate_timeout=True)
+    except SimulatorFailure as error:
+        log.write(f"UNPAIR_PAIRS skipped: {error}\n")
+        return
+    if listed.returncode != 0:
+        log.write(f"UNPAIR_PAIRS skipped: simctl list pairs -> {listed.returncode} {(listed.stderr or listed.stdout).strip()[:200]}\n")
+        return
+    try:
+        pairs = json.loads(listed.stdout).get("pairs", {})
+    except (ValueError, AttributeError):
+        log.write("UNPAIR_PAIRS skipped: simctl list pairs gave no JSON\n")
+        return
+    if not isinstance(pairs, dict) or not pairs:
+        log.write("UNPAIR_PAIRS no device pairs\n")
+        return
+    removed = 0
+    for pair_id in sorted(pairs):
+        try:
+            done = simctl("unpair", pair_id, timeout=PAIR_SIMCTL_SECONDS, tolerate_timeout=True)
+        except SimulatorFailure as error:
+            log.write(f"$ xcrun simctl unpair {pair_id} -> error: {error}\n")
+            continue
+        log.write(f"$ xcrun simctl unpair {pair_id} -> {done.returncode} {(done.stderr or done.stdout).strip()[:200]}\n")
+        if done.returncode == 0:
+            removed += 1
+    log.write(f"UNPAIR_PAIRS removed {removed} of {len(pairs)} device pair(s)\n")
+
+
 def ready_simulator(log, quiet=False):
     """Finds or makes an iPhone 17 on the best iOS runtime, and boots it, with the services no test uses switched off when
     `quiet` (quiet_simulator.switch_off). Returns (its UDID, a sentence naming it). Every `simctl` call is written to `log`.
@@ -354,6 +389,8 @@ def ready_simulator(log, quiet=False):
 
     listing = simctl("list")
     log.write(f"$ xcrun simctl list\n{listing.stdout}\n")
+    # Remove preinstalled simulator device pairs before the first xcodebuild of the job (TL68).
+    unpair_device_pairs(log)
     runtime = choose_runtime(simctl_json("runtimes").get("runtimes", []))
     if runtime is None:
         raise SimulatorFailure("the runner has no iOS simulator runtime (the platform download did not leave one)")
@@ -658,6 +695,17 @@ def bundle_results(parsed, bundle=None, every_try=False):
             for result in tries.get(name, (outcome,))]
 
 
+# Uncaught Objective-C / CoreSimulator exception line in xcodebuild output (TL68, run 49049002238:
+# "Uncaught Exception: Invalid parameter not satisfying: devicePair").
+UNCAUGHT_EXCEPTION = re.compile(r"(?:Uncaught Exception: .+|Terminating app due to uncaught exception .+)")
+
+
+def uncaught_exception_line(log_text):
+    """The first uncaught-exception line in `log_text` (such as CoreSimulator's devicePair crash in TL68), or ""."""
+    match = UNCAUGHT_EXCEPTION.search(log_text or "")
+    return match.group(0).strip() if match else ""
+
+
 def judge(status, timed_out, log_text, parsed, expected=0, expected_by_bundle=None):
     """(whether the run passed, the reasons it did not): xcodebuild exited 0 and printed TEST SUCCEEDED, the time limit
     did not stop it, no case failed, at least one test ran (a run of nothing is a mistake, not a pass), no test skipped
@@ -665,7 +713,8 @@ def judge(status, timed_out, log_text, parsed, expected=0, expected_by_bundle=No
     when `expected` is given, at least that many results came back (the tests the asked classes hold). With
     `expected_by_bundle` ({bundle: count}), each bundle must have given back at least its own count, so a unit test
     that is missing turns the run red even when the interface tests are all there, and the other way round; each reason
-    names its bundle."""
+    names its bundle. When all unit tests went unrun, also reports it as a runner failure with any uncaught exception
+    line from the log (TL68)."""
     reasons = []
     if timed_out:
         # Count how many asked-for tests never started before the time limit cut the run off.
@@ -689,6 +738,10 @@ def judge(status, timed_out, log_text, parsed, expected=0, expected_by_bundle=No
         came = len(bundle_results(parsed, bundle))
         if held and came < held:
             reasons.append(f"{came} {ios_ui_tests.BUNDLE_KIND[bundle]} ({bundle}) results came back, and the classes asked for hold {held}")
+            if bundle == ios_ui_tests.UNIT_BUNDLE and came == 0:
+                exc = uncaught_exception_line(log_text)
+                detail = f": {exc}" if exc else ""
+                reasons.append(f"runner failure: all {held} unit tests ({bundle}) went unrun{detail}")
     return not reasons, reasons
 
 
