@@ -114,6 +114,52 @@ final class SyncRulesTests: XCTestCase {
         XCTAssertEqual(mac.text.map(\.pattern), phone.text.map(\.pattern))
     }
 
+    /// A rule changed on one device and then turned on, or renamed, on the
+    /// other stands as both left it, side by side and named, for a standard
+    /// rule and one of the listener's own: the earlier text would else be in
+    /// force again without a word. Changing or deleting either settles them.
+    func testARuleTurnedOnHereAndChangedThereIsNamed() {
+        let settling: [(inout [SubstitutionRule], Int) -> Void] = [
+            { rules, place in rules[place].replacement = "Settled" }, { rules, place in rules.remove(at: place) },
+        ]
+        for place in [2, 15] {
+            for (version, settle) in settling.flatMap({ [(0, $0), (1, $0)] }) {
+                var mac = Device("a"), phone = Device("b")
+                mac.text.append(Self.rule("Bree", "Bray"))
+                mac.text.append(Self.rule("Hobbiton", "Hobbit town"))
+                mac.text[place].isEnabled = false
+                Device.meet(&mac, &phone)
+
+                mac.text[place].replacement = "Changed"
+                mac.text[place].isEnabled = true
+                mac.record()
+                phone.text[place].isEnabled = true
+                Device.meet(&mac, &phone)
+                for device in [mac, phone] {
+                    XCTAssertEqual(device.text.count, 18, device.name)
+                    XCTAssertTrue(device.text[place...place + 1].contains { $0.replacement == "Changed" }, device.name)
+                    XCTAssertEqual(device.versions, [device.text[place...place + 1].map(Self.id(of:)).sorted()], device.name)
+                }
+
+                settle(&phone.text, place + version)
+                Device.meet(&mac, &phone)
+                XCTAssertEqual(mac.versions + phone.versions, [], "rule \(place), version \(version)")
+                XCTAssertEqual(mac.text.map(\.replacement), phone.text.map(\.replacement))
+            }
+        }
+    }
+
+    /// A rule added again on the device that changed it is no other device's version of it.
+    func testARuleAddedAgainIsNoVersion() {
+        var mac = Device("a"), phone = Device("b")
+        mac.text[2].replacement = "Doc"
+        mac.record()
+        mac.text.append(Self.withAnotherID(Self.standard[2]))
+        Device.meet(&mac, &phone)
+        XCTAssertEqual(phone.text.count, 16)
+        XCTAssertEqual(mac.versions + phone.versions, [])
+    }
+
     /// Deleted on one device and changed on the other: the changed rule stays,
     /// whichever came first.
     func testAChangedRuleOutlivesItsDeletionElsewhere() {

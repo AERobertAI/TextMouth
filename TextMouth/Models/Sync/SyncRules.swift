@@ -271,7 +271,9 @@ struct SyncRules: Equatable, Sendable {
         guard changes.keys.contains(where: { $0.ruleList == list }) else { return }
         let before = order(of: list, in: baseline)
         let replaced = { (id: String) in baseline[.rule(list, id: id)]?["replaces"]?.stringValue }
-        let versions = Dictionary(before.compactMap(replaced).map { ($0, 1) }, uniquingKeysWith: +)
+        var versions = Dictionary(before.compactMap(replaced).map { ($0, 1) }, uniquingKeysWith: +)
+        // The replaced rule itself is one more, where another device's change kept it.
+        for id in before where versions[id] != nil { versions[id]? += 1 }
         /// The rule that `id` stands for, unless two versions of that one are there.
         let settled = { (id: String) in replaced(id).flatMap { versions[$0] == 1 ? $0 : nil } }
         /// Notes under `id`, if it is among the changes, that it replaced `old`.
@@ -280,7 +282,10 @@ struct SyncRules: Equatable, Sendable {
             changes[.rule(list, id: id)] = entryValue(fields, replacing: old)
         }
         for id in before { if let old = settled(id) { note(id, replacing: old) } }
-        for (new, old) in replacements(from: before, to: order(of: list, in: now)) { note(new, replacing: settled(old) ?? old) }
+        // A rule that others here replaced already is one of several versions: changing it settles them too.
+        for (new, old) in replacements(from: before, to: order(of: list, in: now)) where versions[old] == nil {
+            note(new, replacing: settled(old) ?? old)
+        }
     }
 
     /// The rules of `after` that stand where one of `before` stood, between
@@ -348,7 +353,8 @@ struct SyncRules: Equatable, Sendable {
     /// - a `standard` rule, brought back by a reset, goes after the standard
     ///   rule before it;
     /// - a changed rule goes right after the rule it replaced or that one's
-    ///   other version, the latest first;
+    ///   other version, the latest first, and a rule that was replaced, but
+    ///   kept by another device's change, right after its replacement;
     /// - a rule that replaced none goes to the end, the latest last.
     private static func arrange(
         _ standing: Set<String>, along order: [String], standard: [String],
@@ -365,7 +371,8 @@ struct SyncRules: Equatable, Sendable {
         // What follows each rule of the order, and, under nil, what comes before them all.
         var following: [String?: [String]] = [:], last: [String] = []
         for id in latestFirst {
-            if let place = replaced[id].flatMap({ places[$0] }) { following[place, default: []].append(id) } else { last.append(id) }
+            let place = places[id] ?? replaced[id].flatMap { places[$0] }
+            if let place { following[place, default: []].append(id) } else { last.append(id) }
         }
         let named = Set(order)
         var place: String?
@@ -386,13 +393,25 @@ struct SyncRules: Equatable, Sendable {
     /// The rules of `list` that stand in more than one version in the merged
     /// state `winners`, because devices changed the same rule apart: the IDs
     /// of each rule's versions, sorted.
+    ///
+    /// The rule they replaced is a version too where it still stands: one
+    /// device renamed it or turned it on or off, which keeps its ID, after
+    /// another had changed what it does. A device that made both itself, as by
+    /// adding the earlier rule again, changed nothing apart.
     static func versions(of list: SyncRuleList, in winners: [SyncKey: SyncEntry]) -> [[String]] {
-        var versions: [String: [String]] = [:]
+        var versions: [String: [SyncEntry]] = [:]
         for (key, entry) in winners {
-            guard case .rule(list, let id) = key, let old = entry.value["replaces"]?.stringValue else { continue }
-            versions[old, default: []].append(id)
+            guard case .rule(list, _) = key, let old = entry.value["replaces"]?.stringValue else { continue }
+            versions[old, default: []].append(entry)
         }
-        return versions.values.filter { $0.count > 1 }.map { $0.sorted() }.sorted { $0[0] < $1[0] }
+        for (old, changed) in versions {
+            guard let kept = winners[.rule(list, id: old)], kept.value != .null,
+                  changed.contains(where: { $0.stamp.device != kept.stamp.device }) else { continue }
+            versions[old]?.append(kept)
+        }
+        return versions.values.filter { $0.count > 1 }.map { entries in
+            entries.compactMap { if case .rule(_, let id) = $0.key { id } else { nil } }.sorted()
+        }.sorted { $0[0] < $1[0] }
     }
 
     /// The names of the text rules among `rules` that stand there in several of `versions`.
