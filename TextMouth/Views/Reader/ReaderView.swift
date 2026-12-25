@@ -514,6 +514,11 @@ struct ReaderBookContent: View {
 
     /// Whether keyboard focus, or VoiceOver's cursor, is in the text shown.
     private var focusIsInContent: Bool {
+        #if os(macOS)
+        // Control-Tab has left the text, though VoiceOver can be on it until
+        // the keyboard goes to Play: pressed again, it goes back in.
+        if let window = viewModel.hostWindow, VoiceOverLanding.shared.isLeavingText(in: window) { return false }
+        #endif
         switch shownMode {
         case .plain: return plainTextHasFocus
         // A focus that waits for a loading page counts: the person asked

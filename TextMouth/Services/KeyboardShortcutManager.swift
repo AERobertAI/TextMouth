@@ -650,7 +650,7 @@ final class KeyboardShortcutManager: ObservableObject {
         if handleKeyEvent(event, keyWindow: keyWindow, firstResponder: keyWindow?.firstResponder) {
             return true
         }
-        if let keyWindow { VoiceOverLanding.shared.listenerActed(in: keyWindow) }
+        if let keyWindow { VoiceOverLanding.shared.keyGoesOn(in: keyWindow) }
         if KeyBinding.from(event: event)?.canBeKeyEquivalent == true {
             MenuVisibilityManager.bringItemsUpToDate(in: mainMenu)
         }
