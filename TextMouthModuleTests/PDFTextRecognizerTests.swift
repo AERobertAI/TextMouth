@@ -128,7 +128,8 @@ final class PDFTextRecognizerTests: XCTestCase {
     /// another script makes it a book in that one, and a page of English a
     /// book in the Latin alphabet, whose drawings are no print. A foreign word
     /// or a letter seen in a drawing decides nothing, and neither do letters
-    /// of the Latin alphabet Vision wasn't sure of.
+    /// of the Latin alphabet Vision wasn't sure of, with those of others that
+    /// a poor print of it is read as.
     func testABooksScriptIsLearntFromItsPages() {
         /// What the pages `texts`, each one line, read as surely as `confidence` says, tell.
         func told(by texts: [String], confidence: Float = 1) -> PageScripts {
@@ -141,7 +142,7 @@ final class PDFTextRecognizerTests: XCTestCase {
         for (texts, confidence, areOthers, areLatin) in [
             ([], 1, false, false), ([english], 1, false, true), ([english], 0.5, false, false), ([russian], 0.5, true, false),
             (["Chapter 1", russian], 1, true, false), ([english, russian], 1, false, false), ([english, "サメ"], 1, false, true),
-            (["THE END", "サメ"], 1, false, false),
+            (["THE END", "サメ"], 1, false, false), ([english + "Оєраті кодри прокот тф Сац"], 0.5, false, false), ([english + "Оєраті кодри прокот тф Сац"], 1, false, true),
         ] as [([String], Float, Bool, Bool)] {
             let scripts = told(by: texts, confidence: confidence)
             XCTAssertEqual(scripts.areOthers, areOthers, "\(texts), \(confidence)")
@@ -151,11 +152,11 @@ final class PDFTextRecognizerTests: XCTestCase {
 
     /// Print in another script has several letters. The same few over and
     /// over are a drawing's, and accented, phonetic and full-width Latin
-    /// letters are Latin.
+    /// letters are Latin. Several among many figures are a timetable's dots.
     func testLettersSeenInADrawingAreNoOtherScript() {
         for (text, confidence, isOne) in [
             ("Паром", 1, true), ("ありがとう", 1, true), ("شكرا", 1, true), ("Паром", 0.5, false), ("渡し船は六時十分に出た", 0.3, true),
-            ("田田田田出田日田", 1, false), ("田田田田出用日中五由", 0.3, false), ("サメ", 1, false), ("Œuvre ʃɛʀ ＦＥＲＲＹ ﬁn", 1, false), ("1942 — ½", 1, false),
+            ("8.15 か は 9.40 まク 11.50", 1, false), ("田田田田出田日田", 1, false), ("田田田田出用日中五由", 0.3, false), ("サメ", 1, false), ("Œuvre ʃɛʀ ＦＥＲＲＹ ﬁn", 1, false), ("1942 — ½", 1, false),
         ] as [(String, Float, Bool)] {
             XCTAssertEqual(
                 PageScripts.othersAre(in: [RecognizedTextLine(text: text, normalizedBounds: .zero, confidence: confidence)]), isOne, "\(text), \(confidence)"

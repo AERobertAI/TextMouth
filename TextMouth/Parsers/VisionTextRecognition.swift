@@ -167,29 +167,37 @@ package struct PageScripts: Equatable, Sendable {
     /// with hardly a word is taken for what it seems, a drawing or a title.
     package var areLatin: Bool { latin >= Self.enoughLatin && others < Self.fewLetters }
 
-    /// Adds what the `lines` of one more page tell.
+    /// Adds what the `lines` of one more page tell. A few letters of another
+    /// script on a page of the Latin one, which a poor print is full of, tell
+    /// nothing.
     package mutating func learn(from lines: [RecognizedTextLine]) {
-        others += Self.letters(of: lines, beyondLatin: true).count
-        latin += Self.letters(of: lines.filter(\.isSure), beyondLatin: false).count
+        if Self.othersAre(in: lines) { others += Self.others(in: Self.text(of: lines)).count }
+        latin += Self.text(of: lines.filter(\.isSure)).count { $0.isLetter && !$0.isBeyondLatin }
     }
 
-    /// Whether `lines` hold print in another script than the Latin, rather
-    /// than the strokes of a drawing taken for letters of one.
+    /// Whether `lines` are print in another script than the Latin, rather than
+    /// the strokes of a drawing, or a table's dots and dashes, taken for
+    /// letters of one.
     package static func othersAre(in lines: [RecognizedTextLine]) -> Bool {
-        Set(letters(of: lines.filter(\.isSure), beyondLatin: true)).count >= leastSure
-            || othersAre(in: lines.map(\.text).joined())
+        othersAre(in: text(of: lines), sureOf: text(of: lines.filter(\.isSure)))
     }
 
-    /// Whether `text`, of which nobody knows how sure Vision was, holds print
-    /// in another script than the Latin.
-    package static func othersAre(in text: String) -> Bool {
-        Set(text.filter { $0.isLetter && $0.isBeyondLatin }).count >= leastUnsure
+    /// Whether `text`, of which Vision was sure of the part `sure`, is print in
+    /// another script than the Latin: it has several different letters of one,
+    /// and more of them than Latin ones and figures together. An English
+    /// timetable read for every script had 19 different ones among its hundreds
+    /// of figures.
+    package static func othersAre(in text: String, sureOf sure: String = "") -> Bool {
+        let others = others(in: text)
+        return 2 * others.count > text.count { $0.isLetter || $0.isNumber }
+            && (Set(others).count >= leastUnsure || Set(self.others(in: sure)).count >= leastSure)
     }
 
-    /// The letters of `lines` that are Latin, or those that are not.
-    private static func letters(of lines: [RecognizedTextLine], beyondLatin: Bool) -> [Character] {
-        lines.flatMap { $0.text.filter { $0.isLetter && $0.isBeyondLatin == beyondLatin } }
-    }
+    /// The letters of `text` that are of another script than the Latin.
+    private static func others(in text: String) -> String { text.filter { $0.isLetter && $0.isBeyondLatin } }
+
+    /// All that `lines` say.
+    private static func text(of lines: [RecognizedTextLine]) -> String { lines.map(\.text).joined() }
 }
 
 private extension Character {

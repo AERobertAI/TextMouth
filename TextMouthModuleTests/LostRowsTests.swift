@@ -279,7 +279,7 @@ final class LostRowsTests: XCTestCase {
         XCTAssertEqual(
             try readings(of: picture, latin: around, everyScript: [], inARow: japanese[1]).texts, [notice[0], notice[1], japanese[1], notice[3]]
         )
-        for (nothing, confidence) in [("", 1), (japanese[1], 0.5), (String(repeating: "田", count: 20), 1), (notice[2], 1)] as [(String, Float)] {
+        for (nothing, confidence) in [("", 1), (japanese[1], 0.5), ("8.15 9.40 かはまク 11.50 12.05", 1), (String(repeating: "田", count: 20), 1), (notice[2], 1)] as [(String, Float)] {
             XCTAssertEqual(
                 try readings(of: picture, latin: around, everyScript: [], inARow: nothing, confidence: confidence).texts,
                 around.map(\.text), nothing
@@ -289,8 +289,8 @@ final class LostRowsTests: XCTestCase {
 
     /// A page with a word or two may hold many more in another script, or a
     /// drawing. It is looked at once more, unless its book is known to be in
-    /// the Latin alphabet, and letters seen in the windows of a house don't
-    /// take the place of the words.
+    /// the Latin alphabet, and letters seen in the windows of a house, or in
+    /// the dashes of a timetable, don't take the place of the words.
     func testAPageWithAWordOrTwoKeepsThemUnlessThereIsPrint() throws {
         let page = try DrawnPage(width: 900, height: 400)
         let sign = page.write("LOST KEYS", x: 60, baseline: 150, size: 60)
@@ -298,9 +298,10 @@ final class LostRowsTests: XCTestCase {
         let windows = [0.1, 0.3, 0.5].map { x in
             RecognizedTextLine(text: "田田田日", normalizedBounds: CGRect(x: x, y: 0.1, width: 0.1, height: 0.1))
         }
+        let times = [RecognizedTextLine(text: "8.15 か7はまク 9.40 11.50", normalizedBounds: CGRect(x: 0.1, y: 0.1, width: 0.4, height: 0.1))]
         let speech = [RecognizedTextLine(text: "船はもう出ましたか", normalizedBounds: CGRect(x: 0.1, y: 0.6, width: 0.4, height: 0.1))]
         for (found, inALongBook, texts, pages) in [
-            (windows, false, [sign.text], 1), (speech, false, ["船はもう出ましたか"], 1), (speech, true, [sign.text], 0)
+            (windows, false, [sign.text], 1), (times, false, [sign.text], 1), (speech, false, ["船はもう出ましたか"], 1), (speech, true, [sign.text], 0)
         ] {
             let read = try readings(of: picture, latin: [sign], everyScript: found, evenWithLittleText: !inALongBook)
             XCTAssertEqual(read.texts, texts)
