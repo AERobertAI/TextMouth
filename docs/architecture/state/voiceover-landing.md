@@ -81,6 +81,7 @@ The audio editor's Filter sheet has a target only on the Mac, so iOS chooses whe
 
 On the Mac the app brings VoiceOver to a control by the keyboard, not by a request, in three cases (`keyboardMayLead`).
 VoiceOver follows the keyboard there and says the control as it comes, and a request is made only if it hasn't come 1.2 seconds after the keyboard moved, as is to be expected with its cursor tracking off (not measured).
+Known limit: with VoiceOver's own Cursor Tracking off, the Library's Continue Listening is reached only by hand (1 of 20; 0.6.11: 0 of 19).
 
 - In a sheet that VoiceOver entered from beneath, for as long as the sheet is open.
   It comes over the window under the sheet once the listener has moved it from Play to another control, where it sets the keyboard too.
@@ -88,14 +89,12 @@ VoiceOver follows the keyboard there and says the control as it comes, and a req
   Why isn't known: the app posts the same notices for Play and for the button beside it.
   Without the wait below VoiceOver came without a word in 14 of 18 sheets; with it, it said the control once and whole in 210 of 211, and Current Heading's row in 39 of 40.
   In the two that failed, another program had taken VoiceOver before (all in run 51637923677).
-- To Play, as a book opens or Control-Tab comes from the text, unless Play has the keyboard already.
+- To Play (the window's marked control, `isMarked`), as a book opens or Control-Tab comes from the text, unless Play has the keyboard already.
   VoiceOver said "Play button" once in 34 of 34 (run 51637923677).
   Where the keyboard came to Play after a request instead, VoiceOver broke the words off and began again in 142 of 142 (run 51602777650).
 - To a control that takes the keyboard anyway: a text field, a bookmark's row, and Current Heading's row.
   Where the keyboard came 0.5 seconds after a request instead, VoiceOver began Current Heading's row again in 5 of 5, and broke the name of Search in Book's field off in 11 of 30 (runs 51637923677 and 51655231354).
   Headings and the Sleep Timer take no keyboard as they open, and nothing broke off what VoiceOver said there after a request.
-
-In a short list of bookmarks the keyboard leads VoiceOver to a row only as the sheet opens ([after a Delete](#the-next-bookmark-after-a-delete-add-save-or-cancel)).
 
 While VoiceOver is still coming into the window, the keyboard waits 0.5 seconds after its first landing there (`comingIn`); once VoiceOver is in it, as for Current Heading, it moves at once.
 Any key or click in that time, a shortcut's too, leaves VoiceOver where it is; a field that takes the keyboard gets it with that key.
@@ -111,7 +110,7 @@ Out of Plain Text this holds until VoiceOver lands or the arrival ends (`isInsid
 VoiceOver hears only of a keyboard that moves, so where the control has it already, the window takes it for one turn of the main queue.
 A key in that turn gives the control the keyboard first, and what it does there stands.
 A field that is typed in keeps the keyboard, or its text would be selected, and is asked for.
-A long list keeps it, since it tells of its rows itself: after a Delete VoiceOver was on the next bookmark after 0.33 seconds without that turn and 0.43 with it, 20 of 20 in both (`final-keys` and `final-lead-long`).
+A LongList keeps it, since it tells of its rows itself: after a Delete VoiceOver was on the next bookmark after 0.33 seconds without that turn and 0.43 with it, 20 of 20 in both (`final-keys` and `final-lead-long`).
 A control that can't have the keyboard, such as a text, a progress bar or a dimmed button, is asked for in such a sheet after VoiceOver is told its window, as at every second request.
 That doesn't help yet: in 22 of 22 sheets that start on a text VoiceOver stayed on Close (run 51602777650).
 The window names the control as its focused element once the app has moved the keyboard there, so only a landing counts as VoiceOver's arrival then.
@@ -137,29 +136,19 @@ A small copy of the panel in a window that is never shown gave (macOS 27.2):
 The cure isn't measured with VoiceOver yet.
 Tests press through accessibility with `pressButton(named:in:)`; a click doesn't show the fault.
 
-## The next bookmark after a Delete, Add, Save or Cancel
-<!-- id: bookmark-asked-then-keyboard; keys: B240, keyboardFollows, BookmarkPanelFocusRequest, next bookmark said twice; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Views/Reader/BookmarkPanelView.swift, TextMouthProductionTests/VoiceOverLandingTests.swift, TextMouthProductionTests/BookmarkKeyboardAccessTests.swift -->
+## The one list of Headings, Bookmarks and Search in Book
+<!-- id: reader-long-lists; keys: B221, FU105, LongList, rows of their own height, freeze with VoiceOver, updateFocusResponder, rows VoiceOver is given, LazyVStack; src: TextMouth/Platform/macOS/Views/LongList.swift, TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/Views/Reader/BookmarkPanelView.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouthProductionTests/LongListTests.swift, TextMouth/Platform/iOS/Views/VoiceOverFocus+iOS.swift, TextMouth/Platform/iOS/Views/Reader/PhoneHeadingsSheet.swift, TextMouth/Platform/iOS/Views/Reader/PhoneBookmarksSheet.swift, TextMouthiOSTests/PhoneLongListTests.swift -->
 
-After a Delete, Add, Save or Cancel in SwiftUI's own list of bookmarks VoiceOver is asked, and the keyboard follows 0.5 seconds after its landing (`keyboardFollows`).
-What VoiceOver was on goes there, and it falls back on the window.
-Led by the keyboard, it began the next bookmark twice after 25 of 25 Deletes.
-Asked first, it began again as the keyboard came in 15 of 16, and in 0.6.11 wherever it had come by the first request, 17 of 17.
-So right before the keyboard comes, VoiceOver is told of the bookmark once more: it doesn't follow the keyboard to the element that it was told of last.
-Then it said the bookmark once and whole after 16 of 16 Deletes, in lists of 5 and of 60.
-Its price is a slower Down Arrow from there in the list of 60: VoiceOver followed after 0.7 to 1.1 seconds instead of 0.5 to 0.8, and once not within 1.4.
-Why isn't known (all in run 51685744115; Add, Save and Cancel weren't measured there).
-A key pressed before the keyboard has come is lost to the row: SwiftUI moves the keyboard by `@FocusState` only in a later turn (a small program without VoiceOver).
-
-## Lists with very many rows
-<!-- id: reader-long-lists; keys: B221, B222, LongList, thousands of headings, freeze with VoiceOver, updateFocusResponder, rows VoiceOver is given, LazyVStack; src: TextMouth/Platform/macOS/Views/LongList.swift, TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/Views/Reader/BookmarkPanelView.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouthProductionTests/LongListTests.swift, TextMouth/Platform/iOS/Views/VoiceOverFocus+iOS.swift, TextMouth/Platform/iOS/Views/Reader/PhoneHeadingsSheet.swift, TextMouth/Platform/iOS/Views/Reader/PhoneBookmarksSheet.swift, TextMouthiOSTests/PhoneLongListTests.swift -->
-
-On the Mac, the Headings and Search in Book sheets keep all their rows alive in a VStack while the rows hold at most 250 controls together, and show a LongList beyond that (LongListRule).
-Bookmarks is always a LongList: SwiftUI makes its own rows anew after a Delete, and VoiceOver then began the next bookmark twice, 25 of 25 (B240, run 51685744115).
+On the Mac the Headings, Bookmarks and Search in Book sheets show a LongList, however few their rows are (FU105).
+SwiftUI's own rows, which short lists had until 0.6.12, came anew after a Delete, and VoiceOver began the next bookmark twice, 25 of 25; in a LongList it said it once, 12 of 12 (B240, run 51685744115).
 At an accessibility client's first question, SwiftUI makes an element for every row it keeps, and for each control it searches the whole window for the keyboard's focus (AccessibilityNode.updateFocusResponder).
 So the time grows with the square of the rows: 2,912 headings took 66 seconds, and 400 bookmarks of three buttons each 4.9.
 A LazyVStack is no cure, since VoiceOver loses its place with each row that leaves the view, nor is a List, a table to VoiceOver.
 
-A LongList draws only the rows in view, all of one height.
+A LongList draws only the rows in view, each as high as its words need.
+A row is measured as it comes into view, and one that never did is taken to be as high as the first ones were on average.
+While others are measured, the row at the top of the view stays where it is, or the row that the list scrolls to (`LongListElementsView.settle(_:at:)`).
+When a scroll bar that always shows narrows the view during layout, the rows are drawn anew for the width beside it (`LongListElementsView.layout`).
 LongListElementsView has a light LongListElement for every row, kept by the row's ID for as long as the row is listed, which makes its words when first asked.
 VoiceOver is given the elements of 100 rows to each side of the one it is on, of the rows in view, and of the list's first and last row, so that a jump to either end arrives (LongListRule.rowsGiven).
 It gets more before it comes to the last of them, and the list scrolls to the row it comes to: the app hears each landing (VoiceOverLanding).
@@ -170,14 +159,7 @@ VoiceOver lands in the list as in any sheet: the landing row's button carries vo
 A later request, as after a Delete, leaves the list where it is, so that the next bookmark comes under the pointer.
 On its way there it has ten rows to each side, and the others a second after its landing (LongListRule.arrivalReach).
 VoiceOver asks about every row it has before it lands and again as it begins to speak: with 3,000 rows it landed after 6.5 seconds, and with 203 the second round broke off what it said.
-The keyboard has the list as one stop, the view behind the rows takes its keys, and it comes in at the row VoiceOver is on.
-VoiceOver sets the keyboard to each row on its way there (AXFocused), though not as the sheet opens, and the list takes it, as SwiftUI's own buttons do.
-The list tells VoiceOver of the row then, and as a key or the app moves the keyboard ([why](#current-heading-a-landing-asked-for-again)).
-So Return, Space and the arrows act on VoiceOver's row, and a press on a bookmark's group does what its row's button does.
-Return and Space press that row, or the button beside it that VoiceOver is on, and Control-Return opens its menu from macOS 15 on, the keyboard's own way to those buttons.
 Where the level filter takes the row the list was at, its place is the row before it, the heading that one was under.
-The run loop opens the menu VoiceOver asks for: a menu opened in a block of the main queue holds up all other blocks, speech among them, until a choice is made.
-A window that opens doesn't begin in the list (canBecomeKeyView): AppKit takes a list scrolled far down for the topmost control, and VoiceOver would begin there before the app brings it to its row.
 In the focus bench, with a made-up book of 3,000 headings and 1,000 bookmarks, VoiceOver was on the current heading after 0.8 seconds, or 0.9 from another control than Play, and on the nearest bookmark after 0.6.
 It said each whole, in 56 of 56 openings, and after each of five Deletes it was on the next bookmark 0.6 seconds later (runs 51049178711, 51064648355 and 51079975657); the list before froze in 6 of 6 openings.
 The same rows as SwiftUI buttons, only those near the place, were right in 28 of 28 openings, but after about 3 seconds, and 2.8 after a Delete.
@@ -191,6 +173,20 @@ An `if` around the landing row, or an .id on each row, had it make all 3,000 row
 So voiceOverLandingRow gives every row the same modifiers, and the ForEach names the row that scrollTo looks for.
 With the same book, 7 of 7 openings were right and said whole, after 1.6 seconds in Headings and 1.4 in Bookmarks on GitHub's simulator (run 51144044294), and before after 3.0 and 3.2.
 
+## The keyboard in that list
+<!-- id: long-list-keyboard; keys: B248, FU105, Tab to Edit Note and Delete, Control-Return, keyboardStop, takeKeyboard, canBecomeKeyView; src: TextMouth/Platform/macOS/Views/LongList.swift, TextMouthProductionTests/LongListTests.swift, TextMouthProductionTests/BookmarkKeyboardAccessTests.swift -->
+
+The view behind the rows takes the list's keys, and the keyboard comes in at the row VoiceOver is on.
+With Keyboard Navigation on, Tab goes from a row to the buttons beside it and then out of the list, and Shift-Tab back; without it the list is one stop.
+The arrows and the Page keys always go to a row's own button, so that Return never deletes a bookmark that somebody only came to.
+Return and Space press the button that the keyboard is on, and Control-Return opens its menu from macOS 15 on.
+VoiceOver sets the keyboard to each row on its way there (AXFocused), though not as the sheet opens, and the list takes it, as SwiftUI's own buttons do.
+The list tells VoiceOver of the row then, and as a key or the app moves the keyboard ([why](#current-heading-a-landing-asked-for-again)).
+It does so for the buttons beside a row too: after a step back to the Delete of the bookmark before, the next bookmark would else be the one VoiceOver was told of last, and it wouldn't follow the keyboard there (B248).
+So Return, Space and the arrows act on VoiceOver's row, and a press on a bookmark's group does what its row's button does.
+The run loop opens the menu VoiceOver asks for: a menu opened in a block of the main queue holds up all other blocks, speech among them, until a choice is made.
+A window that opens doesn't begin in the list (canBecomeKeyView): AppKit takes a list scrolled far down for the topmost control, and VoiceOver would begin there before the app brings it to its row.
+
 ## Current Heading, a landing asked for again
 <!-- id: current-heading-landing; keys: FR119, Current Heading, LongListLanding.request, scrollsEachTime, Control-C in Headings, sayMarkedElementAgain; src: TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/Platform/macOS/Views/LongList.swift, TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Platform/iOS/Views/Reader/PhoneHeadingsSheet.swift, TextMouthProductionTests/LongListTests.swift -->
 
@@ -200,7 +196,5 @@ VoiceOver doesn't follow to the long list's row that it was told of last.
 While the list told it nothing of its own moves, Current Heading brought it back to the heading that the keyboard had come to as the sheet opened only by the second request, after 1.8 seconds.
 The window's turn changed nothing there (26 of 26), and naming the row it was on just before left 20 of 32 so slow.
 Now the list tells it of each row before it lands there, as SwiftUI does of its own controls: it came after 0.1 to 0.3 seconds, 27 of 27, and said the rows it moved through once, 117 of 117 (run 51685744115).
-A bookmark's Edit Note and Delete take no keyboard, so it is told of neither: gone back to them from the next row, it follows Delete to that row only by the second request, and Down Arrow not at all (by the code, not measured).
-In a short list the marked row and the others have one shape (InitialVoiceOverFocusModifier): a row that is marked, or no longer is, stays the element VoiceOver may be on.
-A short list scrolls with a ScrollViewReader and gives the row's landing the new count.
+An element that is marked, or no longer is, keeps one shape (InitialVoiceOverFocusModifier), so it stays the element VoiceOver may be on.
 On the iPhone `PhoneListFocus.focus(_:named:state:)` asks for the row, and says its name if VoiceOver ends on the element it began on.
