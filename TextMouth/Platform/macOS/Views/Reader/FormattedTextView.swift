@@ -107,11 +107,16 @@ struct FormattedTextView: NSViewRepresentable {
     /// then leaves Return to the page (`KeyboardShortcutManager`), though
     /// Open Selected Book has it in every other place.
     static func takesReturn(_ responder: NSResponder?) -> Bool {
+        (webView(holding: responder)?.navigationDelegate as? FormattedTextCoordinator)?.pageTakesReturn == true
+    }
+
+    /// The web view that `responder` is, or is inside of; nil when it is
+    /// anything else, or nothing.
+    static func webView(holding responder: NSResponder?) -> WKWebView? {
         var view = responder as? NSView
         while let inner = view, !(inner is WKWebView) {
             view = inner.superview
         }
-        let coordinator = (view as? WKWebView)?.navigationDelegate as? FormattedTextCoordinator
-        return coordinator?.pageTakesReturn == true
+        return view as? WKWebView
     }
 }

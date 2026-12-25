@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import Accessibility
+import WebKit
 import TextMouthBase
 
 /// The accessibility identifier placed on the one element of a window or sheet
@@ -278,6 +279,9 @@ final class VoiceOverLanding: NSObject {
     private var lastLanding: (element: WeakElement, window: WeakElement)?
     /// The element of the app that VoiceOver is on, or was on as it left the app; nil without VoiceOver.
     var voiceOverElement: AnyObject? { Self.voiceOverRuns() ? lastLanding?.element.element : nil }
+    /// Each window's identifiers around the element that VoiceOver landed on last there (`isInside(_:in:)`): its own, and those of
+    /// the elements that hold it.
+    private var landedInside: [ObjectIdentifier: Set<String>] = [:]
     /// The element VoiceOver stood on when each window's sheet began.
     private var returnPoints: [ObjectIdentifier: WeakElement] = [:]
     /// The sheets whose closing sees VoiceOver back to where it stood, held without keeping them.
@@ -381,6 +385,7 @@ final class VoiceOverLanding: NSObject {
         end(window)
         returnPoints[ObjectIdentifier(window)] = nil
         arrivalCounts[ObjectIdentifier(window)] = nil
+        landedInside[ObjectIdentifier(window)] = nil
         keyboards[ObjectIdentifier(window)] = nil
         if lastLanding?.window.element === window { lastLanding = nil }
     }
@@ -625,14 +630,8 @@ final class VoiceOverLanding: NSObject {
     static func roles(of element: AnyObject?) -> String? {
         let element = (element as? NSControl)?.cell ?? element
         guard let role = element?.accessibilityRole?() ?? nil else { return nil }
-        // Up through the elements that hold it. A chain that never ends must not keep the main thread busy.
-        var holder = element?.accessibilityParent?() as AnyObject?
-        for _ in 0..<64 {
-            guard let held = holder else { break }
-            if held.accessibilityRole?() == .toolbar { return "\(role.rawValue)/\(NSAccessibility.Role.toolbar.rawValue)" }
-            holder = held.accessibilityParent?() as AnyObject?
-        }
-        return role.rawValue
+        let isInToolbar = element.map { climb(from: $0).dropFirst().contains { ($0 as AnyObject).accessibilityRole?() == .toolbar } } ?? false
+        return isInToolbar ? "\(role.rawValue)/\(NSAccessibility.Role.toolbar.rawValue)" : role.rawValue
     }
 
     /// AppKit identifies the window title separately from its controls.
@@ -644,11 +643,12 @@ final class VoiceOverLanding: NSObject {
 
     /// VoiceOver landed on `element`: its window's arrival hears of it.
     func voiceOverLanded(on element: NSObject) {
-        let element = Self.control(of: element) as? NSObject ?? element
+        let element = Self.landed(as: element)
         let window = Self.window(of: element)
         lastLanding = (WeakElement(element: element), WeakElement(element: window))
         (element as? LongListElement)?.voiceOverLanded()
         guard let window else { return }
+        landedInside[ObjectIdentifier(window)] = Set(Self.climb(from: element).compactMap { ($0 as? NSObject).flatMap(Self.identifier(of:)) })
         if let sheet = window.attachedSheet {
             enteredFromBeneath.add(sheet)
             comingIn.add(sheet)
@@ -705,6 +705,10 @@ final class VoiceOverLanding: NSObject {
         // Only after a sheet that asked for it; the sheet is detached by now, so the window was noted while it was on.
         guard windowsToReturnTo.contains(window) else { return }
         windowsToReturnTo.remove(window)
+        // Into Formatted Text macOS brings VoiceOver back by itself, since the web view has the keyboard. Where VoiceOver stood isn't known
+        // when one sheet followed another before it had landed.
+        let stood = remembered?.element ?? FormattedTextView.webView(holding: window.firstResponder)
+        guard !(stood is WKWebView) else { return }
         begin(in: window) { window in
             if let element = remembered?.element, Self.window(of: element) === window { return element }
             return Self.markedElement(in: window)
@@ -756,6 +760,18 @@ final class VoiceOverLanding: NSObject {
     /// The element of `window` that VoiceOver is on, as far as the app was told.
     func element(in window: NSWindow) -> AnyObject? {
         voiceOverElement.flatMap { Self.window(of: $0) === window ? $0 : nil }
+    }
+
+    /// Whether VoiceOver is in the part of `window` whose accessibility identifier is `identifier`, such as the book's plain text:
+    /// on that element, or on one that it holds, where VoiceOver lands when it is brought to a scroll area.
+    ///
+    /// It is known from VoiceOver's last landing in the window, and noted then: SwiftUI replaces a text whose book begins to play,
+    /// under a VoiceOver that stays there without another landing. A landing elsewhere, such as in the menu that a command is
+    /// chosen from, or in a sheet, changes nothing. On its way out of a text to Play it is in none, so that Control-Tab pressed again
+    /// goes back in. If it never comes to Play, it is still in the text.
+    func isInside(_ identifier: String, in window: NSWindow) -> Bool {
+        let key = ObjectIdentifier(window)
+        return Self.voiceOverRuns() && courses[key]?.leavesText != true && landedInside[key]?.contains(identifier) == true
     }
 
     /// Presses the element VoiceOver is on, as VO-Space does: for a key meant for the button in hand (B229). On one that
@@ -827,6 +843,21 @@ final class VoiceOverLanding: NSObject {
         return true
     }
 
+    /// Asks VoiceOver once for the element of `window` whose accessibility identifier is `identifier`, where the element can't have
+    /// the keyboard for VoiceOver to follow, such as a text.
+    ///
+    /// The request names the element alone. SwiftUI's `AccessibilityFocusState` sends a list of changed elements with it, and for
+    /// that list VoiceOver adds "1 updated item" to the element's name (B243).
+    ///
+    /// It ends the window's arrival, which would take VoiceOver on from there. Without VoiceOver, or once a sheet or another window is in
+    /// front, nothing is asked.
+    func move(toElement identifier: String, in window: NSWindow) {
+        guard Self.voiceOverRuns(), Self.isFront(window), let content = window.contentView,
+              let target = Self.element(marked: identifier, under: content, depth: 0) else { return }
+        end(window)
+        move(to: target, in: window)
+    }
+
     /// The app's own mover: the keyboard's focus, when the target is a view, and VoiceOver's, by telling it that the
     /// screen changed with the target in focus. Measured on macOS 27 by B104's focus bench: VoiceOver goes there.
     static func placeFocus(on target: Any, in window: NSWindow) {
@@ -862,6 +893,18 @@ final class VoiceOverLanding: NSObject {
     /// the keyboard and what this class holds; any other element stands for itself.
     static func control(of element: Any) -> Any {
         (element as? NSCell)?.controlView ?? element
+    }
+
+    /// What VoiceOver is on when AppKit says that it landed on `element`: a cell's control, and in a web view that view. Of a page's own
+    /// elements AppKit knows none. As VoiceOver came into Formatted Text it named a button of the window's title bar, mostly the zoom button,
+    /// each time (run 51685744115). Taken for VoiceOver's place, that button was where Headings would have sent it back to (FU102), and what
+    /// a press of the element in hand (`pressElement()`) would have reached. The web view has the keyboard then.
+    private static func landed(as element: NSObject) -> NSObject {
+        let control = control(of: element) as? NSObject ?? element
+        guard let window = (control as? NSButton)?.window,
+              [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].contains(where: { window.standardWindowButton($0) === control })
+        else { return control }
+        return FormattedTextView.webView(holding: window.firstResponder) ?? control
     }
 
     /// The element of `window` marked `voiceOverFocusID`, or nil when it has none (a window showing "Loading book..."
@@ -912,14 +955,20 @@ final class VoiceOverLanding: NSObject {
     /// The window `element` is in: its own, for a view, else that of the first view or window among its accessibility
     /// parents. Nil for an element that has left its window.
     static func window(of element: Any) -> NSWindow? {
-        var current: Any? = element
-        for _ in 0..<64 {
-            if let window = current as? NSWindow { return window }
-            if let view = current as? NSView { return view.window }
-            guard let object = current as? NSObject, object.responds(to: AccessibilityGetter.parent) else { return nil }
-            current = object.perform(AccessibilityGetter.parent)?.takeUnretainedValue()
+        for holder in climb(from: element) {
+            if let window = holder as? NSWindow { return window }
+            if let view = holder as? NSView { return view.window }
         }
         return nil
+    }
+
+    /// `element`, then the elements that hold it, each the accessibility parent of the one before. Sixty-four at most: a chain that
+    /// never ends must not keep the main thread busy.
+    private static func climb(from element: Any) -> some Sequence<Any> {
+        sequence(first: element) { held in
+            guard let object = held as? NSObject, object.responds(to: AccessibilityGetter.parent) else { return nil }
+            return object.perform(AccessibilityGetter.parent)?.takeUnretainedValue()
+        }.prefix(64)
     }
 
     /// Whether VoiceOver, on `landed`, is on `target`: the same element, or, since SwiftUI may hand out another object
