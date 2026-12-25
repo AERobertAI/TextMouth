@@ -302,18 +302,20 @@ final class SyncChangedContentTests: XCTestCase {
 
     /// A new device downloads a book whose text in the sync folder is damaged for good, no device having those bytes any
     /// more (B275). The book comes, and reads as whole. When a person had changed that text and nothing else brings the
-    /// change, the listener hears of it, once, and not of a text that was only read from the book.
+    /// change, the listener hears of it, once, and not of a text that was only read from the book. Where the text is whole,
+    /// the change goes into the file it travels in, for this device's first reading and the other devices.
     func testABookWithADamagedTextComesAndALostEditIsSaid() async throws {
-        for isEdited in [false, true] {
+        for (isEdited, isDamaged) in [(false, true), (true, true), (true, false)] {
             let world = try await makeWorld()
-            let edit = EditedText(cacheDigest: "edited", takenAt: Date(timeIntervalSince1970: 1_600_000_000))
+            let digestOfEdit = FingerprintHasher.md5.digestOfData(Data("The text as the Mac has it now.".utf8))
+            let edit = EditedText(cacheDigest: digestOfEdit, takenAt: Date(timeIntervalSince1970: 1_600_000_000))
             try BookInfo(state: BookState(editedText: isEdited ? edit : nil)).save(to: world.macPackage)
             try write("The text as the Mac has it now.", as: Name.text, in: world.macPackage)
             try write("{\"pictures\":2}", as: Name.descriptions, in: world.macPackage)
             await sync(world.mac)
             let books = try storeFolder(world.folder).bookFolder(world.bookID)
             let digest = try FileDigest.sha256(of: world.macPackage.appendingPathComponent(Name.text))
-            try Data("cut".utf8).write(to: books.appendingPathComponent(digest + ".md"))
+            if isDamaged { try Data("cut".utf8).write(to: books.appendingPathComponent(digest + ".md")) }
 
             let drive = world.folder.deletingLastPathComponent()
             let new = try makeDevice("Another Mac", in: drive.deletingLastPathComponent(), drive: drive)
@@ -327,15 +329,20 @@ final class SyncChangedContentTests: XCTestCase {
             XCTAssertFalse(StoreFetch.isMissingFiles(package.url))
             XCTAssertEqual(text(of: Name.book, in: package.url), "The book, as it was first imported.")
             XCTAssertEqual(text(of: Name.descriptions, in: package.url), "{\"pictures\":2}")
-            XCTAssertNil(text(of: Name.text, in: package.url), "a damaged text isn't taken")
-            XCTAssertEqual(Array(new.spoken.lines.dropFirst(before.count)), isEdited ? [SyncWording.missesEditedText(bookTitle: "A Book")] : [])
+            XCTAssertEqual(text(of: Name.text, in: package.url) == nil, isDamaged, "a damaged text isn't taken")
+            XCTAssertEqual(EditedTextTravel.read(in: package.url)?.digest, isDamaged ? nil : digestOfEdit)
+            XCTAssertEqual(
+                Array(new.spoken.lines.dropFirst(before.count)),
+                isEdited && isDamaged ? [SyncWording.missesEditedText(bookTitle: "A Book")] : []
+            )
 
-            // Its own reading is nothing to send, and the other devices take nothing from it.
+            // Its own reading is nothing to send, and the other devices take nothing from it. Only a change it found goes up.
             try write("What the new Mac reads.", as: Name.text, in: package.url)
             let versions = manifests(world).count
             await sync(new)
             await sync(world.mac)
-            XCTAssertEqual(manifests(world).count, versions)
+            XCTAssertEqual(manifests(world).count, versions + (isDamaged ? 0 : 1))
+            XCTAssertEqual(EditedTextTravel.read(in: world.macPackage)?.digest, isDamaged ? nil : digestOfEdit)
             XCTAssertEqual(text(of: Name.text, in: world.macPackage), "The text as the Mac has it now.")
         }
     }
