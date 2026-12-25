@@ -169,6 +169,10 @@ class RemoteFailure(Exception):
     """A step of the remote run could not finish; the message says which and why."""
 
 
+class ListFull(ValueError):
+    """The shared list has no room right now for the parts to be added (at most shared_list.MOST_PARTS unfinished)."""
+
+
 def call(command, cwd=None, env=None, input_text=None):
     """Runs `command` with a time limit and returns the finished process, text
     mode. A program that is missing, hangs, or cannot start is a RemoteFailure."""
@@ -1083,8 +1087,9 @@ def held_parts(destination, listed):
 def add_parts(cwd, destination, entries, version=None, before=None):
     """Adds the parts `entries` to the list that the folder `destination` belongs to: in front of the part named `before`, or at the end.
     With `version`, a commit, they are done with that one, and without it with the list's own. Refuses, by a RemoteFailure or a ValueError,
-    what couldn't run. Returns whether a sender is at work that will mail them to its run. False says that there is no run yet, or no
-    sender any more: then it must be started again (run_list), and refuses if there was one after all."""
+    what couldn't run, and by ListFull (a ValueError) when the list only lacks free places right now. Returns whether a sender is at work
+    that will mail them to its run. False says that there is no run yet, or no sender any more: then it must be started again (run_list),
+    and refuses if there was one after all."""
     destination = Path(destination)
     if version:
         version = git(cwd, "rev-parse", "--verify", f"{version}^{{commit}}")
@@ -1101,16 +1106,18 @@ def add_parts(cwd, destination, entries, version=None, before=None):
             raise RemoteFailure(f"the list has no part {before}")
         if not isinstance(entries, list) or not entries:
             raise ValueError(f"{shared_list.LIST_KEY} must hold 1 to {shared_list.MOST_PARTS} parts")
+        place = len(names) if before is None else names.index(before)
+        request = {**content["request"], shared_list.LIST_KEY: [*listed[:place], *entries, *listed[place:]]}
+        added = [part for part in shared_list.parts(request, most=None) if part.name not in names]
         held = held_parts(destination, listed)
         if len(held) + len(entries) > shared_list.MOST_PARTS:
             free = max(0, shared_list.MOST_PARTS - len(held))
             places = "1 place is" if free == 1 else f"{free} places are"
             by = f" ({len(held)} held by {', '.join(held)})" if held else ""
-            raise ValueError(f"{shared_list.LIST_KEY} must hold 1 to {shared_list.MOST_PARTS} parts: "
-                             f"{len(entries)} added, {places} free{by}")
-        place = len(names) if before is None else names.index(before)
-        request = {**content["request"], shared_list.LIST_KEY: [*listed[:place], *entries, *listed[place:]]}
-        added = [part for part in shared_list.parts(request, most=None) if part.name not in names]
+            # Waiting can only free up to MOST_PARTS places; more entries than that can never fit.
+            refusal = ListFull if len(entries) <= shared_list.MOST_PARTS else ValueError
+            raise refusal(f"{shared_list.LIST_KEY} must hold 1 to {shared_list.MOST_PARTS} parts: "
+                          f"{len(entries)} added, {places} free{by}")
         check_bench(cwd, content["tree"], added)
         # Only the added parts can lack a class now, but the list's own commit isn't known here, only its tree.
         unknown = unknown_classes(cwd, content["tree"], request)
