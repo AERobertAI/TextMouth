@@ -157,11 +157,12 @@ final class StagedImportTests: XCTestCase {
     /// An import interrupted after staging its package, before the rename
     /// that publishes it (as a crash or forced quit would stop it), leaves a
     /// hidden package with a readable record. The next startup never adopts
-    /// it, and the next import into the folder removes it.
+    /// it, and the next import into the folder removes it, by this device's
+    /// mark in its name: another's stays for a day (B253).
     @MainActor
     func testInterruptedImportIsNeverAdoptedAndIsRemovedByTheNextImport() throws {
         let source = try makeTextSource()
-        let leftover = packageURL("\(ImportStaging.namePrefix)\(UUID().uuidString).tmb")
+        let leftover = packageURL(ImportStaging.freshName())
 
         // The observer copies the finished staged package where a crash at
         // this point would have left it, then stops the import.
@@ -593,6 +594,9 @@ final class StagedImportTests: XCTestCase {
             (".Content.md", "content (book).md"),
             (".content.md.notes.txt", "book.txt"),
             ("..md", "book.md"),
+            ("....TXT", "book.TXT"),
+            (".notes", "notes"),
+            ("...", "book"),
             (".0E984725-C51C-4BF4-9960-E1C80E27ABA0.epub", "0E984725-C51C-4BF4-9960-E1C80E27ABA0.epub"),
         ]
         for (source, staged) in cases {
@@ -616,6 +620,20 @@ final class StagedImportTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: book.bookFileURL), bytes)
         XCTAssertEqual(StoreBackup.role(of: book.bookFileURL.lastPathComponent), "content")
         XCTAssertEqual(try Data(contentsOf: source), bytes, "the listener's own file")
+    }
+
+    /// A text titled with periods alone gets a file that isn't hidden and has
+    /// its extension (FU94): New from Text names the file for the title.
+    func testATextTitledWithPeriodsGetsAVisibleFileWithItsExtension() throws {
+        for title in [".", "..", "..."] {
+            let book = try FileImportService.importText(
+                "Coil the line before stowing it.", title: title, author: "",
+                fileName: TextImportPolicy.textFilename(for: title), toFolder: folderPath
+            ).book
+
+            XCTAssertEqual(book.title, title)
+            XCTAssertEqual(book.bookFileURL.lastPathComponent, "book.txt", title)
+        }
     }
 
     /// Rebuild Library finds a book whose file an older TextMouth left hidden
