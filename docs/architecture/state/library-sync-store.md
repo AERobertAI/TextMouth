@@ -115,6 +115,8 @@ Which books go when, in `SyncCenter.backUpBooks`:
 `StoreFetch.fetch` fills a placeholder:
 - each blob goes into `Staging/`, is checked against its SHA-256 and size, and is moved in once its bytes are on the disk (`SavedFile.flushAllToDisk`), so a package never holds a half file;
 - a blob that doesn't match is `.damaged`, and what came of it is deleted at once;
+- a damaged content.md or contentIndex.json that a device read from the book's own files is left out, and the book is read here (`stageUnlessDamagedReading`, B275);
+- changes that a TextMouth before 0.6.10 sent in content.md alone go into `.editedText.json` before the first reading here (`bringEditInTextAlone`);
 - a manifest path must be plain names, never `..` or absolute (`StoreFetch.isSafe`), never the pointer's own name, and a blob named `<digest>.<ext>`;
 - each blob has 60 seconds, counting only time stalled; a cancelled fetch stops between files and the pointer says what is here, so the next fetch goes on;
 - each file is written at its manifest path, and the host sets the row's `filePath` (`syncDidFetch`), unless TextMouth has replaced the file of that name here (B235); the device's own record is kept;

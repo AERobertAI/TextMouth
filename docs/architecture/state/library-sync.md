@@ -103,6 +103,9 @@ A device's first record in a store (a joining, restored, or copied library) is s
 A missing baseline also calls for the joining stamp.
 `checkpointStamp` dates a reading place by the visit.
 It also puts every change of a value this device had, removals too, right after that value's stamp, however far ahead that one's clock was; otherwise the older value would undo the change at the next merge.
+A bookmark or a list of skipped headings can also move by itself (`SyncValueCoding.canMove`), and a move comes right after the entry too.
+So a person's change of one leaves room for 1,024 moves (`SyncStamp.nextChoice`, B278).
+Nothing else has that room: a book removed on one device would come back for its mere opening on another before.
 `latestStamp(answeredBy:)` puts a merge's repair just after what it answers so later choices can still win.
 
 ## Keys, registers, and merging
