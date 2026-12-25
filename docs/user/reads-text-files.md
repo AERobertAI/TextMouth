@@ -13,6 +13,17 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - When a scanned PDF is read again, a page that comes back with clearly fewer words, or can't be read, keeps the text it had.
   [Redo Text Extraction](settings-storage.md#redo-text-extraction) then leaves the whole book as it was, and names it among those that couldn't be read again.
 
+## When text recognition stops working
+<!-- id: text-recognition-stops; keys: disk nearly full, Text recognition has stopped working, quit and open again, scanned pages left unread; src: TextMouth/Parsers/PDFTextRecognizer.swift, TextMouth/Parsers/VisionTextRecognition.swift -->
+
+- When the disk is nearly full, macOS can take away a running program's text recognition, and then no page reads until TextMouth is opened again.
+- TextMouth stops reading there and says that text recognition has stopped working, and to quit TextMouth and open it again.
+  When the disk is still nearly full, it adds that you should free some space.
+- A scanned PDF or comic you are adding keeps the pages read before that, and TextMouth reads the others the next time you open it.
+  One with no page read is not added.
+- A book already in the library keeps its words.
+- A Pages document read from its preview is read again only with [Redo Text Extraction](settings-storage.md#redo-text-extraction).
+
 ## Pictures of pages and comic book archives
 <!-- id: pictures-comic-archives; keys: photo, PNG, TIFF, CBZ, comic, manga, ComicInfo.xml, text recognition; status: incomplete; issues: T10; src: TextMouth/Parsers/PageImageReader.swift, TextMouth/Parsers/PageImageDecoder.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouth/Parsers/PageImageText.swift, TextMouth/Parsers/PageImageWording.swift, TextMouth/Parsers/VisionTextRecognition.swift, TextMouth/Parsers/ComicPage.swift, TextMouth/Parsers/ComicPageOrder.swift, TextMouth/Parsers/LostRows.swift, TextMouth/Parsers/RecognizedTextLine.swift -->
 
@@ -44,11 +55,6 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - Pictures and comic book archives need TextMouth 0.5.0 or later: an earlier TextMouth opens a library holding one without that book.
 - A picture or comic book archive of several pages counts them as it reads their text, as in "reading its text: 3 of 12 pages", and Cancel stops it before the next page.
   Cancel Import also stops it before the first page (see [Cancel and speaking the overlay](import-progress-and-errors.md#cancel-and-speaking-the-overlay)).
-- When the disk is nearly full, macOS can take away a running program's text recognition, and then no page reads until TextMouth is opened again.
-  TextMouth stops reading there and says "Text recognition has stopped working. Quit TextMouth and open it again.", adding, when the disk is still nearly full, "The disk is nearly full, which can stop it again, so free some space."
-  A scanned PDF or comic you are adding keeps the pages read before that, and TextMouth reads the others the next time you open it; one with no page read is not added.
-  A book already in the library keeps its words.
-  A Pages document read from its preview is read again only with [Redo Text Extraction](settings-storage.md#redo-text-extraction).
 - A picture or archive with no text is refused with "No text was found in this picture." or "No text was found in the one picture of this comic book archive.", and one of several pages says "No text was found on any of the 3 pages of this picture."
 - When some pages can't be read, the alert says so, as in "Text recognition could not read 1 of 12 pages: page 3 (its picture could not be decoded)."
 - A picture that is too large is refused as in "This picture is 12,000 by 12,000 pixels, larger than the 100 megapixels TextMouth reads in one picture."
