@@ -59,7 +59,8 @@ enum PageReaderVersions {
     /// A picture without a description that stands in a heading keeps its place
     /// below it since B195, which raised no version: no words change, and no
     /// stored text tells that it lacks one, so every book would be read again.
-    /// Redo Text Extraction brings it to a book from before.
+    /// Describe Pictures finds it in the book's file and writes the text anew,
+    /// so a book from before needs nothing else.
     ///
     /// Copy protection (B28) raised no version of EPUB's: a chapter TextMouth now
     /// refuses as encrypted was read as gibberish before, and a book read
