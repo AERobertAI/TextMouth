@@ -315,6 +315,17 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertWrites(samples, british)
     }
 
+    /// A letter that "stands alone and is not followed by a period indicating an abbreviation" has the letter sign (Rule II.12.a(2)).
+    /// Print tells at a paragraph's end alone: "Vitamin C." came back as "Vitamin Can."
+    func testALetterThatEndsAParagraphHasTheLetterSign() throws {
+        try assertWrites([
+            ("Eat vitamin C.", ",EAT VITAM9 ;,C4"), ("(see Plan B.)", "7SEE ,PLAN ;,B47"), ("So am I.", ",S AM ,I4"),
+            // A numeral has none (Rule VII.30).
+            ("Chapter V.", ",*APT] ,V4"), ("Act X.", ",ACT ,X4"),
+            ("Mr. J. Lee", ",MR4 ,J4 ,LEE"), ("the U.S.", "! ,U4,S4"),
+        ], contracted)
+    }
+
     /// "Do not use the letter indicator before the words a, I, and O" (the manual, 12.1b), as liblouis did before each of them in
     /// uncontracted American braille: "a cat" was ⠰⠁⠀⠉⠁⠞ (B219).
     func testTheWordsAIAndOHaveNoLetterSign() throws {

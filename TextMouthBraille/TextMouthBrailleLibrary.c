@@ -5367,6 +5367,20 @@ is_dotted_letter(const widechar *print, int count, print_piece word) {
 }
 
 /*
+ * Whether the letter `word` ends the paragraph as a letter, "Vitamin C.": it follows a word, and the full stop after it,
+ * maybe with closing marks, is the sentence's and no abbreviation's. "I" is a word there, "so am I.", and V, X, and L
+ * are numerals far more often, "CHAPTER V.", which have no letter sign (Rule VII.30).
+ */
+static int
+is_last_letter(const widechar *print, int count, print_piece word) {
+	int end = word.next + 1;
+	if (word.next >= count || print[word.next] != '.' || word.i < 2 || !is_print_blank(print[word.i - 1]) || !is_print_letter(print[word.i - 2])) return 0;
+	if (print[word.i] == 'I' || print[word.i] == 'V' || print[word.i] == 'X' || print[word.i] == 'L') return 0;
+	while (end < count && !is_word_character(print[end]) && !is_print_blank(print[end])) end++;
+	return end == count;
+}
+
+/*
  * How the letter sign of `word` is put right: 1 where it has one, -1 where it has none,
  * and 0 where it stays as liblouis writes it.
  * - A letter with 's has one (`is_letter_with_s`), and one that an apostrophe leaves
@@ -5384,6 +5398,9 @@ is_dotted_letter(const widechar *print, int count, print_piece word) {
  *   brackets in British braille, "(a)" (5.6.2).
  * - "Do not use the letter indicator before the words a, I, and O" (the manual, 12.1b),
  *   as liblouis does in uncontracted American braille.
+ * - A letter that is "not followed by a period indicating an abbreviation" has one in
+ *   American braille (Rule II.12.a(2)). Print shows which period it is at a paragraph's end
+ *   alone (`is_last_letter`): "Vitamin C." came back as "Vitamin Can."
  */
 static int
 letter_sign(int rules, const widechar *print, int count, print_piece word, const capital_range *capitals) {
@@ -5399,6 +5416,7 @@ letter_sign(int rules, const widechar *print, int count, print_piece word, const
 	if (rules == RULES_BRITISH && is_dotted_letter(print, count, word)) return -1;
 	if ((after == '/' && word.next + 1 < count && is_print_letter(print[word.next + 1])) || (before == '/' && word.i > 1 && is_print_letter(print[word.i - 2])))
 		return rules == RULES_BRITISH ? 1 : -1;
+	if (rules == RULES_AMERICAN && is_last_letter(print, count, word)) return 1;
 	if (letter > 'z' || strchr("AIOaio", (char)letter) == NULL) return 0;
 	if (is_compound_hyphen(print, word.next, count) || is_compound_hyphen(print, word.i - 1, count)) {
 		if (rules == RULES_AMERICAN && word.next + 1 < count && is_print_digit(print[word.next + 1])) return 1;
