@@ -408,6 +408,12 @@ enum PageReaderVersions {
     /// the next launch reads again by itself.
     static func offersBetterReading(of book: Book) -> Bool {
         guard let reader = offeredReaders[book.format], let stamp = book.pageReaderVersion, !isTriedAgain(stamp) else { return false }
+        #if os(iOS)
+        #if DEBUG
+        // An interface test's scan was imported just now.
+        if PhoneLaunchRequest.scanText(ProcessInfo.processInfo.environment) != nil { return true }
+        #endif
+        #endif
         return version(of: stamp) == reader.before
     }
 

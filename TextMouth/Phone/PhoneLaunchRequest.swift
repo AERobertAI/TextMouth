@@ -1,5 +1,8 @@
 import Foundation
+import os
+import PDFKit
 import TextMouthBase
+import TextMouthParsers
 
 // The whole of this file is compiled into debug builds only: each of its
 // uses (the iPhone's two delegates, its Export sheet, and the stand-in feed
@@ -51,6 +54,9 @@ import TextMouthBase
 ///
 /// With `formattedWindowVariable`, the reader's formatted text shows more of a long chapter at once than it does for a
 /// listener, so that VoiceOver is timed there (FR95).
+///
+/// With `scanVariable`, the pages of a scan are read as the text given, by no text recognition, and the book is taken for
+/// one an older TextMouth read, so that a UI test meets the questions about a scan (FU98, B225).
 ///
 /// With `keyboardVariable`, the launch takes a hardware keyboard to be connected, so that its menus and VoiceOver actions
 /// name their keys (FR22). Without it, a sandboxed launch has none, whatever the simulator tells.
@@ -141,6 +147,14 @@ enum PhoneLaunchRequest {
         sandboxText(formattedWindowVariable, environment).flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil }
     }
 
+    /// Some text: what each page of a scan is read as the first time (`PhoneUITestRecognizer`).
+    static let scanVariable = "TEXTMOUTH_UI_SCAN"
+
+    /// The text `environment` has a scan's pages read as, in a sandbox alone; nil without one.
+    static func scanText(_ environment: [String: String]) -> String? {
+        sandboxText(scanVariable, environment)
+    }
+
     /// Whether `environment` asks for a sandbox, as the runtime decides it at
     /// launch (`TextMouthRuntime.asksForUITestSandbox(_:)`): only the exact
     /// value "1", so an empty or mistyped value leaves the app as it is.
@@ -214,6 +228,24 @@ enum PhoneLaunchRequest {
     static func exportFolder(_ environment: [String: String]) -> URL? {
         guard let path = environment[exportFolderVariable], path.hasPrefix("/") else { return nil }
         return URL(fileURLWithPath: path, isDirectory: true)
+    }
+}
+
+/// Stands in for text recognition in a UI test's launch (`PhoneLaunchRequest.scanVariable`): reads each page of a scan as
+/// `words` the first time, and as the first word alone from then on, so that a scan read again comes back poorer (B225).
+final class PhoneUITestRecognizer: PDFPageTextRecognizer {
+    private let words: String
+    /// The pages read so far, by their place in the document.
+    private let read = OSAllocatedUnfairLock(initialState: Set<Int>())
+
+    init(words: String) {
+        self.words = words
+    }
+
+    func recognizeLines(in region: CGRect, of page: PDFPage) throws -> [PDFRecognizedLine] {
+        let index = page.document?.index(for: page) ?? 0
+        let isFirst = read.withLock { $0.insert(index).inserted }
+        return [PDFRecognizedLine(text: isFirst ? words : String(words.prefix { $0 != " " }), bounds: region)]
     }
 }
 
