@@ -90,6 +90,12 @@ final class BrailleUebFixesTests: BrailleReadingTestCase {
         }
     }
 
+    /// "ed" and "for" are the cells of a circle (11.7), which stands alone: "Bedford" read "B○d".
+    func testEdForInsideAWordIsNoCircle() throws {
+        try assertFixed([(",B$=D%IRE", "Bedfordshire"), (",,B$=D1 &", "BEDFORD, and")])
+        try assertUnchanged([("$= IS", "\u{25CB} is"), ("8$=0", "\"\u{25CB}\"")])
+    }
+
     /// Letters in capitals after ⠰ are all capitals: "CD" read "Cd", and "CD-ROM" "Cd-ROM".
     func testLettersInCapitalsAreAllCapitals() throws {
         try assertFixed([

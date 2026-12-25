@@ -118,6 +118,7 @@
 /* The cells of contracted braille's wordsigns EBAE writes together (`fix_ebae_cells`). */
 #define CELL_AND CELL(D1 | D2 | D3 | D4 | D6)      /* ⠯ "and"; after ⠸, computer braille goes on in the next line */
 #define CELL_FOR CELL(D1 | D2 | D3 | D4 | D5 | D6) /* ⠿ "for" */
+#define CELL_1246 CELL(D1 | D2 | D4 | D6)          /* ⠫ "ed", and UEB's sign of a shape */
 #define CELL_OF CELL(D1 | D2 | D3 | D5 | D6)       /* ⠷ "of" */
 #define CELL_THE CELL(D2 | D3 | D4 | D6)           /* ⠮ "the" */
 #define CELL_WITH CELL(D2 | D3 | D4 | D5 | D6)     /* ⠾ "with" */
@@ -4507,6 +4508,11 @@ take_ueb_sign(const widechar *cells, int i, int n, ueb_modes *modes, unsigned ch
 			return 3;
 		}
 		return 0;
+	case CELL_1246:
+		/* "Bedford" ⠠⠃⠫⠿⠙, where liblouis read the two signs as those of a circle, "B○d". A shape begins with a blank or a mark. */
+		if (next != CELL_FOR || i == 0 || !is_letter_cell(cells[i - 1]) || modes->number || modes->grade != GRADE_2) return 0;
+		put_letters(bare, "ed");
+		return 1;
 	case CELL_45:
 		if (is_ueb_ligature(cells, i, n)) {
 			prints[i + 2] |= PRINT_JOINED;
