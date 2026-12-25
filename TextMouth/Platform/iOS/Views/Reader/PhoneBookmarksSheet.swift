@@ -7,8 +7,9 @@ import SwiftUI
 ///
 /// Thin over `PhoneBookmarksModel`, which orders the rows, names them in the
 /// Mac's words, and decides where focus goes; the changes are the reader's
-/// own. The reader isn't observed: the rows are built when the sheet opens
-/// and again after each change the listener makes.
+/// own. The sheet follows the reader's bookmarks alone (`listed`): the rows
+/// are built when the sheet opens, and again after each change, the
+/// listener's or one that a sync brings from another device (B214).
 struct PhoneBookmarksSheet: View {
     /// The reader whose bookmarks the sheet lists.
     let reader: ReaderViewModel
@@ -20,6 +21,8 @@ struct PhoneBookmarksSheet: View {
 
     /// The rows, in book order.
     @State private var model: PhoneBookmarksModel
+    /// The reader's bookmarks, republished only when they change.
+    @StateObject private var listed: ReaderSnapshot<[Bookmark]>
     /// The place being read as the sheet opened, for its first focus.
     @State private var openingFocus: Focus
     @State private var openingRow = VoiceOverLandingRow()
@@ -43,6 +46,7 @@ struct PhoneBookmarksSheet: View {
         self.noteJumped = noteJumped
         let model = PhoneBookmarksModel(reader: reader)
         _model = State(initialValue: model)
+        _listed = StateObject(wrappedValue: ReaderSnapshot(of: reader) { $0.bookmarks })
         _openingFocus = State(initialValue: Focus(model.openingFocus(at: PhoneBookmarkPlace(readingIn: reader))))
     }
 
@@ -139,6 +143,12 @@ struct PhoneBookmarksSheet: View {
             }
         }
         .phoneSheetEscape { dismiss() }
+        // A change made in this sheet has its rows already. One from another device moves no focus: each row keeps its
+        // identity, and VoiceOver stays on its own.
+        .onChange(of: listed.value) { _, _ in
+            let latest = PhoneBookmarksModel(reader: reader)
+            if latest.rows != model.rows { model = latest }
+        }
     }
 
     /// The reader's key for adding a bookmark, taken while the list is empty,

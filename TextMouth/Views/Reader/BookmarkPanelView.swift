@@ -93,8 +93,9 @@ struct BookmarkPanelView: View {
     @State private var focusRequest = BookmarkPanelFocusRequest()
     #if os(macOS)
     /// Whether the bookmarks have been too many, since the panel opened, for
-    /// all their rows to be made at once. Deleting a few then doesn't bring
-    /// the other list, whose new rows VoiceOver would have to find again.
+    /// all their rows to be made at once (`chooseListForRows()`). Deleting a
+    /// few then doesn't bring the other list, whose new rows VoiceOver would
+    /// have to find again.
     @State private var drawsRowsInViewOnly = false
     #endif
     /// The list control with keyboard focus: a bookmark's row or the Add
@@ -125,7 +126,11 @@ struct BookmarkPanelView: View {
             .navigationTitle(viewModel.book.title)
             .onAppear {
                 rebuildRows()
+                chooseListForRows()
                 requestFocus(Self.openingFocusTarget(for: viewModel))
+            }
+            .onChange(of: mode) { _, _ in
+                chooseListForRows()
             }
             .onChange(of: shown.value.bookmarks) { _, _ in
                 rebuildRows()
@@ -498,8 +503,16 @@ extension BookmarkPanelView {
     /// Rebuild the list's rows from the reader's bookmarks, in list order.
     private func rebuildRows() {
         rows = Self.listOrder(of: viewModel.bookmarks).map(bookmarkRow(for:))
+    }
+
+    /// Chooses the list the bookmarks are drawn in, by their number. Only as
+    /// the panel opens, and as it goes to or from the note's step, when no
+    /// list is on screen or it is drawn anew in any case: a bookmark that a
+    /// sync brings while VoiceOver is in the list never puts the other list,
+    /// all of new elements, in its place (B214).
+    private func chooseListForRows() {
         #if os(macOS)
-        if LongListRule.applies(rows: rows.count, controlsInEach: BookmarkCommand.allCases.count) { drawsRowsInViewOnly = true }
+        if LongListRule.applies(rows: viewModel.bookmarks.count, controlsInEach: BookmarkCommand.allCases.count) { drawsRowsInViewOnly = true }
         #endif
     }
 }
