@@ -203,7 +203,9 @@ final class RemovalOutcomeTests: XCTestCase {
     func testABookIsNotDeletedWhoseFilesAreAnothers() throws {
         try withRemovalPreferences(confirmsFirst: true, movesToTrash: false) {
             let folder = BookFolder(name: "Shelf-\(UUID().uuidString)")
-            let owner = try makePackagedBook("Atlas", in: folder.fullPath)
+            let place = TextMouthPaths.libraryDir.appendingPathComponent(folder.fullPath, isDirectory: true)
+            addTeardownBlock { try? FileManager.default.removeItem(at: place) }
+            let owner = try makePackagedBook("Atlas", folderPath: folder.fullPath)
             var sharer = Book(title: "Atlas, Volume 2", format: .txt, filePath: owner.filePath, md5Hash: "another", folderPath: folder.fullPath)
             sharer.tmbDirectoryName = owner.tmbDirectoryName
             let model = LibraryViewModel(initializeServices: false)
@@ -810,30 +812,6 @@ final class RemovalOutcomeTests: XCTestCase {
         }
         XCTFail("The deletion guard accepted \(book.title), which has no package name")
         return ""
-    }
-
-    /// A managed book with a real package in the folder `folderPath` of the
-    /// test root's library, by default at its top, removed when the test ends
-    /// if it is still there, with its folder.
-    private func makePackagedBook(_ title: String, in folderPath: String = "") throws -> Book {
-        try TextMouthPaths.ensureDirectoryStructure()
-        let packageName = "RemovalFixture-\(UUID().uuidString).tmb"
-        let package = TextMouthPaths.tmbPath(folderPath: folderPath, tmbName: packageName)
-        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
-        let made = folderPath.isEmpty ? package : package.deletingLastPathComponent()
-        addTeardownBlock { try? FileManager.default.removeItem(at: made) }
-        let content = package.appendingPathComponent("book.txt")
-        try Data("Removal fixture".utf8).write(to: content)
-        let book = Book(
-            title: title,
-            format: .txt,
-            filePath: content.path,
-            md5Hash: "removal-\(UUID().uuidString)",
-            folderPath: folderPath,
-            tmbDirectoryName: packageName
-        )
-        try book.saveBookInfoThrowing()
-        return book
     }
 }
 
