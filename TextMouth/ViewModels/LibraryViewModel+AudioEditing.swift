@@ -119,9 +119,9 @@ extension LibraryViewModel {
     /// the original at once).
     ///
     /// A file written under a new name, as an MP3 book's becomes an .m4a,
-    /// replaces the old one only once the book's record names it: the old
-    /// file is deleted after the record is written, so a crash between them
-    /// leaves the book playable.
+    /// replaces the old one only once the library and the book's record name
+    /// it: the old file is deleted after both are written, so a crash before
+    /// that leaves the book playable.
     ///
     /// The book's bookmarks and saved reading position follow the sound
     /// along `timeRoute`, the way from the file as it is to the edited audio
@@ -129,7 +129,8 @@ extension LibraryViewModel {
     /// chapters as they lay over the file before the save and after it
     /// (`AudioEditPlaces`); without a route they stay where they are.
     /// - Throws: `AudioEditError.bookNotInLibrary`, `.bookIsOpen` for a book
-    ///   open in a reader, or the render's errors.
+    ///   open in a reader, `.audioInCloud` (`requireWholeAudio(of:)`), or the
+    ///   render's errors.
     func saveAudioEdits(
         ofBook bookID: UUID,
         audioFile: String? = nil,
@@ -215,7 +216,11 @@ extension LibraryViewModel {
             "AUDIO_EDITS_SAVED: \(updated.title): \(String(format: "%.3f", saved.render.duration)) seconds"
                 + (saved.render.replacedFile == nil ? "" : ", written under a new name")
         )
-        if let replaced = saved.render.replacedFile {
+        // The library on the disk names the new file before the old one goes, as
+        // the record does (`retireReplacedAudio`): should TextMouth end in
+        // between, its next launch finds the file the book names. A library that
+        // can't be written now still names the old file, which stays.
+        if let replaced = saved.render.replacedFile, LibraryPersistenceService.saveAndWait(library) {
             await retireReplacedAudio(replaced, of: updated, place: place, savedAs: saved.render.audioFile)
         }
         sweepAudioOriginalsInBackground()
@@ -226,6 +231,18 @@ extension LibraryViewModel {
             rendered: true,
             chapterMarkersLeftOut: saved.render.chapterMarkersLeftOut
         )
+    }
+
+    /// Throws `AudioEditError.audioInCloud` while any audio file of `book` is
+    /// still to be downloaded, whichever track the edits are of. A save reads
+    /// every track afresh: one that isn't here would lose its chapter, and a
+    /// bookmark in it would name another. Lists the package, so call it off
+    /// the main thread.
+    nonisolated static func requireWholeAudio(of book: Book) throws {
+        let access = MaintenanceFileAccess.live
+        if let away = access.fileInCloud(of: book, reading: .content), access.canBeDownloaded(away) {
+            throw AudioEditError.audioInCloud
+        }
     }
 
     /// Makes what renders the filters and gain changes of a book's edits on
@@ -268,6 +285,7 @@ extension LibraryViewModel {
         now: Date,
         progress: (@Sendable (Double) -> Void)?
     ) throws -> RenderedBook {
+        try requireWholeAudio(of: book)
         let previousLayout = readsLayout ? try? BookContentAnalysisService.load(book: book).index : nil
         let render = try AsyncBridge.waitForResult {
             try await AudioEditBookRender.run(request, now: now, progress: progress)

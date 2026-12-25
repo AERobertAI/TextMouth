@@ -305,14 +305,7 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
     /// moment finds the book's file at its next launch.
     func testTheSavedLibraryNamesTheNewFileOnceTheOldOneIsGone() async throws {
         let (world, aac) = try makeWorld("MPEG-4 Saved")
-        let packageName = "\(UUID().uuidString).tmb"
-        let file = TextMouthPaths.tmbPath(folderPath: world.folder.path, tmbName: packageName).appendingPathComponent("Elegy.ogg")
-        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Self.ogg.write(to: file)
-        let book = try world.indexAndList(Book(
-            title: "Elegy", format: .audio, filePath: file.path, md5Hash: UUID().uuidString,
-            folderPath: world.folder.path, tmbDirectoryName: packageName
-        ), lasting: 1)
+        let (book, file) = try makeElegy(in: world)
 
         let result = await convert(book, in: world)
         let saved = LibraryPersistenceService.load().library?.books.first { $0.id == book.id }
@@ -365,7 +358,90 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
         XCTAssertEqual(saved.files.map(\.sentences), transcript.files.map(\.sentences))
     }
 
+    /// A file that takes a new name brings along what the book keeps under
+    /// its old one: its transcript, and the audio editor's edit that waits to
+    /// be saved and its marker. The sound is the same, so all of them fit.
+    func testTheTranscriptAndTheEditsFollowAFileToItsNewName() async throws {
+        let (world, _) = try makeWorld("MPEG-4 Followed")
+        let (book, file) = try makeElegy(in: world)
+        try installTranscript(of: [("Elegy.ogg", file)], for: book)
+        var list = AudioEditList(audioFile: "Elegy.ogg")
+        list.record(.trimEnd(at: 0.5), at: TranscriptFixtures.date)
+        list.setMarkers([AudioEditMarker(id: UUID(), time: 0.25, name: "Retake")])
+        try AudioEditHistoryStore.update(package: book.tmbDirectory, bookFile: "Elegy.ogg") { $0.setList(list) }
+
+        let result = await convert(book, in: world)
+
+        XCTAssertEqual(result, .converted(tracks: 1))
+        let row = try XCTUnwrap(world.library.bookByID(book.id))
+        XCTAssertEqual(row.bookFileURL.lastPathComponent, "Elegy.m4a")
+        try assertTranscriptIsShown(of: row, describing: ["Elegy.m4a"])
+        guard case .found(let history, .editsFile) = AudioEditHistoryStore.read(fromPackage: row.tmbDirectory, bookFile: "Elegy.m4a") else {
+            return XCTFail("The edit history went")
+        }
+        list.renameFile(to: "Elegy.m4a")
+        XCTAssertEqual(history.files, [list])
+    }
+
+    /// In a book of tracks whose transcript describes files of both kinds,
+    /// one that takes a new name and one that keeps its own, it goes on
+    /// describing them all, and a reader open on the book goes on showing it.
+    func testTheTranscriptFollowsTracksOfBothKinds() async throws {
+        let (world, _) = try makeWorld("MPEG-4 Both Kinds")
+        let (book, tracks) = try makeBookOfTracks(endingWith: "03.ogg", holding: Self.ogg, in: world)
+        try installTranscript(of: ["03.ogg", "02.m4a", "01.wav"].map { ($0, tracks.appendingPathComponent($0)) }, for: book)
+        let reader = world.openReader(for: book)
+        await waitForReaderToLoadYielding(reader)
+        XCTAssertNotNil(reader.content?.transcript)
+
+        let result = await convert(book, in: world)
+
+        XCTAssertEqual(result, .converted(tracks: 2))
+        let isRenamed = await eventually(timeout: 30) { reader.content?.contentIndex.chapters.first?.audioFilePath == "03.m4a" }
+        XCTAssertTrue(isRenamed, "The reader never took the tracks' new names")
+        XCTAssertNotNil(reader.content?.transcript, "The reader let go of the transcript")
+        let row = try XCTUnwrap(world.library.bookByID(book.id))
+        try assertTranscriptIsShown(of: row, describing: ["03.m4a", "02.m4a", "01.wav"])
+    }
+
     // MARK: - Fixtures
+
+    /// "Elegy", a book of one Ogg file, which takes a new name when it is
+    /// converted, and that file.
+    private func makeElegy(in world: IntegrationWorld) throws -> (book: Book, file: URL) {
+        let packageName = "\(UUID().uuidString).tmb"
+        let file = TextMouthPaths.tmbPath(folderPath: world.folder.path, tmbName: packageName).appendingPathComponent("Elegy.ogg")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Self.ogg.write(to: file)
+        let book = try world.indexAndList(Book(
+            title: "Elegy", format: .audio, filePath: file.path, md5Hash: UUID().uuidString,
+            folderPath: world.folder.path, tmbDirectoryName: packageName
+        ), lasting: 1)
+        return (book, file)
+    }
+
+    /// Gives `book` a transcript of one sentence in each of `files`, by their
+    /// paths in it, as they are now. Nothing measures the files.
+    private func installTranscript(of files: [(path: String, url: URL)], for book: Book) throws {
+        var transcript = TranscriptFixtures.transcript(files.map { file in
+            (path: file.path, duration: 1_000, sentences: [TranscriptFixtures.sentence("Gulls circle the quay.", from: 0, to: 900)])
+        })
+        for index in transcript.files.indices {
+            transcript.files[index].fingerprint = try XCTUnwrap(FileFingerprint(of: files[index].url, hasher: .md5))
+        }
+        try TranscriptStore.install(transcript, for: book)
+    }
+
+    /// Checks that `book` shows its transcript, which describes `paths`.
+    private func assertTranscriptIsShown(of book: Book, describing paths: [String], line: UInt = #line) throws {
+        let index = try BookContentAnalysisService.load(book: book).index
+        XCTAssertNotNil(TranscriptTextLoader.load(for: book, audioIndex: index).text, "The book no longer shows its transcript", line: line)
+        guard case .found(let saved) = TranscriptStore.read(from: book.tmbDirectory) else {
+            return XCTFail("The transcript went", line: line)
+        }
+        XCTAssertEqual(saved.files.map(\.path), paths, line: line)
+        XCTAssertEqual(saved.files.flatMap(\.sentences).map(\.text), paths.map { _ in "Gulls circle the quay." }, line: line)
+    }
 
     /// Has each conversion in `world`, or the first alone, add a byte to the
     /// file it reads, once the stand-in has made its copy.
