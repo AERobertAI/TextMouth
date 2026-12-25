@@ -45,6 +45,19 @@ extension LibraryViewModel {
         return true
     }
 
+    /// Whether the Library's Remove asks before it takes `books`: when the
+    /// listener wants it to, or an open download would close.
+    func asksBeforeRemoving(_ books: [Book]) -> Bool {
+        removalPreferences.confirmsFirst || closesOpenDownload(among: books)
+    }
+
+    /// Whether the removal of `books` closes an episode or article that is
+    /// open, or plays. Deleting a download asks then, and only then (B273).
+    func closesOpenDownload(among books: [Book]) -> Bool {
+        let (playing, open, _) = whatStops(with: books.filter(\.isFeedItem))
+        return playing != nil || !open.isEmpty
+    }
+
     /// What the removal of `books` stops: the one that plays, the others that
     /// are open, in a reader or the audio editor, and the conversions of the
     /// audio of any. None is of a book that stays for the work on it.

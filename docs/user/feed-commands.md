@@ -95,7 +95,7 @@ Delete Download, the library's Remove of episodes and articles, Delete Episode�
 368” is being transcribed, and deleting its download now would lose the transcript.
 Wait until the transcription ends, or cancel it, then try again."; TextMouth's own rules wait for such a download instead, and for an episode whose text is open in an editor with Edit Text, which your own deletions don't wait for.
 They close a download that is open in a reader, and stop the conversion of its audio; Delete Download and Remove keep your place.
-A question that comes first [says so](library-window.md#removing-a-book-that-is-in-use); the row's own Delete Download asks nothing.
+A question that comes first [says so](library-window.md#removing-a-book-that-is-in-use); the row's own Delete Download asks only when the item is open or playing.
 A downloaded episode's book row offers these beside the book's own commands, less Move to Folder… and Edit Audio…, which an episode or article never offers while it belongs to its feed.
 Edit Text in Default Editor and Edit Text With… are left out too: an article never offers them, and an episode offers them once it is transcribed (see [Transcribing an audiobook](transcribing.md)).
 
@@ -179,7 +179,7 @@ Its place, bookmarks, and transcript, if it has any, are kept, and it can be dow
 And VoiceOver hears what it did a moment after the question has closed, naming only what each kept download holds, as in "Moved the download of “Ep.
 368” to the Trash.
 Its place and bookmarks are kept.", or "Deleted 3 downloads permanently.
-The places and transcripts of 2 of them are kept."; with that setting off it deletes at once, and VoiceOver hears the same at once.
+The places and transcripts of 2 of them are kept."; with that setting off it asks only when one of them is open or playing, and otherwise deletes at once, and VoiceOver hears the same at once.
 A selection holding books too asks as for any books, and its Remove from Library Only leaves the episodes and articles, saying "It belongs to its feed while it is downloaded.
 Delete Download removes its file and keeps its place and bookmarks."
 A feed's record keeps every item you played, and every item whose place it keeps, whatever its List and download choice lists.

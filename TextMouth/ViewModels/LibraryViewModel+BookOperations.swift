@@ -17,12 +17,13 @@ extension LibraryViewModel {
         removeBooks([book])
     }
 
-    /// Request removal of one or more books — shows confirmation if enabled.
+    /// Request removal of one or more books — shows confirmation if enabled,
+    /// or if it closes an open download (`asksBeforeRemoving(_:)`).
     /// Without one, a removal of feed items alone says at once what it did
     /// and kept, no dialog closing over the words.
     func removeBooks(_ books: [Book]) {
         guard !books.isEmpty, !refusesRemoval(of: books) else { return }
-        if configService.config.confirmBeforeDelete {
+        if asksBeforeRemoving(books) {
             pendingRemoveBooks = books
             showRemoveBookDialog = true
         } else {

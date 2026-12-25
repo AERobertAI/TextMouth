@@ -1407,7 +1407,7 @@ struct PhoneLibraryView: View {
             move(book, direction: action == .moveUp ? -1 : 1)
         case .remove:
             guard !library.refusesRemoval(of: [book]) else { return }
-            if RemovalPreferencesModel.shared.preferences.confirmsFirst {
+            if library.asksBeforeRemoving([book]) {
                 alert = .removal(book)
             } else {
                 remove(book)

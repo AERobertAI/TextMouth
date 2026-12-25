@@ -17,11 +17,16 @@ import XCTest
 final class PhoneFeedDeletionTests: XCTestCase {
     // MARK: - Each Command
 
-    /// Delete Download on the episode's row asks nothing. The package it leaves keeps the place saved as the reader closed.
+    /// Delete Download on the episode's row, once its question is confirmed. One being transcribed or exported is refused
+    /// without a question. The package it leaves keeps the place saved as the reader closed.
     func testDeleteDownloadClosesTheReader() async throws {
         let episode = try await deletingAnOpenEpisode("PhoneDeleteDownload", refusal: Self.feedsRefusal) { episode in
             try episode.perform(.deleteDownload)
-            return episode.takeRefusal()
+            let question = episode.presenter.confirmation
+            if let question { episode.presenter.confirm(question, in: episode.context) }
+            let refusal = episode.takeRefusal()
+            XCTAssertEqual(question == nil, refusal != nil, "It asked about a download that stays, or closed one unasked")
+            return refusal
         }
         XCTAssertEqual(episode.keptPlace, OpenEpisode.place.characterOffset)
     }
@@ -118,8 +123,8 @@ final class PhoneFeedDeletionTests: XCTestCase {
 
     // MARK: - A Download Being Converted
 
-    /// Delete Download, Delete Episode…, and Delete Feed… stop the conversion of the episode's audio before its files go
-    /// (FU81), and the two that ask say so.
+    /// Delete Download, Delete Episode…, and Delete Feed… stop the conversion of the audio of an episode that isn't open
+    /// before its files go (FU81), and the two that ask say so.
     func testEachDeletionStopsTheConversionFirst() async throws {
         let commands: [(name: String, run: @MainActor (OpenEpisode) throws -> Void)] = [
             ("Delete Download", { try $0.perform(.deleteDownload) }),
@@ -138,6 +143,7 @@ final class PhoneFeedDeletionTests: XCTestCase {
         for (name, run) in commands {
             let episode = try await OpenEpisode(self, label: "PhoneDeleteConverting")
             let library = episode.world.library
+            library.openBookIDs = []
             var wasListed: Bool?
             library.oggConversion.enqueueUntilCancelled(bookID: episode.book.id) {
                 wasListed = library.bookByID(episode.book.id) != nil
@@ -152,6 +158,62 @@ final class PhoneFeedDeletionTests: XCTestCase {
     }
 
     // MARK: - The Questions
+
+    /// Delete Download asks, as the other removals do, while the episode is open or plays, and nothing closes or goes before
+    /// the answer. Of an episode that is neither it asks nothing.
+    func testDeleteDownloadAsksOnlyWhileTheEpisodeIsOpen() async throws {
+        let episode = try await OpenEpisode(self, label: "PhoneDeleteDownloadAsks")
+        let (library, presenter, title) = (episode.world.library, episode.presenter, episode.book.title)
+
+        try episode.perform(.deleteDownload)
+        let question = try XCTUnwrap(presenter.confirmation, "The open episode's download was deleted unasked")
+        XCTAssertEqual(question.title, "Delete Download?")
+        XCTAssertEqual(question.confirmTitle, "Delete Download")
+        XCTAssertTrue(question.message.hasSuffix(" “\(title)”, which is open, closes."), question.message)
+        library.playingBookID = { episode.book.id }
+        try episode.perform(.deleteDownload)
+        let whilePlaying = try XCTUnwrap(presenter.confirmation).message
+        XCTAssertTrue(whilePlaying.hasSuffix(" “\(title)” stops playing and closes."), whilePlaying)
+
+        // Cancel.
+        presenter.confirmation = nil
+        XCTAssertEqual(episode.closings, 0)
+        XCTAssertNotNil(library.bookByID(episode.book.id))
+
+        library.playingBookID = { nil }
+        library.openBookIDs = []
+        try episode.perform(.deleteDownload)
+        XCTAssertNil(presenter.confirmation, "It asked about an episode that isn't open")
+        XCTAssertNil(library.bookByID(episode.book.id))
+    }
+
+    /// The Library's Remove, where the listener has it ask nothing, still asks before it closes an open download: once for
+    /// all of them, counting the open ones. With none open they go at once.
+    func testRemoveAsksAboutOpenDownloadsWhereItAsksNothingElse() async throws {
+        let service = ConfigService.shared
+        let confirmsFirst = service.config.confirmBeforeDelete
+        service.config.confirmBeforeDelete = false
+        defer { service.config.confirmBeforeDelete = confirmsFirst }
+        let episode = try await OpenEpisode(self, label: "PhoneRemoveAsks", downloads: 3)
+        let (library, books) = (episode.world.library, episode.books)
+
+        library.openBookIDs = Set(books.prefix(2).map(\.id))
+        library.removeBooks(books)
+        XCTAssertTrue(library.showRemoveBookDialog, "Open episodes were deleted unasked")
+        XCTAssertEqual(library.pendingRemoveBooks.map(\.id), books.map(\.id))
+        let choice = RemovalChoiceWording(books: books, movesToTrash: false)
+        XCTAssertEqual(choice.title, "Delete 3 Downloads?")
+        let message = library.deletionMessage(choice.message(syncIsOn: false), deleting: books)
+        XCTAssertTrue(message.hasSuffix(" 2 open books close."), message)
+
+        // Cancel.
+        library.showRemoveBookDialog = false
+        library.pendingRemoveBooks = []
+        library.openBookIDs = []
+        recordingAnnouncements { library.removeBooks(books) }
+        XCTAssertFalse(library.showRemoveBookDialog, "It asked with nothing open")
+        XCTAssertEqual(books.filter { library.bookByID($0.id) != nil }.map(\.title), [])
+    }
 
     /// Each question before a deletion of the open episode says last that it closes, or, while it plays, that it stops
     /// playing too. Another book's playing is not said.
@@ -362,18 +424,21 @@ private final class OpenEpisode {
     let feed: Feed
     /// The first episode's download.
     let book: Book
+    /// Every episode's that was downloaded.
+    let books: [Book]
     /// Holds the commands' questions and refusals.
     let presenter = LibraryFeedsPresenter()
     /// How many times the reader was closed with the episode open.
     private(set) var closings = 0
 
-    /// An open episode for `test`, whose data directory `label` names.
-    init(_ test: XCTestCase, label: String) async throws {
+    /// An open episode for `test`, whose data directory `label` names, the first of the feed's `downloads`.
+    init(_ test: XCTestCase, label: String, downloads: Int = 1) async throws {
         world = try FeedTestWorld(test, label: label)
         let made = try await test.feedWithDownloads(
-            episodes: 2, downloading: 1, in: world, into: .newFolder(inParentPath: world.folder.path)
+            episodes: max(2, downloads), downloading: downloads, in: world, into: .newFolder(inParentPath: world.folder.path)
         )
         feed = made.feed
+        books = made.books
         book = try XCTUnwrap(made.books.first)
         presenter.announce = { _, _ in }
         world.library.recentlyDeleted = RecentlyDeletedBooks()
