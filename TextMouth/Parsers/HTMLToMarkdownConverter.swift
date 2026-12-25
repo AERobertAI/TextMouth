@@ -212,14 +212,43 @@ package enum HTMLToMarkdownConverter {
         }
     }
 
-    /// The numbered list written last, so that one straight after it is kept
-    /// apart from it (`convertListItems`).
+    /// The numbered list written last in a buffer, so that one straight after
+    /// it is kept apart from it (`convertListItems`). As with `TrailingMarkers`,
+    /// each buffer the conversion writes has its own.
     private final class LastNumberedList {
         /// What stands after its numbers, "." or ")".
-        var delimiter: Character = "."
-        /// How long the Markdown was at the list's last word (`wordsEnd`);
-        /// nil when the list written last has no numbers.
-        var end: Int?
+        private var delimiter: Character = "."
+        /// How long the buffer was at the list's last word (`wordsEnd`), 0 when
+        /// the list stands before the buffer, and nil before any list.
+        private var end: Int?
+
+        /// Whether nothing but white space follows the list in `buffer`.
+        func ends(_ buffer: String) -> Bool { end == HTMLToMarkdownConverter.wordsEnd(of: buffer) }
+
+        /// What stands after the numbers of a list that begins at the end of `buffer`.
+        func nextDelimiter(in buffer: String) -> Character { ends(buffer) && delimiter == "." ? ")" : "." }
+
+        /// Notes that `buffer` ends with a list whose numbers end in `delimiter`.
+        func note(_ delimiter: Character, endOf buffer: String) {
+            self.delimiter = delimiter
+            end = HTMLToMarkdownConverter.wordsEnd(of: buffer)
+        }
+
+        /// The memory of a buffer that is to stand at the end of `buffer`.
+        func ofPart(after buffer: String) -> LastNumberedList {
+            let list = LastNumberedList()
+            if ends(buffer) { (list.delimiter, list.end) = (delimiter, 0) }
+            return list
+        }
+
+        /// Takes over the list that `part`, whose memory is `list` and which now
+        /// stands at the end of `buffer`, ends with. False when it ends with none.
+        @discardableResult
+        func take(_ list: LastNumberedList, endOf part: String, in buffer: String) -> Bool {
+            guard list.end != 0, list.ends(part) else { return false }
+            note(list.delimiter, endOf: buffer)
+            return true
+        }
     }
 
     /// What conversion knows about the position of the node it converts.
@@ -237,8 +266,8 @@ package enum HTMLToMarkdownConverter {
         var includesPages: Bool
         /// The ids whose pages are written already (PG05).
         let writtenPageIDs = WrittenPageIDs()
-        /// The numbered list written last.
-        let lastNumberedList = LastNumberedList()
+        /// The numbered list written last in the buffer being written.
+        private(set) var lastNumberedList = LastNumberedList()
         /// Where the page markers that end the buffer being written begin; a
         /// buffer of its own has a `TrailingMarkers` of its own.
         var trailing = TrailingMarkers()
@@ -250,6 +279,16 @@ package enum HTMLToMarkdownConverter {
         /// What the cells of the outermost row being converted hold; nil
         /// outside the rows read with commas, where nothing asks.
         var tally: Tally?
+
+        /// This context for a buffer of its own, with memories of its own: one
+        /// that is to stand at the end of `buffer`, or, without it, inside an
+        /// item or a quotation, where no list goes on.
+        func forPart(after buffer: String? = nil) -> Context {
+            var part = self
+            part.trailing = TrailingMarkers()
+            part.lastNumberedList = buffer.map(lastNumberedList.ofPart(after:)) ?? LastNumberedList()
+            return part
+        }
 
         /// Whether any page marker may be written: pages are included and the
         /// document names a page or can hold a page-break element (PG05).
@@ -394,9 +433,7 @@ package enum HTMLToMarkdownConverter {
         // Blockquotes
         case "blockquote":
             var inner = ""
-            var quoted = context
-            quoted.trailing = TrailingMarkers()
-            convertNode(element, into: &inner, context: quoted)
+            convertNode(element, into: &inner, context: context.forPart())
             appendLines(
                 of: inner.trimmingCharacters(in: writtenWhitespace), opening: "> ", continuation: "> ", to: &result)
 
@@ -470,12 +507,12 @@ package enum HTMLToMarkdownConverter {
         let tally = context.tally ?? Tally()
         for child in row.getChildNodes() {
             var cell = ""
-            var local = context
-            local.trailing = TrailingMarkers()
+            var local = context.forPart(after: result)
             local.tally = tally
             let (words, ownLineBlocks) = (tally.words, tally.ownLineBlocks)
             convertChild(child, into: &cell, context: local)
             joined.append(cell, readsWords: tally.words > words, standsApart: tally.ownLineBlocks > ownLineBlocks, to: &result)
+            context.lastNumberedList.take(local.lastNumberedList, endOf: cell, in: result)
         }
         joined.finish(&result)
         // What the row wrote is no run of page markers this conversion tracks.
@@ -760,48 +797,46 @@ package enum HTMLToMarkdownConverter {
         }
         var numbers = (ordered ? shownNumbers(of: listElement.children().filter { isItem($0) }, in: listElement) : []).makeIterator()
         let last = context.lastNumberedList
-        var delimiter: Character = last.end == wordsEnd(of: result) && last.delimiter == "." ? ")" : "."
-        // The number written last, nil before the first.
+        var delimiter: Character = "."
+        // The number of the item before, nil when it has none.
         var previous: Int?
         // Content between two items, collected until the next item begins.
         var between = ""
-        // Each buffer written apart has a memory of its own for its markers.
-        var betweenContext = context
-        betweenContext.trailing = TrailingMarkers()
+        var betweenContext = context.forPart(after: result)
+        /// Writes what stands between two items, or after the last.
+        func writeBetween() {
+            appendBlock(between, to: &result)
+            // A list there, not inside an item, is no part of this one.
+            if last.take(betweenContext.lastNumberedList, endOf: between, in: result) { previous = nil }
+            between = ""
+        }
         for child in listElement.getChildNodes() {
             guard let item = child as? Element, isItem(item, shown: false) else {
                 convertChild(child, into: &between, context: betweenContext)
                 continue
             }
             guard isItem(item) else { continue }
-            appendBlock(between, to: &result)
-            between = ""
-            betweenContext.trailing = TrailingMarkers()
-            var bullet = "- "
-            if let number = numbers.next(), (0...999_999_999).contains(number) {
-                if previous.map({ $0 + 1 }) != number {
-                    // A Markdown list begins. Past 1 it cannot interrupt a paragraph.
-                    if previous != nil { delimiter = delimiter == "." ? ")" : "." }
-                    if number != 1 || previous != nil || delimiter == ")" { MarkdownMarkerWriter.ensureBlankLine(&result) }
-                }
-                previous = number
-                bullet = "\(number)\(delimiter) "
+            writeBetween()
+            let number = numbers.next().flatMap { (0...999_999_999).contains($0) ? $0 : nil }
+            if let number, previous.map({ $0 + 1 }) != number || !last.ends(result) {
+                // A Markdown list begins. Past 1 it cannot interrupt a paragraph.
+                delimiter = last.nextDelimiter(in: result)
+                if number != 1 || last.ends(result) { MarkdownMarkerWriter.ensureBlankLine(&result) }
             }
+            previous = number
+            let bullet = number.map { "\($0)\(delimiter) " } ?? "- "
             var itemContent = ""
-            var itemContext = context
-            itemContext.trailing = TrailingMarkers()
             // Go through the element entry point so an id on the li itself
             // receives its annotation as well as targets inside the item.
-            convertElement(item, into: &itemContent, context: itemContext)
+            convertElement(item, into: &itemContent, context: context.forPart())
             // Every line after the first aligns with the words after the bullet.
             appendLines(
                 of: itemContent.trimmingCharacters(in: writtenWhitespace),
                 opening: bullet, continuation: String(repeating: " ", count: bullet.count), to: &result)
+            if number != nil { last.note(delimiter, endOf: result) }
+            betweenContext = context.forPart(after: result)
         }
-        appendBlock(between, to: &result)
-        // After its items, so that a list inside one of them does not count.
-        last.delimiter = delimiter
-        last.end = previous.map { _ in wordsEnd(of: result) }
+        writeBetween()
     }
 
     /// The number a browser shows before each of `items`, the shown items of

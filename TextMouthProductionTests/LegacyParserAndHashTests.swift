@@ -266,6 +266,24 @@ final class LegacyHTMLToMarkdownTests: XCTestCase {
         ])
     }
 
+    /// A list with nothing to show, one that stands in another without an
+    /// item, as old web pages have it, and those of a table's cells don't
+    /// change the numbers around them.
+    func testListsBesideOneAnotherKeepTheirNumbers() throws {
+        let pages = [
+            ("<ol><li>A</li></ol><ol><li hidden>No</li></ol><ol><li>B</li><li>C</li></ol>", "1 1 2"),
+            (#"<ol start="3"><li>A</li></ol><ul></ul><ol start="7"><li>B</li></ol>"#, "3 7"),
+            ("<ol><li>A</li><ol><li>a</li><li>b</li></ol><li>B</li><li>C</li></ol>", "1 1 2 2 3"),
+            ("<ol><li>A</li><ol><li>a</li></ol></ol><ol><li>B</li></ol>", "1 1 1"),
+            ("<ol><li>A</li></ol><ol><ol><li>a</li></ol><li>B</li></ol>", "1 1 1"),
+            ("<ol><li>A</li><p>Rest</p><ol><li>a</li></ol><p>Rest</p><li>B</li></ol>", "1 1 2"),
+            ("<table><tr><td><ol><li>A</li><li>B</li></ol></td><td><ol><li>C</li></ol></td></tr><tr><td><ol><li>D</li></ol></td></tr></table>", "1 2 1 1"),
+        ]
+        try assertNumbers(pages)
+        // As a book's tables are read, a comma between two cells of words.
+        try TableExtraction.$current.withValue(TableExtraction()) { try assertNumbers(pages) }
+    }
+
     /// An item's `value`, and a list that counts down, whatever stands
     /// between two of its items; a hidden item takes no number.
     func testAnItemsValueAndAReversedListKeepTheirNumbers() throws {
