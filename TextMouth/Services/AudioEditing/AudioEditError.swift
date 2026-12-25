@@ -49,6 +49,14 @@ enum AudioEditError: LocalizedError, Equatable, Sendable {
     /// could not start, nor an installed ffmpeg it may use can write it.
     case mp3NeedsFFmpeg
 
+    /// The edits are to be made in the book's own audio file, no original
+    /// being kept, and the file in its place is another one (B260).
+    static let anotherFile = AudioEditError.editDoesNotFit("the audio file isn't the one the edits were made in") // l10n: no (for the debug log: AudioEditError.editDoesNotFit)
+
+    /// Another file took the place of the book's audio while its edits were
+    /// rendered; saving again starts from that one, or refuses it.
+    static let fileChanged = AudioEditError.renderFailed("the book's file changed while its edits were rendered") // l10n: no (for the debug log: AudioEditError.renderFailed)
+
     /// What `audioInCloud` says, on the iPhone or the Mac.
     static func audioIsInCloud(isPhone: Bool = ThisDevice.isPhone) -> String {
         SentenceWording.joined([
