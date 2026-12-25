@@ -2,6 +2,7 @@ import CoreGraphics
 import PDFKit
 import XCTest
 @testable import TextMouth
+import TextMouthBase
 @testable import TextMouthParsers
 
 /// TODO T09: a PDF page's embedded text is always kept, however short; OCR
@@ -246,6 +247,54 @@ final class PDFShortEmbeddedTextTests: XCTestCase {
             XCTAssertEqual(reread.report.pdf?.pagesKeepingEarlierText, [])
             XCTAssertFalse(reread.markdown.contains("quay") || reread.markdown.contains("works"), reread.markdown)
         }
+    }
+
+    /// Beside the text that keeps the better pages, a scan read again gives this
+    /// reading's own text of every page, so that the listener can choose.
+    /// There is a choice only where each of those pages was read: recognition
+    /// that failed on one has no text to offer. A scan read as well as before
+    /// has one text.
+    func testAScanReadWorseGivesBothTexts() throws {
+        let url = try PDFFixtures.makePDF(for: self, pages: 3) { _, _ in }
+        /// The scan read as `words`, a failure for nil, for a book whose content.md is `earlier`.
+        func read(_ words: [String?], keeping earlier: String? = nil) throws -> PDFTextParser.Extraction {
+            let recognizer = ScriptedTextRecognizer { request in
+                guard let words = words[request.pageNumber - 1] else { throw PDFTextRecognitionError.failed("the model gave up") }
+                return [PDFFixtures.line(words, at: request.region)]
+            }
+            return try PDFTextParser.extract(from: url, recognizer: recognizer, keeping: earlier)
+        }
+        let quay = "Tickets are sold on the quay beside the crane", gates = "The gates close early on Mondays"
+        let earlier = try read(["Notice", quay, gates]).markdown
+
+        // The second page lacks a few letters, too few to ask about by itself; it counts beside the third.
+        let poorer = try read(["Notice of works", "Tickets are sold on the quay beside", "The gates"], keeping: earlier)
+        XCTAssertEqual(poorer.markdown, earlier.replacingOccurrences(of: "Notice", with: "Notice of works"))
+        XCTAssertEqual(poorer.wholeMarkdown, try read(["Notice of works", "Tickets are sold on the quay beside", "The gates"]).markdown)
+        XCTAssertEqual(poorer.report.pdf?.pagesWithLessText, [2, 3])
+        XCTAssertEqual(poorer.report.pdf?.leavesTextsToChoose, true)
+
+        let failed = try read(["Notice", "Tickets", nil], keeping: earlier)
+        XCTAssertEqual(failed.report.pdf?.pagesWithLessText, [2])
+        XCTAssertEqual(failed.report.pdf?.leavesTextsToChoose, false)
+
+        let asGood = try read(["Notice of works", quay, gates], keeping: earlier)
+        XCTAssertNil(asGood.wholeMarkdown)
+        XCTAssertEqual(asGood.report.pdf?.leavesTextsToChoose, false)
+    }
+
+    /// A reading that is stopped asks for no page more (FU98).
+    func testAStoppedReadingReadsNoFurtherPage() throws {
+        let url = try PDFFixtures.makePDF(for: self, pages: 4) { _, _ in }
+        let cancellation = ImportCancellation()
+        let recognizer = ScriptedTextRecognizer { request in
+            if request.pageNumber == 2 { cancellation.cancel() }
+            return [PDFFixtures.line("Words", at: request.region)]
+        }
+        ImportCancellation.$current.withValue(cancellation) {
+            XCTAssertThrowsError(try PDFTextParser.extract(from: url, recognizer: recognizer)) { XCTAssertTrue($0 is ImportCancelled, "\($0)") }
+        }
+        XCTAssertEqual(recognizer.requests.map(\.pageNumber), [1, 2])
     }
 
     // MARK: - When OCR Cannot Run

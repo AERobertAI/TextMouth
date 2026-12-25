@@ -109,6 +109,10 @@ package enum PDFTextParser {
     package struct Extraction {
         /// The whole document's Markdown.
         package var markdown: String
+        /// The Markdown with this reading's own text on every page, when
+        /// `markdown` keeps the text the book had on some (B225); nil when the
+        /// two are the same.
+        package var wholeMarkdown: String?
         /// How each page's text was obtained, and the pages whose pictures
         /// OCR could not read (see `PDFExtractionDiagnostics`).
         package var report: ExtractionReport
@@ -130,7 +134,8 @@ package enum PDFTextParser {
     ///   this reading is clearly the poorer (`PageImageText.lettersMissed(by:of:)`,
     ///   B225), and the report names it
     ///   (`PDFExtractionDiagnostics.pagesKeepingEarlierText`).
-    /// - Throws: `PDFParserError.passwordProtected` when the PDF is locked
+    /// - Throws: `ImportCancelled` when the reading is stopped, which is asked
+    ///   before each page; `PDFParserError.passwordProtected` when the PDF is locked
     ///   by a password, `.ocrFailed` when no page has embedded text
     ///   and OCR could not run, `.noTextContent` when there is no text at
     ///   all, or why the file could not be opened.
@@ -176,6 +181,7 @@ package enum PDFTextParser {
         var pageLabels: [String] = []
 
         for i in 0..<document.pageCount {
+            try ImportCancellation.throwIfCancelled()
             let page = document.page(at: i)
             pageLabels.append(page?.label ?? "")
             guard let page else {
@@ -207,6 +213,7 @@ package enum PDFTextParser {
         if hasOutline { insertHeadings(of: outline, into: &pageTexts) }
         // A page OCR read keeps the text its book has where that is clearly
         // more, and one OCR stopped on (B252) wherever it has any.
+        let ownTexts = pageTexts
         let earlierTexts = earlierMarkdown.map(PageImageText.pageTexts) ?? []
         if earlierTexts.count == pageTexts.count, diagnoses.count == pageTexts.count {
             for (index, earlier) in earlierTexts.enumerated() where diagnoses[index].recognition != .notNeeded {
@@ -218,16 +225,22 @@ package enum PDFTextParser {
             }
         }
 
-        // The pages one after another, each after its marker (PG06) when pages
-        // are included. Taking the markers, and the blank lines after them,
-        // back out leaves exactly the text without pages.
-        var markdown = ""
-        for (index, text) in pageTexts.enumerated() {
-            if includesPages { writePageMarker(pageIndex: index, pageLabels: pageLabels, into: &markdown) }
-            if !text.isEmpty { markdown += text + "\n\n" }
+        /// The pages one after another, each after its marker (PG06) when pages
+        /// are included. Taking the markers, and the blank lines after them,
+        /// back out leaves exactly the text without pages.
+        func markdown(of texts: [String]) -> String {
+            var markdown = ""
+            for (index, text) in texts.enumerated() {
+                if includesPages { writePageMarker(pageIndex: index, pageLabels: pageLabels, into: &markdown) }
+                if !text.isEmpty { markdown += text + "\n\n" }
+            }
+            return markdown.trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        markdown = markdown.trimmingCharacters(in: .whitespacesAndNewlines)
-        return Extraction(markdown: markdown, report: ExtractionReport(container: "this PDF", pdf: diagnostics)) // l10n: no (a parser's damage reason: finishes a page's reason, inside the pages' translated warning)
+        return Extraction(
+            markdown: markdown(of: pageTexts),
+            wholeMarkdown: pageTexts == ownTexts ? nil : markdown(of: ownTexts),
+            report: ExtractionReport(container: "this PDF", pdf: diagnostics) // l10n: no (a parser's damage reason: finishes a page's reason, inside the pages' translated warning)
+        )
     }
 
     /// Read metadata (title, author) from PDF document attributes
