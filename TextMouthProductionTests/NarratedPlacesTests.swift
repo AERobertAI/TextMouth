@@ -265,6 +265,41 @@ final class NarratedPlacesTests: XCTestCase {
         XCTAssertEqual(NarratedPlaces.keptApart([], chapterLength: 0), [])
     }
 
+    /// Each time a line comes back it has its own second, though the recording is of another edition, which lacks ten verses.
+    func testARefrainIsFoundAtItsOwnSecond() throws {
+        /// The song with `verses`, each verse and its refrain half a second long in the recording, if it `isNarrated`.
+        func song(_ verses: [Int], isNarrated: Bool) throws -> URL {
+            let lines = verses.flatMap { [("v\($0)", "Boat \($0) passes the light."), ("r\($0)", "Haul away, haul away.")] }
+            let pars = lines.enumerated().map { Par("one.xhtml#\($1.0)", Double($0) / 2, Double($0 + 1) / 2) }
+            var book = NarratedEPUBFixture(title: "Haul Away", documents: [
+                Document("one", lines.map { "<p id=\"\($0.0)\">\($0.1)</p>" }.joined(), pars: isNarrated ? pars : nil),
+            ])
+            book.audio = [NarratedEPUBFixture.voice: ToneWriting.wave([.silence(Double(lines.count) / 2)], sampleRate: 8_000)]
+            return try book.write(in: self, named: isNarrated ? "Narrated.epub" : "Text.epub")
+        }
+        let recorded = Array(1...10) + Array(21...60)
+        var existing = try importBook(song(Array(1...60), isNarrated: false), into: "Narrated Shelf")
+        let copy = try importBook(song(recorded, isNarrated: true), into: "Narrated Imports")
+        let text = try openedContent(of: existing)
+        let marked = [5, 30, 60]
+        existing.bookmarks = try marked.enumerated().map { number, verse in
+            let line = "Boat \(verse) passes the light."
+            let boat = try place(of: line, in: text).place
+            let after = NSRange(location: boat.offset, length: text.chapters[boat.chapter].text.utf16Length - boat.offset)
+            let refrain = (text.chapters[boat.chapter].text as NSString).range(of: "Haul away", range: after).location
+            let mark = TextPlace(chapter: boat.chapter, offset: refrain)
+            return Bookmark(
+                number: number + 1, chapterIndex: mark.chapter, characterOffset: mark.offset, label: line, dateCreated: Self.date,
+                anchor: text.anchor(at: mark, measuredIn: nil)
+            )
+        }
+
+        let replaced = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+
+        XCTAssertEqual(try times(ofBookmarksIn: replaced.book), try marked.map { Double(try XCTUnwrap(recorded.firstIndex(of: $0))) + 0.5 })
+        XCTAssertNil(replaced.putNear.sentence)
+    }
+
     /// A skipped heading skips the recording's heading of the same words. One that nobody reads waits, and skips nothing.
     func testSkippedHeadingsFollowTheirWords() throws {
         let (book, copy) = try copies()
