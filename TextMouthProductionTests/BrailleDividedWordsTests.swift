@@ -312,6 +312,12 @@ final class BrailleDividedWordsTests: XCTestCase {
             )
             XCTAssertTrue(try firstParagraph(rows, table).contains("- "), "joined with nothing to say so; \(table)")
         }
+        // "ance" ⠨⠑ is ".every" alone in English Braille American Edition, which makes no address "appear.every".
+        let rows = try rows("He was glad of her", cutting: EmphasizedText("appearance"), after: 5, "by the harbor.", ebae)
+        XCTAssertEqual(rows.last?.first, ".", "the second row does not begin with the sign for ance")
+        XCTAssertEqual(
+            try firstParagraph(rows, elsewhere: ["Her appearance was a surprise."], ebae), "He was glad of her appearance by the harbor."
+        )
     }
 
     // MARK: - Numbers

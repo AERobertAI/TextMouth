@@ -267,7 +267,8 @@ package struct BrailleDividedWords {
         let isCompound = vocabulary.holds(hyphenated)
         // An address's hyphen is its own, but for a program's that divides
         // every word: where the book has the word whole, nobody can tell.
-        if halves.isAddress { return word == nil || isCompound ? .settled(hyphenated) : .doubtful(Doubt(hyphenated: hyphenated)) }
+        // "appear-/ance" is none, though ⠨⠑ alone reads ".every".
+        if isAddress(joined.first?.characters ?? sideBySide.characters) { return word == nil || isCompound ? .settled(hyphenated) : .doubtful(Doubt(hyphenated: hyphenated)) }
         switch (word, isCompound) {
         case let (word?, false): return .settled(word)
         case (nil, true): return .settled(hyphenated)
@@ -333,6 +334,15 @@ package struct BrailleDividedWords {
         }
     }
 
+    /// Whether `word` is a web or a mail address, which has a period or an at
+    /// sign between two letters. An address is divided with no hyphen added
+    /// (Guidelines for Technical Material 2014, 17.2).
+    private static func isAddress(_ word: [Unicode.Scalar]) -> Bool {
+        word.indices.dropFirst().dropLast().contains {
+            (word[$0] == "." || word[$0] == "@") && isLetter(word[$0 - 1]) && isLetter(word[$0 + 1])
+        }
+    }
+
     /// Whether `one` and `other` are the same characters but for their case:
     /// a word read alone has none of the capitals of the passage it is in.
     private static func matches(_ one: ArraySlice<Unicode.Scalar>, _ other: ArraySlice<Unicode.Scalar>) -> Bool {
@@ -363,17 +373,6 @@ package struct BrailleDividedWords {
         /// "and", and the word after it is hyphenated. Without that word it
         /// may be the rest of a word, "ten-/or" of "tenor".
         let isHanging: Bool
-
-        /// Whether the word is a web or a mail address, which has a period or
-        /// an at sign between two letters. An address is divided with no
-        /// hyphen added (Guidelines for Technical Material 2014, 17.2).
-        var isAddress: Bool {
-            let word = first + second
-            return word.indices.dropFirst().dropLast().contains {
-                (word[$0] == "." || word[$0] == "@")
-                    && BrailleDividedWords.isLetter(word[$0 - 1]) && BrailleDividedWords.isLetter(word[$0 + 1])
-            }
-        }
 
         /// The halves on both sides of the hyphen at `hyphen` of `print`,
         /// whose scalars are `scalars`; one space follows the hyphen.
