@@ -149,6 +149,9 @@ A Mac takes an added part when it has ended the one it is at, so put it in front
   If no sender is at work, `add` says so: send the same list again with the same folder.
 - A list may hold at most 20 unfinished parts at once: finished parts free their places for added ones, though each job still has 28 rounds in one run.
   A full list can't take an urgent part, so don't fill it: mail what is needed next, and keep the rest beside it.
+- With `--wait`, `mac-list.py add` takes one or more files and adds them in order as places free up, checking every minute.
+  It puts them before `--before`'s part while that waits, or at the front of the waiting parts after its own if that part has started or ended, and says so.
+  It stops with status 1 and names the files not added if the sender ends or anything other than a full list is refused.
 
 The mail takes no turn in the line of the senders, since the running list has it.
 It is pushed without `--force`, so it can't replace another push.

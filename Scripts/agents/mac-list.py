@@ -7,9 +7,10 @@ Usage:
       background. The same command goes on where it stopped, if it was cut off or parts were added after its end. --dry-run checks all
       that can be checked here, and sends nothing. TEXT is the pushed commit's message, which is public. Exit status: 0 if every
       part passed, 1 if not.
-  python3 -I -B Scripts/agents/mac-list.py add PARTS.json FOLDER [--before NAME] [--version COMMIT]
-      Adds parts to the list of FOLDER, in front of the part NAME or at the end, done with COMMIT or else the list's own. Exit status: 3
-      if nobody is at work to send them.
+  python3 -I -B Scripts/agents/mac-list.py add [--wait] PARTS.json... FOLDER [--before NAME] [--version COMMIT]
+      Adds parts to the list of FOLDER, in front of the part NAME or at the end, done with COMMIT or else the list's own. Without
+      --wait it takes one file and exits 3 if nobody is at work to send them. With --wait it takes one or more files, adds them in
+      order as places free up (checking every 60 seconds), and exits 1 if no sender is at work or another refusal comes up.
   python3 -I -B Scripts/agents/mac-list.py status FOLDER
       Says what each Mac does, which parts are done, and what is left, a sentence a line.
 
@@ -36,6 +37,9 @@ import shared_list  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 # The names of a list's jobs on GitHub (tests.yml), each of which is a Mac of its own.
 JOB_NAME = re.compile(r"work through the list \(job (\d+) of \d+\)$")
+# How often `add --wait` looks again when the list has no free place, in seconds; tests replace SLEEP.
+WAIT_POLL_SECONDS = 60
+SLEEP = time.sleep
 
 
 def clock(seconds):
@@ -80,8 +84,78 @@ def send(given):
     return 0 if not outcome["missing"] and all(each["verdict"] == "PASSED" for each in outcome["done"].values()) else 1
 
 
-def add(given):
+def place_for(folder, before, own_added):
+    """Where to put the next file's parts when `--before` named `before`, and `own_added` names the parts this command added already:
+    (the part name to pass to add_parts or None for the end, a short note when `before` is no longer waiting else '').
+    Raises RemoteFailure when `before` is not in the list at all."""
+    if before is None:
+        return None, ""
+    listed, _, _, _, done, _, left = standing(folder, with_lost=False)
+    if before not in {part.name for part in listed}:
+        raise github_run.RemoteFailure(f"the list has no part {before}")
+    if before in left:
+        return before, ""
+    # `before` has started or ended: put the new parts at the front of the waiting parts, after those this same command added.
+    last_own = max((index for index, name in enumerate(left) if name in own_added), default=-1)
+    target = left[last_own + 1] if last_own + 1 < len(left) else None
+    state = "ended" if before in done else "started"
+    where = f"before {target}" if target else "at the end (no other part waits)"
+    return target, f"{before} has {state}; placing {where}"
+
+
+def add_waiting(files, folder, version=None, before=None, sleep=None):
+    """Adds each file of `files` to the list of `folder` in order, waiting WAIT_POLL_SECONDS whenever the list is full.
+    Stops with status 1, leaving earlier files added and naming the files not added, when no sender is at work or any other refusal
+    comes up."""
+    pause = SLEEP if sleep is None else sleep
+    own_added = set()
+    # Check that `folder` holds a list before touching its sender lock.
+    try:
+        github_run.read_list(folder)
+    except (github_run.RemoteFailure, ValueError, OSError) as refusal:
+        print(f"mac-list: {refusal}; not added: {', '.join(files)}.", file=sys.stderr)
+        return 1
+    for index, path in enumerate(files):
+        remaining = files[index:]
+        try:
+            entries = read_request(path)[shared_list.LIST_KEY]
+        except (ValueError, OSError) as refusal:
+            print(f"mac-list: {refusal}; not added: {', '.join(remaining)}.", file=sys.stderr)
+            return 1
+        names = [entry["name"] for entry in entries]
+        waited = False
+        while True:
+            if not github_run.has_sender(folder):
+                print(f"mac-list: no sender is at work any more; not added: {', '.join(remaining)}.", file=sys.stderr)
+                return 1
+            try:
+                target, note = place_for(folder, before, own_added)
+                mailed = github_run.add_parts(ROOT, folder, entries, version, target)
+            except github_run.ListFull:
+                if not waited:
+                    tell(f"Waiting for a free place for {', '.join(names)}.")
+                    waited = True
+                pause(WAIT_POLL_SECONDS)
+                continue
+            except (github_run.RemoteFailure, ValueError, OSError) as refusal:
+                print(f"mac-list: {refusal}; not added: {', '.join(remaining)}.", file=sys.stderr)
+                return 1
+            own_added.update(names)
+            where = f" ({note})" if note else (f" before {target}" if target else "")
+            tell(f"Added: {', '.join(names)}{where}.")
+            if not mailed and not github_run.has_sender(folder):
+                left_files = files[index + 1:]
+                tail = f"; not added: {', '.join(left_files)}" if left_files else ""
+                print(f"mac-list: no sender is at work any more{tail}.", file=sys.stderr)
+                return 1
+            break
+    return 0
+
+
+def add(given, sleep=None):
     """Adds parts to a list; returns the exit status."""
+    if given.wait:
+        return add_waiting(given.files, given.folder, given.version, given.before, sleep=sleep)
     entries = read_request(given.list)[shared_list.LIST_KEY]
     mailed = github_run.add_parts(ROOT, given.folder, entries, given.version, given.before)
     print(f"Added: {', '.join(entry['name'] for entry in entries)}.")
@@ -150,17 +224,26 @@ def mail_refusal(folder, run, left):
     return (refused, reason.removeprefix("mail not taken: ").rstrip(".")) if reason else ([], "")
 
 
-def lines(folder, now=None):
-    """How the list of `folder` stands, by what is there and what GitHub says of the run that goes on: a sentence each."""
+def standing(folder, now=None, with_lost=True):
+    """What is known of the list in `folder`: (listed, results, run, macs, done, at_work, left).
+    Without `with_lost`, GitHub is not asked for failed jobs' annotations, which only the status lines for lost Macs need."""
     folder = Path(folder)
     listed, results = shared_list.parts(github_run.read_list(folder)["request"], most=None), shared_list.results(folder)
     run = github_run.read_record(folder / github_run.PENDING_FILE)
     marks, macs, at_work = marks_of([], listed), [], []
     if run:
         jobs, marks = github_run.jobs_of(run["run_id"]), marks_of(github_run.artifacts_of(run["run_id"]), listed)
-        macs, at_work = of_macs(jobs, github_run.failed_jobs(run["run_id"], None)[0], marks, time.time() if now is None else now)
+        lost = github_run.failed_jobs(run["run_id"], None)[0] if with_lost else ()
+        macs, at_work = of_macs(jobs, lost, marks, time.time() if now is None else now)
     done = [part.name for part in listed if part.name in results or part.name in marks.done]
     left = [part.name for part in listed if part.name not in [*done, *at_work]]
+    return listed, results, run, macs, done, at_work, left
+
+
+def lines(folder, now=None):
+    """How the list of `folder` stands, by what is there and what GitHub says of the run that goes on: a sentence each."""
+    folder = Path(folder)
+    listed, results, run, macs, done, at_work, left = standing(folder, now)
     bad = [name for name in done if name in results and results[name].get("verdict") != "PASSED"]
     said = [f"{len(done)} of {len(listed)} parts are done, {len(at_work)} at work, {len(left)} left."]
     if bad:
@@ -187,13 +270,20 @@ def main(argv):
     sending, adding, asking = (commands.add_parser(name) for name in ("send", "add", "status"))
     sending.add_argument("list", metavar="LIST.json")
     adding.add_argument("list", metavar="PARTS.json")
-    for command in (sending, adding, asking):
+    adding.add_argument("more", nargs="+", metavar="FOLDER")
+    for command in (sending, asking):
         command.add_argument("folder", metavar="FOLDER")
     sending.add_argument("--message", default="Test build: a list of parts (scratch, never merged)")
     sending.add_argument("--dry-run", action="store_true")
     adding.add_argument("--before", metavar="NAME")
     adding.add_argument("--version", metavar="COMMIT")
+    adding.add_argument("--wait", action="store_true")
     given = parser.parse_args(argv)
+    if given.command == "add":
+        given.files = [given.list, *given.more[:-1]]
+        given.folder = given.more[-1]
+        if not given.wait and len(given.files) > 1:
+            adding.error("without --wait, add takes one PARTS.json and FOLDER")
     try:
         if given.command == "status":
             print("\n".join(lines(given.folder)))

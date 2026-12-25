@@ -447,6 +447,19 @@ class RehearsalTests(remote_case.RemoteTestCase):
                 self.add(*entries, **more)
         self.assertEqual(github_run.read_list(self.folder / "results"), before)
 
+    def test_a_full_list_raises_list_full_and_other_value_errors_do_not(self):
+        folder = self.folder / "results"
+        folder.mkdir()
+        listed = [practice(name) for name in NAMES[:shared_list.MOST_PARTS]]
+        github_run.write_list(folder, github_run.request_key(self.repo, self.head, {"list": listed}))
+        with self.assertRaisesRegex(github_run.ListFull, "0 places are free"):
+            self.add(practice("extra"))
+        # A duplicate name or a batch larger than the list limit is not a transient full list.
+        for bad, why in (([practice(NAMES[0])], "the same name"), ([practice(f"b{number:02}") for number in range(1, 22)], "1 to 20 parts")):
+            with self.subTest(why=why), self.assertRaisesRegex(ValueError, why) as caught:
+                self.add(*bad)
+            self.assertNotIsInstance(caught.exception, github_run.ListFull)
+
     def test_a_version_with_other_workflow_files_than_mains_is_refused_in_the_first_list_too(self):
         self.github()
         self.head = self.commit(github_run.WORKFLOW_FILE, "as on main")
