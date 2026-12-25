@@ -68,7 +68,7 @@ Another shortcut, such as Space to play, leaves VoiceOver on its way to Play.
 Until B241 the request went through SwiftUI's focus state, which gives Play the keyboard too, but had VoiceOver say "Play button 1 updated item" in 77 of 79 openings.
 Nothing gives Play the keyboard without VoiceOver, or as a key is pressed while the book opens: that key is the reader's shortcut.
 Space plays or pauses once wherever the keyboard is, since `KeyboardShortcutManager` takes the key before any button.
-When Headings or the Sleep Timer closes, the reader tries to return VoiceOver to the control it left, or to Play if that control has gone.
+When Headings, the Sleep Timer, Bookmarks or Search in Book closes, the reader tries to return VoiceOver to the control it left, or to Play if that control has gone.
 `KeptCopiesSheet` asks to return VoiceOver to the Kept Copies button in Book Information on close (`VoiceOverFocus(returnsVoiceOverOnClose: true)`), and asks nothing as it opens.
 After the last copy is deleted the button is gone, and TextMouth sends VoiceOver nowhere (not measured with VoiceOver yet).
 In Formatted Text AppKit names a title bar button as VoiceOver's element; the web view stands for it, and nothing is asked.
