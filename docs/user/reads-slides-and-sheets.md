@@ -7,7 +7,7 @@ These readers are TextMouth's own, so they read the same on the Mac and the iPho
 The file's bytes say what it is, never its name: a deck saved under a spreadsheet's extension is still read as a deck.
 
 ## Slide decks
-<!-- id: slide-decks; keys: PowerPoint, .pptx, .ppsx, .odp, .fodp, .ppt, speaker notes, hidden slide; src: TextMouth/Parsers/SlideBookWriter.swift, TextMouth/Parsers/SlideDeckReader.swift, TextMouth/Parsers/SlideDeck.swift, TextMouth/Parsers/PPTXDeckReader.swift, TextMouth/Parsers/ODPDeckReader.swift, TextMouth/Parsers/LegacyPowerPointSlides.swift -->
+<!-- id: slide-decks; keys: PowerPoint, .pptx, .ppsx, .odp, .fodp, .ppt, speaker notes, hidden slide; src: TextMouth/Parsers/SlideBookWriter.swift, TextMouth/Parsers/SlideDeckReader.swift, TextMouth/Parsers/SlideDeck.swift, TextMouth/Parsers/PPTXDeckReader.swift, TextMouth/Parsers/ODPDeckReader.swift, TextMouth/Parsers/LegacyPowerPointDeck.swift, TextMouth/Parsers/LegacyPowerPointSlides.swift -->
 
 - Read: PowerPoint presentations, shows, and templates (.pptx, .ppsx, .potx, and the macro-enabled .pptm, .ppsm, .potm), OpenDocument presentations (.odp, .otp, and flat .fodp), and PowerPoint 97-2003 presentations (.ppt, .pps, .pot).
   No macro ever runs.
@@ -22,9 +22,10 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
   In a PowerPoint file, a bullet or number that comes from the slide's layout or master counts as the slide's own.
   A list has the numbers the deck gives it: Formatted Text shows them, and they are not spoken, as in every other book.
 - A table is read a row at a time, each row one paragraph of its cells joined by ", ".
-- A picture is read by its description, or else its title; one with neither, or with only its file's name, says nothing.
+- A picture is read by its description, or else its title; one with neither, or only its file's name, reads "Image, no description.", and pictures side by side share one note (see [Where a description shows](describing-pictures.md#where-a-description-shows)).
+  One marked decorative, in a described group, or shown three times or more is silent, except in a flat .fodp file, where an ornament is noted every time; in an old .ppt, a recording's still picture is noted as a picture.
   The "Pictures read" setting applies to it.
-  A chart without a description is read by its own title, whatever the setting.
+  A chart without a description is read by its own title, whatever the setting, or as "Image, no description." when a PowerPoint chart has no title either.
   The note Office adds to a description it wrote itself ("Description automatically generated") is left out.
 - Text of a diagram (SmartArt) or chart that a slide links to is read where the slide holds it.
 - The speaker's notes follow the slide's text, after the line "Speaker notes:", so Next Heading skips them.
@@ -70,7 +71,7 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
 - Numbers: a heading for each sheet, a smaller one for each table that shows its name, and a paragraph for each row, its cells joined by ", ", or after their columns' names, as in other spreadsheets.
   Hidden sheets, rows, and columns are left out, a formula is read as its last result, and a checkbox as "true" or "false" in the interface language.
   Numbers, prices, and shares are read as in other spreadsheets, and a duration with its units, as in "1h 30m".
-- A picture in any of the three is read as its description, and the [Pictures read setting](describing-pictures.md#the-pictures-read-setting) applies to it.
+- A picture in any of the three is read as its description, or as "Image, no description." when it has none, and the [Pictures read setting](describing-pictures.md#the-pictures-read-setting) applies to it; charts without a description stay silent.
 - A table is cut at 100,000 rows or 1,000 columns, and a table cut at the row limit ends with a sentence that says so.
 - A document is titled by its file's name, since these files name no title or author.
 - TextMouth refuses a document if it or the archive inside it holds more than 200,000 files.

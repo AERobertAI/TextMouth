@@ -34,7 +34,8 @@ The iPhone reads these Kindle books too.
 
 - The text is read in the encoding the book names, UTF-8 or Windows-1252 (Western European).
 - Bold and italic text keeps its emphasis, as in the other text formats.
-- A picture's description, when it has one, is read like the words around it, and a picture without one is silent, as calibre's are.
+- A picture's description, when it has one, is read like the words around it.
+  A picture with no description, or only its file's name, reads "Image, no description."; pictures side by side share one note, and one marked decorative or shown three times or more is silent (see [Where a description shows](describing-pictures.md#where-a-description-shows)).
 - The table of contents that calibre adds at the end of a book it converts is read as text at the end of the last chapter.
 
 ### PalmDOC books
@@ -81,7 +82,8 @@ The iPhone reads these Kindle books too.
 
 - The title, author, and language come from the book's own record of them, and a hybrid file is named from the half that is read.
 - Bold and italic text keeps its emphasis, and lists and tables are read as in the other text formats.
-- A picture's description, when it has one, is read like the words around it, and a picture without one is silent.
+- A picture's description, when it has one, is read like the words around it.
+  A picture with no description, or only its file's name, reads "Image, no description."; pictures side by side share one note, and one marked decorative or shown three times or more is silent (see [Where a description shows](describing-pictures.md#where-a-description-shows)).
 - The words in a picture drawn as SVG, which the Kindle's tools keep apart from the page, are read once, where the picture stood.
 - Soft hyphens are left out of the text and of the headings.
 - Lists of links that only help a person move through the book (its page list, its landmarks, and its contents) are not read aloud.

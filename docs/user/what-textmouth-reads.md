@@ -39,7 +39,9 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - Epigraphs and citations are quotations, verse keeps its lines, and a table is a table.
 - Notes are a chapter of their own at the end, under the title the file gives them, or else its own name for them, often the bare word "notes".
   The marks that point to a note, and the number it stands under, aren't read.
-- A picture is read as its description, or its title if it has none, and nothing is said for one with neither.
+- A picture is read as its description, or its title if it has none; one with neither, or only its file's name, reads "Image, no description."
+  See [Where a description shows](describing-pictures.md#where-a-description-shows).
+  A FictionBook already in the library stays silent for undescribed pictures until Redo Text Extraction.
   The cover and the book's blurb aren't read.
 - A book whose letters are valid UTF-8 is read as UTF-8, whatever encoding its first line names.
 - It has no page numbers.
@@ -108,7 +110,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A table is a table, read a row at a time (see [Tables](reads-pages-and-limits.md)).
   In a nested table, the words stay in the cell around it.
 - A picture, chart, or shape is read as its description, or its title if it has no description (see What every document reader reads, below).
-  One with neither is silent, and so is an embedded object in rich text or a Word 97-2003 document.
+  An embedded object in rich text or a Word 97-2003 document is silent.
 - A field is read for its result, as Word shows it, and never for its instruction: the result of a table of contents or a link is read, and its code (TOC, HYPERLINK, PAGE, MERGEFORMAT) is not.
 
 ### What every document reader reads
@@ -138,9 +140,10 @@ Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents fo
 - A field's instruction, such as TOC, HYPERLINK, PAGE, or MERGEFORMAT, is never read, and a field's result is.
 - In Word (.docx, Word 97-2003, and Word 2003 XML) and rich text documents, a picture is read as its description, as in an EPUB book or a web page, and the Pictures read setting applies to it.
   One in the line of text is read where it stands, and a floating one right after its paragraph.
-  Nothing is read for a picture with no description, one marked decorative or hidden, or a shape whose own words are read.
-  A description that is only a picture file's name, which older versions of Word wrote by themselves, counts as none, and Word's labels "Title:" and "Description:" are left out.
-  In OpenDocument text, a picture, formula, or chart is read as its description (its title, if it has no description), as a paragraph right after the paragraph that holds it, and nothing if it has neither.
+  A picture with no description, or only its file's name, reads "Image, no description."; pictures side by side share one note, and a Word page holding only such a picture still counts as a page.
+  One marked decorative or hidden, a shape whose own words are read, or a file shown three times or more is silent (see [Where a description shows](describing-pictures.md#where-a-description-shows)).
+  Word's labels "Title:" and "Description:" are left out.
+  In OpenDocument text, a picture, formula, or chart is read as its description (its title, if it has no description), as a paragraph right after the paragraph that holds it, or as "Image, no description." if it has neither; in a flat .fodt file, an ornament is noted every time.
 - The marks that show bold, italic, and strikethrough are never spoken.
 
 ### Other limits of each

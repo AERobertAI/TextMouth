@@ -265,13 +265,13 @@ The package holds, in the order the ZIP does, `mimetype` (stored, first), the co
 A chapter that passes about 256,000 bytes goes on in another file, which begins where a heading does once the first is past that size, or after four times as much where there is none.
 
 ### Pictures in an EPUB
-<!-- id: epub-pictures; keys: alternative text, JPEG, PNG, GIF, WebP, SVG left out, not downloaded, azw3; status: incomplete; issues: FU86; src: TextMouth/Services/Export/BookExportPictures.swift, TextMouth/Export/ExportPicture.swift, TextMouth/Parsers/KindlePictures.swift, TextMouth/Models/BookExportWording+App.swift -->
+<!-- id: epub-pictures; keys: alternative text, JPEG, PNG, GIF, WebP, SVG left out, not downloaded, azw3; status: incomplete; issues: FU86; src: TextMouth/Services/Export/BookExportPictures.swift, TextMouth/Export/ExportPicture.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Parsers/KindlePictures.swift, TextMouth/Models/BookExportWording+App.swift -->
 
 An EPUB made from a book you imported as an EPUB, or as a newer Kindle book (an .azw3, or a .mobi that holds the newer format too), keeps the book's pictures where they stand, in tables too.
 They are read from the file you imported, which the book's package keeps.
 
 - A picture's alternative text is the words TextMouth has for it: the author's, yours, or those Describe Pictures wrote, which still begin "Image, described by the computer:".
-  One without words has an empty alternative text, which tells a screen reader to pass over it; TextMouth says nothing there either.
+  TextMouth's note ("Image, no description.") is not exported as alternative text; a picture without words has an empty alternative text, which tells a screen reader to pass over it.
 - JPEG, PNG, GIF, and WebP pictures are kept, up to 64 MB each.
 - A picture of another kind, such as SVG, TIFF, or BMP, and one that is damaged or missing, is left out.
   Its words stay as text, and the end of the export names it: three names at most, then how many more.
