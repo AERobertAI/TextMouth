@@ -646,7 +646,7 @@ class TheVerdictTests(unittest.TestCase):
     def test_a_run_stopped_at_its_limit_fails(self):
         passed, reasons = self.judge(PASSED_LOG, status=-15, timed_out=True)
         self.assertFalse(passed)
-        self.assertEqual(reasons, ["the run was stopped at its time limit"])
+        self.assertEqual(reasons, ["the run was cut off at its time limit"])
 
 
 class TheVerdictOfTwoBundlesTests(unittest.TestCase):
@@ -2105,7 +2105,7 @@ class RunningTheScriptTests(unittest.TestCase):
     def test_tests_that_outlive_their_limit_are_stopped_and_fail(self):
         status, summary, _ = self.run_main("import time; time.sleep(60)", arguments=("--limit-minutes", "0.01"))
         self.assertEqual(status, 1)
-        self.assertIn("Reason: the run was stopped at its time limit", summary)
+        self.assertIn("Reason: the run was cut off at its time limit", summary)
 
     def test_a_set_up_that_leaves_the_step_too_little_time_fails_at_once_and_says_so(self):
         with mock.patch.object(uitests, "STEP_BUDGET_MINUTES", 3):
@@ -3141,6 +3141,115 @@ class TheVoiceRunTests(unittest.TestCase):
                          "the interface run still follows")
         self.assertIn("FAILED SpeechRenderCompletenessTests.testA (TextMouthiOSTests)", summary)
         self.assertIn("Interface tests (TextMouthiOSUITests): 1 ran, 0 skipped, 0 failed", summary)
+
+
+class StepTimeDivisionTests(unittest.TestCase):
+    """TL97: divide_step_time, per-run limit lines in log and summary, and cut-off reporting."""
+
+    def test_generous_margin_is_kept_when_step_has_plenty_of_room(self):
+        # 5-piece numbers of December 25, 2026: 4.41m unit, 28.60m UI, 1 late run, 51.5m remaining.
+        div = uitests.divide_step_time(4.41 * 60, 28.60 * 60, late_runs=1, remaining_seconds=51.5 * 60)
+        self.assertTrue(div.fits)
+        late_generous = 28.60 * uitests.INTERFACE_TIME_MARGIN + uitests.INTERFACE_RUN_OVERHEAD_MINUTES
+        self.assertAlmostEqual(div.late_kept_minutes, late_generous, places=2)
+        self.assertAlmostEqual(div.unit_minutes, 51.5 - late_generous, places=2)
+        self.assertIn("1.25x margin", div.why)
+
+    def test_generous_margin_gives_way_so_unit_tests_keep_their_time_with_margin(self):
+        # 4-piece numbers of December 25, 2026: 5.52m unit, 35.56m UI, 1 late run, 51.5m remaining.
+        # Old rule left only 3.05m (floored to 5m, cutting off unit tests); new rule gives 5.52 * 1.25 = 6.90m.
+        div = uitests.divide_step_time(5.52 * 60, 35.56 * 60, late_runs=1, remaining_seconds=51.5 * 60)
+        self.assertTrue(div.fits)
+        self.assertAlmostEqual(div.unit_minutes, 5.52 * uitests.UNIT_TIME_MARGIN, places=2)
+        self.assertAlmostEqual(div.late_kept_minutes, 51.5 - div.unit_minutes, places=2)
+        self.assertGreaterEqual(div.late_kept_minutes, 35.56 + uitests.INTERFACE_RUN_OVERHEAD_MINUTES)
+        self.assertIn("estimate with 1.25x margin", div.why)
+
+    def test_two_late_runs_each_keep_their_start_up_and_recorded_time(self):
+        # Piece 3 of 4 on December 25, 2026: 5.51m unit, 31.69m UI + 0.12m voice across 2 late runs (8m start-up).
+        div = uitests.divide_step_time(5.51 * 60, 31.81 * 60, late_runs=2, remaining_seconds=51.5 * 60)
+        self.assertTrue(div.fits)
+        self.assertAlmostEqual(div.unit_minutes, 5.51 * uitests.UNIT_TIME_MARGIN, places=2)
+        self.assertGreaterEqual(div.late_kept_minutes, 31.81 + 2 * uitests.INTERFACE_RUN_OVERHEAD_MINUTES)
+
+    def test_when_even_bare_late_time_leaves_too_little_for_unit_tests_it_does_not_fit(self):
+        # 10m unit (needs 12.5m) with 38m UI + 4m start-up (42m bare) in 51.5m leaves only 9.5m.
+        div = uitests.divide_step_time(10 * 60, 38 * 60, late_runs=1, remaining_seconds=51.5 * 60)
+        self.assertFalse(div.fits)
+        self.assertAlmostEqual(div.unit_minutes, 51.5 - 42.0, places=2)
+        self.assertAlmostEqual(div.late_kept_minutes, 42.0, places=2)
+        self.assertIn("minimum", div.why)
+
+    def test_slow_setup_keeps_least_test_minutes_as_a_floor(self):
+        # Slow set-up leaves only 43m total against 40m bare late need (3m spare < 5m floor).
+        div = uitests.divide_step_time(5 * 60, 36 * 60, late_runs=1, remaining_seconds=43 * 60)
+        self.assertFalse(div.fits)
+        self.assertEqual(div.unit_minutes, uitests.LEAST_TEST_MINUTES)
+        self.assertIn("floor", div.why)
+
+    def test_cut_off_run_reports_missing_tests_and_names_mid_test_as_cut_off_not_crashed(self):
+        log = ("Test Case '-[TextMouthiOSTests.IOSRuntimeTests testA]' started.\n"
+               "Test Case '-[TextMouthiOSTests.IOSRuntimeTests testA]' passed (0.1 seconds).\n"
+               "Test Case '-[TextMouthiOSTests.IOSRuntimeTests testB]' started.\n")
+        parsed = uitests.parse_results(log, ROOT, run_timed_out=True)
+        self.assertEqual(parsed["failures"], [
+            f"FAILED IOSRuntimeTests.testB (TextMouthiOSTests) at (no location): {uitests.CUT_OFF}"])
+        self.assertNotIn("crash", parsed["failures"][0].lower())
+        passed, reasons = uitests.judge(-15, True, log, parsed, expected_by_bundle={"TextMouthiOSTests": 5})
+        self.assertFalse(passed)
+        self.assertEqual(reasons[0], "the run was cut off at its time limit (3 test(s) had not run)")
+
+    def test_log_and_summary_hold_one_limit_line_per_run_and_distinguish_cut_off_from_crash(self):
+        # Run a two-run job (unit + interface) where the unit run is cut off mid-test and the interface run passes.
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            out = root / "out"
+            out.mkdir()
+            (out / "ios-summary.txt").write_text("iOS build: PASSED\n", encoding="utf-8")
+            (root / ".github").mkdir()
+            (root / ".github" / "test-request.json").write_text(
+                json.dumps({"classes": ["IOSRuntimeTests", "ReaderUITests"]}), encoding="utf-8")
+            (root / "TextMouthiOSTests").mkdir()
+            (root / "TextMouthiOSTests" / "IOSRuntimeTests.swift").write_text(
+                "final class IOSRuntimeTests: XCTestCase {\n"
+                "    func testA() {}\n    func testB() {}\n    func testC() {}\n}\n", encoding="utf-8")
+            (root / "TextMouthiOSUITests").mkdir()
+            (root / "TextMouthiOSUITests" / "ReaderUITests.swift").write_text(
+                "final class ReaderUITests: TextMouthUITestCase {\n    func testOpen() {}\n}\n", encoding="utf-8")
+            calls = []
+
+            def fake_run_tests(command, log, limit_minutes, request=None):
+                calls.append(limit_minutes)
+                if len(calls) == 1:
+                    log.write("Test Case '-[TextMouthiOSTests.IOSRuntimeTests testA]' passed (0.1 seconds).\n"
+                              "Test Case '-[TextMouthiOSTests.IOSRuntimeTests testB]' started.\n")
+                    log.flush()
+                    return -15, True
+                log.write("Test Case '-[TextMouthiOSUITests.ReaderUITests testOpen]' passed (1.0 seconds).\n"
+                          "** TEST EXECUTE SUCCEEDED **\n")
+                log.flush()
+                return 0, False
+
+            with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}), \
+                    mock.patch.object(uitests, "ROOT", root), \
+                    mock.patch.object(uitests, "ready_simulator", return_value=("U", "iPhone 17")), \
+                    mock.patch.object(uitests, "run_tests", fake_run_tests), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                code = uitests.main(["--out", "out"])
+            self.assertEqual(code, 1)
+            log_text = (out / "ios-ui.log").read_text(encoding="utf-8")
+            summary = (out / "ios-ui-summary.txt").read_text(encoding="utf-8")
+            # One limit line per run in both the log and the summary.
+            self.assertEqual(len(re.findall(r"^RUN_LIMIT ", log_text, re.M)), 2)
+            self.assertIn("RUN_LIMIT unit tests:", log_text)
+            self.assertIn("RUN_LIMIT interface tests:", log_text)
+            self.assertIn("RUN_CUT_OFF unit tests:", log_text)
+            self.assertIn("Limit (unit tests):", summary)
+            self.assertIn("Limit (interface tests):", summary)
+            # Mid-test cut-off is named as cut off (not crashed), and the missing count (1 of 3) is reported.
+            self.assertIn(f"FAILED IOSRuntimeTests.testB (TextMouthiOSTests) at (no location): {uitests.CUT_OFF}", summary)
+            self.assertNotIn("crashed", summary)
+            self.assertIn("Reason: the run was cut off at its time limit (1 test(s) had not run)", summary)
 
 
 if __name__ == "__main__":
