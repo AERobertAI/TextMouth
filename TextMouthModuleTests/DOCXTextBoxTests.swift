@@ -65,18 +65,37 @@ final class DOCXTextBoxTests: XCTestCase {
     /// A page that begins at a picture in the middle of a paragraph begins with
     /// its description, not with the words after it, and one space parts it from
     /// the words before: at a page break the author wrote, and at one that Word
-    /// recorded, after a word or a space.
+    /// recorded, after a word or a space. So it is when the picture is a link.
     func testAPageBeginsAtThePictureThatStandsFirstOnIt() throws {
         let written = "<w:br w:type=\"page\"/>", recorded = "<w:lastRenderedPageBreak/>"
-        for (words, pageBreak) in [("One", written), ("One ", written), ("One", recorded), ("One ", recorded)] {
-            let markdown = try docxMarkdown(
-                body: docxParagraph(docxRun(words) + "<w:r>\(pageBreak)</w:r>" + drawing("descr=\"A red boat\"") + docxRun(" sails.")),
-                includesPages: true
-            )
-            let chapter = try MarkdownDocParser.parseChapter(markdown: markdown, title: "", includeNavigationHeadings: true)
-            XCTAssertEqual(chapter.text, "One A red boat sails.", markdown)
-            XCTAssertEqual(chapter.pages.map(\.label), ["1", "2"], markdown)
-            XCTAssertEqual(chapter.pages.map(\.characterOffset), [0, 4], markdown)
+        let picture = drawing("descr=\"A red boat\"")
+        for picture in [picture, linked(picture)] {
+            for (words, pageBreak) in [("One", written), ("One ", written), ("One", recorded), ("One ", recorded)] {
+                let markdown = try docxMarkdown(
+                    body: docxParagraph(docxRun(words) + "<w:r>\(pageBreak)</w:r>" + picture + docxRun(" sails.")),
+                    includesPages: true
+                )
+                let chapter = try MarkdownDocParser.parseChapter(markdown: markdown, title: "", includeNavigationHeadings: true)
+                XCTAssertEqual(chapter.text, "One A red boat sails.", markdown)
+                XCTAssertEqual(chapter.pages.map(\.label), ["1", "2"], markdown)
+                XCTAssertEqual(chapter.pages.map(\.characterOffset), [0, 4], markdown)
+            }
+        }
+    }
+
+    /// `runs` as the words of a link to a place in the document.
+    private func linked(_ runs: String) -> String {
+        "<w:hyperlink w:anchor=\"harbor\">\(runs)</w:hyperlink>"
+    }
+
+    /// A picture that is a link is kept apart from the words that touch the
+    /// link, as one in the line is; a link of words is not.
+    func testALinkedPictureIsKeptApartFromTheWordsBesideIt() throws {
+        for (link, text) in [
+            (drawing("descr=\"A red boat\""), "See A red boat now."), (docxRun("saw"), "Seesawnow."),
+        ] {
+            let markdown = try docxMarkdown(body: docxParagraph(docxRun("See") + linked(link) + docxRun("now.")))
+            XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown).text, text, markdown)
         }
     }
 
