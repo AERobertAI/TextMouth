@@ -136,13 +136,51 @@ extension ReaderViewModel {
         }
     }
 
-    // MARK: A Later Place From Another Device (FR43)
+    // MARK: Places and Marks From Another Device (FR43)
 
-    /// Takes the reading state a sync merge gave this book, when the reader
-    /// is at rest: it moves to the place, as a later place in the record
+    /// Takes the reading state a sync merge gave this book: the place with
+    /// everything beside it where the reader goes there
+    /// (`takeLaterSyncedPlace(of:)`), and otherwise the listener's marks
+    /// alone (`takeSyncedMarks(of:)`), whether the book plays or not (B214).
+    func takeSyncedReadingState(_ synced: SyncedReadingState) {
+        if !takeLaterSyncedPlace(of: synced) { takeSyncedMarks(of: synced.state) }
+    }
+
+    /// Takes the bookmarks and the skipped headings of `state`, which a sync
+    /// merge gave this book's row, into this reader's own copy of the book and
+    /// the list it shows (B214). The cursor stays and nothing is said: the
+    /// listener finds them where they look for them.
+    ///
+    /// The skipped headings come too because a skip changed here saves this
+    /// reader's whole list over the row's (`toggleHeadingSkip(_:)`), and so
+    /// took back, on every device, a skip that had come while the book was
+    /// open. As after a skip changed here, the chapter being spoken plays on
+    /// as it was prepared, and the ones after it follow the new list.
+    ///
+    /// Marks saved in another version of the text go to their words, as a
+    /// place does (`placesInShownText(_:)`); one whose words aren't found for
+    /// certain stays as it was saved.
+    private func takeSyncedMarks(of state: Book.ReadingState) {
+        let skippedBefore = skippedHeadingIDs
+        var standing = book.readingState
+        standing.bookmarks = state.bookmarks
+        standing.skippedHeadingIDs = state.skippedHeadingIDs
+        standing.skippedHeadings = state.skippedHeadings
+        standing.waitingSkippedHeadings = state.waitingSkippedHeadings
+        book.readingState = standing
+        // The marks alone: the place is not this move's business.
+        var marks = book.relocatablePlaces
+        marks.position = nil
+        takeMoves(MovedPlaces(bookID: book.id, original: marks, moved: placesInShownText(marks) ?? marks, snapshot: nil))
+        if skippedHeadingIDs != skippedBefore { refreshLookAhead() }
+    }
+
+    /// Moves the reader to the place of `synced` when the reader is at rest
+    /// and the place is later than its own, as a later place in the record
     /// does (`takeNewerRecordedState(_:)`), and says so. A playing reader
     /// plays on, and its next checkpoint wins; a place that is not the later
-    /// one changes nothing and says nothing.
+    /// one moves nothing and says nothing. Returns whether the reader took the
+    /// state.
     ///
     /// The other device may read another version of the text than this reader
     /// shows, as when this one shows the text it saved before the book was
@@ -150,13 +188,13 @@ extension ReaderViewModel {
     /// load (`placesInShownText(_:)`). A place whose words can't be found
     /// here moves nothing, since its numbers are other words: the library
     /// keeps it, and the next opening looks for it.
-    func takeSyncedReadingState(_ synced: SyncedReadingState) {
+    private func takeLaterSyncedPlace(of synced: SyncedReadingState) -> Bool {
         // A reader that plays, or is paused in the middle of its speech, is never moved.
-        guard !isCurrentlyPlaying, !isCurrentlyPaused else { return }
+        guard !isCurrentlyPlaying, !isCurrentlyPaused else { return false }
         var theirs = book
         theirs.readingState = synced.state
         let saved = theirs.relocatablePlaces
-        guard saved.position?.isSavedLater(than: book.readingPosition) == true, let here = placesInShownText(saved) else { return }
+        guard saved.position?.isSavedLater(than: book.readingPosition) == true, let here = placesInShownText(saved) else { return false }
         // Where the cursor was, not where the book opened (`book` has that
         // place until a sync brings a later one): the state can hold this
         // reader's own last save, as when another device added a bookmark,
@@ -178,6 +216,7 @@ extension ReaderViewModel {
         if before != TextPlace(chapter: currentChapterIndex, offset: currentCharacterOffset) {
             VoiceOverAnnouncer.announce(SyncWording.announceMovedToPlace(from: synced.device))
         }
+        return true
     }
 
     /// Where `places`, which another device saved, are in the text this
