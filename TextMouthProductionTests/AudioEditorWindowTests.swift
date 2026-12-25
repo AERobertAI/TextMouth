@@ -332,6 +332,7 @@ final class AudioEditorWindowTests: XCTestCase {
 
         let saves = Tally()
         let cancels = Tally()
+        let shortcuts = quietShortcuts("rename-escape")
         let row = AudioEditorRenameRow(
             label: AudioEditorWording.nameFieldLabel,
             subject: AudioEditorWording.markerSubject(1),
@@ -342,7 +343,9 @@ final class AudioEditorWindowTests: XCTestCase {
         try withHostedView(row, until: { !self.editableTextFields(in: $0).isEmpty }) { hosting in
             let window = try windowWithKeyboardInField(of: hosting, "the rename row")
             for place in ["in the field", "out of the field"] {
-                XCTAssertTrue(try pressKeyAsInASheet(.escape, in: hosting), "Escape closed the whole list, the keyboard \(place)")
+                XCTAssertTrue(
+                    try pressKeyAsInASheet(.escape, in: hosting, passing: shortcuts), "Escape closed the whole list, the keyboard \(place)"
+                )
                 XCTAssertTrue(ran(cancels), "Escape cancelled nothing, the keyboard \(place)")
                 XCTAssertEqual(cancels.count, 1, "Escape cancelled the renaming \(cancels.count) times, the keyboard \(place)")
                 XCTAssertEqual(saves.count, 0, "Escape saved the name, the keyboard \(place)")
