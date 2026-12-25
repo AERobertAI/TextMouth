@@ -253,7 +253,7 @@ final class RemovalOutcomeTests: XCTestCase {
             var said: [String] = []
             let finder = DuplicateFinderModel(library: library) { said.append($0) }
 
-            let heard = recordingAnnouncements { finder.performScan() }
+            let heard = scan(with: finder)
             XCTAssertEqual(heard.announcements.map(\.message), ["1 duplicate group found"])
             finder.selectedForRemoval = Set(copies.map(\.id))
             finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
@@ -286,14 +286,12 @@ final class RemovalOutcomeTests: XCTestCase {
         let library = LibraryViewModel(initializeServices: false)
         library.library = Library(books: copies + [unpackagedBook("Another")])
         let finder = DuplicateFinderModel(library: library)
-        recordingAnnouncements {
-            finder.performScan()
-            finder.selectedForRemoval = [last.id]
-            library.library.removeBook(id: gone.id)
-            XCTAssertEqual(finder.selectedBooks.map(\.id), [last.id], "until a scan, the selection is as it was")
+        scan(with: finder)
+        finder.selectedForRemoval = [last.id]
+        library.library.removeBook(id: gone.id)
+        XCTAssertEqual(finder.selectedBooks.map(\.id), [last.id], "until a scan, the selection is as it was")
 
-            finder.performScan()
-        }
+        scan(with: finder)
         XCTAssertTrue(finder.selectedForRemoval.isEmpty)
         finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
         XCTAssertNil(finder.pendingRemoval, "nothing is left to ask about")
@@ -311,7 +309,7 @@ final class RemovalOutcomeTests: XCTestCase {
         library.library = Library(books: copies)
         var said: [String] = []
         let finder = DuplicateFinderModel(library: library) { said.append($0) }
-        recordingAnnouncements { finder.performScan() }
+        scan(with: finder)
         finder.selectedForRemoval = [last.id]
         finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
         let pending = try XCTUnwrap(finder.pendingRemoval)
@@ -339,7 +337,7 @@ final class RemovalOutcomeTests: XCTestCase {
             library.library = Library(books: copies)
             var said: [String] = []
             let finder = DuplicateFinderModel(library: library) { said.append($0) }
-            recordingAnnouncements { finder.performScan() }
+            scan(with: finder)
             finder.selectedForRemoval = selectsAll ? [gone.id, last.id] : [last.id]
             library.library.removeBook(id: gone.id)
 
@@ -369,7 +367,7 @@ final class RemovalOutcomeTests: XCTestCase {
             library.library = Library(books: copies)
             var said: [String] = []
             let finder = DuplicateFinderModel(library: library) { said.append($0) }
-            recordingAnnouncements { finder.performScan() }
+            scan(with: finder)
             finder.selectedForRemoval = [selected.id]
             let preferences = RemovalPreferences(confirmsFirst: confirmsFirst, movesToTrash: false)
             if confirmsFirst { finder.requestRemoval(preferences: preferences) }
@@ -401,13 +399,13 @@ final class RemovalOutcomeTests: XCTestCase {
         library.library = Library(books: copies)
         var said: [String] = []
         let finder = DuplicateFinderModel(library: library) { said.append($0) }
-        recordingAnnouncements { finder.performScan() }
+        scan(with: finder)
         finder.selectedForRemoval = [selected.id]
         finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
 
         other.md5Hash = "another edition"
         library.library = Library(books: [other, selected])
-        recordingAnnouncements { finder.performScan() }
+        scan(with: finder)
         XCTAssertTrue(finder.scanResults.isEmpty)
         finder.confirm(try XCTUnwrap(finder.pendingRemoval))
 
@@ -426,7 +424,7 @@ final class RemovalOutcomeTests: XCTestCase {
             var said: [String] = []
             var syncIsOn = wasOn
             let finder = DuplicateFinderModel(library: library, sayOutcome: { said.append($0) }, syncIsOn: { syncIsOn })
-            recordingAnnouncements { finder.performScan() }
+            scan(with: finder)
             finder.selectedForRemoval = [try XCTUnwrap(copies.last).id]
             finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
             let pending = try XCTUnwrap(finder.pendingRemoval)
@@ -451,7 +449,7 @@ final class RemovalOutcomeTests: XCTestCase {
         let library = LibraryViewModel(initializeServices: false)
         library.library = Library(books: copies)
         let finder = DuplicateFinderModel(library: library)
-        recordingAnnouncements { finder.performScan() }
+        scan(with: finder)
         finder.selectedForRemoval = [checked.id]
         /// The question while the book `playing` plays.
         func question(playing: UUID?) throws -> String {
@@ -472,7 +470,7 @@ final class RemovalOutcomeTests: XCTestCase {
         let library = LibraryViewModel(initializeServices: false)
         library.library = Library(books: copies)
         let finder = DuplicateFinderModel(library: library)
-        recordingAnnouncements { finder.performScan() }
+        scan(with: finder)
         finder.selectedForRemoval = [try XCTUnwrap(copies.last).id]
         finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
         let pending = try XCTUnwrap(finder.pendingRemoval)
@@ -494,13 +492,16 @@ final class RemovalOutcomeTests: XCTestCase {
             var books = try identicalBooks(2, titled: "Edition")
             var stuck = unpackagedBook("Edition")
             stuck.md5Hash = try XCTUnwrap(books.first).md5Hash
+            try FileManager.default.copyItem(at: try XCTUnwrap(books.first).bookFileURL, to: stuck.bookFileURL)
+            let stuckFile = stuck.bookFileURL
+            addTeardownBlock { try? FileManager.default.removeItem(at: stuckFile) }
             books.append(stuck)
             let library = LibraryViewModel(initializeServices: false)
             library.library = Library(books: books)
             var said: [String] = []
             let finder = DuplicateFinderModel(library: library) { said.append($0) }
             let removable = try XCTUnwrap(books.first)
-            recordingAnnouncements { finder.performScan() }
+            scan(with: finder)
             finder.selectedForRemoval = [removable.id, stuck.id]
 
             finder.requestRemoval(preferences: RemovalPreferences(confirmsFirst: false, movesToTrash: false))
@@ -521,6 +522,98 @@ final class RemovalOutcomeTests: XCTestCase {
             finder.setFilter(.md5Hash, isOn: false)
             XCTAssertFalse(finder.canScan, "nothing to scan by")
         }
+    }
+
+    // MARK: - The Files Themselves (B254)
+
+    /// A row can hold the checksum of a file that its book no longer has, from a sync or a reload of an older version.
+    /// Identical File then listed the book beside one that has that file, and removing that one, the only copy, was
+    /// offered as removing a duplicate. The files are compared now, and the wrong row gets its own file's checksum.
+    func testTwoFilesWithOneChecksumInTheirRowsAreNoCopies() throws {
+        let books = try identicalBooks(2, titled: "Edition")
+        let wrong = try XCTUnwrap(books.first), right = try XCTUnwrap(books.last)
+        try Data("Another edition altogether".utf8).write(to: wrong.bookFileURL)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: books)
+        let finder = DuplicateFinderModel(library: library)
+
+        XCTAssertEqual(scan(with: finder).announcements.map(\.message), ["No duplicates found with the selected criteria"])
+
+        XCTAssertTrue(finder.scanResults.isEmpty)
+        XCTAssertEqual(library.bookByID(right.id)?.md5Hash, right.md5Hash)
+        XCTAssertEqual(library.bookByID(wrong.id)?.md5Hash, try FileImportService.md5Hash(of: wrong.bookFileURL))
+    }
+
+    /// A row that gets its own checksum in the scan can turn out to be a copy of another book, which the same scan lists.
+    func testACopyHiddenByAWrongChecksumIsFoundInTheSameScan() throws {
+        var books = try identicalBooks(3, titled: "Edition")
+        for index in [1, 2] { try Data("Another edition altogether".utf8).write(to: books[index].bookFileURL) }
+        books[2].md5Hash = try FileImportService.md5Hash(of: books[2].bookFileURL)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: books)
+        let finder = DuplicateFinderModel(library: library)
+
+        XCTAssertEqual(scan(with: finder).announcements.map(\.message), ["1 duplicate group found"])
+
+        XCTAssertEqual(finder.scanResults.map { Set($0.books.map(\.id)) }, [Set(books.dropFirst().map(\.id))])
+    }
+
+    /// The copy that was to stay gets another file after the scan, with nothing in its row to show it, as an update that a
+    /// quit cut short leaves it. The copy selected is the last of its file, and stays.
+    func testTheLastCopyStaysWhenTheOthersFileChangedOnTheDisk() throws {
+        try withRemovalPreferences(confirmsFirst: true, movesToTrash: false) {
+            let copies = try identicalBooks(2, titled: "Edition")
+            let other = try XCTUnwrap(copies.first), selected = try XCTUnwrap(copies.last)
+            let library = LibraryViewModel(initializeServices: false)
+            library.library = Library(books: copies)
+            var said: [String] = []
+            let finder = DuplicateFinderModel(library: library) { said.append($0) }
+            scan(with: finder)
+            finder.selectedForRemoval = [selected.id]
+            finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+
+            try Data("Another edition altogether".utf8).write(to: other.bookFileURL)
+            finder.confirm(try XCTUnwrap(finder.pendingRemoval))
+
+            XCTAssertEqual(library.library.books.map(\.id), copies.map(\.id))
+            XCTAssertTrue(FileManager.default.fileExists(atPath: selected.bookFileURL.path), "its file stays")
+            XCTAssertEqual(said, ["The library changed. Check your selection and try again."])
+        }
+    }
+
+    /// Comparing long audiobooks takes a while. After a second the scan button stops it, and VoiceOver says what is going
+    /// on. A stopped scan finds nothing, and the next one starts over.
+    func testALongComparisonIsSaidAndCanBeStopped() throws {
+        let books = try identicalBooks(2, titled: "Edition")
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: books)
+        /// Reads until it is told to stop, for twenty seconds at most.
+        let finder = DuplicateFinderModel(library: library, readFiles: { _, check in
+            let deadline = Date().addingTimeInterval(20)
+            while Date() < deadline {
+                try check()
+                Thread.sleep(forTimeInterval: 0.01)
+            }
+            return .unreadable
+        })
+        XCTAssertEqual(DuplicateFinderWording.scanButtonTitle(finder), "Scan for Duplicates")
+
+        let heard = recordingAnnouncements {
+            finder.pressScanButton()
+            XCTAssertTrue(finder.isScanning)
+            finder.pressScanButton()
+            XCTAssertTrue(finder.isScanning, "a second press at once stopped the scan")
+            XCTAssertTrue(waitUntil(timeout: 10) { finder.canStopComparing }, "the comparison was never told of")
+            XCTAssertEqual(DuplicateFinderWording.scanButtonTitle(finder), "Stop Comparing")
+            finder.pressScanButton()
+        }
+
+        XCTAssertEqual(
+            heard.announcements.map(\.message), ["Comparing files...", "Comparing stopped. Nothing was changed."]
+        )
+        XCTAssertFalse(finder.isScanning)
+        XCTAssertFalse(finder.hasScanned)
+        XCTAssertTrue(finder.canScan)
     }
 
     /// VoiceOver hears each removal button say exactly what it does: the
@@ -619,11 +712,20 @@ final class RemovalOutcomeTests: XCTestCase {
     /// `count` managed books named `title` whose files are one and the same,
     /// which the finder's Identical File criterion groups.
     private func identicalBooks(_ count: Int, titled title: String) throws -> [Book] {
-        let hash = "identical-\(UUID().uuidString)"
-        return try (0..<count).map { _ in
+        try (0..<count).map { _ in
             var book = try makePackagedBook(title)
-            book.md5Hash = hash
+            book.md5Hash = try FileImportService.md5Hash(of: book.bookFileURL)
             return book
+        }
+    }
+
+    /// Scans with `finder` until it has compared the files, and returns what
+    /// was said.
+    @discardableResult
+    private func scan(with finder: DuplicateFinderModel) -> AnnouncementRecorder {
+        recordingAnnouncements {
+            finder.performScan()
+            XCTAssertTrue(waitUntil(timeout: 10) { !finder.isScanning }, "the scan never ended")
         }
     }
 

@@ -128,23 +128,25 @@ struct PhoneDuplicateFinderView: View {
                     get: { finder.activeFilters.contains(filter) },
                     set: { finder.setFilter(filter, isOn: $0) }
                 ),
-                isEnabled: !finder.isLoadingISBNs
+                isEnabled: !finder.isScanning
             )
         }
-        PhoneActionButton(
-            title: finder.isLoadingISBNs ? Words.loadingISBNsTitle : Words.scanTitle,
-            action: finder.performScan
-        )
-        .accessibilityHint(Words.scanHint)
-        .accessibilityFocused($focus, equals: .scan)
-        .disabled(!finder.canScan)
-        .id(Target.scan)
+        PhoneActionButton(title: Words.scanButtonTitle(finder), action: finder.pressScanButton)
+            .accessibilityHint(finder.canStopComparing ? "" : Words.scanHint)
+            .accessibilityFocused($focus, equals: .scan)
+            .disabled(!finder.canPressScanButton)
+            .id(Target.scan)
     }
 
-    /// What the last removal did, and what the scan found, or that there has
-    /// been none.
+    /// What the scan under way does, what the last removal did, and what the
+    /// last scan found, or that there has been none.
     @ViewBuilder
     private var results: some View {
+        if finder.canStopComparing {
+            Text(Words.comparingFiles)
+                .phonePrimaryText()
+                .phoneWholeWords()
+        }
         if let message = finder.removalOutcome?.message {
             Text(message)
                 .phonePrimaryText()

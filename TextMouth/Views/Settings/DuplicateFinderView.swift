@@ -81,17 +81,23 @@ struct DuplicateGroup: Identifiable {
 /// selected filters are an AND operation: a book is eligible only when every
 /// filter has a value, and books share a group only when every value matches.
 enum DuplicateFinderEngine {
+    /// The groups of `books` that match by every one of `filters`.
+    ///
+    /// Identical File goes by `digests`, what each book's files hold now (`BookFileReading.digest`); a book without one
+    /// matches nothing. Nil goes by the checksums in the rows, which only say which books' files are worth reading, since
+    /// a row can have another file's (B254): nothing is shown to the listener, or removed, by those.
     static func findDuplicates(
         books: [Book],
         filters: Set<DuplicateFilter>,
-        isbnCache: [UUID: String]
+        isbnCache: [UUID: String],
+        digests: [UUID: String]? = nil
     ) -> [DuplicateGroup] {
         let orderedFilters = DuplicateFilter.allCases.filter { filters.contains($0) }
         guard !orderedFilters.isEmpty else { return [] }
 
         var buckets: [[String]: [Book]] = [:]
         for book in books {
-            guard let values = key(of: book, filters: filters, isbnCache: isbnCache) else { continue }
+            guard let values = key(of: book, filters: filters, isbnCache: isbnCache, digests: digests) else { continue }
             buckets[values, default: []].append(book)
         }
 
@@ -113,10 +119,12 @@ enum DuplicateFinderEngine {
 
     /// What `book` is compared by: a value for each of `filters`, in the
     /// criteria's order. Nil when it lacks one, so that no book matches it.
-    static func key(of book: Book, filters: Set<DuplicateFilter>, isbnCache: [UUID: String]) -> [String]? {
+    static func key(
+        of book: Book, filters: Set<DuplicateFilter>, isbnCache: [UUID: String], digests: [UUID: String]? = nil
+    ) -> [String]? {
         var values: [String] = []
         for filter in DuplicateFilter.allCases where filters.contains(filter) {
-            guard let value = keyComponent(for: book, filter: filter, isbnCache: isbnCache) else { return nil }
+            guard let value = keyComponent(for: book, filter: filter, isbnCache: isbnCache, digests: digests) else { return nil }
             values.append(value)
         }
         return values
@@ -125,10 +133,12 @@ enum DuplicateFinderEngine {
     private static func keyComponent(
         for book: Book,
         filter: DuplicateFilter,
-        isbnCache: [UUID: String]
+        isbnCache: [UUID: String],
+        digests: [UUID: String]?
     ) -> String? {
         switch filter {
         case .md5Hash:
+            if let digests { return digests[book.id] }
             return book.md5Hash.isEmpty ? nil : book.md5Hash
         case .isbn:
             guard let isbn = book.epubISBN ?? isbnCache[book.id] else { return nil }
@@ -536,6 +546,13 @@ enum DuplicateFinderWording {
 
     // MARK: The Sheet
 
+    /// The scan button's title: what a press does, or what the scan under way is doing where a press does nothing.
+    @MainActor
+    static func scanButtonTitle(_ finder: DuplicateFinderModel) -> String {
+        if finder.canStopComparing { return LibraryComparisonWording.stopForUseLabel }
+        return finder.isLoadingISBNs ? loadingISBNsTitle : scanTitle
+    }
+
     /// The sheet's heading.
     static var sheetTitle: String {
         // Translators: Heading of the Find Duplicate Books sheet.
@@ -564,6 +581,12 @@ enum DuplicateFinderWording {
     static var loadingISBNsTitle: String {
         // Translators: Title of the scan button in Find Duplicate Books while the books' ISBNs are being read first. ISBN stays as written.
         InterfaceText.line("duplicateFinder.loadingISBNsTitle", "Loading ISBNs...")
+    }
+
+    /// What the sheet shows and VoiceOver hears while a scan reads files.
+    static var comparingFiles: String {
+        // Translators: What Find Duplicate Books shows and VoiceOver says while it compares the files of books that may be the same, which can take a while for long audiobooks. Ends with an ellipsis written as three full stops.
+        InterfaceText.line("duplicateFinder.comparingFiles", "Comparing files...")
     }
 
     /// The scan button's hint.
@@ -661,15 +684,13 @@ struct DuplicateFinderView: View {
                     .accessibilityLabel(filter.title)
                     .accessibilityHint(filter.hint)
                     // A scan ends by the criteria it began with, as on the iPhone.
-                    .disabled(finder.isLoadingISBNs)
+                    .disabled(finder.isScanning)
                 }
 
                 HStack {
-                    Button(finder.isLoadingISBNs ? DuplicateFinderWording.loadingISBNsTitle : DuplicateFinderWording.scanTitle) {
-                        finder.performScan()
-                    }
-                    .disabled(!finder.canScan)
-                    .accessibilityHint(DuplicateFinderWording.scanHint)
+                    Button(DuplicateFinderWording.scanButtonTitle(finder), action: finder.pressScanButton)
+                        .disabled(!finder.canPressScanButton)
+                        .accessibilityHint(finder.canStopComparing ? "" : DuplicateFinderWording.scanHint)
 
                     if finder.hasScanned {
                         Spacer()
@@ -685,6 +706,8 @@ struct DuplicateFinderView: View {
                 }
                 .padding(.top, 4)
 
+                // Also announced.
+                if finder.canStopComparing { note(DuplicateFinderWording.comparingFiles) }
                 // What the last removal did, also announced when it happened.
                 if let outcome = finder.removalOutcome, let message = outcome.message {
                     note(message, color: outcome.succeeded ? .secondary : .red)
