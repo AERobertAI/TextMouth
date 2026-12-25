@@ -76,7 +76,7 @@ The load-sensitive tests are:
 ## When an issue file stops a merge
 <!-- id: issue-file-stops-merge; keys: ISSUES_CHECK_FAILED, merge driver, conflict markers, issues-merge-driver, issuelib check; src: Scripts/agents/merge-chain.sh, .claude/skills/issue-library/scripts/issuemerge.py, Makefile -->
 
-`make issues-merge-driver`, run once in the main checkout, defines the merge driver that every worktree and the train's use for `Issues/*.md`; without it an issue file merges as text and `issuelib resolve` settles the conflict from git's index stages.
+`make issues-merge-driver`, run once in the main checkout, defines the merge driver that every worktree and the train's use for `Issues/*.md`; without it they merge as text, and `issuelib resolve` settles a conflict.
 `make project-merge-driver` does so for `project.yml`'s file lists.
 Two things can still stop a merge at an issue file:
 - A conflict: one header field, one description line, or one older comment changed both ways.

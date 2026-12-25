@@ -48,9 +48,13 @@ A lead can add a worker to its team before the worker registers; the worker join
 
 The board is for live talk while agents work: claims, commits, findings, and questions, and it is purged.
 What must last is an issue: open work with its decisions and history, one file in `Issues/`, kept in git and read with the issue-library skill (`issuelib list`, `show`, `search`).
-The orchestrator files, assigns, records decisions on, and closes issues on main, closing each at its merge with `record-merge.py --close`; on a branch, any named agent may comment on any existing issue, and the assignee may set its status in-progress or blocked, while the script refuses the rest there so two branches never take one ID.
+The orchestrator files, assigns, records decisions on, and closes issues on main, closing each at its merge with `record-merge.py --close`.
+On a branch, any named agent may comment on any existing issue, and the assignee may set its status in-progress or blocked.
+The script refuses the rest there, so two branches never take one ID.
 A finding an agent posts on the board becomes an issue when the orchestrator files it.
-Two branches' changes to one issue merge part by part, through the merge driver `.gitattributes` names for `Issues/*.md` and `make issues-merge-driver` defines in the repository's config (or `issuelib resolve` where the driver is not configured): the header field by field, the description as git would, and each comment whole, in date order.
+Two branches' changes to one issue merge part by part, through the merge driver `.gitattributes` names for `Issues/*.md` and `make issues-merge-driver` defines in the repository's config.
+The header merges field by field, the description as git would, and each comment whole, in date order.
+Where the driver is not configured, `issuelib resolve` settles the conflict.
 One field changed both ways stops the merge with markers in the header.
 `merge-chain.sh` runs `issuelib check` on each merged tree, beside the docs lint, and fails only a problem that main did not have and that sits in a file the merge changed (`check --new-since`).
 
