@@ -247,10 +247,29 @@ final class SyncCenterTests: XCTestCase {
         return (world, settings.frame(width: Self.settingsSize.width, height: Self.settingsSize.height))
     }
 
+    /// The identifiers of what VoiceOver has been asked for since `recordRequests(isFront:)`.
+    private var asked: [String] = []
+
+    /// Records what the app asks VoiceOver for, in place of asking, as if VoiceOver ran and each window that `isFront` accepts were in front.
+    private func recordRequests(isFront: @escaping @MainActor (NSWindow) -> Bool) {
+        let (runs, front, mover) = (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.mover)
+        addTeardownBlock { @MainActor in
+            (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.mover) = (runs, front, mover)
+        }
+        VoiceOverLanding.voiceOverRuns = { true }
+        VoiceOverLanding.isFront = isFront
+        asked = []
+        VoiceOverLanding.mover = { [weak self] target, _ in
+            self?.asked.append((target as AnyObject).accessibilityIdentifier?() ?? "no identifier")
+        }
+    }
+
     /// Storage settings' Stop Syncing… asks in an alert first. There Escape and Return both leave sync on, and only Stop
-    /// Syncing turns it off (B183). The test doesn't suspend: the window is looked at between turns of the run loop.
+    /// Syncing turns it off (B183). Then, and only then, VoiceOver is asked for the status line, once the alert has gone (B243).
+    /// The test doesn't suspend: the window is looked at between turns of the run loop.
     func testOnlyStopSyncingStopsTheSyncFromItsQuestion() throws {
         let (world, settings) = try makeSyncedSettings()
+        recordRequests(isFront: { $0.attachedSheet == nil })
         /// The section's button, as VoiceOver finds it.
         @MainActor func stopButton(in hostingView: NSView) -> AccessibleControl? {
             accessibleControls(in: hostingView).first { $0.label == SyncWording.stopTitle }
@@ -260,8 +279,11 @@ final class SyncCenterTests: XCTestCase {
             try assertOnlyTheAnswerActs(
                 "Stop Syncing", to: SyncWording.stopQuestion(isPhone: false), over: hostingView, isDone: { !world.center.status.isOn }
             ) {
+                XCTAssertEqual(asked, [], "VoiceOver was asked though sync goes on")
                 XCTAssertTrue(try XCTUnwrap(stopButton(in: hostingView)).element.accessibilityPerformPress())
             }
+            XCTAssertTrue(waitUntil(timeout: 10) { !asked.isEmpty }, "VoiceOver wasn't asked for the status line")
+            XCTAssertEqual(asked, [voiceOverFocusID])
         }
     }
 
@@ -269,12 +291,7 @@ final class SyncCenterTests: XCTestCase {
     /// (B243). As Settings opens nothing takes it from where macOS puts it.
     func testVoiceOverIsBroughtToTheStatusLineAsSyncStops() throws {
         let (world, settings) = try makeSyncedSettings()
-        let (runs, front, mover) = (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.mover)
-        defer { (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.mover) = (runs, front, mover) }
-        VoiceOverLanding.voiceOverRuns = { true }
-        VoiceOverLanding.isFront = { _ in true }
-        var asked: [String] = []
-        VoiceOverLanding.mover = { target, _ in asked.append((target as AnyObject).accessibilityIdentifier?() ?? "no identifier") }
+        recordRequests(isFront: { _ in true })
 
         try withHostedView(settings, size: Self.settingsSize, until: { !clientElements(in: $0).isEmpty }) { hostingView in
             let window = try XCTUnwrap(hostingView.window)
