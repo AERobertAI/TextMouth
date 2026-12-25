@@ -54,11 +54,14 @@ final class FlatODTReaderTests: XCTestCase {
 
     /// The flat sample is the package sample in one file, with what is never
     /// read around it, so both make the same HTML, names and pages included.
+    /// It alone has a picture, without a description, which is passed on (FR62).
     func testAFlatDocumentReadsAsItsPackageDoes() throws {
         for includesPages in [false, true] {
             let package = try ODTDocumentReader.html(of: copyOfFormatSample("odt/handwritten.odt"), includesPages: includesPages)
             let flat = try ODTDocumentReader.html(of: copyOfFormatSample("fodt/harbour.fodt"), includesPages: includesPages)
-            XCTAssertEqual(flat, package, "pages: \(includesPages)")
+            let texts = flat.components(separatedBy: "<p><img src=\"\"></p>\n")
+            XCTAssertEqual(texts.count, 2, flat)
+            XCTAssertEqual(texts.joined(), package, "pages: \(includesPages)")
             XCTAssertTrue(flat.contains("<h1>Harbour Notes</h1>"), flat)
         }
     }

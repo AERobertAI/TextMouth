@@ -1031,7 +1031,8 @@ final class ODTReaderTests: XCTestCase {
 
     /// A heading only in a table or in a note does not turn off the guess at
     /// headings; a script, an embedded object, and a table's title and
-    /// description (also in a text box) are not read.
+    /// description (also in a text box) are not read. The object is passed on
+    /// as a picture without a description (FR62).
     func testHeadingsInTablesAndNotesScriptsObjectsAndTableTitles() throws {
         let lines = try odfLines(
             """
@@ -1055,7 +1056,7 @@ final class ODTReaderTests: XCTestCase {
             "<h1>Large words</h1>",
             "<p>Body words here are many enough to be the body size.</p>",
             "<p>More body words to outweigh the large one entirely.</p>",
-            "<p>Ref</p>", "<p>Words end.</p>", "<table>", "<tr><td><p>cell</p></td></tr>", "</table>",
+            "<p>Ref</p>", "<p>Words end.</p>", "<p><img src=\"\"></p>", "<table>", "<tr><td><p>cell</p></td></tr>", "</table>",
             "<h1>In a note</h1>",
         ])
     }
