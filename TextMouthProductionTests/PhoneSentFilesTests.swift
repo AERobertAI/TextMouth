@@ -242,6 +242,64 @@ final class PhoneSentFilesTests: XCTestCase {
         XCTAssertEqual(model.errorFiles, [])
     }
 
+    /// A mixed archive takes the batch path. The library already has the
+    /// recording, and the new text book lets Delete After Import act (B284).
+    private func importDuplicateTrack(withTranscript: Bool) throws {
+        keepDeletionsOutOfTheTrash()
+        useAfterImportingBehavior(.deleteAfterImport)
+        let model = try makeLibrary()
+        let track = try makeSandboxDirectory("Recording").appendingPathComponent("Talk.wav")
+        try AudioTestFixtures.writeSilence(to: track)
+        let existing = try FileImportService.importFile(from: track)
+        model.library = Library(books: [existing])
+        var entries = ["Audio/Talk.wav": try Data(contentsOf: track), "Index.txt": Data("Platform numbers.".utf8)]
+        if withTranscript {
+            entries["Audio/Talk.VTT"] = Data("WEBVTT\n\n00:00.000 --> 00:00.800\nPlatform two.\n".utf8)
+        }
+        let archive = try makeTemporaryZip(prefix: "Timetable", entries: entries)
+        defer { try? FileManager.default.removeItem(at: archive) }
+        let original = try Data(contentsOf: archive)
+
+        // The same completion tells the iPhone whether a sent archive can go.
+        var whole: Bool?
+        model.importEnded = { _, books in
+            whole = books != nil
+            return []
+        }
+        var report: ZipImportResult?
+        model.archiveReport = { _, result in report = result }
+        model.importFiles(urls: [archive], askingForPasswords: false)
+        waitForQueuedImports(in: model)
+
+        let result = try XCTUnwrap(report)
+        XCTAssertEqual(result.skippedDuplicates, 1)
+        XCTAssertEqual(result.books.map(\.format), [.txt])
+        XCTAssertFalse(TranscriptStore.hasTranscript(of: existing))
+        XCTAssertEqual(whole, !withTranscript)
+        XCTAssertTrue(model.importDecisions.isEmpty)
+        if withTranscript {
+            XCTAssertEqual(try Data(contentsOf: archive), original)
+            XCTAssertEqual(result.failures.map(\.fileName), ["Talk.VTT"])
+            let message = try XCTUnwrap(model.errorMessage)
+            XCTAssertTrue(message.contains("Talk.VTT"), message)
+            XCTAssertTrue(message.contains(TranscriptionWording.howToAttach()), message)
+        } else {
+            XCTAssertFalse(FileManager.default.fileExists(atPath: archive.path))
+            XCTAssertTrue(result.failures.isEmpty)
+            XCTAssertNil(model.errorMessage)
+        }
+    }
+
+    /// Skipping the recording leaves the only copy of the transcript in the ZIP.
+    func testDuplicateTrackKeepsTheZIPWithItsNewTranscript() throws {
+        try importDuplicateTrack(withTranscript: true)
+    }
+
+    /// A verified duplicate alone leaves nothing out of the library.
+    func testDuplicateTrackLetsTheCompleteZIPGo() throws {
+        try importDuplicateTrack(withTranscript: false)
+    }
+
     /// An archive stays when a file in it failed, when it was cancelled, and when it held no book: the alert offers it. One
     /// whose books are all in the library, new or not, doesn't.
     func testAnArchiveStaysUnlessTheLibraryHasItsBooks() throws {
