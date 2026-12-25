@@ -267,7 +267,10 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
 
         let result = await convert(book, in: world)
 
-        XCTAssertEqual(result, .converted(tracks: 2, notice: "Part of “03.ogg” and “02.m4a” could not be decoded."))
+        XCTAssertEqual(result, .converted(
+            tracks: 2,
+            notice: "Part of “03.ogg” and “02.m4a” could not be decoded. The original audio is kept with the book, and Export offers it."
+        ))
         XCTAssertEqual(OggTestFixtures.names(in: tracks), ["01.wav", "02.m4a", "03.m4a", "manifest.json"])
         let kept = ImportAudioConverter.keptOriginals(inPackage: book.tmbDirectory)
         XCTAssertEqual(kept.map(\.lastPathComponent), ["02.m4a", "03.ogg"])
