@@ -636,7 +636,7 @@ actor SyncEngine {
     /// Writes a snapshot of every value this device knows into the outbox when one is due.
     private func appendSnapshotIfDue() throws {
         guard isSnapshotDue() else { return }
-        let seq = try outbox.append(registers.entries.values.sorted { $0.stamp < $1.stamp }, kind: .snapshot)
+        let seq = try outbox.append(registers.inOrder, kind: .snapshot)
         registers.throughSeq = seq
         try local.saveRegisters(registers)
         try outbox.updateDevice { $0.lastSnapshotSeq = seq; $0.lastSnapshotAt = now() }

@@ -373,6 +373,11 @@ struct SyncRegisters: Codable, Equatable, Sendable {
         return changed
     }
 
+    /// The entries in the order in which a file holds them: by their stamps, and those of one stamp by their keys.
+    var inOrder: [SyncEntry] {
+        entries.values.sorted(byKey: \.key).sorted { $0.stamp < $1.stamp }
+    }
+
     // A dictionary keyed by an enum with payloads does not encode as a JSON
     // object, so the entries are stored as an array.
     private enum CodingKeys: String, CodingKey { case entries, throughSeq }
@@ -386,11 +391,10 @@ struct SyncRegisters: Codable, Equatable, Sendable {
         throughSeq = try container.decode(Int.self, forKey: .throughSeq)
     }
 
-    /// Writes the entries as a list, in stamp order so the same registers write the same bytes.
+    /// Writes the entries as a list, in order, so the same registers write the same bytes.
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        let list = entries.values.sorted(byKey: \.key).sorted { $0.stamp < $1.stamp }
-        try container.encode(SyncOwnList(known: list, later: laterEntries), forKey: .entries)
+        try container.encode(SyncOwnList(known: inOrder, later: laterEntries), forKey: .entries)
         try container.encode(throughSeq, forKey: .throughSeq)
     }
 }
