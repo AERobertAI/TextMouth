@@ -220,6 +220,14 @@ final class FormattedTextCommandsTests: XCTestCase {
         play.removeFromSuperview()
         ReaderControlsFocus.place(in: host.window)
         XCTAssertFalse(FormattedTextView.holdsFocus(webView))
+
+        // From a plain text, which never has the keyboard, the control that
+        // has it keeps it (B249).
+        let control = KeyboardTakingView(frame: play.frame)
+        content.addSubview(control)
+        XCTAssertTrue(host.window.makeFirstResponder(control))
+        ReaderControlsFocus.place(in: host.window)
+        XCTAssertTrue(host.window.firstResponder === control, "the control lost the keyboard")
     }
 
     /// The view that holds the keyboard outside the text, which a focus
