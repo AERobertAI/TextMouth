@@ -245,16 +245,60 @@ final class SheetEscapeTests: XCTestCase {
         try withHostedView(view, size: NSSize(width: 620, height: 820), until: { !fields(in: $0).isEmpty }) { hosting in
             // What a view does with the keyboard as it opens is over.
             settleHostedView(hosting)
-            let window = try XCTUnwrap(hosting.window)
             XCTAssertFalse(fields(in: hosting).isEmpty, "\(name) has no field")
             for (index, field) in fields(in: hosting).enumerated() {
                 let place = "field \(index + 1) of \(name)"
                 let before = presses?.calls.count ?? 0
-                XCTAssertTrue(window.makeFirstResponder(field) && isEditing(field, in: window), "The keyboard isn't in \(place)")
+                XCTAssertTrue(giveKeyboard(to: field, in: hosting), "The keyboard isn't in \(place)")
                 XCTAssertTrue(try pressKeyAsInASheet(.escape, in: hosting), "Escape in \(place) came to the window")
                 // Long enough for a second press.
                 settleHostedView(hosting)
                 if let presses { XCTAssertEqual(presses.calls.count - before, 1, "presses of Cancel, from \(place)") }
+            }
+        }
+    }
+
+    // MARK: - Soon After the Keyboard
+
+    /// As fast as a listener's fingers can be: Tab into a field and Escape wait in the application's queue together. The sheet's own
+    /// Cancel is pressed, from no field and from another field, each time once, and the sheet stands.
+    func testEscapeRightBehindTabPressesTheSheetsOwnCancel() throws {
+        let presses = CallLog<String>()
+        try withSheetOnScreen(TwoFields(cancel: { presses.record("Cancel") })) { sheet, content, stage in
+            XCTAssertTrue(waitUntil { self.editableTextFields(in: content).count == 2 })
+            let first = try XCTUnwrap(editableTextFields(in: content).first)
+            let second = try XCTUnwrap(editableTextFields(in: content).last)
+            for round in 1...5 {
+                for (start, end) in [(nil, first), (first, second)] as [(NSTextField?, NSTextField)] {
+                    let place = "round \(round), from \(start == nil ? "no field" : "the first field")"
+                    XCTAssertTrue(sheet.makeFirstResponder(start))
+                    settleHostedView(content)
+                    let before = presses.calls.count
+                    try pressTogether([.tab, .escape], in: sheet)
+                    settleHostedView(content)
+                    XCTAssertTrue(isEditing(end, in: sheet), "Tab went elsewhere, \(place): \(String(describing: sheet.firstResponder))")
+                    XCTAssertEqual(presses.calls.count - before, 1, "presses of Cancel, \(place)")
+                    guard stage.stands else { return XCTFail("Escape closed the sheet, \(place)") }
+                }
+            }
+        }
+    }
+
+    /// SwiftUI hears which field has the keyboard only as the run loop turns. An Escape sent before that is no view's, and comes to the
+    /// window; no listener's key is that early. From when on it is the view's is printed (`ESCAPE_AFTER_KEYBOARD`), and 50
+    /// milliseconds must do.
+    func testEscapeSoonAfterTheKeyboardCameIsTheViewsOwn() throws {
+        for wait in [0, 0.001, 0.01, 0.05] {
+            let presses = CallLog<String>()
+            let fields = TwoFields(cancel: { presses.record("Cancel") })
+            try withHostedView(fields, until: { self.editableTextFields(in: $0).count == 2 }) { hosting in
+                settleHostedView(hosting)
+                XCTAssertEqual(hosting.window?.makeFirstResponder(editableTextFields(in: hosting).first), true)
+                if wait > 0 { RunLoop.main.run(until: Date().addingTimeInterval(wait)) }
+                let stands = try pressKeyAsInASheet(.escape, in: hosting)
+                settleHostedView(hosting)
+                print("ESCAPE_AFTER_KEYBOARD wait=\(wait) sheet_stands=\(stands) cancel_presses=\(presses.calls.count)")
+                if wait >= 0.05 { XCTAssertTrue(stands && presses.calls.count == 1, "After \(wait) seconds Escape wasn't the view's") }
             }
         }
     }
@@ -350,7 +394,24 @@ final class SheetEscapeTests: XCTestCase {
     /// Presses `key` in `window` as TextMouth gets it from the keyboard: its shortcuts are asked first, as their monitor does, and
     /// what they leave the application hands on. To a window that isn't key, which the application might pass over, it goes directly.
     private func press(_ key: KeyEquivalent, in window: NSWindow) throws {
-        let event = try queuedKeyDown(key, in: window)
+        handOn(try queuedKeyDown(key, in: window), to: window)
+    }
+
+    /// Presses `keys` so fast that they wait in the application's queue together, and takes them out as its own loop does.
+    private func pressTogether(_ keys: [KeyEquivalent], in window: NSWindow) throws {
+        for key in keys { NSApp.postEvent(try XCTUnwrap(keyDown(key, in: window)), atStart: false) }
+        var left = keys.count
+        while left > 0 {
+            let next = NSApp.nextEvent(matching: .any, until: Date().addingTimeInterval(1), inMode: .default, dequeue: true)
+            let event = try XCTUnwrap(next, "\(left) keys never came out of the queue")
+            guard event.type == .keyDown else { NSApp.sendEvent(event); continue }
+            left -= 1
+            handOn(event, to: window)
+        }
+    }
+
+    /// Hands a key-down to the shortcuts, and what they leave to `window`.
+    private func handOn(_ event: NSEvent, to window: NSWindow) {
         guard !shortcuts.handleKeyEvent(event, before: nil, in: window) else { return }
         if window.isKeyWindow { NSApp.sendEvent(event) } else { window.sendEvent(event) }
     }
@@ -383,6 +444,22 @@ private final class SheetStage: ObservableObject {
             self.closings += 1
             if self.goesWhenClosed { self.stands = false }
         })
+    }
+}
+
+/// A sheet with two fields and a Cancel that does no more than tell of it.
+private struct TwoFields: View {
+    /// What Cancel does.
+    let cancel: () -> Void
+
+    var body: some View {
+        VStack {
+            TextField("First", text: .constant("Words"))
+            TextField("Second", text: .constant(""))
+            Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
+        }
+        .frame(width: 300, height: 140)
+        .escapeInFieldsPressesCancel()
     }
 }
 

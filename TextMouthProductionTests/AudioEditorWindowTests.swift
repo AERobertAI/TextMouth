@@ -389,8 +389,7 @@ final class AudioEditorWindowTests: XCTestCase {
     private func windowWithKeyboardInField(of hosting: NSView, _ name: String) throws -> NSWindow {
         let window = try XCTUnwrap(hosting.window, "\(name) has no window")
         let field = try XCTUnwrap(editableTextFields(in: hosting).first, "\(name) drew no field")
-        XCTAssertTrue(window.makeFirstResponder(field), "\(name)'s field took no keyboard focus")
-        XCTAssertTrue(isEditing(field, in: window), "\(name)'s field isn't being edited")
+        XCTAssertTrue(giveKeyboard(to: field, in: hosting), "\(name)'s field took no keyboard focus")
         return window
     }
 

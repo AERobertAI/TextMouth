@@ -296,6 +296,19 @@ extension XCTestCase {
         return false
     }
 
+    /// Gives `field` the keyboard, as a Tab or a click does: the run loop
+    /// turns before the next key. SwiftUI hears only then which of its views
+    /// has the keyboard. Before that it gives Escape's command to none of them,
+    /// and the window has it (B256,
+    /// `SheetEscapeTests.testEscapeSoonAfterTheKeyboardCameIsTheViewsOwn`).
+    /// Returns whether the field is being edited.
+    @MainActor
+    func giveKeyboard(to field: NSTextField, in hostingView: NSView) -> Bool {
+        guard let window = hostingView.window, window.makeFirstResponder(field) else { return false }
+        settleHostedView(hostingView)
+        return isEditing(field, in: window)
+    }
+
     /// Presses `key` in `hostingView`'s window as the keyboard does in a
     /// SwiftUI sheet: the control with the focus has it first, and the
     /// buttons with that shortcut only what it leaves them. Returns whether
