@@ -254,7 +254,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   With Move VoiceOver on, it also moves focus to the block speech reaches.
   A focused block is a block with `tabindex` that the script's `focusBlock` focuses; on the Mac, VoiceOver's cursor follows keyboard focus while VoiceOver Utility's "Synchronize keyboard focus and VoiceOver cursor" is on, as it is by default.
 - `commandMoved(to:)` hears of a skip or a heading jump (`takeVoiceOverAlong`), and `landingDelay` after the last one shows the place and focuses it, if `holdsListener` still finds VoiceOver in the text.
-  On the Mac VoiceOver's own keys can leave the keyboard in the page, so an element of the book's window that VoiceOver landed on outside the page counts too (`FormattedTextView.voiceOverIsOutside` says why no other window's does).
+  On the Mac VoiceOver's own keys can leave the keyboard in the page, so a landing on the book's window outside the page counts too (`FormattedTextView.voiceOverIsOutside` says why no other window's does); AppKit often names one for a paragraph too (B287).
 - On the Mac, "in the view" is the window's first responder being the web view or a view inside it (`FormattedTextView.holdsFocus`).
   `BookContentMode.move(focusIsInContent:)` decides Control-Tab: to Play from the page, into the page or the plain text from anywhere else, and a spoken "Book content is hidden." with no text.
 - `ReaderControlsFocus.place` gives the keyboard up first (AppKit's makeFirstResponder with no view), then focuses Play: SwiftUI draws Play, and a web view left as first responder would count as holding focus and never follow again.

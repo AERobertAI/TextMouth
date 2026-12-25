@@ -197,10 +197,18 @@ class ReadyTests(MacCase):
         phone = {"name": "phone", "kind": "iphone-tests", "request": {"ios_ui": True}}
         world = self.work(self.SPEED, self.OTHER, phone)
         self.assertEqual(self.commands(world, "xcrun"), [])
+        self.assertFalse([line for line in self.commands(world) if runner_list.SIMULATOR_SERVICE in line])
         self.folder = self.folder / "second"
         self.folder.mkdir()
         world = self.work(phone, self.SPEED)
+        lines = self.commands(world)
         self.assertEqual(self.commands(world, "xcrun"), ["xcrun simctl shutdown all", "xcrun simctl erase all"])
+        kill_service = f"sudo killall -9 {runner_list.SIMULATOR_SERVICE}"
+        self.assertEqual(lines.count(kill_service), 1)
+        erase = lines.index("xcrun simctl erase all")
+        killed = lines.index(kill_service)
+        coreaudio = lines.index("sudo killall coreaudiod", erase)
+        self.assertTrue(erase < killed < coreaudio, "end CoreSimulatorService after erase and before restarting coreaudiod")
 
     SHEETS = {"name": "sheets", "kind": "voiceover", "request": {"a_place": {}}}
 
@@ -441,7 +449,10 @@ class StoppingTests(unittest.TestCase):
 
     def test_a_command_over_its_time_may_end_what_it_began_and_takes_its_children_with_it(self):
         child = "import time; time.sleep(60)"
-        script = ("import subprocess, sys, time\n"
+        # A shell starts its background jobs with Control-C's signal ignored, and a test run in one hands that down: the script
+        # listens for it again, as it does on GitHub's Macs.
+        script = ("import signal, subprocess, sys, time\n"
+                  "signal.signal(signal.SIGINT, signal.default_int_handler)\n"
                   f"child = subprocess.Popen([sys.executable, '-c', {child!r}])\n"
                   "open('child', 'w').write(str(child.pid))\n"
                   "try:\n    time.sleep(60)\n"

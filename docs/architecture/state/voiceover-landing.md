@@ -68,7 +68,7 @@ Another shortcut, such as Space to play, leaves VoiceOver on its way to Play.
 Until B241 the request went through SwiftUI's focus state, which gives Play the keyboard too, but had VoiceOver say "Play button 1 updated item" in 77 of 79 openings.
 Nothing gives Play the keyboard without VoiceOver, or as a key is pressed while the book opens: that key is the reader's shortcut.
 Space plays or pauses once wherever the keyboard is, since `KeyboardShortcutManager` takes the key before any button.
-When Headings or the Sleep Timer closes, the reader tries to return VoiceOver to the control it left, or to Play if that control has gone.
+When Headings, the Sleep Timer, Bookmarks or Search in Book closes, the reader tries to return VoiceOver to the control it left, or to Play if that control has gone.
 `KeptCopiesSheet` asks to return VoiceOver to the Kept Copies button in Book Information on close (`VoiceOverFocus(returnsVoiceOverOnClose: true)`), and asks nothing as it opens.
 After the last copy is deleted the button is gone, and TextMouth sends VoiceOver nowhere (not measured with VoiceOver yet).
 In Formatted Text AppKit names a title bar button as VoiceOver's element; the web view stands for it, and nothing is asked.
@@ -104,7 +104,7 @@ Play doesn't wait as a book opens.
 Control-Tab out of the text does wait 0.5 seconds after the key.
 Where Play got the keyboard in the turn in which Formatted Text lost it, VoiceOver went to the book's title 0.02 to 0.06 seconds later, and followed no request 1.2 seconds after that, 12 of 12.
 With the wait it landed nowhere in between, and followed the keyboard to Play, 10 of 10 (both in `final-lead-order`).
-Out of Plain Text the same code runs, not measured.
+Out of Plain Text VoiceOver is asked for Play at once if Play has the keyboard; it stays on the text (B249), unless the text is being hidden.
 In that half second a click or Control-Tab again ends the way to Play, and another key doesn't, unless it takes the keyboard elsewhere (`keyGoesOn`).
 The listener counts as out of the text then (`isLeavingText`), so Control-Tab again goes back in, from Plain Text too, and a sheet that closes gives VoiceOver back to Play.
 Out of Plain Text this holds until VoiceOver lands or the arrival ends (`isInside`).

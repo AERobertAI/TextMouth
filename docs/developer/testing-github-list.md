@@ -191,6 +191,8 @@ It downloads each part's results while the run goes on, about half a minute afte
 - It stops after 12 runs, after two in a row that had a Mac and brought nothing, or when somebody cancelled a run.
 - Each run's results are in a folder of their own, `run-1` and so on.
 - Called again with the same folder, it goes on where it stopped, and collects a run that is still going.
+- To go over to newer tools, send a new list with a new folder while the old run still works.
+  Its sender waits in the line and has the next turn; the old one can be stopped once its run has ended and its last results are there.
 
 ## Known limits
 <!-- id: shared-list-limits; keys: workaround, sent twice, idle, take back, workflow guard, SSH, tmate, terms; src: Scripts/agents/runner_list.py, Scripts/agents/github_run.py -->
@@ -219,6 +221,11 @@ Each with what it costs, and when it can go.
   An iPhone part after six VoiceOver parts, and a VoiceOver part after that, went well all the same.
 - **A Mac whose simulator cannot boot** ends its iPhone part as `NO SIMULATOR` and takes no more `iphone-tests` parts in that run.
   The sender puts a `NO SIMULATOR` part into the next run once, and keeps the verdict if it meets `NO SIMULATOR` a second time.
+- **A Mac wears out after four to five hours of mixed parts** (TL103).
+  In one run, two of three Macs could boot no simulator after 10 and 11 parts, because the sound's service gave it no route.
+  Then `xcodebuild` hung on both in plain Mac parts, without a line in `run.log`, until the parts' limits.
+  The cause isn't known; what is ended between parts since then may help or not.
+  So put what decides something into a run's first three hours, and count a late `NO SIMULATOR`, or a `STOPPED` with an empty `run.log`, as not run.
 
 Not seen on a Mac yet, only in the tests or on Linux: a lost Mac's part taken over by another.
 

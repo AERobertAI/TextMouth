@@ -190,8 +190,14 @@ LEAST_TEST_MINUTES = 5
 FIRST_BOOT_SECONDS = 180
 # The longest the simulator may take to boot, in seconds, and one `simctl` call to answer.
 BOOT_SECONDS = 300
-# How long ready_simulator waits after shutting down a simulator whose boot failed before booting it once more, in seconds (TL103).
+# The simulators' own service and how long ready_simulator waits after ending it before booting once more, in seconds (TL103).
+# On December 25, 2026 two Macs ran 10 and 11 parts well, then failed to boot with "SimAudioProcessorServices failed to create
+# an audio route descriptor" even 20 minutes after coreaudiod restarted. Unproven guess: CoreSimulatorService lives on across
+# parts while coreaudiod is restarted under it, and something in it runs out, so ending it lets launchd start a fresh copy.
+SIMULATOR_SERVICE = "com.apple.CoreSimulator.CoreSimulatorService"
 BOOT_RETRY_WAIT_SECONDS = 10
+# Time limit for ending the simulator service and for each diagnostic command run after a boot failure, in seconds (TL103).
+BOOT_DIAG_SECONDS = 30
 SIMCTL_SECONDS = 60
 # Time limit for each `simctl` call that lists or removes preinstalled device pairs before xcodebuild (TL68).
 PAIR_SIMCTL_SECONDS = 30
@@ -344,6 +350,37 @@ def wait_for_boot_retry(seconds):
     time.sleep(seconds)
 
 
+def end_simulator_service(log, run=subprocess.run):
+    """Ends CoreSimulatorService so launchd starts a fresh copy at the next simctl call (TL103). Never raises; a killall
+    that finds no running process, fails, or times out is only logged."""
+    command = ["sudo", "killall", "-9", SIMULATOR_SERVICE]
+    try:
+        done = run(command, capture_output=True, text=True, timeout=BOOT_DIAG_SECONDS)
+        detail = (done.stderr or done.stdout or "").strip()[-200:]
+        log.write(f"$ {' '.join(command)} -> {done.returncode}" + (f" {detail}" if detail else "") + "\n")
+    except (subprocess.TimeoutExpired, OSError) as error:
+        log.write(f"$ {' '.join(command)} -> error: {error}\n")
+
+
+def log_boot_diagnostics(log, run=subprocess.run):
+    """Writes CoreSimulator/coreaudiod process ages and system_profiler audio devices to `log` after a boot failure, to
+    settle whether CoreSimulatorService outlived restarts of coreaudiod (TL103). Each command has a time limit and never
+    fails the set-up."""
+    try:
+        procs = run(["ps", "-axo", "pid,etime,comm"], capture_output=True, text=True, timeout=BOOT_DIAG_SECONDS)
+        lines = [line for line in (procs.stdout or "").splitlines() if "CoreSimulator" in line or "coreaudiod" in line]
+        log.write(f"$ ps -axo pid,etime,comm (CoreSimulator|coreaudiod) -> {procs.returncode}\n"
+                  + ("\n".join(lines) if lines else "(none)") + "\n")
+    except (subprocess.TimeoutExpired, OSError) as error:
+        log.write(f"$ ps -axo pid,etime,comm -> error: {error}\n")
+    try:
+        audio = run(["system_profiler", "SPAudioDataType"], capture_output=True, text=True, timeout=BOOT_DIAG_SECONDS)
+        body = ((audio.stdout or "") + (audio.stderr or "")).strip()[-4000:]
+        log.write(f"$ system_profiler SPAudioDataType -> {audio.returncode}\n{body}\n")
+    except (subprocess.TimeoutExpired, OSError) as error:
+        log.write(f"$ system_profiler SPAudioDataType -> error: {error}\n")
+
+
 def wait_for_boot(udid, seconds, log):
     """Boots the device `udid` if nothing has and waits up to `seconds` for it to finish (`simctl bootstatus -b`). Raises
     BootTimedOut, holding what bootstatus had printed, when the time passes, and SimulatorFailure when the call fails."""
@@ -429,6 +466,7 @@ def ready_simulator(log, quiet=False):
     except BootTimedOut as stuck:
         # The device is stuck (it prints "Waiting on BackBoard" and goes no further): shut it down and boot a new one.
         log.write(f"The boot of {udid} did not finish: {stuck}\n")
+        log_boot_diagnostics(log)
         shut = simctl("shutdown", udid)
         log.write(f"$ xcrun simctl shutdown {udid} -> {shut.returncode} {shut.stderr.strip()}\n")
         made = simctl("create", f"TextMouth {DEVICE_NAME} second try", DEVICE_TYPE, runtime["identifier"])
@@ -439,13 +477,21 @@ def ready_simulator(log, quiet=False):
         switch_off_services(udid)
         wait_for_boot(udid, BOOT_SECONDS, log)
     except SimulatorFailure as failed:
-        # A boot that failed outright (such as SimAudioProcessorServices right after coreaudiod restarted, TL103):
-        # shut that device down, wait briefly, and boot it once more.
+        # On December 25, 2026 two Macs ran 10 and 11 parts well, then failed to boot with "SimAudioProcessorServices failed
+        # to create an audio route descriptor" even 20 minutes after coreaudiod restarted. Unproven guess: CoreSimulatorService
+        # lives on across parts while coreaudiod is restarted under it, and something in it runs out. Log diagnostics, shut the
+        # device down, end CoreSimulatorService, wait, and boot once more (TL103).
         log.write(f"The boot of {udid} failed: {failed}\n")
+        log_boot_diagnostics(log)
         shut = simctl("shutdown", udid)
         log.write(f"$ xcrun simctl shutdown {udid} -> {shut.returncode} {shut.stderr.strip()}\n")
+        end_simulator_service(log)
         wait_for_boot_retry(BOOT_RETRY_WAIT_SECONDS)
-        wait_for_boot(udid, BOOT_SECONDS, log)
+        try:
+            wait_for_boot(udid, BOOT_SECONDS, log)
+        except SimulatorFailure:
+            log_boot_diagnostics(log)
+            raise
         lap("the second boot finished")
     sentence = f"{DEVICE_NAME}, iOS {runtime.get('version', '?')} ({udid})"
     if not str(runtime.get("version", "")).startswith(RUNTIME_VERSION):
