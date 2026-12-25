@@ -87,6 +87,7 @@ extension ReaderViewModel {
     func keepPlaybackChoice<Value>(
         _ value: Value, as choice: WritableKeyPath<PlaybackChoices, Value?>, saying words: String
     ) {
+        let layersBefore = playbackLayers
         readRecordOfTheFeed()
         let kind = PlaybackKind(of: book)
         let keeper: PlaybackLayer?
@@ -98,6 +99,9 @@ extension ReaderViewModel {
         } else {
             book.localVoiceSettings[keyPath: choice] = value
             saveLocalVoiceSettings()
+            // A feed whose settings were switched off on another device: as its
+            // record was read, the reader went back to the global settings.
+            if playbackLayers != layersBefore { applySpeechSettingsOfTheBook() }
             keeper = nil
         }
         announceToVoiceOver(playbackLayers.isEmpty ? words : PlaybackScopeWording.said(words, for: keeper))

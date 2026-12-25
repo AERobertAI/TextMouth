@@ -274,6 +274,19 @@ final class PlaybackScopeReaderTests: XCTestCase {
         XCTAssertNil(reader.book.localWPM)
     }
 
+    /// The device remembers settings of the feed that were switched off since,
+    /// on another one: the episode keeps the change, and plays at it.
+    func testAChangeWhereTheFeedsSettingsWereSwitchedOffIsPlayed() throws {
+        let launch = try UnreadFeed(self, remembered: true, isSwitchedOff: true)
+        let reader = try openEpisode(of: launch.record, in: launch.world)
+        XCTAssertEqual(reader.audioSpeed, 1.5)
+        let recorder = recordingAnnouncements { reader.setAudioSpeed(2) }
+        XCTAssertEqual(recorder.announcements.map(\.message), ["2.0 times speed"])
+        XCTAssertEqual(reader.audioSpeed, 2)
+        XCTAssertEqual(launch.world.library.library.books.map(\.localWPM), [2])
+        XCTAssertNil(launch.speed)
+    }
+
     /// An episode with settings of its own changes those, and no record is
     /// read for it.
     func testAnEpisodeWithItsOwnSpeedAsksNoFeed() throws {
@@ -314,16 +327,20 @@ final class PlaybackScopeReaderTests: XCTestCase {
             FeedStore.readRecords(in: world.recordsFolder).records[record.feed.id]?.feed.playbackScope?.audio?.speed
         }
 
-        /// - Parameter remembered: Whether the device kept what counts of the
-        ///   feed from the last launch.
-        init(_ test: XCTestCase, remembered: Bool) throws {
+        /// - Parameters:
+        ///   - remembered: Whether the device kept what counts of the feed
+        ///     from the last launch.
+        ///   - isSwitchedOff: Whether the record on disk has no settings any more.
+        init(_ test: XCTestCase, remembered: Bool, isSwitchedOff: Bool = false) throws {
             world = try FeedTestWorld(test, label: "PlaybackScopeReaderUnread")
             var record = FeedRecordTests.record(itemCount: 1, folderID: world.bookFolder.id)
             record.feed.playbackScope = PlaybackScope(audio: PlaybackChoices(speed: 1.5))
             self.record = record
             file = FeedPaths.recordFile(of: record.feed.id, in: world.recordsFolder)
             try FileManager.default.createDirectory(at: world.recordsFolder, withIntermediateDirectories: true)
-            try FeedRecordCoding.encoder().encode(record).write(to: file)
+            var saved = record
+            if isSwitchedOff { saved.feed.playbackScope = nil }
+            try FeedRecordCoding.encoder().encode(saved).write(to: file)
             guard remembered else { return }
             let kept = PlaybackFeedPlaces(feeds: [record.feed.id: PlaybackPlaces.FeedPlace(record.feed)], idsByFolderID: [:])
             PlaybackFeedPlaces.preference.write(kept, to: world.preferences)
