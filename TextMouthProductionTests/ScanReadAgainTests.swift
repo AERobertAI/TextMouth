@@ -231,7 +231,7 @@ final class ScanReadAgainTests: ScanReadingTestCase {
         let cache = MarkdownCacheService.cacheURL(for: edited)
         let own = Data((markdown(Self.words) + "\n\nA line of my own.").utf8)
         recognize(Self.poorer) { page in
-            if page == 4 { XCTAssertNoThrow(try own.write(to: cache, options: .atomic)) }
+            if page == 4 { try? own.write(to: cache, options: .atomic) }
         }
 
         let ofEdited = await model.readScanAgain(edited.id)

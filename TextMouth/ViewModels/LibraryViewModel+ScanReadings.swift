@@ -92,7 +92,7 @@ extension LibraryViewModel {
             // It may have been closed while other work ended, and Redo Text Extraction may have read it.
             guard !stop.isCancelled, PageReaderVersions.offersBetterReading(of: book) else { return .stopped }
             if report.pdf?.leavesTextsToChoose == true {
-                try await OffMainWork.run { Result { try HeldTextReadings.keep(reading) } }.get()
+                try await OffMainWork.runThrowing { try HeldTextReadings.keep(reading) }
                 // None is asked when the text was edited meanwhile.
                 if let question = await poorerPagesQuestion(about: bookID, access: access) { return .lessText(question) }
             } else if await write(.betterPages, of: reading, report: report, into: book, access: access).isEmpty {
