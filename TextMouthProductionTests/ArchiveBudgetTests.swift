@@ -1,3 +1,4 @@
+import os
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
@@ -88,7 +89,7 @@ final class ArchiveBudgetTests: XCTestCase {
         let folder = try makeSandboxDirectory("stand-ins")
         let manager = FileManager.default
         let id = UUID().uuidString
-        let otherNames = ["rar-not-a-uuid.zip", "rar-\(id).zip.bak", "book-\(id).zip", "rar-\(id).ZIP"]
+        let otherNames = ["rar-not-a-uuid.zip", "rar-\(id).zip.bak", "book-\(id).zip", "rar-\(id).ZIP", "rar-\(id).zip.making"]
         for name in otherNames { try Data([1]).write(to: folder.appendingPathComponent(name)) }
         let directory = standInFile(in: folder)
         try manager.createDirectory(at: directory, withIntermediateDirectories: false)
@@ -117,6 +118,37 @@ final class ArchiveBudgetTests: XCTestCase {
         output.close()
         ArchiveStandIn.removeLeftovers(in: folder)
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "Kept a ZIP after its writer closed")
+    }
+
+    /// Another copy's launch sweep can run at any instant, also between the
+    /// making of a stand-in's file and its lock (B89). A race, so it is run
+    /// many times: made under the swept name, several of these were refused
+    /// or removed in 20,000 tries.
+    func testAStandInIsNeverSweptAwayWhileItIsMade() throws {
+        let folder = try makeSandboxDirectory("stand-in-race")
+        let stop = OSAllocatedUnfairLock(initialState: false)
+        let stopped = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            while !stop.withLock({ $0 }) { ArchiveStandIn.removeLeftovers(in: folder) }
+            stopped.signal()
+        }
+        defer {
+            stop.withLock { $0 = true }
+            XCTAssertEqual(stopped.wait(timeout: .now() + 10), .success, "the sweep did not stop")
+        }
+        var lost = 0
+        for _ in 0..<20_000 {
+            let file = standInFile(in: folder)
+            do {
+                let output = try FileArchiveOutput(creatingLockedFileAt: file)
+                if !FileManager.default.fileExists(atPath: file.path) { lost += 1 }
+                try? FileManager.default.removeItem(at: file)
+                output.close()
+            } catch {
+                lost += 1
+            }
+        }
+        XCTAssertEqual(lost, 0, "stand-ins refused or removed as they were made")
     }
 
     /// The lock must survive the handoff from the writer to the cache.
