@@ -281,8 +281,8 @@ The runs are listed in the report of the `cisuite` branch (`ci/suite-clean`).
 <!-- id: flaky-unexplained-runner; keys: intermittent, flake, not retried, 503, rate limit, egress, network error; status: incomplete; issues: Q74; src: TextMouthProductionTests/IntegrationPersistenceTests.swift, TextMouthProductionTests/MenuKeyShortcutTests.swift, TextMouthProductionTests/LibraryLaunchFilesTests.swift, TextMouthProductionTests/RecordingSaveTests.swift, TextMouthProductionTests/IntegrationWindowRoutingTests.swift, TextMouthProductionTests/ContinueToNextBookTests.swift, TextMouthProductionTests/PreferenceStoreTests.swift, TextMouthProductionTests/MigrationStagingLeftoversTests.swift, TextMouthProductionTests/ReaderLifecycleAuditTests.swift, TextMouthProductionTests/NowPlayingOwnershipTests.swift, TextMouthProductionTests/HostedTestIsolationTests.swift, Scripts/agents/runner-skips.conf, Scripts/agents/github_run.py, Scripts/agents/merge_shards.py, Scripts/agents/test_tries.py, Scripts/agents/app_log_lines.py, Scripts/agents/run-ios-ui-tests.py -->
 
 Mac suites and trains give a failing test up to three tries (`RETRY_ARGUMENTS` in `Scripts/agents/test_command.py`).
-The last result counts, and `RETRIED` names tests that failed then passed or skipped, under "Passed on a later try" and "Skipped on a later try".
-Before judging tests, `testkit`, the shard merge, the train, `run_suite`, `test-logs.py`, and the iPhone runner use `app_log_lines.py` to rejoin lines split by timestamped app logs or runtime checker backtraces.
+The last result counts, and `RETRIED` names tests that failed first, under "Passed on a later try" or "Skipped on a later try".
+Whatever judges a log first rejoins the lines that app logs or a runtime checker's backtrace split (`app_log_lines.py`).
 `test_tries.py` uses the iteration number on each start to count earlier tries without results as failures.
 The `RETRIED` and `ITERATIONS` lines say how many failed tries had unreadable results.
 A final try missing its result fails if an assertion failed.
