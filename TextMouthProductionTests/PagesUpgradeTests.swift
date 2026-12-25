@@ -708,10 +708,10 @@ final class PagesUpgradeTests: XCTestCase {
             try FileManager.default.moveItem(at: makeODT(body: document), to: file)
             return file
         }
-        // What the readers wrote before: each description a plain paragraph, a file's name too.
+        // What the readers wrote before: each description a plain paragraph, and the file's name where the note stands now.
         let unmarked: @Sendable (String) -> String = {
-            $0.replacingOccurrences(of: "!\\[([^\\]]*)\\]\\(<>\\)", with: "$1", options: .regularExpression)
-                .replacingOccurrences(of: "Mind the steps", with: "Mind the steps\n\nmole.png")
+            $0.replacingOccurrences(of: "!\\[[^\\]]*\\]\\(<>\\)<!-- picture: none [^>]*-->", with: "mole.png", options: .regularExpression)
+                .replacingOccurrences(of: "!\\[([^\\]]*)\\]\\(<>\\)", with: "$1", options: .regularExpression)
         }
         for (format, earlier, heading) in [(BookFormat.odt, "1.1.0", "The Mole"), (.slides, "1.0.0", "Slide 2: The Mole")] {
             let places = FixturePlaces(position: "over the quay", bookmark: "nine is dry", skippedHeading: heading)
