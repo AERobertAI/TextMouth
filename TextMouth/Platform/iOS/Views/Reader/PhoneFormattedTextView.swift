@@ -175,6 +175,8 @@ final class PhoneFormattedFocusWatcher {
             VoiceOverLanding.shared.arrive(at: .view { [weak webView] in webView }, immediately: true)
         }
         text.voiceOverRuns = { UIAccessibility.isVoiceOverRunning }
+        // The AirPods skip with the iPhone locked, too.
+        text.voiceOverIsElsewhere = { UIApplication.shared.applicationState != .active }
         text.doubleTapSeconds = FormattedTextFollowPolicy.doubleTapSeconds
         text.pageTookFocus = { [weak self] in self?.pageTookFocus() }
         // In the background the system suspends the page's process and may

@@ -76,8 +76,19 @@ struct FormattedTextView: NSViewRepresentable {
     /// Runs the web view hosted.
     let coordinator: FormattedTextCoordinator
 
+    /// What tells VoiceOver's landings in the text from those on a control
+    /// (`VoiceOverLanding.isInside(_:in:)`).
+    static let accessibilityID = "book-formatted-text" // l10n: no (an identifier)
+
     func makeNSView(context: Context) -> WKWebView {
         let webView = coordinator.webView
+        webView.setAccessibilityIdentifier(Self.accessibilityID)
+        // VoiceOver's own keys can take it to a control, such as Skip Forward,
+        // and leave the keyboard here.
+        coordinator.voiceOverIsElsewhere = { [weak webView] in
+            guard let window = webView?.window, VoiceOverLanding.voiceOverRuns(), VoiceOverLanding.hearsLandings else { return false }
+            return !VoiceOverLanding.shared.isInside(Self.accessibilityID, in: window)
+        }
         coordinator.focusIsInView = { [weak webView] in Self.holdsFocus(webView) }
         coordinator.takeKeyboardFocus = { [weak webView] in
             guard let webView else { return }

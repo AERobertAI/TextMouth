@@ -431,6 +431,106 @@ final class FormattedTextFollowingTests: XCTestCase {
         XCTAssertTrue(host.played.isEmpty, "turning a page moved speech")
     }
 
+    // MARK: - Skips and Jumps from inside the Text (FR95)
+
+    /// A skip made in the text brings it to the speech, and VoiceOver to the
+    /// paragraph there, by page and by chapter, playing and paused; on that
+    /// paragraph already, VoiceOver stays, and nothing is asked.
+    func testASkipInTheTextTakesVoiceOverAlong() async throws {
+        for (byPage, isPaused) in [(true, true), (true, false), (false, true), (false, false)] {
+            let host = pagedHost()
+            defer { host.takeDown() }
+            let name = "by page: \(byPage), paused: \(isPaused)"
+            if !byPage { host.pages = nil }
+            host.isPaused = isPaused
+            host.coordinator.landingDelay = 0
+            guard await host.load(place(0)) else { return }
+            await moveVoiceOver(toBlock: 0, in: host)
+            host.focusIsInView = true
+
+            // The chapter's second page, or its second paragraph.
+            await host.skip(to: place(30, chapter: 2))
+            XCTAssertEqual(host.coordinator.shown?.window, byPage ? 22..<39 : 0..<39, name)
+            var active = await focused(in: host)
+            XCTAssertEqual(active, byPage ? "b0" : "b1", name)
+            XCTAssertEqual(host.focusRequests, 1, name)
+
+            // Within the paragraph, and then back in the text shown.
+            let loads = host.settled.count
+            await host.skip(to: place(24, chapter: 2))
+            XCTAssertEqual(host.focusRequests, 1, "VoiceOver was moved to the paragraph it was on, \(name)")
+            XCTAssertEqual(host.settled.count, loads, name)
+            await host.skip(to: place(0, chapter: 2))
+            active = await focused(in: host)
+            XCTAssertEqual(active, "b0", name)
+            XCTAssertEqual(host.focusRequests, 2, name)
+            XCTAssertEqual(host.settled.count, loads + (byPage ? 1 : 0), name)
+        }
+    }
+
+    /// Several skips right after each other make one landing, at the last
+    /// one's place. The pages between are not shown, not even with Move
+    /// VoiceOver to the spoken paragraph on, as the reader tells of each.
+    func testQuickSkipsMakeOneLanding() async throws {
+        for movesVoiceOver in [false, true] {
+            let host = pagedHost()
+            defer { host.takeDown() }
+            host.following.movesVoiceOver = movesVoiceOver
+            guard await host.load(place(0)) else { return }
+            await moveVoiceOver(toBlock: 0, in: host)
+            host.focusIsInView = true
+            let loads = host.settled.count
+            // Held, so that the reader's refreshes come before it.
+            host.coordinator.landingDelay = 3_600
+            for next in [place(30), place(3, chapter: 2)] {
+                host.coordinator.commandMoved(to: next)
+                XCTAssertTrue(host.coordinator.landsOnAnotherParagraph)
+                host.coordinator.show(next)
+            }
+            XCTAssertTrue(host.coordinator.isReady, "a page was shown before the presses had ended")
+            host.coordinator.landingDelay = 0
+            host.coordinator.skipPressedAgain()
+            await host.skip(to: place(30, chapter: 2))
+            XCTAssertEqual(host.settled.count, loads + 1, "Move VoiceOver on: \(movesVoiceOver)")
+            XCTAssertEqual(host.focusRequests, 1)
+            XCTAssertEqual(host.coordinator.shown?.window, 22..<39)
+        }
+        XCTAssertGreaterThan(
+            FormattedTextFollowPolicy.landingDelay, ReaderViewModel.skipDebounceWindow,
+            "skips as quick as the keys take them land one by one"
+        )
+    }
+
+    /// VoiceOver outside the text is never brought in: not by a skip pressed
+    /// on a button while the keyboard is still in the text, and not when it
+    /// leaves the text before the landing.
+    func testASkipNeverBringsVoiceOverIntoTheText() async throws {
+        let host = pagedHost()
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+        host.coordinator.commandMoved(to: place(30, chapter: 2))
+        XCTAssertNil(host.coordinator.landing, "VoiceOver was outside")
+        host.focusIsInView = true
+        host.voiceOverIsElsewhere = true
+        host.coordinator.commandMoved(to: place(30, chapter: 2))
+        XCTAssertNil(host.coordinator.landing, "VoiceOver was on a control, and only the keyboard in the text")
+        host.voiceOverIsElsewhere = false
+
+        host.coordinator.landingDelay = 0
+        host.coordinator.commandMoved(to: place(30, chapter: 2))
+        host.focusIsInView = false
+        var ended = await host.wait { host.coordinator.landing == nil }
+        XCTAssertTrue(ended)
+        XCTAssertEqual(host.focusRequests, 0, "VoiceOver was fetched back")
+
+        host.focusIsInView = true
+        host.coordinator.commandMoved(to: place(30, chapter: 2))
+        host.coordinator.focusWentElsewhere()
+        XCTAssertNil(host.coordinator.landing)
+        ended = host.coordinator.shown?.chapterIndex == 0
+        XCTAssertTrue(ended, "the text went on without VoiceOver")
+    }
+
     /// Choosing another amount shows it at once: around the paragraph
     /// VoiceOver is on while it is in the text, and around the speech while
     /// it is not. No focus moves.
