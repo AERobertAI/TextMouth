@@ -23,9 +23,11 @@ struct SyncSettingsSection: View {
     /// Whether Set Up or Join has just worked and its first run's outcome is
     /// still to be said.
     @State private var awaitingFirstRun = false
-    /// VoiceOver's focus in the section: on the status line when the controls
-    /// change under it, so the button just pressed leaving does not lose it.
-    @AccessibilityFocusState private var statusIsFocused: Bool
+    /// Counts the times VoiceOver was brought to the status line: when the
+    /// controls change under it, so the button just pressed leaving does not
+    /// lose it. By `VoiceOverLanding`, since with SwiftUI's focus state
+    /// VoiceOver says "1 updated item" (B243).
+    @State private var statusRequests = 0
 
     /// The section of the app's own sync, unless a test gives another
     /// `center`, and a `model` whose commands go to it.
@@ -51,7 +53,7 @@ struct SyncSettingsSection: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .combine)
-            .accessibilityFocused($statusIsFocused)
+            .modifier(InitialVoiceOverFocusModifier(isTarget: statusRequests > 0, request: statusRequests))
             // What follows belongs to the whole section, but is attached to this one row, which is always there: SwiftUI
             // gives a section's modifiers to each of its rows, so the question could come up once for every row.
             .alertWithSafeKeys(
@@ -60,7 +62,7 @@ struct SyncSettingsSection: View {
             ) { model.stop() }
             // The controls change when sync turns on or off; focus goes to the
             // status line, not to nothing.
-            .onChange(of: center.status.isOn) { _, _ in statusIsFocused = true }
+            .onChange(of: center.status.isOn) { _, _ in statusRequests += 1 }
             // The first run's outcome, after Set Up or Join, is said when it ends.
             .onChange(of: center.status.isSyncing) { _, syncing in
                 guard !syncing, awaitingFirstRun, center.status.isOn else { return }

@@ -535,9 +535,7 @@ final class SheetKeysTests: XCTestCase {
 
     /// The first element named `name` at or under `root`, as VoiceOver's landings hand it to the app.
     private func element(named name: String, under root: NSObject) -> NSObject? {
-        let element = root as AnyObject
-        if element.accessibilityLabel?() == name { return root }
-        return (element.accessibilityChildren?() ?? []).lazy.compactMap { ($0 as? NSObject).flatMap { self.element(named: name, under: $0) } }.first
+        appElement(under: root) { $0.accessibilityLabel?() == name }
     }
 
     /// The name of the element in `sheet` that VoiceOver is brought to.
