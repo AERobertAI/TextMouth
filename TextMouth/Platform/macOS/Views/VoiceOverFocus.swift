@@ -281,6 +281,14 @@ final class VoiceOverLanding: NSObject {
     private let windowsToReturnTo = NSHashTable<NSWindow>.weakObjects()
     /// The windows that remember their marked control for VoiceOver's return (`windowRemembers`).
     private let remembering = NSHashTable<NSWindow>.weakObjects()
+    /// The web page that VoiceOver is coming to, or moving in, and which of its landings are there (`voiceOverComes(into:)`).
+    private var pageLandings: (page: WeakElement, times: VoiceOverPageLandings)?
+    /// The windows in whose page VoiceOver was as they lost the keys. It comes back there by itself, and no page tells of it.
+    private let leftInPage = NSHashTable<NSWindow>.weakObjects()
+    /// The window that got the keys last, and when.
+    private var frontSince: (window: WeakElement, time: TimeInterval)?
+    /// The time, in seconds, that a page's landings are judged by. A test sets it.
+    static var now: @MainActor () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     /// How many arrivals each window has had; it only goes up (`arrivalCount(of:)`).
     private var arrivalCounts: [ObjectIdentifier: Int] = [:]
     /// The one delayed move of each window, by a token of its own. It yields to the listener's keys and clicks and to
@@ -328,6 +336,7 @@ final class VoiceOverLanding: NSObject {
         center.addObserver(self, selector: #selector(heardSheetBegin(_:)), name: NSWindow.willBeginSheetNotification, object: nil)
         center.addObserver(self, selector: #selector(heardSheetEnd(_:)), name: NSWindow.didEndSheetNotification, object: nil)
         center.addObserver(self, selector: #selector(lostKey(_:)), name: NSWindow.didResignKeyNotification, object: nil)
+        center.addObserver(self, selector: #selector(becameKey(_:)), name: NSWindow.didBecomeKeyNotification, object: nil)
         center.addObserver(self, selector: #selector(heardClose(_:)), name: NSWindow.willCloseNotification, object: nil)
     }
 
@@ -364,6 +373,16 @@ final class VoiceOverLanding: NSObject {
         guard let window = notification.object as? NSWindow else { return }
         end(window)
         keyboardComesNow(to: window)
+        pageLandings = nil
+        let page = FormattedTextView.webView(holding: window.firstResponder)
+        if page != nil, !FormattedTextView.voiceOverIsOutside(page) { leftInPage.add(window) } else { leftInPage.remove(window) }
+    }
+
+    /// A window comes back to the front, as when a sheet over it closes. VoiceOver that was in its page returns there.
+    @objc private func becameKey(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow else { return }
+        frontSince = (WeakElement(element: window), Self.now())
+        if leftInPage.contains(window), let page = FormattedTextView.webView(holding: window.firstResponder) { voiceOverComes(into: page) }
     }
 
     /// A window closes: nothing is kept of it, and VoiceOver is no longer known to be in it.
@@ -375,6 +394,7 @@ final class VoiceOverLanding: NSObject {
         landedInside[ObjectIdentifier(window)] = nil
         keyboards[ObjectIdentifier(window)] = nil
         if lastLanding?.window.element === window { lastLanding = nil }
+        if (pageLandings?.page.element as? NSView)?.window === window { pageLandings = nil }
     }
 
     /// Watches the listener's clicks while any arrival is under way, and stops when none is.
@@ -567,6 +587,7 @@ final class VoiceOverLanding: NSObject {
     /// it, as the next bookmark has after a Delete. VoiceOver was there after 0.33 seconds without the window's turn and after 0.43
     /// with it, 20 of 20 in both (`final-keys` and `final-lead-long`).
     private func bringKeyboard(to target: Any, in window: NSWindow) {
+        pageLandings = nil
         guard Self.hasKeyboard(target), !(target is LongListElement) else { return Self.keyboardMover(target, window) }
         let key = ObjectIdentifier(window), wait = courses[key]?.wait
         window.makeFirstResponder(nil)
@@ -625,7 +646,7 @@ final class VoiceOverLanding: NSObject {
 
     /// VoiceOver landed on `element`: its window's arrival hears of it.
     func voiceOverLanded(on element: NSObject) {
-        let element = Self.landed(as: element)
+        let element = pageOfThisLanding() ?? Self.landed(as: element)
         let window = Self.window(of: element)
         lastLanding = (WeakElement(element: element), WeakElement(element: window))
         (element as? LongListElement)?.voiceOverLanded()
@@ -653,6 +674,40 @@ final class VoiceOverLanding: NSObject {
         let position = Self.position(element, target: target, in: window)
         course.wait.landed(position)
         if courses[key] == nil, position != .target { keyboards[key] = nil }
+    }
+
+    /// VoiceOver comes into `page`, a web view, or to another place in it: the app has just given that place the focus, or the page's
+    /// window has come back to the front. Its landings of the next moment are in the page, whatever AppKit names (`VoiceOverPageLandings`).
+    ///
+    /// Of 68 such moves on GitHub's Mac, 14 were told of by no landing. So VoiceOver counts as in the page from now on, if it was last
+    /// known to be on something else in the same window.
+    func voiceOverComes(into page: NSView) {
+        expectLandings(in: page) { $0.voiceOverIsBrought(at: $1) }
+    }
+
+    /// `page`, a web view, tells that the focus came to a place in it: the app put it there, or VoiceOver took it along, whose cursor moves
+    /// the focus as it moves in a page.
+    ///
+    /// WebKit may tell the same as the page's window comes back to the front, wherever VoiceOver is then. That is no move of VoiceOver's.
+    func pageTookFocus(_ page: NSView) {
+        guard let window = page.window, Self.isFront(window) else { return }
+        let isBrought = pageLandings.map { $0.page.element === page && $0.times.isBrought(at: Self.now()) } ?? false
+        if !isBrought, let frontSince, frontSince.window.element === window,
+           Self.now() - frontSince.time < VoiceOverPageLandings.patience { return }
+        expectLandings(in: page) { $0.pageTookFocus(at: $1) }
+    }
+
+    /// Has `note` write down, with the time, why VoiceOver's next landings are in `page`, and takes VoiceOver to be there already.
+    private func expectLandings(in page: NSView, _ note: (inout VoiceOverPageLandings, TimeInterval) -> Void) {
+        var times = pageLandings.flatMap { $0.page.element === page ? $0.times : nil } ?? VoiceOverPageLandings()
+        note(&times, Self.now())
+        pageLandings = (WeakElement(element: page), times)
+        if let window = lastLanding?.window, window.element === page.window { lastLanding = (WeakElement(element: page), window) }
+    }
+
+    /// The web view in whose page VoiceOver has just landed; nil where the landing is what AppKit says.
+    private func pageOfThisLanding() -> NSObject? {
+        pageLandings?.times.takesLanding(at: Self.now()) == true ? pageLandings?.page.element as? NSObject : nil
     }
 
     /// The keyboard has come to `element`, which is no view, and VoiceOver's cursor follows. Where it landed there last it
@@ -795,6 +850,7 @@ final class VoiceOverLanding: NSObject {
     /// Asks VoiceOver to move to `target` in `window`, through `mover`.
     private func move(to target: Any, in window: NSWindow) {
         voiceOverFocusLog("moving to \(VoiceOverFocusDiagnostics.describe(target)) in \(VoiceOverFocusDiagnostics.describe(window: window))")
+        pageLandings = nil
         Self.mover(target, window)
     }
 
@@ -878,9 +934,9 @@ final class VoiceOverLanding: NSObject {
     }
 
     /// What VoiceOver is on when AppKit says that it landed on `element`: a cell's control, and in a web view that view. Of a page's own
-    /// elements AppKit knows none. As VoiceOver came into Formatted Text it named a button of the window's title bar, mostly the zoom button,
-    /// each time (run 51685744115). Taken for VoiceOver's place, that button was where Headings would have sent it back to (FU102), and what
-    /// a press of the element in hand (`pressElement()`) would have reached. The web view has the keyboard then.
+    /// elements AppKit knows none, and names another of the app's, often a button of the window's title bar. Taken for VoiceOver's place, that
+    /// button was where Headings would have sent it back to (FU102), and what a press of the element in hand (`pressElement()`) would have
+    /// reached. The web view has the keyboard then. This is for a landing that nothing else says is in the page (`pageOfThisLanding()`).
     private static func landed(as element: NSObject) -> NSObject {
         let control = control(of: element) as? NSObject ?? element
         guard let window = (control as? NSButton)?.window,
