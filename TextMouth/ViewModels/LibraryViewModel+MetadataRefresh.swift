@@ -173,7 +173,9 @@ extension LibraryViewModel {
     /// nothing read in part is kept (FR02). A book whose format keeps no
     /// metadata in its file is not looked at and is read as naming
     /// nothing. A folder of tracks has no title or author of its own, and
-    /// names a series and a narrator in its first track's tags.
+    /// names a series and a narrator in its first track's tags, which count
+    /// only where the row has none: the row's may be those of the DAISY book
+    /// or the EPUB the tracks came from, which knows its narrator better.
     nonisolated private static func readMetadataAgain(
         of book: Book,
         access: MaintenanceFileAccess,
@@ -192,8 +194,10 @@ extension LibraryViewModel {
                     return MetadataReading(bookID: book.id)
                 }
                 if isFolder.boolValue {
-                    let details = book.format.isAudio ? ImportedFileMetadata.details(ofTracksIn: file, scan: .package) : NamedDetails()
-                    return MetadataReading(bookID: book.id, named: details.values)
+                    guard book.format.isAudio else { return MetadataReading(bookID: book.id) }
+                    let tracks = ImportedFileMetadata.details(ofTracksIn: file, scan: .package)
+                    let lacking = book.details.over(tracks).values.filter { book.details[$0.key] == nil }
+                    return MetadataReading(bookID: book.id, named: lacking)
                 }
                 // With an empty fallback title, a file that names no title
                 // reads as naming none, where an import would list the

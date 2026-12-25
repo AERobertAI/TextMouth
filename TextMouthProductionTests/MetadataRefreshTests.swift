@@ -180,6 +180,17 @@ final class MetadataRefreshTests: CloudMaintenanceTestCase {
         let row = try XCTUnwrap(model.bookByID(book.id))
         XCTAssertEqual(row.details, BookDetails(NamedDetails(series: "Harbour Notices", narrators: ["Ute Halvorsen"])))
         XCTAssertEqual([row.title, row.author], ["Tide Tables", Book.unknownAuthor])
+
+        // The narrator a DAISY book's package named at its import stays, and only the series is filled in. Such a book
+        // has no reader's version from its import, so the next launch reads its tracks.
+        var talkingBook = book
+        talkingBook.details = BookDetails(NamedDetails(narrators: ["Benedikt Vandersloot"]))
+        let next = makeModel(with: [talkingBook])
+        await runRefresh(of: next)
+        XCTAssertEqual(
+            next.bookByID(book.id)?.details,
+            BookDetails(NamedDetails(series: "Harbour Notices", narrators: ["Benedikt Vandersloot"]))
+        )
     }
 
     /// A book whose file is in the cloud is left as it is, unstamped, and
