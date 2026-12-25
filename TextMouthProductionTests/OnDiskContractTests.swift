@@ -1102,6 +1102,12 @@ final class OnDiskContractTests: XCTestCase {
         let sayingKeys = try Self.object(from: SyncFormats.encode(saying))
         XCTAssertEqual(Set(sayingKeys.keys), ["formatVersion", "bookID", "files", "madeFrom"])
         XCTAssertEqual(sayingKeys["madeFrom"] as? [String], ["beginning"])
+        // 0.6.12 and earlier pass over this one, which only a version has that was made without another's file (FU104).
+        var without = saying
+        without.madeWithout = ["l"]
+        XCTAssertEqual(
+            Set(try Self.object(from: SyncFormats.encode(without)).keys), ["formatVersion", "bookID", "files", "madeFrom", "madeWithout"]
+        )
         // 0.6.11 and earlier pass over this one, which only a version with several files of the book's own has (B237).
         saying.opens = "a"
         XCTAssertEqual(Set(try Self.object(from: SyncFormats.encode(saying)).keys), ["formatVersion", "bookID", "files", "madeFrom", "opens"])
@@ -1121,6 +1127,9 @@ final class OnDiskContractTests: XCTestCase {
             Set(try Self.object(from: SyncFormats.encode(made)).keys),
             ["formatVersion", "storeID", "bookID", "manifest", "uploaded", "files", "madeFrom", "madeHere", "notesDeletions"]
         )
+        var setAside = pointer
+        setAside.madeWithout = ["l"]
+        XCTAssertEqual(Set(try Self.object(from: SyncFormats.encode(setAside)).keys).subtracting(pointerKeys.keys), ["madeWithout"])
         // Only while a step is under way that a stop can leave half done. 0.6.11 and earlier pass over them (B236).
         var underWay = pointer
         underWay.recording = StorePointer.Recording(manifest: "n", isReplaced: true)

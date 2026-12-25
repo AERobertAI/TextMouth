@@ -30,6 +30,8 @@ struct MetadataEditorView: View {
     /// The read-only Transcript detail: what the audiobook's transcript came
     /// from, empty until it is read and for a book without a transcript.
     @StateObject private var transcript = TranscriptBookInfoModel()
+    /// The book's kept copies, whose row stands after the read-only details (FU104).
+    @Environment(\.keptCopies) private var keptCopies
     @Environment(\.dismiss) private var dismiss
 
     let isEPUB: Bool
@@ -158,7 +160,7 @@ struct MetadataEditorView: View {
             }
             .padding()
         }
-        .frame(width: 450, height: 640)
+        .frame(width: 450, height: 640 + keptCopies.height)
         .navigationTitle(MetadataEditorWording.navigationTitle(bookTitle: isAudio ? editedAudioMetadata.title : editedEPUBMetadata.title))
         // The transcript is read off the main thread, without downloading
         // it; the Transcript row shows once it has answered.
@@ -288,6 +290,8 @@ struct MetadataEditorView: View {
                 }
                 .accessibilityLabel(TranscriptionWording.bookInfoSpokenDetail(line))
             }
+
+            KeptCopiesRow()
         } header: {
             Text(MetadataEditorWording.readOnlyHeading)
                 .accessibilityAddTraits(.isHeader)
@@ -354,6 +358,7 @@ struct MetadataEditorView: View {
             }
 
             BookPictureCountRow()
+            KeptCopiesRow()
         } header: {
             Text(MetadataEditorWording.readOnlyHeading)
                 .accessibilityAddTraits(.isHeader)

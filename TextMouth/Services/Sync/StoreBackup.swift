@@ -446,9 +446,11 @@ struct StoreBackup: Sendable {
         }
 
         // It says which versions it was made from, so that a device holding another one, made meanwhile, can tell (B161).
+        // Of those, it says which its book's file was made without, so that a device holding one keeps its own (FU104).
+        let versions = pointer?.versionsSoFar ?? [StoreManifest.beginning]
         var manifest = StoreManifest(
             formatVersion: SyncFormats.currentVersion, bookID: bookID, files: entries,
-            madeFrom: pointer?.versionsSoFar ?? [StoreManifest.beginning]
+            madeFrom: versions, madeWithout: pointer?.madeWithout(among: versions)
         )
         // Of several files that could open the book, the others are told which one does here (B237).
         let names = manifest.rowNames(in: package)
@@ -510,6 +512,8 @@ struct StoreBackup: Sendable {
             entry.modified = time
             return entry
         }
+        // The book's file is that version's after all, so it wasn't made without it (FU104).
+        refreshed.madeWithout = refreshed.madeWithout(among: refreshed.madeFrom ?? [])
         if refreshed != pointer { try StoreFetch.write(refreshed, in: package) }
         let stored = refreshed.contents
         return StoreBackupResult(
@@ -676,7 +680,8 @@ struct StoreBackup: Sendable {
                 entry.pointerEntry(here: found.contains(entry.path) || !away.contains(entry.path), modified: times[entry.path] ?? 0)
             } + retained,
             // A restored library's copy, which didn't change, stays the version of the device that made it.
-            madeFrom: contents.madeFrom, madeHere: previous?.manifest == manifest ? previous?.madeHere : true,
+            madeFrom: contents.madeFrom, madeWithout: contents.madeWithout,
+            madeHere: previous?.manifest == manifest ? previous?.madeHere : true,
             unheld: unheld
         )
         try StoreFetch.write(pointer, in: package)
@@ -727,7 +732,7 @@ struct StoreBackup: Sendable {
         try StoreFetch.handOn(StorePointer(
             formatVersion: SyncFormats.currentVersion, storeID: storeID, bookID: bookID, manifest: result.manifestName,
             uploaded: result.manifestName, files: result.manifest.files.map { $0.pointerEntry(here: true, modified: 0) },
-            madeFrom: result.manifest.madeFrom, madeHere: true
+            madeFrom: result.manifest.madeFrom, madeWithout: result.manifest.madeWithout, madeHere: true
         ), to: new)
     }
 

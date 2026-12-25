@@ -554,12 +554,12 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         waitForWordsAfterAnswers()
 
         let package = try XCTUnwrap(model.library.books.first).tmbDirectory
-        let keptName = try XCTUnwrap(
-            FileManager.default.contentsOfDirectory(atPath: package.path).first(where: TextMouthPaths.isKeptTextCopy),
+        XCTAssertTrue(
+            try FileManager.default.contentsOfDirectory(atPath: package.path).contains(where: TextMouthPaths.isKeptTextCopy),
             "the text saved in another editor was not kept"
         )
         XCTAssertEqual(heard.map(\.words), [SentenceWording.joined([
-            DuplicateReplacement.keptTextAnnouncement(title: existing.title, copy: package.appendingPathComponent(keptName)),
+            DuplicateReplacement.keptTextAnnouncement(title: existing.title),
             ImportProgressWording.finished(book: "Deck Notes")
         ])])
         XCTAssertTrue(heard.allSatisfy { Self.waitsForSpeechUnderWay($0.priority) }, "words cut off others: \(heard.map(\.priority))")
@@ -593,12 +593,12 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         waitForWordsAfterAnswers()
 
         let package = try XCTUnwrap(model.library.books.first).tmbDirectory
-        let keptName = try XCTUnwrap(
-            FileManager.default.contentsOfDirectory(atPath: package.path).first(where: TextMouthPaths.isKeptTextCopy),
+        XCTAssertTrue(
+            try FileManager.default.contentsOfDirectory(atPath: package.path).contains(where: TextMouthPaths.isKeptTextCopy),
             "the text saved in another editor was not kept"
         )
         XCTAssertEqual(heard.map(\.words), [SentenceWording.joined([
-            DuplicateReplacement.keptTextAnnouncement(title: existing.title, copy: package.appendingPathComponent(keptName)),
+            DuplicateReplacement.keptTextAnnouncement(title: existing.title),
             TranscriptionWording.broughtTranscriptNotUsed(fileName: "Tide.vtt"),
             ImportProgressWording.finished(book: "Tide.wav")
         ])])

@@ -146,8 +146,7 @@ enum BookTextEditWording {
     /// it, then where the edited text was kept (`kept(_:)`), as in "Text not
     /// updated: the edited text of Harbour Pilots isn't UTF-8 text. Save it
     /// as UTF-8; the book keeps its old text until then.
-    /// Your edited text was also kept as content.md.edited-20261004T123012Z,
-    /// in the book's package."
+    /// A copy of the text was saved in Book Information under Kept Copies."
     static func notTaken(_ refusal: BookTextEditRefusal, bookTitle: String, keptCopy: URL?) -> String {
         SentenceWording.joined([refused(refusal, bookTitle: bookTitle), kept(keptCopy)])
     }
@@ -199,26 +198,21 @@ enum BookTextEditWording {
         InterfaceText.line("bookTextEdit.chapters", "\(number: count) chapters")
     }
 
-    /// Where the edited text was kept, beside content.md: "Your edited text
-    /// was also kept as content.md.edited-20261004T123012Z, in the book's
-    /// package." Without a copy, nothing replaces content.md, which holds
-    /// the edit, and that is said instead.
+    /// Where the edited text was kept, beside content.md
+    /// (`KeptCopyWording.kept`). Without a copy, nothing replaces content.md,
+    /// which holds the edit, and that is said instead.
     static func kept(_ copy: URL?) -> String {
-        guard let copy else {
-            // Translators: Sentence saying that no backup of the user's edited text could be made. content.md is the file name of the book's text and stays as written.
-            return InterfaceText.line("bookTextEdit.kept.content", "No copy of your edited text could be kept, so TextMouth leaves content.md as it is.")
-        }
-        if ThisDevice.isPhone { return KeptCopyWording.kept }
-        // Translators: Sentence saying where a backup of the user's edited text was kept. %@ is a file name such as content.md.edited-20261004T123012Z, which stays as written.
-        return InterfaceText.line("bookTextEdit.kept.package", "Your edited text was also kept as \(copy.lastPathComponent), in the book's package.")
+        guard copy == nil else { return KeptCopyWording.kept }
+        // Translators: Sentence saying that no backup of the user's edited text could be made. content.md is the file name of the book's text and stays as written.
+        return InterfaceText.line("bookTextEdit.kept.content", "No copy of your edited text could be kept, so TextMouth leaves content.md as it is.")
     }
 
     /// What a reader shows in place of a book it does not open while the
     /// book's edited text cannot be taken (`BookTextEditPending`), as in
     /// "Harbour Pilots can't open while its edited text can't be used: it
     /// isn't UTF-8 text. Save it as UTF-8, and the book
-    /// opens. Your edited text was also kept as content.md.edited-…, in the
-    /// book's package." The reader opens the book once an edit is taken.
+    /// opens. A copy of the text was saved in Book Information under Kept
+    /// Copies." The reader opens the book once an edit is taken.
     static func held(_ refusal: BookTextEditRefusal, bookTitle: String, keptCopy: URL?) -> String {
         SentenceWording.joined([
             // Translators: First part of the message a reader shows in place of a book whose edited text can't be used. %1$@ is the book's title; %2$@ is the reason, a clause that begins in lower case and ends with its full stop.
@@ -280,30 +274,17 @@ enum BookTextEditWording {
         }
     }
 
-    /// Where the text a replacement or a re-read replaced was kept, beside
-    /// the new text, named as Edit Text names the copies it keeps: "Its
-    /// earlier text was kept as content.md.edited-20261024T123012Z, in the
-    /// book's package." Replace Existing (ST04) and a re-read in another
-    /// encoding (encodingchoice) both say it from here.
-    static func earlierTextKept(_ copy: URL) -> String {
-        if ThisDevice.isPhone { return KeptCopyWording.kept }
-        // Translators: Sentence saying where a backup of a book's earlier text was kept. %@ is a file name such as content.md.edited-20261024T123012Z, which stays as written.
-        return InterfaceText.line("bookTextEdit.earlierTextKept", "Its earlier text was kept as \(copy.lastPathComponent), in the book's package.")
-    }
-
     /// A rebuild read the book's text from its own file again, over other
     /// text in content.md, which was kept first: "The text of Harbour Pilots
-    /// was read again from its own file. The text content.md held before was
-    /// kept as content.md.edited-20261004T123012Z, in the book's package."
-    /// That text is most often what the user saved, but may be an earlier
-    /// reading of the file, so it is not called theirs.
-    static func replaced(bookTitle: String, keptCopy: URL) -> String {
+    /// was read again from its own file. A copy of the text was saved in Book
+    /// Information under Kept Copies." That text is most often what the user
+    /// saved, but may be an earlier reading of the file, so it is not called
+    /// theirs.
+    static func replaced(bookTitle: String) -> String {
         SentenceWording.joined([
             // Translators: First sentence of the message after a book's text was read again from its own file. %@ is the book's title.
             InterfaceText.line("bookTextEdit.replaced.again", "The text of \(bookTitle) was read again from its own file."),
-            ThisDevice.isPhone ? KeptCopyWording.kept :
-            // Translators: Second sentence of that message. content.md is the file name of the book's text and stays as written; %@ is the backup's file name such as content.md.edited-20261004T123012Z, which stays as written.
-            InterfaceText.line("bookTextEdit.replaced.content", "The text content.md held before was kept as \(keptCopy.lastPathComponent), in the book's package."),
+            KeptCopyWording.kept,
         ])
     }
 

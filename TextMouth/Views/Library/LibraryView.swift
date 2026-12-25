@@ -769,6 +769,7 @@ struct LibraryView: View {
         }
         .sheet(item: $bookInfoTarget) { book in
             bookInfoSheet(for: book)
+                .offeringKeptCopies(of: book, in: libraryViewModel)
         }
         .onReceive(NotificationCenter.default.publisher(for: .showBookInfo)) { notification in
             // Only open in the focused library window

@@ -414,13 +414,9 @@ struct ImportDecisionWording: Equatable {
     /// old text is kept as a copy, never laid over the new text
     /// (`DuplicateReplacement`).
     static var replacingKeepsTextSentence: String {
-        if ThisDevice.isPhone {
-            // Translators: What Replace Existing keeps on iPhone. A sentence about edits follows.
-            let kept = InterfaceText.line("keptCopy.replacing", "Replacing keeps the existing copy's reading position and bookmarks, moved to their words in the new text where found, and its settings, folder, and place on the reading list.")
-            return SentenceWording.joined([kept, KeptCopyWording.keeps])
-        }
-        // Translators: Part of the question asked about a duplicate book that is read from text: what Replace Existing keeps of the library's copy. "The existing copy" is the library's copy.
-        return InterfaceText.line("importDecision.replacingKeepsTextSentence", "Replacing keeps the existing copy's reading position and bookmarks, moved to their words in the new text where found, and its settings, folder, and place on the reading list. An edit of its text is kept as a copy beside the new text, not applied.")
+        // Translators: Part of the question asked about a duplicate book that is read from text: what Replace Existing keeps of the library's copy. "The existing copy" is the library's copy. A sentence about edits follows.
+        let kept = InterfaceText.line("keptCopy.replacing", "Replacing keeps the existing copy's reading position and bookmarks, moved to their words in the new text where found, and its settings, folder, and place on the reading list.")
+        return SentenceWording.joined([kept, KeptCopyWording.keeps])
     }
 
     /// What Replace Existing keeps of the library's copy of an audiobook,

@@ -75,6 +75,41 @@ When git cannot tell, the script goes ahead, and TEXTMOUTH_BBS_ALLOW_UNMERGED=1 
 `.claude/skills/agent-bbs/scripts/build-slot-with-bbs.sh` runs a build while holding one of three machine-wide build slots, so that at most three wrapped builds share the development Mac's memory at once, and shows the agent as building meanwhile.
 `make check` takes no slot and builds directly, under the heavy-work lock its caller holds.
 
+## The line for heavy commands
+<!-- id: line-for-heavy-commands; keys: heavy_line.py, heavy place, light place, status, settings.json, small command, keeper, 8 GB memory; src: Scripts/agents/heavy_line.py, Scripts/agents/tests/test_heavy_line.py -->
+
+**The line.**
+Agents' commands on this Mac take turns in `Scripts/agents/heavy_line.py`: `python3 -I -B FULL/PATH/heavy_line.py [--light] [--since HH:MM] [--as NAME] COMMAND...`.
+It ends with the command's exit status.
+There are two heavy and two light places.
+`git` and `make lint-...` go to the light lane by themselves; `--light` puts a script there that only merges, parses, lints or reads.
+`heavy_line.py status` says who holds a place, who waits and for what, and what ran last, and `--help` prints the rules; neither waits.
+
+**What the line does by itself.**
+
+- A command that needs free disk, memory or the heavy-work lock (`typecheck.py`, `run_locked.py`, `run_suite.py`) takes no place until it can start, and keeps its turn meanwhile.
+- A heavy place goes back when the command's processes together use under 200 MB, with no compiler, for a minute.
+  The command goes on, and takes a free place back when it grows again.
+- A command over 10 minutes (60 for `typecheck.py` and `run_suite.py`) is named in `status` and the log.
+  It keeps its place while it is big.
+- When the command ends, is stopped, or its caller dies, its processes end too.
+  So don't leave a program running behind the line with `nohup` or `&`.
+
+**Settings.**
+`build/orchestrator/line/settings.json` in the main checkout is read again before each start and by jobs that already wait.
+A missing or broken file, or a wrong value, means the built-in value, and `status` says so.
+The keys are those of `DEFAULTS` in the script; for example:
+
+```json
+{"places": {"heavy": 1},
+ "closed": {"heavy": "the night's full check"},
+ "commands": {"typecheck.py": {"disk_gb": 12}},
+ "exceptions": [{"until": "2026-12-26 07:00", "reason": "a big build", "set": {"small_mb": 100}}]}
+```
+
+The log is `build/orchestrator/line/log`, one JSON object a line.
+While `build/orchestrator/dec21/turns/` exists, the line uses its place files and its `closed-heavy` file, and waits behind commands still waiting in the older script there.
+
 ## How an agent checks its code
 <!-- id: how-agent-checks-code; keys: typecheck-ios, typecheck-mac, typecheck-tests, mac-projection, heavy-work lock, train request; src: Makefile, Scripts/ios/mac-projection.py, Scripts/agents/heavy_lock.py, Scripts/agents/wait-for-result.py -->
 

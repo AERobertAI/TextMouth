@@ -741,6 +741,7 @@ struct ReaderPanelSheets: ViewModifier {
             }
             .sheet(isPresented: $panels.bookInfo) {
                 ReaderBookInfoSheet(viewModel: viewModel)
+                    .offeringKeptCopies(of: viewModel.book, in: viewModel.libraryViewModel)
             }
             .sheet(isPresented: $panels.voice) {
                 BookVoicePickerView(viewModel: viewModel)

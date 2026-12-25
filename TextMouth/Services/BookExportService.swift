@@ -1986,9 +1986,9 @@ enum BookExportService {
 
 // MARK: - Unique Names
 
-/// The names an export plan has taken in each folder, so no two files, and
+/// The names an export has taken in each folder, so no two files, and
 /// no file and anything already there, share a name.
-private struct UniqueNames {
+struct UniqueNames {
     /// Whether something is already at a URL.
     let fileExists: (URL) -> Bool
     /// The names taken in each folder, by the folder's path, lowercased:

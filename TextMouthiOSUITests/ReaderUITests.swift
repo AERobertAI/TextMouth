@@ -124,14 +124,22 @@ final class ReaderUITests: TextMouthUITestCase {
                 XCTAssertFalse(web.staticTexts[text].exists, "\(what), page \(other + 1) shows too")
             }
         }
+        /// Taps the page's own button `name`, once, with all of it below the bar. Pressing Show text by scrolls the reader down
+        /// and leaves the page partly under the bar, which took the tap meant for Next page (merged-iphone-1, December 25,
+        /// 2026): XCTest can't tell that something covers a button of a web page.
+        func turnThePage(by name: String) throws {
+            let button = web.buttons[name]
+            try swipe(to: button, towardTheEnd: false, in: app)
+            button.tap()
+        }
         assertShows(0, "By the page")
         XCTAssertFalse(web.buttons["Previous page"].exists, "The first page has Previous page")
         for index in 1...2 {
-            web.buttons["Next page"].tap()
+            try turnThePage(by: "Next page")
             assertShows(index, "After Next page")
         }
         XCTAssertFalse(web.buttons["Next page"].exists, "The last page has Next page")
-        web.buttons["Previous page"].tap()
+        try turnThePage(by: "Previous page")
         assertShows(1, "After Previous page")
         keepScreenshot(of: app, named: "Formatted text, one page")
 
