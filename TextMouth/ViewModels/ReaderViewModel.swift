@@ -1836,8 +1836,16 @@ final class ReaderViewModel: ObservableObject {
             transcriptWithheld: transcriptWithheld,
             manifestLook: manifestLook,
             recordedState: recordedState,
-            missingFiles: format.isAudio || FileManager.default.fileExists(atPath: url.path) ? nil : .file
+            missingFiles: missingFiles(of: book)
         )
+    }
+
+    /// What `book`, opened from its package, lacks: a text book's own file
+    /// (FR115), or the text of pages not read yet (B252).
+    private nonisolated static func missingFiles(of book: Book) -> MissingBookFiles? {
+        guard !book.format.isAudio else { return nil }
+        guard FileManager.default.fileExists(atPath: book.bookFileURL.path) else { return .file }
+        return PageReaderVersions.leavesPagesUnread(book.pageReaderVersion) ? .pageTexts : nil
     }
 
     /// Shows what a read of the book at `filePath` produced, or why it

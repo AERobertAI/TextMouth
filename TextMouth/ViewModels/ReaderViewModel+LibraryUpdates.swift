@@ -47,6 +47,10 @@ extension ReaderViewModel {
             loadReturnedPackage()
         case .textReplaced(_, let content, let movedPlaces):
             showEditedText(content, movedPlaces: movedPlaces)
+            // The launch's batch may have read the pages the text lacked (B252).
+            if missingFiles == .pageTexts, !PageReaderVersions.leavesPagesUnread(book.pageReaderVersion) {
+                noteMissingFiles(nil)
+            }
         case .transcriptReplaced(_, let text):
             showTranscript(text)
         case .tracksRearranged(_, let edit):
