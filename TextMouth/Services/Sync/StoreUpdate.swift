@@ -536,7 +536,7 @@ extension StoreFetch {
 
     /// Where `manifest` was made with the version `pointer` names seen, but its book's file without it
     /// (`StoreManifest.madeWithout`), the SHA-256 of each of the book's own files in the newest version that both files go
-    /// back to, as `filesBeforeFork` gives them for a fork (FU104). Nil for any other version.
+    /// back to, as `beforeFork` gives them for a fork (FU104). Nil for any other version.
     private func filesBeforeSetAside(by manifest: StoreManifest, from pointer: StorePointer) async throws -> Set<String>? {
         guard let setAside = manifest.madeWithout, setAside.contains(pointer.manifest) else { return nil }
         let base = manifest.madeFrom?.drop { $0 != pointer.manifest }.first { !setAside.contains($0) }
