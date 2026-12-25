@@ -44,7 +44,8 @@ final class PagesUpgradeTests: XCTestCase {
     /// begin at theirs in Chinese, Japanese, and Thai too, B81, and a picture alone in a table cell, B171),
     /// DAISY at 1.0.2 (empty pages numbered through all of a book's files, B171's pictures too, and DAISY 3's pictures, links, and text by their words, and its producer's notes, B194, B201, and B207, and DAISY 2.02's line breaks and numbers of sentences), braille at 1.3.0 (divided words, DR07, lists, DR08, EBAE's numbers, B147, and British books, B155; before it page numbers read where each layout puts them, B25, running heads, Roman change lines, Chapter rows that run into text, and stray long lines),
     /// pictures of pages and comic book archives at 1.1.0 (lines whose letters touch, B56, and a comic's words in the
-    /// story's order, DR14), and the rest at 1.0.0.
+    /// story's order, DR14), slide decks and Keynote presentations at 1.1.0 (the slide's number before its title, FR63),
+    /// and the rest at 1.0.0.
     private static func expectedVersion(of format: BookFormat) -> String {
         switch format {
         case .epub: return "1.0.4"
