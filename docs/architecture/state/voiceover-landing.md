@@ -93,6 +93,8 @@ VoiceOver follows the keyboard there and says the control as it comes, and a req
   Bookmarks is an exception while it is open (Where the keyboard follows VoiceOver on the Mac).
   Where the keyboard came 0.5 seconds after a request instead, VoiceOver began Current Heading's row again in 5 of 5, and broke the name of Search in Book's field off in 11 of 30 (runs 51637923677 and 51655231354).
   Headings and the Sleep Timer take no keyboard as they open, and nothing broke off what VoiceOver said there after a request.
+  A field that comes in place of the control just pressed is marked too, such as a bookmark's note after Edit Note.
+  While that field asked for the keyboard in `onAppear`, the keyboard went to another bookmark's button and VoiceOver landed nowhere, 5 of 5 (B251, run 51685744115; the cure isn't measured yet).
 
 While VoiceOver is still coming into the window, the keyboard waits 0.5 seconds after its first landing there (`comingIn`); once VoiceOver is in it, as for Current Heading, it moves at once.
 Any key or click in that time, a shortcut's too, leaves VoiceOver where it is; a field that takes the keyboard gets it with that key.

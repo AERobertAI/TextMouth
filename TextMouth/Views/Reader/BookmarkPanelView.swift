@@ -100,6 +100,7 @@ struct BookmarkPanelView: View {
     /// The list control with keyboard focus: a bookmark's row or the Add
     /// button.
     @FocusState private var focusedControl: BookmarkPanelFocusTarget?
+    /// Whether the note's field has the keyboard.
     @FocusState private var noteFieldFocused: Bool
 
     /// A panel of `viewModel`'s bookmarks.
@@ -408,6 +409,22 @@ struct BookmarkPanelView: View {
         focusRequest = BookmarkPanelFocusRequest(target: target, serial: focusRequest.serial + 1)
     }
 
+    // MARK: - The Note's Field
+
+    /// The field for a bookmark's note, with `prompt` as its placeholder. It
+    /// takes the keyboard and VoiceOver as it comes in the list's place.
+    /// While it asked for the keyboard in `onAppear`, that went to another
+    /// bookmark's button after Edit Note, and VoiceOver landed nowhere (B251).
+    private func noteField(_ prompt: String) -> some View {
+        TextField(prompt, text: $noteText)
+            .textFieldStyle(.roundedBorder)
+            // No hint: its label and its placeholder, such as "Note
+            // (optional)", say it (FR35's cut).
+            .accessibilityLabel(Self.noteLabel)
+            .focused($noteFieldFocused)
+            .modifier(InitialVoiceOverFocusModifier(isTarget: true, takesKeyboard: { noteFieldFocused = true }))
+    }
+
     // MARK: - Add Bookmark (Inline)
 
     private var addContent: some View {
@@ -416,12 +433,7 @@ struct BookmarkPanelView: View {
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
 
-            TextField(Self.addNoteField, text: $noteText)
-                .textFieldStyle(.roundedBorder)
-                // No hint: its label and its placeholder, "Note (optional)",
-                // say it (FR35's cut).
-                .accessibilityLabel(Self.noteLabel)
-                .focused($noteFieldFocused)
+            noteField(Self.addNoteField)
 
             HStack {
                 Button(Self.cancelTitle) {
@@ -443,9 +455,6 @@ struct BookmarkPanelView: View {
             }
         }
         .padding()
-        .onAppear {
-            noteFieldFocused = true
-        }
     }
 
     // MARK: - Edit Bookmark (Inline)
@@ -456,10 +465,7 @@ struct BookmarkPanelView: View {
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
 
-            TextField(Self.editNoteField, text: $noteText)
-                .textFieldStyle(.roundedBorder)
-                .accessibilityLabel(Self.noteLabel)
-                .focused($noteFieldFocused)
+            noteField(Self.editNoteField)
 
             HStack {
                 Button(Self.cancelTitle) {
@@ -479,9 +485,6 @@ struct BookmarkPanelView: View {
             }
         }
         .padding()
-        .onAppear {
-            noteFieldFocused = true
-        }
     }
 }
 
