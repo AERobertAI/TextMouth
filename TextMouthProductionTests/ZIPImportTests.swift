@@ -40,6 +40,134 @@ final class ZIPImportTests: XCTestCase {
         try verifyOriginalHandling(hasFailure: false, hasBook: true, lacksSound: true, shouldDelete: false)
     }
 
+    // MARK: An Audiobook's Archive (B268)
+
+    /// Imports a ZIP of one real silent second, "Reef Survey/01.wav", and
+    /// `others`, as the library does with Delete After Import on, outside of
+    /// the Trash: only this test's own archive can go.
+    /// - Returns: The archive's name, whether it is still there, and what the
+    ///   listener was told.
+    @MainActor
+    private func importingATrack(beside others: [String: Data]) throws -> (name: String, isKept: Bool, message: String?) {
+        keepDeletionsOutOfTheTrash()
+        useAfterImportingBehavior(.deleteAfterImport)
+        let folder = try AudioTestFixtures.makeTemporaryDirectory()
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let track = folder.appendingPathComponent("01.wav")
+        try AudioTestFixtures.writeSilence(to: track)
+        let entries = try others.merging(["Reef Survey/01.wav": Data(contentsOf: track)]) { $1 }
+        let archive = try makeTemporaryZip(prefix: "ReefSurvey", entries: entries)
+        addTeardownBlock { try? FileManager.default.removeItem(at: archive) }
+        XCTAssertTrue(LibraryViewModel.isAudioZip(url: archive), "\(others.keys)")
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library()
+        model.offersTranscription = { _ in false }
+
+        let imported = try FileImportService.importAudioZipWithReport(
+            from: archive, toFolder: makeIntegrationLibraryFolder("Reef Survey").path
+        )
+        model.completeSingleImportedBook(imported, originalURL: archive)
+
+        XCTAssertEqual(model.library.books.map(\.id), [imported.book.id])
+        XCTAssertTrue(model.importDecisions.isEmpty)
+        return (archive.lastPathComponent, FileManager.default.fileExists(atPath: archive.path), model.errorMessage)
+    }
+
+    /// The sentence that the archive `name` was kept, whose tracks became an
+    /// audiobook named for it.
+    private static func tracksKeptNotice(archive name: String) -> String {
+        "The original file was kept: TextMouth imported only the audiobook “\((name as NSString).deletingPathExtension)” "
+            + "from the archive “\(name)”."
+    }
+
+    /// A comic, a FictionBook, a spreadsheet or another archive leaves an
+    /// archive of tracks one audiobook, but nothing imports it. Delete After
+    /// Import took the only copy along, without a word. The archive is kept
+    /// now, and the file named as beside a DAISY book.
+    @MainActor
+    func testAnotherBookBesideAnAudiobooksTracksKeepsTheArchive() throws {
+        for other in ["Reef.cbz", "Tales.fb2", "Tides.xlsx", "Soundings.csv", "Shelf.zip", "Tales.fb2.gz"] {
+            let result = try importingATrack(beside: ["Reef Survey/\(other)": Data("another book".utf8), "cover.jpg": Data()])
+
+            XCTAssertTrue(result.isKept, "\(other) went with the archive")
+            XCTAssertEqual(
+                result.message,
+                Self.tracksKeptNotice(archive: result.name)
+                    + " Not imported from the archive: “\(other)”. To import the rest, unzip the archive."
+            )
+        }
+    }
+
+    /// Two of them are named in Finder's order, wherever they lie, once each.
+    @MainActor
+    func testEachBookBesideAnAudiobooksTracksIsNamed() throws {
+        let result = try importingATrack(beside: [
+            "Extras/Tides 10.xlsx": Data("a".utf8), "Tides 2.xlsx": Data("b".utf8), "__MACOSX/Reef Survey/._Tides 2.xlsx": Data("c".utf8)
+        ])
+
+        XCTAssertTrue(result.isKept)
+        XCTAssertEqual(
+            result.message?.hasSuffix(" Not imported from the archive: “Tides 2.xlsx” and “Tides 10.xlsx”. To import the rest, unzip the archive."),
+            true, result.message ?? "nothing said"
+        )
+    }
+
+    /// What belongs to the audiobook is no reason to keep its archive: its
+    /// transcript, also in a second format, its cover, the pictures of a
+    /// booklet, a manifest, and what macOS adds.
+    @MainActor
+    func testWhatBelongsToAnAudiobookLetsItsArchiveGo() throws {
+        let result = try importingATrack(beside: [
+            "Reef Survey/01.vtt": Data("WEBVTT\n\n00:00.000 --> 00:00.800\nLow water at six.\n".utf8),
+            "Reef Survey/01.srt": Data("1\n00:00:00,000 --> 00:00:00,800\nLow water at six.\n".utf8),
+            "Reef Survey/manifest.json": Data(#"{"author": "Harbour Office"}"#.utf8),
+            "Reef Survey/cover.jpg": Data(), "Reef Survey/Booklet/page 1.png": Data(),
+            "Reef Survey/.DS_Store": Data(), "__MACOSX/Reef Survey/._01.wav": Data()
+        ])
+
+        XCTAssertFalse(result.isKept, "the archive of a complete audiobook was kept")
+        XCTAssertNil(result.message)
+    }
+
+    /// A transcript that wasn't attached is in no book: the listener is told
+    /// how to attach it, or why it couldn't be, and its archive must still be
+    /// there then.
+    @MainActor
+    func testATranscriptLeftOutOfAnAudiobookKeepsTheArchive() throws {
+        let cue = "1\n00:00:00,000 --> 00:00:00,800\nLow water at six.\n"
+        for (name, words) in [("Another name.srt", cue), ("01.vtt", "Minutes of the harbour office.\n")] {
+            let result = try importingATrack(beside: ["Reef Survey/\(name)": Data(words.utf8)])
+
+            XCTAssertTrue(result.isKept, "\(name) went with the archive")
+            let message = try XCTUnwrap(result.message)
+            XCTAssertTrue(message.hasPrefix(Self.tracksKeptNotice(archive: result.name) + " "), message)
+            XCTAssertTrue(message.contains(name), message)
+            XCTAssertFalse(message.contains("Not imported from the archive"), "a transcript is named once: \(message)")
+        }
+    }
+
+    /// The same in an archive of several books, where the audio is a book of
+    /// its own with the transcript beside it.
+    func testATranscriptLeftOutInABatchKeepsTheArchive() throws {
+        let folder = try AudioTestFixtures.makeTemporaryDirectory()
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let track = folder.appendingPathComponent("01.wav")
+        try AudioTestFixtures.writeSilence(to: track)
+        let library = makeIntegrationLibraryFolder("Reef Batch")
+        for (words, isKept) in [("Minutes of the harbour office.\n", true), ("WEBVTT\n\n00:00.000 --> 00:00.800\nLow water at six.\n", false)] {
+            let archive = try makeTemporaryZip(prefix: "ReefBatch", entries: [
+                "01.wav": Data(contentsOf: track), "01.vtt": Data(words.utf8), "Index.txt": Data("Low water at six.".utf8)
+            ])
+            addTeardownBlock { try? FileManager.default.removeItem(at: archive) }
+
+            let result = try FileImportService.importZip(from: archive, toFolder: library.path)
+
+            XCTAssertEqual(result.books.count, 2)
+            XCTAssertEqual(result.failures.map(\.fileName), [])
+            XCTAssertEqual(result.keepsOriginal, isKept, words)
+        }
+    }
+
     /// ZIP books use the same Replace/Keep Both/Cancel flow as documents.
     @MainActor
     func testSingleZIPBookRequestsDuplicateResolution() {

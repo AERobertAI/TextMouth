@@ -1042,6 +1042,7 @@ extension LibraryViewModel {
     /// (`ImportedBook.mayDeleteOriginal`): the folder holds files the import
     /// did not copy. Nor is an RTFD's original, a folder, the archive a
     /// DAISY book's audio was taken from, the only copy of the book's text,
+    /// an archive with another book beside the one imported (B261, B268),
     /// or an EPUB imported as its narration (FMT46), the only copy of its
     /// pictures and layout; when the preference would have deleted one of
     /// them or asked, the reader is told once that it was kept and why
@@ -1088,8 +1089,8 @@ extension LibraryViewModel {
     /// What an import of `imported` tells the reader once: its warning when
     /// it left part of the book out, or, when the "After Importing a Book"
     /// preference applies to `request` and would have deleted or asked about
-    /// an original that may not be deleted (an RTFD's, the archive a DAISY
-    /// book's audio was taken from, or a narrated EPUB), that the original
+    /// an original that may not be deleted (an RTFD's, an archive that holds
+    /// more than the book imported, or a narrated EPUB), that the original
     /// was kept and why (`ImportedBook.originalKeptNotice`). Nil when there
     /// is nothing to tell.
     private func importWarning(for imported: ImportedBook, request: ImportRequest) -> String? {
