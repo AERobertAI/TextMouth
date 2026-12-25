@@ -3188,12 +3188,12 @@ part_at(const widechar *cells, int at, int stop) {
 /*
  * Whether the one letter `part` is a stammer before the next part, which begins with the
  * same cell: "w-will" ⠺⠤⠺⠊⠇⠇, "s-s-super". "so-so" ⠎⠤⠎ is none, nor are "go-getter",
- * the compounds of "people", "taken-from-files", and "still-standing" ⠌⠤⠌⠯⠬ without
- * more of the kind before it.
+ * the compounds of "people", "have-his-carcase", "taken-from-files", and "still-standing"
+ * ⠌⠤⠌⠯⠬ without more of the kind before it, but "st-still" is one, whose "still" is spelled out.
  */
 static int
 is_stammer_part(const widechar *cells, int start, spoken_part part, int stop) {
-	static const char *const compounds[] = {"gett", "pl1s]", "pl1s+", "p]son", "p[]"};
+	static const char *const compounds[] = {"gett", "pl1s]", "pl1s+", "p]son", "p[]", "his-"};
 	enum { MOST_PARTS = 8 };
 	int is_first = part.at == start;
 	/* Before it is its like alone. */
@@ -3204,9 +3204,9 @@ is_stammer_part(const widechar *cells, int start, spoken_part part, int stop) {
 		if (next.end > next.first + 1) {
 			for (size_t k = 0; k < sizeof compounds / sizeof compounds[0]; k++) {
 				int length = (int)strlen(compounds[k]);
-				if (next.first + length <= next.end && spells(cells, next.first, next.first + length, compounds[k])) return 0;
+				if (next.first + length <= stop && spells(cells, next.first, next.first + length, compounds[k])) return 0;
 			}
-			return cells[part.first] != CELL_34 || !is_first || parts > 0;
+			return cells[part.first] != CELL_34 || !is_first || parts > 0 || spells(cells, next.first, next.end, "/ill");
 		}
 		part = next;
 	}
@@ -3214,29 +3214,27 @@ is_stammer_part(const widechar *cells, int start, spoken_part part, int stop) {
 }
 
 /*
- * Whether the word `cells[start..stop)` is spelled, "s-t-o-p" ⠎⠤⠞⠤⠕⠤⠏: three parts or
- * more, a letter each, with a vowel or in the order of the alphabet. "As-you-like-it"
- * ⠵⠤⠽⠤⠇⠤⠭ is not, nor "will-I-do".
+ * Whether the word `cells[start..stop)` is spelled, "s-t-o-p" ⠎⠤⠞⠤⠕⠤⠏ or "N-B-C": three
+ * parts or more, a letter each, and not all the same. "As-you-like-it" ⠵⠤⠽⠤⠇⠤⠭ is none,
+ * nor the few other phrases that have a sign alone for each word.
  */
 static int
 is_spelled_word(const widechar *cells, int start, int stop) {
+	/* "As you like it", "do as you like", "just like that", and "will I do". */
+	static const char *const phrases[] = {"zylx", "dzyl", "jlt", "wid"};
+	enum { LONGEST_PHRASE = 4 };
+	widechar letters[LONGEST_PHRASE];
 	int parts = 0;
-	int has_vowel = 0;
-	int is_alphabet = 1;
 	int is_repeated = 1;
-	char last = '\0';
 	for (int at = start; at < stop; parts++) {
 		spoken_part part = part_at(cells, at, stop);
-		char letter;
 		if (!part.is_one || !is_letter_cell(cells[part.first])) return 0;
-		letter = CELL_SIGNS[cells[part.first] - CELL_BLANK];
-		has_vowel = has_vowel || strchr("aeou", letter) != NULL || (letter == 'i' && part.first == part.at);
-		is_alphabet = is_alphabet && (parts == 0 || letter == last + 1);
-		is_repeated = is_repeated && (parts == 0 || letter == last);
-		last = letter;
+		if (parts < LONGEST_PHRASE) letters[parts] = cells[part.first];
+		is_repeated = is_repeated && cells[part.first] == letters[0];
 		at = part.end + 1;
 	}
-	return parts > 2 && !is_repeated && (has_vowel || is_alphabet);
+	return parts > 2 && !is_repeated &&
+			(parts > LONGEST_PHRASE || !spells_one_of(letters, 0, parts, phrases, sizeof phrases / sizeof phrases[0]));
 }
 
 /* The letter that a part ends with whose last cell is `cell`: h for "sh", and r for "er" ⠻. */
@@ -3304,6 +3302,8 @@ spell_stammers(const widechar *cells, int start, int end, int n, int has_letter_
 		int stop;
 		int next;
 		at = skip_opening_marks(cells, at, end);
+		/* ⠸ before a letter is a part of its word, "world-wide" ⠸⠺⠤⠺⠊⠙⠑, "many-minded", and "had-his". */
+		if (at > start && cells[at - 1] == CELL_456) at--;
 		is_quoted = has_cells(cells, at, end, single_quote, 2);
 		if (is_quoted || has_cells(cells, at, end, square_bracket, 2)) at += 2;
 		at += joined_word(cells, at, end);

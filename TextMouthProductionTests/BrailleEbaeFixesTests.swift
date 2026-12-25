@@ -390,10 +390,14 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
             (",?-?E \"W", "Th-the work"), (":-:]E", "wh-where"), ("/-/-/OP", "st-st-stop"), ("C-CD", "c-could"), ("Y-Y\\'RE", "y-you're"),
             ("S--W-WILL", "so -- w-will"), (",8N-NOT0'", "'n-not'"), ("7D-DO7", "(d-do)"), ("WE-E-EK", "we-e-ek"), ("BR-R-R", "br-r-r"), ("%-H-H6", "sh-h-h!"),
             (",S-,T-,O-,P", "S-T-O-P"), ("C-H-E-E-S-E", "c-h-e-e-s-e"), ("A-B-C", "a-b-c"), ("0A-B-C", "by a-b-c"),
+            // Without a vowel too: "T-H-G" is Rule II.13.b's own.
+            (",T-,H-,G", "T-H-G"), (",N-,B-,C NEWS", "N-B-C news"), (",H-M-M1", "H-m-m,"), ("R-S-V-P", "r-s-v-p"), ("/-/ILL", "st-still"),
         ])
         // Compounds of words, and letters with their letter signs.
         try assertUnchanged([
             ("S-S", "so-so"), ("G-GETT]", "go-getter"), ("P-PL1S]", "people-pleaser"), ("D-X-YRF", "do-it-yourself"), ("Z-Y-L-X", "as-you-like-it"),
+            ("_W-WIDE WEB", "world-wide web"), ("_M-M9D$ M5", "many-minded men"), ("H-HIS-C>CASE", "have-his-carcase"),
+            ("J-L-T", "just-like-that"), (",W-,I-D", "Will-I-do"),
             ("/-/&+", "still-standing"), ("TAKEN-F-FILES", "taken-from-files"), (";X-RAY", "x-ray"), ("N-?ELESS", "not-theless"),
         ])
     }
