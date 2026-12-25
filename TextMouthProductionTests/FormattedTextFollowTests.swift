@@ -1,6 +1,7 @@
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// `FormattedTextFollowPolicy` (FR78): the sentence and the word painted,
 /// their cache, the window of a long chapter, when the view may scroll,
