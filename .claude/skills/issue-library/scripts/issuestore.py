@@ -10,9 +10,9 @@ the branch):
 
 - On ``main``, the orchestrator files, assigns, closes, and reopens issues, and may
   change any field.
-- On any other branch, an agent may only add comments to the issue assigned to it
-  and set its status to in-progress or blocked. Filing on a branch is refused, since
-  two branches would both take the same next ID.
+- On any other branch, any named agent may add comments to any existing issue, and
+  the assignee may set its status to in-progress or blocked. Filing on a branch is
+  refused, since two branches would both take the same next ID.
 - Outside git, as in a test's folder or a copy, no rule applies.
 
 ``import-todo`` is the one-time move of the TODO's open items and runs anywhere.
@@ -227,6 +227,12 @@ class Store:
         name = self._git("symbolic-ref", "--short", "-q", "HEAD")
         return name.strip() if name and name.strip() else "(no branch)"
 
+    def exists_on_main(self, issue_id: str) -> bool:
+        """Whether ``main`` has an issue file for ``issue_id``; False outside git or when ``main`` lacks it."""
+        if not self.in_git():
+            return False
+        return self._git("cat-file", "-e", f"{MAIN_BRANCH}:{ISSUES_DIR}/{issue_id}.md") is not None
+
     def changed_paths(self) -> Optional[Set[str]]:
         """The files that differ from HEAD (a merge's staged result included) and new ones; None outside git."""
         if not self.in_git():
@@ -311,8 +317,8 @@ def permit(store: Store, action: str, as_name: str, issue: Optional[Issue] = Non
            allow_branch: bool = False) -> None:
     """Refuse ``action`` unless the rules above allow it to ``as_name`` on the root's branch.
 
-    ``agent_may`` marks the changes an agent may make to the issue assigned to it;
-    ``allow_branch`` lets the action happen on any branch (``new --on-branch``).
+    ``agent_may`` marks the status changes an agent may make to the issue assigned to it;
+    ``allow_branch`` lets any named agent run the action on any branch (``comment``, ``new --on-branch``).
     """
     if not issuefile.is_agent_name(as_name):
         raise UsageError(f"--as {as_name!r} is not a name: letters, digits, '.', '_', '-'")
@@ -324,8 +330,8 @@ def permit(store: Store, action: str, as_name: str, issue: Optional[Issue] = Non
         if assignee == as_name:
             return
         raise Refused(f"{issue.issue_id} is assigned to {assignee or 'no one'}, not {as_name}: on a branch "
-                      f"({branch}), an agent only comments on the issue assigned to it and sets it in-progress "
-                      "or blocked; post anything else on the board")
+                      f"({branch}), an agent may only set the issue assigned to it in-progress or blocked "
+                      "(any agent may comment); post anything else on the board")
     raise Refused(f"{action} is the orchestrator's, on {MAIN_BRANCH}, and this is {branch}: post a finding "
                   "or a question on the board instead")
 
@@ -514,11 +520,20 @@ def _commented(issue: Issue, date: str, author: str, text: str) -> str:
 
 def add_comment(store: Store, issue_id: str, text: str, as_name: str) -> Change:
     """Add a comment by ``as_name``, dated today, at the end of the issue; the header stays as it was."""
+    permit(store, "commenting", as_name, allow_branch=True)
+    path = store.path_of(issue_id)
+    if not path.is_file():
+        branch = store.branch()
+        if branch is not None and branch != MAIN_BRANCH:
+            if store.exists_on_main(issue_id):
+                raise Refused(f"{issue_id} is not on {branch} yet (filed on {MAIN_BRANCH} since): "
+                              f"merge {MAIN_BRANCH} first")
+            raise Refused(f"{issue_id} has no file in {ISSUES_DIR}/ on {branch}{store.whereabouts(issue_id)}; "
+                          f"if it was filed on {MAIN_BRANCH} since, merge {MAIN_BRANCH} first")
     issue = _sound(store, issue_id)
-    permit(store, "commenting", as_name, issue, agent_may=True)
     new_text = _commented(issue, store.today(), as_name, text)
     lines = len(issuefile.check_comment_text(text).split("\n"))
-    return Change(store.path_of(issue_id), new_text,
+    return Change(path, new_text,
                   f"{issue.path}: comment by {as_name} on {store.today()} added ({lines} line{'s' if lines != 1 else ''})")
 
 
