@@ -1258,6 +1258,25 @@ final class StoreUpdateTests: XCTestCase {
         XCTAssertNil(StoreFetch.pointer(in: third)?.unheld)
     }
 
+    /// The library joins another sync folder. The file that this volume can't hold is only in the former one, so no version
+    /// made in the new folder lists it: no other device could ever have taken that version (B176).
+    func testAFileThisVolumeCannotHoldStaysOutOfAnotherStore() async throws {
+        let world = try await makeWorld()
+        let digest = String(repeating: "a", count: 64)
+        let twin = StoreManifest.File(path: "BOOK.txt", sha256: digest, blob: "\(digest).txt", role: "content", size: 9)
+        var pointer = try XCTUnwrap(StoreFetch.pointer(in: world.second))
+        pointer.unheld = [twin]
+        try StoreFetch.write(pointer, in: world.second)
+        let folder = SyncFolder(root: world.drive.root.appendingPathComponent("Another", isDirectory: true), access: world.drive)
+        let another = StoreBackup(folder: folder, storeID: UUID(), staging: world.secondBackup.staging)
+        for edition in ["The first copy there.", "The next version."] {
+            try write(edition, as: Name.book, in: world.second)
+            let copy = try another.back(up: world.second, bookID: bookID, source: Name.book)
+            XCTAssertEqual(copy.manifest.files.filter(\.isBookFile).map(\.path), [Name.book])
+            try another.markUploaded(package: world.second, bookID: bookID, result: copy)
+        }
+    }
+
     /// TextMouth is stopped once another device's file is in place, before the pointer says so. The next version is taken
     /// all the same: the file that came is no change made here. It used to pass for one, and that older edition went into
     /// use on every device, with the newest kept as a copy on one of them (B236). A person's own change is still kept.

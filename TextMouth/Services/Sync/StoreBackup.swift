@@ -636,8 +636,8 @@ struct StoreBackup: Sendable {
     ) throws {
         let found = Set(files.map(\.path))
         let previous = StoreFetch.pointer(in: package)
-        // Those stay in the sync folder only.
-        let unheld = previous?.unheld?.filter { !found.contains($0.path) }
+        // Those stay in the sync folder only, and another store's folder lacks them.
+        let unheld = previous?.storeID == storeID ? previous?.unheld?.filter { !found.contains($0.path) } : nil
         let entries = contents.files.filter { entry in unheld?.contains { $0.path == entry.path } != true }
         let away = Set((previous?.files ?? []).filter { !$0.onThisDevice }.map(\.path))
         // A file the copy leaves out, which an older TextMouth downloaded, is still known by its digest.
