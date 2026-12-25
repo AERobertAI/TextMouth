@@ -451,6 +451,18 @@ final class KindlePageFileTests: XCTestCase {
         XCTAssertEqual(MOBIMarkup.anchors(for: [3, 6], in: last, atWordStarts: true).map(\.position), [3, 3])
     }
 
+    /// A space written as a reference only cuts the word it lies in (B82): the dictionary finds the same words in the
+    /// phrase after it as after a reference to a sign, which is no space.
+    func testASpaceReferenceLeavesTheWordsAfterItAlone() {
+        let phrase = "harbour第二页从这里开始，他终于明白了"
+        let texts = ["&#160;", "&#161;"].map { Array("<p>naïve\($0)\(phrase)</p>".utf8) }
+        let start = "<p>naïve&#160;".utf8.count
+        for offset in start..<(start + phrase.utf8.count) {
+            let places = texts.map { MOBIMarkup.anchors(for: [offset], in: $0, atWordStarts: true).map(\.position) }
+            XCTAssertEqual(places.first, places.last?.map { max($0, start) }, "byte \(offset - start) of the phrase")
+        }
+    }
+
     /// One damaged byte in a UTF-8 text does not end a word at an "à", whose second byte is Windows-1252's
     /// no-break space; a page in that word begins at its start, as it did before B82.
     func testADamagedByteDoesNotMakeALetterASpace() throws {

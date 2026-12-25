@@ -351,8 +351,8 @@ package enum MOBIMarkup {
     /// every place shares (`String.wordRange(at:within:)`).
     ///
     /// A word is sought as far as the white space or the tag at its ends.
-    /// A space written as a character reference (`&nbsp;`, `&#160;`) or as
-    /// Windows-1252's no-break space is white space too (B82). Among Chinese,
+    /// A space written as a character reference (`&nbsp;`, `&#160;`) ends one
+    /// too, and so does Windows-1252's no-break space (B82). Among Chinese,
     /// Japanese, and Thai words a dictionary ends a word, but never between
     /// two ASCII characters, so a place is never put inside a character or a
     /// character reference (`&amp;`, `&#233;`). The word is kept for the next
@@ -362,6 +362,8 @@ package enum MOBIMarkup {
         /// Where the references that write a space are, in order, from the
         /// last page's on: the pages come in order too.
         private var spaces: ArraySlice<Range<Int>>
+        /// Where the text after the last of those before the page begins.
+        private var spaceEnd: Int
         /// The bytes as text in which each character takes as many bytes.
         private let text: String
         /// The word last found.
@@ -370,20 +372,16 @@ package enum MOBIMarkup {
         init(_ bytes: ArraySlice<UInt8>, isUTF8: Bool) {
             self.bytes = bytes
             spaces = MOBIMarkup.spaceReferences(in: bytes)[...]
-            // A reference to a space reads as that many spaces, so every byte keeps its place.
-            var readable = Array(bytes)
-            for space in spaces {
-                for index in space { readable[index - bytes.startIndex] = 0x20 }
-            }
-            var text = String(decoding: readable, as: UTF8.self)
-            if text.utf8.count != readable.count {
+            spaceEnd = bytes.startIndex
+            var text = String(decoding: bytes, as: UTF8.self)
+            if text.utf8.count != bytes.count {
                 // Windows-1252, where each byte is a character, or a damaged
                 // text. A letter stands in for each byte beyond ASCII, and a
                 // space for Windows-1252's no-break space: only white space
                 // ends a word there. In a damaged UTF-8 text that byte is
                 // a part of "à" and of others.
                 text = String(
-                    decoding: readable.map { $0 < 0x80 ? $0 : $0 == 0xA0 && !isUTF8 ? 0x20 : UInt8(ascii: "x") }, as: UTF8.self
+                    decoding: bytes.map { $0 < 0x80 ? $0 : $0 == 0xA0 && !isUTF8 ? 0x20 : UInt8(ascii: "x") }, as: UTF8.self
                 )
             }
             self.text = text
@@ -393,8 +391,11 @@ package enum MOBIMarkup {
         /// The bytes of the word that holds byte `offset` of the markup; on
         /// white space, none, where that character begins.
         mutating func word(at offset: Int) -> Range<Int> {
+            while let space = spaces.first, space.upperBound <= offset {
+                spaceEnd = space.upperBound
+                spaces.removeFirst()
+            }
             // A place inside a reference to a space begins the reference.
-            spaces = spaces.drop { $0.upperBound <= offset }
             if let space = spaces.first, space.contains(offset) { return space.lowerBound..<space.lowerBound }
             let units = text.utf8
             var byte = units.index(units.startIndex, offsetBy: offset - bytes.startIndex)
@@ -404,7 +405,11 @@ package enum MOBIMarkup {
                 word = text[place].isWhitespace ? place..<place : text.wordRange(at: place, within: .max)
             }
             let start = bytes.startIndex + units.distance(from: units.startIndex, to: word.lowerBound)
-            return start..<(start + units.distance(from: word.lowerBound, to: word.upperBound))
+            let end = start + units.distance(from: word.lowerBound, to: word.upperBound)
+            // The word is found in the text as it is written, and cut at the
+            // references: with spaces in their place, the dictionary could
+            // divide a Chinese phrase elsewhere in the text otherwise.
+            return max(start, spaceEnd)..<min(end, spaces.first?.lowerBound ?? end)
         }
     }
 
