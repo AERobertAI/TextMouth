@@ -194,6 +194,27 @@ class OrdinaryWordTests(unittest.TestCase):
         })
         self.assertEqual(searched.call_count, len(entries))
 
+    def test_names_in_caches_by_english_and_whole_word_helpers_match_word_pattern(self):
+        """missing_names searches one English text's names once across all languages, and the fast whole-word helpers
+        agree with _word_pattern on boundaries, plural s, CJK neighbors, and overlapping multi-word terms."""
+        gl = glossary.Glossary(["TextMouth", "EPUB"], [])
+        with mock.patch.object(glossary, "_has_whole_word", wraps=glossary._has_whole_word) as searched:
+            for language in ("es", "fr", "de", "ja"):
+                self.assertEqual(gl.missing_names("Open EPUB in TextMouth", "EPUB TextMouth", language), [])
+        # 2 names searched once for English, plus 2 whole-word checks per language in missing_names.
+        self.assertEqual(searched.call_count, 2 + 4 * 2)
+        cached = gl.names_in("Open EPUB in TextMouth")
+        cached.append("mutated")
+        self.assertEqual(gl.names_in("Open EPUB in TextMouth"), ["TextMouth", "EPUB"])
+        for word, text in (
+            ("a a", "xa a a"), ("Mac", "Macs"), ("Mac", "Macsa"), ("Mac", "Macは"),
+            ("EPUB", "EPUBEPUB"), ("Window", "Windows-1252"),
+        ):
+            self.assertEqual(glossary._has_whole_word(word, text), bool(glossary._word_pattern(word).search(text)), (word, text))
+            self.assertEqual(glossary._has_whole_word_icase(word, text),
+                             bool(glossary._word_pattern(word, glossary.re.IGNORECASE).search(text)), (word, text))
+            self.assertEqual(glossary._sub_whole_word(word, " ", text), glossary._word_pattern(word).sub(" ", text), (word, text))
+
     def test_title_case_and_whole_labels(self):
         self.assertTrue(glossary.is_title_case("Open Recent"))
         self.assertTrue(glossary.is_title_case("Open %lld in TextMouth"))
