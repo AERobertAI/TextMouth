@@ -693,19 +693,19 @@ final class PagesUpgradeTests: XCTestCase {
     func testBooksWhosePicturesAreMarkedNowKeepTheirPlaces() async throws {
         func picture(_ words: String) -> String { "<draw:frame><draw:image/><svg:desc>\(words)</svg:desc></draw:frame>" }
         let document = "<text:h text:outline-level=\"1\">The Quay</text:h><text:p>Low water.\(picture("A crane over the quay"))</text:p>"
-            + "<text:h text:outline-level=\"1\">The Mole</text:h><text:p>Mind the steps.\(picture("mole.png"))</text:p><text:p>Berth nine is dry.</text:p>"
+            + "<text:h text:outline-level=\"1\">The Mole</text:h><text:p>Mind the steps\(picture("mole.png"))</text:p><text:p>Berth nine is dry.</text:p>"
         let slides = [
             pptxTitle("The Quay") + pptxShape(pptxParagraph("Low water.")) + pptxPicture(description: "A crane over the quay"),
-            pptxTitle("The Mole") + pptxShape(pptxParagraph("Mind the steps.")) + pptxPicture(description: "mole.png")
+            pptxTitle("The Mole") + pptxShape(pptxParagraph("Mind the steps")) + pptxPicture(description: "mole.png")
                 + pptxShape(pptxParagraph("Berth nine is dry.")),
         ].map { pptxSlideXML($0) }
         // What the readers wrote before: each description a plain paragraph, a file's name too.
         let unmarked: @Sendable (String) -> String = {
             $0.replacingOccurrences(of: "!\\[([^\\]]*)\\]\\(<>\\)", with: "$1", options: .regularExpression)
-                .replacingOccurrences(of: "Mind the steps.", with: "Mind the steps.\n\nmole.png")
+                .replacingOccurrences(of: "Mind the steps", with: "Mind the steps\n\nmole.png")
         }
-        let places = FixturePlaces(position: "over the quay", bookmark: "nine is dry", skippedHeading: "The Mole")
-        for (format, earlier) in [(BookFormat.odt, "1.1.0"), (.slides, "1.0.0")] {
+        for (format, earlier, heading) in [(BookFormat.odt, "1.1.0", "The Mole"), (.slides, "1.0.0", "Slide 2: The Mole")] {
+            let places = FixturePlaces(position: "over the quay", bookmark: "nine is dry", skippedHeading: heading)
             for isEdited in [false, true] {
                 let what = "\(format), edited: \(isEdited)"
                 let world = try makeIntegrationWorld("Pages Upgrade Marked Pictures \(format) \(isEdited)")
@@ -715,6 +715,7 @@ final class PagesUpgradeTests: XCTestCase {
                 )
                 XCTAssertEqual(fixture.book.format, format)
                 XCTAssertEqual(fixture.oldText.chapters.flatMap(\.pictures), [], what)
+                XCTAssertTrue(fixture.oldText.chapters.contains { $0.text.contains("steps\n\nmole.png\n\nBerth") }, what)
 
                 await runBatch(in: world)
 
