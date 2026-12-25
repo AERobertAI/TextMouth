@@ -1019,7 +1019,7 @@ final class LongListElement: NSAccessibilityElement, NSAccessibilityElementProto
 
     /// Brings the row into view for an assistive tool that asks for that (`AXScrollToVisible`), as Voice Control may; VoiceOver never did (FU101).
     /// AppKit has no method of its own for this action and hands it to this old one. All others go their usual way.
-    @available(macOS, deprecated: 10.14, message: "AppKit calls it")
+    @available(macOS, deprecated: 10.14)
     nonisolated override func accessibilityPerformAction(_ action: NSAccessibility.Action) {
         guard action.rawValue == "AXScrollToVisible" else { return super.accessibilityPerformAction(action) }
         answer { $0.list?.scrollToRow($0.index) }
