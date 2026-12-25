@@ -306,8 +306,9 @@ package struct KF8Layout {
     /// fragments put back (as a page file's do, `KindlePageFile.Text.kf8`): a part's joined
     /// markup starts where its skeleton does, since a fragment's place counts from there, and is
     /// as long as its skeleton and fragments together.
+    /// - Parameter encoding: the text's, as `MOBIText.decode` takes it.
     /// - Throws: as `markup(of:in:anchors:)` does, for a part that holds a position.
-    package func textPositions(ofJoined positions: [Int], in text: [UInt8]) throws -> [Int?] {
+    package func textPositions(ofJoined positions: [Int], in text: [UInt8], encoding: Int) throws -> [Int?] {
         var found = [Int?](repeating: nil, count: positions.count)
         // The positions in ascending order, each with its index in `positions`.
         let ascending = positions.enumerated().sortedStably { $0.element < $1.element }
@@ -332,7 +333,7 @@ package struct KF8Layout {
             // after `</body>` would be outside the body, and its page lost.
             let body = KF8Book.bodyRange(of: joined)
             let offsets = pages.map { min(max(body.lowerBound, $0.element - start), body.upperBound) }
-            let anchors = MOBIMarkup.anchors(for: offsets, in: joined, atWordStarts: true)
+            let anchors = MOBIMarkup.anchors(for: offsets, in: joined, atWordStarts: true, encoding: encoding)
             // One walk over the part's pieces places every position in it, in order.
             var pieceStart = 0
             var remaining = ranges[...]

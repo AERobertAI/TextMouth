@@ -1835,7 +1835,9 @@ enum FileImportService {
         return try DAISYPackageInventory.ofSource(source)
     }
 
-    /// Most sources keep their names. A name sync takes for a kept copy
+    /// Most sources keep their names. A hidden file's loses the periods it
+    /// begins with (`visibleName(of:)`), before the other rules look at it.
+    /// A name sync takes for a kept copy
     /// or a variant of the text cache becomes "book" with its extension.
     /// The cache's exact name, compared without regard to case as the
     /// Mac's volumes compare names, becomes "content (book)" with the
@@ -1855,7 +1857,7 @@ enum FileImportService {
         // to every content.md.* path, including content.md.edited.txt.
         let staged = format == .braille && BrailleBookReader.isNamedLikeAnEPUB(source)
             ? source.deletingPathExtension().appendingPathExtension(EBraillePackage.fileExtension) : source
-        let name = staged.lastPathComponent
+        let name = visibleName(of: staged.lastPathComponent)
         if PackageFileNames.isKeptCopy(name) || PackageFileNames.hasTextCachePrefix(name) {
             return PackageFileNames.isKeptDownload(name) || staged.pathExtension.isEmpty
                 ? "book" : "book." + staged.pathExtension // l10n: no (package file name)
@@ -1864,6 +1866,18 @@ enum FileImportService {
         guard name.caseInsensitiveCompare(cacheName) == .orderedSame else { return name }
         let cacheBaseName = (cacheName as NSString).deletingPathExtension
         return "\(cacheBaseName) (book).\(source.pathExtension)"
+    }
+
+    /// `name` without the periods that hide a file, or "book" with its
+    /// extension when nothing else comes before that (FU94). In a package a
+    /// hidden name means a file of TextMouth's own: a scan of the library
+    /// would pass the book over, and the sync wouldn't take the file for a
+    /// book's.
+    private static func visibleName(of name: String) -> String {
+        guard name.hasPrefix(".") else { return name }
+        let stem = (name as NSString).deletingPathExtension.drop { $0 == "." }
+        let fileExtension = (name as NSString).pathExtension
+        return (stem.isEmpty ? "book" : String(stem)) + (fileExtension.isEmpty ? "" : "." + fileExtension) // l10n: no (package file name)
     }
 
     /// Refuses a Kindle KFX book that is protected by what sits beside it: a
@@ -4254,6 +4268,14 @@ enum FileImportService {
         skips: CloudSkips? = nil
     ) -> Int {
         let fm = FileManager.default
+        /// Forgets what was made from `book`'s file, so that startup analysis makes it again.
+        func forgetDerivedContent(of book: inout Book) {
+            book.cacheFormatVersion = nil
+            book.contentIndexVersion = nil
+            book.totalWordCount = nil
+            book.totalCharacterCount = nil
+            book.audioDuration = nil
+        }
         var packageReferences: [String: [Int]] = [:]
         for index in library.books.indices {
             let book = library.books[index]
@@ -4297,21 +4319,26 @@ enum FileImportService {
 
             for index in indices where index != keeper {
                 let book = library.books[index]
-                let packageName = TextMouthPaths.tmbName(
-                    title: book.title,
-                    author: book.author,
-                    dateAdded: book.dateAdded,
-                    bookID: book.id
-                )
                 let parent = libraryDirectory.appendingPathComponent(
                     book.folderPath,
                     isDirectory: true
                 )
+                let packageName = TextMouthPaths.ownTMBName(of: book, in: parent, besides: book.tmbDirectoryName)
                 let destination = parent.appendingPathComponent(packageName, isDirectory: true)
                 switch access.presence(of: destination) {
                 case .absent:
                     break
                 case .present:
+                    // A run that stopped before the index was saved made this
+                    // book's package whole, and moved it here last. Its row
+                    // takes it, when the record in it names the book.
+                    if let made = try? orphanedBook(in: destination, libraryDirectory: libraryDirectory, access: access)?.book,
+                       made.id == book.id {
+                        library.books[index].filePath = made.filePath
+                        library.books[index].tmbDirectoryName = packageName
+                        forgetDerivedContent(of: &library.books[index])
+                        separated += 1
+                    }
                     continue
                 case .inCloud:
                     skips?.record(book)
@@ -4340,11 +4367,7 @@ enum FileImportService {
                         }
                         repaired.filePath = copiedSource.path
                     }
-                    repaired.cacheFormatVersion = nil
-                    repaired.contentIndexVersion = nil
-                    repaired.totalWordCount = nil
-                    repaired.totalCharacterCount = nil
-                    repaired.audioDuration = nil
+                    forgetDerivedContent(of: &repaired)
 
                     let copiedCache = TextMouthPaths.contentMarkdownPath(in: staging)
                     if fm.fileExists(atPath: copiedCache.path) {
@@ -4379,11 +4402,7 @@ enum FileImportService {
             // force the selected keeper through the same normal cache rebuild.
             if storedBookID == nil || !indices.contains(where: { library.books[$0].id == storedBookID }) {
                 var repaired = library.books[keeper]
-                repaired.cacheFormatVersion = nil
-                repaired.contentIndexVersion = nil
-                repaired.totalWordCount = nil
-                repaired.totalCharacterCount = nil
-                repaired.audioDuration = nil
+                forgetDerivedContent(of: &repaired)
                 var info = repaired.makeBookInfo()
                 info.contentIndex = nil
                 do {
@@ -4871,21 +4890,33 @@ enum FileImportService {
                     continue
                 }
 
-                // addBook guards against duplicate hashes — only truly new books get added
-                let countBefore = library.books.count
-                library.addBook(orphan.book)
-                if library.books.count > countBefore {
-                    adopted += 1
-                    adoptedHere[orphan.book.id] = (
-                        package: url.lastPathComponent,
-                        recordWritten: recordWrittenTime(inPackageAt: url)
+                // A copy of a book that the library listed before the walk
+                // stays out, as an import a crash cut short leaves one: its
+                // index knows of no second copy. Two copies that this walk
+                // both finds, as an index rebuilt from the packages does, are
+                // both listed. Nothing says there which was a book, and one
+                // kept with Keep Both would be lost to the listener with its
+                // place and bookmarks, though its package is still here.
+                guard !library.books.contains(where: {
+                    !$0.isFeedItem && $0.md5Hash == orphan.book.md5Hash && adoptedHere[$0.id] == nil
+                }) else {
+                    DiagnosticLog.event(
+                        .storage,
+                        "ORPHAN_COPY_LISTED: \(url.lastPathComponent): the library lists a book with its checksum, so it was left as it is"
                     )
+                    continue
+                }
+                library.books.append(orphan.book)
+                adopted += 1
+                adoptedHere[orphan.book.id] = (
+                    package: url.lastPathComponent,
+                    recordWritten: recordWrittenTime(inPackageAt: url)
+                )
 
-                    // Update the bookInfo.json folderPath if it was empty but the .tmb
-                    // lives inside a subfolder (common with orphans from zip imports)
-                    if orphan.recordedFolderPath != orphan.book.folderPath {
-                        folderPathFixes[orphan.book.id] = orphan.book
-                    }
+                // Update the bookInfo.json folderPath if it was empty but the .tmb
+                // lives inside a subfolder (common with orphans from zip imports)
+                if orphan.recordedFolderPath != orphan.book.folderPath {
+                    folderPathFixes[orphan.book.id] = orphan.book
                 }
             }
             for (row, candidate) in moved where isAstray(library.books[row]) {
@@ -5021,8 +5052,9 @@ enum FileImportService {
         // the record changed from the placeholder to the real name.
         let recordedName = StoreFetch.sourceName(in: url, recorded: info.metadata.originalFileName)
             ?? info.metadata.originalFileName
-        // A reserved spelling cannot disqualify the very file named by
-        // the record. Keep all the other exclusions, including content.md.
+        // Neither a reserved spelling nor a hidden name can disqualify the
+        // very file named by the record. Keep all the other exclusions,
+        // including content.md.
         let canBeSource = PackageFileNames.isPackageContentName(recordedName, source: recordedName)
         let bookFileName = tmbContents.contains(recordedName) && canBeSource
             ? recordedName

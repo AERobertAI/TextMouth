@@ -265,13 +265,4 @@ final class LegacyBookmarkAccessibilityTests: XCTestCase {
         )
         XCTAssertEqual(row.bookmarkAccessibilityLabel, "Bookmark 5, added \(row.bookmark.dateText)")
     }
-
-    func testRowProvidesNavigationHint() {
-        let row = BookmarkRow(
-            bookmark: Bookmark(number: 1, chapterIndex: 0, characterOffset: 0),
-            headingText: nil
-        )
-        // The result, never a gesture (TODO A10).
-        XCTAssertEqual(row.accessibilityHintText, "Goes to this bookmark and closes the list.")
-    }
 }

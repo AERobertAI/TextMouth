@@ -55,7 +55,8 @@ enum PageReaderVersions {
     /// its row after the comma (B195), as at HTML's "1.0.7", MOBI's "1.1.4",
     /// and DAISY's "1.0.3". Those versions also say of a picture that it has no
     /// description (FR62), one described by its file's name alone too (FU116).
-    /// Only a book whose stored text has such a row or such a picture is
+    /// They come with a numbered list's own numbers (FU113) too. Only a book
+    /// whose stored text has such a row, such a picture, or a numbered list is
     /// read again for them (`changeToldByText(of:)`).
     ///
     /// A picture without a description that stands in a heading keeps its place
@@ -293,8 +294,14 @@ enum PageReaderVersions {
             // place shares (`String.wordRange(at:within:)`): at "1.1.1" it
             // could begin inside a word, or at its phrase (B81). Every .mobi
             // book is read again once more. At "1.1.3" a picture alone in a
-            // table cell stays in the text (B171, `cellPictureReaders`), and
-            // at "1.1.4" one above its caption leaves its row whole (B195).
+            // table cell stays in the text (B171), and at "1.1.4" one above
+            // its caption leaves its row whole (B195). At
+            // "1.1.4" too a page from a page file after a space written as a
+            // reference (`&nbsp;`) begins at its own word, and the second of
+            // two pages in one run without spaces is kept (B82), and a picture
+            // without a description says so (FR62). Since "1.1.2" a book without
+            // a page file, and without tables read with commas, is asked by its
+            // text whether it reads otherwise (`changeToldByText(of:)`).
             return "1.1.4"
         case .kfx:
             // A KFX book (FMT52) has pages when it carries a print page
@@ -360,7 +367,7 @@ enum PageReaderVersions {
     ]
 
     /// The page readers whose changes a stored text tells of, each with the
-    /// version before it. A text without their marks (`picturesChange(_:)`) has
+    /// version before it. A text without their marks (`textChanges(_:)`) has
     /// the words the newer reader would give it, so its book is not read
     /// again: only its stamp is raised
     /// (`LibraryViewModel.pageUpgradeCheck(of:access:)`).
@@ -369,21 +376,28 @@ enum PageReaderVersions {
     ]
 
     /// Whether the readers of `toldByText` would give `markdown`, a stored
-    /// text, other words at its pictures: a picture without words, or with its
-    /// file's name for a description, gets a note unless it is decoration
-    /// (FR62, FU116), and a row is whole at a picture above its caption (B195).
-    @Sendable private static func picturesChange(_ markdown: String) -> Bool {
+    /// text, other words or numbers than it has:
+    /// - a picture without words, or with its file's name for a description,
+    ///   gets a note unless it is decoration (FR62, FU116);
+    /// - a row is whole at a picture above its caption (B195);
+    /// - a numbered list, which was always numbered from 1, may begin
+    ///   elsewhere in the book (FU113), which only the book's file tells.
+    @Sendable private static func textChanges(_ markdown: String) -> Bool {
         PictureMarkdown.mayLackNotes(markdown) || TableRowMarkdown.hasRowEndingAtPicture(in: markdown)
+            || MarkdownMarkerWriter.hasNumberedList(in: markdown)
     }
 
     /// Whether the page reader of now would give a stored text other words,
     /// asked of the text itself, for a `book` that is behind it in such a
-    /// change alone (`toldByText`); nil for any other book.
+    /// change alone (`toldByText`); nil for any other book, which is read
+    /// again. A Kindle book is one of those when its package holds a page file.
     static func changeToldByText(of book: Book) -> (@Sendable (String) -> Bool)? {
         guard let reader = toldByText[book.format], let stamp = book.pageReaderVersion,
               self.reader(named: stamp, format: book.format, tables: book.tableReading) == reader.before,
               !stamp.contains(noteSeparator), current(for: book.format) == reader.now else { return nil }
-        return picturesChange
+        // Where a page file's pages begin has changed too (B82), and no text tells.
+        if book.format == .mobi, KindlePageFile.companion(of: book.bookFileURL) != nil { return nil }
+        return textChanges
     }
 
     /// The page reader that `stamp` names, without the note of a failure, for

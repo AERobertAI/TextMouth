@@ -336,6 +336,9 @@ final class LogContentPolicyTests: XCTestCase {
         // A Play that waits for its book's audio to be converted (FU81); a conversion cancelled (FR118), and one
         // that found TextMouth had not run for a while.
         "READER_WAITS_FOR_CONVERSION", "OGG_CONVERSION_CANCELLED", "OGG_CONVERSION_STOOD_STILL",
+        // A stop during a conversion made good at the next launch, or not, and a conversion that could leave no
+        // note for that (FU107).
+        "CONVERSION_SETTLED", "CONVERSION_NOT_SETTLED", "CONVERSION_NOT_NOTED",
         "WORKING_COPIES_SWEPT", "WORKING_COPY_LEFT", "WORKING_COPY_MADE", "WORKING_COPY_REMOVED",
         "WORKING_COPY_SKIPPED", "MAINTENANCE_SKIPPED_IN_CLOUD",
         // Search Library run before the app installed its file access (FR76's seam, R109): every
@@ -471,7 +474,7 @@ final class LogContentPolicyTests: XCTestCase {
         "DUPLICATE_KEEP_FAILED",
         // A package left unadopted because its record names a book the library lists in another package, and one
         // found in another folder than its row named, which the row then follows.
-        "ORPHAN_ID_LISTED", "PACKAGE_FOLLOWED",
+        "ORPHAN_ID_LISTED", "ORPHAN_COPY_LISTED", "PACKAGE_FOLLOWED",
         // Search Library's background preparation (November 13, 2026): how a pass ended, with its counts
         // and seconds.
         "LIBRARY_SEARCH_PREPARATION",
