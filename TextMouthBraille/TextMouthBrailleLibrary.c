@@ -1671,10 +1671,12 @@ is_digit_at(const widechar *cells, int i, int end) {
 	return i < end && is_digit_cell(cells[i]);
 }
 
-/* Whether a number begins at `cells[i]`: ⠼, and a digit or a decimal point and a digit. */
+/* Whether a number begins at `cells[i]`: ⠼, and a digit, a decimal point and a digit, or an apostrophe for the digits
+   left out and two digits, "Sept.'93" ⠠⠎⠑⠏⠞⠲⠼⠄⠊⠉ (the manual, 3.2b), which one letter after "ble" is not, "table's". */
 static int
 is_number_at(const widechar *cells, int i, int end) {
-	return i + 1 < end && cells[i] == CELL_3456 && is_digit_at(cells, cells[i + 1] == CELL_46 ? i + 2 : i + 1, end);
+	int has_mark = i + 1 < end && (cells[i + 1] == CELL_46 || (cells[i + 1] == CELL_3 && is_digit_at(cells, i + 3, end)));
+	return i + 1 < end && cells[i] == CELL_3456 && is_digit_at(cells, i + 1 + has_mark, end);
 }
 
 /*
@@ -1808,9 +1810,9 @@ static int
 put_number(const widechar *cells, int i, int end, int contracted, cell_list *out) {
 	/* Whether the number so far is digits alone. */
 	int is_whole = 1;
-	/* The sign, and the point of ".5" (⠼⠨⠑), which liblouis reads right. */
+	/* The sign, and the point of ".5" (⠼⠨⠑) or the apostrophe of "'93" (⠼⠄⠊⠉), which liblouis reads right. */
 	put_cell(out, cells[i++]);
-	if (cells[i] == CELL_46) put_cell(out, cells[i++]);
+	if (cells[i] == CELL_46 || cells[i] == CELL_3) put_cell(out, cells[i++]);
 	for (;;) {
 		int joint;
 		while (is_digit_at(cells, i, end)) put_cell(out, cells[i++]);
@@ -6228,7 +6230,10 @@ mend_cells(const table_emphasis *emphasis, const widechar *print, int count, tra
 static int
 begins_with_apostrophe(const widechar *print, int i, int count) {
 	int end = i + 1;
-	if (i + 2 < count && is_print_digit(print[i + 1]) && is_print_digit(print[i + 2])) return i + 3 == count || !is_print_digit(print[i + 3]);
+	/* A year, and not "'1990", "'10:30", or "'12.5". */
+	if (i + 2 < count && is_print_digit(print[i + 1]) && is_print_digit(print[i + 2]))
+		return i + 3 == count || !(is_print_digit(print[i + 3]) ||
+				(i + 4 < count && is_print_digit(print[i + 4]) && (print[i + 3] == ':' || print[i + 3] == '.' || print[i + 3] == ',')));
 	while (end < count && is_print_letter(print[end])) end++;
 	return is_listed(print, i + 1, end, " tis twas twere twill twould twixt tisn twasn em n til bout neath cos cuz nuff fraid ");
 }

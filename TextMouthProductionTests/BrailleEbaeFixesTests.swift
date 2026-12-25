@@ -714,6 +714,9 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
     /// before a number too: "Bbleab" for "B12". The words that have only digits'
     /// cells after it, "-bled", "-bledness", and "-blebee", stay words.
     func testANumberAfterLettersIsNotBle() throws {
+        // A year that an apostrophe shortens (the manual, 3.2b), and "table's".
+        try assertFixed([(",SEPT4#'IC", "Sept.'93"), (",JUNE#'IC1 &", "June'93, and"), ("#'AJ3CJ", "'10:30")])
+        try assertUnchanged([("TA#'S", "table's")])
         try assertComeBack(
             ["A4", "(A4-sized)", "B12", "p12-14", "page5", "MP3", "MP4", "AK47", "H2O", "R2D2", "5x4", "MI5's", "double-1,234", "a table of 1,234"],
             contracted, alone: false

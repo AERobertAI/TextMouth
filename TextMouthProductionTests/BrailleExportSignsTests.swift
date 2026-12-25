@@ -333,6 +333,8 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertWrites(samples, contracted)
         // A number's sign goes before its apostrophe (the manual, 3.2b; British 6.1.2).
         try assertWrites([("1990’s", "#AIIJ'S"), ("’59", "#'EI"), ("'59", "#'EI"), ("the ’90s", "! #'IJ;S")], contracted)
+        // A typed mark before a longer number than a year's two digits opens a quotation.
+        try assertWrites([("'10:30 is fine,' he said", ",8#AJ3CJ IS F9E10' HE SD"), ("'1990,' he said", ",8#AIIJ10' HE SD")], contracted)
         try assertWrites([("rock ’n’ roll", "ROCK 'N' ROLL"), ("I’LL", ",,I'LL"), ("o’clock", "O'CLOCK"), ("goin' home", "GOIN' HOME")], uncontracted)
         try skipWithoutBritishTables()
         // British braille has no "in" in "goin'".
