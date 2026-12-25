@@ -666,6 +666,13 @@ extension LibraryViewModel: SyncLibraryHost {
         }
     }
 
+    /// Finds `places`, which another device saved in the text that the book `id` was before its recording came, in that
+    /// recording (B250), off the main thread. None are found while its files are away; the next sync asks again.
+    func syncPlacesInRecording(_ places: [SyncKey: JSONValue], of id: UUID) async -> [SyncKey: JSONValue] {
+        guard let recording = bookByID(id), recording.format.isAudio, !recording.tmbDirectoryName.isEmpty else { return [:] }
+        return await OffMainWork.run { NarratedPlaces.found(places, in: recording) }
+    }
+
     /// Brings the book of `update` to a shared value another device chose for it (FU25).
     /// - A book whose text was never read here (it came by sync and was never opened here) takes the
     ///   value in its row, and its record takes it as decided, so its first reading uses it, wherever
