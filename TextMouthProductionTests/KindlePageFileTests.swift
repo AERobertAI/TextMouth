@@ -624,7 +624,7 @@ final class KindlePageFileTests: XCTestCase {
     /// A book whose page file does not read comes in without its pages, and the listener is told so: the file counts as
     /// not taken in, so one another app sent the iPhone stays there (B281). One that reads is told of by nothing.
     func testAPageFileThatDoesNotReadIsToldOf() throws {
-        let book = try harbourBook().data()
+        let book = harbourBook().data()
         for (name, pages, isLeftOut) in [("Quay", [0, 1, 0, 1, 9], true), ("Harbour", try harbourPages(), false)] {
             let source = try write(book: book, named: name + ".azw3", pageFile: pages)
             let imported = try FileImportService.importFileWithReport(from: source)
