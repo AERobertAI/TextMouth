@@ -592,18 +592,23 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
     override func layout() {
         super.layout()
         guard let contents, window != nil, shown.width > 0, shown.height > 0 else { return }
+        let hasJustCome = shownRequest == nil, isNew = shownRequest != contents.landingRequest
+        shownRequest = contents.landingRequest
+        let landing = isNew && (hasJustCome || contents.landingScrollsEachTime) ? contents.landingIndex : nil
+        drawRows(landingOn: landing)
+        // A scroll bar that stands beside the rows comes once they are higher than the view, and goes once they aren't. The width changes
+        // at once then, but from within this layout AppKit asks for no other, and the ends of the rows would stay under the bar.
+        if drawnWidth != shown.width { drawRows(landingOn: landing) }
+        giveRows()
+    }
+
+    /// Draws the rows in view as wide as the view is now, with the row at `landing`, if there is one, in its middle.
+    private func drawRows(landingOn landing: Int?) {
         if drawnWidth != shown.width {
             drawnWidth = shown.width
             for element in drawnElements { element.drawing?.isCurrent = false }
         }
-        let hasJustCome = shownRequest == nil, isNew = shownRequest != contents.landingRequest
-        shownRequest = contents.landingRequest
-        if isNew, hasJustCome || contents.landingScrollsEachTime, let landing = contents.landingIndex {
-            scrollToRow(landing, centered: true)
-        } else {
-            settle()
-        }
-        giveRows()
+        if let landing { scrollToRow(landing, centered: true) } else { settle() }
     }
 
     // MARK: Accessibility

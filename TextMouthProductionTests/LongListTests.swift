@@ -960,6 +960,25 @@ final class LongListTests: XCTestCase {
         }
     }
 
+    /// A scroll bar that stands beside the rows, as macOS has it with a mouse, takes its width from them as soon as they need it, and gives
+    /// it back once they don't. So nothing of a row, such as Delete at its end, lies under the bar.
+    func testTheRowsLeaveRoomForTheScrollBarBesideThem() throws {
+        let (window, view) = makeBareList()
+        defer { takeDown(window) }
+        let scrollView = try XCTUnwrap(view.enclosingScrollView)
+        scrollView.scrollerStyle = .legacy
+        for count in [300, 3, 300] {
+            view.show(bareContents((0..<count).map { "Row \($0)" }))
+            window.contentView?.layoutSubtreeIfNeeded()
+            let width = scrollView.contentView.bounds.width
+            XCTAssertEqual(width < scrollView.bounds.width, count == 300, "\(count) rows beside a bar: the view is \(width) wide")
+            XCTAssertEqual(view.frame.width, width, "\(count) rows")
+            XCTAssertEqual(Set(view.subviews.map(\.frame.width)), [width], "\(count) rows")
+            view.scrollToRow(1)
+            XCTAssertTrue(isInView(1, of: view), "\(count) rows: row 1 is out of view")
+        }
+    }
+
     /// A long note wraps in Bookmarks, a long heading in Headings, and a search result has its two lines.
     func testLongWordsWrapInEveryList() throws {
         let long = String(repeating: "The ferry is late again. ", count: 12)
