@@ -310,6 +310,10 @@ final class PhoneSettingsModelTests: XCTestCase {
                 ReaderPageWording.sayInWhereAmIHint, true
             ),
             (
+                .showNarratorInLibraryRows, "Show the narrator of audiobooks", "Show the narrator of audiobooks",
+                "An audiobook's row in the Library names its narrator, right after the author.", true
+            ),
+            (
                 .nameSpreadsheetColumns, "Say column names before cells", "Say column names before cells",
                 "Reads a row as “Product: Rope, Amount: 40” instead of “Rope, 40”. "
                     + "Changing it reads your spreadsheets again and keeps your places in them.",

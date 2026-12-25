@@ -1139,7 +1139,9 @@ final class SettingsViewModel: ObservableObject {
         // What a title's leading article does in the Library's lists
         // (November 13, 2026), and whether spreadsheets say their column
         // names (FR58), typed apart to keep the sum below quick.
-        let library: [String] = [LeadingArticles.preference.key, SpreadsheetPreferences.namesColumns.key]
+        let library: [String] = [
+            LeadingArticles.preference.key, SpreadsheetPreferences.namesColumns.key, LibraryRowPreferences.showsNarrator.key
+        ]
         return earlier + [BraillePreferences.table.key]
             + [BraillePreferences.fileCode.key]
             + library
@@ -1164,6 +1166,7 @@ final class SettingsViewModel: ObservableObject {
         BraillePreferences.fileCode.key,
         LeadingArticles.preference.key,
         SpreadsheetPreferences.namesColumns.key,
+        LibraryRowPreferences.showsNarrator.key,
     ] + PicturePreferences.keys + FeedSettings.preferenceKeys)
 
     /// The language transcription uses (FR05), in Playback settings'
@@ -1301,6 +1304,17 @@ final class SettingsViewModel: ObservableObject {
         }
     }
 
+    /// Whether an audiobook's row in the Library says who narrates it
+    /// (FR121). The Library windows read it from here as they draw.
+    var showsNarratorInLibraryRows: Bool {
+        get { LibraryRowPreferences.showsNarrator.read(from: preferences) }
+        set {
+            guard newValue != showsNarratorInLibraryRows else { return }
+            objectWillChange.send()
+            LibraryRowPreferences.showsNarrator.write(newValue, to: preferences)
+        }
+    }
+
     /// Which descriptions of pictures are spoken (the Pictures setting,
     /// `PictureReading`). The readers read it here as they prepare each
     /// chapter's speech, so a change applies from the next chapter spoken;
@@ -1410,6 +1424,7 @@ final class SettingsViewModel: ObservableObject {
         config.pictureDescriptionInstructions = PicturePreferences.instructions.read(from: preferences)
         // Spreadsheets: whether each cell follows its column's name.
         config.namesSpreadsheetColumns = SpreadsheetPreferences.namesColumns.read(from: preferences)
+        config.showsNarratorInLibraryRows = LibraryRowPreferences.showsNarrator.read(from: preferences)
         // This platform's own table, unless the file named one this platform lacks and the person has not changed the table
         // since (`holdBrailleTableThisPlatformLacks`): then the file's value is written back as it was.
         let ownTable = brailleTableForConfig
@@ -1518,6 +1533,7 @@ final class SettingsViewModel: ObservableObject {
         adopt(SettingsPolicy.pictureReading.requestedValue(fromConfig: config.pictureReading), into: PicturePreferences.reading)
         adopt(config.pictureDescriptionInstructions.map(PictureInstructions.validated), into: PicturePreferences.instructions)
         adopt(config.namesSpreadsheetColumns, into: SpreadsheetPreferences.namesColumns)
+        adopt(config.showsNarratorInLibraryRows, into: LibraryRowPreferences.showsNarrator)
         // An empty or unknown table name leaves the current table alone; a
         // Mac table's value is taken without reading this Mac's tables
         // (review R3), and refused by name when it is used if the Mac lacks it.

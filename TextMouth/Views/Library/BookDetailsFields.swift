@@ -91,4 +91,17 @@ enum BookDetailsWording {
         // Translators: Names the person who reads an audiobook aloud, in the spoken summary of a book and in its row of the Library list, right after the author. %@ is the narrator's name.
         InterfaceText.line("bookDetails.narratedBy", "Narrated by \(narrator)")
     }
+
+    /// The Library setting that adds the narrator to audiobooks' rows
+    /// (FR121).
+    static var showsNarratorTitle: String {
+        // Translators: A switch in the Library settings. An audiobook's row in the Library list then also says who reads it aloud.
+        InterfaceText.line("bookDetails.showsNarratorTitle", "Show the narrator of audiobooks")
+    }
+
+    /// What the switch does.
+    static var showsNarratorHint: String {
+        // Translators: The hint of the switch "Show the narrator of audiobooks" in the Library settings.
+        InterfaceText.line("bookDetails.showsNarratorHint", "An audiobook's row in the Library names its narrator, right after the author.")
+    }
 }

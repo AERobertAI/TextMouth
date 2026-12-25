@@ -293,6 +293,7 @@ final class OnDiskContractTests: XCTestCase {
             "feedRefreshAlert", "feedNotifications", "logLocation", "transcriptionLocale",
             "offerTranscriptionAfterImport", "brailleTable", "brailleFileCode",
             "leadingArticles", "pictureReading", "pictureDescriptionInstructions", "namesSpreadsheetColumns",
+            "showsNarratorInLibraryRows",
         ]
         XCTAssertEqual(
             Set(object.keys),
@@ -925,6 +926,7 @@ final class OnDiskContractTests: XCTestCase {
         config.offerTranscriptionAfterImport = true
         config.pictureDescriptionInstructions = "Keep it short."
         config.namesSpreadsheetColumns = true
+        config.showsNarratorInLibraryRows = true
         config.libraryViews = LibraryViewDefinitionList.shipped.fileEntries
         return config
     }

@@ -471,6 +471,9 @@ final class ConfigService: ObservableObject {
         /// Whether a spreadsheet's cell is read after its column's name
         /// (`SpreadsheetPreferences.namesColumns`, FR58).
         var namesSpreadsheetColumns: Bool?
+        /// Whether audiobooks' Library rows say who narrates them
+        /// (`LibraryRowPreferences.showsNarrator`, FR121).
+        var showsNarratorInLibraryRows: Bool?
         /// The braille table TextMouth reads and writes braille with
         /// (`BraillePreferences`), by its stored value: a bundled table's
         /// file name, such as "en-ueb-g2.ctb", or "mac:" and the file name of
@@ -658,6 +661,7 @@ final class ConfigService: ObservableObject {
                 PictureInstructions.validated(text)
             }
             namesSpreadsheetColumns = fields.optionalFlag(.namesSpreadsheetColumns)
+            showsNarratorInLibraryRows = fields.optionalFlag(.showsNarratorInLibraryRows)
             // Without reading this Mac's tables (review R3): decoding runs on
             // the main thread at every launch. A bare table name this platform
             // lacks, such as the iPhone's `en-nz-g2.ctb` on the Mac, is not
@@ -768,7 +772,7 @@ final class ConfigService: ObservableObject {
                 // instructions to the language model (`PicturePreferences`).
                 mirrored += sameNames(PicturePreferences.keys)
                 // Spreadsheets: whether each cell follows its column's name (FR58).
-                mirrored += sameNames([SpreadsheetPreferences.namesColumns.key])
+                mirrored += sameNames([SpreadsheetPreferences.namesColumns.key, LibraryRowPreferences.showsNarrator.key])
                 // Braille (FMT21): the table braille files are read and written with.
                 // And the braille file characters a BRF or BRL file is imported in (braillecodes).
                 mirrored += sameNames(["brailleTable", "brailleFileCode"])
