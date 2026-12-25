@@ -4193,6 +4193,8 @@ enum FileImportService {
         types.append(UTType(importedAs: "com.textmouth.wavpack-correction", conformingTo: .data))
         types.append(UTType(importedAs: "com.textmouth.pls-playlist", conformingTo: .plainText))
         types.append(UTType(importedAs: "com.textmouth.xspf-playlist", conformingTo: .xml))
+        // A later volume of an older-named RAR set, sent by another app (B281).
+        types.append(UTType(importedAs: "com.textmouth.rar-volume", conformingTo: .data))
         #endif
         types.append(.zip)
         types.append(contentsOf: [UTType("public.text")].compactMap { $0 })
