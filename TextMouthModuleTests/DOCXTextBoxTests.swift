@@ -75,6 +75,27 @@ final class DOCXTextBoxTests: XCTestCase {
         )
     }
 
+    /// What Office writes by itself says nothing and is left out: the name or
+    /// path of the picture's file, and the labels of a description kept in the
+    /// title's place. The title is read where the description is only a name.
+    func testWhatOfficeWritesByItselfIsNotRead() {
+        let read = { (description: String, title: String?) in PictureMarkdown.words(description: description, title: title) }
+        for name in ["harbor.png", "Blue hills.jpg", "C:\\Users\\a\\Pictures\\IMG_0034.JPG", "file:///tmp/a%20b.jpeg", "Description: image001.gif"] {
+            XCTAssertEqual(read(name, nil), "", name)
+            XCTAssertEqual(read(name, "Harbor map"), "Harbor map", name)
+        }
+        for (written, words) in [
+            ("Title: A ball - Description: A red ball - on a lawn", "A red ball - on a lawn"), ("Title: A ball", "A ball"),
+            ("Title: A ball - Description: ball.png", "A ball"), ("Description: Description: A red ball", "A red ball"),
+            ("Description:", ""), ("Title:", ""),
+            // The author's own words that only look a little like those.
+            ("Titles on a shelf", "Titles on a shelf"), ("The logo of example.com", "The logo of example.com"),
+            ("The files a.png and b.png.", "The files a.png and b.png."), ("Description of a boat", "Description of a boat"),
+        ] {
+            XCTAssertEqual(read(written, nil), words, written)
+        }
+    }
+
     /// A floating picture is read right after the paragraph that holds its
     /// anchor, as a text box is, so the sentence stays whole.
     func testAFloatingPictureIsReadAfterItsParagraph() throws {
