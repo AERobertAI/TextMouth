@@ -72,7 +72,7 @@ package enum LegacyPowerPointSlides {
     /// The blocks `element` reads as.
     private static func blocks(of element: LegacyPowerPointDeck.Element, budget: SlideReadingBudget) throws -> [SlideBlock] {
         switch element {
-        case .text(let kind, let paragraphs):
+        case .text(_, let paragraphs):
             return try paragraphs.map { try paragraph($0, budget: budget) }
         case .table(let rows):
             for row in rows { try row.forEach(budget.spend(text:)) }
