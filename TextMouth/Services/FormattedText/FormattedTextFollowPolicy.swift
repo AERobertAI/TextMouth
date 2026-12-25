@@ -26,7 +26,15 @@ enum FormattedTextFollowPolicy {
     /// An estimate from the design's probe (a page of 200,000 characters
     /// loaded in under 50 ms and took 57 MB); phase 0's measurements on
     /// GitHub (`FORMATTED_MEASURE`) are to confirm or move it.
-    static let maximumWindowLength = 200_000
+    static let maximumWindowLength: Int = {
+        #if os(iOS)
+        #if DEBUG
+        // An interface test times VoiceOver in longer pages (FR95).
+        if let asked = PhoneLaunchRequest.formattedWindow(ProcessInfo.processInfo.environment) { return asked }
+        #endif
+        #endif
+        return 200_000
+    }()
 
     // MARK: - The Person's Choices
 

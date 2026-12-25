@@ -18,10 +18,11 @@ import XCTest
 /// the development Mac runs them.
 ///
 /// Every call is written as it returns, on a line that begins `VOPROBE` and the test's place (`formatted-hold`,
-/// `formatted-follow`, `formatted-pause`, `formatted-structure`, `formatted-links`; `VoiceOverProbeRecord`), so the job's
-/// log keeps what VoiceOver said even where a test fails or never ends. The service moves VoiceOver and reads its words,
-/// and has no call for a double tap or the two-finger double tap, so Play from VoiceOver's place and a paragraph's
-/// activation stay hand checks; the links and pause tests try the element's own `doubleTap()` instead.
+/// `formatted-follow`, `formatted-pause`, `formatted-structure`, `formatted-links`, `formatted-size`;
+/// `VoiceOverProbeRecord`), so the job's log keeps what VoiceOver said even where a test fails or never ends. The service
+/// moves VoiceOver and reads its words, and has no call for a double tap or the two-finger double tap, so Play from
+/// VoiceOver's place and a paragraph's activation stay hand checks; the links and pause tests try the element's own
+/// `doubleTap()` instead.
 final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
     /// The first word of each paragraph of the book, which no other paragraph holds: how a test tells which paragraph
     /// VoiceOver is on from its words.
@@ -98,12 +99,7 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
         try XCTSkipIf(service.isEnabled, VoiceOverProbeUITests.alreadyOnReason)
         let book = try writeFileToSend(named: "\(title).txt", data: Data(text.utf8))
         let app = try launchIntoTheReader(sendingBookAt: book, arguments: arguments)
-        let button = try showTextAsButton(in: app)
-        try press(button, expecting: "Formatted text", in: app)
-        XCTAssertTrue(
-            app.webViews.firstMatch.staticTexts.firstMatch.waitForExistence(timeout: Self.patience),
-            "The formatted text holds no words:\n\(app.debugDescription)"
-        )
+        try showFormattedText(in: app)
         try pressPlay(in: app)
         turnVoiceOverOffAtTheEnd(service, record: record)
         guard record.action("enable", { try service.enable() }) else {
@@ -255,6 +251,73 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
             "VoiceOver was brought back into the text after it had left: it is on \(after ?? "nothing"), not \(control)"
         )
         XCTAssertEqual(currentLocationLines(in: record), [], "VoiceOver said \"Current location\" while the book played")
+    }
+
+    // MARK: - Long Pages (FR95)
+
+    /// What begins every paragraph of a long page's book, with its number after it.
+    static let stretchWord = "Stretch"
+
+    /// How many of VoiceOver's moves from paragraph to paragraph are timed in each long page.
+    static let timedMoves = 20
+
+    /// The time VoiceOver takes in one page of `characters` characters, which the app is asked to show whole: a listener's
+    /// app shows 200,000 at most (`FormattedTextFollowPolicy.maximumWindowLength`). Writes the seconds from the press of
+    /// Show text as until the page's words are there, and those of `timedMoves` moves from paragraph to paragraph, as one
+    /// `VOPROBE formatted-size` line. The book stays paused. It asserts only that VoiceOver got through the moves: the
+    /// numbers are for reading, each size beside the shortest.
+    private func timeVoiceOver(inAPageOf characters: Int) throws {
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        let (service, record) = try voiceOver(place: "formatted-size")
+        let tail = " of the shore is walked again, and every boat drawn up on the shingle is counted and written down in the book.\n\n"
+        var text = "", number = 0
+        while text.utf8.count < characters {
+            number += 1
+            text += "\(Self.stretchWord) \(number)\(tail)"
+        }
+        let book = try writeFileToSend(named: "VoiceOver Long Page Sample.txt", data: Data(text.utf8))
+        let app = try launchIntoTheReader(sendingBookAt: book, environment: ["TEXTMOUTH_UI_FORMATTED_WINDOW": "20000000"])
+        let pressed = Date()
+        try showFormattedText(in: app)
+        let shown = Date().timeIntervalSince(pressed)
+        try turnOn(service, record: record)
+
+        let reached = move(service, record: record, limit: 8) { $0.contains(Self.stretchWord) }
+        XCTAssertNotNil(reached, "VoiceOver never reached the text:\n" + record.lines.joined(separator: "\n"))
+        var times: [TimeInterval] = []
+        for step in 1...Self.timedMoves {
+            let began = Date()
+            guard let words = record.speech("moveForward in the page \(step)", { try service.moveForward() }),
+                  words.contains(Self.stretchWord) else { break }
+            times.append(Date().timeIntervalSince(began))
+        }
+        times.sort()
+        let median = times.isEmpty ? "none" : VoiceOverProbeRecord.seconds(times[times.count / 2])
+        record.note(
+            "characters \(text.utf8.count), paragraphs \(number), shown after \(VoiceOverProbeRecord.seconds(shown)) s, "
+                + "\(times.count) moves, median \(median) s, longest \(VoiceOverProbeRecord.seconds(times.last ?? 0)) s"
+        )
+        XCTAssertEqual(times.count, Self.timedMoves, "VoiceOver stopped on its way through the page")
+    }
+
+    /// VoiceOver's time in a page of 20,000 characters, a usual chapter: what the longer ones are read beside.
+    func testVoiceOversTimeInAUsualChapter() throws {
+        try timeVoiceOver(inAPageOf: 20_000)
+    }
+
+    /// VoiceOver's time in a page of about 1 MB.
+    func testVoiceOversTimeInAPageOfOneMegabyte() throws {
+        try timeVoiceOver(inAPageOf: 1_000_000)
+    }
+
+    /// VoiceOver's time in a page of about 5 MB.
+    func testVoiceOversTimeInAPageOfFiveMegabytes() throws {
+        try timeVoiceOver(inAPageOf: 5_000_000)
+    }
+
+    /// VoiceOver's time in a page of about 10 MB.
+    func testVoiceOversTimeInAPageOfTenMegabytes() throws {
+        try timeVoiceOver(inAPageOf: 10_000_000)
     }
 
     // MARK: - The Paragraph Marked at a Pause (B58)

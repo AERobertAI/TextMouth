@@ -7,10 +7,13 @@ import XCTest
 
 /// The measurements FR78's later choices wait for (how much of a chapter to
 /// show, and whether the highlights cost anything): for pages of 20,000 to
-/// 3,400,000 characters, the last the size of the largest chapter in the
-/// user's library, the time to write and to load a page, the round trip of
-/// a highlight update, the Swift side's time for the ranges, and the memory
-/// of the web content process.
+/// 10,000,000 characters, the time to write and to load a page, the round
+/// trip of a highlight update, the Swift side's time for the ranges, and the
+/// memory of the web content process. 3,400,000 is the size of the largest
+/// chapter in the user's library, and one, five, and ten million are whole
+/// books in one page (FR95); the time VoiceOver takes in those is measured on
+/// the iPhone (`FormattedTextVoiceOverUITests`), since a runner's Mac shows no
+/// web page's tree.
 ///
 /// It runs on GitHub only, so no page of millions of characters loads on the
 /// development Mac. It prints one `FORMATTED_MEASURE` line a size and
@@ -19,7 +22,7 @@ import XCTest
 @MainActor
 final class FormattedTextMeasurementTests: XCTestCase {
     /// The sizes measured, in characters.
-    private static let sizes = [20_000, 200_000, 1_000_000, 3_400_000]
+    private static let sizes = [20_000, 200_000, 1_000_000, 3_400_000, 5_000_000, 10_000_000]
 
     /// A chapter of about `characters` characters: paragraphs of six
     /// sentences, a heading every twenty paragraphs.
@@ -73,7 +76,7 @@ final class FormattedTextMeasurementTests: XCTestCase {
 
     /// Each size loads whole, its map holds, and its numbers are printed.
     func testEachSizeLoadsAndPrintsItsMeasurements() async throws {
-        try TestMachine.skipUnlessGitHubRunner("It loads pages of up to 3.4 million characters to measure their time and memory")
+        try TestMachine.skipUnlessGitHubRunner("It loads pages of up to 10 million characters to measure their time and memory")
         let before = Self.webContentFootprints(notIn: []).pids
         let page = FormattedTextPage(rules: await FormattedTextLockdown.ruleList.value)
         defer { page.takeDown() }
