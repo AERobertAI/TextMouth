@@ -379,6 +379,26 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         try assertUnchanged([("ROCK ';N' ROLL", "rock 'n' roll"), ("N '", "not '")])
     }
 
+    /// So is one beside an apostrophe: "Did 'e 'n' Ma get t' it?" (Rule II.12.b(4)'s own; XI.36.b), where liblouis read "'every" and
+    /// "that'", and "O' course". The apostrophe may end a quotation in what TextMouth 0.6.12 exported, unless a ⠴⠄ ends it.
+    func testALetterBesideAnApostropheIsALetter() throws {
+        try assertFixed([
+            (",DID 'E 'N' ,MA GET T' X8", "Did 'e 'n' Ma get t' it?"), ("9 T' MILL", "in t' mill"), ("6T' MILL", "to t' mill"), ("MAN O' W>", "man o' war"),
+            ("I' ! H\\SE", "i' the house"), (",8O' C\\RSE10' HE SD", "'o' course,' he said"), (",8,9 T' MILL10' HE SD", "'In t' mill,' he said"),
+            (",8,YES10' HE SD4 ,T' MILL", "'Yes,' he said. T' mill"), ("CAPT'N1 &", "capt'n, and"), ("! G5'L'M'N4", "the gen'l'm'n."),
+            ("?'N IS", "this'n is"), ("YR'N1 &", "your'n, and"), ("Y'R 9", "y'r in"), (",W'Y1 &", "W'y, and"),
+        ])
+        try assertUnchanged([
+            ("',LET ME HAVE X' HE SD", "'Let me have it' he said"), ("_H' &", "had' and"), ("9 O'C1 S", "in o'clock, so"), ("Y'D & C'T", "you'd and can't"),
+            // As TextMouth 0.6.12 wrote them.
+            ("D'Y \"K", "d'you know"), ("CUR'U", "cur'us"),
+        ])
+        XCTAssertEqual(try read(",8LET ME HAVE X' HE SD", contracted).text, "'let me have it' he said")
+        // ⠠⠦ opens a word as ⠦ does: an initial, and a numeral.
+        try assertFixed([(",8,J4 ,SMI? SD", "'J. Smith said"), (",8,MR4 ,J4 ,SMI?1 SIR", "'Mr. J. Smith, sir")])
+        try assertUnchanged([(",84 ,!", "His. The")])
+    }
+
     /// 's after a mark is the ending, where liblouis read the word "so", and "egg's" has no bracket.
     func testAnEndingAfterAMarkAndAfterDoubleG() throws {
         try assertFixed([

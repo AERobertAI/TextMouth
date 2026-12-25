@@ -1161,12 +1161,23 @@ typedef struct {
 	int mu;
 } ebae_signs;
 
+/* Whether a mark that may open a word is at `cells[i]`, before `end` (`is_leading_mark`), or the opening single
+   quotation mark ⠠⠦, which only marks part from a letter or a sign: "His." ⠠⠦⠲ is a word. */
+static int
+is_word_opener(const widechar *cells, int i, int end) {
+	int k = i + 2;
+	if (is_leading_mark(cells[i])) return 1;
+	if (k >= end || cells[i] != CELL_6 || cells[i + 1] != CELL_236) return 0;
+	while (k < end && (cells[k] == CELL_6 || (is_leading_mark(cells[k]) && cells[k] != CELL_36))) k++;
+	return k < end && is_upper_sign(cells[k]);
+}
+
 /* The first cell of the word that begins at `cells[i]` after the marks that open it.
    A word of nothing else is "were" ⠶ or "his" ⠦, and begins with its first cell. */
 static int
 skip_opening_marks(const widechar *cells, int i, int end) {
 	int first = i;
-	while (first < end && is_leading_mark(cells[first])) first++;
+	while (first < end && is_word_opener(cells, first, end)) first++;
 	return first < end && cells[first] != CELL_BLANK ? first : i;
 }
 
@@ -3326,8 +3337,8 @@ spell_stammers(const widechar *cells, int start, int end, int n, int has_letter_
 		at = skip_opening_marks(cells, at, end);
 		/* ⠸ before a letter is a part of its word, "world-wide" ⠸⠺⠤⠺⠊⠙⠑, "many-minded", and "had-his". */
 		if (at > start && cells[at - 1] == CELL_456) at--;
-		is_quoted = has_cells(cells, at, end, single_quote, 2);
-		if (is_quoted || has_cells(cells, at, end, square_bracket, 2)) at += 2;
+		is_quoted = at > start + 1 && has_cells(cells, at - 2, at, single_quote, 2);
+		if (has_cells(cells, at, end, square_bracket, 2)) at += 2;
 		at += joined_word(cells, at, end);
 		for (next = at; next < end && !has_cells(cells, next, end, dash, 2) && !has_cells(cells, next, end, slash, 2); next++) {}
 		for (stop = next; stop > at && is_closing_mark(cells[stop - 1]); stop--) {}
@@ -3341,6 +3352,69 @@ spell_stammers(const widechar *cells, int start, int end, int n, int has_letter_
 }
 
 /*
+ * Whether the apostrophe after the word that begins at `cells[start]`, of `cells[0..n)`, may be the mark that ends a
+ * quotation: ⠠⠦ is before it, or an apostrophe and a capitalized word, with no ⠴⠄ since, nor after it before the next
+ * ⠠⠦. TextMouth 0.6.12 wrote closing single quotation marks and typed ones as apostrophes in American braille.
+ */
+static int
+may_be_quoted(const widechar *cells, int start, int n) {
+	enum { REACH = 1000 };
+	for (int i = start; i + 1 < n && i - start < REACH && !(cells[i] == CELL_6 && cells[i + 1] == CELL_236); i++)
+		if (cells[i] == CELL_356 && cells[i + 1] == CELL_3) return 0;
+	for (int i = start; i > 0 && start - i < REACH; i--) {
+		if (cells[i] == CELL_3 && cells[i - 1] == CELL_356) return 0;
+		if (cells[i] == CELL_236 && cells[i - 1] == CELL_6) return 1;
+		if (i < start && cells[i] == CELL_6 && cells[i - 1] == CELL_3 && cells[i + 2] != CELL_BLANK &&
+				(i < 2 || cells[i - 2] == CELL_BLANK || is_leading_mark(cells[i - 2]))) return 1;
+	}
+	return 0;
+}
+
+/*
+ * Where the letter begins, with its capital sign, that is the whole word `cells[start..end)` but for its
+ * marks and an apostrophe on one side or both, "get t' it", "'e", and "rock 'n' roll"; -1 for any other word.
+ * It is no word sign: those "may be used when followed by the apostrophe only in the familiar word
+ * combinations", as "it's", and "should not be used after the apostrophe" (Rule XI.36.b), and the letter has
+ * no letter sign (Rule II.12.b(4)). liblouis read "get that' it", "'every", "rock 'not' roll", and "O' course". A
+ * letter that may have a quotation mark beside it stays a word (`may_be_quoted`): "'let me have it'" and "'It is.'",
+ * but "a", "i", and "o" are no word signs. The marks that open the word end at `cells[lead]`.
+ */
+static int
+letter_beside_apostrophe(const widechar *cells, int start, int lead, int end, int n) {
+	int has_before = lead < end && cells[lead] == CELL_3;
+	int sign = has_before ? lead + 1 : lead + joined_word(cells, lead, end);
+	int letter = sign < end && cells[sign] == CELL_6 ? sign + 1 : sign;
+	/* One, and not the three of an ellipsis, "so..." */
+	int has_after = letter + 1 < end && cells[letter + 1] == CELL_3 && !(letter + 2 < end && cells[letter + 2] == CELL_3);
+	int is_letter;
+	/* ⠸ makes a word sign of the letter, "had". */
+	if (letter >= end || !is_letter_cell(cells[letter]) || !only_trailing_marks(cells, letter + 1, end) ||
+			(lead > start && cells[lead - 1] == CELL_456)) return -1;
+	if (has_before && has_after)
+		is_letter = is_one_of(cells[letter], "aeino");
+	else if (has_before)
+		is_letter = letter == sign || cells[letter] == letter_cell('e');
+	else
+		is_letter = has_after && (is_one_of(cells[letter], "aio") || !may_be_quoted(cells, start, n));
+	return is_letter ? sign : -1;
+}
+
+/*
+ * Where the last letter of the word `cells[start..end)` is, when only an apostrophe parts it from the others and only
+ * marks follow it, "capt'n" and "gen'l'm'n", which is no word sign either (Rule XI.36.b): liblouis read "capt'not".
+ * -1 for any other word, for "'s", "'d", "'m", and "'t", which it reads right, for "o'c", "o'clock", for "d'you" and
+ * "cur'us" as TextMouth 0.6.12 wrote them, ⠙⠄⠽ and ⠉⠥⠗⠄⠥, and for a word in capitals, which ⠰ would end.
+ */
+static int
+letter_after_apostrophe(const widechar *cells, int start, int end) {
+	int at = end - 1;
+	while (at > start && is_closing_mark(cells[at])) at--;
+	if (at < start + 2 || !is_letter_cell(cells[at]) || cells[at - 1] != CELL_3 || !is_upper_sign(cells[at - 2]) ||
+			is_one_of(cells[at], "sdmtu") || (cells[start] == CELL_6 && cells[start + 1] == CELL_6)) return -1;
+	return (cells[at] == letter_cell('c') && cells[at - 2] == letter_cell('o')) || (cells[at] == letter_cell('y') && cells[at - 2] == letter_cell('d')) ? -1 : at;
+}
+
+/*
  * Rewrites the cells of one word, `cells[start..end)` of `cells[0..n)`, with
  * the first fix that fits it (the header comment above).
  */
@@ -3348,19 +3422,33 @@ static void
 fix_ebae_word(const widechar *cells, int start, int end, int n, int has_letter_sign, cell_list *out) {
 	int lead = start;
 	int letter;
-	/* "rock 'n' roll" ⠄⠝⠄ (the manual, 3.2) read as "rock 'not' roll". */
-	if (has_letter_sign && start + 2 < end && cells[start] == CELL_3 && is_letter_cell(cells[start + 1]) && cells[start + 2] == CELL_3 &&
-			only_trailing_marks(cells, start + 2, end)) {
-		put_cell(out, CELL_3);
-		put_cell(out, CELL_56);
-		put_cells(out, cells, start + 1, end);
+	int is_letter;
+	int last;
+	while (lead < end && is_word_opener(cells, lead, end)) lead++;
+	letter = has_letter_sign ? letter_beside_apostrophe(cells, start, lead, end, n) : -1;
+	last = letter < 0 && has_letter_sign ? letter_after_apostrophe(cells, lead, end) : -1;
+	if (last >= 0) {
+		/* ⠰ would make letters of the signs before it, "this'n" ⠹⠄⠝. One letter before it is no word sign either: "y'r". */
+		int first = lead + (cells[lead] == CELL_6);
+		if (first == last - 2 && is_letter_cell(cells[first])) {
+			put_cells(out, cells, start, lead);
+			put_cell(out, cells[first] | (first > lead ? D7 : D8));
+			put_cell(out, CELL_3);
+		} else {
+			put_cells(out, cells, start, last);
+		}
+		put_cell(out, cells[last] | D8);
+		put_cells(out, cells, last + 1, end);
 		return;
 	}
-	while (lead < end && is_leading_mark(cells[lead])) lead++;
-	if (split_word_signs(cells, start, lead, end, out)) return;
-	letter = lead + joined_word(cells, lead, end);
-	if (has_letter_sign && !(lead > start && cells[lead - 1] == CELL_456) &&
-			(is_initial(cells, start, lead, letter, end, n) || (lead == start && is_numeral(cells, start, end, n)))) {
+	is_letter = letter >= 0;
+	if (!is_letter) {
+		if (split_word_signs(cells, start, lead, end, out)) return;
+		letter = lead + joined_word(cells, lead, end);
+		is_letter = has_letter_sign && !(lead > start && cells[lead - 1] == CELL_456) &&
+				(is_initial(cells, start, lead, letter, end, n) || (lead == start && is_numeral(cells, start, end, n)));
+	}
+	if (is_letter) {
 		put_cells(out, cells, start, letter);
 		put_cell(out, CELL_56);
 		put_cells(out, cells, letter, end);
