@@ -1059,6 +1059,10 @@ final class OnDiskContractTests: XCTestCase {
         XCTAssertEqual(Set(underWayKeys.keys).subtracting(pointerKeys.keys), ["recording", "arriving"])
         XCTAssertEqual(Set(try XCTUnwrap(underWayKeys["recording"] as? [String: Any]).keys), ["manifest", "isReplaced"])
         XCTAssertEqual(Set(try XCTUnwrap(underWayKeys["arriving"] as? [String: Any]).keys), ["files", "keptBothFiles"])
+        // Only where a book has two names that differ only in capitals. 0.6.11 and earlier pass over it (B176).
+        var beside = pointer
+        beside.unheld = manifest.files
+        XCTAssertEqual(Set(try Self.object(from: SyncFormats.encode(beside)).keys).subtracting(pointerKeys.keys), ["unheld"])
         let pointerFile = try XCTUnwrap((pointerKeys["files"] as? [[String: Any]])?.first)
         XCTAssertEqual(Set(pointerFile.keys), ["path", "sha256", "size", "modified", "onThisDevice"])
     }

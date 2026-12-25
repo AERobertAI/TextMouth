@@ -426,6 +426,12 @@ struct StoreBackup: Sendable {
             return try unchangedResult(for: pointer, in: package, times: modified, files: files)
         }
 
+        // The files of the book that this volume can't hold beside another name weren't deleted here (B176).
+        if let unheld = pointer?.unheld {
+            let listed = Set(entries.map(\.path))
+            entries = (entries + unheld.filter { !listed.contains($0.path) }).sorted { $0.path < $1.path }
+        }
+
         let needed = staged.reduce(Int64(0)) { $0 + $1.size }
         guard needed <= budget else { throw BudgetError.overBudget }
         for item in staged {
@@ -628,9 +634,11 @@ struct StoreBackup: Sendable {
         in package: URL, bookID: UUID, manifest: String, contents: StoreManifest,
         files: [PackageFile], times: [String: Int64], uploaded: String?
     ) throws {
-        let entries = contents.files
         let found = Set(files.map(\.path))
         let previous = StoreFetch.pointer(in: package)
+        // Those stay in the sync folder only.
+        let unheld = previous?.unheld?.filter { !found.contains($0.path) }
+        let entries = contents.files.filter { entry in unheld?.contains { $0.path == entry.path } != true }
         let away = Set((previous?.files ?? []).filter { !$0.onThisDevice }.map(\.path))
         // A file the copy leaves out, which an older TextMouth downloaded, is still known by its digest.
         let unlisted = previous?.entriesToKeep(besides: Set(entries.map(\.path))) ?? []
@@ -644,7 +652,8 @@ struct StoreBackup: Sendable {
                 entry.pointerEntry(here: found.contains(entry.path) || !away.contains(entry.path), modified: times[entry.path] ?? 0)
             } + retained,
             // A restored library's copy, which didn't change, stays the version of the device that made it.
-            madeFrom: contents.madeFrom, madeHere: previous?.manifest == manifest ? previous?.madeHere : true
+            madeFrom: contents.madeFrom, madeHere: previous?.manifest == manifest ? previous?.madeHere : true,
+            unheld: unheld
         )
         try StoreFetch.write(pointer, in: package)
     }

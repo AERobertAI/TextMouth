@@ -255,6 +255,25 @@ extension StoreManifest {
         return names.first { $0 == opens } ?? names.min()
     }
 
+    /// This version as the volume of `package` can hold it, and the files that it can't. A Mac's volume usually ignores
+    /// capitals, and an iPhone's doesn't, so two files of a book can have one name on the Mac. Written one over the other,
+    /// each would pass for a change to the other, or for its deletion, on every device (B176). Of such files the one that
+    /// `pointer` says is here is taken, else the one that opens the book, else the first.
+    func split(forVolumeOf package: URL, holding pointer: StorePointer) -> (held: StoreManifest, unheld: [File]) {
+        let sameName = Dictionary(grouping: files) { $0.path.folding(options: .caseInsensitive, locale: nil) }
+        // Hardly any book has such names, and then the volume isn't asked.
+        guard sameName.count < files.count,
+              (try? package.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]))?.volumeSupportsCaseSensitiveNames != true
+        else { return (self, []) }
+        let here = Set(pointer.files.lazy.filter(\.onThisDevice).map(\.path)), opening = nameToOpen(in: package)
+        let taken = Set(sameName.values.compactMap { files in
+            (files.first { here.contains($0.path) } ?? files.first { $0.path == opening } ?? files.first)?.path
+        })
+        var held = self
+        held.files.removeAll { !taken.contains($0.path) }
+        return (held, files.filter { !taken.contains($0.path) })
+    }
+
     /// The paths of the book's own files. Older backups marked a Kindle page file as content too, and Harbour.apnx sorts
     /// before Harbour.mobi: both are fetched, but a row never names the pages. Nor does it name the half-written EPUB
     /// that a stopped save left beside the book (B182), which what it holds tells best, once it is in `package`.
@@ -593,8 +612,9 @@ struct StoreFetch: Sendable {
         // Counted before the entries join that no progress tells of.
         let here = pointer.files.filter(\.onThisDevice)
         pointer.files += unlisted
-        // A placeholder made from a row alone doesn't know it yet.
+        // A placeholder made from a row alone doesn't know these yet.
         pointer.madeFrom = manifest.madeFrom
+        pointer.unheld = incoming.unheld
         try Self.write(pointer, in: package)
 
         let totalBytes = manifest.files.reduce(Int64(0)) { $0 + $1.size }
@@ -734,10 +754,11 @@ struct StoreFetch: Sendable {
     /// left unclear in it.
     /// An older writer may have sent a real revision or a stale download.
     /// Return every disputed blob separately so it can be kept before
-    /// the caller commits to restoring the known version.
+    /// the caller commits to restoring the known version. So are the files that this volume can't hold (`split`), nil for
+    /// none.
     func readManifest(
         named name: String, for pointer: StorePointer, in package: URL, source recorded: String? = nil
-    ) async throws -> (manifest: StoreManifest, conflicts: [StoreManifest.File]) {
+    ) async throws -> (manifest: StoreManifest, conflicts: [StoreManifest.File], unheld: [StoreManifest.File]?) {
         // Validate the whole legacy manifest first. Neither an update nor
         // a full fetch should read, restore or track a local safety copy.
         var manifest = try await storedManifest(named: name, of: pointer.bookID)
@@ -848,7 +869,8 @@ struct StoreFetch: Sendable {
             manifest.files[index] = try Self.recoveredSource(prior)
             manifest.files[index].role = file.role
         }
-        return (manifest, conflicts)
+        let (held, unheld) = manifest.split(forVolumeOf: package, holding: pointer)
+        return (held, conflicts, unheld.isEmpty ? nil : unheld)
     }
 
     /// Older versions can list stale bytes of a book with a reserved

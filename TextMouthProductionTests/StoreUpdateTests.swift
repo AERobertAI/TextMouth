@@ -1171,6 +1171,67 @@ final class StoreUpdateTests: XCTestCase {
         }
     }
 
+    /// Two files of a book from an iPhone differ only in the capitals of their names, and this volume can hold only one of
+    /// them. The other stays in the book: it isn't written over the first, and no version made here deletes it (B176).
+    func testAFileWhoseNameDiffersOnlyInCapitalsStaysInTheBook() async throws {
+        let world = try await makeWorld()
+        let volume = try world.second.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+        try XCTSkipIf(volume.volumeSupportsCaseSensitiveNames == true, "this volume holds both files")
+        let twin = "BOOK.txt", twinText = "Another chapter, in a file of its own."
+        // The first device's next version has both, as only a volume that tells capitals apart can.
+        try write(twinText, as: "other.txt", in: world.first)
+        var manifest = try world.backup.back(up: world.first, bookID: bookID, source: Name.book).manifest
+        let index = try XCTUnwrap(manifest.files.firstIndex { $0.path == "other.txt" })
+        manifest.files[index].path = twin
+        let data = try SyncFormats.encode(manifest), name = StoreBackup.manifestName(for: data)
+        try world.drive.write(data, to: world.backup.folder.bookFolder(bookID).appendingPathComponent(name), replacing: false)
+
+        // A device that has the book, and one that downloads it whole.
+        let outcome = try await world.fetch.update(package: world.second, to: name, takesDerivedText: false, source: Name.book)
+        XCTAssertFalse(outcome.keptBothFiles)
+        let third = world.second.deletingLastPathComponent().appendingPathComponent("Third.tmb", isDirectory: true)
+        try FileManager.default.createDirectory(at: third, withIntermediateDirectories: true)
+        try write("{\"title\":\"Third\"}", as: Name.record, in: third)
+        try StoreFetch.write(StoreFetch.placeholderPointer(storeID: world.storeID, manifestName: name, manifest: manifest), in: third)
+        let opened = try await world.fetch.fetch(package: third)
+        XCTAssertEqual(opened, Name.book)
+        for package in [world.second, third] {
+            XCTAssertEqual(text(of: Name.book, in: package), "The book, as it was first imported.")
+            XCTAssertEqual(try keptFileNames(in: package), [])
+            XCTAssertFalse(StoreFetch.isMissingFiles(package))
+            XCTAssertEqual(StoreFetch.pointer(in: package)?.unheld?.map(\.path), [twin])
+            XCTAssertFalse(hasChange(package, world, recorded: name, held: name), "nothing was deleted here")
+        }
+
+        // A change made here goes up beside it.
+        try write("The book, second edition.", as: Name.book, in: world.second)
+        let next = try world.secondBackup.back(up: world.second, bookID: bookID, source: Name.book)
+        XCTAssertEqual(next.manifest.files.first { $0.path == twin }, manifest.files[index])
+        XCTAssertNotEqual(next.manifest.files.first { $0.path == Name.book }?.sha256, manifest.files.first { $0.path == Name.book }?.sha256)
+        XCTAssertEqual(next.manifest.opens, Name.book)
+        try world.secondBackup.markUploaded(package: world.second, bookID: bookID, result: next)
+        XCTAssertEqual(StoreFetch.pointer(in: world.second)?.unheld?.map(\.path), [twin])
+        XCTAssertFalse(hasChange(world.second, world, recorded: next.manifestName, held: next.manifestName))
+
+        // Replace Existing takes the whole old book away, that file with it.
+        let new = world.second.deletingLastPathComponent().appendingPathComponent("New.tmb", isDirectory: true)
+        try FileManager.default.createDirectory(at: new, withIntermediateDirectories: true)
+        try write("Another book altogether.", as: Name.book, in: new)
+        try write("{\"title\":\"Second\"}", as: Name.record, in: new)
+        try handOn(StoreFetch.pointer(in: world.second), to: new)
+        let replaced = try world.secondBackup.back(up: new, bookID: bookID, source: Name.book)
+        XCTAssertEqual(replaced.manifest.files.filter(\.isBookFile).map(\.path), [Name.book])
+
+        // The other device deletes the file: then it is nowhere.
+        var without = manifest
+        without.files.remove(at: index)
+        without.madeFrom = [name, StoreManifest.beginning]
+        let last = try SyncFormats.encode(without), lastName = StoreBackup.manifestName(for: last)
+        try world.drive.write(last, to: world.backup.folder.bookFolder(bookID).appendingPathComponent(lastName), replacing: false)
+        _ = try await world.fetch.update(package: third, to: lastName, takesDerivedText: false, source: Name.book)
+        XCTAssertNil(StoreFetch.pointer(in: third)?.unheld)
+    }
+
     /// TextMouth is stopped once another device's file is in place, before the pointer says so. The next version is taken
     /// all the same: the file that came is no change made here. It used to pass for one, and that older edition went into
     /// use on every device, with the newest kept as a copy on one of them (B236). A person's own change is still kept.

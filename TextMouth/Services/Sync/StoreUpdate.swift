@@ -385,6 +385,7 @@ extension StoreFetch {
         guard var carried = pointer else { return }
         carried.recording?.isReplaced = true
         carried.arriving = nil
+        carried.unheld = nil
         let partial = carried.files.contains { !$0.onThisDevice }
         carried.files = carried.files.compactMap { file in
             // A replacement can have a different name. Claiming the old
@@ -754,6 +755,7 @@ extension StoreFetch {
         pointer.madeHere = nil
         pointer.recording = nil
         pointer.arriving = nil
+        pointer.unheld = incoming.unheld
         try Self.write(pointer, in: package)
 
         outcome.contentPath = plan.keepsSource ? original : manifest.nameToOpen(in: package)

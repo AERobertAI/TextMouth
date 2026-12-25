@@ -575,6 +575,10 @@ struct StorePointer: Codable, Equatable, Sendable {
     /// a person made here (B236). TextMouth 0.6.11 and earlier pass over both, and drop them when they write the pointer.
     var recording: Recording?
     var arriving: Arrival?
+    /// The files of the version `manifest` names that this volume can't hold, since it ignores capitals and has another file
+    /// by that name (B176, `StoreManifest.split`). They stay in the book: the next version made here lists them as they are.
+    /// TextMouth 0.6.11 and earlier pass over this key and drop it.
+    var unheld: [StoreManifest.File]?
 
     /// The version made from this package's files that is about to become the book's newest. What the package holds is
     /// that version, or was changed since, even while `manifest` names the one before it.
