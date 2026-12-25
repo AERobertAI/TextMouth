@@ -702,10 +702,7 @@ final class NowPlayingService {
         }
         #if os(iOS)
         phoneHandlersByOwner.removeValue(forKey: ownerID)
-        if handlersByOwner.isEmpty {
-            // No book is open: no unit promises anything.
-            applyPhoneRemoteCommands()
-        }
+        applyPhoneRemoteCommands()
         #endif
         diagnostic(
             "owner unregistered owner=\(shortOwnerID(ownerID)) wasActive=\(wasActive) "
