@@ -344,6 +344,13 @@ class InboxViewTests(ReadingTestCase):
         self.assertEqual(text.count("These concern you"), 1)
         self.assertNotIn("The others", text)
 
+    def test_a_notice_of_the_orchestrators_to_all_shows_its_beginning(self) -> None:
+        notice = self.post("orchestrator", "Compiles go through the line", "--body", self.LONG)
+        self.post("orchestrator", "merged: a branch of beta's", "--tag", "merge", "--body", self.LONG)
+        for text in (self.inbox(), self.ok("read")):
+            self.assertIn(f"  {200 - bbs.EXCERPT_WORDS} words more: show {notice}", text)
+            self.assertEqual(text.count("w1 "), 1, "a merge is a topic")
+
     def test_another_agents_name_that_holds_the_readers_is_not_the_reader(self) -> None:
         self.post("beta", "alpha-check and pre-alpha-2 are done with their work", "--body", self.LONG)
         self.assertNotIn("w1", self.inbox())

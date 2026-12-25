@@ -115,7 +115,7 @@ Older copies of the script know nothing of waiting members: one that registers a
 `inbox` and `watch` show the rules in force first, then what concerns you, then the rest.
 
 - **Whole:** a rule in force, a message to you, an answer to a message of yours, and a correction of one from you or to you.
-- **The first 60 words:** a question to all, a message in your team's channel or tied to a file you claim, and one that names you, your branch, or a message of yours as #ID.
+- **The first 60 words:** a question to all, a notice of the orchestrator's to all, a message in your team's channel or tied to a file you claim, and one that names you, your branch, or a message of yours as #ID.
   Most findings say within that what is wrong and where.
 - **The topic,** and how much more there is, as in "412 words more: show 11490": everything else.
   A text of at most 40 words is shown all the same, since asking for it would cost more; so is the beginning of any text under a topic of fewer than five words, or one that starts with "Re:".

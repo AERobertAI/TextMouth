@@ -2107,22 +2107,24 @@ def concern(message: dict, reader: Optional[Reader]) -> int:
 
     FOR_YOU: it is a rule in force, is addressed to the reader, answers a
     post of the reader's, or corrects one from or to the reader.
-    TOUCHES: it is a question to all, went to a channel of the reader's, is
-    tied to a file the reader claims, or names the reader, the reader's
-    branch, or a post of the reader's. The board's own lines in a channel
-    touch only whom they name.
+    TOUCHES: it is a question or a notice of the orchestrator's to all, went
+    to a channel of the reader's, is tied to a file the reader claims, or
+    names the reader, the reader's branch, or a post of the reader's. The
+    board's own lines in a channel touch only whom they name.
     NOT_YOURS: anything else.
     """
     if message.get("in_force"):
         return FOR_YOU
-    question_to_all = message["tag"] == "question" and message["to"] == EVERYONE
+    for_everyone = message["to"] == EVERYONE and (
+        message["tag"] == "question" or (message["tag"] == "notice" and message["from"] == ORCHESTRATOR)
+    )
     if reader is None:
-        return TOUCHES if question_to_all else NOT_YOURS
+        return TOUCHES if for_everyone else NOT_YOURS
     corrected = [end for post in message.get("corrects", []) for end in (post["from"], post["to"])]
     if reader.name in (message["to"], *corrected) or message["reply_to"] in reader.own:
         return FOR_YOU
     touches = (
-        question_to_all
+        for_everyone
         or (message["to"] in reader.channels and not is_routine_line(message))
         or covers_claims(message, reader)
         or not reader.own.isdisjoint(typed_ids(message))
