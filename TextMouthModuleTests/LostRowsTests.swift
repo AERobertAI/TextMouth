@@ -249,7 +249,7 @@ final class LostRowsTests: XCTestCase {
                 return page
             }
             let rows = try XCTUnwrap(PagePrint(on: image)).rows.count
-            return try reading(of: image, as: Array(repeating: row, count: rows), confidence: confidence)
+            return try self.reading(of: image, as: Array(repeating: row, count: rows), confidence: confidence)
         }, evenWithLittleText: evenWithLittleText)
         return (RecognizedTextLine.inReadingOrder(lines).map(\.text), pages)
     }

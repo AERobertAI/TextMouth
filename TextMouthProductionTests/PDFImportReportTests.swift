@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A PDF whose pictures OCR could not read is imported the way an EPUB
 /// missing chapters is (TODO T09): the book is added with all the text that
