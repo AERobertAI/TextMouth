@@ -325,7 +325,10 @@ final class BrailleExportSignsTests: XCTestCase {
             // Marks of quotations, also around words that end like "dogs’" and "goin’", and after a mark.
             ("‘Hello,’ he said.", ",8,HELLO10' HE SD4"), ("'Hello,' he said.", ",8,HELLO10' HE SD4"), ("he said ‘no’.", "HE SD ,8NO0'4"),
             ("“She said ‘go.’”", "8,%E SD ,8G40'0"), ("a ‘new’ and ‘old’ world", "A ,8NEW0' & ,8OLD0' _W"), ("(‘yes’)", "7,8YES0'7"),
-            ("‘the dogs’ tails,’ he said", ",8! DOGS' TAILS10' HE SD"), ("“’Twas so,” he said", "8',TWAS S10 HE SD"),
+            ("‘the dogs’ tails,’ he said", ",8! DOGS' TAILS10' HE SD"), ("‘the dogs’ ran", ",8! DOGS0' RAN"),
+            // A paragraph may leave a quotation open, which another one ends.
+            ("‘he let all the dogs’ tails go", ",8HE LET ALL ! DOGS' TAILS G"),
+            ("“’Twas so,” he said", "8',TWAS S10 HE SD"),
         ]
         try assertWrites(samples, contracted)
         // A number's sign goes before its apostrophe (the manual, 3.2b; British 6.1.2).
@@ -609,6 +612,7 @@ final class BrailleExportSignsTests: XCTestCase {
             ("It's done.", ",X'S D\"O4"),
             ("goin’ home", "GO9' HOME"), ("1890’s", "#AHIJ'S"), ("will-o’-the-wisp", "W-O'-!-WISP"),
             ("‘Hello,’ he said.", ",8,HELLO1,0 HE SD4"), ("(‘yes’)", "\"<,8YES,0\">"), ("‘the dogs’ tails,’ he said", ",8! DOGS' TAILS1,0 HE SD"),
+            ("‘the dogs’ ran", ",8! DOGS,0 RAN"), ("‘he let all the dogs’ tails go", ",8HE LET ALL ! DOGS' TAILS G"),
         ], "en-ueb-g2.ctb")
         // The end of underlining, ⠸⠄, is no apostrophe.
         let braille = try BrailleTranslator.translate(
