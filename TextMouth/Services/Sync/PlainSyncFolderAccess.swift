@@ -57,10 +57,11 @@ struct PlainSyncFolderAccess: SyncFolderAccess {
                 } else if name.hasPrefix(".") {
                     return nil
                 }
-                // The stand-in's own size is not the file's.
-                let size = standIn ? nil : (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init)
-                let here = !standIn && items.status(of: url).state != .notDownloaded
-                return SyncFolderItem(name: name, size: size, isOnThisDevice: here)
+                let state = standIn ? .notDownloaded : items.status(of: url).state
+                var size = standIn ? nil : (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init)
+                // The stand-in's own size is not the file's, and of a file in the cloud iCloud Drive can report 0 (FR02).
+                if size == 0, state == .notDownloaded || state == .downloading { size = nil }
+                return SyncFolderItem(name: name, size: size, isOnThisDevice: state != .notDownloaded)
             }
         }
     }
