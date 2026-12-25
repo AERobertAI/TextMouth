@@ -150,7 +150,7 @@ package struct TextRecognitionStops: Sendable {
 
 /// Why a book none of whose pages could be read was left as it was, or not
 /// added: text recognition stopped (B252). It is no refusal of the file.
-package struct TextRecognitionStopped: LocalizedError, LogDescribing {
+package struct TextRecognitionStopped: LocalizedError, LogDescribing, CustomStringConvertible {
     package let stop: TextRecognitionStop
 
     package init(_ stop: TextRecognitionStop) {
@@ -159,6 +159,8 @@ package struct TextRecognitionStopped: LocalizedError, LogDescribing {
 
     package var errorDescription: String? { stop.message }
     package var logDescription: String { "text recognition stopped" } // l10n: no (debug log)
+    /// What a test that throws it prints: the library has no reflection metadata.
+    package var description: String { logDescription }
 }
 
 // MARK: - Recognizer
