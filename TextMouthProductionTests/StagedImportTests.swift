@@ -157,11 +157,12 @@ final class StagedImportTests: XCTestCase {
     /// An import interrupted after staging its package, before the rename
     /// that publishes it (as a crash or forced quit would stop it), leaves a
     /// hidden package with a readable record. The next startup never adopts
-    /// it, and the next import into the folder removes it.
+    /// it, and the next import into the folder removes it, by this device's
+    /// mark in its name: another's stays for a day (B253).
     @MainActor
     func testInterruptedImportIsNeverAdoptedAndIsRemovedByTheNextImport() throws {
         let source = try makeTextSource()
-        let leftover = packageURL("\(ImportStaging.namePrefix)\(UUID().uuidString).tmb")
+        let leftover = packageURL(ImportStaging.freshName())
 
         // The observer copies the finished staged package where a crash at
         // this point would have left it, then stops the import.
