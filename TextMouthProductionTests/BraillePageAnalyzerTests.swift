@@ -778,12 +778,14 @@ final class BraillePageAnalyzerTests: XCTestCase {
             ("#ajj\"jjj\"jjj\"\"", "jjj\"jjj^j,c4", "#ajj\"jjj\"jjj\"jjj\"jjj^j,c4"),
             // A letter after the space ends the number, and so does a word before it.
             ("add #aj\"\"", ";a", "add #aj ;a"), ("#ajk\"\"", "bad", "#ajk bad"),
+            // ⠿ is "for" at an address's start, and no sign that is shown.
+            ("=um4boat4org_/\"", "ropes", "=um4boat4org_/ropes"),
         ] {
             for indent in [0, 2, 3, 4, 7] {
                 XCTAssertEqual(text(first.uppercased(), second.uppercased(), indent: indent), [paragraph(whole.uppercased())], "in cell \(indent + 1)")
             }
         }
-        // A sign alone, or shown as a sign (§3.14), divides nothing.
+        // A sign alone, or shown as a sign (§3.13), divides nothing.
         for shown in ["THE SIGN .=\"", "THE SIGN .=\"\"", "THE SIGN \""] {
             XCTAssertEqual(text(shown, "IS A CELL", indent: 0), [paragraph(shown + " IS A CELL")])
         }
@@ -801,6 +803,9 @@ final class BraillePageAnalyzerTests: XCTestCase {
         XCTAssertEqual(structure(address + "\"", itsEnd, .british).blocks, [paragraph(address + itsEnd)])
         XCTAssertEqual(structure("AND SO !Y SAIL$\"", "AWAY", .british).blocks, [paragraph("AND SO !Y SAIL$ AWAY")])
         XCTAssertEqual(structure("SEE ,+A!B4UK,+ AND SAIL\"", "AWAY", .british).blocks, [paragraph("SEE ,+A!B4UK,+ AND SAIL AWAY")])
+        // A line may break after a word that begins with ⠿; that sign before ⠐ alone shows ⠐.
+        XCTAssertEqual(structure("AND SO !Y =GET\"", "X ALL", .british).blocks, [paragraph("AND SO !Y =GET X ALL")])
+        XCTAssertEqual(structure("AND THE SIGN IS =\"", "ALONE", .british).blocks, [paragraph("AND THE SIGN IS =\" ALONE")])
         let divided = structure("AND SO !Y SAI-\"", "L$ AWAY", .british)
         XCTAssertEqual(divided.blocks, [paragraph("AND SO !Y SAI- L$ AWAY")])
         XCTAssertEqual(divided.divisions, [BrailleDivision(blockIndex: 0, cellOffset: 15)])

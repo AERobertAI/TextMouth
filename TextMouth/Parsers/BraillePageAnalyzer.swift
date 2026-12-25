@@ -166,10 +166,10 @@ package enum BraillePageAnalyzer {
     /// Dot 5 (U+2810), alone or twice at a row's end the sign that its text
     /// goes on in the next row (`CellText.continuation`).
     private static let dot5: UInt8 = 0x10
-    /// What a word begins with that shows a sign instead of using it: in
-    /// Unified English Braille ⠨⠿ (Rules of Unified English Braille 2024,
-    /// §3.14), and in British braille ⠿.
-    private static let shownSigns: [[UInt8]] = [[0x28, 0x3F], [0x3F]]
+    /// What stands before a sign that is shown instead of used: in Unified
+    /// English Braille ⠨⠿ (Rules of Unified English Braille 2024, §3.13), and
+    /// in British braille ⠿, which also is the word "for" in both.
+    private static let shownSignMarks: (unified: [UInt8], british: [UInt8]) = ([0x28, 0x3F], [0x3F])
     /// The sign round computer code in British braille, ⠠⠬ (British Braille 2004, 5.3).
     private static let computerCode: [UInt8] = [0x20, 0x2C]
     /// The ten digit cells, a to j: ⠁⠃⠉⠙⠑⠋⠛⠓⠊⠚.
@@ -1151,10 +1151,12 @@ package enum BraillePageAnalyzer {
             let word = cells[wordStart...]
             let signLength = word.dropLast().last == dot5 ? 2 : 1
             let before = word.dropLast(signLength)
-            guard let last = before.last, last != dot5,
-                  !shownSigns.contains(where: { before.starts(with: $0) }) else { return nil }
-            guard code == .british else { return Continuation(signLength: signLength, hasBlank: signLength == 2) }
-            guard signLength == 1 else { return nil }
+            guard let last = before.last, last != dot5 else { return nil }
+            guard code == .british else {
+                guard !before.starts(with: shownSignMarks.unified) else { return nil }
+                return Continuation(signLength: signLength, hasBlank: signLength == 2)
+            }
+            guard signLength == 1, !before.elementsEqual(shownSignMarks.british) else { return nil }
             return Continuation(signLength: 1, hasBlank: !Self.isInComputerCode(before.suffix(Self.longestLookBack)))
         }
 
