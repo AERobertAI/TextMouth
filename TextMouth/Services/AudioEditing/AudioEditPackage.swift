@@ -101,6 +101,7 @@ enum AudioEditPackage {
         guard let copy = SavedFile.preserveUnusable(history, bytes: bytes, marker: ".set-aside-") else {
             throw CocoaError(.fileWriteUnknown)
         }
+        try SavedFile.flushAllToDisk(at: copy)
         try keepTakes(Set(list.entries.compactMap { $0.edit.take?.file }), inPackage: package)
         return copy.lastPathComponent
     }
@@ -117,17 +118,23 @@ enum AudioEditPackage {
 
     /// Copies `takes`, paths inside the package at `package`, to the folder
     /// of takes set aside, where `removeUnusedTakes` doesn't reach.
+    /// - Parameter copy: Makes each copy; a test can stop it part way.
     /// - Throws: when a copy can't be made.
-    static func keepTakes(_ takes: some Sequence<String>, inPackage package: URL) throws {
+    static func keepTakes(
+        _ takes: some Sequence<String>, inPackage package: URL,
+        copyingBy copy: (URL, URL) throws -> Void = { try FileManager.default.copyItem(at: $0, to: $1) }
+    ) throws {
         let kept = package.appendingPathComponent("\(folderName)/takes-set-aside", isDirectory: true)
         for take in takes {
             guard let source = url(of: take, in: package), FileManager.default.fileExists(atPath: source.path) else { continue }
             try FileManager.default.createDirectory(at: kept, withIntermediateDirectories: true)
             let destination = kept.appendingPathComponent(source.lastPathComponent)
             // A take already kept by an earlier start over is the same audio.
-            if !FileManager.default.fileExists(atPath: destination.path) {
-                try FileManager.default.copyItem(at: source, to: destination)
-            }
+            guard !FileManager.default.fileExists(atPath: destination.path) else { continue }
+            // What a stop left under this name goes first.
+            let staged = kept.appendingPathComponent(".\(source.lastPathComponent)")
+            try? FileManager.default.removeItem(at: staged)
+            try copyWhole(source, to: destination, staged: staged, copyingBy: copy)
         }
     }
 
@@ -139,9 +146,8 @@ enum AudioEditPackage {
     /// replaced. An earlier original whose record was lost (its history
     /// damaged) is never overwritten: this one takes the next free name.
     ///
-    /// Elsewhere the copy takes as long as the book is large. So that a stop
-    /// never leaves half of it as an original (B182), it has the hidden name
-    /// of a render's file until it is whole and on the disk.
+    /// Elsewhere the copy takes as long as the book is large. Until it is
+    /// whole it has the hidden name of a render's file (`copyWhole`).
     /// - Parameter copy: Makes the copy; a test can stop it part way.
     /// - Throws: `AudioEditError.fileOutsidePackage` for a path that could
     ///   reach elsewhere, or the copy's error.
@@ -159,12 +165,21 @@ enum AudioEditPackage {
             withIntermediateDirectories: true
         )
         let staged = AudioEditBookRender.stagedFile(beside: source, extension: source.pathExtension)
+        try copyWhole(source, to: destination, staged: staged, copyingBy: copy)
+        return AudioOriginal(file: path, lastEditedAt: date)
+    }
+
+    /// Copies the file at `source` with `copy`, and gives the copy the name
+    /// `destination` only once it is whole and on the disk, so that a stop
+    /// never leaves half of it there (B182). Until then it is at `staged`.
+    private static func copyWhole(
+        _ source: URL, to destination: URL, staged: URL, copyingBy copy: (URL, URL) throws -> Void
+    ) throws {
         defer { try? FileManager.default.removeItem(at: staged) }
         try copy(source, staged)
         SavedFile.prepareCopy(at: staged)
         try SavedFile.flushAllToDisk(at: staged)
         try FileManager.default.moveItem(at: staged, to: destination)
-        return AudioOriginal(file: path, lastEditedAt: date)
     }
 
     /// Removes the podcast chapters set aside in the package at `package`

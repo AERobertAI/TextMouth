@@ -591,6 +591,33 @@ final class AudioEditListTests: XCTestCase {
         XCTAssertEqual(namesOfFiles(in: package.appendingPathComponent("audio/Disc 2")), ["03.mp3"])
     }
 
+    /// A stop part way through copying a take that a Start Over sets aside
+    /// leaves nothing that the next one takes for the whole (B208).
+    func testATakeWhoseSettingAsideWasStoppedIsCopiedAgain() throws {
+        let package = try makePackage()
+        let name = "\(UUID().uuidString).caf", take = "\(AudioEditPackage.takesFolder)/\(name)"
+        let file = package.appendingPathComponent(take)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("the whole take".utf8).write(to: file)
+        let aside = package.appendingPathComponent("audioEdits/takes-set-aside")
+        struct Stopped: Error {}
+        var half = package
+        XCTAssertThrowsError(try AudioEditPackage.keepTakes([take], inPackage: package, copyingBy: { _, copy in
+            half = copy
+            try Data("the wh".utf8).write(to: copy)
+            throw Stopped()
+        })) { XCTAssertTrue($0 is Stopped, "\($0)") }
+        XCTAssertEqual(namesOfFiles(in: aside), [])
+        // A stop of the app clears nothing up, and what it leaves stays on this device.
+        try Data("the wh".utf8).write(to: half)
+        XCTAssertTrue(StoreBackup.isLeftOut(try XCTUnwrap(AudioEditPackage.path(of: half, in: package))))
+
+        try AudioEditPackage.keepTakes([take], inPackage: package)
+
+        XCTAssertEqual(namesOfFiles(in: aside), [name])
+        XCTAssertEqual(try Data(contentsOf: aside.appendingPathComponent(name)), Data("the whole take".utf8))
+    }
+
     /// A take of 16-bit samples is kept as Apple Lossless, smaller and
     /// decoding to the very same samples.
     func testAnIntegerTakeIsKeptLosslesslyCompressed() throws {
