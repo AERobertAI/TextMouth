@@ -1148,6 +1148,7 @@
 		3C0666E8B89F8637FFF243AD /* IWorkDocumentReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1CCA6159424B59D3321952E /* IWorkDocumentReader.swift */; };
 		3C1F1B3D1F15F0A799C9DB2A /* EPUBLinkCases.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43E9EADD010E10C4BDC17CB1 /* EPUBLinkCases.swift */; };
 		3C22DCE55EDD18F1AB603769 /* BrailleCodeDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DF2DE3172D5FE96F6B7863F /* BrailleCodeDetector.swift */; };
+		3C25FA3455E398AA005F9E8C /* BrailleDocumentWriterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4224777594D5334B7BEEB49E /* BrailleDocumentWriterTests.swift */; };
 		3C299A7DCA8FD1C04E23E40B /* DocumentType.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81B3A3A079C6275599B3B710 /* DocumentType.swift */; };
 		3C2ABEE20FC211397AFBD688 /* FileDigest.swift in Sources */ = {isa = PBXBuildFile; fileRef = F967657A5CDBDE085CEB5FA0 /* FileDigest.swift */; };
 		3C4456F0813E7898BE22F1D0 /* TranscriptionSettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF74764505FD41CC0672649C /* TranscriptionSettingsSection.swift */; };
@@ -3614,6 +3615,7 @@
 		BE050653963A6CB089AF1127 /* KFXFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32AEFE60670B7F4C3764D682 /* KFXFixture.swift */; };
 		BE08BF128832561465BFFD64 /* PhoneReaderBookInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BC17130501ACA9DEB3EEF2E /* PhoneReaderBookInfo.swift */; };
 		BE0C123F7FE15F5A5C385A91 /* TrackFolderBooks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A4B4C3156E99F62A6982489 /* TrackFolderBooks.swift */; };
+		BE29C532BB914D1A7CD5183E /* BrailleFileWriterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A90CC3DBF530227B54EE9E57 /* BrailleFileWriterTests.swift */; };
 		BE3098F1C4D11988980BF5D9 /* TimerCoalescing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 240E013707FD3F48B2692781 /* TimerCoalescing.swift */; };
 		BE37031E1ED9852B775FA398 /* SheetBookWriterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E288C8C6151F44237B67699 /* SheetBookWriterTests.swift */; };
 		BE37C90625CBCD65AAA77311 /* PhoneAppWording.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7DC96F980BCC31257E46071 /* PhoneAppWording.swift */; };
@@ -14213,6 +14215,7 @@
 				53CC8F3BFAF2FE6E11160B99 /* BrailleCellsTests.swift in Sources */,
 				7A82B7EB92F82C1B4C3664D4 /* BrailleDamagedInputTests.swift in Sources */,
 				4AF6DAFF55425635AF0FA275 /* BrailleDividedWordsTests.swift in Sources */,
+				3C25FA3455E398AA005F9E8C /* BrailleDocumentWriterTests.swift in Sources */,
 				ABBAEED289EDFC4F59CE6405 /* BrailleEbaeFixesTests.swift in Sources */,
 				6E44266FBA724E1E0BB71927 /* BrailleEmphasisReadingTests.swift in Sources */,
 				473949735144E13C67DEE847 /* BrailleEmphasisRoundTripTests.swift in Sources */,
@@ -14221,6 +14224,7 @@
 				478E737CFBF07D31B99F436D /* BrailleFileCodeRecordTests.swift in Sources */,
 				6B0E4C6FC5CAEEEA3455873F /* BrailleFileCodeTests.swift in Sources */,
 				0E98AA8CDE208302D47A2BEE /* BrailleFileReaderTests.swift in Sources */,
+				BE29C532BB914D1A7CD5183E /* BrailleFileWriterTests.swift in Sources */,
 				9C28F5E0EDCDAFC57A92FFD8 /* BrailleImportTests.swift in Sources */,
 				410530AF3CAE3616F9A5CBFE /* BrailleLayoutTests.swift in Sources */,
 				648DD12990BA3CCEC0E4FC44 /* BrailleLibraryTests.swift in Sources */,
