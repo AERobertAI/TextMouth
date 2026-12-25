@@ -345,8 +345,8 @@ final class BrailleFileCodeBookInfoTests: CloudMaintenanceTestCase {
     func testThePopUpIsLabelledAndValuedForVoiceOver() throws {
         let book = try makeBrailleBook("Wharf", code: nil)
         let sheet = LibraryBookInfoSheet(book: book, libraryViewModel: makeModel(with: [book]))
-            .frame(width: 400, height: 470)
-        try withHostedView(sheet, size: NSSize(width: 400, height: 470), until: { [self] in
+            .frame(width: 400, height: 530)
+        try withHostedView(sheet, size: NSSize(width: 400, height: 530), until: { [self] in
             accessibleControls(in: $0).contains { $0.label == BrailleFileCodeWording.bookInfoLabel }
         }) { hosting in
             let controls = accessibleControls(in: hosting)
@@ -368,8 +368,8 @@ final class BrailleFileCodeBookInfoTests: CloudMaintenanceTestCase {
         try skipUnlessMenusMayOpen()
         let book = try makeBrailleBook("Wharf", code: nil)
         let sheet = LibraryBookInfoSheet(book: book, libraryViewModel: makeModel(with: [book]))
-            .frame(width: 400, height: 470)
-        try withHostedView(sheet, size: NSSize(width: 400, height: 470), until: { [self] in
+            .frame(width: 400, height: 530)
+        try withHostedView(sheet, size: NSSize(width: 400, height: 530), until: { [self] in
             !clientPopUps(in: $0).filter { $0.label == BrailleFileCodeWording.bookInfoLabel }.isEmpty
         }) { hosting in
             let popUp = try XCTUnwrap(clientPopUps(in: hosting).first { $0.label == BrailleFileCodeWording.bookInfoLabel })
@@ -386,8 +386,8 @@ final class BrailleFileCodeBookInfoTests: CloudMaintenanceTestCase {
         let pef = try makeBrailleBook("Atlas", code: nil, fileExtension: "pef")
         XCTAssertFalse(pef.offersBrailleFileCodeChoice)
         let pefSheet = LibraryBookInfoSheet(book: pef, libraryViewModel: makeModel(with: [pef]))
-            .frame(width: 400, height: 350)
-        withHostedView(pefSheet, size: NSSize(width: 400, height: 350), until: { [self] in
+            .frame(width: 400, height: 530)
+        withHostedView(pefSheet, size: NSSize(width: 400, height: 530), until: { [self] in
             accessibleControls(in: $0).contains { $0.role == .textField }
         }) { hosting in
             XCTAssertFalse(accessibleControls(in: hosting).contains { $0.label == BrailleFileCodeWording.bookInfoLabel })
@@ -400,8 +400,8 @@ final class BrailleFileCodeBookInfoTests: CloudMaintenanceTestCase {
         )
         XCTAssertTrue(text.offersTextEncodingChoice, "the text book must have its own pop-up, or this proves less")
         let textSheet = LibraryBookInfoSheet(book: text, libraryViewModel: makeModel(with: [text]))
-            .frame(width: 400, height: 470)
-        withHostedView(textSheet, size: NSSize(width: 400, height: 470), until: { [self] in
+            .frame(width: 400, height: 530)
+        withHostedView(textSheet, size: NSSize(width: 400, height: 530), until: { [self] in
             accessibleControls(in: $0).contains { $0.label == TextEncodingWording.bookInfoLabel }
         }) { hosting in
             XCTAssertTrue(accessibleControls(in: hosting).contains { $0.label == TextEncodingWording.bookInfoLabel })

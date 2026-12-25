@@ -721,9 +721,11 @@ class TextMouthUITestCase: XCTestCase {
     /// The screen under a sheet may still be in the tree before it, and a
     /// control there can share the sheet's name ("Bookmarks", "Navigation
     /// unit"), but that is a button: the last titled element that isn't one
-    /// is where the sheet begins.
-    func elementsOfSheet(titled title: String, in app: XCUIApplication) throws -> [Element] {
-        let elements = try elementsInOrder(of: app)
+    /// is where the sheet begins. A sheet longer than the screen is read to
+    /// its end with `scrolling` (`elementsScrolling`), which leaves it there:
+    /// a list makes no row that is far below the screen.
+    func elementsOfSheet(titled title: String, scrolling: Bool = false, in app: XCUIApplication) throws -> [Element] {
+        let elements = try scrolling ? elementsScrolling(in: app) : elementsInOrder(of: app)
         guard let start = elements.lastIndex(where: { $0.label == title && $0.type != .button }) else {
             XCTFail("No navigation bar titled \"\(title)\" in: \(elements.map(\.label).joined(separator: " | "))")
             return []
@@ -968,9 +970,10 @@ class TextMouthUITestCase: XCTestCase {
         /// The Sleep Timer sheet's custom minutes field.
         static let sleepTimerField = swiftUITextField("Custom minutes")
 
-        /// Book Information's fields: title, author, publisher, and date (a
-        /// hand-edited field's label goes on, so each is matched by its start).
-        static let bookInformationFields = ["Book title", "Author", "Publisher", "Publication date"]
+        /// Book Information's fields: title, author, series, its number,
+        /// publisher, and date (a hand-edited field's label goes on, so each
+        /// is matched by its start).
+        static let bookInformationFields = ["Book title", "Author", "Series", "Number in Series", "Publisher", "Publication date"]
             .map { swiftUITextField($0, labelIsPrefix: true) }
 
         /// The Search in Book sheet's field.

@@ -135,6 +135,13 @@ enum MPEG4TestFile {
         box(name, box("data", words(type, 0), value))
     }
 
+    /// `text` as an item of iTunes' list under `name`, which its writer chose
+    /// and no list names, such as "SERIES".
+    static func ownTag(_ name: String, _ text: String) -> [UInt8] {
+        box("----", box("mean", words(0), Array("com.apple.iTunes".utf8)), box("name", words(0), Array(name.utf8)),
+            box("data", words(1, 0), Array(text.utf8)))
+    }
+
     /// The box of a movie's user data that holds iTunes' list of `tags`:
     /// MPEG-4's starts with a version and flags, QuickTime's (`plain`)
     /// doesn't.

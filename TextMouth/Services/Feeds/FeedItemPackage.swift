@@ -36,7 +36,7 @@ enum FeedItemPackage {
     /// Whether the package at `package` of the feed item `row` holds
     /// something of the listener's: the item was opened, or it has a place,
     /// playback times, bookmarks, a setting of its own, a field of its
-    /// metadata edited by hand (`Book.HandEdits`), or files of the
+    /// metadata edited by hand (`Book.fieldsEditedByHand`), or files of the
     /// listener's (`holdsListenersFiles(_:)`). Only such a package stays
     /// once its file is removed.
     ///
@@ -52,7 +52,7 @@ enum FeedItemPackage {
             || row.lastPlaybackStarted != nil
             || row.lastPlaybackStopped != nil
             || row.hasOwnSettings
-            || !(row.handEdits?.fields.isEmpty ?? true)
+            || !row.fieldsEditedByHand.isEmpty
             || (known ?? holdsListenersFiles(package, source: row.bookFileURL.lastPathComponent))
     }
 

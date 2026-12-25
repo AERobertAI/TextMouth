@@ -192,11 +192,14 @@ package struct PageImageArchive: PageImageBook {
 
     /// The title and author the comic book archive at `url` names in its
     /// ComicInfo.xml (`PageImageComicInfo.bookTitle`, `.writer`), each nil
-    /// when it names none; nil when the archive cannot be read. Reading a
-    /// book's names never fails an import, so the import's own reading of
-    /// the pages says what is wrong. Cancel alone ends the import here.
-    package static func metadata(ofArchiveAt url: URL) throws -> (title: String?, author: String?)? {
-        try ImportCancellation.attempt { try PageImageArchive(url: url).comicInfo }.map { ($0.bookTitle, $0.writer) }
+    /// when it names none, and its series and number there; nil when the
+    /// archive cannot be read. Reading a book's names never fails an import,
+    /// so the import's own reading of the pages says what is wrong. Cancel
+    /// alone ends the import here.
+    package static func metadata(ofArchiveAt url: URL) throws -> (title: String?, author: String?, details: NamedDetails)? {
+        try ImportCancellation.attempt { try PageImageArchive(url: url).comicInfo }.map {
+            ($0.bookTitle, $0.writer, NamedDetails(series: $0.series, number: $0.number))
+        }
     }
 }
 

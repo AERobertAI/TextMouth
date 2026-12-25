@@ -426,7 +426,8 @@ package enum EPUBParser {
                 epubVersion: version,
                 hasMediaOverlays: index.elements(named: "item").contains {
                     $0.attribute(forName: mediaOverlayAttribute)?.stringValue?.isEmpty == false
-                }
+                },
+                details: namedDetails(in: index)
             )
         }
     }
@@ -820,7 +821,7 @@ package enum EPUBParser {
     /// `doc` as it stands.
     package static func authorName(in doc: XMLDocument, index: XMLElementIndex? = nil) -> String? {
         let index = index ?? XMLElementIndex(doc)
-        let roles = refinedRoles(in: index)
+        let roles = refinements("role", in: index)
         if let creator = creatorElement(in: doc, refinedRoles: roles, index: index) {
             return name(of: creator)
         }
@@ -832,65 +833,59 @@ package enum EPUBParser {
             return named
         }
         let contributors = index.elements(named: "contributor")
-        return contributors.first { name(of: $0) != nil && hasAuthorRole($0, refinedRoles: roles) }.flatMap(name(of:))
+        return contributors.first { name(of: $0) != nil && hasRole("aut", $0, refinedRoles: roles) }.flatMap(name(of:))
     }
 
     /// The `dc:creator` element of `doc` that names the author, when one
     /// names anyone: the first with the author role, or else the first
     /// naming anyone, so a package listing its illustrator before its author
-    /// names the author. An edit of the author is written into this element
+    /// names the author. One with the narrator's role alone comes last
+    /// (FR114). An edit of the author is written into this element
     /// (`updateOPFMetadata`). `refinedRoles` are the roles `doc`'s meta
-    /// elements give (`refinedRoles(in:)`), read here when not given.
+    /// elements give (`refinements(_:in:)`), read here when not given.
     package static func creatorElement(
-        in doc: XMLDocument, refinedRoles: [String: String]? = nil, index: XMLElementIndex? = nil
+        in doc: XMLDocument, refinedRoles: [String: [String]]? = nil, index: XMLElementIndex? = nil
     ) -> XMLElement? {
         let index = index ?? XMLElementIndex(doc)
-        let roles = refinedRoles ?? self.refinedRoles(in: index)
+        let roles = refinedRoles ?? refinements("role", in: index)
         let named = index.elements(named: "creator").filter { name(of: $0) != nil }
-        return named.first { hasAuthorRole($0, refinedRoles: roles) } ?? named.first
+        return named.first { hasRole("aut", $0, refinedRoles: roles) }
+            ?? named.first { !hasRole("nrt", $0, refinedRoles: roles) } ?? named.first
     }
 
     /// The name `element` holds: its text without the spaces and line
     /// breaks around it, or nil when it holds none, or only the placeholder
     /// `AuthorPlaceholder.unknownAuthor`.
-    private static func name(of element: XMLElement) -> String? {
+    static func name(of element: XMLElement) -> String? {
         let text = (element.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return AuthorPlaceholder.isUnknownAuthor(text) ? nil : text
     }
 
-    /// Whether `element` has the author role: `aut`, the MARC relator for
-    /// an author, in its `opf:role` attribute (EPUB 2) or in the meta
-    /// element refining it (EPUB 3, `refinedRoles`).
-    private static func hasAuthorRole(_ element: XMLElement, refinedRoles: [String: String]) -> Bool {
-        var role = element.attribute(forName: "opf:role")?.stringValue
-            ?? element.attribute(forName: "role")?.stringValue
-        if role == nil, let id = element.attribute(forName: "id")?.stringValue {
-            role = refinedRoles[id]
-        }
-        return role?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "aut"
+    /// Whether `element` has the role `role`, a MARC relator such as `aut`
+    /// for an author, in its `opf:role` attribute (EPUB 2) or in a meta
+    /// element refining it (EPUB 3, `refinedRoles`), where one person may
+    /// have several roles.
+    static func hasRole(_ role: String, _ element: XMLElement, refinedRoles: [String: [String]]) -> Bool {
+        let written = element.attribute(forName: "opf:role")?.stringValue ?? element.attribute(forName: "role")?.stringValue
+        let roles = written.map { [$0] } ?? element.attribute(forName: "id")?.stringValue.flatMap { refinedRoles[$0] } ?? []
+        return roles.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == role }
     }
 
-    /// The roles the EPUB 3 meta elements of `doc` give the elements they
-    /// refine, by the refined element's ID: `<meta refines="#aut"
-    /// property="role" scheme="marc:relators">aut</meta>` gives the element
-    /// with the ID `aut` the role `aut`. The first role given to an element
-    /// counts.
-    private static func refinedRoles(in index: XMLElementIndex) -> [String: String] {
-        var roles: [String: String] = [:]
-        // `//*[local-name()='meta'][@refines][@property='role']`
-        let roleMetas = index.elements(named: "meta").filter {
-            $0.attribute(forName: "refines") != nil && $0.attribute(forName: "property")?.stringValue == "role"
-        }
-        for meta in roleMetas {
-            guard let refines = meta.attribute(forName: "refines")?.stringValue, let role = meta.stringValue else {
+    /// What the EPUB 3 meta elements of a package say of other elements
+    /// under `property`, by the ID of the element each refines, in document
+    /// order: `<meta refines="#aut" property="role"
+    /// scheme="marc:relators">aut</meta>` gives the element with the ID
+    /// `aut` the `role` `aut`.
+    static func refinements(_ property: String, in index: XMLElementIndex) -> [String: [String]] {
+        var values: [String: [String]] = [:]
+        // `//*[local-name()='meta'][@refines][@property='…']`
+        for meta in index.elements(named: "meta") where meta.attribute(forName: "property")?.stringValue == property {
+            guard let refines = meta.attribute(forName: "refines")?.stringValue, let value = meta.stringValue else {
                 continue
             }
-            let id = refines.hasPrefix("#") ? String(refines.dropFirst()) : refines
-            if roles[id] == nil {
-                roles[id] = role
-            }
+            values[refines.hasPrefix("#") ? String(refines.dropFirst()) : refines, default: []].append(value)
         }
-        return roles
+        return values
     }
 
     /// The package's metadata element, which holds every Dublin Core

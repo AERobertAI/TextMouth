@@ -189,7 +189,8 @@ extension Book {
             isbn: epubISBN ?? "",
             language: epubLanguage ?? "",
             identifier: epubIdentifier ?? "",
-            epubVersion: epubVersion ?? ""
+            epubVersion: epubVersion ?? "",
+            details: namedDetails
         )
     }
 

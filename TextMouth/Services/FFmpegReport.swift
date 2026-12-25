@@ -241,8 +241,8 @@ struct FFmpegReport: Equatable, Sendable {
         return tags.merging(streamTags) { own, _ in own }
     }
 
-    /// The title, artist, album, genre, and date of a book of this file, of
-    /// `container`, from `tags(in:)`: ASF's Author and Matroska's ARTIST both
+    /// The title, artist, album, genre, date, series, and narrator of a book
+    /// of this file, of `container`, from `tags(in:)`: ASF's Author and Matroska's ARTIST both
     /// come through as the artist, and RealMedia's author keeps its name
     /// (review9 finding 5), so the artist is the first of artist, author, and
     /// album_artist; the date is date, else year. An .m4a converted from it
@@ -256,6 +256,7 @@ struct FFmpegReport: Equatable, Sendable {
         book.album = tags["album"] ?? ""
         book.genre = tags["genre"] ?? ""
         book.date = tags["date"] ?? tags["year"] ?? ""
+        book.details = AudiobookTags.details(of: tags, author: book.artist)
         return book
     }
 

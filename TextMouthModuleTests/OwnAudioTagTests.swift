@@ -123,6 +123,18 @@ final class OwnAudioTagTests: XCTestCase {
         XCTAssertEqual(tags.date, "1987")
     }
 
+    /// The series and the narrator an APEv2 tag names (FR110, FR114): every
+    /// string of a value counts, so a book may have two narrators.
+    func testAnAPETagNamesTheSeriesAndTheNarrators() {
+        let tags = OwnAudioTagReader.apeTags(of: fileWithAPETag([
+            apeItem("Artist", Array("Odile Banerjee".utf8)),
+            apeItem("Narrator", Array("Ute Halvorsen".utf8) + [0] + Array("Benedikt Vandersloot".utf8)),
+            apeItem("Series", Array("Harbour Notices".utf8)),
+            apeItem("Series-Part", Array("4".utf8)),
+        ]))
+        XCTAssertEqual(tags.details, NamedDetails(series: "Harbour Notices", number: "4", narrators: ["Ute Halvorsen", "Benedikt Vandersloot"]))
+    }
+
     /// An APEv2 tag ahead of an ID3v1 tag is found, and the ID3v1 tag
     /// fills what it left.
     func testAnAPETagBeforeAnID3v1TagIsFound() {
@@ -188,6 +200,31 @@ final class OwnAudioTagTests: XCTestCase {
         XCTAssertEqual(tags.artist, "Tŷ Coch")
         XCTAssertEqual(tags.date, "2019-04")
         XCTAssertEqual(tags.album, "Shelf")
+    }
+
+    /// The series and the narrator an ID3v2 tag names (FR110, FR114): in the
+    /// texts its writer named, whose two strings are each in the frame's
+    /// encoding, or, in an audiobook, as the movement and the composer. An
+    /// APEv2 tag's come first.
+    func testAnID3v2TagNamesTheSeriesAndTheNarrator() {
+        /// `text` as UTF-16 with a byte order mark, as Windows programs write it.
+        func wide(_ text: String) -> [UInt8] { [0xFF, 0xFE] + text.utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] } }
+        func read(_ frames: [UInt8]) -> NamedDetails {
+            OwnAudioTagReader.id3v2Tags(of: OwnAudioBytes(id3v2(version: 3, frames: frames))).details
+        }
+        var named = frame("TXXX", [1] + wide("NARRATOR") + [0, 0] + wide("Benedikt Vandersloot"))
+        named += frame("TXXX", [0] + Array("SERIES\u{0}Harbour Notices".utf8)) + frame("TXXX", [3] + Array("series-part\u{0}2".utf8))
+        XCTAssertEqual(read(named), NamedDetails(series: "Harbour Notices", number: "2", narrators: ["Benedikt Vandersloot"]))
+
+        var customary = frame("TCOM", [0] + Array("Ute Halvorsen".utf8)) + frame("MVNM", [1] + wide("Harbour Notices"))
+        customary += frame("MVIN", [0] + Array("2/5".utf8))
+        XCTAssertTrue(read(customary).isEmpty, "nothing says that it is an audiobook")
+        customary += frame("TCON", [0] + Array("(183)".utf8))
+        XCTAssertEqual(read(customary), NamedDetails(series: "Harbour Notices", number: "2", narrators: ["Ute Halvorsen"]))
+
+        let ape = OwnAudioTags(details: NamedDetails(narrators: ["Odile Banerjee"]))
+        XCTAssertEqual(ape.filling(from: OwnAudioTags(details: read(named))).details,
+                       NamedDetails(series: "Harbour Notices", number: "2", narrators: ["Odile Banerjee"]))
     }
 
     /// Version 2.2 frames have three-letter names and three-byte sizes.

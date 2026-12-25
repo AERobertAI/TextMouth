@@ -17,16 +17,19 @@ package struct MPEG4Tags: Equatable, Sendable {
     /// file or has no movie header.
     package init?(at url: URL) {
         guard let bytes = OwnAudioBytes(path: url.path) else { return nil }
-        self.init(bytes)
+        self.init(bytes, fileExtension: url.pathExtension)
     }
 
-    /// The tags of the file `bytes`; nil when it has no movie header.
+    /// The tags of the file `bytes`, whose name ends in `fileExtension`; nil
+    /// when it has no movie header.
     ///
     /// iTunes keeps them in `udta` > `meta` > `ilst`, and QuickTime in `udta`
-    /// itself, under the same names: "©nam" is the title. The first of a name
-    /// wins. The artist is the first of the artist, the author, and the
-    /// album's artist, as in a file FFmpeg reads (`FFmpegReport.bookTags(in:)`).
-    package init?(_ bytes: OwnAudioBytes) {
+    /// itself, under the same names: "©nam" is the title, and "----" a tag
+    /// whose name its writer chose. The first of a name wins. The artist is
+    /// the first of the artist, the author, and the album's artist, as in a
+    /// file FFmpeg reads (`FFmpegReport.bookTags(in:)`), and the series and
+    /// the narrator are those `AudiobookTags` finds.
+    package init?(_ bytes: OwnAudioBytes, fileExtension: String = "") {
         let boxes = MPEG4Boxes(bytes)
         guard let movie = boxes.first(["moov"])?.content else { return nil }
         var texts: [String: String] = [:]
@@ -36,10 +39,17 @@ package struct MPEG4Tags: Equatable, Sendable {
                 let isPlain = bytes.readUpTo(at: box.content.lowerBound + 4, count: 4) == Array("hdlr".utf8)
                 let inside = min(box.content.lowerBound + (isPlain ? 0 : 4), box.content.upperBound)..<box.content.upperBound
                 for item in boxes.contents(["ilst"], in: inside).flatMap({ boxes.boxes(in: $0) }) {
-                    // A value has its type (1 for UTF-8, 2 for UTF-16) and its language, four bytes each, before it.
+                    // A value has its type (1 for UTF-8, 2 for UTF-16, 21 for a whole number) and its language, four
+                    // bytes each, before it, and a name of the writer's own its version and flags.
                     guard let value = boxes.first(["data"], in: item.content).map({ Self.start(of: $0.content, in: bytes) }),
                           value.count >= 8 else { continue }
-                    Self.keep(value.dropFirst(8), as: value[3] == 2 ? .utf16BigEndian : .utf8, named: item.type, in: &texts)
+                    let own = item.type == "----" ? boxes.first(["name"], in: item.content) : nil
+                    let name = own.map { String(decoding: Self.start(of: $0.content, in: bytes).dropFirst(4), as: UTF8.self) } ?? item.type
+                    if value[3] == 21 {
+                        texts[name] = texts[name] ?? String(value.dropFirst(8).prefix(4).reduce(0) { $0 << 8 | Int($1) })
+                    } else {
+                        Self.keep(value.dropFirst(8), as: value[3] == 2 ? .utf16BigEndian : .utf8, named: name, in: &texts)
+                    }
                 }
             } else if box.type.hasPrefix("©") {
                 // A text has its length and its language, two bytes each, before it.
@@ -48,12 +58,14 @@ package struct MPEG4Tags: Equatable, Sendable {
                 Self.keep(value.dropFirst(4).prefix(Int(BigEndianBytes.uint16(value, at: 0))), as: .utf8, named: box.type, in: &texts)
             }
         }
+        let artist = texts["©ART"] ?? texts["©aut"] ?? texts["aART"] ?? ""
         tags = OwnAudioTags(
             title: texts["©nam"] ?? "",
-            artist: texts["©ART"] ?? texts["©aut"] ?? texts["aART"] ?? "",
+            artist: artist,
             album: texts["©alb"] ?? "",
             genre: texts["©gen"] ?? "",
-            date: texts["©day"] ?? ""
+            date: texts["©day"] ?? "",
+            details: AudiobookTags.details(of: texts, author: artist, fileExtension: fileExtension)
         )
         duration = boxes.first(["mvhd"], in: movie).flatMap { Self.duration(Self.start(of: $0.content, in: bytes)) }
     }

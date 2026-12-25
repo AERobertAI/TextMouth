@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthParsers
 
 // MARK: - The Metadata Refresh
 
@@ -22,10 +23,10 @@ struct MetadataReading: Sendable {
     /// What `metadata`, read from `bookID`'s file with an empty fallback
     /// title (`ImportedFileMetadata.read(from:format:fallbackTitle:)`),
     /// names: a title the file names, an author other than the
-    /// placeholder, and an EPUB's publisher and publication date where
-    /// they are not empty.
+    /// placeholder, an EPUB's publisher and publication date where they are
+    /// not empty, and a series, its number, and a narrator.
     init(bookID: UUID, read metadata: ImportedFileMetadata) {
-        var named: Book.MetadataValues = [:]
+        var named = metadata.details.values
         if !metadata.title.isEmpty {
             named[.title] = metadata.title
         }
@@ -73,16 +74,34 @@ extension LibraryViewModel {
     /// since), only an author at the placeholder is replaced, and only by
     /// a name: a title or an author typed by hand before then stays. A
     /// value the row already holds is not counted.
+    ///
+    /// The series, its number, and the narrator (FR110, FR114) are taken on
+    /// every row, since each of their edits has been recorded from the
+    /// first. The number goes with its series: the file's is not put beside
+    /// a series the person typed, and one the file doesn't name goes when
+    /// the series does.
     nonisolated static func refreshedValues(of book: Book, from reading: MetadataReading) -> Book.MetadataValues {
-        let record = book.handEdits
-        let keptSinceImport = record?.sinceImport ?? false
+        let typed = book.fieldsEditedByHand
+        let keptSinceImport = book.handEdits?.sinceImport ?? false
+        let row = Book.MetadataField.values(in: book.editableMetadata)
+        var named = reading.named
+        if let series = named[.series], series != row[.series] {
+            if typed.contains(.series) {
+                named[.seriesNumber] = nil
+            } else if named[.seriesNumber] == nil, row[.seriesNumber] != nil {
+                named[.seriesNumber] = ""
+            }
+        }
         var values: Book.MetadataValues = [:]
         for field in Book.MetadataField.refreshable {
-            guard let read = reading.named[field], record?.contains(field) != true else { continue }
-            let current = field.value(in: book.editableMetadata)
-            let replaceable = keptSinceImport || (field == .author && Book.isUnknownAuthor(current ?? ""))
-            guard replaceable, read != current else { continue }
-            values[field] = read
+            guard let read = named[field], read != row[field], !typed.contains(field) else { continue }
+            let replaceable: Bool
+            if Book.MetadataField.details.contains(field) {
+                replaceable = !book.hasUnreadableDetails
+            } else {
+                replaceable = keptSinceImport || (field == .author && Book.isUnknownAuthor(row[.author] ?? ""))
+            }
+            if replaceable { values[field] = read }
         }
         return values
     }
@@ -153,8 +172,8 @@ extension LibraryViewModel {
     /// cloud, counted in `skips`, or went there while it was read, so
     /// nothing read in part is kept (FR02). A book whose format keeps no
     /// metadata in its file is not looked at and is read as naming
-    /// nothing, as is a book whose content is a folder of tracks, which
-    /// has no tags of its own.
+    /// nothing. A folder of tracks has no title or author of its own, and
+    /// names a series and a narrator in its first track's tags.
     nonisolated private static func readMetadataAgain(
         of book: Book,
         access: MaintenanceFileAccess,
@@ -169,8 +188,12 @@ extension LibraryViewModel {
             guard access.presence(of: file) == .present else { return nil }
             let reading = try access.read(file) {
                 var isFolder: ObjCBool = false
-                guard FileManager.default.fileExists(atPath: file.path, isDirectory: &isFolder), !isFolder.boolValue else {
+                guard FileManager.default.fileExists(atPath: file.path, isDirectory: &isFolder) else {
                     return MetadataReading(bookID: book.id)
+                }
+                if isFolder.boolValue {
+                    let details = book.format.isAudio ? ImportedFileMetadata.details(ofTracksIn: file, scan: .package) : NamedDetails()
+                    return MetadataReading(bookID: book.id, named: details.values)
                 }
                 // With an empty fallback title, a file that names no title
                 // reads as naming none, where an import would list the
