@@ -92,9 +92,9 @@ final class SlideBookWriterTests: XCTestCase {
         let html = SlideBookWriter.html(of: numbered, includesPages: false)
         XCTAssertEqual(
             try body(of: html),
-            "<h1>Slide 1</h1>\n<ol data-textmouth-list=\"5.\">\n<li>Five<ol>\n<li>Under</li>\n</ol>\n</li>\n<li>Six</li>\n</ol>\n"
-                + "<ol data-textmouth-list=\"1)\">\n<li>One</li>\n<li>Two</li>\n</ol>\n"
-                + "<ol data-textmouth-list=\"9.\">\n<li>Nine</li>\n</ol>\n"
+            "<h1>Slide 1</h1>\n<ol start=\"5\">\n<li>Five<ol>\n<li>Under</li>\n</ol>\n</li>\n<li>Six</li>\n</ol>\n"
+                + "<ol>\n<li>One</li>\n<li>Two</li>\n</ol>\n"
+                + "<ol start=\"9\">\n<li>Nine</li>\n</ol>\n"
         )
         let markdown = try HTMLToMarkdownConverter.convert(html)
         for marker in ["5. Five", "6. Six", "1) One", "2) Two", "9. Nine"] {
