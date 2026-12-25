@@ -67,7 +67,7 @@ final class PhoneEscapePolicyTests: XCTestCase {
         let file = AppSourceFile.folder.appendingPathComponent("Platform/iOS/Views/PhoneSheetButton.swift")
         let source = try String(contentsOf: file, encoding: .utf8)
         XCTAssertTrue(source.contains("accessibilityAction(.escape)"))
-        XCTAssertTrue(source.contains("PhoneSheetEscape(action: action)"))
+        XCTAssertTrue(source.contains("{ action() }.phoneSheetKeys(escape: action)"), "The key and the scrub must do the same")
         XCTAssertFalse(source.contains(".onKeyPress(.escape"), "The window must check every hardware Escape")
     }
 
@@ -82,5 +82,6 @@ final class PhoneEscapePolicyTests: XCTestCase {
         XCTAssertTrue(source.contains(".interactiveDismissDisabled(true)"))
         XCTAssertFalse(source.contains(".accessibilityAction(.escape)"), "A scrub answers the question")
         XCTAssertFalse(source.contains(".phoneSheetEscape"), "A hardware Escape answers the question")
+        XCTAssertTrue(source.contains(".phoneSheetKeys()"), "Space does nothing on the question's buttons")
     }
 }

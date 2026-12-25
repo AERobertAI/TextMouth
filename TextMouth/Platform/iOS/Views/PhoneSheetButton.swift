@@ -73,15 +73,22 @@ extension View {
     /// A trait for the screen alone, as `.isModal`, goes before this: SwiftUI
     /// gives one added after it to the empty witness too.
     func phoneSheetEscape(perform action: @escaping @MainActor () -> Void) -> some View {
-        accessibilityAction(.escape) { action() }
-            .background(PhoneSheetEscape(action: action).frame(width: 0, height: 0))
+        accessibilityAction(.escape) { action() }.phoneSheetKeys(escape: action)
+    }
+
+    /// Tells the window that this is a sheet, whose keys are a sheet's, such
+    /// as Space for the button VoiceOver is on (FU89). `escape` answers a
+    /// plain Escape. Without it Escape does nothing, for a sheet that only an
+    /// answer closes.
+    func phoneSheetKeys(escape: (@MainActor () -> Void)? = nil) -> some View {
+        background(PhoneSheetEscape(action: escape).frame(width: 0, height: 0))
     }
 }
 
 /// Tell the window which screen can still answer. An obscured screen
 /// may remain mounted until the sheet above it has disappeared.
 private struct PhoneSheetEscape: UIViewRepresentable {
-    let action: @MainActor () -> Void
+    let action: (@MainActor () -> Void)?
 
     /// A witness has neither a target for touches nor an accessibility element.
     func makeUIView(context: Context) -> PhoneSheetEscapeHost {

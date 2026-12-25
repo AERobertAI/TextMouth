@@ -92,6 +92,7 @@ struct PhoneImportQuestionSheet: View {
             .navigationTitle(question.title)
             .navigationBarTitleDisplayMode(.inline)
         }
+        .phoneSheetKeys()
         .interactiveDismissDisabled(true)
         // A failure is for the name it was given: a new name clears it.
         .onChange(of: folderName) { failureMessage = nil }
