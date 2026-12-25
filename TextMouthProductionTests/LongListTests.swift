@@ -979,7 +979,7 @@ final class LongListTests: XCTestCase {
         try withOpenWindow(BookmarkPanelView(viewModel: reader)) { view in
             // The nearest bookmark is the last of the thousand. Delete is the last button of a row.
             let deleted = reader.bookmarks[997]
-            try click(at: -LongListElement.sideButtonWidth / 2, inRow: 997, of: view)
+            try click(at: -LongListElement.sideButtonWidth / 2 - LongListElement.spaceAfterButtons, inRow: 997, of: view)
             XCTAssertTrue(waitUntil(timeout: 10) { reader.bookmarks.count == 999 }, "\(reader.bookmarks.count)")
             XCTAssertFalse(reader.bookmarks.contains { $0.id == deleted.id })
 
@@ -1000,7 +1000,7 @@ final class LongListTests: XCTestCase {
         try withOpenWindow(BookmarkPanelView(viewModel: reader)) { view in
             let (place, deleted) = (view.screenFrame(ofRow: 501), reader.bookmarks.dropFirst(501).prefix(2).map(\.id))
             for count in [999, 998] {
-                try click(at: -LongListElement.sideButtonWidth / 2, inRow: 501, of: view)
+                try click(at: -LongListElement.sideButtonWidth / 2 - LongListElement.spaceAfterButtons, inRow: 501, of: view)
                 XCTAssertTrue(waitUntil(timeout: 10) { view.elements.count == count }, "\(view.elements.count) rows")
                 settle(view.window?.contentView, seconds: 0.3)
                 XCTAssertEqual(view.screenFrame(ofRow: 501), place, "Another row is under the pointer")
@@ -1019,9 +1019,10 @@ final class LongListTests: XCTestCase {
                 let row = view.screenFrame(ofRow: 501)
                 let element = try XCTUnwrap(view.elements.dropFirst(501).first)
                 let buttons = try XCTUnwrap(element.accessibilityChildren() as? [LongListElement]).map { $0.accessibilityFrame() }
-                XCTAssertEqual(buttons.map(\.width).reduce(0, +), row.width)
+                let space = LongListElement.spaceAfterButtons
+                XCTAssertEqual(buttons.map(\.width).reduce(space, +), row.width)
                 let deletion = try XCTUnwrap(buttons.last)
-                let isOutermost = direction == .rightToLeft ? deletion.minX == row.minX : deletion.maxX == row.maxX
+                let isOutermost = direction == .rightToLeft ? deletion.minX == row.minX + space : deletion.maxX == row.maxX - space
                 XCTAssertTrue(isOutermost, "\(direction): Delete is at \(deletion), its row at \(row)")
                 try click(at: deletion.midX - row.minX, inRow: 501, of: view)
                 XCTAssertTrue(waitUntil(timeout: 10) { reader.bookmarks.count == count }, "\(direction): \(reader.bookmarks.count) bookmarks")

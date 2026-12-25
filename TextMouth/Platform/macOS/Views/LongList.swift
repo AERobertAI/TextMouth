@@ -187,6 +187,7 @@ private struct LongListDrawnRow<Content: View>: View {
                     .overlay { ring(atStop: number + 1) }
                 }
             }
+            .padding(.trailing, row.sideButtons.isEmpty ? 0 : LongListElement.spaceAfterButtons)
             .background(Color.accentColor.opacity(keyboardStop == nil ? 0 : 0.25))
             Divider()
         }
@@ -849,8 +850,10 @@ final class LongListElement: NSAccessibilityElement, NSAccessibilityElementProto
         case sideButton(Int)
     }
 
-    /// How wide a button beside the row's own is drawn.
-    static let sideButtonWidth: CGFloat = 32
+    /// How wide a button beside the row's own is drawn, and the space between the last one and the row's end, where a scroll bar that is
+    /// laid over the list would cover it.
+    static let sideButtonWidth: CGFloat = 28
+    static let spaceAfterButtons: CGFloat = 8
 
     /// The list's view.
     private weak var list: LongListElementsView?
@@ -934,12 +937,12 @@ final class LongListElement: NSAccessibilityElement, NSAccessibilityElementProto
     private var place: NSRect {
         let wholeRow = list?.screenFrame(ofRow: index) ?? .zero
         var place = wholeRow
-        let width = Self.sideButtonWidth
+        let width = Self.sideButtonWidth, widthOfAll = sideButtonCount == 0 ? 0 : CGFloat(sideButtonCount) * width + Self.spaceAfterButtons
         switch part {
         case .row: break
-        case .ownButton: place.size.width -= CGFloat(sideButtonCount) * width
+        case .ownButton: place.size.width -= widthOfAll
         case .sideButton(let number):
-            place.origin.x = place.maxX - CGFloat(sideButtonCount - number) * width
+            place.origin.x = place.maxX - widthOfAll + CGFloat(number) * width
             place.size.width = width
         }
         // In a language written from right to left the row is drawn the other way round.
