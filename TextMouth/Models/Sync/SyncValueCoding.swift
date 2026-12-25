@@ -185,6 +185,12 @@ struct SyncSkippedHeadingsValue: Codable, Equatable, Sendable {
         }
     }
 
+    /// The words of the headings skipped, in an order of their own and each once, by which a recording's heading is found
+    /// for a text's (`NarratedPlaces`).
+    var labels: [String] {
+        Set(choices.map { $0.label.split(whereSeparator: \.isWhitespace).joined(separator: " ") }).sorted()
+    }
+
     /// Every heading the listener chose to skip: those the text has, by the headings or the IDs alone, and those that wait.
     private var choices: [SkippedHeading] {
         (SkippedHeading.inStep(with: ids, keeping: skipped) ?? []) + waiting

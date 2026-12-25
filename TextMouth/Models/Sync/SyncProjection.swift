@@ -214,6 +214,23 @@ extension SyncKey {
         return nil
     }
 
+    /// Whether the key is a place that a listener saved in a book. In a text it counts letters, and in a recording time.
+    var isSavedPlace: Bool {
+        switch self {
+        case .bookmark, .book(_, .position), .book(_, .skippedHeadings): true
+        default: false
+        }
+    }
+
+    /// Whether the key is a book's own voice, speed, or pitch. A text's speed is in words a minute, and a recording's in
+    /// times its own.
+    var isVoiceSetting: Bool {
+        switch self {
+        case .book(_, .voice), .book(_, .rate), .book(_, .pitch): true
+        default: false
+        }
+    }
+
     /// The key that says the row this key is about is there: the book's, the folder's, or the feed's own
     /// `presence`; nil for an option of the reading list.
     var rowPresence: SyncKey? {
@@ -282,6 +299,8 @@ struct SyncProjection: Equatable, Sendable {
     /// Missing from the projection because they did not read: a bookmark's
     /// location, or a place's own voice, speed, and pitch.
     fileprivate var unreadableMarks: Set<SyncKey> = []
+    /// The books whose saved places this projection leaves out (`leaveOut(placesOf:settingsOf:)`).
+    fileprivate var booksWithoutPlaces: Set<UUID> = []
     /// What a later TextMouth left in the two lists of a saved baseline (`SyncOwnList`): nothing here compares it, and
     /// it is written back.
     private var laterValues: [JSONValue] = [], laterByHand: [JSONValue] = []
@@ -318,6 +337,40 @@ struct SyncProjection: Equatable, Sendable {
         values[.readingListOption(.continuation)]?.stringValue != nil
             && values[.readingListOption(.skipsFinished)] != nil
             && values[.readingListOption(.removesFinished)] != nil
+    }
+
+    /// Leaves out what would mean something else in the files that the other devices have of a book, where those are of the
+    /// other kind, text or audio, than its row here (B250). No change of it is then reported, nor its lack.
+    /// - Parameters:
+    ///   - replaced: The books whose own files here are of the other kind than the version this device recorded last, as
+    ///     after Replace Existing put a narrated EPUB in the place of its text. Their places wait for the new file, and so
+    ///     do their voice, speed, and pitch.
+    ///   - awaited: The books whose new version from another device is of the other kind than the files here. A place in a
+    ///     text goes out all the same: its words lead to it in a recording (`SyncApplication.placesInWords`). So does each
+    ///     bookmark, for its name.
+    mutating func leaveOut(placesOf replaced: Set<UUID>, settingsOf awaited: Set<UUID>) {
+        guard !replaced.isEmpty || !awaited.isEmpty else { return }
+        booksWithoutPlaces = replaced
+        values = values.filter { key, value in
+            guard key.isSavedPlace || key.isVoiceSetting, let book = key.bookID else { return true }
+            if replaced.contains(book) { return false }
+            guard awaited.contains(book) else { return true }
+            if case .book(_, .position) = key { return SyncValueCoding.isPlaceInText(value, for: key) }
+            return key.isSavedPlace
+        }
+    }
+
+    /// Takes what `row`, whose files a sync has just turned from a text into a recording or back, holds now of the voice,
+    /// speed, and pitch (`Book.takeFiles`), and of the places without words, for no person changed them. The next merge
+    /// then gives it the store's. A place in the text is still to go out, by its words, and so is a bookmark that the
+    /// store lacks, as `isKnown` tells.
+    mutating func absorbTurned(_ row: Book, isKnown: (SyncKey) -> Bool) {
+        var library = Library()
+        library.books = [row]
+        for (key, value) in SyncProjection.of(library, contents: [:]).values where key.isSavedPlace || key.isVoiceSetting {
+            if case .bookmark = key, !isKnown(key) { continue }
+            if !SyncValueCoding.isPlaceInText(value, for: key) { values[key] = value }
+        }
     }
 
     /// Whether `key` is that of a voice, speed, and pitch some place has of its own (FR23), and this library has the
@@ -753,10 +806,34 @@ extension SyncValueCoding {
         return withoutNumbers(one) == withoutNumbers(other)
     }
 
-    /// Whether `value`, a reading position's or a bookmark's, is `held` with other numbers and nothing else changed.
+    /// Whether `value`, a bookmark, is `held` with other numbers and nothing else changed; or, a list of skipped headings,
+    /// names in a recording the ones that `held` names in the text it was made from.
     static func isMovedAlone(_ value: JSONValue, from held: JSONValue, for key: SyncKey) -> Bool {
-        guard case .object = value, case .object = held else { return false }
-        return withoutNumbers(comparable(value, for: key)) == withoutNumbers(comparable(held, for: key))
+        switch key {
+        case .bookmark:
+            guard case .object = value, case .object = held else { return false }
+            return withoutNumbers(comparable(value, for: key)) == withoutNumbers(comparable(held, for: key))
+        case .book(_, .skippedHeadings):
+            guard isPlaceInText(held, for: key), !isPlaceInText(value, for: key),
+                  let mine = decode(SyncSkippedHeadingsValue.self, from: value),
+                  let theirs = decode(SyncSkippedHeadingsValue.self, from: held) else { return false }
+            return mine.labels == theirs.labels
+        default: return false
+        }
+    }
+
+    /// Whether the files that `content`, a book's content as its entry holds it, is about are audio; nil for a format this
+    /// TextMouth doesn't know.
+    static func isAudio(content: JSONValue) -> Bool? {
+        content["format"]?.stringValue.flatMap(BookFormat.init(rawValue:))?.isAudio
+    }
+
+    /// Whether `value`, saved in a book under `key`, is a place in a text, which it has the words around (B250). A place in a
+    /// recording has none (P08), save a skipped heading that waits there for its words to come back.
+    static func isPlaceInText(_ value: JSONValue, for key: SyncKey) -> Bool {
+        guard case .book(_, .skippedHeadings) = key else { return isPlaceWithWords(value, for: key) }
+        guard case .array(let skips)? = value["skipped"] else { return false }
+        return skips.contains { $0["anchor"].map { $0 != .null } ?? false }
     }
 
     /// Whether `value` is a reading position or a bookmark that holds the words around it.
@@ -938,6 +1015,7 @@ extension SyncMerge {
         for (key, stored) in baseline.values where now.values[key] == nil {
             if now.unreadableMarks.contains(key) { continue }
             if let book = key.bookID, now.unreadableBooks.contains(book) { continue }
+            if key.isSavedPlace, let book = key.bookID, now.booksWithoutPlaces.contains(book) { continue }
             // A removal already in the baseline is not reported again.
             if stored == .null, key.marksRemoval(.null) { continue }
             switch key {
@@ -1015,7 +1093,8 @@ extension SyncMerge {
     ///
     /// A bookmark that only moved, as an audiobook's does with its sound when the audio is edited, is as old as the
     /// listener's last change to it (B212). It comes right after the store's entry of it, so a removal or a new name
-    /// from another device since wins over the move, and a store that this device had not heard of keeps its own.
+    /// from another device since wins over the move, and a store that this device had not heard of keeps its own. So does
+    /// a list of skipped headings that went over to a recording of the text (B250).
     /// - Parameters:
     ///   - previous: the entry the store holds under the key.
     ///   - held: the value this device's library held until this change, nil for none.
@@ -1026,7 +1105,7 @@ extension SyncMerge {
         // Whether this device's library held the store's value until this change, or lacked what the store has as removed.
         let wasHere = previous.map { entry in held.map { SyncValueCoding.isSame($0, entry.value, for: key) } ?? (entry.value == .null) } ?? false
         let saved = joiningStamp(for: key, value: value, device: recorded.device, now: now)
-        if case .bookmark = key, let previous, let held, SyncValueCoding.isMovedAlone(value, from: held, for: key) {
+        if let previous, let held, SyncValueCoding.isMovedAlone(value, from: held, for: key) {
             return wasHere ? previous.stamp.next(by: recorded.device) : saved
         }
         guard case .book(_, .position) = key, value != .null, saved.wall > 0 else {

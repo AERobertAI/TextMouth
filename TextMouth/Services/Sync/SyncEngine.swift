@@ -42,6 +42,9 @@ struct SyncRecordResult: Equatable, Sendable {
     var returnsBooks = false
     /// What of the library this version can't read, so that it was not recorded (B134).
     var unreadable = SyncUnreadableParts()
+    /// The books whose new file here is of the other kind, text or audio, than the one the other devices have. Their
+    /// places wait until it has gone up (B250).
+    var booksWithoutPlaces: Set<UUID> = []
 }
 
 /// What names this device in the store.
@@ -288,7 +291,9 @@ actor SyncEngine {
     ) throws -> SyncRecordResult {
         // A book's content is what this device holds of it, never the registers' winner: another device's
         // version is no change of this device's, and stays out of the baseline until its files are here (B37).
-        let projection = SyncProjection.of(library, contents: heldContents(), feeds: feeds, rules: rules.lists)
+        var projection = SyncProjection.of(library, contents: heldContents(), feeds: feeds, rules: rules.lists)
+        let otherKind = booksOfOtherKind(in: library)
+        projection.leaveOut(placesOf: otherKind.replaced, settingsOf: otherKind.awaited)
         if readAgain { launchHold = SyncLaunchHold() }
         // A backup can write a content key into an otherwise lost
         // baseline. Only a full library record can vouch for removals.
@@ -438,8 +443,26 @@ actor SyncEngine {
         try stopAfter?(.record)
         return SyncRecordResult(
             recorded: recorded, heldRemovals: heldBooks.count, heldFeedRemovals: heldFeeds.count, returnsBooks: !returned.isEmpty,
-            unreadable: SyncUnreadableParts(of: library, feeds: feeds)
+            unreadable: SyncUnreadableParts(of: library, feeds: feeds), booksWithoutPlaces: otherKind.replaced
         )
+    }
+
+    /// The books of `library` whose files here are of the other kind, text or audio, than the version this device recorded
+    /// last (`replaced`), and those whose winning version, another device's, is (`awaited`): what each has saved in them
+    /// says nothing of those other files (`SyncProjection.leaveOut(placesOf:settingsOf:)`, B250).
+    private func booksOfOtherKind(in library: Library) -> (replaced: Set<UUID>, awaited: Set<UUID>) {
+        var replaced = Set<UUID>(), awaited = Set<UUID>()
+        for book in library.books where !book.isFeedItem {
+            let key = SyncKey.book(book.id, .content)
+            guard let winner = registers.entries[key]?.value else { continue }
+            let isOther = { (content: JSONValue) in SyncValueCoding.isAudio(content: content).map { $0 != book.format.isAudio } ?? false }
+            if isOther(baseline.values[key] ?? winner) {
+                replaced.insert(book.id)
+            } else if isOther(winner) {
+                awaited.insert(book.id)
+            }
+        }
+        return (replaced, awaited)
     }
 
     /// Match SyncFolderPlan's nearest surviving ancestor against the old hierarchy,
@@ -821,6 +844,26 @@ actor SyncEngine {
         try append(marks.map { key, value in
             PendingChange(key: key, value: value, byHand: false, answers: latestStamp(answeredBy: key))
         }, updatingBaseline: true)
+    }
+
+    /// Takes into the baseline what no person changed in `row`, whose files a sync has just turned from a text into a
+    /// recording or back (`SyncProjection.absorbTurned`).
+    func didTurn(_ row: Book) throws {
+        baseline.absorbTurned(row) { registers.entries[$0] != nil }
+        try local.saveBaseline(baseline)
+    }
+
+    /// Records `moved`: some of `places`, which the store has in the words of a book's text, as the recording here has them
+    /// (B250). Each answers the word it was made from, so whatever a person did later wins over it, also on a device this
+    /// one hasn't heard from. One whose word is no longer the last is left out.
+    /// - Returns: Whether any was recorded.
+    func recordPlaces(_ moved: [SyncKey: JSONValue], madeFrom places: [SyncKey: JSONValue]) throws -> Bool {
+        let answers = moved.sorted(byKey: \.key).compactMap { key, value -> PendingChange? in
+            guard let entry = registers.entries[key], entry.value == places[key],
+                  !SyncValueCoding.isPlaceInText(value, for: key) else { return nil }
+            return PendingChange(key: key, value: value, byHand: false, answers: entry.stamp)
+        }
+        return try append(answers, updatingBaseline: false) > 0
     }
 
     /// The stamp of what a merge's mark under `key` answers: the latest word on a folder that was folded into
