@@ -434,6 +434,32 @@ final class LongListTests: XCTestCase {
         body(window, view) { told }
     }
 
+    /// In Bookmarks VoiceOver is told of a row as it goes to the row's own button. A row's group and the buttons beside its own take no
+    /// keyboard, and it is told nothing there: told of the row, it could be taken off Delete (B240).
+    func testVoiceOverIsToldOnlyOfABookmarksOwnButton() throws {
+        var told: [NSObject] = []
+        let teller = VoiceOverLanding.keyboardTeller
+        VoiceOverLanding.keyboardTeller = { told.append($0) }
+        defer { VoiceOverLanding.keyboardTeller = teller }
+        let reader = makeLongBookReader(openAt: 500, bookmarks: 1_000)
+        defer { reader.close() }
+        try withLongList(BookmarkPanelView(viewModel: reader)) { hostingView, view in
+            XCTAssertTrue(waitUntil(timeout: 10) { hostingView.window?.firstResponder === view }, "The keyboard never came")
+            told = []
+            let group = view.elements[501], buttons = try XCTUnwrap(group.accessibilityChildren() as? [LongListElement])
+            XCTAssertEqual(buttons.count, BookmarkCommand.allCases.count)
+            for element in [group] + buttons.dropFirst() {
+                element.setAccessibilityFocused(true)
+                XCTAssertEqual(told, [], "Told at \(element.accessibilityLabel() ?? "nothing")")
+                XCTAssertEqual(view.keyboardIndex, 500)
+            }
+            let own = try XCTUnwrap(buttons.first)
+            own.setAccessibilityFocused(true)
+            XCTAssertEqual(told, [own])
+            XCTAssertEqual(view.keyboardIndex, 501)
+        }
+    }
+
     /// The keyboard has the list as one stop. The keys go through every row, bring it into view, and press it.
     func testTheKeysGoThroughEveryRow() throws {
         let reader = makeLongBookReader(openAt: 1_550)
