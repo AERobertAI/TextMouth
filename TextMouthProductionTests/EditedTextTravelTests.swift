@@ -337,6 +337,50 @@ final class EditedTextTravelTests: XCTestCase {
         XCTAssertEqual(row.editedText?.takenAt.timeIntervalSince1970 ?? 0, envelope.takenAt.timeIntervalSince1970, accuracy: 1)
     }
 
+    /// A book arrives without its text when that is damaged in the sync folder (B275). Read from its own file here, it opens
+    /// at the words where the other device saved its places. They count in the text there, which an edit that didn't come
+    /// had made longer.
+    @MainActor
+    func testABookThatArrivesWithoutItsTextOpensAtTheSameWords() throws {
+        let world = try makeIntegrationWorld("Edited Text Stays Away")
+        /// Where `phrase` stands in a book whose chapters are `texts`.
+        func place(of phrase: String, in texts: [String]) throws -> TextPlace {
+            try Phrase.place(of: phrase, inChapter: try XCTUnwrap(texts.firstIndex { $0.contains(phrase) }), of: texts)
+        }
+        let addition = "On most days the harbour master watches from the mole. "
+        let edited = Self.original.replacingOccurrences(of: "The pilots meet", with: addition + "The pilots meet")
+        let there = try importMarkdown(edited, named: "Pilot Notes There.md", into: world)
+        let textsThere = try ReaderViewModel.readContent(of: there, readingTexts: nil).content.chapters.map(\.text)
+
+        var book = try world.bookFromAnotherDevice(named: "Pilot Notes Twelve", fileText: Self.original, fetchedText: nil)
+        let read = try place(of: "They board", in: textsThere)
+        book.readingPosition = ReadingPosition(
+            chapterIndex: read.chapter, characterOffset: read.offset, anchor: try SavedPlace.anchor(at: read, in: textsThere)
+        )
+        let marked = ["small launches", "The tide sets"]
+        book.bookmarks = try marked.enumerated().map { number, phrase in
+            let mark = try place(of: phrase, in: textsThere)
+            return Bookmark(
+                number: number + 1, chapterIndex: mark.chapter, characterOffset: mark.offset, anchor: try SavedPlace.anchor(at: mark, in: textsThere)
+            )
+        }
+
+        let loaded = try ReaderViewModel.readContent(of: book, readingTexts: nil)
+        let texts = loaded.content.chapters.map(\.text)
+        XCTAssertFalse(texts.contains { $0.contains(addition) }, "the edit came after all, and the test shows nothing")
+        for moved in loaded.movedPlaces { book.takeMovedPlaces(original: moved.original, moved: moved.moved) }
+        let expected = try place(of: "They board", in: texts)
+        XCTAssertNotEqual(expected, read, "the places count alike in both texts, and the test shows nothing")
+        XCTAssertEqual(book.readingPosition?.chapterIndex, expected.chapter)
+        XCTAssertEqual(book.readingPosition?.characterOffset, expected.offset)
+        for (bookmark, phrase) in zip(book.bookmarks, marked) {
+            let words = try place(of: phrase, in: texts)
+            XCTAssertEqual(bookmark.chapterIndex, words.chapter, phrase)
+            XCTAssertEqual(bookmark.characterOffset, words.offset, phrase)
+        }
+        XCTAssertEqual(book.bookmarks.count, marked.count)
+    }
+
     // MARK: - Helpers
 
     /// Reconciles `book`'s edit with its traveling one off the main thread, as the library does. On the
