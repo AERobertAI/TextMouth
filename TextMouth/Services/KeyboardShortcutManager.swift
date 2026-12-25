@@ -767,13 +767,14 @@ final class KeyboardShortcutManager: ObservableObject {
     }
 
     /// Whether `window` is an Open or Save panel or an alert, over a window
-    /// or on its own, or shows another process's view (B209,
-    /// `showsAnotherProcessView(_:)`), whose keys are all its own (B170): Shift-Command-N
+    /// or on its own, whose keys are all its own (B170): Shift-Command-N
     /// makes a folder in the panel, and is not New Folder's there. AppKit
     /// makes an `NSAlert` the delegate of the window it shows, SwiftUI's
-    /// alerts included. TextMouth's own sheets are neither, so most shortcuts
-    /// of the window under a sheet work in it, and one that opened it closes
-    /// it again (`ShortcutAction.needsTheOpenBook` has those that wait).
+    /// alerts included. A window that shows another process's view is one too
+    /// (B209, `showsAnotherProcessView(_:)`). TextMouth's own sheets are none
+    /// of these, so most shortcuts of the window under a sheet work in it,
+    /// and one that opened it closes it again
+    /// (`ShortcutAction.needsTheOpenBook` has those that wait).
     static func isPanelOrAlert(_ window: NSWindow?) -> Bool {
         guard let window else { return false }
         return window is NSSavePanel || window.delegate is NSAlert || showsAnotherProcessView(window)
@@ -791,6 +792,12 @@ final class KeyboardShortcutManager: ObservableObject {
     /// stop a book (B209). Deeper views are not looked for: a control that
     /// borrows another process's view inside one of our own windows must not
     /// take every shortcut from it.
+    ///
+    /// A reader's window counts as one only while such a view has the
+    /// keyboard: whatever macOS puts into it, it must never lose Space, J, K
+    /// and L. The formatted text's web view is no such view. Should Apple
+    /// rename the class, no window shows one, and only B209 is back; a test
+    /// asks macOS for the class (`SheetKeysTests`).
     static func showsAnotherProcessView(_ window: NSWindow) -> Bool {
         guard let remote: AnyClass = NSClassFromString(otherProcessViewClassName) else { return false }
         var responderView = window.firstResponder as? NSView
@@ -798,6 +805,7 @@ final class KeyboardShortcutManager: ObservableObject {
             if view.isKind(of: remote) { return true }
             responderView = view.superview
         }
+        guard MenuVisibilityManager.detectWindowType(for: window) != .reader else { return false }
         // The content view, its subviews, and theirs.
         var level = [window.contentView].compactMap { $0 }
         for _ in 0..<3 {
