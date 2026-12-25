@@ -390,7 +390,9 @@ final class AudioEditListTests: XCTestCase {
             try Data("edited".utf8).write(to: file)
             try AudioEditHistoryStore.update(package: package, bookFile: bookFile) { history in
                 var list = try XCTUnwrap(history.list(for: new))
-                list.undo(at: self.moment(4))
+                // Without an original, no edit that the file holds can be undone.
+                list.keepOriginal(AudioOriginal(file: "original-take.caf", lastEditedAt: Self.start))
+                XCTAssertNotNil(list.undo(at: self.moment(4)))
                 history.setList(list)
             }
             XCTAssertEqual(named(bookFile, false), [], "\(new): the edit was undone since")
