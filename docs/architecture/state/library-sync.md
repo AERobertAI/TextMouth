@@ -262,7 +262,8 @@ So the reading position, bookmarks and skipped headings travel with the files th
   A device that has the recording finds it there (`syncPlacesInRecording`, as Replace Existing does) and records it as an answer to that place (`recordPlaces`), so whatever a person did later still wins.
 - What the row lets go of as its files change, such as a voice, is no person's change (`didTurn`).
 
-A place saved in the recording has no words, so a device that has the text since can't look for it.
+A place saved in the recording has no words, so a device that has the text since can't look for it: the reading position goes with the recording (`Book.takeFiles`), and a bookmark stays at its number.
+So do a text's bookmarks that were moved to times for a recording, if another device's later text wins over that recording.
 TextMouth 0.6.12 and earlier apply every place at once.
 
 ## Reading other devices' files
