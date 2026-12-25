@@ -13,8 +13,13 @@ final class PictureNoteSpeechTests: XCTestCase {
 
     /// Direct speech at its fastest begins a description's first word only
     /// once the sound has been heard: the word is reported that long after
-    /// the sound began, or later. Without the wait both begin together, and
-    /// at 650 words a minute the sound covers more than one word.
+    /// the sound was asked for, or later. Without the wait both begin
+    /// together, and at 650 words a minute the sound covers more than one word.
+    ///
+    /// The times are those of the request and of the report, not of what is
+    /// heard: a synthesizer may report a word ahead of its sound, and the
+    /// runner has no audio device. They hold because the voice gets the
+    /// description only once that time is over (`PictureNoteTests`).
     @MainActor
     func testTheFirstWordComesAfterTheSoundInTheFastestDirectSpeech() throws {
         try TestMachine.skipUnlessGitHubRunner("This test speaks with a real voice")
@@ -42,13 +47,13 @@ final class PictureNoteSpeechTests: XCTestCase {
         XCTAssertTrue(isReported, "no word of the description was reported within 30 seconds")
         XCTAssertEqual(sounds.times.count, 1)
         let wait = try XCTUnwrap(firstWord) - XCTUnwrap(sounds.times.first)
-        print("PICTURE NOTE first word \(Int((wait * 1_000).rounded())) ms after the sound began")
+        print("PICTURE NOTE first word \(Int((wait * 1_000).rounded())) ms after its sound was asked for")
         XCTAssertGreaterThanOrEqual(wait, PictureNoteSound.longestLead)
     }
 }
 
 /// Sounds that only note when a picture's was asked for.
-private final class TimedSoundEffects: SoundEffectService {
+final class TimedSoundEffects: SoundEffectService {
     /// The system's uptime at each picture's sound.
     var times: [TimeInterval] = []
 
