@@ -320,6 +320,7 @@ A folder whose name starts with .import- is an import in progress.
 Imports build their packages here only while the data directory is on another drive than this Mac's own folders (see [Folders of this Mac's own](this-macs-folders.md)), and otherwise in this Mac's Import Staging folder.
 Nothing else in TextMouth treats such a folder as a book.
 The next import into the same library folder removes one that an interrupted import, or an earlier version, left behind, and each import that builds in this Mac's folder clears what interrupted imports left there.
+If another Mac that shares the library made it, it stays until nothing in it has changed for a day, since that Mac may still be at work.
 
 ## .awaitingDuplicateAnswer
 <!-- id: awaitingduplicateanswer; keys: duplicate question, Keep Both, Replace Existing; src: TextMouth/Services/DuplicateReplacement.swift -->

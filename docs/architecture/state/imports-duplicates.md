@@ -256,3 +256,16 @@ So no two rows share an ID, no index recovery rewrites a record, and in a cloud 
 Of two such packages that no row listed before the walk, as an index rebuilt from the packages finds an old copy put back beside its replacement, the one whose record was written later becomes the book, whichever the folder lists first.
 That one is the replacement, whose record Replace Existing wrote after the old copy's last one.
 Folder-path fixes wait for the walk's end, so the other package is never written.
+
+## Verifying files before skipping or deleting
+<!-- id: verifying-files-before-skipping-deleting; keys: BookFileReading, lookForFile, CHECKSUM_CORRECTED, skippedUnproven, compareFiles, booksBesideDAISYBook, deviceMark, B261; src: TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/FileImportService.swift, TextMouth/Base/FolderContents.swift, TextMouth/ViewModels/DuplicateFinderModel.swift, TextMouth/Services/ImportStaging.swift, TextMouth/Services/ImportScratchSpace.swift -->
+
+- A row's checksum says which books may be the same, never that they are: `LibraryViewModel.lookForFile(withChecksum:)` reads the book's own files (`BookFileReading`) and answers `.held`, `.none` or `.unproven`.
+  A row whose checksum is certainly another file's gets its own (`correctChecksum(of:to:)`, log tag `CHECKSUM_CORRECTED`).
+- `importSupportedFiles` asks it through `match:` before it skips a file; `ZipImportResult.skippedUnproven` keeps the archive.
+- `ZipImportResult.skippedUnproven` is also set for a `.tmb` package skipped by its ID or checksum; `mayLetOriginalGo(_:)` is the one place that asks it.
+- An audiobook's folder is read through `FolderContents.allRegularFilePaths(in:)`, which throws where a folder inside can't be listed.
+- Find Duplicate Books (`DuplicateFinderModel.compareFiles`) reads the files of the books whose rows match, and asks for their sizes and times again before anything is removed.
+- `ImportStaging.freshName()` ends its UUID with the device's mark (`ImportScratchSpace.deviceMark`); `removeAbandoned(in:)` leaves another device's for a day.
+- `FileImportService.booksBesideDAISYBook(_:in:under:isItsOwn:)` is the one place that says what lies beside a DAISY book; an audio ZIP, a DAISY ZIP that is copied whole and a DAISY folder in a batch each say which files are the book's own.
+  The importer takes the first navigation file an archive lists, not the one at its top level.
