@@ -323,15 +323,12 @@ final class AudioEditListTests: XCTestCase {
         let package = try makePackage()
         var list = AudioEditList(audioFile: "Ferry.m4b")
         let cut = list.record(.cut(AudioTimeRange(start: 1, end: 2)), at: moment(1), madeOn: "before")
-        var route = AudioEditorTimeMap.Route()
-        route.make(AudioEditorTimeMap.Crossing(cut, before: 10, after: 9.0625))
-        var book = Book(title: "Ferry", format: .audio, filePath: "", md5Hash: "")
-        book.bookmarks = [Bookmark(number: 1, chapterIndex: 2, characterOffset: 30)]
-        book.readingPosition = ReadingPosition(chapterIndex: 1, characterOffset: 4)
+        let move = move(over: cut)
         list.beginSave(
             putting: AudioEditedFile(path: "Ferry.m4b", checksum: "after"), holding: [cut.id], over: "before",
-            moving: AudioEditPlaces.Move(of: book, along: route), at: moment(2)
+            moving: move, at: moment(2)
         )
+        XCTAssertEqual(list.unfinishedSave?.move, move)
         var history = AudioEditHistory(files: [list])
         XCTAssertEqual(history.version, 2)
         try AudioEditHistoryStore.write(history, source: .noRecord, toPackage: package, bookFile: "Ferry.m4b")
@@ -367,9 +364,14 @@ final class AudioEditListTests: XCTestCase {
             let staged = package.appendingPathComponent("staged")
             try Data("edited".utf8).write(to: staged)
             let edited = try XCTUnwrap(AudioEditPackage.checksum(of: "staged", in: package))
+            var noted: AudioEditPlaces.Move?
             try AudioEditHistoryStore.replaceAudio(of: old, inPackage: package, bookFile: bookFile) { list in
                 let cut = list.record(.cut(AudioTimeRange(start: 1, end: 2)), at: self.moment(1), madeOn: before)
-                list.beginSave(putting: AudioEditedFile(path: new, checksum: edited), holding: [cut.id], over: before, at: self.moment(2))
+                let move = self.move(over: cut)
+                noted = move
+                list.beginSave(
+                    putting: AudioEditedFile(path: new, checksum: edited), holding: [cut.id], over: before, moving: move, at: self.moment(2)
+                )
             } by: {
                 try Data("edited".utf8).write(to: file)
             }
@@ -380,7 +382,8 @@ final class AudioEditListTests: XCTestCase {
                 ).stoppedSaves
             }
 
-            XCTAssertEqual(named(bookFile, false), [AudioOriginalSweep.StoppedSave(bookID: id, audioFile: new, route: nil)], new)
+            let route = try XCTUnwrap(noted?.route, new)
+            XCTAssertEqual(named(bookFile, false), [AudioOriginalSweep.StoppedSave(bookID: id, audioFile: new, route: route)], new)
             XCTAssertEqual(named(bookFile, true), [], "\(new): the book is in use")
             if old != new, bookFile == new {
                 XCTAssertEqual(named(old, false), [], "the book's record names the file before")
@@ -397,6 +400,17 @@ final class AudioEditListTests: XCTestCase {
             }
             XCTAssertEqual(named(bookFile, false), [], "\(new): the edit was undone since")
         }
+    }
+
+    /// How a save of `cut`, made on ten seconds of audio, is to move the places
+    /// of a book with one bookmark and a reading position.
+    private func move(over cut: AudioEditEntry) -> AudioEditPlaces.Move {
+        var route = AudioEditorTimeMap.Route()
+        route.make(AudioEditorTimeMap.Crossing(cut, before: 10, after: 9.0625))
+        var book = Book(title: "Ferry", format: .audio, filePath: "", md5Hash: "")
+        book.bookmarks = [Bookmark(number: 1, chapterIndex: 2, characterOffset: 30)]
+        book.readingPosition = ReadingPosition(chapterIndex: 1, characterOffset: 4)
+        return AudioEditPlaces.Move(of: book, along: route)
     }
 
     // MARK: - Without the Original
