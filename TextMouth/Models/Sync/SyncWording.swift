@@ -363,6 +363,13 @@ enum SyncWording {
         ])
     }
 
+    /// Announced when a book has been downloaded without its text, which was edited on another device and is damaged in
+    /// the sync folder (B275).
+    static func missesEditedText(bookTitle: String) -> String {
+        // Translators: Said aloud when a book has been downloaded from the sync folder, but the text that another of the listener's devices had saved with it is damaged there. The book opens, with its text read again from the book's file. Changes that the listener made with Edit Text on that device may be lost here. %@ is the book's title.
+        InterfaceText.line("sync.editedText.damaged", "The text of “\(bookTitle)” in iCloud Drive is damaged, so TextMouth reads the book's own file instead. Changes made to the text on another device may be missing here.")
+    }
+
     /// Why what would rewrite the text of the book titled `bookTitle` waits while it takes text edited on
     /// another device, in the words of the other re-reads' sentences: Edit Text, Redo Text Extraction, Replace
     /// Existing, and a re-read (`TextRereadWork.travelingEdit`).

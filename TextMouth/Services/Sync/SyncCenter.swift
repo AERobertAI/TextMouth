@@ -1594,8 +1594,9 @@ struct SyncCenterEnvironment {
         }
     }
 
-    /// Fetches `package`'s missing files, telling `progress` after each.
-    private func fetchBook(_ package: BookPackage, progress: @escaping @Sendable (BookDownloadProgress) -> Void) async throws {
+    /// Fetches `package`'s missing files, telling `progress` after each. The listener hears of a text that was changed by
+    /// hand and couldn't be brought (B275).
+    func fetchBook(_ package: BookPackage, progress: @escaping @Sendable (BookDownloadProgress) -> Void) async throws {
         // A book to be fetched from its web address is the library's to fetch (FR69): the store holds no copy.
         if SyncPlaceholder.awaitsWebLoad(package.url) {
             guard let host else { throw SyncProblem.folderMissing }
@@ -1603,12 +1604,17 @@ struct SyncCenterEnvironment {
             return
         }
         guard let access, let storeID, let local else { throw SyncProblem.folderMissing }
-        let contentPath = try await access.withFolder { root -> String? in
+        let fetched = try await access.withFolder { root -> (contentPath: String?, missesEdit: Bool) in
             let fetch = StoreFetch(folder: SyncFolder(root: root, access: access), storeID: storeID, staging: local.stagingFolder)
-            return try await fetch.fetch(package: package.url) { files, bytes, totalFiles, totalBytes in
+            let contentPath = try await fetch.fetch(package: package.url) { files, bytes, totalFiles, totalBytes in
                 progress(BookDownloadProgress(completedFiles: files, totalFiles: totalFiles, completedBytes: bytes, totalBytes: totalBytes))
             }
+            // The book is here, whatever this look comes to.
+            return (contentPath, (try? await fetch.missesEditedText(in: package.url)) ?? false)
         }
-        host?.syncDidFetch(bookID: package.bookID, contentPath: contentPath)
+        host?.syncDidFetch(bookID: package.bookID, contentPath: fetched.contentPath)
+        if fetched.missesEdit, let book = host?.bookByID(package.bookID) {
+            environment.announce(SyncWording.missesEditedText(bookTitle: book.title))
+        }
     }
 }

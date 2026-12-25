@@ -812,10 +812,20 @@ extension StoreFetch {
         defer {
             for item in staged { try? FileManager.default.removeItem(at: item.url) }
         }
-        for file in plan.fetch + plan.keepIncoming {
+        // A damaged text or index is left out, as `fetch` leaves it (B275).
+        var damaged: [StoreManifest.File] = []
+        for file in plan.fetch {
             try Task.checkCancellation()
-            let url = try await stage(file, from: bookFolder)
-            staged.append((file, url))
+            if let url = try await stageUnlessDamagedReading(file, from: bookFolder) {
+                staged.append((file, url))
+            } else {
+                damaged.append(file)
+            }
+        }
+        let arriving = staged
+        for file in plan.keepIncoming {
+            try Task.checkCancellation()
+            staged.append((file, try await stage(file, from: bookFolder)))
         }
         guard await mayReplace() else { throw UpdateDeferred() }
         try Self.requirePackage(package, holding: pointer)
@@ -823,7 +833,7 @@ extension StoreFetch {
 
         // Preserve every disputed revision before the first install or
         // pointer write. A failed copy is safe to retry by its digest.
-        for item in staged.dropFirst(plan.fetch.count) {
+        for item in staged.dropFirst(arriving.count) {
             // One that this device made and freed comes back from the version it holds.
             let isOwn = pointer.files.contains { $0.path == item.file.path && $0.sha256 == item.file.sha256 }
             let version = isOwn ? pointer.manifest : manifestName
@@ -843,12 +853,12 @@ extension StoreFetch {
         let keepsBothFiles = plan.keepsBothFiles || pointer.arriving?.keptBothFiles == true
         if !plan.fetch.isEmpty || keepsBothFiles {
             following.arriving = StorePointer.Arrival(
-                files: plan.fetch.map { $0.pointerEntry(here: true) }, keptBothFiles: keepsBothFiles ? true : nil
+                files: arriving.map { $0.file.pointerEntry(here: true) }, keptBothFiles: keepsBothFiles ? true : nil
             )
             try Self.write(following, in: package)
         }
         var here = plan.present.map { $0.pointerEntry(here: true, modified: seen[$0.path] ?? 0) }
-        for item in staged.prefix(plan.fetch.count) {
+        for item in arriving {
             let destination = package.appendingPathComponent(item.file.path)
             try Self.moveIn(item.url, to: item.file.path, in: package)
             let entry = item.file.pointerEntry(here: true, modified: Self.modified(destination))
@@ -864,6 +874,7 @@ extension StoreFetch {
         for path in plan.remove {
             try FileManager.default.removeItem(at: package.appendingPathComponent(path))
         }
+        try Self.removeIndex(damaged: damaged, in: package)
         let retired = try retireSource(plan.replacedSource, of: pointer, in: package, replacedBy: manifest)
         pointer.files = (plan.entries + here).sorted { $0.path < $1.path }
         if let retired { pointer.files.removeAll { $0.path == retired } }

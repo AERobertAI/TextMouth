@@ -77,6 +77,11 @@ final class SyncWordingTests: XCTestCase {
                 + "A copy of the text was saved in Book Information under Kept Copies."
         )
         XCTAssertEqual(
+            SyncWording.missesEditedText(bookTitle: "Harbour Pilots"),
+            "The text of “Harbour Pilots” in iCloud Drive is damaged, so TextMouth reads the book's own file instead. "
+                + "Changes made to the text on another device may be missing here."
+        )
+        XCTAssertEqual(
             SyncWording.takingEditedTextRefusal(bookTitle: "Harbour Pilots"),
             "TextMouth is updating “Harbour Pilots” with text edited on another device. Try again when that finishes."
         )

@@ -23,8 +23,10 @@ final class StoreFetchTests: XCTestCase {
     /// Backs up a book of three files and makes the other device's placeholder.
     /// Without a recorded source the content.md.* entry has exactly the
     /// old fields, as it did before B141.
+    /// `beside` are further files of the package, by their names.
     private func makeWorld(
-        named source: String = "book.txt", recorded: Bool = true, content: Data = Data("the book's text, long enough to matter".utf8)
+        named source: String = "book.txt", recorded: Bool = true, content: Data = Data("the book's text, long enough to matter".utf8),
+        beside: [String: String] = [:]
     ) throws -> World {
         let sandbox = try makeSandboxDirectory("store-fetch")
         let original = sandbox.appendingPathComponent("A.tmb", isDirectory: true)
@@ -32,6 +34,7 @@ final class StoreFetchTests: XCTestCase {
         try content.write(to: original.appendingPathComponent(source))
         try Data("{\"title\":\"Theirs\"}".utf8).write(to: original.appendingPathComponent("bookInfo.json"))
         try Data("an index".utf8).write(to: original.appendingPathComponent("contentIndex.json"))
+        for (name, text) in beside { try Data(text.utf8).write(to: original.appendingPathComponent(name)) }
         let drive = SyncTestDrive(root: sandbox.appendingPathComponent("cloud", isDirectory: true))
         let folder = SyncFolder(root: drive.root, access: drive)
         let storeID = UUID()
@@ -1139,6 +1142,133 @@ final class StoreFetchTests: XCTestCase {
             XCTFail("a damaged blob")
         } catch { XCTAssertEqual(error as? SyncProblem, .damaged(file: text.blob)) }
         XCTAssertFalse(FileManager.default.fileExists(atPath: world.placeholder.appendingPathComponent("book.txt").path))
+    }
+
+    // MARK: - A damaged reading (B275)
+
+    /// The files that a device reads from the book's own, and can read again.
+    private let readings = [TextMouthPaths.contentMarkdownFileName, TextMouthPaths.contentIndexFileName]
+
+    /// Damages the copy in the sync folder of the file `name` of `world`'s book, in each way a copy can be: cut short,
+    /// emptied, or altered at its full length.
+    private func damage(_ name: String, in world: World, how: Int = 0) throws {
+        let entry = try XCTUnwrap(world.backup.manifest.files.first { $0.path == name }, name)
+        let blob = world.fetch.folder.bookFolder(bookID).appendingPathComponent(entry.blob)
+        let whole = try Data(contentsOf: blob)
+        try world.drive.write([whole.prefix(whole.count / 2), Data(), Data(repeating: 0x21, count: whole.count)][how], to: blob, replacing: true)
+    }
+
+    /// The text and the index that a device reads from the book's own file are no part of the book: with their copies
+    /// damaged for good, the book comes all the same, whole but for them, and has nothing to send. What this device then
+    /// reads goes up with its next change, and the book is whole in the folder again (B275).
+    func testADamagedReadingDoesNotKeepTheBookAway() async throws {
+        for damaged in [[readings[0]], [readings[1]], readings] {
+            for how in 0..<3 {
+                let world = try makeWorld(beside: [readings[0]: "What the other device read.", "descriptions.json": "{}"])
+                for name in damaged { try damage(name, in: world, how: how) }
+                let reported = ProgressLog()
+                let opens = try await world.fetch.fetch(package: world.placeholder) { files, bytes, _, _ in reported.add(files, bytes) }
+                XCTAssertEqual(opens, "book.txt")
+                XCTAssertEqual(try Data(contentsOf: file(of: world)), try Data(contentsOf: world.original.appendingPathComponent("book.txt")))
+                XCTAssertFalse(StoreFetch.isMissingFiles(world.placeholder), "the book would be downloaded for ever")
+                XCTAssertEqual(StoreFetch.bytesToFetch(world.placeholder), 0)
+                XCTAssertEqual(reported.files.last, world.backup.manifest.files.count, "the progress ends short of its total")
+                for name in readings {
+                    let isHere = FileManager.default.fileExists(atPath: world.placeholder.appendingPathComponent(name).path)
+                    XCTAssertEqual(isHere, !damaged.contains(name), "\(name), with \(damaged) damaged")
+                }
+                XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: world.fetch.staging.path), [])
+
+                let backup = backup(of: world)
+                func look() -> StoreBackupLook {
+                    StoreBackup.look(
+                        at: world.placeholder, bookID: bookID, storeID: world.fetch.storeID, recorded: world.backup.manifestName,
+                        held: world.backup.manifestName, source: "book.txt"
+                    )
+                }
+                XCTAssertEqual(look(), .unchanged)
+                for name in damaged { try Data("read here".utf8).write(to: world.placeholder.appendingPathComponent(name)) }
+                XCTAssertEqual(look(), .unchanged, "a reading of its own is no change to send")
+                try Data("{\"pictures\":1}".utf8).write(to: world.placeholder.appendingPathComponent("descriptions.json"))
+                let next = try backup.back(up: world.placeholder, bookID: bookID, source: "book.txt")
+                for entry in next.manifest.files {
+                    let blob = world.fetch.folder.bookFolder(bookID).appendingPathComponent(entry.blob)
+                    XCTAssertEqual(try FileDigest.sha256(of: blob), entry.sha256, entry.path)
+                }
+            }
+        }
+    }
+
+    /// Whatever can't be read again from the book's own file still stops the download: the book, what was made for it, and
+    /// the text that a person edited, which travels in a file of its own.
+    func testOnlyADamagedReadingIsLeftOut() async throws {
+        for name in ["book.txt", "descriptions.json", EditedTextTravel.fileName, TextMouthPaths.transcriptFileName] {
+            let world = try makeWorld(beside: [
+                "descriptions.json": "{}", EditedTextTravel.fileName: "{ }", TextMouthPaths.transcriptFileName: "{  }"
+            ])
+            try damage(name, in: world)
+            do {
+                try await world.fetch.fetch(package: world.placeholder)
+                XCTFail(name)
+            } catch SyncProblem.damaged {}
+            XCTAssertTrue(StoreFetch.isMissingFiles(world.placeholder), name)
+        }
+    }
+
+    /// After Remove Download the index of the files that were here stays, and nothing in an audiobook tells it from one of
+    /// the files that come. So it goes when theirs is damaged, and the older text stays: it holds the words that the places
+    /// saved here are found by (B275).
+    func testAnIndexOfEarlierFilesDoesNotStayForADamagedOne() async throws {
+        let world = try makeWorld(beside: [readings[0]: "What the other device read."])
+        var pointer = try XCTUnwrap(StoreFetch.pointer(in: world.placeholder))
+        for name in readings {
+            let url = world.placeholder.appendingPathComponent(name)
+            try Data("of the files that were here before".utf8).write(to: url)
+            let entry = try XCTUnwrap(pointer.files.firstIndex { $0.path == name })
+            pointer.files[entry].sha256 = try FileDigest.sha256(of: url)
+            pointer.files[entry].onThisDevice = true
+            try damage(name, in: world)
+        }
+        try StoreFetch.write(pointer, in: world.placeholder)
+        try await world.fetch.fetch(package: world.placeholder)
+        XCTAssertFalse(StoreFetch.isMissingFiles(world.placeholder))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: world.placeholder.appendingPathComponent(readings[1]).path))
+        XCTAssertEqual(
+            try String(contentsOf: world.placeholder.appendingPathComponent(readings[0]), encoding: .utf8), "of the files that were here before"
+        )
+    }
+
+    /// A damaged text that a person had changed on the other device isn't left out without a word, unless the change
+    /// travels in a file of its own or in the transcript. Its record tells, and one that is damaged too counts as a change.
+    func testALostEditIsNotLeftOutSilently() async throws {
+        /// The record of a book whose text was changed with Edit Text, or wasn't.
+        func record(isEdited: Bool) throws -> String {
+            let folder = try makeSandboxDirectory("store-fetch-record")
+            let edit = EditedText(cacheDigest: "edited", takenAt: Date(timeIntervalSince1970: 1_700_000_000))
+            try BookInfo(state: BookState(editedText: isEdited ? edit : nil)).save(to: folder)
+            return try String(contentsOf: TextMouthPaths.bookInfoPath(in: folder), encoding: .utf8)
+        }
+        let edited = try record(isEdited: true), untouched = try record(isEdited: false)
+        let name = TextMouthPaths.bookInfoFileName
+        let cases: [(beside: [String: String], damaged: [String], misses: Bool)] = [
+            ([name: edited], [readings[0]], true),
+            ([name: edited], readings, true),
+            ([name: edited], [readings[1]], false),
+            ([name: edited], [], false),
+            ([name: untouched], [readings[0]], false),
+            ([name: untouched], [readings[0], name], true),
+            ([name: "no record"], [readings[0]], true),
+            ([name: edited, EditedTextTravel.fileName: "{}"], [readings[0]], false),
+            ([name: edited, TextMouthPaths.transcriptFileName: "{}"], [readings[0]], false)
+        ]
+        for (number, item) in cases.enumerated() {
+            let world = try makeWorld(beside: item.beside.merging([readings[0]: "What the other device read."]) { given, _ in given })
+            for name in item.damaged { try damage(name, in: world) }
+            try await world.fetch.fetch(package: world.placeholder)
+            let misses = try await world.fetch.missesEditedText(in: world.placeholder)
+            XCTAssertEqual(misses, item.misses, "case \(number)")
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: world.fetch.staging.path), [], "case \(number)")
+        }
     }
 
     /// A download takes a file's place only once it is on the disk (B174): one that can't be put there leaves the file
