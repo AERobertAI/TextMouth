@@ -73,21 +73,21 @@ enum SavedTextWording {
     /// chapters aren't here, and how to get them.
     private static func chaptersAway(_ numbers: String, title: String, isPhone: Bool) -> String {
         isPhone
-            // Translators: Shown in an audiobook's reader on an iPhone and spoken as the book opens. The first %@ is the book's title, the second the numbers of the chapters that are missing, such as "2, 5–7".
+            // Translators: Shown in an audiobook's reader on an iPhone and spoken as the book opens. The first %@ is the book's title, the second the numbers of the chapters that are missing, such as "2, 5 to 7".
             ? InterfaceText.line("savedText.chapters.phone", "Part of \(title) isn't on this iPhone and couldn't be downloaded. Chapters not here: \(numbers). Play one of them to try again.")
-            // Translators: Shown in an audiobook's reader and spoken as the book opens. The first %@ is the book's title, the second the numbers of the chapters that are missing, such as "2, 5–7".
+            // Translators: Shown in an audiobook's reader and spoken as the book opens. The first %@ is the book's title, the second the numbers of the chapters that are missing, such as "2, 5 to 7".
             : InterfaceText.line("savedText.chapters.mac", "Part of \(title) isn't on this Mac and couldn't be downloaded. Chapters not here: \(numbers). Play one of them to try again.")
     }
 
-    /// The chapters at `indexes`, counted from 1, runs of them written as
-    /// ranges: "2, 5–7".
+    /// The chapters at `indexes`, counted from 1, three or more in a row as
+    /// a range: "2, 5 to 7". The range is in words, since VoiceOver can pass
+    /// over a dash.
     static func chapterList(_ indexes: IndexSet) -> String {
-        indexes.rangeView.map { run in
-            let first = run.lowerBound + 1
-            let last = run.upperBound
-            if first == last { return "\(first)" }
-            return last == first + 1 ? "\(first), \(last)" : "\(first)–\(last)"
-        }.joined(separator: ", ")
+        SentenceWording.commaJoined(indexes.rangeView.flatMap { run in
+            let numbers = run.map { String($0 + 1) }
+            guard numbers.count > 2, let first = numbers.first, let last = numbers.last else { return numbers }
+            return [SpeechExportWording.rangeName(from: first, through: last)]
+        })
     }
 
     /// That the book's file isn't on this device, where nothing here could
@@ -132,8 +132,10 @@ enum SavedTextWording {
 /// (`BookContentAnalysisService.loadSavedText`). The reading position must be
 /// in it (`PlaceRelocator.relocateForCertain`): another device can have read
 /// the book on in another version of its text. TextMouth says once that the
-/// file isn't here, and the reader's screen says so until it is. An
-/// audiobook plays from its file, so none of this is for one.
+/// file isn't here, and the reader's screen says so until it is.
+///
+/// An audiobook plays from its files, so it opens with the tracks that are
+/// here, if any (B223, `openTracksOnDevice(insteadOf:)`).
 extension ReaderViewModel {
     /// What the reader's screen says of the files it does without; nil while
     /// the book's files are here. Of a book whose own pages the formatted
@@ -208,6 +210,8 @@ extension ReaderViewModel {
                 case .success(let loaded?):
                     self.showLoadedContent(loaded, readFrom: bookCopy.filePath)
                 case .success(nil):
+                    // Its files may have moved from under the look.
+                    guard !self.loadAgainAfterMove(ofFilesReadAt: bookCopy.filePath) else { return }
                     self.stopOpening(at: .failed(.download(error)), announcing: error.explanation(in: self.cloudProvider))
                 case .failure(let failure):
                     self.showLoadFailure(failure, readFrom: bookCopy.filePath)

@@ -424,8 +424,9 @@ enum TranscriptTextLoader {
     /// Whether `book`'s audio files, as `audioIndex` lists them, are the
     /// `files` a transcript describes: the same files, each with the
     /// recorded size, and the recorded date or, when only its date moved,
-    /// the recorded digest. A file only in the cloud is taken on trust, as
-    /// it cannot be judged without downloading it. With a `secondLook`, as
+    /// the recorded digest. A file only in the cloud, or still to be fetched
+    /// from the sync folder (B223), is taken on trust, as it cannot be judged
+    /// without downloading it. With a `secondLook`, as
     /// when a book opens, a file of the recorded size and date that has
     /// changed on this device since the transcript was written is read for
     /// its digest too.
@@ -446,7 +447,9 @@ enum TranscriptTextLoader {
         for file in files {
             guard let url = urls[file.path] else { return .changed("\(file.path) is not in the book") }  // l10n: no (a reason for the debug log and inside a translated sentence, English by question 3)
             var current = file
-            switch file.fingerprint.comparison(with: FileStamp(of: url), isDataless: isDataless(url)) {
+            let stamp = FileStamp(of: url)
+            let isAway = isDataless(url) || (stamp == nil && StoreFetch.isMissingFiles(book.tmbDirectory))
+            switch file.fingerprint.comparison(with: stamp, isDataless: isAway) {
             case .same:
                 if let secondLook, !secondLook.confirms(file, at: url, hasher: hasher) {
                     return .changed("\(file.path) changed since it was transcribed")  // l10n: no (a reason for the debug log and inside a translated sentence, English by question 3)

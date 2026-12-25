@@ -756,6 +756,26 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(debugLogLines(containing: "TRANSCRIPT_STALE: \(title): 02.wav changed since it was transcribed").count, 1)
     }
 
+    /// A track still to be fetched from the sync folder can't be judged, so
+    /// a book that opens without it still shows its text (B223). One that is
+    /// gone for good makes the transcript stale.
+    func testATrackStillToBeFetchedLeavesTheTextShown() throws {
+        let world = try makeIntegrationWorld("Transcript Track Away")
+        let book = try world.makeSilentAudioBook(title: "Harbor Notes", trackDurations: [9, 6])
+        try TranscriptStore.install(try TranscriptFixtures.transcript(of: book, sentences: Self.sentences), for: book)
+        let index = try savedIndex(of: book)
+        let audio = book.bookFileURL
+        try FileManager.default.removeItem(at: audio.appendingPathComponent("02.wav"))
+        XCTAssertEqual(TranscriptTextLoader.load(for: book, audioIndex: index).withheld, .audioChanged)
+
+        let folder = audio.lastPathComponent
+        try book.writeSyncPointer(away: ["\(folder)/02.wav"], here: ["\(folder)/01.wav"])
+
+        let load = TranscriptTextLoader.load(for: book, audioIndex: index)
+        XCTAssertNotNil(load.text)
+        XCTAssertNil(load.withheld)
+    }
+
     /// An untouched book is opened without reading its audio; a file whose
     /// status changed, with the same bytes, is read once and then taken on
     /// trust again (B118).
@@ -1279,8 +1299,6 @@ final class TranscriptTextTests: XCTestCase {
         )
     }
 
-    /// `base` followed by a few characters no other test's book has, so a
-    /// line of the shared debug log names this test's book alone.
     /// Writes the file at `url` again, its last byte turned when `changing`,
     /// and puts its modification time back to the nanosecond.
     private func rewriteKeepingSizeAndDate(_ url: URL, changing: Bool = true) throws {
@@ -1293,6 +1311,8 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(utimensat(AT_FDCWD, url.path, &times, 0), 0)
     }
 
+    /// `base` followed by a few characters no other test's book has, so a
+    /// line of the shared debug log names this test's book alone.
     private func uniqueTitle(_ base: String) -> String {
         "\(base) \(UUID().uuidString.prefix(8))"
     }
