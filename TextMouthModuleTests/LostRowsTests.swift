@@ -313,7 +313,7 @@ final class LostRowsTests: XCTestCase {
     func testRowsAcrossUprightLinesAreLeftOut() throws {
         let page = try DrawnPage(width: 900, height: 600)
         for column in 0..<8 {
-            for row in 0..<10 { page.write("HEMNTULA".map(String.init)[(column + row) % 8], x: 80 + 90 * CGFloat(column), baseline: 80 + 50 * CGFloat(row), size: 40) }
+            for row in 0..<10 { page.write("HEMNTULA".map(String.init)[(column + row) % 8], x: 80 + 64 * CGFloat(column), baseline: 80 + 44 * CGFloat(row), size: 40) }
         }
         let picture = try page.picture()
         XCTAssertGreaterThan(LostRows(of: try XCTUnwrap(PagePrint(on: picture)), readAs: []).numbers.count, 5, "no rows are found across the lines")
