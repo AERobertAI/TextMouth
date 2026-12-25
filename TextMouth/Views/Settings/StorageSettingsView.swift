@@ -1200,7 +1200,9 @@ struct LibraryStatistics: Equatable {
 /// rows are drawn again as each book is done, and the library keeps what they
 /// show, so it is here again when Settings is opened again. The iPhone's are
 /// `PhoneLibraryMaintenance`'s.
-private struct StorageExtractionRows: View {
+///
+/// Internal, not private, for its tests.
+struct StorageExtractionRows: View {
     /// The library whose books are read again.
     let library: LibraryViewModel
     /// Whether the library is being moved, when its books must not change.
