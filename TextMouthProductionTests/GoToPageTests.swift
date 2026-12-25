@@ -786,7 +786,9 @@ final class GoToPageTests: XCTestCase {
                 _ = jump(in: view)?.element.accessibilityPerformPress()
                 XCTAssertTrue(waitUntil(timeout: 5) { pagedPlace(of: reader) == "0:100" }, "Jump moved nothing")
             }
-            XCTAssertEqual(text.coordinator.owesFocus, isInText, "asked for from inside the text: \(isInText)")
+            // Asked for, or given already where the page was that quick.
+            let landed = text.coordinator.owesFocus || text.focusRequests > 0
+            XCTAssertEqual(landed, isInText, "asked for from inside the text: \(isInText)")
         }
     }
 
