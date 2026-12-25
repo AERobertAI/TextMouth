@@ -259,6 +259,35 @@ final class AudioOriginalPolicyTests: XCTestCase {
         XCTAssertNotNil(try editList(in: package).original)
     }
 
+    /// An original stays until the book's audio is here, and is the file the
+    /// edits were saved into (B260): it is all there is of a book without its
+    /// audio, and another file, as when a sync has brought the edits alone,
+    /// may hold none of them. It also stays while a save isn't finished.
+    func testAnOriginalStaysWhileTheEditedAudioIsNotThere() throws {
+        let package = try makeEditedPackage(policy: nil, rendered: true), audio = package.appendingPathComponent("Canal Survey.m4b")
+        let edited = try Data(contentsOf: audio)
+        /// What a sweep under delete does with the package now.
+        func swept() -> AudioOriginalSweep.Result {
+            sweep([package], bookFile: "Canal Survey.m4b", global: .delete, now: Self.saved)
+        }
+
+        try Data("survey before".utf8).write(to: audio)
+        XCTAssertEqual(swept(), AudioOriginalSweep.Result())
+        try FileManager.default.removeItem(at: audio)
+        XCTAssertEqual(swept(), AudioOriginalSweep.Result())
+
+        try edited.write(to: audio)
+        let finished = try editList(in: package)
+        var unfinished = finished
+        let checksum = try XCTUnwrap(finished.file.checksum)
+        unfinished.beginSave(putting: finished.file, holding: finished.entries.map(\.id), over: checksum, at: Self.saved)
+        for (list, removed) in [(unfinished, 0), (finished, 1)] {
+            try AudioEditHistoryStore.write(AudioEditHistory(files: [list]), source: .editsFile, toPackage: package, bookFile: "Canal Survey.m4b")
+            XCTAssertEqual(swept().removed, removed)
+        }
+        XCTAssertNil(try editList(in: package).original)
+    }
+
     /// An original stays while its book is in use: open in a reader, or its
     /// audio being edited or rendered.
     func testAnOriginalStaysWhileItsBookIsInUse() throws {
@@ -810,7 +839,7 @@ final class AudioOriginalPolicyTests: XCTestCase {
         )
         let cut = list.record(.cut(AudioTimeRange(start: 1, end: 2)), at: Self.saved)
         if rendered {
-            list.markRendered(entryIDs: [cut.id], at: Self.saved)
+            list.markRendered(entryIDs: [cut.id], at: Self.saved, checksum: try XCTUnwrap(AudioEditPackage.checksum(of: "Canal Survey.m4b", in: package)))
         }
         try AudioEditHistoryStore.write(
             AudioEditHistory(policyOverride: policy, policyAtLastEdit: atLastEdit, files: [list]),

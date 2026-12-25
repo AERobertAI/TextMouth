@@ -32,11 +32,33 @@ enum AudioEditPlaces {
     }
 
     /// A place: a chapter, and a character offset in it.
-    struct Place: Equatable, Sendable {
+    struct Place: Codable, Hashable, Sendable {
         /// The chapter's index.
         let chapter: Int
         /// The offset in the chapter.
         let offset: Int
+    }
+
+    /// What a save is about to do to a book's places, which the edit list
+    /// notes with the save (`AudioEditUnfinishedSave`): should TextMouth end
+    /// before the library knows of the new audio, whoever finishes the save
+    /// still moves each place, and moves it once (B260). A place that is no
+    /// longer where it was has followed the sound already, here or on another
+    /// device, or the listener has set it since, on the new sound.
+    struct Move: Codable, Hashable, Sendable {
+        /// How the save moves the sound.
+        let route: AudioEditorTimeMap.Route
+        /// Where each bookmark was before the save, by its identity.
+        let bookmarks: [String: Place]
+        /// Where the saved reading position was, if there was one.
+        let position: Place?
+
+        /// The move of the places of `book`, as they are now, along `route`.
+        init(of book: Book, along route: AudioEditorTimeMap.Route) {
+            self.route = route
+            bookmarks = Dictionary(book.bookmarks.map { ($0.id.uuidString, $0.place) }, uniquingKeysWith: { first, _ in first })
+            position = book.readingPosition?.place
+        }
     }
 
     /// The book's `bookmarks` and saved reading `position`, moved along
@@ -46,18 +68,22 @@ enum AudioEditPlaces {
     /// bookmark keeps its number, note, and date; a position that moves takes
     /// the date after its reading's (`ReadingPosition.dateOnceMoved`), so it
     /// wins over a copy of itself that didn't move, as in another Mac's
-    /// library index, and never over later listening.
+    /// library index, and never over later listening. With `noted`, the note
+    /// of a save that was stopped, only the places still where it found them
+    /// move (`Move`).
     static func follow(
         _ route: AudioEditorTimeMap.Route,
         bookmarks: [Bookmark],
         position: ReadingPosition?,
         track: Track?,
         from previous: BookContentIndex,
-        to current: BookContentIndex
+        to current: BookContentIndex,
+        noted: Move? = nil
     ) -> (bookmarks: [Bookmark], position: ReadingPosition?) {
         let movedBookmarks = bookmarks.map { bookmark -> Bookmark in
-            let place = Place(chapter: bookmark.chapterIndex, offset: bookmark.characterOffset)
-            guard let moved = move(place, along: route, track: track, from: previous, to: current), moved != place else {
+            let place = bookmark.place
+            guard noted.map({ $0.bookmarks[bookmark.id.uuidString] == place }) ?? true,
+                  let moved = move(place, along: route, track: track, from: previous, to: current), moved != place else {
                 return bookmark
             }
             var copy = bookmark
@@ -66,8 +92,9 @@ enum AudioEditPlaces {
             return copy
         }
         let movedPosition = position.map { position -> ReadingPosition in
-            let place = Place(chapter: position.chapterIndex, offset: position.characterOffset)
-            guard let moved = move(place, along: route, track: track, from: previous, to: current), moved != place else {
+            let place = position.place
+            guard noted.map({ $0.position == place }) ?? true,
+                  let moved = move(place, along: route, track: track, from: previous, to: current), moved != place else {
                 return position
             }
             var copy = position
@@ -139,4 +166,14 @@ enum AudioEditPlaces {
         guard seconds.isFinite, seconds > 0 else { return 0 }
         return Int((seconds * ReaderViewModel.audioCharsPerSecond).rounded())
     }
+}
+
+private extension Bookmark {
+    /// Where the bookmark is.
+    var place: AudioEditPlaces.Place { .init(chapter: chapterIndex, offset: characterOffset) }
+}
+
+private extension ReadingPosition {
+    /// Where the position is.
+    var place: AudioEditPlaces.Place { .init(chapter: chapterIndex, offset: characterOffset) }
 }

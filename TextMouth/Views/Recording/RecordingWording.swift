@@ -523,6 +523,15 @@ enum RecordingWording {
         // Translators: Status line of the Record window once a recording is saved as an audiobook, ending with a full stop. %@ is the audiobook's title.
         InterfaceText.line("recording.saved", "Saved Recording as \(title).")
     }
+    /// What the window says, and VoiceOver announces, once a recording is
+    /// saved as a book that lacks some of it (B270): "Saved Recording as
+    /// Garden Plans. Part of the recording is missing from the audiobook. The
+    /// original audio is kept with the book, and Export offers it."
+    static func savedInPart(title: String) -> String {
+        // Translators: Sentence after "Saved Recording as ..." in the Record window: the audiobook made from the recording came out shorter than the recording. A sentence saying that the original audio is kept follows it.
+        let missing = InterfaceText.line("recording.savedInPart", "Part of the recording is missing from the audiobook.")
+        return SentenceWording.joined([saved(title: title), missing, FFmpegImportWording.originalKeptInBook])
+    }
     /// What the window says, and VoiceOver announces, when a save failed.
     static func saveFailed(reason: String) -> String {
         // Translators: Status line and announcement of the Record window when saving a recording failed. %1$@ is the reason, a whole sentence that ends with its own full stop, %2$@ is the title of the button that tries again, and %3$@ is the title of the button that deletes the recording.
