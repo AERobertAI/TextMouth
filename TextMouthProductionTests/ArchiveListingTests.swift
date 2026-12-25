@@ -172,8 +172,8 @@ final class ArchiveListingTests: XCTestCase {
     /// A file is rewritten only when its end record is where the format puts
     /// it (B65). With more bytes after it than a comment can hold, the file
     /// is still read, but a rewrite, which keeps nothing after the record,
-    /// is refused: those bytes may be the rest of a file that was cut off
-    /// while files were being added to it (B77).
+    /// is refused: nothing tells whether those bytes are padding or, say, a
+    /// second archive that was joined on and cut short (B77).
     func testAFileIsNotRewrittenWhenMoreFollowsItsEndThanACommentCanHold() throws {
         for (bytesAfter, rewrites) in [(65_535, true), (65_536, false)] {
             let url = try archive(of: [TestZIPEntry("page.txt", Data("Page".utf8))])
