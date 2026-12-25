@@ -449,7 +449,7 @@ final class OggAfconvertTests: XCTestCase {
         try Data("keep".utf8).write(to: folder.appendingPathComponent("01.m4a"))
         try Data("keep".utf8).write(to: folder.appendingPathComponent(".hidden-but-not-ours.m4a"))
 
-        ImportAudioConverter.removeLeftovers(in: folder)
+        ImportAudioConverter.removeLeftovers(in: folder, now: .distantFuture)
 
         XCTAssertEqual(OggTestFixtures.names(in: folder), [".hidden-but-not-ours.m4a", "01.m4a", "inner"])
         XCTAssertEqual(OggTestFixtures.names(in: inner), [])

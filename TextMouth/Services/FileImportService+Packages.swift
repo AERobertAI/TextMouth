@@ -424,7 +424,8 @@ extension FileImportService {
     private struct PackageFileSnapshot {
         /// Where the file is.
         let url: URL
-        /// Whether anything was there.
+        /// Whether anything was there, or may have been: a file that can't be
+        /// looked at now is never taken for none, and so never removed (B253).
         let existed: Bool
         /// Its bytes, or nil when there was none or it could not be read.
         let bytes: Data?
@@ -432,7 +433,7 @@ extension FileImportService {
         /// The file at `url` as it is now.
         init(of url: URL) {
             self.url = url
-            existed = FileManager.default.fileExists(atPath: url.path)
+            existed = !MaintenanceFileAccess.live.isGone(url)
             bytes = existed ? try? Data(contentsOf: url) : nil
         }
 

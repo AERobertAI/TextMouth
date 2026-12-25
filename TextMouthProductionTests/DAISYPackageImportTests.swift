@@ -378,11 +378,11 @@ final class DAISYPackageImportTests: XCTestCase {
     }
 
     /// An archive holding a DAISY book with text beside two other books (an
-    /// EPUB and a PDF) keeps its archive, and the sentence names the book
-    /// and the archive and says how many books were not imported and that
+    /// EPUB and a PDF) keeps its archive, and the sentence names the book,
+    /// the archive and the books that were not imported, and says that
     /// unzipping the archive lets them be imported (data review, finding 5).
     @MainActor
-    func testAnArchiveWithOtherBooksBesideTheDAISYFolderSaysHowManyWereNotImported() throws {
+    func testAnArchiveWithOtherBooksBesideTheDAISYFolderNamesThem() throws {
         var entries: [String: Data] = [:]
         for (path, data) in try Self.talkingBookEntries() { entries["Ferry/\(path)"] = data }
         entries["reader.epub"] = Data("not really an EPUB".utf8)
@@ -398,7 +398,7 @@ final class DAISYPackageImportTests: XCTestCase {
             imported.originalKeptNotice,
             "The original file was kept: TextMouth imported the audio of “Ferry Timetables of the Outer Sound” "
                 + "from the archive “\(archive.lastPathComponent)”, and the archive is the only copy of its text. "
-                + "The archive also holds 2 other books that were not imported; unzip it to import them."
+                + "Not imported from the archive: “handout.pdf” and “reader.epub”. To import the rest, unzip the archive."
         )
     }
 
@@ -421,8 +421,76 @@ final class DAISYPackageImportTests: XCTestCase {
             imported.originalKeptNotice,
             "The original file was kept: TextMouth imported only the DAISY book “Ferry Timetables of the Outer Sound” "
                 + "from the archive “\(archive.lastPathComponent)”. "
-                + "The archive also holds 1 other book that was not imported; unzip it to import it."
+                + "Not imported from the archive: “reader.epub”. To import the rest, unzip the archive."
         )
+    }
+
+    /// The same with the DAISY book's files at the archive's top level, or the
+    /// other book in the DAISY book's own folder: the archive holds the only
+    /// copy of the other book, and Delete After Import took it along (B261).
+    /// The deletion runs with the Trash off, so a regression removes only this
+    /// test's file.
+    @MainActor
+    func testABookAmongTheFilesOfADAISYBookKeepsTheArchive() throws {
+        keepDeletionsOutOfTheTrash()
+        var talkingBook = try Self.talkingBookEntries()
+        talkingBook["content/timetables.xml"] = nil
+        for (folder, other, name) in [
+            ("", "reader.epub", "reader.epub"), ("", "Extras/reader.epub", "reader.epub"), ("Ferry/", "Ferry/reader.epub", "reader.epub"),
+            ("", "tides/almanac.opf", "tides"), ("", "Shelf.zip", "Shelf.zip"), ("", "Talks/interview.wav", "interview.wav")
+        ] {
+            // Sound that can be read, or else any bytes: nothing opens them. The import takes the first package file listed.
+            var entries = [other: other.hasSuffix(".wav") ? talkingBook["content/timetables.wav"] : Data("another book".utf8)].compactMapValues { $0 }
+            for (path, data) in talkingBook { entries[folder + path] = data }
+            let archive = try makeTemporaryZip(
+                prefix: "DAISYBesideABook", orderedEntries: entries.sorted { $0.key < $1.key }.map { TestZIPEntry($0.key, $0.value) }
+            )
+            addTeardownBlock { try? FileManager.default.removeItem(at: archive) }
+            XCTAssertTrue(DAISYParser.isDAISYZip(url: archive), other)
+            let model = LibraryViewModel(initializeServices: false)
+            model.library = Library()
+            model.offersTranscription = { _ in false }
+
+            let imported = try FileImportService.importDAISYAudioZipWithReport(from: archive, toFolder: folderPath)
+            withImportDeleteBehavior(.deleteAfterImport) {
+                model.completeSingleImportedBook(imported, originalURL: archive)
+            }
+
+            XCTAssertTrue(FileManager.default.fileExists(atPath: archive.path), "\(other) went with the archive")
+            XCTAssertEqual(
+                model.errorMessage?.hasSuffix("Not imported from the archive: “\(name)”. To import the rest, unzip the archive."), true,
+                "\(other): \(model.errorMessage ?? "nothing said")"
+            )
+        }
+    }
+
+    /// What belongs to a talking book is nothing left behind: its navigation
+    /// files and covers, a track that lies in another folder than its SMIL
+    /// file says, the sound of its headings, and a package of the other DAISY
+    /// version for the same files. When the archive lists another book first,
+    /// that one is imported, and the names say what really stayed (B261).
+    func testOnlyWhatIsNoPartOfTheDAISYBookIsLeftInTheArchive() {
+        let smil = "<smil><body><par><audio src=\"audio/one.mp3\"/></par></body></smil>"
+        let ncx = "<ncx><navMap><navPoint><navLabel><audio src=\"labels.mp3\"/></navLabel></navPoint></navMap></ncx>"
+        let book = [
+            "ncc.html": "<html/>", "book.opf": "<package/>", "book.ncx": ncx, "one.smil": smil, "one.mp3": "", "labels.mp3": "",
+            "cover.jpg": "", "book.css": "", "._ncc.html": "", "__MACOSX/reader.epub": ""
+        ]
+        /// The names left in an archive of `files`.
+        func left(_ files: [String: String], takingOnlyAudio: Bool = true) -> [String] {
+            FileImportService.daisyArchiveLeftovers(
+                of: InMemoryDAISYPackage(files), archiveName: "Soundings.zip", takingOnlyAudio: takingOnlyAudio
+            ).otherBooks
+        }
+
+        XCTAssertEqual(left(book), [])
+        XCTAssertEqual(left(book.merging(["two.mp3": "", "afterword.html": ""]) { $1 }), ["afterword.html", "two.mp3"])
+        // The whole archive becomes the book's file: its pages are the book's, and an EPUB is not.
+        XCTAssertEqual(left(book.merging(["page.html": "", "reader.epub": ""]) { $1 }, takingOnlyAudio: false), ["reader.epub"])
+        // Two package files in one folder are two books.
+        XCTAssertEqual(left(["a.opf": "", "a.ncx": ncx, "b.opf": ""]), ["b.opf"])
+        // "Appendix/ncc.html" is listed before "ncc.html", so it is the book imported. The other goes by its first package file.
+        XCTAssertEqual(left(book.merging(["Appendix/ncc.html": "<html/>", "Appendix/more.epub": ""]) { $1 }), ["book.opf", "more.epub"])
     }
 
     /// An archive holding a DAISY book without audio is imported whole, the
@@ -436,6 +504,22 @@ final class DAISYPackageImportTests: XCTestCase {
         XCTAssertFalse(imported.tookOnlyPartOfOriginal)
         XCTAssertTrue(imported.mayDeleteOriginal)
         XCTAssertNil(imported.originalKeptNotice)
+    }
+
+    /// Another book in such an archive would be out of reach inside the DAISY
+    /// book's package, and gone with it one day, so the archive stays and the
+    /// other book is named (B261).
+    func testADAISYArchiveWithoutAudioKeepsAnotherBook() throws {
+        var entries = Fixtures.packageBook.mapValues { Data($0.utf8) }
+        entries["reader.epub"] = Data("not really an EPUB".utf8)
+        let archive = try makeArchive(entries)
+
+        let imported = try FileImportService.importFileWithReport(from: archive, toFolder: folderPath)
+
+        XCTAssertFalse(imported.mayDeleteOriginal)
+        XCTAssertEqual(
+            imported.originalKeptNotice?.hasSuffix("Not imported from the archive: “reader.epub”. To import the rest, unzip the archive."), true
+        )
     }
 
     // MARK: - Folders of Tracks
@@ -705,17 +789,21 @@ final class DAISYPackageImportTests: XCTestCase {
     /// an EPUB imports three books, each once: each DAISY book as one
     /// package holding every file it needs, with none of the files in its
     /// folder (notes, unused audio) imported as books of their own, and
-    /// macOS's `__MACOSX` copies passed over. Both DAISY books read in full
-    /// once the archive's extraction is gone.
+    /// macOS's `__MACOSX` copies passed over. The notes and the audio are
+    /// named, and keep the archive, their only copy (B261). Both DAISY books
+    /// read in full once the archive's extraction is gone.
     func testArchiveOfTwoPackagedBooksAndAnEPUBImportsEachBookOnce() throws {
-        let archive = try makeArchive(Self.twoPackagedBooksAndAnEPUB())
+        let archive = try makeArchive(Self.twoPackagedBooksAndAnEPUB(with: Fixtures.unrelatedFiles))
         XCTAssertFalse(DAISYParser.isDAISYZip(url: archive))
 
         let result = try FileImportService.importZip(from: archive, toFolder: folderPath)
 
-        XCTAssertEqual(result.failures, [])
+        let passedOver = "Not imported from the archive: “notes.txt” and “unused.mp3”. To import the rest, unzip the archive."
+        XCTAssertEqual(
+            result.failures, ["Ferry Timetables", "Rope Splicing"].map { ZipImportFailure(fileName: $0, message: passedOver) }
+        )
+        XCTAssertTrue(result.keepsOriginal)
         XCTAssertEqual(result.incompleteBooks, [])
-        XCTAssertNil(result.failureSummary)
         XCTAssertEqual(result.books.map(\.format.rawValue).sorted(), ["daisy", "daisy", "epub"])
         XCTAssertEqual(try folderEntries(), Set(result.books.map(\.tmbDirectoryName)))
         let navigationBook = try XCTUnwrap(result.books.first { $0.title == "Notes on Rope Splicing" })
@@ -1135,13 +1223,13 @@ final class DAISYPackageImportTests: XCTestCase {
     }
 
     /// The archive the batch tests import: two DAISY books, each in a folder
-    /// of its own beside files that are not books (notes, unused audio, a
-    /// DTD, a hidden file), an EPUB in another folder, and the copies macOS
-    /// adds under `__MACOSX`, which begin as AppleDouble files do.
-    private static func twoPackagedBooksAndAnEPUB() throws -> [String: Data] {
+    /// of its own beside the files `strays`, an EPUB in another folder, and
+    /// the copies macOS adds under `__MACOSX`, which begin as AppleDouble
+    /// files do.
+    private static func twoPackagedBooksAndAnEPUB(with strays: [String: String] = [:]) throws -> [String: Data] {
         let appleDouble = Data([0x00, 0x05, 0x16, 0x07, 0x00, 0x02, 0x00, 0x00])
-        return archiveEntries(Fixtures.files(Fixtures.navigationBook, changing: Fixtures.unrelatedFiles), inFolder: "Rope Splicing")
-            .merging(archiveEntries(Fixtures.files(Fixtures.packageBook, changing: Fixtures.unrelatedFiles), inFolder: "Ferry Timetables")) { first, _ in first }
+        return archiveEntries(Fixtures.files(Fixtures.navigationBook, changing: strays), inFolder: "Rope Splicing")
+            .merging(archiveEntries(Fixtures.files(Fixtures.packageBook, changing: strays), inFolder: "Ferry Timetables")) { first, _ in first }
             .merging([
                 "Novels/Alice.epub": try Data(contentsOf: requireFile("alice.epub")),
                 "__MACOSX/Rope Splicing/._ncc.html": appleDouble,

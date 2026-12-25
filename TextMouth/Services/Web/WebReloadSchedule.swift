@@ -220,29 +220,54 @@ struct ReloadedBookFile {
     /// Where the file the reload replaced waits.
     let aside: URL
 
-    /// Moves the book's file at `place` aside, into the folder holding
-    /// `newFile`, and `newFile` into its place, under the book's own file
-    /// name, so the row's path stands. It is on the disk first (B174).
+    /// Copies the book's file at `place` aside, into the folder holding
+    /// `newFile`, and moves `newFile` into its place, under the book's own file
+    /// name, so the row's path stands. It is on the disk first (B174), and the
+    /// book has a whole file at every moment.
     /// - Throws: the file system's error, with the book's file where it was.
     static func install(_ newFile: URL, inPlaceOf place: URL) throws -> ReloadedBookFile {
-        try SavedFile.flushAllToDisk(at: newFile)
-        let files = FileManager.default
         let aside = newFile.deletingLastPathComponent().appendingPathComponent("replaced-" + UUID().uuidString) // l10n: no (a working file's name)
-        try files.moveItem(at: place, to: aside)
+        try FileManager.default.copyItem(at: place, to: aside)
         do {
-            try files.moveItem(at: newFile, to: place)
+            try move(newFile, over: place)
         } catch {
-            try? files.moveItem(at: aside, to: place)
+            // The copy of a file locked in the Finder is locked as well.
+            SavedFile.unlock(aside)
+            try? FileManager.default.removeItem(at: aside)
             throw error
         }
         return ReloadedBookFile(place: place, aside: aside)
     }
 
-    /// Puts the replaced file back in the book's place, over the new one.
+    /// Puts the replaced file back in the book's place, over the new one. The
+    /// new one stays there where that fails: before, it was deleted first, and
+    /// the book was then left without any file (B253).
     func putBack() {
-        let files = FileManager.default
-        try? files.removeItem(at: place)
-        try? files.moveItem(at: aside, to: place)
+        do {
+            try Self.move(aside, over: place)
+        } catch {
+            DiagnosticLog.event(
+                .storage, "WEB_RELOAD_NOT_PUT_BACK: \(place.lastPathComponent): \(ErrorLogDescription.logDescription(of: error))"
+            )
+        }
+    }
+
+    /// Moves `file` to `place`, over the file there, in one step and once it is
+    /// on the disk. From another volume, as a download for a library on an
+    /// external disk is, it is first copied beside `place`, under a hidden name.
+    /// - Throws: the file system's error, with the file at `place` as it was.
+    private static func move(_ file: URL, over place: URL) throws {
+        try SavedFile.flushAllToDisk(at: file)
+        do {
+            try SavedFile.renameReplacing(file, place)
+        } catch POSIXError.EXDEV {
+            let copy = place.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).reloaded") // l10n: no (a working file's name)
+            defer { try? FileManager.default.removeItem(at: copy) }
+            try FileManager.default.copyItem(at: file, to: copy)
+            try SavedFile.flushAllToDisk(at: copy)
+            try SavedFile.renameReplacing(copy, place)
+            try? FileManager.default.removeItem(at: file)
+        }
     }
 
     /// Lets the replaced file go: the re-read committed the new one.
