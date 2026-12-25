@@ -320,7 +320,9 @@ final class PhoneImportCopier: ObservableObject {
            let sentence = PhoneImportWording.starting(urls) {
             PhoneAnnouncer.say(sentence)
         }
-        enqueue(Request(urls: urls, destination: .opened(route)))
+        // The volumes of an archive sent one by one join what the Inbox already holds of it (B281).
+        let all = PhoneSentFiles.withVolumes(urls, in: sentFiles.inbox, busy: busyFiles)
+        enqueue(Request(urls: all, destination: .opened(route)))
     }
 
     /// Gives the files held to the library, once it has started.
@@ -373,10 +375,12 @@ final class PhoneImportCopier: ObservableObject {
         }
     }
 
+    /// The files waiting to be copied, being copied, or being imported, held ones aside.
+    private var busyFiles: [URL] { waiting.flatMap(\.urls) + (run?.sources ?? []) + sentFiles.underWay }
+
     /// Publishes the files of the Inbox, `found`, that nothing imports now.
     private func showKeptFiles(among found: [PhoneSentFiles.Kept]) {
-        let busy = holding.heldFiles + waiting.flatMap(\.urls) + (run?.sources ?? []) + sentFiles.underWay
-        let names = Set(busy.map(\.lastPathComponent))
+        let names = Set((holding.heldFiles + busyFiles).map(\.lastPathComponent))
         let kept = found.filter { !names.contains($0.id) }
         if kept != keptFiles { keptFiles = kept }
     }

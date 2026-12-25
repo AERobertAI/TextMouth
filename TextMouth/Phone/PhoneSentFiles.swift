@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthArchives
 import TextMouthBase
 import TextMouthParsers
 
@@ -161,6 +162,42 @@ struct PhoneSentFiles {
         guard whole.isEmpty || save() else { return nil }
         batches = []
         return (whole, fates.values.filter(\.isUntold).map(\.file))
+    }
+
+    // MARK: Volumes
+
+    /// `files`, sent or sent again, with the other volumes of their RAR archives that the Inbox already holds (B281):
+    /// volumes sent one by one come together there, since each on its own could only fail. Of each set the first
+    /// volume and those that follow it without a gap are taken. Files that are `busy` are being imported already and
+    /// are left. A file that is no volume, and a volume whose first is not there, adds nothing. It reads the Inbox's
+    /// names only.
+    static func withVolumes(_ files: [URL], in inbox: URL?, busy: [URL]) -> [URL] {
+        let volumes = files.filter {
+            (RARVolumeNames.isFirstVolume($0.lastPathComponent) || RARVolumeNames.isLaterVolume($0.lastPathComponent))
+                && inbox.map { folder in PhoneImportCopyPlan.isInside($0, folder: folder) } == true
+        }
+        guard !volumes.isEmpty else { return files }
+        let held = Dictionary(
+            contents(of: inbox).map { (CompanionFiles.caseFolded($0.lastPathComponent), $0) }, uniquingKeysWith: { first, _ in first }
+        )
+        var taken = Set((files + busy).map { CompanionFiles.caseFolded($0.lastPathComponent) })
+        var all = files
+        /// Adds `file` unless it is among them already.
+        func take(_ file: URL) {
+            if taken.insert(CompanionFiles.caseFolded(file.lastPathComponent)).inserted { all.append(file) }
+        }
+        for volume in volumes {
+            let name = volume.lastPathComponent
+            let firstName = RARVolumeNames.isLaterVolume(name) ? RARVolumeNames.firstName(ofSetWith: name) : name
+            guard let first = held[CompanionFiles.caseFolded(firstName)] else { continue }
+            let later = RARVolumeNames.laterVolumes(after: first.lastPathComponent, stoppingAtGap: true) {
+                held[CompanionFiles.caseFolded($0)]
+            }
+            guard !later.isEmpty || RARVolumeNames.isLaterVolume(name) else { continue }
+            take(first)
+            later.forEach { take($0.item) }
+        }
+        return all
     }
 
     // MARK: Trying Again

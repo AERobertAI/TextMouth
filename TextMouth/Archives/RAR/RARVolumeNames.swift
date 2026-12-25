@@ -115,6 +115,67 @@ package enum RARVolumeNames {
             }
         }
     }
+
+    /// Whether `name` is a volume of the newer naming, "book.part1.rar" or a later one.
+    package static func isPartName(_ name: String) -> Bool {
+        partNumber(of: name) != nil
+    }
+
+    /// The number of a ".partN.rar" name; nil for any other name.
+    private static func partNumber(of name: String) -> Int? {
+        let lowered = name.lowercased() as NSString
+        guard lowered.pathExtension == "rar" else { return nil }
+        let stem = lowered.deletingPathExtension
+        guard let part = stem.range(of: ".part", options: .backwards) else { return nil }
+        return Int(stem[part.upperBound...])
+    }
+
+    /// Whether `name` is a volume of an archive that starts with a ".rar" file: a ".rar" that is no later volume.
+    package static func isFirstVolume(_ name: String) -> Bool {
+        (name as NSString).pathExtension.lowercased() == "rar" && !isLaterVolume(name)
+    }
+
+    /// The name of the volume after `name` in one naming: "book.part2.rar" by parts, "book.r00" by the older.
+    package static func next(after name: String, byParts: Bool) -> String? {
+        byParts ? nextNew(after: name) : nextOld(after: name)
+    }
+
+    /// The name of the first volume of the set the later volume `later` belongs to: "book.part1.rar" for
+    /// "book.part3.rar", with the number's width kept, and "book.rar" for "book.r00".
+    package static func firstName(ofSetWith later: String) -> String {
+        let stem = (later as NSString).deletingPathExtension
+        guard partNumber(of: later) != nil, let part = stem.range(of: ".part", options: [.backwards, .caseInsensitive]) else {
+            return stem + ".rar"
+        }
+        let width = stem[part.upperBound...].count
+        let one = String(repeating: "0", count: max(0, width - 1)) + "1"
+        return String(stem[..<part.upperBound]) + one + "." + (later as NSString).pathExtension
+    }
+
+    /// The most names followed past a first volume, more than any archive here holds (`ArchiveReaderLimits.volumes`
+    /// refuses long before): a set with a volume missing is followed no further than this.
+    private static let longestSet = 1_000
+
+    /// The later volumes of the set that starts with `first`, each with the name a reader looks for, in order. `find`
+    /// gives what is kept under a name, or nil. With `stoppingAtGap`, the walk ends at the first name with nothing;
+    /// without, it goes past it, so that a set with a volume missing is still taken as one.
+    package static func laterVolumes<Item>(
+        after first: String, stoppingAtGap: Bool, find: (_ expected: String) -> Item?
+    ) -> [(name: String, item: Item)] {
+        let byParts = isPartName(first)
+        var found: [(name: String, item: Item)] = []
+        var name = first
+        for _ in 0..<longestSet {
+            guard let expected = next(after: name, byParts: byParts) else { break }
+            name = expected
+            if let item = find(expected) {
+                found.append((expected, item))
+            } else if stoppingAtGap {
+                break
+            }
+        }
+        return found
+    }
 }
 
 /// The volumes of an archive kept as files beside each other: the first is
@@ -128,6 +189,8 @@ package final class RARFileVolumes: RARVolumeProvider {
     /// Whether the volumes follow the older naming; nil until the second
     /// volume shows which.
     private var usesOldNames: Bool?
+    /// The last volume found, by its index, when a later one was asked for and no file had its name.
+    private var lastFoundBeforeMiss: Int?
 
     /// The volumes that start with the file at `first`.
     package init(first: URL) {
@@ -138,6 +201,16 @@ package final class RARFileVolumes: RARVolumeProvider {
     /// The files of the volumes opened so far.
     package var urls: [URL] { names.map { directory.appendingPathComponent($0) } }
 
+    /// The name of the volume that is missing, as far as the names tell, after opening found one missing: the first
+    /// volume's when the file given is a later one, else the one that follows the last found. Nil when no name is
+    /// known to be missing, as of volumes renamed by hand.
+    package var missingName: String? {
+        let first = names[0]
+        if RARVolumeNames.isLaterVolume(first) { return RARVolumeNames.firstName(ofSetWith: first) }
+        guard let last = lastFoundBeforeMiss else { return nil }
+        return RARVolumeNames.next(after: names[last], byParts: RARVolumeNames.isPartName(first))
+    }
+
     package func volume(at index: Int, oldNames: Bool) throws -> (any ArchiveVolume)? {
         // Volumes are asked for in order; each name comes from the one before.
         while names.count <= index {
@@ -145,7 +218,10 @@ package final class RARFileVolumes: RARVolumeProvider {
             names.append(next)
         }
         let url = directory.appendingPathComponent(names[index])
-        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            lastFoundBeforeMiss = max(index - 1, 0)
+            return nil
+        }
         return try ArchiveFileVolume(url: url)
     }
 

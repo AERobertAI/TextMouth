@@ -1,7 +1,9 @@
 import Foundation
+import TextMouthArchives
 import TextMouthBase
 import TextMouthFeeds
 import TextMouthParsers
+import UniformTypeIdentifiers
 
 // MARK: - The Plan
 
@@ -15,6 +17,12 @@ enum PhoneImportCopyPlan {
     /// scratch copy: `tmp/PhoneImport`. Swept at launch, and once nothing
     /// imports and no question waits.
     static let scratchFolderName = "PhoneImport"
+
+    /// The types of a RAR archive's later volumes of the older naming, ".r00" to ".s99", which no app declares:
+    /// the picker must offer them, or they can't be chosen with their first volume (B281).
+    static let olderVolumeTypes: [UTType] = ["r", "s"].flatMap { letter in
+        (0..<100).compactMap { UTType(filenameExtension: letter + ($0 < 10 ? "0" : "") + String($0)) }
+    }
 
     /// How many times a book's size must be free before it is copied: once
     /// for the scratch copy, once for the library's own copy the shared
@@ -66,6 +74,7 @@ enum PhoneImportCopyPlan {
             }
         }
         var folders = Array(names.indices)
+        for (index, volume) in volumePlaces(forItemsNamed: names, source: source) { folders[index] = volume.first }
         for (pair, files) in companions {
             // Keep an unmatched caption beside selected audio too, under
             // its own name. The importer will explain Attach Transcript.
@@ -79,6 +88,42 @@ enum PhoneImportCopyPlan {
         return folders
     }
 
+    /// The later volumes among `names` that are copied beside the first volume of their archive (B281), by index: the
+    /// first's index, and the name the reader looks for, which is the volume's own save for letter case (an iPhone's
+    /// disk tells "Book.part2" from "book.part2"). The names are followed as the Mac's reader follows them
+    /// (`RARVolumeNames`). A volume of the same folder as its first is preferred; one from another folder joins it
+    /// only when no other first has that first's name, and it is the only volume of its name. A volume that no first
+    /// takes keeps a folder of its own, and its import says which volume is missing.
+    static func volumePlaces(
+        forItemsNamed names: [String], source: (Int) -> URL? = { _ in nil }
+    ) -> [Int: (first: Int, name: String)] {
+        let folded = names.map(CompanionFiles.caseFolded)
+        var later: [String: [Int]] = [:]
+        var firsts: [Int] = []
+        var firstsNamed: [String: Int] = [:]
+        for (index, name) in names.enumerated() {
+            if RARVolumeNames.isLaterVolume(name) {
+                later[folded[index], default: []].append(index)
+            } else if RARVolumeNames.isFirstVolume(name) {
+                firsts.append(index)
+                firstsNamed[folded[index], default: 0] += 1
+            }
+        }
+        guard !later.isEmpty else { return [:] }
+        func folder(_ index: Int) -> String? { source(index)?.deletingLastPathComponent().standardizedFileURL.path }
+        var places: [Int: (first: Int, name: String)] = [:]
+        for first in firsts {
+            let parent = folder(first)
+            let found = RARVolumeNames.laterVolumes(after: names[first], stoppingAtGap: false) { expected -> Int? in
+                let candidates = (later[CompanionFiles.caseFolded(expected)] ?? []).filter { places[$0] == nil }
+                if let near = candidates.first(where: { folder($0) == parent }) { return near }
+                return candidates.count == 1 && firstsNamed[folded[first]] == 1 ? candidates[0] : nil
+            }
+            for volume in found { places[volume.item] = (first, volume.name) }
+        }
+        return places
+    }
+
     /// Where each of the items named `names` is copied, in one pass: the item whose scratch
     /// folder it shares (`folderSharing(forItemsNamed:)`), and the name its copy takes. A copy
     /// keeps its item's own name (a book's title comes from it), except a matching caption or page
@@ -87,8 +132,10 @@ enum PhoneImportCopyPlan {
     /// tells case apart, so `harbour.APNX` picked with `Harbour.azw3` is copied as
     /// `Harbour.apnx`. A folder holds at most one companion per stem and extension.
     static func copyPlaces(forItemsNamed names: [String], source: (Int) -> URL? = { _ in nil }) -> [(folder: Int, name: String)] {
-        folderSharing(forItemsNamed: names, source: source).enumerated().map { index, folder in
+        let volumes = volumePlaces(forItemsNamed: names, source: source)
+        return folderSharing(forItemsNamed: names, source: source).enumerated().map { index, folder in
             guard folder != index else { return (folder, names[index]) }
+            if let volume = volumes[index] { return (folder, volume.name) }
             // Spelled as the book's import spells the page file beside the book's copy
             // (`CompanionFiles.file(beside:withExtension:)`), from the book's own name: a name,
             // not a path, so `isDirectory` spares a look at the disk.
@@ -164,9 +211,10 @@ enum PhoneImportCopyPlan {
         }
         // Match before removing tracks, so a listed WavPack track takes
         // its correction too. A lone correction stays for its own refusal.
-        let books = CompanionFiles.droppingCompanionsChosenWithTheirFiles(
+        // An archive's later volumes are read from its first (B281).
+        let books = RARVolumeNames.droppingLaterVolumes(CompanionFiles.droppingCompanionsChosenWithTheirFiles(
             copies, isCompanion: { $0.pathExtension.lowercased() == OwnAudioFormat.wavPack.companionExtension },
-            companionOf: OwnAudioConverter.companion(of:))
+            companionOf: OwnAudioConverter.companion(of:)))
         guard !used.isEmpty else { return books }
         // Keep the caption beside its track for publishTracks, without also
         // handing it to the library as a standalone text book.

@@ -415,6 +415,37 @@ final class PhoneImportCopyTests: XCTestCase {
         XCTAssertEqual(Set(books.map { $0.deletingLastPathComponent().path }).count, 3, "Each archive has a folder of its own")
     }
 
+    /// Which volumes go beside which first: two sets of one name stay apart by their folders, a gap keeps its set
+    /// together, letter case takes the first's spelling, and a volume without its first, another archive's file, or a
+    /// plain ".rar" numbered like a volume stays where it is.
+    func testVolumesAreGroupedWithTheirOwnFirst() {
+        XCTAssertEqual(
+            copyNames(["Book.part1.rar", "book.PART2.rar", "Old.RAR", "old.r00"]),
+            ["Book.part1.rar", "Book.part2.rar", "Old.RAR", "Old.r00"])
+        XCTAssertEqual(
+            PhoneImportCopyPlan.folderSharing(forItemsNamed: ["a.part2.rar", "a.part1.rar", "a.part4.rar", "b.r00", "a.epub"]),
+            [1, 1, 1, 3, 4], "part4 stays with its set, though part3 is missing; b.r00 has no first")
+        XCTAssertEqual(
+            PhoneImportCopyPlan.folderSharing(forItemsNamed: ["Volume 1.rar", "Volume 2.rar"]), [0, 1])
+        let folders = ["/Users/reader/A", "/Users/reader/B", "/Users/reader/B", "/Users/reader/A"]
+        let names = ["x.part1.rar", "x.part1.rar", "x.part2.rar", "x.part2.rar"]
+        XCTAssertEqual(
+            PhoneImportCopyPlan.folderSharing(forItemsNamed: names) { URL(fileURLWithPath: folders[$0] + "/" + names[$0]) },
+            [0, 1, 1, 0])
+        // From another folder, a volume joins the only first of its name, and none when there are two.
+        let apart = { (index: Int) -> URL? in URL(fileURLWithPath: "/Users/reader/\(index)/file") }
+        XCTAssertEqual(PhoneImportCopyPlan.folderSharing(forItemsNamed: ["y.part1.rar", "y.part2.rar"], source: apart), [0, 0])
+        XCTAssertEqual(
+            PhoneImportCopyPlan.folderSharing(forItemsNamed: ["y.part1.rar", "y.part1.rar", "y.part2.rar"], source: apart),
+            [0, 1, 2])
+    }
+
+    /// The picker offers the older naming's volumes, which have no declared type.
+    func testThePickerCanChooseOldVolumes() {
+        let extensions = Set(PhoneImportCopyPlan.olderVolumeTypes.compactMap(\.preferredFilenameExtension))
+        XCTAssertTrue(extensions.isSuperset(of: ["r00", "r99", "s00"]))
+    }
+
     // MARK: - Helpers
 
     /// The names the items named `names` are copied under, as a run plans them.

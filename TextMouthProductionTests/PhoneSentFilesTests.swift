@@ -379,4 +379,39 @@ final class PhoneSentFilesTests: XCTestCase {
             "The files stay on this iPhone until they are imported or you remove them. Settings lists them under Storage."
         )
     }
+
+    // MARK: - Volumes (B281)
+
+    /// A volume sent alone brings the others the Inbox holds with it, up to the first gap, and none that is being
+    /// imported; a file that is no volume, a volume without its first, and another app's file bring nothing.
+    func testAVolumeSentAloneBringsTheOthersTheInboxHolds() throws {
+        let files = try receive("Dune.part1.rar", "Dune.part2.rar", "Dune.part3.rar", "Emma.rar", "Emma.r00", "Alone.part2.rar", "Note.txt")
+        func taken(_ sent: [URL], busy: [URL] = []) -> [String] {
+            names(PhoneSentFiles.withVolumes(sent, in: inbox, busy: busy))
+        }
+        XCTAssertEqual(taken([files[1]]), ["Dune.part1.rar", "Dune.part2.rar", "Dune.part3.rar"])
+        XCTAssertEqual(taken([files[0]]), ["Dune.part1.rar", "Dune.part2.rar", "Dune.part3.rar"])
+        XCTAssertEqual(taken([files[4]]), ["Emma.r00", "Emma.rar"])
+        XCTAssertEqual(taken([files[5]]), ["Alone.part2.rar"])
+        XCTAssertEqual(taken([files[6]]), ["Note.txt"])
+        XCTAssertEqual(taken([files[2]], busy: [files[1]]), ["Dune.part1.rar", "Dune.part3.rar"])
+        let elsewhere = scratch.appendingPathComponent("Dune.part2.rar")
+        XCTAssertEqual(PhoneSentFiles.withVolumes([elsewhere], in: inbox, busy: []), [elsewhere])
+
+        try FileManager.default.removeItem(at: files[1])
+        XCTAssertEqual(taken([files[2]]), ["Dune.part1.rar", "Dune.part3.rar"], "part2 is missing, and the import says so")
+    }
+
+    /// Every volume stays in the Inbox while the archive fails, and all go only once its book is in the library.
+    func testAllVolumesStayUntilTheBookIsInTheLibrary() throws {
+        let files = try receive("Dune.part1.rar", "Dune.part2.rar")
+        let copies = copies(of: files)
+        for cameIn in [false, true] {
+            var sent = PhoneSentFiles(inbox: inbox)
+            sent.handOver(files, copiedTo: copies, books: [copies[0]], cancellation: ImportCancellation())
+            _ = sent.ended(copies[0], cameIn: cameIn)
+            XCTAssertEqual(gone(&sent), cameIn ? ["Dune.part1.rar", "Dune.part2.rar"] : [])
+        }
+    }
+
 }

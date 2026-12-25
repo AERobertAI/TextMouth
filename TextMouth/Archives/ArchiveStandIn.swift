@@ -22,6 +22,8 @@ extension RARError: LocalizedError, LogDescribing {
             return RARWording.tooLarge
         case .missingVolume:
             return RARWording.missingVolume
+        case .missingVolumeNamed(let name):
+            return RARWording.missingVolume(named: name)
         }
     }
 
@@ -59,6 +61,11 @@ package enum RARWording {
     package static var tooLarge: String {
         // Translators: Why a RAR archive could not be opened: it is larger than TextMouth can open.
         InterfaceText.line("rar.tooLarge", "The RAR archive is too large for TextMouth to open.")
+    }
+    /// A multi-volume RAR archive whose part `name` is missing.
+    package static func missingVolume(named name: String) -> String {
+        // Translators: Why a RAR archive could not be opened: it comes in several files (parts), and the one named is not among them. The argument is that file's name. What to do follows: the parts must be chosen together.
+        InterfaceText.line("rar.missingVolumeNamed", "The RAR archive has several parts, and “\(name)” is missing. Put all the parts in one folder, then choose them together.")
     }
     /// A multi-volume RAR archive with a part missing.
     package static var missingVolume: String {

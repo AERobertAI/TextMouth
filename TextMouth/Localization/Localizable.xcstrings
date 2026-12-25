@@ -630841,6 +630841,162 @@
         }
       }
     },
+    "rar.missingVolumeNamed" : {
+      "comment" : "Why a RAR archive could not be opened: it comes in several files (parts), and the one named is not among them. The argument is that file's name. What to do follows: the parts must be chosen together.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "أرشيف RAR مكوّن من عدة أجزاء، والجزء «%@» مفقود. ضع كل الأجزاء في مجلد واحد، ثم اخترها معًا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR আর্কাইভটির কয়েকটি অংশ আছে, আর “%@” পাওয়া যাচ্ছে না। সব অংশ একটি ফোল্ডারে রেখে একসঙ্গে বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Das RAR-Archiv besteht aus mehreren Teilen, und „%@“ fehlt. Legen Sie alle Teile in einen Ordner und wählen Sie sie dann gemeinsam aus."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The RAR archive has several parts, and “%@” is missing. Put all the parts in one folder, then choose them together."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El archivo RAR tiene varias partes y falta «%@». Pon todas las partes en una misma carpeta y después selecciónalas juntas."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آرشیو RAR چند بخش دارد و «%@» موجود نیست. همهٔ بخش‌ها را در یک پوشه بگذارید و سپس آن‌ها را با هم انتخاب کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "L’archive RAR est en plusieurs parties et « %@ » manque. Mettez toutes les parties dans un même dossier, puis sélectionnez-les ensemble."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ארכיון ה-RAR מורכב מכמה חלקים, ו-\"%@\" חסר. שימו את כל החלקים בתיקייה אחת ובחרו אותם יחד."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR आर्काइव के कई भाग हैं और “%@” नहीं मिला। सभी भाग एक फ़ोल्डर में रखें, फिर उन्हें एक साथ चुनें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Arsip RAR ini terdiri dari beberapa bagian, dan “%@” tidak ada. Simpan semua bagian dalam satu folder, lalu pilih semuanya sekaligus."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "L’archivio RAR è diviso in più parti e manca «%@». Metti tutte le parti in una sola cartella, poi selezionale insieme."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR アーカイブは複数の部分に分かれていますが、「%@」がありません。すべての部分を 1 つのフォルダに置いて、まとめて選択してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR 압축 파일이 여러 부분으로 나뉘어 있는데 “%@” 파일이 없습니다. 모든 부분을 한 폴더에 넣은 다음 함께 선택하세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het RAR-archief bestaat uit meerdere delen en ‘%@’ ontbreekt. Zet alle delen in één map en kies ze dan samen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Archiwum RAR składa się z kilku części, a brakuje „%@”. Umieść wszystkie części w jednym folderze, a potem wybierz je razem."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O arquivo RAR tem várias partes e falta “%@”. Coloque todas as partes em uma pasta e depois selecione todas juntas."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Архив RAR состоит из нескольких частей, и части «%@» нет. Поместите все части в одну папку, а затем выберите их вместе."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR-arkivet består av flera delar och ”%@” saknas. Lägg alla delar i en mapp och välj dem sedan tillsammans."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไฟล์เก็บถาวร RAR มีหลายส่วน แต่ไม่มี “%@” ใส่ทุกส่วนไว้ในโฟลเดอร์เดียวกัน แล้วเลือกทั้งหมดพร้อมกัน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR arşivi birkaç parçadan oluşuyor ve “%@” eksik. Tüm parçaları tek bir klasöre koyun, sonra hepsini birlikte seçin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Архів RAR складається з кількох частин, і частини «%@» немає. Помістіть усі частини в одну папку, а потім виберіть їх разом."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR آرکائیو کے کئی حصے ہیں، اور “%@” موجود نہیں۔ تمام حصے ایک فولڈر میں رکھیں، پھر انہیں ایک ساتھ منتخب کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tệp lưu trữ RAR gồm nhiều phần và thiếu “%@”. Hãy để tất cả các phần trong một thư mục rồi chọn chúng cùng lúc."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "该 RAR 归档分为多个部分，缺少“%@”。请将所有部分放在同一个文件夹中，然后一起选择它们。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "該 RAR 封存檔分為多個部分，缺少「%@」。請將所有部分放在同一個檔案夾中，然後一起選擇它們。"
+          }
+        }
+      }
+    },
     "rar.passwordProtected" : {
       "comment" : "Why a RAR archive could not be imported: it is protected by a password.",
       "extractionState" : "manual",

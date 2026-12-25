@@ -196,7 +196,14 @@ package enum OwnArchives {
         switch kind(ofFileAt: url) {
         case .sevenZip: return try SevenZipArchive(fileAt: url, password: password)
         case .tar: return try TarArchive(fileAt: url)
-        case .rar, nil: return try RARArchive(volumes: RARFileVolumes(first: url), password: password)
+        case .rar, nil:
+            let volumes = RARFileVolumes(first: url)
+            do {
+                return try RARArchive(volumes: volumes, password: password)
+            } catch RARError.missingVolume {
+                // Say which one, where the names tell.
+                throw volumes.missingName.map(RARError.missingVolumeNamed) ?? RARError.missingVolume
+            }
         }
     }
 
@@ -263,7 +270,7 @@ extension RARError: OwnArchiveError {
         case .wrongPasswordOrDamaged: return .wrongPasswordOrDamaged
         case .unsupported: return .unsupported
         case .tooLarge: return .tooLarge
-        case .missingVolume: return .missingVolume
+        case .missingVolume, .missingVolumeNamed: return .missingVolume
         }
     }
 

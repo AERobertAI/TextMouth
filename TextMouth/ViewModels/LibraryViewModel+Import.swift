@@ -153,7 +153,7 @@ extension LibraryViewModel {
         for url in chosenBookSources(urls) {
             if FileImportService.isBookPackage(url) {
                 openTMBPackage(from: url)
-            } else if ArchiveInspection.isArchive(named: url.lastPathComponent) {
+            } else if Self.importsAsArchive(url) {
                 importZipAsync(from: url, toFolder: "", origin: origin)
             } else {
                 importBooks(in: url, toFolder: "", origin: origin, openAfterImport: true)
@@ -170,6 +170,14 @@ extension LibraryViewModel {
             presentAlert(notice, title: TranscriptionWording.attachCommandTitle, keeping: kept)
         }
         return sources.books
+    }
+
+    /// Whether `url` goes to the archive import: an archive by its name, or a later volume of an older-named RAR set
+    /// (".r00", ".s00") chosen without its first, so that it is refused in the archive's words, which name the first.
+    nonisolated static func importsAsArchive(_ url: URL) -> Bool {
+        let name = url.lastPathComponent
+        return ArchiveInspection.isArchive(named: name)
+            || RARVolumeNames.isLaterVolume(name) && ["r", "s"].contains((name as NSString).pathExtension.lowercased().prefix(1))
     }
 
     /// Those of `urls` that are imported as books of their own, and the
@@ -1391,7 +1399,7 @@ extension LibraryViewModel {
                     opensReader: !hasOpenedPackage
                 )
                 hasOpenedPackage = true
-            } else if ArchiveInspection.isArchive(named: url.lastPathComponent) {
+            } else if Self.importsAsArchive(url) {
                 importZipAsync(
                     from: url,
                     toFolder: folderPath,
