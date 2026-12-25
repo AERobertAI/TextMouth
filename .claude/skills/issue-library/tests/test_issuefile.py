@@ -71,6 +71,28 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(messages(issuefile.check_comments(issue)),
                          ["the heading gives no line count: '### 2026-11-17, the user, 1 line'"])
 
+    def test_a_heading_may_name_a_commit_and_branch_and_old_headings_stay_valid(self) -> None:
+        text = (B16
+                + "\n### 2026-11-16, floatrender, 1 line\n\nOld comment.\n"
+                + "\n### 2026-11-17, floatrender, at abc1234 (fix/float64-render), 1 line\n\nOn a branch.\n"
+                + "\n### 2026-11-18, floatrender, at def5678, 1 line\n\nDetached.\n")
+        issue = issuefile.parse("x", text)
+        self.assertEqual(issue.problems, [])
+        self.assertEqual(issuefile.check_comments(issue), [])
+        self.assertEqual([(c.author, c.commit, c.branch, c.count) for c in issue.comments], [
+            ("floatrender", "", "", 1),
+            ("floatrender", "abc1234", "fix/float64-render", 1),
+            ("floatrender", "def5678", "", 1),
+        ])
+        self.assertEqual(
+            issuefile.comment_heading("2026-11-17", "floatrender", "On a branch.", "abc1234", "fix/float64-render"),
+            "### 2026-11-17, floatrender, at abc1234 (fix/float64-render), 1 line",
+        )
+        self.assertEqual(
+            issuefile.comment_heading("2026-11-18", "floatrender", "Detached.", "def5678"),
+            "### 2026-11-18, floatrender, at def5678, 1 line",
+        )
+
     def test_headings_in_fenced_code_are_text(self) -> None:
         text = B16 + "\n### 2026-11-16, x\n\n```\n## Comments\n# not a heading\n```\n"
         issue = issuefile.parse("x", text)
