@@ -129,16 +129,56 @@ struct SyncSkippedHeadingsValue: Codable, Equatable, Sendable {
     }
 
     /// Writes the three lists to `book`, an empty one as none.
+    ///
+    /// A skip that waited on the other device, whose text lacks its heading, is written as one that names it: the text here
+    /// may have the heading. The book's next load then looks for it by its words, as for every skip, and lets it wait here
+    /// if they are not there (`PlaceRelocator.relocate(_:within:)`). Written as waiting, it would name its heading again
+    /// only at the very numbers it had on the device where it was skipped (B211).
     func write(to book: inout Book) {
-        if !skipped.isEmpty {
-            // The headings make the IDs, in step.
-            book.setSkippedHeadings(skipped)
-        } else if !ids.isEmpty {
+        if skipped.isEmpty, !ids.isEmpty {
             // A row that holds IDs alone, as an older build wrote it.
             book.skippedHeadingIDs = ids
+            book.waitingSkippedHeadings = SkippedHeading.stored(waiting)
         } else {
-            book.setSkippedHeadings(nil)
+            // The headings make the IDs, in step.
+            book.setSkippedHeadings(skipped + waiting)
+            book.waitingSkippedHeadings = nil
         }
-        book.waitingSkippedHeadings = waiting.isEmpty ? nil : waiting
+    }
+
+    /// Whether this value and `other` skip the same headings, each as its device's version of the book's text has them
+    /// (B211). A device moves its skips with their headings when its text changes, so the lists of one choice differ in
+    /// their numbers, in their order, and in which skips wait for a heading that one of the texts lacks. Taken for a
+    /// change, the renumbered list was sent, dated now, and undid what the listener had skipped elsewhere since.
+    func skipsTheSame(as other: SyncSkippedHeadingsValue) -> Bool {
+        let mine = choices
+        var left = other.choices
+        // IDs that name no heading are in neither list, so two empty ones say nothing.
+        guard !mine.isEmpty, mine.count == left.count else { return false }
+        return mine.allSatisfy { skip in
+            guard let place = left.firstIndex(where: skip.isOfSameHeading) else { return false }
+            left.remove(at: place)
+            return true
+        }
+    }
+
+    /// Every heading the listener chose to skip: those the text has, by the headings or the IDs alone, and those that wait.
+    private var choices: [SkippedHeading] {
+        (SkippedHeading.inStep(with: ids, keeping: skipped) ?? []) + waiting
+    }
+}
+
+private extension SkippedHeading {
+    /// Whether this skip and `other` are of one heading, perhaps in two versions of the book's text: by its ID in one text,
+    /// and otherwise by its words, those around its start. A new version may name the heading otherwise, or give it another
+    /// level, and may change what stands on one side of it, but not all of that at once: then the two count as different.
+    func isOfSameHeading(as other: SkippedHeading) -> Bool {
+        guard unknownKeys == other.unknownKeys else { return false }
+        if id == other.id { return true }
+        guard let words = anchor, let others = other.anchor else { return false }
+        let sameAfter = !words.after.isEmpty && words.after == others.after
+        if sameAfter && words.before == others.before { return true }
+        let sameBefore = !words.before.isEmpty && words.before == others.before
+        return level == other.level && label == other.label && (sameAfter || sameBefore)
     }
 }

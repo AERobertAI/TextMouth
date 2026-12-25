@@ -686,11 +686,17 @@ extension SyncValueCoding {
     /// A place with its words is one value wherever its numbers put it (B197). Each device counts them in its own
     /// version of the book's text, and moves its places by their words when that text changes. So a reading is told by
     /// its date, and a bookmark by its label and its date. No device then sends its own numbers as a change, which
-    /// another would answer with its own in turn, and a merge leaves a row the numbers of its own text.
+    /// another would answer with its own in turn, and a merge leaves a row the numbers of its own text. The headings a
+    /// book skips are told by their words in the same way (B211, `SyncSkippedHeadingsValue.skipsTheSame(as:)`).
     static func isSame(_ left: JSONValue, _ right: JSONValue, for key: SyncKey) -> Bool {
         if left == right { return true }
         let one = comparable(left, for: key), other = comparable(right, for: key)
         if one == other { return true }
+        if case .book(_, .skippedHeadings) = key {
+            guard let mine = decode(SyncSkippedHeadingsValue.self, from: left),
+                  let theirs = decode(SyncSkippedHeadingsValue.self, from: right) else { return false }
+            return mine.skipsTheSame(as: theirs)
+        }
         guard isPlaceWithWords(left, for: key), isPlaceWithWords(right, for: key) else { return false }
         return withoutNumbers(one) == withoutNumbers(other)
     }
@@ -840,7 +846,8 @@ extension SyncMerge {
     ///   book's order key, `now` its place in the list, and only a book that
     ///   was moved or added is given a key (`SyncOrderKey.assign`). A place
     ///   or bookmark that differs only in its anchor is no change, nor is
-    ///   one with words that differs only in its numbers (B197).
+    ///   one with words that differs only in its numbers (B197), nor a list
+    ///   of skipped headings that names the same ones (B211).
     static func changes(from baseline: SyncProjection, to now: SyncProjection, atLaunch: Bool) -> [SyncKey: JSONValue] {
         changes(from: baseline, to: now, reportsRemovalOfBooksAndFolders: !atLaunch, holding: [])
     }

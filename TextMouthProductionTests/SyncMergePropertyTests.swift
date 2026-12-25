@@ -557,7 +557,8 @@ extension SyncMergePropertyTests {
 // MARK: - A book's text read again
 
 /// Devices that share a book, each with its own version of the book's text, which it reads again in its own time (B197).
-/// The entries travel as in `SyncHistory`, and the place moves as the app moves it (`PlaceRelocator`).
+/// The entries travel as in `SyncHistory`, and the place and the skipped headings move as the app moves them
+/// (`PlaceRelocator`).
 private struct RereadHistory {
     typealias F = SyncTestFixtures
 
@@ -573,6 +574,9 @@ private struct RereadHistory {
     ]
     /// Words that every version holds once: where the listener stops.
     static let phrases = ["spirit level", "hand-painted sign", "French burrs", "upturned crate"]
+    /// The chapters whose headings the listener skips. The third version has the last one's alone, and the fourth no
+    /// heading for the second one.
+    static let chapters = ["CHAPTER I.", "CHAPTER II.", "CHAPTER III.", "CHAPTER V."]
     static let bookID = F.id(3)
 
     /// A device, and the version of the text it holds.
@@ -596,17 +600,20 @@ private struct RereadHistory {
         }
     }
 
-    /// Where the book stands on one device: the words at its place there, the place's date, and the sync's entry of it.
+    /// Where the book stands on one device: the words at its place there, the place's date, the labels of the headings it
+    /// skips, those included that its text lacks, and the sync's entries of both.
     struct Standing: Equatable {
         var phrase: String?
         var date: Date?
-        var entry: SyncEntry?
+        var skips: Set<String> = []
+        var entries: [SyncEntry] = []
     }
 
     private var readers: [Reader]
     /// Each event moves the time on by some seconds.
     private var time = RereadHistory.start
-    /// Where the listener stopped last, and the date of the place saved there.
+    /// Where the listener stopped last, the date of the place saved there, and what the last choice of a heading left
+    /// skipped on its device.
     private(set) var latest = Standing()
 
     /// `count` devices that hold the first version, the one at `old` on 0.6.10. With `wordless`, an older TextMouth left
@@ -646,7 +653,49 @@ private struct RereadHistory {
         var book = try XCTUnwrap(readers[index].device.library.books.first)
         try Self.read(&book, to: phrase, in: readers[index].texts, at: time)
         readers[index].device.library.books = [book]
-        latest = Standing(phrase: phrase, date: book.readingPosition?.lastUpdated)
+        latest.phrase = phrase
+        latest.date = book.readingPosition?.lastUpdated
+    }
+
+    /// The listener skips the heading of the chapter that begins with `chapter` on the device `index`, or no longer skips
+    /// it. The app's sync, on already, records the choice at once. Nothing happens where the device's text lacks the
+    /// heading.
+    mutating func toggleSkip(on index: Int, of chapter: String, after seconds: Int = 60) async throws {
+        time += TimeInterval(seconds)
+        var reader = readers[index]
+        guard let heading = MillBook.headings(of: reader.texts).first(where: { $0.text.hasPrefix(chapter) }),
+              var book = reader.device.library.books.first else { return }
+        var skipped = book.skippedHeadings ?? []
+        if skipped.contains(where: { $0.id == heading.id }) {
+            skipped.removeAll { $0.id == heading.id }
+        } else {
+            skipped.append(try SavedPlace.skip(of: heading, in: reader.texts))
+        }
+        book.setSkippedHeadings(skipped)
+        try reader.device.reopen(time)
+        try await reader.device.record()
+        reader.device.library.books = [book]
+        try await reader.device.record()
+        readers[index] = reader
+        latest.skips = Self.skips(of: reader)
+    }
+
+    /// The labels of the headings that `reader`'s book skips, or would if its text had them.
+    private static func skips(of reader: Reader) -> Set<String> {
+        let book = reader.device.library.books.first
+        return Set(((book?.skippedHeadings ?? []) + (book?.waitingSkippedHeadings ?? [])).map(\.label))
+    }
+
+    /// Whether every heading that a device skips is one of its text.
+    var skipsAreInTheTexts: Bool {
+        readers.allSatisfy { reader in
+            Set(reader.device.library.books.first?.skippedHeadingIDs ?? []).isSubset(of: MillBook.headings(of: reader.texts).map(\.id))
+        }
+    }
+
+    /// The labels of the headings that the device `index` would skip, and whose skips wait, since its text lacks them.
+    func waitingSkips(on index: Int) -> [String] {
+        (readers[index].device.library.books.first?.waitingSkippedHeadings ?? []).map(\.label)
     }
 
     /// The device `index` reads the book's text again, as `version`: a rebuild, which has the text it replaces.
@@ -666,7 +715,7 @@ private struct RereadHistory {
         try reader.device.reopen(time)
         try await reader.device.record()
         try await reader.device.receive(sent, time: time)
-        if reader.isOld, let winner = Self.entry(of: reader),
+        if reader.isOld, let winner = Self.entries(of: reader).first(where: { $0.key == .book(Self.bookID, .position) }),
            let taken = SyncValueCoding.decode(ReadingPosition.self, from: winner.value), taken.numbers != reader.place?.numbers {
             reader.device.library.edit(Self.bookID) { $0.readingPosition = taken }
         }
@@ -675,9 +724,9 @@ private struct RereadHistory {
         readers[index] = reader
     }
 
-    /// The sync's entry of the place, as `reader` has it.
-    private static func entry(of reader: Reader) -> SyncEntry? {
-        reader.device.entries.first { $0.key == .book(bookID, .position) }
+    /// The sync's entries of the place and of the skipped headings, as `reader` has them.
+    private static func entries(of reader: Reader) -> [SyncEntry] {
+        [.book(bookID, .position), .book(bookID, .skippedHeadings)].compactMap { key in reader.device.entries.first { $0.key == key } }
     }
 
     /// Where the book stands on each device.
@@ -686,7 +735,9 @@ private struct RereadHistory {
             let phrase = reader.place.flatMap { place in
                 Self.phrases.first { (try? Self.place(of: $0, in: reader.texts)) == place.numbers }
             }
-            return Standing(phrase: phrase, date: reader.place?.lastUpdated, entry: Self.entry(of: reader))
+            return Standing(
+                phrase: phrase, date: reader.place?.lastUpdated, skips: Self.skips(of: reader), entries: Self.entries(of: reader)
+            )
         }
     }
 
@@ -698,9 +749,10 @@ private struct RereadHistory {
         for _ in 0..<10 {
             let index = Int.random(in: 0..<count, using: &random)
             let seconds = Int.random(in: 2...50, using: &random)
-            switch Int.random(in: 0..<3, using: &random) {
+            switch Int.random(in: 0..<4, using: &random) {
             case 0: try history.read(on: index, to: phrases.randomElement(using: &random) ?? phrases[0], after: seconds)
             case 1: history.readAgain(on: index, as: versions.randomElement(using: &random) ?? versions[0], after: seconds)
+            case 2: try await history.toggleSkip(on: index, of: chapters.randomElement(using: &random) ?? chapters[0], after: seconds)
             default: try await history.sync(index, with: (0..<count).filter { _ in Bool.random(using: &random) }, after: seconds)
             }
         }
@@ -710,8 +762,10 @@ private struct RereadHistory {
             for index in (0..<count).shuffled(using: &random) { try await history.sync(index) }
         }
         let standings = history.standings, latest = history.latest
-        if standings != settled { return "a place goes back and forth" }
+        if standings != settled { return "a place or a skip goes back and forth" }
         if standings.contains(where: { $0 != standings.first }) { return "the devices differ" }
+        if !history.skipsAreInTheTexts { return "a skip is off its heading" }
+        if old == nil, standings.first?.skips != latest.skips { return "the latest choice of a heading is lost" }
         guard let standing = standings.first, standing.date != nil else { return nil }
         if standing.phrase == nil { return "a place is off its words" }
         if old != nil { return nil }
@@ -747,8 +801,52 @@ extension SyncMergePropertyTests {
         }
     }
 
-    /// Two or three devices read the text again and are read on in any order. The latest reading stands at its words on
-    /// all of them after two rounds of syncs, and no device answers another's numbers with its own.
+    /// The same with the headings that a book skips (B211). The first device reads the book again, while the listener
+    /// skips one more heading on the second, and no longer skips another. The choices stand on both, whichever syncs
+    /// first, and are sent once.
+    func testATextReadAgainNeverUndoesALaterSkip() async throws {
+        for first in 0...1 {
+            for version in RereadHistory.versions.indices.dropFirst() {
+                let what = "device \(first) first, version \(version)"
+                var history = try RereadHistory(count: 2, root: try makeSandboxDirectory("sync-skips-\(first)-\(version)"))
+                try await history.toggleSkip(on: 0, of: "CHAPTER I.")
+                try await history.toggleSkip(on: 0, of: "CHAPTER II.")
+                for index in [0, 1] { try await history.sync(index) }
+                try await history.toggleSkip(on: 1, of: "CHAPTER III.")
+                try await history.toggleSkip(on: 1, of: "CHAPTER I.")
+                history.readAgain(on: 0, as: RereadHistory.versions[version])
+                for index in [first, 1 - first, first] { try await history.sync(index) }
+                let standings = history.standings
+                for standing in standings {
+                    XCTAssertEqual(standing.skips, ["CHAPTER II. The Wheel", "CHAPTER III. The Stones"], what)
+                }
+                XCTAssertTrue(history.skipsAreInTheTexts, what)
+                for index in [first, 1 - first] { try await history.sync(index) }
+                XCTAssertEqual(history.standings, standings, what)
+            }
+        }
+    }
+
+    /// A heading that one device's text lacks waits there, and is still skipped on a device whose text has it, wherever it
+    /// stands in that text (B211).
+    func testASkipThatWaitsOnOneDeviceIsMadeOnAnother() async throws {
+        var history = try RereadHistory(count: 2, root: try makeSandboxDirectory("sync-skips-waiting"))
+        try await history.toggleSkip(on: 0, of: "CHAPTER II.")
+        history.readAgain(on: 0, as: RereadHistory.versions[3])
+        history.readAgain(on: 1, as: RereadHistory.versions[2])
+        // The choice made last goes out with the one that waits.
+        try await history.toggleSkip(on: 0, of: "CHAPTER III.")
+        XCTAssertEqual(history.waitingSkips(on: 0), ["CHAPTER II. The Wheel"])
+        for index in [0, 1, 0, 1] { try await history.sync(index) }
+        XCTAssertEqual(history.waitingSkips(on: 1), [])
+        XCTAssertEqual(history.waitingSkips(on: 0), ["CHAPTER II. The Wheel"])
+        for standing in history.standings { XCTAssertEqual(standing.skips, ["CHAPTER II. The Wheel", "CHAPTER III. The Stones"]) }
+        XCTAssertTrue(history.skipsAreInTheTexts)
+    }
+
+    /// Two or three devices read the text again, are read on, and skip headings in any order. The latest reading stands
+    /// at its words on all of them after two rounds of syncs, and so does the latest choice of the skipped headings. No
+    /// device answers another's numbers with its own.
     func testRereadHistories() async throws {
         for seed in UInt64(98111)..<98123 {
             for count in 2...3 {
