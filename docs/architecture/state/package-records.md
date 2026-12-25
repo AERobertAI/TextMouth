@@ -4,7 +4,7 @@
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
 ## The book record files
-<!-- id: book-record-files; keys: package record, BookState, Codable, JSON file, storage, package folder; src: TextMouth/Models/BookInfo.swift, TextMouth/Models/Book.swift, TextMouth/Models/TextEncodingRecord.swift, TextMouth/Models/LenientFields.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouth/ViewModels/ContentAnalysisSummaryBuffer.swift -->
+<!-- id: book-record-files; keys: package record, BookState, Codable, JSON file, storage, package folder, StoredBookRecord.toReplace, damaged record; src: TextMouth/Models/BookInfo.swift, TextMouth/Models/Book.swift, TextMouth/Models/TextEncodingRecord.swift, TextMouth/Models/LenientFields.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift, TextMouth/Services/SavedFile+App.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouth/ViewModels/ContentAnalysisSummaryBuffer.swift -->
 
 bookInfo.json and contentIndex.json: each package's record of its book (BookInfo), in two files.
 bookInfo.json holds the metadata, the reading state, and the bookmarks, about a kilobyte, pretty-printed with sorted keys.
@@ -28,7 +28,9 @@ Beside it, contentIndex.json holds the content index alone, compact with sorted 
   A save of a book's state writes over the package's record (BookInfo.saveRecord(to:)).
   A record carrying an index writes contentIndex.json first, so bookInfo.json never names an index that is not on disk yet.
   One without leaves contentIndex.json as it is, so a reading checkpoint writes about a kilobyte.
-  The record such a save replaces is read as a StoredBookRecord, bookInfo.json and whether the package keeps an index, never reading contentIndex.json.
+  The record such a save replaces is read through `StoredBookRecord.toReplace(in:)`, bookInfo.json and whether the package keeps an index, never reading contentIndex.json (B262).
+  A damaged one is set aside first, once for the same bytes, as `bookInfo.json.edited-<time>` (`PackageFileNames.isKeptMetadataCopy`), so it isn't synced, goes along into a new download's package, and is listed under Kept Copies; one that is empty or only zeros leaves no copy.
+  One that is there and can't be read now fails the save, which is told and tried again, and nothing is written over it; one that is only in the cloud is left alone as below.
   A package written whole, by an import or a repair that separates a shared package, replaces both files (BookInfo.save(to:)), removing contentIndex.json when the record has no index; an import writes its new package's record so and reads it back (FileImportService.writeVerifiedRecord).
   Folder moves, migrations, and data-directory moves write records directly with Book.saveBookInfoThrowing, under the same revision rules but outside the queue's order.
   A move writes each staged copy's record as a save of its book does (saveBookInfoThrowing(contentIndex:inPackageAt:)), so the contentIndex.json it copied stays as it was, byte for byte.

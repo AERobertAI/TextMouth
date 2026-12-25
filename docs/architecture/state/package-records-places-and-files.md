@@ -177,6 +177,7 @@ Transcripts (FR05): a transcribed audiobook's transcript.json, and the text writ
   TranscriptStore.cleanUp(_:expecting:with:from:now:hasher:) and undoCleanup(of:expecting:hasher:) (Services/TranscriptCleanupStore.swift) clean a transcript up by rule, and undo that, as storage work, for the Clean Up sheet (see [A transcript's cleanup](transcript-cleanup.md)).
   A cleanup reads transcript.json with dataless files left in the cloud, and goes on only while it still holds the transcript the sheet previewed (TranscriptCleanupError.transcriptChanged) and the rules change something.
   It writes the bytes it read to transcript.json.before-cleanup, replacing an earlier copy.
+  An earlier copy that is there and can't be read now refuses the cleanup, since it could not be put back should the cleanup fail (B267).
   It rewrites each sentence a rule changed (TranscriptCleanup, through TranscriptSentence.rewrite(as:), which TranscriptEditing.apply shares), records cleanedUp, and installs the result as a transcription installs one (install).
   A cleanup that fails while transcript.json still holds what it read puts the earlier copy back, or removes the new one. undoCleanup installs the copy again, when the transcript records a cleanup and the copy can be used, then removes it.
   TranscriptStore.delete(for:), as storage work, removes transcript.json first, so a deletion cut short leaves no transcript to show, then the copy kept before a cleanup, content.md, and the kept reading text, and saves the audio index without its layer, which drops the record's note.
