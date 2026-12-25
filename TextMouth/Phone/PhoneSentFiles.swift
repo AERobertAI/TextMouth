@@ -37,6 +37,9 @@ struct PhoneSentFiles {
         /// Whether only files in it were told of, as of a folder of several
         /// books: Cancel Import may have left others out.
         var isToldOfInParts = false
+        /// Whether it stays though the library has its book, for what came
+        /// beside it (`leaveOut(companionsOf:withItsBook:)`).
+        var isLeftOut = false
     }
 
     /// Files sent together, from the hand-over of their copies on.
@@ -130,6 +133,34 @@ struct PhoneSentFiles {
         return nil
     }
 
+    /// Notes that the transcripts, page file or correction file copied beside `source`, the scratch copy of a book that
+    /// the library has, are in no book (B281): the listener discarded the new copy they came in with, or the older
+    /// copy's transcript was kept. They stay, and with `withItsBook` the files of that book do too, which they are of
+    /// no use without. A book that nothing came beside goes as ever.
+    /// - Returns: The sent files that stay so, which no alert told of.
+    mutating func leaveOut(companionsOf source: URL, withItsBook: Bool) -> [URL] {
+        let folder = source.standardizedFileURL.deletingLastPathComponent().path + "/"
+        for batch in batches.indices.reversed() {
+            let items = batches[batch].items
+            let together = items.indices.filter { items[$0].copyPath.hasPrefix(folder) }
+            guard !together.isEmpty else { continue }
+            let companions = together.filter { !items[$0].isBook && items[$0].cameIn == nil && Self.goesWithABook(items[$0].copyPath) }
+            guard !companions.isEmpty else { return [] }
+            let staying = withItsBook ? together : companions
+            for place in staying { batches[batch].items[place].isLeftOut = true }
+            return staying.map { items[$0].file }.filter(isSent)
+        }
+        return []
+    }
+
+    /// Whether the file at `path`, by its extension, is one a book only takes along: a transcript, a Kindle book's page
+    /// file, or a WavPack file's correction. A playlist's track is not, since the library's own copy has its sound.
+    private static func goesWithABook(_ path: String) -> Bool {
+        let ending = (path as NSString).pathExtension.lowercased()
+        return TimedTextFormat.cueFileFormat(forExtension: ending) != nil || ending == KindlePageFile.fileExtension
+            || ending == OwnAudioFormat.wavPack.companionExtension
+    }
+
     /// Forgets the files handed over, whose imports are all over.
     ///
     /// Nothing tells of a file that came in as part of another's book. It
@@ -156,7 +187,7 @@ struct PhoneSentFiles {
             for item in batch.items where isSent(item.file) {
                 let end = howEnded(item)
                 fates[item.file.lastPathComponent] = (
-                    item.file, end ?? (allCameIn && !item.isBook), end == nil && item.isBook
+                    item.file, !item.isLeftOut && end ?? (allCameIn && !item.isBook), !item.isLeftOut && end == nil && item.isBook
                 )
             }
         }

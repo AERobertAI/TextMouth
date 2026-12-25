@@ -344,6 +344,13 @@ final class LibraryViewModel: ObservableObject {
     /// those that stay.
     var importEnded: ((_ sources: [URL], _ books: [UUID]?) -> [URL])?
 
+    /// Told that a transcript or page file beside the file at a URL is in no
+    /// book after all, though the library has that file's book: the listener
+    /// discarded the new copy it came in with (`withItsBook`), or Replace
+    /// Existing kept the older copy's transcript. The iPhone then keeps what
+    /// another app sent of them (B281).
+    var companionsLeftOut: ((_ source: URL, _ withItsBook: Bool) -> Void)?
+
     /// Tells `importEnded` that the import of `sources` ended, all of it in
     /// `books`: none for a source whose books the library had before, and nil
     /// if anything of it didn't come in.

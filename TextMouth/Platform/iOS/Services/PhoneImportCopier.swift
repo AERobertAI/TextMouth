@@ -186,6 +186,13 @@ final class PhoneImportCopier: ObservableObject {
             }
             return []
         }
+        // What came beside a book the library has, and is in no book now, stays, and no alert says so (B281).
+        library.companionsLeftOut = { [weak self] source, withItsBook in
+            guard let self else { return }
+            let staying = sentFiles.stillHere(sentFiles.leaveOut(companionsOf: source, withItsBook: withItsBook))
+            guard !staying.isEmpty else { return }
+            library.tellOfImport(PhoneImportWording.alertMessage("", keeping: staying.map(\.lastPathComponent)))
+        }
         // Read, then removed, before this run's first import writes its own.
         lastRun = PhoneImportRecord.load(from: Self.recordFile)
         try? FileManager.default.removeItem(at: Self.recordFile)

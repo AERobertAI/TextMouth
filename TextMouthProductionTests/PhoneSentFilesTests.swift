@@ -102,6 +102,26 @@ final class PhoneSentFilesTests: XCTestCase {
         XCTAssertEqual(try settled(list: nil, book: nil), [[], ["Dune.epub", "Radio.m3u"]])
     }
 
+    /// Audio the library had already is asked about, and Cancel discards the copy its transcript came in with: both files
+    /// stay and are named. With the older copy's transcript kept, only the new one stays. Another book sent with them,
+    /// and its own transcript, go; so does a book that nothing but its tracks came beside.
+    func testATranscriptOfACopyNotKeptStays() throws {
+        let files = try receive("Tide.mp3", "Tide.vtt", "Quay.mp3", "Quay.vtt", "Radio.m3u", "01.mp3")
+        let copies = zip(files, ["A", "A", "B", "B", "C", "C"]).map { file, folder in
+            scratch.appendingPathComponent(folder).appendingPathComponent(file.lastPathComponent)
+        }
+        for (withItsBook, staying) in [(true, ["Tide.mp3", "Tide.vtt"]), (false, ["Tide.vtt"])] {
+            var sent = PhoneSentFiles(inbox: inbox)
+            sent.handOver(files, copiedTo: copies, books: [copies[0], copies[2], copies[4]], cancellation: ImportCancellation())
+            for book in [0, 2, 4] { _ = sent.ended(copies[book], cameIn: true) }
+            XCTAssertEqual(names(sent.leaveOut(companionsOf: copies[0], withItsBook: withItsBook)), staying)
+            XCTAssertEqual(sent.leaveOut(companionsOf: copies[4], withItsBook: withItsBook), [], "tracks are no companions")
+            let settled = try XCTUnwrap(sent.settle { true })
+            XCTAssertEqual(names(settled.whole), names(files).filter { !staying.contains($0) })
+            XCTAssertEqual(settled.untold, [], "they were told of as they were left out")
+        }
+    }
+
     /// A folder several books are read from stays when one of them failed, whichever ended last.
     func testAFolderStaysWhenOneOfItsBooksFailed() throws {
         let files = try receive("Talking Books")
