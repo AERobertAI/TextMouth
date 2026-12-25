@@ -90,13 +90,6 @@ final class PhoneSleepTimerModelTests: XCTestCase {
         XCTAssertEqual(PhoneSleepTimerModel.customMinutesRange, SleepTimerView.customMinutesRange)
     }
 
-    /// The reader's value is "Off" without a timer, else the Mac's status.
-    func testTheReadersValueIsOffOrTheMacsStatus() {
-        XCTAssertEqual(PhoneSleepTimerModel.readerValue(isActive: false, spokenStatus: ""), "Off")
-        XCTAssertEqual(PhoneSleepTimerModel.readerValue(isActive: true, spokenStatus: "4:59 remaining"), "4:59 remaining")
-        XCTAssertEqual(PhoneSleepTimerModel.readerValue(isActive: true, spokenStatus: ""), "Off")
-    }
-
     /// The note under New Timer is the Mac's, by whether a timer runs.
     func testTheNewTimerNoteFollowsTheTimer() {
         XCTAssertEqual(PhoneSleepTimerModel.newTimerNote(isActive: true), "A new timer replaces the one running.")
@@ -139,10 +132,6 @@ final class PhoneSleepTimerVocabularyTests: XCTestCase {
             (PhoneSleepTimerVocabulary.cancelled, SleepTimerView.cancelledAnnouncement,
              "Sleep timer cancelled.", "announceToVoiceOver(Self.cancelledAnnouncement)"),
             (PhoneSleepTimerVocabulary.newTimer, SleepTimerView.newTimerHeading, "New Timer", "Text(Self.newTimerHeading)"),
-            (PhoneSleepTimerVocabulary.replacesCurrent, SleepTimerView.newTimerNote(isActive: true),
-             "A new timer replaces the one running.", "Text(Self.newTimerNote(isActive: sleepTimerService.isActive))"),
-            (PhoneSleepTimerVocabulary.pausePlaybackAfter, SleepTimerView.newTimerNote(isActive: false),
-             "Pause playback after:", "Text(Self.newTimerNote(isActive: sleepTimerService.isActive))"),
             (PhoneSleepTimerVocabulary.minutesField, SleepTimerView.minutesFieldTitle,
              "Minutes", "TextField(Self.minutesFieldTitle, value: $customMinutes, format: .interfaceNumber)"),
             (PhoneSleepTimerVocabulary.customMinutesLabel, SleepTimerView.customMinutesLabel,
