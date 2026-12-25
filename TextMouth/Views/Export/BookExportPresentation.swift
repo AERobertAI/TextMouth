@@ -19,6 +19,8 @@ struct LibraryExportSupport: ViewModifier {
     let takesCommand: (Notification) -> Bool
     /// The books selected in the window, in list order.
     let selectedBooks: () -> [Book]
+    /// Whether the window shows the Reading List.
+    let fromReadingList: Bool
     /// The window, which VoiceOver hears a refusal from.
     let hostWindow: PlatformWindow?
 
@@ -31,7 +33,9 @@ struct LibraryExportSupport: ViewModifier {
                     VoiceOverAnnouncer.announce(LibraryCloudWording.noBooksSelected, from: hostWindow)
                     return
                 }
-                exportModel = BookExportModel(books: books, library: library, sharing: .live)
+                exportModel = BookExportModel(
+                    books: books, library: library, fromReadingList: fromReadingList, sharing: .live
+                )
             }
             .sheet(item: $exportModel) { model in
                 BookExportSheet(model: model, close: { exportModel = nil })

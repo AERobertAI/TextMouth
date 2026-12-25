@@ -264,9 +264,8 @@ private struct RowCommand: Identifiable {
 /// A row of the list while its marker or chapter marker is renamed: the
 /// field, where the keyboard goes as the row opens, labelled for VoiceOver
 /// with the row's subject ("Name Marker 3"); Save Name, which Return
-/// presses too; and Cancel, which Escape presses once the keyboard has
-/// left the field, which keeps Escape itself, the list staying open. The
-/// field's submit and Save Name run the one `save`, which one press of
+/// presses too; and Cancel, which Escape presses, the list staying open.
+/// The field's submit and Save Name run the one `save`, which one press of
 /// Return runs once.
 struct AudioEditorRenameRow: View {
     /// The field's label: Name for a marker, Title for a chapter marker.
@@ -299,6 +298,10 @@ struct AudioEditorRenameRow: View {
                 #endif
         }
         .listRowButtonStyle()
+        .escapeInFieldsPressesCancel()
+        // Early enough also where VoiceOver pressed Rename: the list draws
+        // this row a turn after the press. Outside a list it would be lost
+        // (B251).
         .onAppear { fieldFocused = true }
     }
 }

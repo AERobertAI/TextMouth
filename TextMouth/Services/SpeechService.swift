@@ -188,11 +188,10 @@ struct DirectSpeechChunk: Equatable {
         guard length - start > maximumLength else {
             return DirectSpeechChunk(start: start, end: length, isPartial: false)
         }
-        var endIndex = text.index(atUTF16Offset: start + maximumLength)
-        // Advance to the end of the current word so no word is cut.
-        while endIndex < text.endIndex && !text[endIndex].isWhitespace {
-            endIndex = text.index(after: endIndex)
-        }
+        // Advance to the next white space so no word is cut. Chinese,
+        // Japanese, and Thai write none between words, so there the chunk
+        // ends with its phrase, or else its word (B164).
+        let endIndex = text.endOfPhrase(at: text.index(atUTF16Offset: start + maximumLength))
         return DirectSpeechChunk(start: start, end: text.utf16Offset(of: endIndex), isPartial: true)
     }
 

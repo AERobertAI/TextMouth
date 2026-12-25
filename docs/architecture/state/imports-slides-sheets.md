@@ -16,6 +16,7 @@ Every one asks `ImportCancellation.throwIfCancelled()` and holds its parts to `D
 - `SlideDeckLimits` and `SlideReadingBudget` (in `SlideDeck.swift`) hold the deck to 10,000 slides and to the document's byte limit.
 - `OfficePartPaths` resolves a relationship's target inside a package and gives no part for one that climbs out.
 - The legacy reader keeps the compound file's records apart from their meaning: `LegacyPowerPointRecords` and `LegacyPowerPointText` read them, `LegacyPowerPointDeck` builds the deck, and `LegacyPowerPointSlides` applies the .pptx reader's rules.
+- `SlideWording.heading(number:title:)` words the heading for every slide reader, Keynote's too, and `SlideDeckLimits.firstNumber(_:)` says where a deck's numbers begin.
 - `PageReaderVersions` has a `.slides` version, raised when a reader or the writer changes what a deck's book holds.
 
 ## Sheet readers
@@ -64,7 +65,7 @@ Every one asks `ImportCancellation.throwIfCancelled()` and holds its parts to `D
   - `IWorkContentReader` and `IWorkDocumentWalk`: texts, headings, slides;
   - `IWorkTableReader`: tiles and cell records;
   - `IWorkDocumentReader`: the entry point, and the HTML and Markdown it writes.
-- `IWorkLabels` carries every word the reader adds ("Slide N", "Notes:", the cut-table sentences, checkbox values, the locale); the app supplies `IWorkWording.labels`, and tests supply their own, so the reader names no interface text.
+- `IWorkLabels` carries every word the reader adds (a slide's heading, "Notes:", the cut-table sentences, checkbox values, the locale); the app supplies `IWorkWording.labels`, and tests supply their own, so the reader names no interface text.
 - `IWorkLimits.current` (a `@TaskLocal`) holds the limits: 1,000 columns, 100,000 rows, and 64,000,000 bytes of output.
 - A file that cannot be read throws `IWorkUnreadableError`, and `RefusedFormatAdvice` keeps the Pages, Keynote, and Numbers sentences for it.
 - An iWork '09 Pages file with a PDF is read by the PDF reader instead; `PageReaderVersions` has only a `.iworkKeynote` version, since Pages and Numbers write no pages.

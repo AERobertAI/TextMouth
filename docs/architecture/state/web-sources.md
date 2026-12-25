@@ -39,13 +39,13 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
   It holds the address (the one every permanent redirect led to), the last answer's address, the ETag and Last-Modified exactly as the server wrote them, a digest, and when it was last checked and last changed.
   `lastProblem` is the sentence Book Information shows for why the last reload kept the old copy.
 - The digest is of the file's bytes, or, for a page, of the text it reads as (`WebPageText`), since a page's bytes change with every load.
-- It holds the reload interval (`reload`), the count of failures and when the last was (`failedReloads`, `lastFailed`), and `awaitsFirstLoad` for a book another device schedules that this device has yet to fetch.
+- It holds the reload interval (`reload`), the count of failures and when the last was (`failedReloads`, `lastFailed`), and `awaitsFirstLoad` for a book another device schedules that this device has yet to fetch, or one whose package is gone from this device.
   It keeps the keys it does not know (`KeepsUnknownKeys`), so an older TextMouth passes `runsScripts` through.
 - Sync carries only the address and the reload hours, in the book's `source` register; a book on a schedule stays off the backup and each device fetches it itself (`Book.staysOffSyncBackup`; see library-sync.md).
 - Remove from Library Only deletes `bookInfo.json`, so the removal marker (`RemovedFromLibraryMarker`) carries `htmlReading` and `webSource`, and a book added back is read as it was and can still be reloaded; an unreadable value is none, never an unreadable marker.
 
 ## Reload from Web
-<!-- id: web-reload; keys: Reload from Web, reloadFromWeb, conditional GET, 304, Keep My Copy, replaceBook, WebReloadChoice, WebReloadScheduler; src: TextMouth/ViewModels/LibraryViewModel+WebSource.swift, TextMouth/Services/Web/WebReloadSchedule.swift, TextMouth/Services/Web/WebPageText.swift, TextMouth/Views/Library/BookWebRows.swift, TextMouth/Models/WebSourceWording.swift -->
+<!-- id: web-reload; keys: Reload from Web, reloadFromWeb, conditional GET, 304, Keep My Copy, replaceBook, WebReloadChoice, WebReloadScheduler; src: TextMouth/ViewModels/LibraryViewModel+WebSource.swift, TextMouth/ViewModels/LibraryViewModel+LostWebBooks.swift, TextMouth/Services/Web/WebReloadSchedule.swift, TextMouth/Services/Web/WebPageText.swift, TextMouth/Views/Library/BookWebRows.swift, TextMouth/Models/WebSourceWording.swift -->
 
 - Book Information's Web Address row and Reload from Web button (`BookWebRows`, on the Mac and the iPhone) call `LibraryViewModel.reloadFromWeb`.
   It sends the validators the book holds (If-None-Match, If-Modified-Since), and a 304, or a copy with the same digest, is "hasn't changed".
@@ -60,6 +60,10 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
   So does an audiobook open in a reader on the Mac.
   The iPhone closes its reader once a changed copy is here (`replaceBook`, B192).
 - Logged: WEB_RELOADED for a changed copy, and WEB_RELOAD_KEPT, with the reason, for one kept.
+- A book that reloads by itself and whose package is gone waits for its address again (`LibraryViewModel.lookForWebBook(_:)`, B196, WEB_BOOK_LOST).
+  Opening it, Reload from Web, and the scheduled reload fetch it without the validators of the copy that is gone, and only as the kind of file it was (`Book.wasNeverFetchedHere`).
+  A package that may be elsewhere is left alone: in another folder of the library, on its way, or in a library in a cloud folder.
+  A download can't ask, so it fails for a doubtful page, with `BookCloudError.webAddress`.
 - Reload from Web is also in the Library's and the reader's Book menus, a Library row's menu and VoiceOver actions on the Mac, and the iPhone's Book Actions, offered by one rule (`Book.offersWebReload`: a web address, and no feed's item).
   A menu asks nothing, so a doubtful copy is given up and the listener hears why.
 - Scheduled reloads: Book Information's Reload pop-up (`WebReloadChoice`) offers only when asked, every hour, 6, 12, or 24 hours, or weekly, stored as `WebSource.reloadHours`.

@@ -176,6 +176,12 @@ INTERFACE_RUN_OVERHEAD_MINUTES = ios_ui_tests.LATE_RUN_START_MINUTES
 # run is slower than its classes' sum when the runner is loaded. The slowest of 34 jobs of December 21 to 24, 2026 took 1.15
 # times its classes' sum.
 INTERFACE_TIME_MARGIN = 1.25
+# The unit classes' recorded times are multiplied by this for the early unit run's needed share of the step, so that a
+# loaded simulator in its first minutes does not cut the unit tests off before the interface tests' margin gives way.
+UNIT_TIME_MARGIN = 1.25
+# What the early unit run takes before its first test, in minutes: about 1.4 in part iphone-1-of-4 of December 25, 2026
+# (stopped 5 minutes after its command, 3.6 after its first test).
+UNIT_RUN_START_MINUTES = 1.5
 # The least time worth running the tests in, in minutes: with less left after a slow set-up, the run fails at once, saying so.
 LEAST_TEST_MINUTES = 5
 # How long the first boot of a device is waited for, in seconds: a boot took 1 to 3 minutes in the runs that finished, and four
@@ -185,6 +191,8 @@ FIRST_BOOT_SECONDS = 180
 # The longest the simulator may take to boot, in seconds, and one `simctl` call to answer.
 BOOT_SECONDS = 300
 SIMCTL_SECONDS = 60
+# Time limit for each `simctl` call that lists or removes preinstalled device pairs before xcodebuild (TL68).
+PAIR_SIMCTL_SECONDS = 30
 # How many `simctl` calls the set-up makes besides the boots' waits, at the most: the listing, the runtimes, the devices, the
 # device made when there is none, the shutdown of a device that did not boot, and the new device made for the second try (the
 # workflow test adds their limits up, with FIRST_BOOT_SECONDS and BOOT_SECONDS). The keyboard's settings are not written: the
@@ -336,6 +344,39 @@ def wait_for_boot(udid, seconds, log):
         raise SimulatorFailure(f"the simulator {udid} did not boot: {(booted.stderr or booted.stdout).strip()[-300:]}")
 
 
+def unpair_device_pairs(log):
+    """Removes every simulator device pair before the first xcodebuild of the job (TL68: CoreSimulator's
+    SimDeviceSet.addDevicePairAsync crashed xcodebuild on a devicePair XPC notification in run 49049002238).
+    Each simctl call has a time limit (PAIR_SIMCTL_SECONDS), and any failure is logged so set-up goes on."""
+    try:
+        listed = simctl("list", "pairs", "-j", timeout=PAIR_SIMCTL_SECONDS, tolerate_timeout=True)
+    except SimulatorFailure as error:
+        log.write(f"UNPAIR_PAIRS skipped: {error}\n")
+        return
+    if listed.returncode != 0:
+        log.write(f"UNPAIR_PAIRS skipped: simctl list pairs -> {listed.returncode} {(listed.stderr or listed.stdout).strip()[:200]}\n")
+        return
+    try:
+        pairs = json.loads(listed.stdout).get("pairs", {})
+    except (ValueError, AttributeError):
+        log.write("UNPAIR_PAIRS skipped: simctl list pairs gave no JSON\n")
+        return
+    if not isinstance(pairs, dict) or not pairs:
+        log.write("UNPAIR_PAIRS no device pairs\n")
+        return
+    removed = 0
+    for pair_id in sorted(pairs):
+        try:
+            done = simctl("unpair", pair_id, timeout=PAIR_SIMCTL_SECONDS, tolerate_timeout=True)
+        except SimulatorFailure as error:
+            log.write(f"$ xcrun simctl unpair {pair_id} -> error: {error}\n")
+            continue
+        log.write(f"$ xcrun simctl unpair {pair_id} -> {done.returncode} {(done.stderr or done.stdout).strip()[:200]}\n")
+        if done.returncode == 0:
+            removed += 1
+    log.write(f"UNPAIR_PAIRS removed {removed} of {len(pairs)} device pair(s)\n")
+
+
 def ready_simulator(log, quiet=False):
     """Finds or makes an iPhone 17 on the best iOS runtime, and boots it, with the services no test uses switched off when
     `quiet` (quiet_simulator.switch_off). Returns (its UDID, a sentence naming it). Every `simctl` call is written to `log`.
@@ -348,6 +389,8 @@ def ready_simulator(log, quiet=False):
 
     listing = simctl("list")
     log.write(f"$ xcrun simctl list\n{listing.stdout}\n")
+    # Remove preinstalled simulator device pairs before the first xcodebuild of the job (TL68).
+    unpair_device_pairs(log)
     runtime = choose_runtime(simctl_json("runtimes").get("runtimes", []))
     if runtime is None:
         raise SimulatorFailure("the runner has no iOS simulator runtime (the platform download did not leave one)")
@@ -503,6 +546,8 @@ CASE_STARTED = re.compile(
 )
 # What the summary says of a test that began and never finished, in place of a failure message.
 UNFINISHED = "started and never finished (the host app crashed, or the run was stopped, in the middle of it)"
+# What the summary says of a test that was running when its run reached its time limit (not a crash).
+CUT_OFF = "cut off when the run reached its time limit"
 # A test XCTest found past its time allowance: "Test Case '-[TextMouthiOSTests.SpeechRenderCompletenessTests testX]' exceeded
 # execution time allowance of 5 minutes. The test may have hung; ...". xcodebuild fails such a test whatever the test prints
 # after it (TL38): in the merge suite of December 1, 2026 (run 46696909334, job 2 of 4, first attempt) a voice lookup
@@ -540,7 +585,7 @@ def relative(path, root=ROOT):
     return path[len(prefix):] if path.startswith(prefix) else path
 
 
-def parse_results(log_text, root=ROOT, iterations=1):
+def parse_results(log_text, root=ROOT, iterations=1, run_timed_out=False, cut_off=None):
     """What an xcodebuild log says of the tests: a dictionary with
     "cases" (a dictionary from "Class.test" to "passed", "failed" or "skipped"; a test printed twice keeps the last; a
     test that started and has no outcome line, because the host app crashed in it or the run was stopped there, is "failed";
@@ -553,7 +598,8 @@ def parse_results(log_text, root=ROOT, iterations=1):
     "TextMouthiOSUITests", or "" when neither the log nor the sources under `root` say),
     "failures" ("FAILED Class.test (Bundle) at path:line: message", for each failed case, the first message of the case,
     a time allowance's line counting as one; the parenthesis is left out where the bundle is not known),
-    and "skips" ("Class.test: why", one for each skipped case, in the order met)."""
+    and "skips" ("Class.test: why", one for each skipped case, in the order met).
+    When `run_timed_out` is True (or `cut_off` names a test), an unfinished test is named with CUT_OFF rather than UNFINISHED."""
     # An app log line that landed in the middle of a start or result line cut it in two (train 1125-1123: the class name
     # cut by "XPC connection interrupted"; train 1205-1453: "Tes" cut from "t Case", TL48): the lines are put back first.
     log_text = app_log_lines.rejoin(log_text)
@@ -627,7 +673,10 @@ def parse_results(log_text, root=ROOT, iterations=1):
             _, where, message = first
         else:
             where = "(no location)"
-            message = UNFINISHED if name in unfinished else LISTED_FAILING if name in listed else "failed"
+            if name in unfinished:
+                message = CUT_OFF if run_timed_out or (cut_off and name in cut_off) else UNFINISHED
+            else:
+                message = LISTED_FAILING if name in listed else "failed"
         named = f"{name} ({bundles[name]})" if bundles[name] else name
         failures.append(f"FAILED {named} at {where}: {message}")
     why = {f"{owner}.{test}": reason.strip()[:MESSAGE_LIMIT] for owner, test, reason in SKIP_LINE.findall(log_text)}
@@ -640,10 +689,30 @@ def parse_results(log_text, root=ROOT, iterations=1):
 def bundle_results(parsed, bundle=None, every_try=False):
     """The outcomes ("passed", "failed", "skipped") of the tests of `bundle` (of both bundles, with None) that `parsed`
     (parse_results' answer) holds, one for each test; with `every_try`, one for each try of a run of iterations
-    (parsed["tries"]), as the summary counts them, the Mac's way. A test with no tries read counts once, by its outcome."""
+    (parsed["tries"]), as the summary counts them, the Mac's way. A test with no tries read counts once, by its outcome.
+    If a test's case outcome is "failed" (e.g. listed only under xcodebuild's "Failing tests:") while every try printed
+    passed, its last try counts as "failed" so the summary never counts 0 failures beside a FAILED line (TL78)."""
     tries = parsed.get("tries", {}) if every_try else {}
-    return [result for name, outcome in parsed["cases"].items() if bundle is None or parsed["bundles"].get(name) == bundle
-            for result in tries.get(name, (outcome,))]
+    results = []
+    for name, outcome in parsed["cases"].items():
+        if bundle is not None and parsed["bundles"].get(name) != bundle:
+            continue
+        case_tries = tries.get(name) or (outcome,)
+        if outcome == "failed" and "failed" not in case_tries:
+            case_tries = (*case_tries[:-1], "failed")
+        results.extend(case_tries)
+    return results
+
+
+# Uncaught Objective-C / CoreSimulator exception line in xcodebuild output (TL68, run 49049002238:
+# "Uncaught Exception: Invalid parameter not satisfying: devicePair").
+UNCAUGHT_EXCEPTION = re.compile(r"(?:Uncaught Exception: .+|Terminating app due to uncaught exception .+)")
+
+
+def uncaught_exception_line(log_text):
+    """The first uncaught-exception line in `log_text` (such as CoreSimulator's devicePair crash in TL68), or ""."""
+    match = UNCAUGHT_EXCEPTION.search(log_text or "")
+    return match.group(0).strip() if match else ""
 
 
 def judge(status, timed_out, log_text, parsed, expected=0, expected_by_bundle=None):
@@ -653,10 +722,15 @@ def judge(status, timed_out, log_text, parsed, expected=0, expected_by_bundle=No
     when `expected` is given, at least that many results came back (the tests the asked classes hold). With
     `expected_by_bundle` ({bundle: count}), each bundle must have given back at least its own count, so a unit test
     that is missing turns the run red even when the interface tests are all there, and the other way round; each reason
-    names its bundle."""
+    names its bundle. When all unit tests went unrun, also reports it as a runner failure with any uncaught exception
+    line from the log (TL68)."""
     reasons = []
     if timed_out:
-        reasons.append("the run was stopped at its time limit")
+        # Count how many asked-for tests never started before the time limit cut the run off.
+        missing = (sum(max(0, held - len(bundle_results(parsed, bundle))) for bundle, held in expected_by_bundle.items())
+                   if expected_by_bundle else max(0, expected - len(parsed["cases"])) if expected else 0)
+        suffix = f" ({missing} test(s) had not run)" if missing else ""
+        reasons.append(f"the run was cut off at its time limit{suffix}")
     if parsed["failures"]:
         reasons.append(f"{len(parsed['failures'])} test(s) failed")
     elif not timed_out and (status != 0 or not SUCCESS_LINE.search(log_text)):
@@ -673,6 +747,10 @@ def judge(status, timed_out, log_text, parsed, expected=0, expected_by_bundle=No
         came = len(bundle_results(parsed, bundle))
         if held and came < held:
             reasons.append(f"{came} {ios_ui_tests.BUNDLE_KIND[bundle]} ({bundle}) results came back, and the classes asked for hold {held}")
+            if bundle == ios_ui_tests.UNIT_BUNDLE and came == 0:
+                exc = uncaught_exception_line(log_text)
+                detail = f": {exc}" if exc else ""
+                reasons.append(f"runner failure: all {held} unit tests ({bundle}) went unrun{detail}")
     return not reasons, reasons
 
 
@@ -821,9 +899,10 @@ def bundle_line(parsed, bundle, asked):
     return head + f"{len(outcomes)} ran, {outcomes.count('skipped')} skipped, {outcomes.count('failed')} failed"
 
 
-def summary_lines(verdict, parsed, seconds, setup_seconds, simulator, classes, reasons, asked=BUNDLES):
+def summary_lines(verdict, parsed, seconds, setup_seconds, simulator, classes, reasons, asked=BUNDLES, run_limits=()):
     """The lines of ios-ui-summary.txt for a run that was made (see the module's comment for the form). `asked` holds the
-    bundles the request asked for (both by default), so that a bundle left out says "not asked" and not "0 ran"."""
+    bundles the request asked for (both by default), so that a bundle left out says "not asked" and not "0 ran".
+    `run_limits` holds one "Limit (...): ..." line for each xcodebuild run."""
     counts = bundle_results(parsed, every_try=True)
     failed, skipped = counts.count("failed"), counts.count("skipped")
     shown = ", ".join(classes) if classes else "every class"
@@ -834,6 +913,7 @@ def summary_lines(verdict, parsed, seconds, setup_seconds, simulator, classes, r
             f"Classes: {shown}", f"Simulator: {simulator}",
             f"Sound: allowed ({SOUND_VARIABLE}=1, set by this script alone, so the interface tests press Play and type)",
             f"Minutes: {(seconds + setup_seconds) / 60:.1f} (the simulator's set-up took {setup_seconds / 60:.1f})",
+            *run_limits,
             # A test that passed on a second try (merge_second_try) is listed after the failures, so it stays in sight,
             # and a run of iterations says it was one.
             *parsed["failures"], *parsed.get("retried", []), *filter(None, [parsed.get("iterations")]),
@@ -935,6 +1015,105 @@ def run_need_seconds(run, root=ROOT):
     """The seconds of the step one late run (Run) is left: interface_need_seconds of its classes (all the interface classes
     when it runs that bundle whole), so each late run counts its own start-up."""
     return interface_need_seconds(run.classes or ios_ui_tests.ui_classes(root), root)
+
+
+def run_recorded_seconds(run, root=ROOT):
+    """The sum of the recorded times (ios_ui_tests.estimated_seconds) of `run`'s classes (all classes of its bundle when
+    `run.classes` is empty)."""
+    classes = run.classes
+    if not classes:
+        classes = (ios_ui_tests.ui_classes(root) if run.bundles == (ios_ui_tests.UI_BUNDLE,)
+                   else ios_ui_tests.unit_classes(root) if run.bundles == (ios_ui_tests.UNIT_BUNDLE,)
+                   else ios_ui_tests.all_classes(root))
+    return sum(ios_ui_tests.estimated_seconds(classes, root).values())
+
+
+class TimeDivision(NamedTuple):
+    """How a step's remaining time is divided between an early unit run and the late runs after it (see divide_step_time)."""
+
+    # The minutes the early unit run may take.
+    unit_minutes: float
+    # The minutes kept for the late runs (voice tests and interface tests).
+    late_kept_minutes: float
+    # Whether the unit run fits its needed time while the late runs keep at least their recorded time and start-up.
+    fits: bool
+    # What sets `unit_minutes`, in words for the log and summary.
+    why: str
+
+
+def divide_step_time(unit_seconds, late_seconds, late_runs=1, remaining_seconds=None,
+                     limit_minutes=DEFAULT_LIMIT_MINUTES, setup_minutes=1.5):
+    """Divides a step's remaining time between the early unit run (`unit_seconds`) and the `late_runs` late runs after it
+    (`late_seconds` of voice and interface tests), without side effects. The unit run gets at least its start-up
+    (UNIT_RUN_START_MINUTES) and its recorded time times UNIT_TIME_MARGIN, as long as the late runs keep their recorded time
+    and their start-up (INTERFACE_RUN_OVERHEAD_MINUTES each): their generous INTERFACE_TIME_MARGIN gives way first, never
+    below 1.0 times the recorded time. When even that leaves too little for the unit run, `fits` is False. LEAST_TEST_MINUTES
+    stays a floor only for a slow set-up."""
+    remaining = (STEP_BUDGET_MINUTES * 60 - setup_minutes * 60 - KILL_GRACE_SECONDS
+                 if remaining_seconds is None else remaining_seconds)
+    late_overhead = late_runs * INTERFACE_RUN_OVERHEAD_MINUTES * 60 if late_runs > 0 else 0.0
+    late_generous = late_seconds * INTERFACE_TIME_MARGIN + late_overhead if late_runs > 0 else 0.0
+    late_bare = late_seconds + late_overhead if late_runs > 0 else 0.0
+    unit_need = unit_seconds * UNIT_TIME_MARGIN + UNIT_RUN_START_MINUTES * 60 if unit_seconds > 0 else 0.0
+    spare_generous = remaining - late_generous
+    spare_bare = remaining - late_bare
+    # Plenty of room even with the late runs' generous 1.25x margin.
+    if spare_generous >= unit_need and spare_generous >= LEAST_TEST_MINUTES * 60:
+        if spare_generous / 60 >= limit_minutes:
+            return TimeDivision(limit_minutes, late_generous / 60, unit_need <= limit_minutes * 60,
+                                f"the run's {limit_minutes:g}-minute limit")
+        why = (f"the step's remaining time less {late_generous / 60:.1f} minutes kept for the late runs "
+               f"(with {INTERFACE_TIME_MARGIN:g}x margin)" if late_runs > 0 else "the step's remaining time")
+        return TimeDivision(spare_generous / 60, late_generous / 60, unit_need <= limit_minutes * 60, why)
+    # The late runs' 1.25x margin gives way so the unit run keeps its needed time, never pushing late runs below 1.0x + start-up.
+    if spare_bare >= unit_need and (unit_need > 0 or spare_bare >= LEAST_TEST_MINUTES * 60):
+        target = min(max(unit_need, LEAST_TEST_MINUTES * 60), spare_bare)
+        unit_minutes = min(limit_minutes, target / 60)
+        late_kept = (remaining - unit_minutes * 60) / 60
+        fits = unit_need <= limit_minutes * 60
+        if target / 60 >= limit_minutes:
+            why = f"the run's {limit_minutes:g}-minute limit"
+        elif target == unit_need:
+            why = (f"the unit tests' {unit_seconds / 60:.1f}-minute estimate with {UNIT_TIME_MARGIN:g}x margin and their start "
+                   f"(leaving {late_kept:.1f} minutes for the late runs, down from {late_generous / 60:.1f})")
+        else:
+            why = (f"the {LEAST_TEST_MINUTES}-minute floor "
+                   f"(leaving {late_kept:.1f} minutes for the late runs, down from {late_generous / 60:.1f})")
+        return TimeDivision(unit_minutes, late_kept, fits, why)
+    # Even giving up the late runs' whole margin down to 1.0x does not fit the unit run's needed time (or set-up was slow).
+    unit_minutes = min(limit_minutes, max(spare_bare / 60, LEAST_TEST_MINUTES))
+    late_kept = max(0.0, (remaining - unit_minutes * 60) / 60)
+    if spare_bare / 60 < LEAST_TEST_MINUTES:
+        why = (f"the {LEAST_TEST_MINUTES}-minute floor (the step's remaining time less the late runs' "
+               f"{late_bare / 60:.1f}-minute minimum left {spare_bare / 60:.1f} minutes)")
+    else:
+        why = (f"the step's remaining time less the late runs' {late_bare / 60:.1f}-minute minimum "
+               f"(short of the unit tests' {unit_need / 60:.1f}-minute need)")
+    return TimeDivision(unit_minutes, late_kept, False, why)
+
+
+def late_run_limit(remaining_seconds, later_need_seconds, limit_minutes=DEFAULT_LIMIT_MINUTES):
+    """(the minutes a late run may take, what sets that limit), leaving `later_need_seconds` for any late run after it."""
+    room = remaining_seconds - later_need_seconds
+    if limit_minutes <= max(room / 60, LEAST_TEST_MINUTES):
+        return limit_minutes, f"the run's {limit_minutes:g}-minute limit"
+    if room / 60 < LEAST_TEST_MINUTES:
+        return LEAST_TEST_MINUTES, f"the {LEAST_TEST_MINUTES}-minute floor (the step left {room / 60:.1f} minutes)"
+    if later_need_seconds > 0:
+        return room / 60, f"the step's remaining time less {later_need_seconds / 60:.1f} minutes kept for the interface tests"
+    return room / 60, "the step's remaining time"
+
+
+def run_label(run, runs):
+    """A short name for `run` among `runs`, for the log's RUN_LIMIT line and the summary's Limit line."""
+    if not run.late:
+        has_voice = any(other.late and ios_ui_tests.UNIT_BUNDLE in other.bundles for other in runs)
+        return "early unit tests" if has_voice else "unit tests"
+    if run.bundles == (ios_ui_tests.UNIT_BUNDLE,):
+        return "voice unit tests"
+    if run.bundles == (ios_ui_tests.UI_BUNDLE,):
+        return "interface tests"
+    return "all tests"
 
 
 class SettleLimit(NamedTuple):
@@ -1328,9 +1507,8 @@ def main(argv):
         sampler = threading.Thread(target=sample_load, args=(stop, samples), daemon=True)
         sampler.start()
         status, timed_out = 0, False
-        # Each run's (status, whether its limit stopped it), and where its output begins in the log, in bytes, so that a
-        # second try (try_again) can tell which run each failure was in.
-        results, starts = [], []
+        # Each run's (status, whether its limit stopped it), where its output begins in the log, and its Limit summary line.
+        results, starts, run_limits = [], [], []
         settled = False
         for index, run in enumerate(runs):
             if run.handoff_first:
@@ -1353,15 +1531,28 @@ def main(argv):
                 remaining -= time.monotonic() - asked_at
                 log.flush()
                 settled = True
-            # A run leaves the late runs after it the time they need.
-            room = remaining - sum(run_need_seconds(later, ROOT) for later in runs[index + 1:] if later.late)
-            # Each run has its own limit (DEFAULT_LIMIT_MINUTES), within the room the step leaves it.
-            limit_minutes = min(args.limit_minutes, max(room / 60, LEAST_TEST_MINUTES))
+            later_late = [later for later in runs[index + 1:] if later.late]
+            if not run.late:
+                # Early unit run: divide_step_time lets the late runs' 1.25x margin give way before cutting off unit tests.
+                division = divide_step_time(run_recorded_seconds(run, ROOT),
+                                            sum(run_recorded_seconds(later, ROOT) for later in later_late),
+                                            len(later_late), remaining_seconds=remaining, limit_minutes=args.limit_minutes)
+                limit_minutes, limit_why = division.unit_minutes, division.why
+            else:
+                later_need = sum(run_need_seconds(later, ROOT) for later in later_late)
+                limit_minutes, limit_why = late_run_limit(remaining, later_need, args.limit_minutes)
+            label = run_label(run, runs)
+            log.write(f"RUN_LIMIT {label}: {limit_minutes:.1f} minutes ({limit_why})\n")
+            log.flush()
+            run_limits.append(f"Limit ({label}): {limit_minutes:.1f} minutes ({limit_why})")
             command = test_command(udid, ROOT / args.derived_data, run.result_bundle, run.classes,
                                    iterations=iterations_of(request), bundles=run.bundles)
             print("command:", " ".join(command), flush=True)
             starts.append(log_size(log))
             run_status, run_timed_out = run_tests(command, log, limit_minutes, request)
+            if run_timed_out:
+                log.write(f"RUN_CUT_OFF {label}: stopped at its {limit_minutes:.1f}-minute limit\n")
+                log.flush()
             results.append((run_status, run_timed_out))
             # The verdict is of every run: one that failed, or was stopped, fails them all.
             status = status or run_status
@@ -1396,14 +1587,22 @@ def main(argv):
         status = status_after_second_try(results, segments, second, passed_again)
         timed_out = timed_out or second.timed_out
     else:
-        parsed = parse_results(log_text, iterations=iterations_of(request))
+        # Tests that started and never finished inside a run stopped at its time limit are named as cut off, not as crashed.
+        cut_off = set()
+        if timed_out:
+            for (_, run_timed_out), begin, finish_at in zip(results, starts, [*starts[1:], len(log_bytes)]):
+                if run_timed_out:
+                    segment = log_bytes[begin:finish_at].decode("utf-8", errors="replace")
+                    seg_parsed = parse_results(segment, iterations=iterations_of(request), run_timed_out=True)
+                    cut_off.update(failure_name(line) for line in seg_parsed["failures"] if line.endswith(f": {CUT_OFF}"))
+        parsed = parse_results(log_text, iterations=iterations_of(request), cut_off=cut_off)
     # Each bundle's own count is checked (the total would say the same thing twice).
     passed, reasons = judge(status, timed_out, log_text, parsed, expected_by_bundle=expected_by_bundle)
     if second.why_not and not passed:
         # Why a test that failed when SpringBoard crashed had no second try.
         reasons.append(second.why_not)
     lines = summary_lines("PASSED" if passed else "FAILED", parsed, seconds, setup_seconds, simulator, named,
-                          reasons, asked)
+                          reasons, asked, run_limits=run_limits)
     if sharded:
         # Where the job sits among the iPhone jobs, which the join (merge_ios_shards.py) reads.
         lines.insert(1, f"Shard: {args.shard} of {args.of}")

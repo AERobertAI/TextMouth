@@ -27,6 +27,11 @@ struct ReaderPhoneHooks {
     /// `moveForward` does. Nil keeps `skipBackward()`.
     var moveBackward: (@MainActor () -> Void)?
 
+    /// Restarts this reader's sleep timer for the AirPods' gesture, in place
+    /// of `restartOrStartLastSleepTimer()`, so that what it says comes before
+    /// the book plays rather than over it (B131). Nil keeps the reader's own.
+    var restartSleepTimer: (@MainActor () -> Void)?
+
     /// Told when the book's audio has ended or gone silent for good, so the
     /// phone can let go of what it held for it. The places that tell are the
     /// audio slice's to add. Nil tells no one.

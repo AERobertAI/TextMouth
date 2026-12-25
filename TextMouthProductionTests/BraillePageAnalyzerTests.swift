@@ -2032,18 +2032,18 @@ extension BrailleTitlePageImportTests {
     }
 
     /// Only braille books are read again for the title page's reader: a row
-    /// stamped by the version before it is outdated, an EPUB's is not, and a
-    /// braille book stamped by the new version is current.
+    /// stamped by the version before it is outdated, a Word document's is
+    /// not, and a braille book stamped by the new version is current.
     func testOnlyBrailleBooksAreRefreshedForTheTitlePageReader() {
         var brf = brfBook(handEdits: nil)
         brf.metadataReaderVersion = ImportedFileMetadata.readerVersion
         XCTAssertTrue(LibraryViewModel.needsMetadataRefresh(brf))
         brf.metadataReaderVersion = ImportedFileMetadata.readerVersion(for: .braille)
         XCTAssertFalse(LibraryViewModel.needsMetadataRefresh(brf))
-        var epub = Book(title: "E", format: .epub, filePath: "/nowhere/e.epub", md5Hash: "y")
-        epub.metadataReaderVersion = ImportedFileMetadata.readerVersion
-        XCTAssertFalse(LibraryViewModel.needsMetadataRefresh(epub))
-        XCTAssertNotEqual(ImportedFileMetadata.readerVersion(for: .braille), ImportedFileMetadata.readerVersion(for: .epub))
+        var document = Book(title: "E", format: .docx, filePath: "/nowhere/e.docx", md5Hash: "y")
+        document.metadataReaderVersion = ImportedFileMetadata.readerVersion
+        XCTAssertFalse(LibraryViewModel.needsMetadataRefresh(document))
+        XCTAssertNotEqual(ImportedFileMetadata.readerVersion(for: .braille), ImportedFileMetadata.readerVersion(for: .docx))
     }
 
     /// A title or author the user edited stays; the field they did not edit takes the title page's.

@@ -83,6 +83,26 @@ enum PhoneLibraryFixture {
 /// change under a listener while a book plays (the engineering review's F11).
 @MainActor
 final class PhoneLibraryRowsTests: XCTestCase {
+    /// A folder renamed while its screen is open, as a sync renames one,
+    /// keeps the screen on it: its books stay listed and Folder Settings
+    /// stays offered (FU71).
+    func testAFolderScreenFollowsARename() throws {
+        let folder = BookFolder(name: "Talks")
+        let model = PhoneLibraryFixture.model(books: [PhoneLibraryFixture.book("Harbor Notes", in: "Talks")], folders: [folder])
+        let rows = PhoneLibraryFixture.rows(of: model, at: LibraryLocation(category: .folders, folderPath: "Talks"))
+        let listed = rows.rowIDs
+
+        var renamed = model.library
+        renamed.folders[0].name = "Lectures"
+        renamed.books[0].folderPath = "Lectures"
+        model.library = renamed
+        rows.rebuild()
+
+        XCTAssertEqual(rows.location.folderPath, "Lectures")
+        XCTAssertEqual(rows.rowIDs, listed)
+        XCTAssertNotNil(rows.settingsTarget())
+    }
+
     /// Back returns to an existing screen. Its location has no didSet
     /// when the child goes away, but its Search Library button is current.
     func testSearchLibraryUsesTheParentAfterLeavingASubfolder() {

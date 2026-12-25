@@ -1338,6 +1338,31 @@ extension KeyBinding {
         key.count == 1 && key.first?.isLetter == true
             && !command && !option && !shift && !control
     }
+
+    /// Whether the key is written in a script other than Latin, such as a
+    /// Russian, Greek, Hebrew, or Arabic letter, digit, or mark. Such a key
+    /// has a Latin one beneath it (B242). The marks count: W is a geresh in a
+    /// Hebrew layout, and Shift-L a separator in an Arabic one. What Latin
+    /// shares doesn't, so a French "é" and a German "§" stay themselves, as
+    /// does a named key, its name or AppKit's private-use character.
+    var isWrittenInAnotherScript: Bool {
+        key.range(
+            of: #"^[^\p{ASCII}\p{scx=Latin}\p{scx=Common}\p{scx=Inherited}\p{scx=Unknown}]+$"#, // l10n: no (a regular expression)
+            options: .regularExpression
+        ) != nil
+    }
+
+    /// The binding with `latin` for its key, in lower case, as the key
+    /// beneath one written in another script; nil unless this key is such a
+    /// one (`isWrittenInAnotherScript`) and `latin` is one ASCII character
+    /// that can be seen.
+    func inLatin(_ latin: String?) -> KeyBinding? {
+        guard isWrittenInAnotherScript, let latin, latin.unicodeScalars.count == 1,
+              let scalar = latin.unicodeScalars.first, ("!"..."~").contains(scalar) else { return nil }
+        var binding = self
+        binding.key = latin.lowercased()
+        return binding
+    }
 }
 
 /// A keyboard binding: key + modifiers, pressed once or, for a double press,

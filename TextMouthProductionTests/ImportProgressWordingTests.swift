@@ -162,8 +162,7 @@ final class ImportProgressWordingTests: XCTestCase {
             XCTAssertEqual(TextExtractionProgress.count(done: 3, of: 1_500), "3 von 1.500 Büchern extrahiert")
             XCTAssertEqual(TextExtractionProgress.count(done: 0, of: 1), "0 von 1 Buch extrahiert")
             XCTAssertEqual(TextExtractionProgress.message("Textcache wird aktualisiert", done: 3, of: 60), "Textcache wird aktualisiert: 3 von 60…")
-            XCTAssertEqual(OggConversionProgress.count(done: 12, of: 176), "12 von 176 Tracks umgewandelt")
-            XCTAssertEqual(OggConversionProgress.count(done: 0, of: 1), "0 von 1 Track umgewandelt")
+            XCTAssertEqual(OggConversionProgress.percentConverted(42), "42 Prozent umgewandelt")
         }
         InterfaceLanguage.withScope(language: "ar", region: "EG") {
             let count = InterfaceLanguagePickerWording.withoutIsolates(TextExtractionProgress.count(done: 3, of: 60))

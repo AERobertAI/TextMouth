@@ -20,6 +20,93 @@ final class SheetKeysTests: XCTestCase {
         VoiceOverLanding.voiceOverRuns = savedVoiceOverRuns
     }
 
+    // MARK: - A Window of Another Process
+
+    /// The window Share… opens shows another process's view, whose text fields are not ours to see: a letter typed there
+    /// starts and stops nothing (B209), whether that view has the keyboard or is the window's content. A reader keeps its
+    /// keys whatever it shows, until such a view has the keyboard, and so does a sheet of ours with one deep inside it.
+    func testAnotherProcesssViewKeepsItsKeys() throws {
+        let saved = KeyboardShortcutManager.otherProcessViewClassName
+        defer { KeyboardShortcutManager.otherProcessViewClassName = saved }
+        KeyboardShortcutManager.otherProcessViewClassName = NSStringFromClass(StandInRemoteView.self)
+        let (manager, posted) = makeManager("remote")
+        let press = try ShortcutKeyPresses.keyPress(of: KeyBinding(key: "k"))
+        let remote = StandInRemoteView()
+        let field = NSView()
+        remote.addSubview(field)
+
+        // The content of a sheet, and a view beneath it.
+        for content in [remote, NSView()] {
+            let sheet = makeShortcutSheet(on: makeShortcutWindow(.reader))
+            sheet.contentView = content
+            if content !== remote { content.addSubview(remote) }
+            XCTAssertTrue(KeyboardShortcutManager.isPanelOrAlert(sheet))
+            XCTAssertFalse(manager.handleKeyEvent(press, keyWindow: sheet, firstResponder: field))
+        }
+
+        // In a reader, right under its content, it takes the keys only while the keyboard is in it.
+        let reader = makeShortcutWindow(.reader)
+        let content = NSView()
+        reader.contentView = content
+        content.addSubview(remote)
+        XCTAssertTrue(manager.handleKeyEvent(press, keyWindow: reader, firstResponder: nil))
+        XCTAssertEqual(posted.names, [ShortcutAction.togglePlayback.rawValue])
+        XCTAssertTrue(reader.makeFirstResponder(remote))
+        XCTAssertFalse(manager.handleKeyEvent(press, keyWindow: reader, firstResponder: remote))
+        XCTAssertEqual(posted.names.count, 1)
+
+        // Deep inside a sheet of ours it takes nothing.
+        let sheet = makeShortcutSheet(on: makeShortcutWindow(.reader))
+        var deep = NSView()
+        sheet.contentView = deep
+        for _ in 0..<3 {
+            let child = NSView()
+            deep.addSubview(child)
+            deep = child
+        }
+        deep.addSubview(StandInRemoteView())
+        XCTAssertFalse(KeyboardShortcutManager.isPanelOrAlert(sheet))
+    }
+
+    /// An Open panel is drawn by a process of its own, the one such view a test can show: the class that is looked for is
+    /// macOS's, and the view is found where a window has it. Fails if Apple renames the class or puts the view deeper, naming
+    /// what the panel holds.
+    func testAnOpenPanelShowsAnotherProcesssView() throws {
+        try TestMachine.skipUnlessGitHubRunner("It shows an Open panel")
+        let panel = NSOpenPanel()
+        panel.begin { _ in }
+        defer { panel.cancel(nil) }
+        let isFound = waitUntil(timeout: 20) { KeyboardShortcutManager.showsAnotherProcessView(panel) }
+
+        /// The classes of `view` and the views in it, each set in by its depth.
+        func classes(of view: NSView, depth: Int = 0) -> [String] {
+            [String(repeating: " ", count: depth) + NSStringFromClass(type(of: view))]
+                + view.subviews.flatMap { classes(of: $0, depth: depth + 1) }
+        }
+        XCTAssertNotNil(NSClassFromString(KeyboardShortcutManager.otherProcessViewClassName), "macOS has no such class")
+        XCTAssertTrue(isFound, "the panel holds:\n" + (panel.contentView.map { classes(of: $0) } ?? []).joined(separator: "\n"))
+    }
+
+    /// The formatted text is a web view, whose page another process draws, and yet it is no such view: with the keyboard in a
+    /// page that has loaded, the reader's keys act.
+    func testTheFormattedTextLeavesTheReaderItsKeys() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        let hasLoaded = await page.load("<p>One paragraph of the book.</p>")
+        XCTAssertTrue(hasLoaded, "the page never loaded")
+        XCTAssertTrue(page.window.makeFirstResponder(page.webView))
+        XCTAssertFalse(KeyboardShortcutManager.showsAnotherProcessView(page.window), "in a window that isn't known for a reader's")
+
+        page.window.identifier = NSUserInterfaceItemIdentifier("book-reader-AppWindow-1")
+        let (manager, posted) = makeManager("formatted")
+        for key in ["space", "k", "j", "l", "w"] {
+            let press = try ShortcutKeyPresses.keyPress(of: KeyBinding(key: key))
+            XCTAssertTrue(manager.handleKeyEvent(press, keyWindow: page.window, firstResponder: page.window.firstResponder), key)
+        }
+        let actions: [ShortcutAction] = [.togglePlayback, .togglePlayback, .skipBackward, .skipForward, .whereAmI]
+        XCTAssertEqual(posted.names, actions.map(\.rawValue))
+    }
+
     // MARK: - The Keys That Wait
 
     /// The actions that play the open book, move in it, or show another in its place.
@@ -448,9 +535,7 @@ final class SheetKeysTests: XCTestCase {
 
     /// The first element named `name` at or under `root`, as VoiceOver's landings hand it to the app.
     private func element(named name: String, under root: NSObject) -> NSObject? {
-        let element = root as AnyObject
-        if element.accessibilityLabel?() == name { return root }
-        return (element.accessibilityChildren?() ?? []).lazy.compactMap { ($0 as? NSObject).flatMap { self.element(named: name, under: $0) } }.first
+        appElement(under: root) { $0.accessibilityLabel?() == name }
     }
 
     /// The name of the element in `sheet` that VoiceOver is brought to.
@@ -476,4 +561,9 @@ private final class CountingButton: NSButton {
     @available(*, unavailable) required init?(coder: NSCoder) { nil }
 
     @objc private func press() { presses += 1 }
+}
+
+/// Stands for AppKit's view of another process, which a test cannot make.
+private final class StandInRemoteView: NSView {
+    override var acceptsFirstResponder: Bool { true }
 }

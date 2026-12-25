@@ -306,14 +306,18 @@ extension ReaderViewModel {
     /// `sentence` as Where Am I quotes it: its words, one space apart, as a
     /// sentence wrapped across lines is read; past `whereAmIQuoteWordLimit`
     /// words, the first that many and an ellipsis. Nil when it holds no
-    /// words.
+    /// words. In Chinese, Japanese, and Thai, which write no spaces between
+    /// words, the dictionaries count them (B164).
     nonisolated static func whereAmIQuote(of sentence: String) -> String? {
-        let words = sentence.split(whereSeparator: \.isWhitespace)
-        guard !words.isEmpty else { return nil }
-        guard words.count > whereAmIQuoteWordLimit else {
-            return words.joined(separator: " ")
+        let line = sentence.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard !line.isEmpty else { return nil }
+        var end = line.startIndex
+        for _ in 0..<whereAmIQuoteWordLimit where end < line.endIndex {
+            // Past the space between two words to the next one.
+            if line[end] == " " { end = line.index(after: end) }
+            end = line.endOfWord(at: end)
         }
-        return words.prefix(whereAmIQuoteWordLimit).joined(separator: " ") + "…"
+        return end == line.endIndex ? line : line[..<end] + "…"
     }
 
     /// Time left in `heading` from the live cursor at the current speed, or

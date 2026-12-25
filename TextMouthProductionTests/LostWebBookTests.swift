@@ -1,0 +1,381 @@
+import XCTest
+@testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthFeeds
+@testable import TextMouthParsers
+
+/// A book that reloads by itself from its web address, and whose package is gone, is fetched from there again and keeps the
+/// listener's place (B196); a book that may only be on its way somewhere stays as it is.
+///
+/// Every test has a data directory of its own, and a server of its own answers every request (`OnePageServer`): none reaches
+/// the network. Shared with the iPhone's unit bundle.
+@MainActor
+final class LostWebBookTests: XCTestCase {
+
+    // MARK: Fixtures
+
+    private static let address = URL(string: "https://harbour.example/ferry") ?? URL(fileURLWithPath: "/")
+    /// The article's paragraphs, each with words of its own.
+    private static let paragraphs = [
+        "The ferry waits at the north slip until the last cart is aboard, and the mate counts the passengers twice before she casts off.",
+        "Gulls follow the wake as far as the bar, where the water turns from green to brown, and the swell lifts the bow again and again.",
+        "A bell on the wheelhouse rings at every landing, so that those who wait in the shed, out of the wind, know that she has come.",
+        "The far shore is low and grey, with one white house on it, and most people look for that house first, whatever they came for.",
+    ]
+    private let network = FeedNetwork.stubbed(protocolClasses: [OnePageServer.self])
+
+    override func setUp() async throws {
+        OnePageServer.page.value = nil
+        OnePageServer.validators.value = []
+    }
+
+    /// The page as its server has it, with the paragraph `news` before the others.
+    private static func page(news: String? = nil) -> OnePageServer.Page {
+        let text = ([news].compactMap { $0 } + paragraphs).map { "<p>\($0)</p>" }.joined(separator: "\n")
+        return OnePageServer.Page(type: "text/html; charset=utf-8", body: """
+        <!DOCTYPE html><html><head><title>The Harbour Ferry</title></head>
+        <body><main><article><h1>The Harbour Ferry</h1>
+        \(text)
+        </article></main></body></html>
+        """)
+    }
+
+    /// A page that isn't the article: what a hotel's network answers with.
+    private static let signIn = OnePageServer.Page(
+        type: "text/html", body: "<html><head><title>Sign in</title></head><body><h1>Sign in</h1><p>Enter your room number.</p></body></html>"
+    )
+
+    /// A library without books in a data directory of the test's own.
+    private func makeLibrary() throws -> LibraryViewModel {
+        _ = try makeCurrentDataDirectory("lost-web-books")
+        keepDeletionsOutOfTheTrash()
+        let model = LibraryViewModel(initializeServices: false)
+        model.recentlyDeleted = nil
+        return model
+    }
+
+    /// Adds the web book whose file is named `name` and holds `text`, read as far as "Gulls follow", with a bookmark at "A
+    /// bell on", and reloaded every `hours`.
+    private func addBook(
+        to model: LibraryViewModel, named name: String = "Ferry.html", holding text: String = LostWebBookTests.page().body, every hours: Int? = 6
+    ) throws -> Book {
+        let file = try makeSandboxDirectory("lost-web-page").appendingPathComponent(name)
+        try Data(text.utf8).write(to: file)
+        var source = WebSource(address: Self.address)
+        source.reloadHours = hours
+        source.etag = OnePageServer.etag
+        var book = try FileImportService.importFileWithReport(from: file, checksum: nil, toFolder: "Coast", web: WebImportOrigin(source: source)).book
+        let content = try openedContent(of: book)
+        let here = try place(of: "Gulls follow", in: content), bell = try place(of: "A bell on", in: content)
+        book.readingPosition = ReadingPosition(
+            chapterIndex: here.place.chapter, characterOffset: here.place.offset,
+            globalCharacterOffset: content.chapterStartOffset(here.place.chapter) + here.place.offset, anchor: here.anchor
+        )
+        book.bookmarks = [Bookmark(
+            number: 1, chapterIndex: bell.place.chapter, characterOffset: bell.place.offset, label: "The bell",
+            dateCreated: Date(timeIntervalSince1970: 1_790_000_000), anchor: bell.anchor
+        )]
+        try book.saveBookInfoThrowing(inPackageAt: book.tmbDirectory)
+        model.library.books.append(book)
+        return book
+    }
+
+    /// Deletes the package of `book`, and the folder that held it, as Finder does.
+    private func lose(_ book: Book) throws {
+        try FileManager.default.removeItem(at: book.tmbDirectory.deletingLastPathComponent())
+    }
+
+    /// The place of the first `words` in `content`, with the words around it.
+    private func place(of words: String, in content: DocumentContent) throws -> (place: TextPlace, anchor: TextAnchor?) {
+        let chapter = try XCTUnwrap(content.chapters.firstIndex { $0.text.contains(words) }, "the page's text lacks “\(words)”")
+        let place = TextPlace(chapter: chapter, offset: (content.chapters[chapter].text as NSString).range(of: words).location)
+        return (place, content.anchor(at: place, measuredIn: nil))
+    }
+
+    /// The first words of `content` at the place `offset` of its chapter `chapter`.
+    private func words(at offset: Int, inChapter chapter: Int, of content: DocumentContent) throws -> String {
+        let text = try XCTUnwrap(content.chapters.indices.contains(chapter) ? content.chapters[chapter].text as NSString : nil)
+        return text.substring(from: min(max(offset, 0), text.length)).split(separator: " ").prefix(3).joined(separator: " ")
+    }
+
+    /// `book` as the library lists it now.
+    private func row(_ book: Book, in model: LibraryViewModel) throws -> Book {
+        try XCTUnwrap(model.bookByID(book.id), "the book left the library")
+    }
+
+    /// Checks that `book` is here again, with `news` in its text, and that its place and its bookmark are at their words.
+    private func assertIsBack(_ book: Book, in model: LibraryViewModel, with news: String, line: UInt = #line) throws {
+        let row = try row(book, in: model)
+        XCTAssertEqual(model.library.books.count, 1, line: line)
+        XCTAssertFalse(row.awaitsFirstWebLoad, line: line)
+        XCTAssertNil(WebSourceWording.rowNote(for: row), line: line)
+        XCTAssertEqual(row.webSource?.reloadHours, 6, line: line)
+        XCTAssertEqual(row.folderPath, "Coast", line: line)
+        let content = try openedContent(of: row)
+        XCTAssertTrue(content.chapters.contains { $0.text.contains(news) }, "the page isn't the one the address has now", line: line)
+        let position = try XCTUnwrap(row.readingPosition, line: line)
+        XCTAssertEqual(try words(at: position.characterOffset, inChapter: position.chapterIndex, of: content), "Gulls follow the", line: line)
+        let bookmark = try XCTUnwrap(row.bookmarks.first, line: line)
+        XCTAssertEqual(try words(at: bookmark.characterOffset, inChapter: bookmark.chapterIndex, of: content), "A bell on", line: line)
+        XCTAssertEqual([bookmark.id], book.bookmarks.map(\.id), line: line)
+        XCTAssertEqual(bookmark.label, "The bell", line: line)
+    }
+
+    /// What a download of `book` is refused with, or nil when it brings the book.
+    private func refusal(of book: Book, in model: LibraryViewModel) async -> BookCloudError? {
+        do {
+            try await model.loadWebBook(book.id, network: network)
+            return nil
+        } catch {
+            return error as? BookCloudError
+        }
+    }
+
+    // MARK: A Lost Book
+
+    private static let news = "From Monday the ferry sails at six, an hour earlier than before, until the days grow longer again in the spring."
+
+    /// Reload from Web, and TextMouth's own reload, fetch a lost book without the validators of the copy that is gone: a
+    /// server would answer them that nothing changed, and the book would stay as it couldn't be opened.
+    func testAReloadFetchesALostBookAndKeepsThePlace() async throws {
+        for origin in [WebReloadOrigin.listener, .scheduled] {
+            let model = try makeLibrary()
+            let book = try addBook(to: model)
+            try lose(book)
+            OnePageServer.page.value = Self.page(news: Self.news)
+            OnePageServer.validators.value = []
+
+            let outcome = await model.reloadFromWeb(bookID: book.id, network: network, origin: origin)
+
+            XCTAssertEqual(outcome, .updated(WebSourceWording.updated(bookTitle: book.title)))
+            XCTAssertEqual(OnePageServer.validators.value, [nil], "\(origin)")
+            try assertIsBack(book, in: model, with: "sails at six")
+            XCTAssertEqual(debugLogLines(containing: "WEB_BOOK_LOST: \(book.title)").count, 1)
+        }
+    }
+
+    /// A reader opens a lost book by fetching its page, says from where, and opens at the words where the listener was,
+    /// with sync off.
+    func testOpeningALostBookFetchesItAndOpensAtThePlace() async throws {
+        let model = try makeLibrary()
+        let book = try addBook(to: model)
+        try lose(book)
+        OnePageServer.page.value = Self.page(news: Self.news)
+
+        let reader = ReaderFixture(book: book, library: model, settings: settings(), network: network).makeReader()
+        defer { reader.close() }
+        let said = await saidUntil { reader.content != nil || reader.errorMessage != nil || reader.cloudPhase?.endsTheOpening == true }
+
+        XCTAssertNil(reader.errorMessage)
+        XCTAssertNil(reader.cloudPhase)
+        let content = try XCTUnwrap(reader.content, "the book did not open")
+        XCTAssertEqual(try words(at: reader.currentCharacterOffset, inChapter: reader.currentChapterIndex, of: content), "Gulls follow the")
+        let started = ReaderCloudWording.downloadStarted(title: book.title, provider: .other("harbour.example"), chapterNumber: nil)
+        XCTAssertTrue(said.contains(started), "\(said)")
+        try assertIsBack(book, in: model, with: "sails at six")
+    }
+
+    /// Without a connection, opening a lost book says so. The book keeps its place, its row says that it isn't loaded, on
+    /// disk too, and Try Again opens it once there is a connection.
+    func testWithoutAConnectionOpeningALostBookSaysSo() async throws {
+        let model = try makeLibrary()
+        let book = try addBook(to: model)
+        try lose(book)
+
+        let reader = ReaderFixture(book: book, library: model, settings: settings(), network: network).makeReader()
+        defer { reader.close() }
+        let said = await saidUntil { reader.content != nil || reader.errorMessage != nil || reader.cloudPhase?.endsTheOpening == true }
+
+        let offline = FeedFetchError.offline.message(for: .address(name: book.title))
+        XCTAssertEqual(reader.cloudPhase, .failed(.download(.webAddress(offline), savedText: .notSaved)))
+        XCTAssertTrue(said.last?.hasPrefix(offline) == true, "\(said)")
+        let waiting = try row(book, in: model)
+        XCTAssertEqual(waiting.readingPosition, book.readingPosition)
+        XCTAssertEqual(waiting.bookmarks, book.bookmarks)
+        XCTAssertEqual(WebSourceWording.rowNote(for: waiting), WebSourceWording.notLoadedYet())
+        let saved = try XCTUnwrap(LibraryPersistenceService.load().library?.books.first)
+        XCTAssertTrue(saved.awaitsFirstWebLoad, "not saved yet")
+        XCTAssertEqual(saved.bookmarks.map(\.label), ["The bell"])
+
+        OnePageServer.page.value = Self.page(news: Self.news)
+        reader.retryOpening()
+        let opened = await eventually(timeout: 60) { reader.content != nil }
+        XCTAssertTrue(opened, reader.errorMessage ?? "\(String(describing: reader.cloudPhase))")
+        try assertIsBack(book, in: model, with: "sails at six")
+    }
+
+    /// A lost book takes no file of another kind, which a sign-in page in its place would be, and no page that may be one:
+    /// there the listener is told where to take it all the same.
+    func testALostBookTakesNoSignInPage() async throws {
+        OnePageServer.page.value = Self.signIn
+        let text = try makeLibrary(), list = try addBook(to: text, named: "Ferry.txt", holding: Self.paragraphs.joined(separator: "\n\n"))
+        try lose(list)
+        let otherKind = await refusal(of: list, in: text)
+        XCTAssertEqual(otherKind, .webAddress(WebSourceWording.kindChanged(formatName: list.format.displayName)))
+        XCTAssertEqual(try row(list, in: text).bookmarks, list.bookmarks)
+
+        let model = try makeLibrary(), book = try addBook(to: model)
+        try lose(book)
+        let doubtful = await refusal(of: book, in: model)
+        XCTAssertEqual(doubtful, .webAddress("\(WebSourceWording.confirmMessage) \(WebSourceWording.askInBookInformation)"))
+        XCTAssertEqual(try row(book, in: model).readingPosition, book.readingPosition)
+        guard case .asks(let question) = await model.reloadFromWeb(bookID: book.id, network: network) else { return XCTFail("nothing was asked") }
+        let taken = await model.finishReload(question, replacing: true)
+        XCTAssertEqual(taken, .updated(WebSourceWording.updated(bookTitle: book.title)))
+        XCTAssertEqual(try row(book, in: model).bookmarks.map(\.label), ["The bell"], "the page without its words lost the bookmark")
+    }
+
+    /// A stop after the package was made and before the library was saved leaves a row that says the book is here. The next
+    /// look puts that right.
+    func testAStopBetweenThePackageAndTheRowIsMadeGood() async throws {
+        let model = try makeLibrary()
+        let book = try addBook(to: model)
+        try lose(book)
+        _ = try SyncPlaceholder.makeWebPackage(for: book)
+
+        let files = await model.lookForWebBook(book.id)
+
+        XCTAssertEqual(files, .atItsAddress)
+        let waiting = try row(book, in: model)
+        XCTAssertTrue(waiting.awaitsFirstWebLoad)
+        XCTAssertTrue(waiting.recordsNoReadingHere)
+        XCTAssertEqual(waiting.totalWordCount, book.totalWordCount)
+        XCTAssertEqual(try BookInfo.load(from: waiting.tmbDirectory).metadata.webSource?.awaitsFirstLoad, true)
+    }
+
+    // MARK: What Is Left Alone
+
+    /// A package that is missed at its place but may be somewhere isn't made anew: moved to another folder of the library,
+    /// on its way there, or still to arrive in a library in a cloud folder. A reload waits, asks the address nothing, and
+    /// says so only to the listener.
+    func testAPackageThatMayNotBeLostIsLeftAlone() async throws {
+        let model = try makeLibrary()
+        let book = try addBook(to: model), place = book.tmbDirectory
+        OnePageServer.page.value = Self.page(news: Self.news)
+
+        /// Checks that the book stays as it is while `reason` holds.
+        func assertWaits(_ reason: String, line: UInt = #line) async {
+            let files = await model.lookForWebBook(book.id)
+            XCTAssertEqual(files, .unclear, reason, line: line)
+            let asked = await model.reloadFromWeb(bookID: book.id, network: network)
+            XCTAssertEqual(asked, .kept("Try again in a moment."), reason, line: line)
+            let scheduled = await model.reloadFromWeb(bookID: book.id, network: network, origin: .scheduled)
+            XCTAssertEqual(scheduled, .kept(""), reason, line: line)
+            XCTAssertEqual(OnePageServer.validators.value, [], reason, line: line)
+            XCTAssertEqual(model.bookByID(book.id), book, reason, line: line)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: place.path), reason, line: line)
+        }
+
+        let elsewhere = TextMouthPaths.libraryDir.appendingPathComponent("Elsewhere", isDirectory: true)
+        try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+        let moved = elsewhere.appendingPathComponent(book.tmbDirectoryName, isDirectory: true)
+        try FileManager.default.moveItem(at: place, to: moved)
+        await assertWaits("the package is in another folder")
+        try FileManager.default.moveItem(at: moved, to: place)
+        let back = await model.lookForWebBook(book.id)
+        XCTAssertEqual(back, .here)
+
+        try lose(book)
+        model.bookUpdates.packagesWillMove([book.id])
+        await assertWaits("the package is moving")
+        model.bookUpdates.packagesDidMove([book.id])
+        let storage = CloudServices.bookStorage
+        defer { CloudServices.bookStorage = storage }
+        CloudServices.bookStorage = FakeBookCloudStorage(location: .cloud(.iCloudDrive))
+        await assertWaits("the library is in a cloud folder")
+        CloudServices.bookStorage = storage
+        let lost = await model.lookForWebBook(book.id)
+        XCTAssertEqual(lost, .atItsAddress, "something else kept the book from being fetched again")
+    }
+
+    /// A book that only the listener reloads isn't fetched unasked: its files are the sync's to bring back.
+    func testABookReloadedByHandIsNotFetchedUnasked() async throws {
+        let model = try makeLibrary()
+        let book = try addBook(to: model, every: nil)
+        try lose(book)
+
+        let files = await model.lookForWebBook(book.id)
+
+        XCTAssertEqual(files, .here)
+        XCTAssertEqual(model.bookByID(book.id), book)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: book.tmbDirectory.path))
+    }
+
+    // MARK: Readers
+
+    /// What VoiceOver is asked to say until `isOpened`, when a reader made just now shows its book, or why it can't.
+    private func saidUntil(_ isOpened: @escaping @MainActor () -> Bool) async -> [String] {
+        var said: [String] = []
+        let poster = VoiceOverAnnouncer.poster
+        VoiceOverAnnouncer.poster = { announcement, _ in said.append(announcement.message) }
+        defer { VoiceOverAnnouncer.poster = poster }
+        let ended = await eventually(timeout: 60, isOpened)
+        XCTAssertTrue(ended, "the reader never finished opening the book")
+        return said
+    }
+
+    /// Settings of the test's own.
+    private func settings() -> SettingsViewModel {
+        SettingsViewModel(
+            notificationCenter: NotificationCenter(), initializeServices: false, userDefaults: makeSandboxedPreferences("lost-web-books")
+        )
+    }
+
+    /// Makes one stopped reader, which fetches from `network` as the app does through the sync's center.
+    @MainActor
+    private struct ReaderFixture {
+        let book: Book
+        let library: LibraryViewModel
+        let settings: SettingsViewModel
+        let network: FeedNetwork
+
+        fileprivate func makeReader() -> ReaderViewModel {
+            let library = library, network = network
+            let storage = StoreBookStorage(wrapping: LocalBookStorage(), isSyncOn: { false }, fetcher: { package, _ in
+                try await library.loadWebBook(package.bookID, network: network)
+            })
+            let reader = ReaderViewModel(
+                book: book, libraryViewModel: library, settingsViewModel: settings, notificationCenter: NotificationCenter(),
+                cloud: ReaderCloudServices(storage: storage, states: BookCloudStates())
+            )
+            reader.silenceSpeechForTesting()
+            return reader
+        }
+    }
+}
+
+/// Answers every request with the page the test gives it, or with 304 to that page's own validator; without a page, as a
+/// device without a connection. No request reaches the network.
+private final class OnePageServer: URLProtocol, @unchecked Sendable {
+    /// What the server has at every address.
+    struct Page: Sendable {
+        var type: String
+        var body: String
+    }
+
+    static let etag = "\"v1\""
+    static let page = LockedValue<Page?>(nil)
+    /// The validator each request answered so far came with; nil for one without.
+    static let validators = LockedValue<[String?]>([])
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let page = Self.page.value, let url = request.url else {
+            client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+            return
+        }
+        let validator = request.value(forHTTPHeaderField: "If-None-Match")
+        Self.validators.value.append(validator)
+        let body = validator == Self.etag ? Data() : Data(page.body.utf8)
+        guard let response = HTTPURLResponse(
+            url: url, statusCode: validator == Self.etag ? 304 : 200, httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": page.type, "Content-Length": String(body.count), "ETag": Self.etag]
+        ) else { return }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: body)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}

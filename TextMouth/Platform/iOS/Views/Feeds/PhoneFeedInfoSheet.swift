@@ -167,11 +167,9 @@ struct PhoneFeedInfoSheet: View {
         }
     }
 
-    /// One labelled value, read as one element, "Address, https://…".
+    /// One labelled value, read as one element.
     private func row(_ name: String, _ value: String) -> some View {
-        PhoneValueRow(name: name, value: value)
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(SentenceWording.commaJoined([name, value]))
+        PhoneValueRow(name: name, value: value).readAsOneElement()
     }
 
     /// The feed's description under its heading, as formatted text named with the feed's title, as the Mac's is.
@@ -183,6 +181,7 @@ struct PhoneFeedInfoSheet: View {
                     .frame(minHeight: 160)
             } header: {
                 Text(FeedWording.descriptionLabel)
+                    .phoneSecondaryText()
                     .accessibilityAddTraits(.isHeader)
             }
         }
@@ -251,6 +250,7 @@ struct PhoneFeedInfoSheet: View {
             )
         } header: {
             Text(FeedWording.ownSettingsHeading)
+                .phoneSecondaryText()
                 .accessibilityAddTraits(.isHeader)
         }
     }

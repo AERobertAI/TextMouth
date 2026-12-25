@@ -222,6 +222,18 @@ final class PhoneReaderSheetTests: XCTestCase {
         XCTAssertEqual(PhoneReaderSheet.allCases.count, 9)
         XCTAssertEqual(Set(PhoneReaderSheet.allCases.map(\.id)).count, 9)
     }
+
+    /// A sheet's own key closes it and another's takes its place (FU89), but
+    /// no key closes Book Info over unsaved edits, or an export under way.
+    func testAKeyClosesOrReplacesASheetThatHoldsNoWork() {
+        for sheet in PhoneReaderSheet.allCases {
+            for asked in PhoneReaderSheet.allCases {
+                let expected: PhoneReaderSheet.KeyAnswer = [.bookInfo, .export].contains(sheet) ? .stays
+                    : asked == sheet ? .closes : .givesWay
+                XCTAssertEqual(sheet.answer(toKeyFor: asked), expected, "\(asked.rawValue) over \(sheet.rawValue)")
+            }
+        }
+    }
 }
 
 /// `ReaderPhoneHooks`: every default leaves the reader as on the Mac.

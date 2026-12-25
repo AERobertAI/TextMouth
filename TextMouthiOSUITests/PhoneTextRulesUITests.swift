@@ -243,4 +243,19 @@ final class PhoneTextRulesUITests: TextMouthUITestCase {
         XCTAssertEqual(added.value as? String, "On")
         XCTAssertTrue(count.exists, "The count line does not count the new rule:\n\(app.debugDescription)")
     }
+
+    /// A pattern keeps the straight quotes and the two hyphens typed into it.
+    /// The iPhone's keyboard can put curly quotes and a dash in their place,
+    /// and the rule would then match nothing the listener typed (B132). The
+    /// filter chain's field in Filter Presets is set up as this one is.
+    func testAPatternKeepsTheQuotesAndHyphensTyped() throws {
+        try requireSound("Typing")
+        let app = try launch(sendingTheBook: false)
+        try openTheTextScreen(in: app)
+        let title = "Add Substitution Rule"
+        tap(app.buttons["Add a new substitution rule"], until: app.navigationBars[title], in: app, what: "Add Rule")
+        let typed = "say \"a\" -- 'b' end"
+        try type(typed, intoFieldLabeled: Editor.pattern, in: app)
+        XCTAssertEqual(app.textFields[Editor.pattern].value as? String, typed, "The keyboard changed what was typed")
+    }
 }

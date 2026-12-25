@@ -1,4 +1,5 @@
 import AppKit
+import WebKit
 import XCTest
 @testable import TextMouth
 
@@ -106,6 +107,18 @@ final class VoiceOverLandingTests: XCTestCase {
         place.mark()
         VoiceOverLanding.shared.markedElementAppeared(in: place.window)
         XCTAssertEqual(moves, [place.marked], "VoiceOver stood in the window and was left off its new control")
+    }
+
+    /// The marked control goes while VoiceOver is on it, and another gets the mark, as when a bookmark is deleted from VoiceOver's Actions menu.
+    /// The old one, still marked, isn't taken for the new one: VoiceOver is asked at once, and comes there wherever it lands meanwhile.
+    func testAMarkedControlThatWentIsNotTakenForTheNewOne() {
+        let place = Place(takesKeyboard: false)
+        defer { place.window.close() }
+        VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+        place.marked.removeFromSuperview()
+        place.other.setAccessibilityIdentifier(voiceOverFocusID)
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window, takesKeyboard: {}, keyboardFollows: true)
+        XCTAssertEqual(moves, [place.other], "VoiceOver was taken to be on the new control")
     }
 
     /// The keyboard goes to Play first, and VoiceOver follows it there, so that the window remembers Play. After a request it
@@ -272,6 +285,89 @@ final class VoiceOverLandingTests: XCTestCase {
             XCTAssertEqual(keyboardMoves, [place.marked], "Play was not next, a sheet opened: \(opensASheet)")
             XCTAssertFalse(VoiceOverLanding.shared.isLeavingText(in: place.window), "The keyboard is there")
         }
+    }
+
+    /// VoiceOver lands on the text in the book's scroll area, never on the area: it is in the area then, also once SwiftUI has put
+    /// another text in that one's place, and while VoiceOver is in a menu or another window, until it lands elsewhere in this one (B249).
+    func testVoiceOverIsInAnAreaUntilItLandsElsewhereInTheWindow() throws {
+        let place = Place(), elsewhere = Place()
+        defer { elsewhere.window.close() }
+        let area = NSScrollView(frame: NSRect(x: 0, y: 0, width: 100, height: 50))
+        area.setAccessibilityIdentifier("area")
+        place.window.contentView?.addSubview(area)
+        func isInTheArea() -> Bool { VoiceOverLanding.shared.isInside("area", in: place.window) }
+        XCTAssertFalse(isInTheArea(), "VoiceOver has landed nowhere yet")
+
+        try autoreleasepool {
+            let text = NSTextField(labelWithString: "The clerk copied the times out by hand.")
+            area.documentView = text
+            VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(text.cell))
+            XCTAssertTrue(isInTheArea(), "VoiceOver is on the text")
+            XCTAssertFalse(VoiceOverLanding.shared.isInside("another area", in: place.window))
+            area.documentView = nil
+        }
+        XCTAssertTrue(isInTheArea(), "Another text took the place of the one VoiceOver is on")
+        VoiceOverLanding.shared.voiceOverLanded(on: NSMenuItem(title: "Hidden", action: nil, keyEquivalent: ""))
+        VoiceOverLanding.shared.voiceOverLanded(on: elsewhere.other)
+        XCTAssertTrue(isInTheArea(), "VoiceOver was in a menu, and then in another window")
+        XCTAssertFalse(VoiceOverLanding.shared.isInside("area", in: elsewhere.window))
+
+        VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+        XCTAssertFalse(isInTheArea(), "VoiceOver has left the area")
+        VoiceOverLanding.shared.voiceOverLanded(on: area)
+        XCTAssertTrue(isInTheArea(), "VoiceOver is on the area itself")
+        VoiceOverLanding.voiceOverRuns = { false }
+        XCTAssertFalse(isInTheArea(), "VoiceOver has been turned off")
+        VoiceOverLanding.voiceOverRuns = { true }
+        place.window.close()
+        XCTAssertFalse(isInTheArea(), "The window has closed")
+    }
+
+    /// On the way from the plain text to Play, VoiceOver counts as out of the text, also once the keyboard has moved and before it lands: Control-Tab
+    /// pressed in between goes back in, as from Formatted Text. If VoiceOver never comes to Play, the next Control-Tab tries again (B249).
+    func testVoiceOverIsOutOfTheTextWhileItIsOnItsWayToPlay() {
+        let place = placeLedToPlay()
+        defer { place.window.close() }
+        let area = NSScrollView(frame: NSRect(x: 0, y: 0, width: 100, height: 50))
+        area.setAccessibilityIdentifier("area")
+        place.window.contentView?.addSubview(area)
+        VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+        VoiceOverLanding.shared.voiceOverLanded(on: area)
+        keyboardMoves = []
+        VoiceOverLanding.shared.moveToMarkedElement(in: place.window, leavesText: true)
+        XCTAssertFalse(VoiceOverLanding.shared.isInside("area", in: place.window), "The keyboard has yet to move")
+        letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.2)
+        XCTAssertEqual(keyboardMoves, [place.marked], "The keyboard did not go to Play")
+        XCTAssertFalse(VoiceOverLanding.shared.isInside("area", in: place.window), "Control-Tab would go to Play once more")
+        letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.2)
+        XCTAssertEqual(moves, [place.marked], "VoiceOver was not asked once it had not followed the keyboard")
+        XCTAssertTrue(VoiceOverLanding.shared.isInside("area", in: place.window), "VoiceOver stayed, and Control-Tab would not lead to Play")
+    }
+
+    /// The plain text is asked for once, and VoiceOver's way to another control ends with it. Nothing is asked for without VoiceOver, or when a
+    /// sheet or another window has come in front meanwhile, nor for a text that isn't there (B243).
+    func testATextIsAskedForOnceAndOnlyInFront() {
+        let place = Place()
+        defer { place.window.close() }
+        let area = NSScrollView(frame: NSRect(x: 0, y: 0, width: 100, height: 50))
+        area.setAccessibilityIdentifier("area")
+        place.window.contentView?.addSubview(area)
+        for (runs, isFront) in [(false, true), (true, false)] {
+            VoiceOverLanding.voiceOverRuns = { runs }
+            VoiceOverLanding.isFront = { _ in isFront }
+            VoiceOverLanding.shared.move(toElement: "area", in: place.window)
+            XCTAssertEqual(moves, [], "VoiceOver runs: \(runs), the window is in front: \(isFront)")
+        }
+        VoiceOverLanding.isFront = { _ in true }
+        VoiceOverLanding.shared.move(toElement: "another area", in: place.window)
+        XCTAssertEqual(moves, [], "A text that isn't there")
+
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window, windowRemembers: true)
+        VoiceOverLanding.shared.move(toElement: "area", in: place.window)
+        VoiceOverLanding.shared.voiceOverLanded(on: area)
+        letTheMainQueueRun(for: VoiceOverArrival.patience + 0.3)
+        XCTAssertEqual(moves, [area])
+        XCTAssertEqual(keyboardMoves, [], "The keyboard took VoiceOver out of the text again")
     }
 
     /// With VoiceOver off nothing waits as Control-Tab leaves the text.
@@ -497,6 +593,51 @@ final class VoiceOverLandingTests: XCTestCase {
         VoiceOverLanding.shared.sheetEnded(over: place.window)
         VoiceOverLanding.shared.voiceOverLanded(on: third)
         XCTAssertEqual(moves, [place.marked], "VoiceOver was not sent to the marked control when its old place had gone")
+    }
+
+    /// A window with a web view in it, as a reader has that shows Formatted Text, and the cell of its zoom button. That cell is what AppKit names as
+    /// VoiceOver lands in the web page (run 51685744115).
+    private func placeWithAPage() throws -> (place: Place, page: WKWebView, zoom: NSCell) {
+        let place = Place(hasTitleBarButtons: true), page = WKWebView(frame: NSRect(x: 0, y: 0, width: 50, height: 50))
+        place.window.contentView?.addSubview(page)
+        return (place, page, try XCTUnwrap(place.window.standardWindowButton(.zoomButton)?.cell, "The window has no zoom button"))
+    }
+
+    /// Headings closes over Formatted Text, in which VoiceOver was: it isn't sent to the zoom button that AppKit named, nor to Play once a second
+    /// sheet has followed before VoiceOver landed. The web view has the keyboard, and macOS gives VoiceOver back to it (FU102). If VoiceOver
+    /// had gone on to a control, which can leave the keyboard with the web view, it is seen back there, as over any other text.
+    func testAfterASheetVoiceOverIsSentToNoZoomButton() throws {
+        let (place, page, zoom) = try placeWithAPage()
+        defer { place.window.close() }
+        for (hasKeyboard, landed, sheets, expected) in [
+            (true, zoom, 1, []), (true, zoom, 2, []), (true, place.other, 1, [place.other]), (false, place.other, 1, [place.other]),
+        ] as [(Bool, NSObject, Int, [NSView])] {
+            (moves, keyboardMoves) = ([], [])
+            XCTAssertTrue(place.window.makeFirstResponder(hasKeyboard ? page : nil))
+            VoiceOverLanding.shared.voiceOverLanded(on: landed)
+            for _ in 0..<sheets {
+                VoiceOverLanding.shared.sheetBegins(over: place.window)
+                let sheet = makeShortcutSheet(on: place.window)
+                VoiceOverLanding.shared.voiceOverReturns(afterSheet: sheet)
+                VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(sheet.contentView))
+                VoiceOverLanding.shared.sheetEnded(over: place.window)
+            }
+            VoiceOverLanding.shared.voiceOverLanded(on: place.another)
+            XCTAssertEqual(moves + keyboardMoves, expected, "The page has the keyboard: \(hasKeyboard), VoiceOver on \(landed), sheets: \(sheets)")
+        }
+    }
+
+    /// A landing that names the zoom button is one in the web page that has the keyboard, so nothing that acts on the element in hand, as Space in
+    /// a sheet does, reaches that button. Without a page in hand, VoiceOver is on the button.
+    func testInAPageVoiceOverIsOnNoButtonOfTheTitleBar() throws {
+        let (place, page, zoom) = try placeWithAPage()
+        defer { place.window.close() }
+        for hasKeyboard in [true, false] {
+            XCTAssertTrue(place.window.makeFirstResponder(hasKeyboard ? page : nil))
+            VoiceOverLanding.shared.voiceOverLanded(on: zoom)
+            let expected: NSView? = hasKeyboard ? page : zoom.controlView
+            XCTAssertTrue(VoiceOverLanding.shared.element(in: place.window) === expected, "The page has the keyboard: \(hasKeyboard)")
+        }
     }
 
     /// SwiftUI puts a text field's identifier on the field's cell alone, which is also what VoiceOver lands on. Until
@@ -1181,10 +1322,12 @@ final class VoiceOverLandingTests: XCTestCase {
         let another = NSButton(title: "Another", target: nil, action: nil)
 
         /// A window with both controls, the first marked unless `marksControl` is false. An AppKit control takes the keyboard as it is
-        /// marked. With `takesKeyboard` false it can't, and stands for one that doesn't, as most of SwiftUI's buttons.
-        init(marksControl: Bool = true, takesKeyboard: Bool = true) {
+        /// marked. With `takesKeyboard` false it can't, and stands for one that doesn't, as most of SwiftUI's buttons. A window that is only titled
+        /// has no close, minimize or zoom button (macOS 27.2), so one that needs them says `hasTitleBarButtons`.
+        init(marksControl: Bool = true, takesKeyboard: Bool = true, hasTitleBarButtons: Bool = false) {
             window = FocusNamingWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 240, height: 120), styleMask: [.titled], backing: .buffered, defer: true
+                contentRect: NSRect(x: 0, y: 0, width: 240, height: 120),
+                styleMask: hasTitleBarButtons ? [.titled, .closable, .miniaturizable, .resizable] : [.titled], backing: .buffered, defer: true
             )
             // The test owns the window; AppKit must not release it again on close.
             window.isReleasedWhenClosed = false

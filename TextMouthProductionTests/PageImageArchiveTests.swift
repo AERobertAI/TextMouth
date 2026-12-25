@@ -72,6 +72,7 @@ final class PageImageArchiveTests: XCTestCase {
         let names = try XCTUnwrap(PageImageArchive.metadata(ofArchiveAt: url))
         XCTAssertEqual(names.title, "The Harbour Office")
         XCTAssertEqual(names.author, "Odile Banerjee")
+        XCTAssertEqual(names.details, NamedDetails(series: "Harbour Notices", number: "1"))
     }
 
     /// A page's Type is a list of values apart by white space, "Story" when

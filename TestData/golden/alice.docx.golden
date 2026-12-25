@@ -4,10 +4,10 @@ format: docx
 title: Alice's Adventures in Wonderland
 author: Lewis Carroll
 chapters: 1
-words: 29656
-text length: 163150
-text checksum: d30a147727fd686c
-first 300: Table of Contents\n\nAlice’s Adventures in Wonderland\n\nTHE MILLENNIUM FULCRUM EDITION 3.0\n\nContents\n\nCHAPTER I. Down the Rabbit-Hole\n\nCHAPTER II. The Pool of Tears\n\nCHAPTER III. A Caucus-Race and a Long Tale\n\nCHAPTER IV. The Rabbit Sends in a Little Bill\n\nCHAPTER V. Advice from a Caterpillar\n\nCHAPTER 
+words: 29657
+text length: 163157
+text checksum: fb2ac8a19b1d55fc
+first 300: Cover\n\nTable of Contents\n\nAlice’s Adventures in Wonderland\n\nTHE MILLENNIUM FULCRUM EDITION 3.0\n\nContents\n\nCHAPTER I. Down the Rabbit-Hole\n\nCHAPTER II. The Pool of Tears\n\nCHAPTER III. A Caucus-Race and a Long Tale\n\nCHAPTER IV. The Rabbit Sends in a Little Bill\n\nCHAPTER V. Advice from a Caterpillar\n\nC
 last 300: the main PG search facility: www.gutenberg.org.\n\nThis website includes information about Project Gutenberg, including how to make donations to the Project Gutenberg Literary Archive Foundation, how to help produce our new eBooks, and how to subscribe to our email newsletter to hear about new eBooks.
 heading: 2 | Table of Contents
 heading: 3 | The Project Gutenberg eBook of Alice's Adventures in Wonderland
@@ -29,21 +29,22 @@ heading: 3 | CHAPTER XI.
 heading: 3 | CHAPTER XII.
 heading: 4 | THE END
 heading: 3 | THE FULL PROJECT GUTENBERG™ LICENSE
-page: 1 | 0:0 | Table of Contents\n\nAlice
-page: 2 | 0:565 | The Project Gutenberg eB
-page: 3 | 0:1451 | by Lewis Carroll\n\nTHE MI
-page: 4 | 0:1505 | Contents\n\nCHAPTER I. Dow
-page: 5 | 0:1944 | CHAPTER I.\n\nDown the Rab
-page: 6 | 0:13290 | CHAPTER II.\n\nThe Pool of
-page: 7 | 0:24186 | CHAPTER III.\n\nA Caucus-R
-page: 8 | 0:33360 | CHAPTER IV.\n\nThe Rabbit 
-page: 9 | 0:47202 | CHAPTER V.\n\nAdvice from 
-page: 10 | 0:59006 | CHAPTER VI.\n\nPig and Pep
-page: 11 | 0:72792 | CHAPTER VII.\n\nA Mad Tea-
-page: 12 | 0:85433 | CHAPTER VIII.\n\nThe Queen
-page: 13 | 0:99079 | CHAPTER IX.\n\nThe Mock Tu
-page: 14 | 0:111676 | CHAPTER X.\n\nThe Lobster 
-page: 15 | 0:123019 | CHAPTER XI.\n\nWho Stole t
-page: 16 | 0:133370 | CHAPTER XII.\n\nAlice’s Ev
-page: 17 | 0:144928 | *** END OF THE PROJECT G
-page: 18 | 0:146294 | THE FULL PROJECT GUTENBE
+page: 1 | 0:0 | Cover\n\nTable of Contents
+page: 2 | 0:7 | Table of Contents\n\nAlice
+page: 3 | 0:572 | The Project Gutenberg eB
+page: 4 | 0:1458 | by Lewis Carroll\n\nTHE MI
+page: 5 | 0:1512 | Contents\n\nCHAPTER I. Dow
+page: 6 | 0:1951 | CHAPTER I.\n\nDown the Rab
+page: 7 | 0:13297 | CHAPTER II.\n\nThe Pool of
+page: 8 | 0:24193 | CHAPTER III.\n\nA Caucus-R
+page: 9 | 0:33367 | CHAPTER IV.\n\nThe Rabbit 
+page: 10 | 0:47209 | CHAPTER V.\n\nAdvice from 
+page: 11 | 0:59013 | CHAPTER VI.\n\nPig and Pep
+page: 12 | 0:72799 | CHAPTER VII.\n\nA Mad Tea-
+page: 13 | 0:85440 | CHAPTER VIII.\n\nThe Queen
+page: 14 | 0:99086 | CHAPTER IX.\n\nThe Mock Tu
+page: 15 | 0:111683 | CHAPTER X.\n\nThe Lobster 
+page: 16 | 0:123026 | CHAPTER XI.\n\nWho Stole t
+page: 17 | 0:133377 | CHAPTER XII.\n\nAlice’s Ev
+page: 18 | 0:144935 | *** END OF THE PROJECT G
+page: 19 | 0:146301 | THE FULL PROJECT GUTENBE

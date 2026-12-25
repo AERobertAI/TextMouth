@@ -24,4 +24,9 @@ extension View {
     /// iOS each screen lists the commands its keys may run
     /// (`PhoneShortcuts`), so there is nothing to keep.
     func keepsWindowKeys(_ keys: Set<KeyBinding>) -> some View { self }
+
+    /// On the Mac, Escape in this view's text fields presses the button that
+    /// has it. On iOS the window gives it to the front sheet's own answer
+    /// (`phoneSheetEscape(perform:)`), so there is nothing to do.
+    func escapeInFieldsPressesCancel() -> some View { self }
 }

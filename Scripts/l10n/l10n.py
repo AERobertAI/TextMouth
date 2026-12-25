@@ -483,15 +483,23 @@ def bundle_language_problems(cat, plist):
             f"Scripts/ios/sync-info-plist.py for the iPhone's)"]
 
 
+def _translatable_english(cat):
+    """`(key, english_values, fallback)` for each translatable key, computed once across all languages."""
+    items = []
+    for key in cat.translatable():
+        english = translate.english_values(cat, key)
+        items.append((key, english, translate.reference_of(english)))
+    return items
+
+
 def glossary_warnings(cat, glossary, languages):
     """The sentences about translations (finished ones, in each of `languages`) that do not use the translation the glossary
     gives for a term of their English, or that drop a name the glossary says is never translated (`apply` refuses that, but a
     hand edit can still lose one). Only warnings: a language inflects, and a translator may have a better word."""
+    translatable = _translatable_english(cat)
     warnings = []
     for language in languages:
-        for key in cat.translatable():
-            english = translate.english_values(cat, key)
-            fallback = translate.reference_of(english)
+        for key, english, fallback in translatable:
             for unit in cat.units(key, language):
                 if not catalog.unit_done(unit):
                     continue
@@ -510,11 +518,10 @@ def glossary_warnings(cat, glossary, languages):
 def precision_warnings(cat, languages):
     """The sentences about finished translations (in each of `languages`) whose number placeholders print other digits than
     the English's (`%.1f` written `%.3f`). Only warnings: a language may well want another precision."""
+    translatable = _translatable_english(cat)
     warnings = []
     for language in languages:
-        for key in cat.translatable():
-            english = translate.english_values(cat, key)
-            fallback = translate.reference_of(english)
+        for key, english, fallback in translatable:
             for unit in cat.units(key, language):
                 if catalog.unit_done(unit):
                     label = f"{language} {quote(key)}" + (f" ({unit.path})" if unit.path else "")

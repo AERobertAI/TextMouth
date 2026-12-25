@@ -6,9 +6,10 @@ import TextMouthParsers
 /// then a row for each heading, with focus landing on the current one.
 ///
 /// Thin over `PhoneHeadingsModel`, which decides every word and choice. The
-/// reader isn't observed: the rows are built when the sheet opens and again
-/// only for a change the listener makes, so nothing focusable changes while
-/// the book plays.
+/// sheet follows the reader's skipped headings alone (`skipped`): the rows are
+/// built when the sheet opens and again only for a change the listener makes,
+/// here or on another device (B214), so nothing focusable changes while the
+/// book plays.
 struct PhoneHeadingsSheet: View {
     /// The reader whose headings the sheet lists, goes to, and skips.
     let reader: ReaderViewModel
@@ -22,6 +23,8 @@ struct PhoneHeadingsSheet: View {
     @State private var model: PhoneHeadingsModel
     /// The rows, built when the sheet opens and after each change.
     @State private var rows: [PhoneHeadingsRow]
+    /// The IDs of the headings the reader skips, republished only when they change.
+    @StateObject private var skipped: ReaderSnapshot<Set<String>>
     /// The row VoiceOver lands on as the sheet opens: the current heading's, else the first. Fixed at the opening, so
     /// that the book playing on into another heading moves nothing.
     private let openingFocus: Focus?
@@ -46,6 +49,7 @@ struct PhoneHeadingsSheet: View {
         let rows = model.rows(for: reader)
         _model = State(initialValue: model)
         _rows = State(initialValue: rows)
+        _skipped = StateObject(wrappedValue: ReaderSnapshot(of: reader) { $0.skippedHeadingIDs })
         openingFocus = model.initialFocusID(in: rows).map(Focus.heading)
     }
 
@@ -106,6 +110,8 @@ struct PhoneHeadingsSheet: View {
             }
         }
         .phoneSheetEscape { dismiss() }
+        // A skip made in this sheet is in its rows already (`toggleSkip(_:)`).
+        .onChange(of: skipped.value) { _, _ in showSkippedHeadings() }
     }
 
     /// Scrolls the list to `row`, if there is one, so that the list makes it.
@@ -272,9 +278,17 @@ struct PhoneHeadingsSheet: View {
         let said = VoiceOverAnnouncer.collectingAnnouncements {
             reader.toggleHeadingSkip(heading)
         }
-        model.skippedHeadingIDs = reader.skippedHeadingIDs
-        rows = model.rows(for: reader)
+        showSkippedHeadings()
         PhoneAnnouncer.say(inOrder: said.map(\.message))
+    }
+
+    /// Makes the rows anew where the headings the reader skips aren't those
+    /// they show. Each row keeps its identity, so VoiceOver stays on its own.
+    private func showSkippedHeadings() {
+        let now = reader.skippedHeadingIDs
+        guard model.skippedHeadingIDs != now else { return }
+        model.skippedHeadingIDs = now
+        rows = model.rows(for: reader)
     }
 }
 

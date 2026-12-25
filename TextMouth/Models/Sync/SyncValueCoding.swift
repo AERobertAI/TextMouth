@@ -129,16 +129,92 @@ struct SyncSkippedHeadingsValue: Codable, Equatable, Sendable {
     }
 
     /// Writes the three lists to `book`, an empty one as none.
+    ///
+    /// A skip that waited on the other device, whose text lacks its heading, is written as one that names it: the text here
+    /// may have the heading. The book's next load then looks for it by its words, as for every skip, and lets it wait here
+    /// if they are not there (`PlaceRelocator.relocate(_:within:)`). Written as waiting, it would name its heading again
+    /// only at the very numbers it had on the device where it was skipped (B211).
     func write(to book: inout Book) {
-        if !skipped.isEmpty {
-            // The headings make the IDs, in step.
-            book.setSkippedHeadings(skipped)
-        } else if !ids.isEmpty {
+        if skipped.isEmpty, !ids.isEmpty {
             // A row that holds IDs alone, as an older build wrote it.
             book.skippedHeadingIDs = ids
+            book.waitingSkippedHeadings = SkippedHeading.stored(waiting)
         } else {
-            book.setSkippedHeadings(nil)
+            // The headings make the IDs, in step.
+            book.setSkippedHeadings(skipped + waiting)
+            book.waitingSkippedHeadings = nil
         }
-        book.waitingSkippedHeadings = waiting.isEmpty ? nil : waiting
+    }
+
+    /// Whether this value and `other` skip the same headings, each as its device's version of the book's text has them
+    /// (B211). A device moves its skips with their headings when its text changes, so the lists of one choice differ in
+    /// their numbers, in their order, and in which skips wait for a heading that one of the texts lacks. Taken for a
+    /// change, the renumbered list was sent, dated now, and undid what the listener had skipped elsewhere since.
+    ///
+    /// In one text an ID names one heading, so there the IDs alone decide: a magazine has many headings with the same
+    /// words, as "Advertisement" over the same advertisement, and one skipped in place of another is a change.
+    func skipsTheSame(as other: SyncSkippedHeadingsValue) -> Bool {
+        let mine = choices
+        var left = other.choices, moved: [SkippedHeading] = []
+        // IDs that name no heading are in neither list, so two empty ones say nothing.
+        guard !mine.isEmpty, mine.count == left.count else { return false }
+        // Each of `other`'s is taken once: first those with the same IDs, then the others by their words.
+        for skip in mine {
+            guard let place = left.firstIndex(where: { $0.id == skip.id }) else { moved.append(skip); continue }
+            guard left.remove(at: place).unknownKeys == skip.unknownKeys else { return false }
+        }
+        if moved.isEmpty { return true }
+        return !isOfOneText(as: other) && moved.allSatisfy { skip in
+            guard let place = left.firstIndex(where: skip.isOfSameHeading) else { return false }
+            left.remove(at: place)
+            return true
+        }
+    }
+
+    /// Whether the two lists are known to number one text: a heading in both has one ID, the same words around it, and the
+    /// same share of the book before it. A text of another length gives another share, except at its very start. A skip
+    /// that waits says nothing, since it keeps the numbers of a text that is gone.
+    private func isOfOneText(as other: SyncSkippedHeadingsValue) -> Bool {
+        skipped.contains { mine in
+            guard let anchor = mine.anchor, anchor.fraction > 0, anchor.fraction < 1 else { return false }
+            return other.skipped.contains { theirs in
+                theirs.id == mine.id && theirs.anchor.map {
+                    ($0.fraction, $0.before, $0.after) == (anchor.fraction, anchor.before, anchor.after)
+                } == true
+            }
+        }
+    }
+
+    /// Every heading the listener chose to skip: those the text has, by the headings or the IDs alone, and those that wait.
+    private var choices: [SkippedHeading] {
+        (SkippedHeading.inStep(with: ids, keeping: skipped) ?? []) + waiting
+    }
+}
+
+private extension SkippedHeading {
+    /// Whether this skip and `other` are of one heading in two versions of the book's text, by the words around its start.
+    /// A new version may name the heading otherwise, or give it another level, and may change what stands on one side of
+    /// it, but not all of that at once: then the two count as different.
+    ///
+    /// The words are compared as the search for a moved heading compares them (`TextAnchorFinder.findHeading`), without the
+    /// spaces and signs between them. A heading that it found again would otherwise be another one here where a new
+    /// version only breaks its lines otherwise, and two open devices would answer each other's lists for ever.
+    func isOfSameHeading(as other: SkippedHeading) -> Bool {
+        guard unknownKeys == other.unknownKeys, let mine = anchor, let theirs = other.anchor else { return false }
+        let words = TextAnchorFinder.Quote(mine), others = TextAnchorFinder.Quote(theirs)
+        let name = FineWords.keys(in: label), enough = words.counted(TextAnchorFinder.sectionProofWords)
+        let sameAfter = !mine.after.isEmpty && mine.after == theirs.after
+            || Self.agree(words.after, others.after, inAtLeast: name.count + enough)
+        let sameBefore = !mine.before.isEmpty && mine.before == theirs.before
+            || Self.agree(words.before.reversed(), others.before.reversed(), inAtLeast: enough)
+        if sameAfter && (sameBefore || mine.before.isEmpty && theirs.before.isEmpty) { return true }
+        return (sameAfter || sameBefore) && level == other.level && name == FineWords.keys(in: other.label)
+    }
+
+    /// Whether two runs of words, each from the heading outward, are the same as far as both go, in `least` words or more.
+    /// Each was cut at a number of characters, so that other spaces leave one of them shorter.
+    private static func agree(_ one: [UInt64], _ other: [UInt64], inAtLeast least: Int) -> Bool {
+        let shared = min(one.count, other.count)
+        return shared >= least && one.prefix(shared) == other.prefix(shared)
     }
 }

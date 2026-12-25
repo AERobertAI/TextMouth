@@ -396,6 +396,11 @@ final class CaseDescriptionTests: XCTestCase {
         )
     }
 
+    /// The one case of `FictionBookError`, with its value.
+    func testCasesOfFictionBookError() {
+        assertText(FictionBookError.damaged(reason: "line 7"), "damaged(reason: \"line 7\")", "TextMouthParsers.FictionBookError")
+    }
+
     /// Every case of `PronunciationLexicon.ReadError`, which prints its name.
     func testCasesOfPronunciationLexiconReadError() {
         let qualified = "TextMouthParsers.PronunciationLexicon.ReadError"
@@ -537,6 +542,12 @@ final class CaseDescriptionTests: XCTestCase {
             )
             XCTAssertTrue(Mirror(reflecting: thrown).children.isEmpty, "the module has its reflection metadata again")
         }
+    }
+
+    /// A reading that recognition stopped (B252) prints what the log says.
+    func testAStoppedRecognitionPrintsItsReason() {
+        let stopped: any Error = TextRecognitionStopped(TextRecognitionStop(freeBytes: nil))
+        XCTAssertEqual(String(describing: stopped), "text recognition stopped")
     }
 
     /// The one case of `SheetCellMap.Refusal`, which prints its name.

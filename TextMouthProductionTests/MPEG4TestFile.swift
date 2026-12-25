@@ -22,6 +22,12 @@ enum MPEG4TestFile {
         return words(size ?? UInt32(clamping: content.count + 8)) + type.unicodeScalars.map { UInt8(truncatingIfNeeded: $0.value) } + content
     }
 
+    /// `box` with its size in the eight bytes after its type, as a box over
+    /// 4 GB has it.
+    static func widelySized(_ box: [UInt8]) -> [UInt8] {
+        words(1) + box[4..<8] + words(0, UInt32(clamping: box.count + 8)) + box[8...]
+    }
+
     /// A file's type box, which names its brand.
     static func fileType(_ brand: String = "isom") -> [UInt8] {
         box("ftyp", Array(brand.utf8), words(512), Array("isomiso2mp41".utf8))
@@ -133,6 +139,13 @@ enum MPEG4TestFile {
     /// for UTF-8), in no language.
     static func iTunesTag(_ name: String, _ value: [UInt8], type: UInt32) -> [UInt8] {
         box(name, box("data", words(type, 0), value))
+    }
+
+    /// `text` as an item of iTunes' list under `name`, which its writer chose
+    /// and no list names, such as "SERIES", with `more` after its value.
+    static func ownTag(_ name: String, _ text: String, more: [UInt8] = []) -> [UInt8] {
+        box("----", box("mean", words(0), Array("com.apple.iTunes".utf8)), box("name", words(0), Array(name.utf8)),
+            box("data", words(1, 0), Array(text.utf8)), more)
     }
 
     /// The box of a movie's user data that holds iTunes' list of `tags`:
@@ -268,6 +281,24 @@ enum MPEG4TestFile {
     }
 
     // MARK: - MPEG Audio
+
+    /// Ten frames of `bytes`, an MPEG audio file, from `start` on, ten times
+    /// over in ten chunks, as a track of 22,050 Hz that `entry` describes.
+    /// Each takes `length` bytes, or one more where its header says so (its
+    /// padding bit), and lasts `samples`. Nil when the file runs out first.
+    static func mpegTrack(
+        _ entry: [UInt8], of bytes: [UInt8], from start: Int, frame length: Int, lasting samples: UInt32
+    ) -> SoundTrack? {
+        var place = start
+        var frames: [[UInt8]] = []
+        while frames.count < 10, place + length + 1 < bytes.count {
+            let end = place + length + Int(bytes[place + 2] >> 1 & 1)
+            frames.append(Array(bytes[place..<end]))
+            place = end
+        }
+        guard frames.count == 10 else { return nil }
+        return SoundTrack(entry: entry, rate: 22_050, frames: samples, chunks: Array(repeating: frames, count: 10))
+    }
 
     /// A frame of MPEG audio with no sound in it: its header, which says its
     /// `layer`, 1 to 3, and the version of MPEG (3 for 1, 2 for 2, and 0 for

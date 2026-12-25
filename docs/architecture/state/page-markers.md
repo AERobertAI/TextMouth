@@ -95,13 +95,15 @@ Page markers in content.md (PG01): `<!-- page: LABEL -->`, an inert HTML comment
 The page reader's version (PG09): which page reader wrote a book's content.md.
 - Owner: the package record and the library row, as Book.pageReaderVersion (BookInfo.state.pageReaderVersion), an analysis-owned field (Book.ContentAnalysisFields, in [Package records](package-records.md)) that is nil until a generation stamps it.
   PageReaderVersions.current(for:) gives each format's version, and its comments say what each bump changed and which books it read again.
-  EPUB is at "1.0.4" and HTML at "1.0.6".
+  EPUB is at "1.0.5" and HTML at "1.0.7".
   HTML was split from EPUB at 1.0.4: the text decoder then began to read unmarked UTF-16 and UTF-32 in every script, and an HTML file that declares ISO-2022-JP, unless the book recorded its encoding (TextFileDecoder.unmarkedUnicode(in:latinOnly:) and Evidence).
   That changes the text of HTML books and of no EPUB.
-  DOCX is at "1.4.0", DOC, WordML and braille are at "1.3.0", RTF and RTFD at "1.2.0", ODT, pictures, comics, and plain text at "1.1.0", DAISY at "1.0.2", and PDF and KFX at "1.0.0".
-  DOCX's newest version only writes a line break as one, so a book is read again for it only where its stored lines would run together (`lineBreakReaders`, `MarkdownNode.runsLinesTogether`, B159); the others are stamped.
-  MOBI is at "1.1.3"; its page file and word-start fixes (B73, B81) read all MOBI books again, even those without a page file.
-  The newest version of EPUB, HTML and MOBI only keeps a picture alone in a table cell (B171), so a book that records no table read with commas counts as current with the one before (`cellPictureReaders`).
+  DOCX is at "1.5.0", DOC and WordML at "1.4.0", braille at "1.3.0", RTF and RTFD at "1.3.0", ODT, pictures, comics, and plain text at "1.1.0", DAISY at "1.0.3", and PDF and KFX at "1.0.0".
+  DOCX's newest version reads pictures by their descriptions (DR35) and table styles' symbol fonts (DR20), so every DOCX book is read again once.
+  MOBI is at "1.1.4"; its page file and word-start fixes (B73, B81) read all MOBI books again, even those without a page file.
+  The two newest versions of EPUB, HTML and MOBI, and the newest of DAISY, change only pictures in the cells of tables, so a book that records no table read with commas counts as current with those before (`cellPictureReaders`).
+  One keeps a picture alone in its cell (B171), and the newest leaves a row whole at a picture above its caption (B195).
+  For the newest, a book with such tables is read again only where a stored row ends at a picture (`toldByText`, `TableRowMarkdown.hasRowEndingAtPicture(in:)`); the others are stamped.
   A PDF's changed labels leave its reading text alone, so a PDF already in the library keeps its old labels until Redo Text Extraction.
   A scanned one gains the lines `LostRows` finds in the same way, since raising PDF's version would read every PDF again.
   Markdown has no page reader and no version, so its books read the new way whenever their text is built again.
@@ -112,15 +114,18 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   That is because a web archive has no page reader line of its own (PageReaderVersions.current(for:) is nil for it) and no book of it is read again for pages, so its books would differ by when they were read.
 - Who may write it: every generation records its format's current version (MarkdownCacheService.GeneratedCache.pageReaderVersion, committed with the analysis through LibraryPersistenceService.saveContentAnalysis(…pageReaderVersion:)), since every generation writes pages.
   When textutil's run for the pages failed or timed out, the generation records a note after the version instead (PageReaderVersions.stamp(for:pageRunFailed:previous:), PG16): "1.0.0+failed-once", which the next launch reads again, then "1.0.0+failed", which no launch reads again.
-  Only a compound-file Word document older than Word 6, the one thing textutil still reads since 0.4.1, has such a run, or a book of pictures (B56); an own reading makes no second run, so its book is never noted this way.
+  Only a compound-file Word document older than Word 6, the one thing textutil still reads since 0.4.1, has such a run, or a scanned PDF or a book of pictures (B56, B225); an own reading makes no second run, so its book is never noted this way.
   The launch's batch also stamps a book whose content.md it keeps, through BookTextEditSessions.settleKeptText.
   A book whose file is refused, or gone from its folder, is stamped (`PageReaderVersions.refusalStamp(for:)`, or `Book.refusedReadingNote(stampedBefore:)` when it has no `content.md` here).
   With text, the stamp keeps the failed source's fingerprint.
   Without it, the note depends on the cache and page reader versions, source size and modification time or absence, and reading choices.
   `RereadFailure` leaves temporary errors, empty files and refusals of a loose DAISY or braille package's entry file unstamped for the next launch.
-  So is a scanned PDF on one of whose pages text recognition fails this time though content.md has words there: nothing is written, and a package opened with its text keeps that text.
-  Pictures and comics are taken page by page (B56): a page on which text recognition fails, or which it reads with more than a twentieth fewer letters than content.md has of it, keeps its text there (`PageImagePageText.keep(_:)`), and the others take the new reading.
+  Scanned PDFs, pictures and comics are taken page by page (B56, B225): a page on which text recognition fails, or which it reads with more than a twentieth fewer letters than content.md has of it, keeps its text there, and the others take the new reading.
+  `PageImageText.lettersMissed(by:of:)` is the one rule, and a page read in another script than the Latin for the first time has fewer letters and stands (B224).
   When such a page failed, or lacks 20 letters or more, the generation notes a failed run, as for textutil's: "1.1.0+failed-once", then "1.1.0+failed".
+  Where text recognition stopped (B252, `TextRecognitionStops`), every page it left unread keeps what content.md has of it, and "1.1.0+pages-unread" notes a text that lacks pages, which the reader says (`MissingBookFiles.pageTexts`).
+  Such a book is read again at every launch until its pages are read; one in which words were read after that (`TextRecognitionStop.worksAgain`) is tried once more only, since the fault may be a page's own.
+  A content.md that isn't this reader's text of the file as it is now, an edited one for instance, lends a page nothing: when recognition fails on a page with words there, nothing is written, and a package opened with its text keeps that text.
   Redo Text Extraction takes all of a book or nothing: when a page would keep its text, it writes nothing and names the book among those that couldn't be read again.
   A fix that lets a reader take a file it refused must raise that reader's version.
   An analysis that carries none leaves the record's own (Book.applyContentAnalysis): an analysis says nothing about which page reader wrote content.md.
@@ -128,11 +133,11 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
 ### How the page reader's version is read
 <!-- id: page-reader-version-read; keys: isDueForPages, launch re-read, pageUpgradeCheck, PAGES_UPGRADE_SUMMARY, V05; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Services/RereadFailure.swift, TextMouth/Parsers/ReaderRefusal.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/BookTextEditing.swift -->
 
-- How others observe it: PageReaderVersions.isDueForPages(_:) is true for a book whose version is behind its format's (PageReaderVersions.isOutdated, which reads a note apart from its version and takes "+failed-once" as behind) while the launch re-read is on.
+- How others observe it: PageReaderVersions.isDueForPages(_:) is true for a book whose version is behind its format's (PageReaderVersions.isOutdated, which reads a note apart from its version and takes "+failed-once" and "+pages-unread" as behind) while the launch re-read is on.
   It is on since PG16 (PageReaderVersions.launchRereadIsOn).
   Then booksNeedingCacheUpdate chooses the book, and BookContentAnalysisService.recoveredTextCache does not recover a record that predates its format's page reader.
   A book whose stamp notes success (PageReaderVersions.notesSuccess: an earlier page reader read its pages) and whose content.md is as its record describes it is read again without the compare below (V05).
-  So is a picture or comic book whose content.md is as its record describes it, whatever its stamp notes: comparing it would read every page twice more.
+  So is a picture or comic book whose content.md is as its record describes it, whatever its stamp notes, and a PDF whose stamp notes one failure: comparing them would read every page twice more (`PageReaderVersions.vouchesForText(of:)`).
   A build that records every edit wrote it, and compared, it would differ from what the newer reader writes, so the first bump of a format's page reader would keep a copy of every book of the format (EPUB at 1.0.1, 1.0.2, and 1.0.3, and HTML at those and 1.0.4, keep none).
   A book with no stamp, as every braille and plain text book has when its format gains its reader (V07), or whose stamp notes a failure, is compared as ever, so a braille book whose reading changed meanwhile keeps a copy.
   For a book behind only in its pages (isBehindOnlyInPages) that holds no edit taken, the batch compares the whole content.md, byte for byte, with the book's file read again (pageUpgradeCheck), before it looks for an edit saved while TextMouth was closed.

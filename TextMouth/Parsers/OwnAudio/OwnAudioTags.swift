@@ -14,6 +14,9 @@ package struct OwnAudioTags: Equatable, Sendable {
     /// A cue sheet kept inside the APEv2 tag (its `Cuesheet` item), the
     /// usual home of a whole-CD rip's track list; empty when there is none.
     package var cueSheet = ""
+    /// The series, the book's number there, and the narrator (FR110, FR114),
+    /// by `AudiobookTags`' rule.
+    package var details = NamedDetails()
 
     /// Makes one from each stored property, as the initializer Swift writes does; written
     /// out so that code outside this module can call it (FR76).
@@ -23,7 +26,8 @@ package struct OwnAudioTags: Equatable, Sendable {
         album: String = "",
         genre: String = "",
         date: String = "",
-        cueSheet: String = ""
+        cueSheet: String = "",
+        details: NamedDetails = NamedDetails()
     ) {
         self.title = title
         self.artist = artist
@@ -31,6 +35,7 @@ package struct OwnAudioTags: Equatable, Sendable {
         self.genre = genre
         self.date = date
         self.cueSheet = cueSheet
+        self.details = details
     }
 
     /// Whether no tag gave anything.
@@ -45,6 +50,7 @@ package struct OwnAudioTags: Equatable, Sendable {
         if merged.genre.isEmpty { merged.genre = other.genre }
         if merged.date.isEmpty { merged.date = other.date }
         if merged.cueSheet.isEmpty { merged.cueSheet = other.cueSheet }
+        merged.details = merged.details.filling(from: other.details)
         return merged
     }
 }
@@ -96,6 +102,8 @@ package enum OwnAudioTagReader {
 
         var position = 0
         var seen = 0
+        // Every text by its key, for the details; one of several values is the text of each.
+        var texts: [AudiobookTags.Tag] = []
         // Every item takes at least nine bytes, so the bytes bound the loop.
         while seen < itemCount, let valueLength = OwnAudioLittleEndian.uint32(items, position),
               let flags = OwnAudioLittleEndian.uint32(items, position + 4) {
@@ -109,9 +117,12 @@ package enum OwnAudioTagReader {
             if (flags >> 1) & 3 == 0 {
                 let key = String(decoding: items[keyStart..<keyEnd], as: UTF8.self).lowercased()
                 store(text(items[valueStart..<valueEnd], limit: limit(forKey: key)), forKey: key, in: &tags)
+                texts += items[valueStart..<valueEnd].prefix(maximumFieldBytes).split(separator: 0)
+                    .map { (key, String(decoding: $0, as: UTF8.self)) }
             }
             position = valueEnd
         }
+        tags.details = AudiobookTags.details(of: texts, author: tags.artist)
         return tags
     }
 
@@ -179,8 +190,30 @@ package enum OwnAudioTagReader {
         }
     }
 
+    /// The texts that the ID3v2 frame `identifier` with `content` holds for
+    /// the details (`AudiobookTags`), under the name other formats give them:
+    /// composers, genres, a movement's name or number, or what its writer
+    /// named (`TXXX`), such as SERIES. None for every other frame.
+    ///
+    /// Not private: AVFoundation gives a movement's frames as bytes alone
+    /// (`AudiobookTags.details(ofAsset:author:)`).
+    package static func detailTags(forFrame identifier: String, holding content: ArraySlice<UInt8>) -> [AudiobookTags.Tag] {
+        var texts = id3v2Texts(content)
+        let name: String
+        switch identifier {
+        case "TCOM", "TCM": name = "composer"
+        case "TCON", "TCO": name = "genre"
+        case "MVNM", "MVN": name = "movementname"
+        case "MVIN", "MVI": name = "movement"
+        case "TXXX", "TXX": name = texts.isEmpty ? "" : texts.removeFirst()
+        default: return []
+        }
+        return texts.map { (name, $0) }
+    }
+
     /// The ID3v2 tag at the start of `bytes` (versions 2.2, 2.3, and 2.4):
-    /// the title, artist, album, genre, and year frames. A tag that is
+    /// the title, artist, album, genre, and year frames, and those the
+    /// details are in (`detailTags(forFrame:holding:)`). A tag that is
     /// compressed or encrypted as a whole, or written with
     /// unsynchronisation, reads as no tag: its text could not be trusted.
     package static func id3v2Tags(of bytes: OwnAudioBytes) -> OwnAudioTags {
@@ -195,6 +228,7 @@ package enum OwnAudioTagReader {
         let idLength = version == 2 ? 3 : 4
         let headerLength = version == 2 ? 6 : 10
         var position = 0
+        var texts: [AudiobookTags.Tag] = []
         // Every frame takes at least its header, so the bytes bound the loop.
         while position <= body.count - headerLength, body[position] != 0 {
             let identifier = String(decoding: body[position..<position + idLength], as: UTF8.self)
@@ -204,10 +238,12 @@ package enum OwnAudioTagReader {
             let start = position + headerLength
             guard size > 0, size <= body.count - start else { break }
             if let field = field(forFrame: identifier), tags[keyPath: field].isEmpty {
-                tags[keyPath: field] = id3v2Text(body[start..<start + size])
+                tags[keyPath: field] = id3v2Texts(body[start..<start + size]).first ?? ""
             }
+            texts += detailTags(forFrame: identifier, holding: body[start..<start + size])
             position = start + size
         }
+        tags.details = AudiobookTags.details(of: texts, author: tags.artist)
         // A genre written as a number in parentheses names ID3v1's list, which is not kept.
         if tags.genre.hasPrefix("("), let close = tags.genre.firstIndex(of: ")") {
             tags.genre = String(tags.genre[tags.genre.index(after: close)...])
@@ -216,22 +252,24 @@ package enum OwnAudioTagReader {
         return tags
     }
 
-    /// The text of an ID3v2 text frame's `content`: a byte naming the
+    /// The texts of an ID3v2 text frame's `content`: a byte naming the
     /// encoding (0 Latin-1, 1 UTF-16 with a byte order mark, 2 UTF-16
-    /// big-endian, 3 UTF-8), then the text, of which at most
-    /// `maximumFieldBytes` are read, up to its first zero character.
-    private static func id3v2Text(_ content: ArraySlice<UInt8>) -> String {
-        guard let encoding = content.first else { return "" }
+    /// big-endian, 3 UTF-8), then the texts, a zero character between them,
+    /// of which at most `maximumFieldBytes` are read. Most frames hold one.
+    private static func id3v2Texts(_ content: ArraySlice<UInt8>) -> [String] {
+        guard let encoding = content.first else { return [] }
         let raw = content.dropFirst().prefix(maximumFieldBytes)
         let decoded: String
         switch encoding {
-        case 0: decoded = latin1(raw)
+        case 0: decoded = String(String.UnicodeScalarView(raw.map { Unicode.Scalar($0) }))
         case 1: decoded = String(decoding: utf16Units(raw, bigEndianWithoutMark: false), as: UTF16.self)
         case 2: decoded = String(decoding: utf16Units(raw, bigEndianWithoutMark: true), as: UTF16.self)
         default: decoded = String(decoding: raw, as: UTF8.self)
         }
-        let first = decoded.prefix { $0 != "\0" }
-        return first.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Each text of a UTF-16 frame begins with a byte order mark of its own.
+        return decoded.split(separator: "\0", omittingEmptySubsequences: false).map {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}")))
+        }
     }
 
     /// The UTF-16 code units of `bytes`: in the order its byte order mark

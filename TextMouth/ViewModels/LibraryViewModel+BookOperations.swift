@@ -180,9 +180,9 @@ extension LibraryViewModel {
         var failures: [String] = []
         // Leave a refused book open. Close the others before reading
         // their rows, since a reader saves its place as it closes.
-        let shared = deletingPackages ? sharedPhonePackages() : []
+        let shared = deletingPackages ? sharedPackages() : []
         let allowed = books.filter { book in
-            if let refusal = removalRefusalWhileMoving(book) ?? (deletingPackages ? phoneRemovalRefusal(book, shared: shared) : nil) {
+            if let refusal = removalRefusalWhileMoving(book) ?? (deletingPackages ? packageRemovalRefusal(book, shared: shared) : nil) {
                 failures.append(refusal)
                 return false
             }

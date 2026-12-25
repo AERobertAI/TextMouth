@@ -17,7 +17,10 @@ Opening the editor:
   A book whose manifest plays stretches of its tracks as sections, as a DAISY audiobook's does, can't be edited yet.
 - A book open in a reader is closed there first, VoiceOver saying why, and opens again when the editor closes.
 - Each book has one editor window, titled "Edit Audio:" and the book's title, followed by the track's name for a book of several; choosing Edit Audio… again brings it forward.
-  When the book's edit history can't be read, a copy of it is kept in the book's package, and the editor asks whether to start over with no edits.
+- When the book's edit history can't be read, or its edits no longer fit the audio, as after another program shortened the file, the editor asks whether to start over.
+  Start Over leaves the audio as it is now, and begins with no edits and no markers.
+  After a history that can't be read, that is so for every track of the book; after edits that no longer fit, only for the track you are editing.
+  A copy of the old history, and the sound you recorded or pasted for its edits, stay in [the book's package](book-packages.md#audioedits-the-audio-editors-folder), but TextMouth can't put them back.
 
 ## The editor window
 <!-- id: audio-editor-window; keys: Position, Status, Last message, button groups, Shortcuts tab, Audio Editor shortcuts; src: TextMouth/Views/AudioEditor/AudioEditorView.swift, TextMouth/Views/AudioEditor/AudioEditorCommandViews.swift, TextMouth/Views/AudioEditor/AudioEditorCommands.swift, TextMouth/Views/AudioEditor/AudioEditorWording.swift -->

@@ -97,18 +97,25 @@ final class LibraryUITests: TextMouthUITestCase {
         try audit(app, screen: "Library with a book", informing: .dynamicType, accepting: Self.systemParts)
     }
 
-    /// While a book's audio is converted, the Library says so at its top (B146), in a card of two elements: a heading,
-    /// and how far the book has come, one element with its progress bar.
+    /// While a book's audio is converted, the Library says so at its top (B146), in a card of three elements: a heading,
+    /// how far the book has come, one element with its progress bar, and Cancel, which the card goes with (FR118).
     func testABookBeingConvertedShowsHowFarItHasCome() throws {
         let app = try launch(sendingBookAt: nil, environment: ["TEXTMOUTH_UI_CONVERSION": "Harbor Dramas"])
         XCTAssertTrue(app.staticTexts["Converting Audio"].appears(within: Self.patience), "No card:\n\(app.debugDescription)")
         let elements = try elementsInOrder(of: app)
-        assertOrder(["Library", "Converting Audio", "Progress", "Settings"], in: elements)
+        assertOrder(["Library", "Converting Audio", "Progress", "Cancel", "Settings"], in: elements)
         XCTAssertEqual(
-            elements.filter { $0.label == "Progress" }.map(\.value), ["Converting audio: 0 of 12 tracks of “Harbor Dramas”"],
+            elements.filter { $0.label == "Progress" }.map(\.value),
+            ["Converting audio: 0 of 12 tracks of “Harbor Dramas”; 0 percent converted"],
             app.debugDescription
         )
         keepScreenshot(of: app, named: "Library, a book being converted")
+
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(
+            app.staticTexts["Converting Audio"].waitForNonExistence(timeout: Self.patience),
+            "The card stayed after Cancel:\n\(app.debugDescription)"
+        )
     }
 
     // MARK: - An Index That Can't Be Read (B98)

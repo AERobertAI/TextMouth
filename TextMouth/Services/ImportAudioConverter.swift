@@ -461,7 +461,8 @@ enum ImportAudioConverter {
         /// The source's chapters, which no conversion carries (FMT17): an Ogg
         /// file's CHAPTERnnn comments (`OggHeaderReader.Tags.chapters`), the
         /// markers afinfo lists of any other (`AudioFileInfo.markers`), or an
-        /// MPEG-4 file's Nero list, which afinfo doesn't read.
+        /// MPEG-4 file's own (`NeroChapterReader.chaptersToKeep(of:)`), which
+        /// afinfo doesn't read.
         /// A conversion that keeps chapters writes them into the .m4a's
         /// chapter track (`ChapterTrackWriter`).
         var chapters: [NeroChapterReader.Chapter] = []
@@ -886,7 +887,7 @@ enum ImportAudioConverter {
     /// ".<UUID><suffix>" beside `source`: the form of each hidden name above,
     /// whose suffix `isTemporaryName(_:)` knows.
     private static func hiddenURL(beside source: URL, endingWith suffix: String) -> URL {
-        source.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString)\(suffix)")
+        source.deletingLastPathComponent().appendingPathComponent(".\(ImportScratchSpace.freshUUID())\(suffix)")
     }
 
     /// Converts `source`, a file the import converts, to AAC or Apple
@@ -1367,10 +1368,14 @@ enum ImportAudioConverter {
 
     /// Removes the files an interrupted conversion left under their hidden
     /// temporary names anywhere in `folder`, so a book converted again
-    /// starts clean.
-    static func removeLeftovers(in folder: URL) {
-        guard let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil) else { return }
+    /// starts clean. A file that another Mac sharing the library may be
+    /// writing stays (`ImportScratchSpace.isAbandoned(_:now:)`, B253), and so
+    /// does a folder with such a name, which no conversion makes.
+    static func removeLeftovers(in folder: URL, now: Date = Date()) {
+        guard let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey]) else { return }
         for case let file as URL in enumerator where isTemporaryName(file.lastPathComponent) {
+            guard (try? file.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
+                  ImportScratchSpace.isAbandoned(file, now: now) else { continue }
             try? FileManager.default.removeItem(at: file)
         }
     }

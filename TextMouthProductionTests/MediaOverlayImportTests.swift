@@ -109,7 +109,8 @@ final class MediaOverlayImportTests: XCTestCase {
     }
 
     /// A book read from several sound files, two of one name, plays each
-    /// under its own heading, and each file's words are timed in it.
+    /// under its own heading, and each file's words are timed in it. The
+    /// audiobook has the narrator its EPUB names (FR114).
     func testEachSoundFileKeepsItsOwnWords() throws {
         var fixture = narratedBook(
             Document("one", "<p id=\"a\">The first voice.</p>", pars: [Par("one.xhtml#a", 0, 1, audio: "a/voice.wav")]),
@@ -122,6 +123,29 @@ final class MediaOverlayImportTests: XCTestCase {
 
         XCTAssertEqual(headingLines(of: try openedContent(of: book)), ["1: One", "1: Two"])
         XCTAssertEqual(sentences(of: book), ["voice.wav 0-1000 The first voice.", "voice-2.wav 2000-3500 The second voice."])
+        XCTAssertEqual(book.details, BookDetails(NamedDetails(narrators: ["Ute Halvorsen"])))
+    }
+
+    /// A book whose overlays play the end of a sound file before its
+    /// beginning, as the standard allows, is an audiobook all the same, each
+    /// heading with its own words (FU83).
+    func testANarrationMayPlayItsAudioOutOfOrder() throws {
+        var fixture = narratedBook(
+            Document("one", "<p id=\"a\">Recorded last.</p>", pars: [Par("one.xhtml#a", 2, 4)]),
+            Document("two", "<p id=\"a\">Recorded first.</p>", pars: [Par("two.xhtml#a", 0, 2)])
+        )
+        fixture.contents = "<li><a href=\"one.xhtml\">One</a></li><li><a href=\"two.xhtml\">Two</a></li>"
+
+        let imported = try importBook(fixture.write(in: self))
+
+        XCTAssertEqual(imported.book.format, .audio)
+        XCTAssertNil(imported.notice)
+        XCTAssertEqual(headingLines(of: try openedContent(of: imported.book)), ["1: One", "1: Two"])
+        let saved = try XCTUnwrap(BookInfo.load(from: imported.book.tmbDirectory).contentIndex)
+        XCTAssertEqual(saved.restoredAudioSegments()?.map(\.startTime), [2, 0])
+        let read = try XCTUnwrap(TranscriptTextLoader.load(for: imported.book, audioIndex: saved).text)
+        XCTAssertTrue(try XCTUnwrap(read.chapterText(0)).contains("Recorded last."))
+        XCTAssertTrue(try XCTUnwrap(read.chapterText(1)).contains("Recorded first."))
     }
 
     /// Ogg audio is converted as in every other import, so that no player

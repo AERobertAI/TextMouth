@@ -10,8 +10,8 @@ import Foundation
 /// document is.
 ///
 /// What a listener hears:
-/// - each slide that is shown is a heading of level 1: its title, or
-///   "Slide 12" when it has none. A hidden slide is left out, as the show
+/// - each slide that is shown is a heading of level 1 that says its number
+///   and its title (`SlideWording.heading(number:title:)`). A hidden slide is left out, as the show
 ///   leaves it out;
 /// - each slide is a page, labelled with its number in the deck (hidden
 ///   slides counted), so Go to Page 12 is "slide 12" as the lecturer says
@@ -21,9 +21,10 @@ import Foundation
 /// - a table is read a row at a time, each row a paragraph of its cells'
 ///   words joined by ", " (an empty cell is passed over, and a row with no
 ///   words is left out), as a spreadsheet's rows are read;
-/// - a picture is read by its description alone, as a paragraph: a picture
-///   without one says nothing, and the note Office adds to a description it
-///   wrote itself ("Description automatically generated") is left out;
+/// - a picture is read by its description alone, as a paragraph marked as a
+///   picture, so that the Pictures setting applies (B257). A picture without
+///   one says nothing, and what Office writes there by itself is left out
+///   (`PictureMarkdown.words`);
 /// - the speaker's notes follow the slide's own text, after the line
 ///   "Speaker notes:", so that the next heading skips them.
 package enum SlideBookWriter {
@@ -56,7 +57,7 @@ package enum SlideBookWriter {
         let title = tidied(slide.title)
         var heading = RTFParagraph()
         if beginsWithPageBreak { heading.inlines.append(.pageBreak(slide.number)) }
-        heading.inlines.append(words(title.isEmpty ? SlideWording.slide(number: slide.number) : title))
+        heading.inlines.append(words(SlideWording.heading(number: slide.number, title: title)))
 
         var result: [RTFBlock] = [.heading(heading, level: 1)]
         result += slide.blocks.flatMap(blocks(of:))
@@ -89,8 +90,8 @@ package enum SlideBookWriter {
                 return .paragraph(RTFParagraph(inlines: [words(cells.joined(separator: cellSeparator))]))
             }
         case .picture(let description):
-            let text = withoutMachineNote(tidied(description))
-            return text.isEmpty ? [] : [.paragraph(RTFParagraph(inlines: [words(text)]))]
+            let text = PictureMarkdown.words(description: description)
+            return text.isEmpty ? [] : [.paragraph(RTFParagraph(inlines: [.picture(text)]))]
         }
     }
 

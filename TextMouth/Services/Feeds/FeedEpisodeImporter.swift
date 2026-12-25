@@ -4,6 +4,20 @@ import TextMouthBase
 import TextMouthFeeds
 import TextMouthParsers
 
+extension ImportedBook {
+    /// What the listener hears of a feed item's download whose file could not
+    /// all be read (B186): what is missing from the book, then the sound that
+    /// could not be decoded, in the words of any import, with the book's
+    /// title before words that don't name it. Nothing is said of an original,
+    /// since a download leaves none. Nil when all of it was read.
+    var missingFromDownload: String? {
+        guard let words = announcement(warning: report.isComplete ? nil : report.message) else { return nil }
+        return ImportedBookNotice.lines(for: [
+            ImportedBookNotice(bookID: book.id, name: book.title, title: book.title, text: words),
+        ]).first
+    }
+}
+
 // MARK: - A Download Becomes a Book (FR03)
 
 /// How a feed item's download becomes a book of its feed (FR03), through the

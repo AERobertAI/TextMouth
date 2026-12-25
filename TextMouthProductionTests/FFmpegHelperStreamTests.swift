@@ -289,6 +289,8 @@ final class FFmpegHelperStreamTests: XCTestCase {
         XCTAssertEqual([book.title, book.artist, book.date], ["Talk", "Only Author", "1999"])
         let albumOnly = try report(tags: [("album_artist", "An Album's Artist"), ("date", "2001"), ("year", "1999")], streamTags: [])
         XCTAssertEqual([albumOnly.bookTags(in: .asf).artist, albumOnly.bookTags(in: .asf).date], ["An Album's Artist", "2001"])
+        let audiobook = try report(tags: [("artist", "An Author"), ("composer", "A Reader"), ("genre", "Speech"), ("series", "Talks")], streamTags: [])
+        XCTAssertEqual(audiobook.bookTags(in: .asf).details, NamedDetails(series: "Talks", narrators: ["A Reader"]))
     }
 
     /// A chapter's title of noise is no title, and the marks a conversion

@@ -30,7 +30,8 @@ The reading list (FR09): books from any folder, in an order the user arranges, a
   And a reader that reads its book from the list holds it at its end (ReaderViewModel.holdFinishedBookOnReadingList(), made before the end is told, counted in LibraryViewModel.readingListHoldCounts).
   The book is still the list's for that reader, whose replayed end, Play at the end, and Next in Reading List all ask the list, and the list overrides the book's own end rule.
   While a hold stands, a finished book is noted (finishedBooksAwaitingRelease) and stays.
-  The reader releases the hold (releaseFinishedBookOnReadingList(), then LibraryViewModel.releaseFinishedBookFromReadingList(_:)) when it goes on to another book through the list (continueThroughReadingList(to:), openFromReadingList(_:)) or closes (close()), and the book leaves then.
+  The reader releases the hold (`releaseFinishedBookOnReadingList`, `releaseFinishedBookFromReadingList`) when moving on (`continueThroughReadingList`, `openFromReadingList`) or closing.
+  At quit on the Mac, `observeQuitting` calls `releaseFinishedBooksForQuit` (B217).
   A book no reader holds, finished elsewhere, leaves one turn after the telling.
   A feed episode marked played by hand is finished the same way but at once (FeedLifecycle, then LibraryViewModel.booksMarkedPlayedByHand(_:)), after a reader reading it from the list holds it (ReaderViewModel.restOnBookMarkedPlayedByHand()).
   Mark Unplayed lets a waiting one stay, and puts none back (booksMarkedUnplayedByHand(_:)).

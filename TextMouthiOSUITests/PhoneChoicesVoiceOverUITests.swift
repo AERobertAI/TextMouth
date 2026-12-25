@@ -226,6 +226,59 @@ final class PhoneChoicesVoiceOverUITests: TextMouthUITestCase {
         )
     }
 
+    /// Space alone presses what VoiceOver is on in a sheet, as on the Mac (FU89), and never plays the book behind it: on
+    /// the empty list's words it does nothing, and on the bar's two buttons, one drawn by SwiftUI alone, it does what they do.
+    func testSpacePressesWhatVoiceOverIsOnInASheet() throws {
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        let (service, record) = try voiceOver(place: "sheet-space")
+        try requireSound("Pressing Space over a book")
+        let app = try launchIntoTheReader()
+        _ = try openReaderSheet("Bookmarks", titled: "Bookmarks", waitingFor: "Done", in: app)
+        let bookmarks = app.navigationBars["Bookmarks"]
+        let addSheet = app.navigationBars["Add Bookmark"]
+        try turnOn(service, record: record)
+        continueAfterFailure = true
+
+        // The words of an empty list can't be pressed, and the sheet stays.
+        let empty = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "No bookmarks yet.")).firstMatch
+        record.action("tap the empty list's words") { empty.tap() }
+        try pressHardwareKey(.keyboardSpacebar, called: "Space")
+        assertStaysOpen(bookmarks, in: app)
+        try pressSpace(
+            on: bookmarks.buttons["Add Bookmark"], called: "Add Bookmark", until: { addSheet.exists }, service: service, record: record
+        )
+        try pressUnderVoiceOver(app.buttons["Cancel"], called: "Cancel", until: { !addSheet.exists }, service: service, record: record)
+        try pressSpace(on: bookmarks.buttons["Done"], called: "Done", until: { !bookmarks.exists }, service: service, record: record)
+        XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "A Space in the sheet played the book:\n\(app.debugDescription)")
+    }
+
+    /// Space turns on the switch VoiceOver is on in a sheet, as a double tap does (FU89). Nothing is exported.
+    func testSpaceTurnsOnASwitchInASheet() throws {
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        let (service, record) = try voiceOver(place: "sheet-space-switch")
+        try requireSound("Pressing Space over a book")
+        let app = try launchIntoTheReader()
+        _ = try openReaderSheet("Export this book", titled: "Export \(Self.bookTitle)", waitingFor: "Cancel", in: app)
+        let markdown = app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", "Text as Markdown")).firstMatch
+        try turnOn(service, record: record)
+        try pressSpace(on: markdown, called: "Text as Markdown", until: { markdown.value as? String == "1" }, service: service, record: record)
+    }
+
+    /// Moves VoiceOver to `element` with a tap, presses Space, and fails unless `isDone` comes.
+    @available(iOS 27.0, *)
+    private func pressSpace(
+        on element: XCUIElement, called name: String, until isDone: () -> Bool,
+        service: XCUIVoiceOverService, record: VoiceOverProbeRecord
+    ) throws {
+        record.action("tap \(name)") { element.tap() }
+        record.speech("currentSpeech before Space on \(name)") { try service.currentSpeech() }
+        XCTAssertFalse(isDone(), "The tap alone pressed \(name)")
+        try pressHardwareKey(.keyboardSpacebar, called: "Space")
+        let end = Date().addingTimeInterval(10)
+        while !isDone(), Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
+        XCTAssertTrue(isDone(), "Space did nothing on \(name):\n\(record.lines.joined(separator: "\n"))")
+    }
+
     /// Put Back asks first. Its question and the return from Cancel are
     /// measured, and no file is changed.
     func testMeasureKeptCopyCommands() throws {

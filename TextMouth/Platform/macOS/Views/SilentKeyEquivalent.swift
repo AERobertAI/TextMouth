@@ -34,10 +34,10 @@ struct SilentKeyEquivalent: NSViewRepresentable {
     }
 }
 
-/// The view that takes the key. AppKit offers every key pressed in a window
-/// to each of the window's views as a key equivalent before the focused
-/// view sees it, so the key works wherever focus is, as a button's shortcut
-/// does, and before a focused text view can take it.
+/// The view that takes the key, as a button's shortcut does: AppKit offers a
+/// plain key to the window's views as a key equivalent once the focused view
+/// has left it. A text field keeps its Escape from them, this view included
+/// (`View.escapeInFieldsPressesCancel()`).
 final class SilentKeyEquivalentView: NSView {
     /// The key, Escape until set.
     var key: KeyEquivalent = .escape
@@ -64,6 +64,58 @@ struct WindowCloseKey: View {
     var body: some View {
         SilentKeyEquivalent(key: .escape, action: { dismiss() })
             .keepsWindowKeys([KeyBinding(key: "escape")])
+    }
+}
+
+// MARK: - Escape in Text Fields
+
+extension View {
+    /// Escape in one of this view's text fields presses the button of the
+    /// window that has Escape, as Return there presses the default button
+    /// (B256). A field makes a command to cancel of the key, and SwiftUI's
+    /// sheet answers that by closing itself, before any button is asked. So
+    /// a sheet needs this wherever its Cancel does something else than close
+    /// it: it leaves an editor inside the sheet, asks a question first, or
+    /// stops work. Where such a button is dimmed, the key does nothing. A
+    /// field in a list's row needs it on the row: the list would take the
+    /// command, and only end the typing. An ordinary window needs it for
+    /// every field: there nothing answers the command.
+    ///
+    /// With the keyboard on a button or in a list the key goes to the button
+    /// by itself. What an input method is composing keeps its Escape, of
+    /// which the field makes no command.
+    func escapeInFieldsPressesCancel() -> some View {
+        modifier(FieldEscape())
+    }
+
+    /// Keeps `window` at the window this view is in, once it is known. The
+    /// window holds the view, so the view holds it weakly.
+    fileprivate func keepingWindow(in window: Binding<() -> NSWindow?>) -> some View {
+        background(WindowAccessor(onWindowFound: { found in window.wrappedValue = { [weak found] in found } }))
+    }
+}
+
+/// `View.escapeInFieldsPressesCancel()`: takes the command to cancel from
+/// this view's fields, and offers the window's buttons an Escape for it.
+private struct FieldEscape: ViewModifier {
+    /// The window the view is in, once it is known.
+    @State private var window: () -> NSWindow? = { nil }
+
+    func body(content: Content) -> some View {
+        content
+            .keepingWindow(in: $window)
+            .onExitCommand { pressCancel() }
+    }
+
+    /// Presses the button of the window that has Escape.
+    private func pressCancel() {
+        let escape = String(KeyEquivalent.escape.character)
+        guard let window = window(), let event = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, characters: escape, charactersIgnoringModifiers: escape,
+            isARepeat: false, keyCode: 53 // Escape, on every keyboard
+        ) else { return }
+        _ = window.performKeyEquivalent(with: event)
     }
 }
 
@@ -190,13 +242,14 @@ extension NSAlert {
 // MARK: - A Question Whose Cancel Has Both Keys
 
 extension View {
-    /// Asks `question` in an alert over this view's window. Cancel comes
+    /// Asks `question`, explained by `message`, in an alert over this view's window. Cancel comes
     /// first, and Return and Escape both press it; `answer` has no key, runs
     /// `action`, and shows that it gives something up unless `isDestructive`
     /// is false. SwiftUI's own alert gives a button one key, so there a
     /// Cancel with Return leaves Escape nothing to press.
     func alertWithSafeKeys(
         _ question: String,
+        message: String = "",
         isPresented: Binding<Bool>,
         cancel: String,
         answer: String,
@@ -204,7 +257,7 @@ extension View {
         action: @escaping () -> Void
     ) -> some View {
         modifier(SafeKeysAlert(
-            question: question, isPresented: isPresented, cancel: cancel, answer: answer, isDestructive: isDestructive, action: action
+            question: question, message: message, isPresented: isPresented, cancel: cancel, answer: answer, isDestructive: isDestructive, action: action
         ))
     }
 }
@@ -213,6 +266,8 @@ extension View {
 private struct SafeKeysAlert: ViewModifier {
     /// What the alert asks.
     let question: String
+    /// What it says under the question.
+    let message: String
     /// Whether it is to be asked; false again once it is answered.
     @Binding var isPresented: Bool
     /// The title of the button both keys press.
@@ -223,13 +278,12 @@ private struct SafeKeysAlert: ViewModifier {
     let isDestructive: Bool
     /// What `answer` does.
     let action: () -> Void
-    /// The window the view is in, once it is known. The window holds the
-    /// view, so the view holds it weakly.
+    /// The window the view is in, once it is known.
     @State private var window: () -> NSWindow? = { nil }
 
     func body(content: Content) -> some View {
         content
-            .background(WindowAccessor(onWindowFound: { found in window = { [weak found] in found } }))
+            .keepingWindow(in: $window)
             .onChange(of: isPresented) { _, asks in
                 if asks { ask() }
             }
@@ -241,6 +295,7 @@ private struct SafeKeysAlert: ViewModifier {
         guard let window = window() else { return isPresented = false }
         let alert = NSAlert()
         alert.messageText = question
+        alert.informativeText = message
         let safe = alert.addButton(withTitle: cancel)
         alert.addButton(withTitle: answer).hasDestructiveAction = isDestructive
         alert.reserveEscape(for: safe)

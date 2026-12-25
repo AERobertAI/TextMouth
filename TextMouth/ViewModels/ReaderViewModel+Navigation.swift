@@ -129,7 +129,8 @@ extension ReaderViewModel {
     /// both) without dropping a deliberate second press.
     /// `lastSkipTime` is updated BEFORE running the skip so a re-entrant
     /// call inside the same main-loop tick is reliably blocked.
-    func skipForward(useShiftUnit: Bool = false) {
+    /// `isRepeat` says that the key is held down (`performSkip`).
+    func skipForward(useShiftUnit: Bool = false, isRepeat: Bool = false) {
         guard acquireSkipToken() else { return }
         cancelWhereAmIIfActive()
         soundEffectService?.play(for: .skipForward)
@@ -139,12 +140,12 @@ extension ReaderViewModel {
             useSecondary: useShiftUnit
         )
         DiagnosticLog.trace(.playback, "skipForward called, unit=\(unit.rawValue) shift=\(useShiftUnit)")
-        performSkip(unit: unit, forward: true)
+        performSkip(unit: unit, forward: true, isRepeat: isRepeat)
     }
 
     /// Skip backward by the configured unit (or shift-unit if shift is held).
     /// Debounces rapid-fire calls. See `skipForward` for the rationale.
-    func skipBackward(useShiftUnit: Bool = false) {
+    func skipBackward(useShiftUnit: Bool = false, isRepeat: Bool = false) {
         guard acquireSkipToken() else { return }
         cancelWhereAmIIfActive()
         soundEffectService?.play(for: .skipBackward)
@@ -154,7 +155,7 @@ extension ReaderViewModel {
             useSecondary: useShiftUnit
         )
         DiagnosticLog.trace(.playback, "skipBackward called, unit=\(unit.rawValue) shift=\(useShiftUnit)")
-        performSkip(unit: unit, forward: false)
+        performSkip(unit: unit, forward: false, isRepeat: isRepeat)
     }
 
     /// Atomically check the debounce window and update `lastSkipTime`.
@@ -229,10 +230,19 @@ extension ReaderViewModel {
     /// 2026 (question 14). A skip made while that replay plays is part of it,
     /// a structural one too, though it jumps (`navigateTo`), which ends a
     /// replay.
-    func performSkip(unit: SkipUnit, forward: Bool) {
+    ///
+    /// `isRepeat` is a held key's: a skip that can't be made says so at the
+    /// press, and not again over the book for as long as the key is down.
+    func performSkip(unit: SkipUnit, forward: Bool, isRepeat: Bool = false) {
         DiagnosticLog.trace(.playback, "performSkip unit=\(unit.rawValue) forward=\(forward) wpm=\(speechService.wordsPerMinute)")
         guard !(forward && cursorRestsAtEnd) else {
             DiagnosticLog.trace(.playback, "performSkip: the book rests at its end; a forward skip stays there")
+            return
+        }
+        // An audiobook has no words to find a sentence or a paragraph in, so
+        // the skip says that and moves nothing, never silence (B160).
+        guard !(isAudioBook && (unit == .sentence || unit == .paragraph)) else {
+            if !isRepeat { announceToVoiceOver(Self.noTextUnitsInAudiobookAnnouncement) }
             return
         }
         // Taken before the skip: a structural skip jumps (`navigateTo`),
@@ -337,6 +347,13 @@ extension ReaderViewModel {
         let shown = words.isEmpty ? heading.text : words.joined(separator: ", ")
         // Translators: Announcement on arriving at a heading while reading. %@ is the heading's text; where several headings begin at the same place, their texts joined with commas.
         return InterfaceText.line("readerViewModel.headingAnnouncement", "Heading: \(shown)")
+    }
+
+    /// What VoiceOver hears on a skip by sentence or paragraph in an
+    /// audiobook, which has no words to find either in.
+    nonisolated static var noTextUnitsInAudiobookAnnouncement: String {
+        // Translators: Announcement when the listener skips by sentence or by paragraph in an audiobook, which cannot be done. Nothing moves.
+        InterfaceText.line("readerViewModel.noTextUnitsInAudiobook", "Sentence and paragraph skips aren't available in audiobooks.")
     }
 
     /// What VoiceOver hears after a move to the next sentence.
@@ -609,12 +626,31 @@ extension ReaderViewModel {
     ///
     /// One is over at a mark that ends it, by the rule that transcripts are
     /// divided with (`endsSentence(before:)`), but for an ellipsis, which in a
-    /// book is as often a pause inside one. A blank line ends one whatever
+    /// book is as often a pause inside one. Spaced marks and the closing marks
+    /// of other languages stay with it (`sentenceMarksFollow(_:)`,
+    /// `sentenceWords(before:)`, B185). A blank line ends one whatever
     /// stands before it (B158): a heading, a line of verse, and a list's item
     /// often have no such mark, and Thai has none at all.
     private nonisolated static func sentenceStart(in text: String, afterOneEndingAt position: String.Index) -> String.Index? {
         let before = text[..<position], next = text[position]
-        let isOver = before.endsSentence(before: next) && before.last(where: { !$0.isClosingMark }) != "…"
+        // Most places follow a letter, a digit, or a space, where no sentence
+        // is over: only a blank line can end one there.
+        var isOver = false
+        if before.last.map({ $0.isLetter || $0.isNumber || $0.isWhitespace }) != false {
+            if !next.isWhitespace { return nil }
+        } else {
+            // Nothing is over before a mark that closes the sentence.
+            if next.isWhitespace ? text.sentenceMarksFollow(position)
+                : next.isClosingMark || next.isSentenceTerminal || text.closesQuotation(at: position) { return nil }
+            let words = text.sentenceWords(before: position)
+            let body = text[..<words.end]
+            // After marks that `endsSentence(before:)` doesn't know, the
+            // words must end a sentence and the text must not run on.
+            let ends = words.hasUnusualMarks
+                ? body.endsSentence && !next.isLetter && !",;:".contains(next)
+                : before.endsSentence(before: next)
+            isOver = ends && body.last(where: { !$0.isClosingMark }) != "…"
+        }
         // Most places are inside a word. White space is looked at from its
         // beginning alone, so that a long stretch of it is walked once.
         guard isOver || (next.isWhitespace && before.last?.isWhitespace == false) else { return nil }
@@ -902,17 +938,10 @@ extension ReaderViewModel {
             }
         } else {
             currentCharacterOffset = charOffset
-            // Translate chapter-relative offset to absolute seek target
-            // via chapterStartTime — handles segmented DAISY, m4b with
-            // chapter markers, multi-file, and single-file uniformly.
-            // Without this every layout other than multi-file/single-
-            // file landed at the wrong absolute time when the user did
-            // a same-chapter skip. A segmented chapter's time counts from
-            // its start; the audio service finds the clip, and loads its
-            // file, for a time in another of the chapter's clips.
-            let timeOffset = Double(charOffset) / Self.audioCharsPerSecond
-                + chapterStartTime(currentChapterIndex)
-            audioPlaybackService.seek(to: timeOffset)
+            // A segmented chapter's time counts from its start; the audio
+            // service finds the clip, and loads its file, for a time in
+            // another of the chapter's clips.
+            audioPlaybackService.seek(to: cursorSeekTime)
         }
 
         savePosition()
@@ -999,16 +1028,7 @@ extension ReaderViewModel {
                 }
             } else {
                 currentCharacterOffset = characterOffset
-                // Translate chapter-relative offset to absolute via
-                // chapterStartTime, which knows about all four audio
-                // layouts (multi-file, segmented DAISY, m4b chapter
-                // markers, single-file). This was the same bug as in
-                // skipCharacters — same-chapter seeks landed at the
-                // wrong global time on m4b chapter books. A segmented
-                // chapter's clips are found by the audio service.
-                let timeOffset = Double(characterOffset) / Self.audioCharsPerSecond
-                    + chapterStartTime(currentChapterIndex)
-                audioPlaybackService.seek(to: timeOffset)
+                audioPlaybackService.seek(to: cursorSeekTime)
             }
             savePosition()
             return

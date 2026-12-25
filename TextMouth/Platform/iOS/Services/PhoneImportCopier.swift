@@ -309,7 +309,10 @@ final class PhoneImportCopier: ObservableObject {
         guard run == nil, !waiting.isEmpty else { return }
         let request = waiting.removeFirst()
         record(starting: request.urls)
-        let copy = PhoneImportCopyRun(sources: request.urls, statusChanged: { [weak self] status in
+        let copy = PhoneImportCopyRun(sources: request.urls, stillDownloading: { elapsed in
+            // Said over no book that plays, as nothing of an import is.
+            VoiceOverAnnouncer.announceProgress(ReaderCloudWording.stillDownloading(elapsed: elapsed), priority: .low)
+        }, statusChanged: { [weak self] status in
             self?.copyStatus = status
         })
         run = copy

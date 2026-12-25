@@ -20,14 +20,14 @@ final class MetadataRefreshTests: CloudMaintenanceTestCase {
 
         let row = try XCTUnwrap(model.bookByID(book.id))
         XCTAssertEqual(row.author, "Alastair Reynolds")
-        XCTAssertEqual(row.metadataReaderVersion, ImportedFileMetadata.readerVersion)
+        XCTAssertEqual(row.metadataReaderVersion, ImportedFileMetadata.readerVersion(for: .epub))
         XCTAssertNil(row.handEdits, "the refresh records no edit of its own")
         LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
         XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.author, "Alastair Reynolds")
         LibraryPersistenceService.flushPendingSave()
         let saved = LibraryPersistenceService.load().library?.books.first { $0.id == book.id }
         XCTAssertEqual(saved?.author, "Alastair Reynolds")
-        XCTAssertEqual(saved?.metadataReaderVersion, ImportedFileMetadata.readerVersion)
+        XCTAssertEqual(saved?.metadataReaderVersion, ImportedFileMetadata.readerVersion(for: .epub))
     }
 
     /// An author typed by hand stays, whatever the file names; the row is
@@ -41,7 +41,7 @@ final class MetadataRefreshTests: CloudMaintenanceTestCase {
 
         let row = try XCTUnwrap(model.bookByID(book.id))
         XCTAssertEqual(row.author, "Hand Typed")
-        XCTAssertEqual(row.metadataReaderVersion, ImportedFileMetadata.readerVersion)
+        XCTAssertEqual(row.metadataReaderVersion, ImportedFileMetadata.readerVersion(for: .epub))
     }
 
     /// A file that still names no one leaves the placeholder; the row is
@@ -55,7 +55,7 @@ final class MetadataRefreshTests: CloudMaintenanceTestCase {
 
         let row = try XCTUnwrap(model.bookByID(book.id))
         XCTAssertEqual(row.author, Book.unknownAuthor)
-        XCTAssertEqual(row.metadataReaderVersion, ImportedFileMetadata.readerVersion)
+        XCTAssertEqual(row.metadataReaderVersion, ImportedFileMetadata.readerVersion(for: .epub))
     }
 
     /// A row whose record of hand edits has been kept since its import
@@ -82,7 +82,7 @@ final class MetadataRefreshTests: CloudMaintenanceTestCase {
         XCTAssertEqual(row.epubPublisher, "Gollancz")
         XCTAssertEqual(row.epubPublicationDate, "2004")
         XCTAssertEqual(row.handEdits, .noneSinceImport)
-        XCTAssertEqual(row.metadataReaderVersion, ImportedFileMetadata.readerVersion)
+        XCTAssertEqual(row.metadataReaderVersion, ImportedFileMetadata.readerVersion(for: .epub))
         LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
         let record = try BookInfo.load(from: book.tmbDirectory).metadata
         XCTAssertEqual(record.title, "Century Rain: Revised")
@@ -128,7 +128,69 @@ final class MetadataRefreshTests: CloudMaintenanceTestCase {
         XCTAssertEqual(second.title, "XF03 Paradise")
         XCTAssertEqual(second.author, "Hand Typed")
         XCTAssertEqual(second.handEdits, begunByAnEdit.handEdits)
-        XCTAssertEqual(second.metadataReaderVersion, ImportedFileMetadata.readerVersion)
+        XCTAssertEqual(second.metadataReaderVersion, ImportedFileMetadata.readerVersion(for: .epub))
+    }
+
+    /// A book imported before TextMouth read a series or a narrator, with a
+    /// title and an author nobody may touch, gets them at the first launch,
+    /// on its row and in its record, from its file's description alone: its
+    /// text is neither read nor written (FR110, FR114). They count as the
+    /// file's, not as typed.
+    @MainActor
+    func testAnOlderBookTakesTheSeriesAndTheNarratorItsFileNames() async throws {
+        let details = "<meta name=\"calibre:series\" content=\"Harbour Notices\"/><meta name=\"calibre:series_index\" content=\"2.0\"/>"
+            + "<dc:contributor id=\"n\">Ute Halvorsen</dc:contributor><meta refines=\"#n\" property=\"role\">nrt</meta>"
+        var book = try makePackagedEPUB(title: "XF03 Paradise", author: "Hand Typed", fileNames: "Alastair Reynolds", moreMetadata: details)
+        book.metadataReaderVersion = "1.0.0"
+        let files = try FileManager.default.contentsOfDirectory(atPath: book.tmbDirectory.path)
+        XCTAssertEqual(files, ["book.epub"])
+        let model = makeModel(with: [book])
+
+        await runRefresh(of: model)
+
+        let row = try XCTUnwrap(model.bookByID(book.id))
+        let named = BookDetails(NamedDetails(series: "Harbour Notices", number: "2", narrators: ["Ute Halvorsen"]))
+        XCTAssertEqual(row.details, named)
+        XCTAssertEqual(row.fieldsEditedByHand, [])
+        XCTAssertEqual([row.title, row.author], ["XF03 Paradise", "Hand Typed"])
+        XCTAssertFalse(LibraryViewModel.needsMetadataRefresh(row))
+        LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
+        XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.details, named)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: MarkdownCacheService.cacheURL(for: book).path), "its text was read")
+    }
+
+    /// A folder of tracks names no title and no author, and takes what its
+    /// first track's tags say of the series and the narrator.
+    @MainActor
+    func testAFolderOfTracksTakesWhatItsFirstTrackNames() async throws {
+        let package = TextMouthPaths.tmbPath(folderPath: folderPath, tmbName: "Refresh-\(UUID().uuidString).tmb")
+        let audio = package.appendingPathComponent("audio", isDirectory: true)
+        try FileManager.default.createDirectory(at: audio, withIntermediateDirectories: true)
+        try TaggedAudioFixtures.writeMPEG4(to: audio.appendingPathComponent("1.m4a"), tags: [
+            ("©nam", "Chapter One"), ("©ART", "Odile Banerjee"), ("SERIES", "Harbour Notices"), ("NARRATOR", "Ute Halvorsen"),
+        ])
+        let book = Book(
+            title: "Tide Tables", format: .audio, filePath: audio.path, md5Hash: "hash", folderPath: folderPath,
+            tmbDirectoryName: package.lastPathComponent
+        )
+        let model = makeModel(with: [book])
+
+        await runRefresh(of: model)
+
+        let row = try XCTUnwrap(model.bookByID(book.id))
+        XCTAssertEqual(row.details, BookDetails(NamedDetails(series: "Harbour Notices", narrators: ["Ute Halvorsen"])))
+        XCTAssertEqual([row.title, row.author], ["Tide Tables", Book.unknownAuthor])
+
+        // The narrator a DAISY book's package named at its import stays, and only the series is filled in. Such a book
+        // has no reader's version from its import, so the next launch reads its tracks.
+        var talkingBook = book
+        talkingBook.details = BookDetails(NamedDetails(narrators: ["Benedikt Vandersloot"]))
+        let next = makeModel(with: [talkingBook])
+        await runRefresh(of: next)
+        XCTAssertEqual(
+            next.bookByID(book.id)?.details,
+            BookDetails(NamedDetails(series: "Harbour Notices", narrators: ["Benedikt Vandersloot"]))
+        )
     }
 
     /// A book whose file is in the cloud is left as it is, unstamped, and
@@ -151,7 +213,7 @@ final class MetadataRefreshTests: CloudMaintenanceTestCase {
     @MainActor
     func testARowThisReaderStampedIsNotLookedAt() async throws {
         var book = try makePackagedEPUB(author: Book.unknownAuthor, fileNames: "Alastair Reynolds")
-        book.metadataReaderVersion = ImportedFileMetadata.readerVersion
+        book.metadataReaderVersion = ImportedFileMetadata.readerVersion(for: .epub)
         cloud.markDataless(book.bookFileURL)
         let skipLinesBefore = logLineCount(skipLine(.metadataRefresh, count: 1))
         let model = makeModel(with: [book])
@@ -250,6 +312,46 @@ final class MetadataRefreshTests: CloudMaintenanceTestCase {
         XCTAssertEqual(Self.refreshed(row, Self.everythingNamed), [.title: "Paradise", .publicationDate: "2004"])
     }
 
+    /// Any row takes the details its file names, a row without a record of
+    /// hand edits too, except one the person typed, or cleared, or that only
+    /// a later TextMouth can read. A file that names none clears none.
+    func testEveryRowTakesTheDetailsThePersonDidNotType() throws {
+        let named: Book.MetadataValues = [.series: "Harbour Notices", .seriesNumber: "2", .narrator: "Ute Halvorsen"]
+        var row = Self.makeRow(title: "Paradise", author: "Hand Typed")
+        XCTAssertEqual(Self.refreshed(row, named), named)
+        row.details = BookDetails(NamedDetails(series: "Harbour Notices", number: "2", narrators: ["U. Halvorsen"]))
+        XCTAssertEqual(Self.refreshed(row, named), [.narrator: "Ute Halvorsen"])
+        XCTAssertEqual(Self.refreshed(row, [:]), [:])
+        row.markEditedByHand([.narrator])
+        XCTAssertEqual(Self.refreshed(row, named), [:])
+        row.details[.narrator] = ""
+        XCTAssertEqual(Self.refreshed(row, named), [:], "a narrator cleared by hand stays cleared")
+
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(row)) as? [String: Any])
+        object["details"] = ["series": 7]
+        let later = try JSONDecoder().decode(Book.self, from: JSONSerialization.data(withJSONObject: object))
+        XCTAssertEqual(Self.refreshed(later, named), [:])
+    }
+
+    /// A number counts in its own series only: the file's is not put beside
+    /// a series the person typed, and one that came with an earlier series
+    /// goes with it, unless the person typed it.
+    func testANumberStaysWithItsSeries() {
+        let named: Book.MetadataValues = [.series: "Harbour Notices", .seriesNumber: "2"]
+        var row = Self.makeRow(title: "Paradise", author: "Hand Typed")
+        row.details[.series] = "Quayside"
+        row.markEditedByHand([.series])
+        XCTAssertEqual(Self.refreshed(row, named), [:])
+        row.details[.series] = "Harbour Notices"
+        XCTAssertEqual(Self.refreshed(row, named), [.seriesNumber: "2"])
+
+        row.details = BookDetails(NamedDetails(series: "Quayside", number: "9"))
+        XCTAssertEqual(Self.refreshed(row, named), named)
+        XCTAssertEqual(Self.refreshed(row, [.series: "Harbour Notices"]), [.series: "Harbour Notices", .seriesNumber: ""])
+        row.markEditedByHand([.seriesNumber])
+        XCTAssertEqual(Self.refreshed(row, named), [.series: "Harbour Notices"])
+    }
+
     /// What a reading takes from a file's metadata: a title, an author
     /// other than the placeholder, and an EPUB's publisher and date where
     /// they are not empty; nothing from a file that names nothing.
@@ -269,7 +371,8 @@ final class MetadataRefreshTests: CloudMaintenanceTestCase {
 
         read.author = Book.unknownAuthor
         read.epub?.publisher = ""
-        XCTAssertEqual(MetadataReading(bookID: id, read: read).named, [.title: "Paradise", .publicationDate: "2004"])
+        read.details = NamedDetails(narrators: ["Ute Halvorsen"])
+        XCTAssertEqual(MetadataReading(bookID: id, read: read).named, [.title: "Paradise", .publicationDate: "2004", .narrator: "Ute Halvorsen"])
     }
 
     /// The pass's log line counts the books read, the fields replaced, and
@@ -292,7 +395,7 @@ final class MetadataRefreshTests: CloudMaintenanceTestCase {
         XCTAssertTrue(LibraryViewModel.needsMetadataRefresh(book))
         book.metadataReaderVersion = "0.9.0"
         XCTAssertTrue(LibraryViewModel.needsMetadataRefresh(book))
-        book.metadataReaderVersion = ImportedFileMetadata.readerVersion
+        book.metadataReaderVersion = ImportedFileMetadata.readerVersion(for: .epub)
         XCTAssertFalse(LibraryViewModel.needsMetadataRefresh(book))
         book.metadataReaderVersion = "99.0.0"
         XCTAssertFalse(LibraryViewModel.needsMetadataRefresh(book))
@@ -315,15 +418,17 @@ final class MetadataRefreshTests: CloudMaintenanceTestCase {
     /// An EPUB in a package of its own in this test's folder, whose package
     /// document names `fileTitle` as the title, `name` as the author in a
     /// dcterms:creator meta element, or no one when nil, and a publisher
-    /// and a date when given; listed under `title` and `author` by a row no
-    /// reader has stamped and no record of hand edits is kept for.
+    /// and a date when given, before `moreMetadata`; listed under `title` and
+    /// `author` by a row no reader has stamped and no record of hand edits is
+    /// kept for.
     private func makePackagedEPUB(
         title: String = "Century Rain",
         author: String,
         fileNames name: String?,
         fileTitle: String = "Century Rain",
         filePublisher: String? = nil,
-        fileDate: String? = nil
+        fileDate: String? = nil,
+        moreMetadata: String = ""
     ) throws -> Book {
         let packageName = "Refresh-\(UUID().uuidString).tmb"
         let package = TextMouthPaths.tmbPath(folderPath: folderPath, tmbName: packageName)
@@ -332,7 +437,7 @@ final class MetadataRefreshTests: CloudMaintenanceTestCase {
         let publisher = filePublisher.map { "<dc:publisher>\($0)</dc:publisher>" } ?? ""
         let date = fileDate.map { "<dc:date>\($0)</dc:date>" } ?? ""
         let opf = TextPipelineFixtures.packageDocument(
-            metadata: "<dc:title>\(fileTitle)</dc:title>" + creator + publisher + date
+            metadata: "<dc:title>\(fileTitle)</dc:title>" + creator + publisher + date + moreMetadata
         )
         let zip = try makeTemporaryZip(prefix: "MetadataRefresh", orderedEntries: TextPipelineFixtures.minimalEPUB(packageDocument: opf))
         let file = package.appendingPathComponent("book.epub")

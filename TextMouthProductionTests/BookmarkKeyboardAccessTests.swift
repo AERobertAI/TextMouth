@@ -593,6 +593,28 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
         }
     }
 
+    /// After Edit Note and after Add Bookmark, pressed as VoiceOver presses
+    /// them, the keyboard goes to the note's field and leads VoiceOver there.
+    /// On GitHub's Mac it had gone to another bookmark's button, and VoiceOver
+    /// landed nowhere, in 5 of 5 windows (B251). A click, as `performClick(nil)`
+    /// makes one, never showed it.
+    func testTheNoteFieldTakesTheKeyboardAndVoiceOverAsItComes() throws {
+        for opener in [BookmarkCommand.editNote.buttonLabel(forBookmarkNumber: 3), BookmarkPanelView.addBookmarkTitle] {
+            let reader = makeReader(bookmarks: makeBookmarks(count: 3))
+            defer { reader.close() }
+            try withRenderedPanel(for: reader) { hostingView in
+                try asIfVoiceOverStood(in: hostingView) { keyboardMoves in
+                    try pressButton(named: opener, in: hostingView)
+                    waitForTheNoteField(in: hostingView)
+                    let field = try XCTUnwrap(noteFields(in: hostingView).first)
+                    XCTAssertTrue(waitUntil { !keyboardMoves().isEmpty }, "After \(opener) VoiceOver was led nowhere")
+                    XCTAssertEqual(keyboardMoves(), [field], "After \(opener) VoiceOver was led elsewhere")
+                    XCTAssertNotNil(field.currentEditor(), "After \(opener) the field did not get the keyboard")
+                }
+            }
+        }
+    }
+
     /// After the middle of three bookmarks is deleted, keyboard focus is on
     /// the next one: Return goes to it.
     func testAfterDeletingTheMiddleBookmarkReturnGoesToTheNextOne() throws {
@@ -733,14 +755,13 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
         }
     }
 
-    /// Saving or cancelling an edit (Return or Escape in the note editor)
-    /// brings the list back with VoiceOver focus requested on the edited
-    /// bookmark's row.
+    /// Cancelling or saving an edit (Escape or Return, with the keyboard in
+    /// the note) brings the list back with VoiceOver focus requested on the
+    /// edited bookmark's row. Escape had closed the whole window (B256).
     func testFinishingAnEditReturnsVoiceOverFocusToTheEditedRow() throws {
         try assertFinishingAnEditTargetsItsRow(by: [KeyEquivalent.escape, .return]) { key, hostingView in
-            guard pressKeyEquivalent(key, in: hostingView) else {
-                throw XCTSkip("This macOS hands an offscreen window no key equivalents")
-            }
+            try typeReplacingText("A thought", in: try XCTUnwrap(noteFields(in: hostingView).first), of: hostingView)
+            XCTAssertTrue(try pressKeyAsInASheet(key, in: hostingView), "The key closed the whole window")
         }
     }
 
@@ -801,6 +822,43 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
 
             XCTAssertEqual(reader.bookmarks.map(\.label), ["", "", "Revised"])
             XCTAssertEqual(focusTriggers(in: hostingView).map(ObjectIdentifier.init), opening)
+        }
+    }
+
+    /// Bookmarks that a sync adds and deletes while the panel is open come and
+    /// go around the others (B214): VoiceOver's row stays the same element,
+    /// and nothing asks for focus. The 84th bookmark, from which on a panel
+    /// opens with the list that draws only the rows in view (B221), doesn't
+    /// bring that list, all of new elements, under VoiceOver either.
+    func testASyncedBookmarkLeavesTheOtherRowsAsTheyWere() throws {
+        for count in [3, 83] {
+            let bookmarks = makeBookmarks(count: count)
+            let reader = makeReader(bookmarks: bookmarks)
+            defer { reader.close() }
+            // A reader takes what a sync brings once its text is here.
+            reader.content = MillBook.loaded(MillBook.chapters)
+
+            try withRenderedPanel(for: reader) { hostingView in
+                let opening = focusTriggers(in: hostingView).map(ObjectIdentifier.init)
+                let row = try XCTUnwrap(renderedButton(.editNote, row: 1, in: hostingView))
+
+                // Listed last, by its number, and then the first is gone.
+                let added = Bookmark(number: count + 1, chapterIndex: 0, characterOffset: 40)
+                for (marks, place) in [(bookmarks + [added], 1), (Array(bookmarks.dropFirst()) + [added], 0)] {
+                    reader.libraryViewModel.updateBook(id: reader.book.id) { $0.bookmarks = marks }
+                    let state = try XCTUnwrap(reader.libraryViewModel.bookByID(reader.book.id)).readingState
+                    reader.libraryViewModel.syncedReadingStates.send(
+                        SyncedReadingState(bookID: reader.book.id, state: state, device: "iPhone")
+                    )
+                    let listed = waitUntil {
+                        hostingView.layoutSubtreeIfNeeded()
+                        return renderedRowButtons(in: hostingView).count == marks.count
+                    }
+                    XCTAssertTrue(listed, "\(renderedRowButtons(in: hostingView).count) rows of \(marks.count)")
+                    XCTAssertTrue(renderedButton(.editNote, row: place, in: hostingView) === row, "Bookmark 2 of \(count) has a new element")
+                }
+                XCTAssertTrue(focusTriggers(in: hostingView).allSatisfy { opening.contains(ObjectIdentifier($0)) }, "The list asked for focus")
+            }
         }
     }
 
@@ -940,6 +998,32 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
         }
     }
 
+    /// Runs `body` as if VoiceOver ran and stood in the panel, somewhere else
+    /// than where it is brought to. The keyboard moves as in the app, and
+    /// `body` is given the views that it was brought to so far; nothing
+    /// reaches a VoiceOver that runs.
+    private func asIfVoiceOverStood(in hostingView: NSView, _ body: (_ keyboardMoves: () -> [NSView]) throws -> Void) rethrows {
+        let (front, runs, mover, keyboardMover, teller) = (
+            VoiceOverLanding.isFront, VoiceOverLanding.voiceOverRuns, VoiceOverLanding.mover, VoiceOverLanding.keyboardMover,
+            VoiceOverLanding.windowTeller
+        )
+        defer {
+            (VoiceOverLanding.isFront, VoiceOverLanding.voiceOverRuns, VoiceOverLanding.mover, VoiceOverLanding.keyboardMover,
+             VoiceOverLanding.windowTeller) = (front, runs, mover, keyboardMover, teller)
+        }
+        VoiceOverLanding.isFront = { _ in true }
+        VoiceOverLanding.voiceOverRuns = { true }
+        VoiceOverLanding.mover = { _, _ in }
+        VoiceOverLanding.windowTeller = { _ in }
+        var keyboardMoves: [NSView] = []
+        VoiceOverLanding.keyboardMover = { target, window in
+            if let view = target as? NSView { keyboardMoves.append(view) }
+            VoiceOverLanding.placeKeyboard(on: target, in: window)
+        }
+        VoiceOverLanding.shared.voiceOverLanded(on: hostingView)
+        try body { keyboardMoves }
+    }
+
     /// Waits until the panel has drawn its note editor.
     private func waitForTheNoteField(in hostingView: NSView, file: StaticString = #filePath, line: UInt = #line) {
         let isDrawn = waitUntil {
@@ -947,13 +1031,6 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
             return noteFields(in: hostingView).count == 1
         }
         XCTAssertTrue(isDrawn, "The note editor never came", file: file, line: line)
-    }
-
-    /// Presses the button called `name` as VoiceOver does.
-    private func pressButton(named name: String, in hostingView: NSView, file: StaticString = #filePath, line: UInt = #line) throws {
-        let named = accessibilityElements(labelled: name, in: hostingView).first { $0.accessibilityRole() == .button }
-        let button = try XCTUnwrap(named, "No button is called \(name)", file: file, line: line)
-        XCTAssertTrue(button.accessibilityPerformPress(), "\(name) can't be pressed", file: file, line: line)
     }
 
     /// Waits until the panel's one request for VoiceOver focus lies on row

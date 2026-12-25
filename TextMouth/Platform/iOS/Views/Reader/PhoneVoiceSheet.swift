@@ -15,8 +15,8 @@ import SwiftUI
 ///
 /// Thin over `PhoneVoiceModel`. The settings are the reader's, set through
 /// its own functions, as the Mac's sheet sets them; the sheet keeps its own
-/// copy of what they are, read again after each change, so it never observes
-/// the reader as the book plays.
+/// copy of what they are, read again after each change, its own or a speed
+/// key's (FU89), so nothing here changes as the book plays.
 struct PhoneVoiceSheet: View {
     /// The reader whose voice and speed the sheet sets.
     let reader: ReaderViewModel
@@ -30,6 +30,8 @@ struct PhoneVoiceSheet: View {
     @State private var model: PhoneVoiceModel
     /// The reader's settings as the sheet shows them.
     @State private var shown: Shown
+    /// The same settings, republished only when one changes.
+    @StateObject private var settings: ReaderSnapshot<Shown>
     /// Whether the voices have been listed.
     @State private var voicesListed = VoiceCatalog.shared.isLoaded
     /// The list of choices open over the sheet, if any.
@@ -58,10 +60,11 @@ struct PhoneVoiceSheet: View {
         self.pauseBookForPreview = pauseBookForPreview
         _model = State(initialValue: PhoneVoiceModel(reader: reader))
         _shown = State(initialValue: Shown(reader))
+        _settings = StateObject(wrappedValue: ReaderSnapshot(of: reader) { Shown($0) })
     }
 
     /// The reader's settings as the sheet shows them, read from the reader.
-    struct Shown {
+    struct Shown: Equatable {
         /// Whether the book is an audiobook.
         let isAudioBook: Bool
         /// The book's voice's identifier, if it has one.
@@ -146,6 +149,7 @@ struct PhoneVoiceSheet: View {
             .toolbar {
                 PhoneSheetButton(title: PhoneAppWording.close) { dismiss() }
             }
+            .onChange(of: settings.value) { _, latest in shown = latest }
             .sheet(item: $choosing, onDismiss: afterChoosing) { list in
                 choices(for: list)
             }

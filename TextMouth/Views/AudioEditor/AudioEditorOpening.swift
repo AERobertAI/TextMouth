@@ -58,6 +58,32 @@ enum AudioEditorLauncher {
         case refused(String)
     }
 
+    /// Why the editor asks to start a book's edits over.
+    enum StartOverReason: Equatable {
+        /// The edit history can't be read.
+        case historyUnreadable
+        /// Saved edits no longer fit the audio (B208).
+        case editsDoNotFit
+
+        /// The question asked about `book`.
+        @MainActor
+        func question(book: String) -> String {
+            switch self {
+            case .historyUnreadable: return AudioEditorWording.historyUnusableQuestion(book: book)
+            case .editsDoNotFit: return AudioEditorWording.editsDoNotFitQuestion(book: book)
+            }
+        }
+
+        /// What starting over does.
+        @MainActor
+        var explanation: String {
+            switch self {
+            case .historyUnreadable: return AudioEditorWording.historyUnusableExplanation
+            case .editsDoNotFit: return AudioEditorWording.editsDoNotFitExplanation
+            }
+        }
+    }
+
     /// What opening reaches outside itself: the app's alerts, reader
     /// windows, edit sessions, and windows, or stand-ins in tests.
     struct Services {
@@ -66,8 +92,8 @@ enum AudioEditorLauncher {
         var readTracks: @Sendable (Book) throws -> AudioEditorTracks
         /// Asks which of the tracks to edit; nil when cancelled.
         var chooseTrack: @MainActor (_ book: Book, _ tracks: [AudioEditorTrack], _ window: PlatformWindow?) async -> AudioEditorTrack?
-        /// Asks whether to start over when the edit history can't be read.
-        var confirmStartOver: @MainActor (_ book: Book, _ window: PlatformWindow?) async -> Bool
+        /// Asks whether to start over, for the reason given.
+        var confirmStartOver: @MainActor (_ book: Book, _ reason: StartOverReason, _ window: PlatformWindow?) async -> Bool
         /// Asks the reader of a book to close.
         var closeReader: @MainActor (UUID) -> Void
         /// Opens a book's edit session (`AudioEditSession.open`).
@@ -165,7 +191,7 @@ enum AudioEditorLauncher {
     // MARK: Helpers
 
     /// Opens `book`'s session on `track`, asking to start over when its
-    /// history can't be read.
+    /// history can't be read, or its saved edits no longer fit the audio.
     /// - Throws: `CancellationError` when the user declines to start over,
     ///   or the session's own errors.
     private static func openSession(
@@ -175,12 +201,16 @@ enum AudioEditorLauncher {
         window: PlatformWindow?,
         services: Services
     ) async throws -> AudioEditSession {
+        let reason: StartOverReason
         do {
             return try await services.openSession(book.id, track?.path, library, false)
         } catch AudioEditError.historyUnusable {
-            guard await services.confirmStartOver(book, window) else { throw CancellationError() }
-            return try await services.openSession(book.id, track?.path, library, true)
+            reason = .historyUnreadable
+        } catch AudioEditError.editDoesNotFit {
+            reason = .editsDoNotFit
         }
+        guard await services.confirmStartOver(book, reason, window) else { throw CancellationError() }
+        return try await services.openSession(book.id, track?.path, library, true)
     }
 
     /// Says `sentence`, as an alert too when `alert`, and returns the

@@ -35,6 +35,7 @@ final class FictionBookImportTests: XCTestCase {
         XCTAssertEqual(book.epubPublisher, "Pierhead Press")
         XCTAssertEqual(book.epubPublicationDate, "2026")
         XCTAssertEqual(book.epubISBN, "978-0-00-000000-2")
+        XCTAssertEqual(book.details, BookDetails(NamedDetails(series: "Harbour Tales", number: "2")))
 
         let cached = try openedContent(of: book)
         XCTAssertEqual(headingLines(of: cached), [
@@ -44,11 +45,11 @@ final class FictionBookImportTests: XCTestCase {
             "1: Notes", "2: The office staff",
         ])
         let text = allText(of: cached)
-        for words in ["Harbour Tales, 2", "with no papers. Pilar read", "Lamp oil, sealed, 9", "nobody will open.", "still unweighed."] {
+        for words in ["with no papers. Pilar read", "Lamp oil, sealed, 9", "nobody will open.", "still unweighed."] {
             XCTAssertTrue(text.contains(words), "no “\(words)” in \(text)")
         }
-        // A note's mark, a picture's data, the blurb, the translator, the original's series, and the style sheet.
-        for words in ["[1]", "iVBOR", "Two clerks and a crate", "Oyelaran", "Contes", "margin"] {
+        // A note's mark, a picture's data, the blurb, the series, the translator, the original's series, and the style sheet.
+        for words in ["[1]", "iVBOR", "Two clerks and a crate", "Harbour Tales", "Oyelaran", "Contes", "margin"] {
             XCTAssertFalse(text.contains(words), "“\(words)” is read")
         }
 
@@ -107,10 +108,10 @@ final class FictionBookImportTests: XCTestCase {
         XCTAssertTrue(FileImportService.supportedTypes.contains(given), given.identifier)
     }
 
-    /// A file under the name that is damaged, another kind of file, or
-    /// unsafe is refused in the words a file inside an EPUB is, and one
-    /// without words in the words a blank document is, with nothing left
-    /// behind, though its description named a book.
+    /// A file under the name that is damaged, or another kind of file, is
+    /// refused with what is wrong with it, an unsafe one in the words a file
+    /// inside an EPUB is, and one without words in the words a blank document
+    /// is, with nothing left behind, though its description named a book.
     @MainActor
     func testAFictionBookThatCannotBeReadIsRefused() throws {
         let folder = try makeSandboxDirectory("FictionBookRefused")
@@ -119,8 +120,8 @@ final class FictionBookImportTests: XCTestCase {
         let doctype = "<!DOCTYPE FictionBook [<!ENTITY a \"ha\">]>\n<FictionBook "
         for (name, text, sentence) in [
             ("Feed.fb2", "<?xml version=\"1.0\"?><rss><channel/></rss>",
-             "The file “Feed.fb2” in this book is damaged or incomplete: its first element is “rss”, not “FictionBook”. "
-                + "Get a fresh copy of the book, then import it again."),
+             "This FictionBook is damaged or incomplete: its first element is “rss”, not “FictionBook”. "
+                + "Get a fresh copy, then import it again."),
             ("Entities.fb2", sample.replacingOccurrences(of: "<FictionBook ", with: doctype),
              "TextMouth can't safely read the file “Entities.fb2” in this book, because it defines entities of its own. "
                 + "Open the book in the program that made it, save it again, then import it again."),
@@ -137,7 +138,7 @@ final class FictionBookImportTests: XCTestCase {
         var refusal: String?
         XCTAssertThrowsError(try FictionBookParser.prepareBook(url: cut)) { refusal = $0.localizedDescription }
         let sentence = try XCTUnwrap(refusal)
-        XCTAssertTrue(sentence.hasPrefix("The file “Cut.fb2” in this book is damaged or incomplete: "), sentence)
+        XCTAssertTrue(sentence.hasPrefix("This FictionBook is damaged or incomplete: "), sentence)
         try assertImportRefused(cut, saying: sentence)
     }
 }

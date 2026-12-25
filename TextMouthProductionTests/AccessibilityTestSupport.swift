@@ -187,6 +187,29 @@ extension XCTestCase {
         return clientElements(in: view).filter { $0.accessibilityIdentifier() == identifier }
     }
 
+    /// The first element at or under `root` that `isWanted` accepts, as the app itself holds it and VoiceOver's landings hand it over. SwiftUI
+    /// has made its elements only once a client has asked for them (`clientElements(in:)`).
+    @MainActor
+    func appElement(under root: NSObject, where isWanted: (AnyObject) -> Bool) -> NSObject? {
+        if isWanted(root) { return root }
+        for case let child as NSObject in (root as AnyObject).accessibilityChildren?() ?? [] {
+            if let found = appElement(under: child, where: isWanted) { return found }
+        }
+        return nil
+    }
+
+    /// Presses the button of `hostingView`'s window called `name` as
+    /// VoiceOver does, through accessibility. What follows can differ from a
+    /// click's (`NSButton.performClick`): a field that the press draws loses
+    /// the keyboard it asks for in `onAppear`, `task` or `onChange`, which a
+    /// click never showed (B251).
+    @MainActor
+    func pressButton(named name: String, in hostingView: NSView, file: StaticString = #filePath, line: UInt = #line) throws {
+        let named = accessibilityElements(labelled: name, in: hostingView).first { $0.accessibilityRole() == .button }
+        let button = try XCTUnwrap(named, "No button is called \(name)", file: file, line: line)
+        XCTAssertTrue(button.accessibilityPerformPress(), "\(name) can't be pressed", file: file, line: line)
+    }
+
     /// Offer `key` to the window hosting `hostingView` as a key equivalent,
     /// as AppKit does with a key pressed in a window, so that the button
     /// with that keyboard shortcut can take it. Returns whether anything
@@ -252,12 +275,13 @@ extension XCTestCase {
         )
     }
 
-    /// Presses `key` in `hostingView`'s window as the app receives a key:
-    /// offered to the window as a key equivalent first, which a button with
-    /// that shortcut takes, as `NSApplication` offers every key to the key
-    /// window before its first responder sees it, and otherwise sent on to
-    /// the control with keyboard focus. Returns whether a key equivalent
-    /// took it; some macOS releases hand an offscreen window none.
+    /// Presses `key` in `hostingView`'s window: offered to the window as a
+    /// key equivalent first, which a button with that shortcut takes, and
+    /// otherwise sent on to the control with keyboard focus. Returns whether
+    /// a key equivalent took it; some macOS releases hand an offscreen window
+    /// none. The keyboard goes the other way round where a text field has the
+    /// focus, and what Escape does there only
+    /// `pressKeyAsInASheet(_:in:)` shows.
     @MainActor
     func pressKey(_ key: KeyEquivalent, in hostingView: NSView) -> Bool {
         guard let window = hostingView.window, let event = keyDown(key, in: window) else { return false }
@@ -266,8 +290,37 @@ extension XCTestCase {
         return false
     }
 
-    /// Presses Return in `hostingView`'s window as the app receives a key
-    /// (`pressKey(_:in:)`). Returns whether a key equivalent took it.
+    /// Presses `key` in `hostingView`'s window as the keyboard does in a
+    /// SwiftUI sheet: the control with the focus has it first, and the
+    /// buttons with that shortcut only what it leaves them. Returns whether
+    /// the sheet still stands. From a text field Escape closes the whole
+    /// sheet, and no button is asked, unless the view sees to it (B256).
+    @MainActor
+    func pressKeyAsInASheet(
+        _ key: KeyEquivalent, in hostingView: NSView, file: StaticString = #filePath, line: UInt = #line
+    ) throws -> Bool {
+        let window = try XCTUnwrap(hostingView.window as? SilentTestWindow, "No window hosts the view", file: file, line: line)
+        window.closesOnCancel = true
+        let cancels = window.cancelsTaken
+        window.sendEvent(try queuedKeyDown(key, in: window, file: file, line: line))
+        return window.cancelsTaken == cancels
+    }
+
+    /// A key-down for `key` in `window` out of the application's own queue,
+    /// as the keyboard's come. That makes it the current event, which a text
+    /// field hands to the default button at Return.
+    @MainActor
+    func queuedKeyDown(
+        _ key: KeyEquivalent, in window: NSWindow, file: StaticString = #filePath, line: UInt = #line
+    ) throws -> NSEvent {
+        let event = try XCTUnwrap(keyDown(key, in: window), "No key-down for \(key.character)", file: file, line: line)
+        NSApp.postEvent(event, atStart: true)
+        let next = NSApp.nextEvent(matching: .keyDown, until: Date().addingTimeInterval(1), inMode: .default, dequeue: true)
+        return try XCTUnwrap(next, "The key never came out of the queue", file: file, line: line)
+    }
+
+    /// Presses Return in `hostingView`'s window (`pressKey(_:in:)`). Returns
+    /// whether a key equivalent took it.
     @MainActor
     func pressReturnKey(in hostingView: NSView) -> Bool {
         pressKey(.return, in: hostingView)

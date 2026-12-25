@@ -62,7 +62,7 @@ final class NewBookHandEditsTests: XCTestCase {
             let book = try FileImportService.importFileWithReport(from: file, toFolder: folderPath).book
 
             try assertRecord(of: book, is: .noneSinceImport, file.lastPathComponent)
-            XCTAssertEqual(book.metadataReaderVersion, ImportedFileMetadata.readerVersion, file.lastPathComponent)
+            XCTAssertEqual(book.metadataReaderVersion, ImportedFileMetadata.readerVersion(for: book.format), file.lastPathComponent)
         }
     }
 
@@ -180,6 +180,7 @@ final class NewBookHandEditsTests: XCTestCase {
 
         XCTAssertEqual(lectures.title, "Harbour Lectures")
         XCTAssertEqual(survey.title, "Tide Survey")
+        XCTAssertEqual(survey.details[.narrator], "Ute Halvorsen", "its audio's tags could not say so later (FR114)")
         try assertRecord(of: lectures, is: nil)
         try assertRecord(of: survey, is: nil)
     }
@@ -342,6 +343,7 @@ final class NewBookHandEditsTests: XCTestCase {
         <html xmlns="http://www.w3.org/1999/xhtml"><head>
         <meta name="dc:title" content="\(title)"/>
         <meta name="dc:creator" content="Harbour Office"/>
+        <meta name="ncc:narrator" content="Ute Halvorsen"/>
         </head><body>
         <h1 id="h1"><a href="part1.smil#p1">Soundings</a></h1>
         </body></html>

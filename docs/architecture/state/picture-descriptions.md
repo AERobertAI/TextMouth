@@ -45,6 +45,8 @@ A description edited while a run goes on is kept, not written over.
 
 `HTMLToMarkdownConverter` writes each picture as a Markdown image, so the Markdown already holds its place and source (`PictureMarkdown`, `EPUBPictures`).
 A description is written as the alt text of a picture that has none, followed by `<!-- picture: machine|edited <digest16> <check8> -->`.
+Where words or another picture touch the picture, `PictureMarkdown.weaving` writes a space inside the description (B195); `unweaving` takes the descriptions out again.
+A picture in a heading that has no description is written below the heading.
 The check covers the words TextMouth wrote, so a change made in Edit Text no longer matches and the reader takes the description for the user's, `edited` (`readSource(ofText:)`).
 The marker is inert and adds no reading text, so no saved place moves.
 `MarkdownParser` reads each image through `readImage` into `Chapter.pictures`: `PictureLine`s, each with its UTF-16 range in the reading text, its source, and its digest.

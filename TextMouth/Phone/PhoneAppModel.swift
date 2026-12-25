@@ -51,6 +51,9 @@ final class PhoneAppModel: ObservableObject {
     #if os(iOS)
     /// A folder's numbered view command, consumed by the root on return.
     var pendingViewNumber: Int?
+    /// A row for the next folder screen to put VoiceOver on as it arrives
+    /// (FU28: the folder of a book whose audio editor has closed).
+    var pendingRowFocus: PhoneRowID?
     #endif
 
     /// Search Library's searches and results (DR01), made when the screen
@@ -127,13 +130,29 @@ final class PhoneAppModel: ObservableObject {
         // until TextMouth is back.
         library.textExtraction.beginHold = hold
         #if os(iOS) && DEBUG
-        // A UI test's stand-in, which holds nothing.
+        // A UI test's stand-in, which converts nothing, and lasts until Cancel.
         if let title = PhoneLaunchRequest.bookBeingConverted(ProcessInfo.processInfo.environment) {
-            library.oggConversion.begin(bookID: UUID(), title: title, tracks: 12)
+            let conversion = library.oggConversion
+            let bookID = UUID()
+            conversion.enqueue(bookID: bookID, asked: false) {
+                conversion.begin(bookID: bookID, title: title, tracks: 12)
+                try? await Task.sleep(for: .seconds(3_600))
+                conversion.end(bookID: bookID)
+                return .cancelled
+            }
         }
         #endif
-        // A book's audio being converted, which does the same (B146).
+        // A book's audio being converted, which does the same (B146), and,
+        // when somebody pressed Play for it, goes on under the system's
+        // continued task, with the iPhone locked or another app in front.
         library.oggConversion.beginHold = hold
+        let conversionTask = PhoneConversionTask(tasking: .platform) { [weak library] bookID in
+            library?.cancelConversion(ofBook: bookID, saying: OggConversionWording.stoppedBySystem(title:))
+        }
+        library.oggConversion.onAskedStep = { [weak library] step in
+            guard let library else { return }
+            conversionTask.follow(step, of: library.oggConversion)
+        }
         // A move of books between folders, whose index is saved last.
         library.beginHold = hold
         // Files from other apps go to the library once it has started. The

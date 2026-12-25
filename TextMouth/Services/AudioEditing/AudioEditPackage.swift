@@ -87,6 +87,68 @@ enum AudioEditPackage {
         return isInsidePackage(relative) ? relative : nil
     }
 
+    // MARK: Setting Edits Aside
+
+    /// Keeps what starting `list` over would lose (B208), before the list is
+    /// taken out of the history of the package at `package`: a copy of
+    /// edits.json beside it, and of each take its edits recorded, which no
+    /// list uses afterwards and the store would delete. Returns
+    /// the history copy's name.
+    /// - Throws: when either copy can't be made, so nothing is set aside.
+    static func keepSetAside(_ list: AudioEditList, inPackage package: URL) throws -> String {
+        let history = historyURL(in: package)
+        let bytes = try Data(contentsOf: history)
+        guard let copy = SavedFile.preserveUnusable(history, bytes: bytes, marker: ".set-aside-") else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        try SavedFile.flushAllToDisk(at: copy)
+        try keepTakes(list.takesNamed, inPackage: package)
+        return copy.lastPathComponent
+    }
+
+    /// Makes sure that a copy of the history of the package at `package`,
+    /// which can't be used, stands beside it before it is replaced. The read
+    /// that found it damaged made one, unless the disk was full then.
+    /// - Throws: when no copy can be made.
+    static func keepUnusableHistory(inPackage package: URL) throws {
+        let history = historyURL(in: package)
+        guard SavedFile.preserveUnusable(history, bytes: try? SavedFile.readWithoutDownloading(history)) != nil else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+    }
+
+    /// Every take in the package at `package`, as paths inside it: what a
+    /// history that can't be read may have used.
+    static func allTakes(inPackage package: URL) throws -> [String] {
+        let folder = package.appendingPathComponent(takesFolder, isDirectory: true)
+        guard FileManager.default.fileExists(atPath: folder.path) else { return [] }
+        return try FileManager.default.contentsOfDirectory(atPath: folder.path)
+            .filter { !$0.hasPrefix(".") }
+            .map { "\(takesFolder)/\($0)" }
+    }
+
+    /// Copies `takes`, paths inside the package at `package`, to the folder
+    /// of takes set aside, where `removeTakes` doesn't reach.
+    /// - Parameter copy: Makes each copy; a test can stop it part way.
+    /// - Throws: when a copy can't be made.
+    static func keepTakes(
+        _ takes: some Sequence<String>, inPackage package: URL,
+        copyingBy copy: (URL, URL) throws -> Void = { try FileManager.default.copyItem(at: $0, to: $1) }
+    ) throws {
+        let kept = package.appendingPathComponent("\(folderName)/takes-set-aside", isDirectory: true)
+        for take in takes {
+            guard let source = url(of: take, in: package), FileManager.default.fileExists(atPath: source.path) else { continue }
+            try FileManager.default.createDirectory(at: kept, withIntermediateDirectories: true)
+            let destination = kept.appendingPathComponent(source.lastPathComponent)
+            // A take already kept by an earlier start over is the same audio.
+            guard !FileManager.default.fileExists(atPath: destination.path) else { continue }
+            // What a stop left under this name goes first.
+            let staged = kept.appendingPathComponent(".\(source.lastPathComponent)")
+            try? FileManager.default.removeItem(at: staged)
+            try copyWhole(source, to: destination, staged: staged, copyingBy: copy)
+        }
+    }
+
     // MARK: Keeping an Original
 
     /// Keeps a copy of `audioFile`, a path inside the package at `package`,
@@ -95,9 +157,8 @@ enum AudioEditPackage {
     /// replaced. An earlier original whose record was lost (its history
     /// damaged) is never overwritten: this one takes the next free name.
     ///
-    /// Elsewhere the copy takes as long as the book is large. So that a stop
-    /// never leaves half of it as an original (B182), it has the hidden name
-    /// of a render's file until it is whole and on the disk.
+    /// Elsewhere the copy takes as long as the book is large. Until it is
+    /// whole it has the hidden name of a render's file (`copyWhole`).
     /// - Parameter copy: Makes the copy; a test can stop it part way.
     /// - Throws: `AudioEditError.fileOutsidePackage` for a path that could
     ///   reach elsewhere, or the copy's error.
@@ -115,12 +176,21 @@ enum AudioEditPackage {
             withIntermediateDirectories: true
         )
         let staged = AudioEditBookRender.stagedFile(beside: source, extension: source.pathExtension)
+        try copyWhole(source, to: destination, staged: staged, copyingBy: copy)
+        return AudioOriginal(file: path, lastEditedAt: date)
+    }
+
+    /// Copies the file at `source` with `copy`, and gives the copy the name
+    /// `destination` only once it is whole and on the disk, so that a stop
+    /// never leaves half of it there (B182). Until then it is at `staged`.
+    private static func copyWhole(
+        _ source: URL, to destination: URL, staged: URL, copyingBy copy: (URL, URL) throws -> Void
+    ) throws {
         defer { try? FileManager.default.removeItem(at: staged) }
         try copy(source, staged)
         SavedFile.prepareCopy(at: staged)
         try SavedFile.flushAllToDisk(at: staged)
         try FileManager.default.moveItem(at: staged, to: destination)
-        return AudioOriginal(file: path, lastEditedAt: date)
     }
 
     /// Removes the podcast chapters set aside in the package at `package`
@@ -238,20 +308,15 @@ enum AudioEditPackage {
         withExtendedLifetime(format) { format.streamDescription.pointee }
     }
 
-    /// Deletes every take in the package at `package` that no edit the
-    /// history `history` can still apply uses (`AudioEditHistory.takesInUse`):
-    /// those of edits discarded after an undo, and those the audio the edits
-    /// start from already holds. Returns how many it deleted.
+    /// Deletes those of `takes`, paths inside the package at `package`, that
+    /// are in its folder of takes, here and with the next sync on the user's
+    /// other devices. A path that names any other file is passed over, since
+    /// edits.json can be edited by hand. Returns how many it deleted.
     @discardableResult
-    static func removeUnusedTakes(of history: AudioEditHistory, inPackage package: URL) -> Int {
-        let folder = package.appendingPathComponent(takesFolder, isDirectory: true)
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return 0 }
-        let inUse = history.takesInUse
-        var removed: [String] = []
-        for name in names where !name.hasPrefix(".") && !inUse.contains("\(takesFolder)/\(name)") {
-            if (try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))) != nil {
-                removed.append("\(takesFolder)/\(name)")
-            }
+    static func removeTakes(_ takes: Set<String>, inPackage package: URL) -> Int {
+        guard !takes.isEmpty, let present = try? allTakes(inPackage: package) else { return 0 }
+        let removed = present.filter { take in
+            takes.contains(take) && (try? FileManager.default.removeItem(at: package.appendingPathComponent(take))) != nil
         }
         StoreFetch.noteDeleted(removed, in: package)
         return removed.count

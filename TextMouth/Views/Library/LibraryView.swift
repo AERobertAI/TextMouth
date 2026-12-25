@@ -704,6 +704,7 @@ struct LibraryView: View {
             library: libraryViewModel,
             takesCommand: takesCommand,
             selectedBooks: { selectedBooks },
+            fromReadingList: showsReadingList,
             hostWindow: hostWindow
         ))
         // The Transcribe Audio sheet the rows' commands and the offers after
@@ -1627,7 +1628,9 @@ struct LibraryView: View {
             },
             export: { books in
                 if exportModel == nil {
-                    exportModel = BookExportModel(books: books, library: libraryViewModel)
+                    exportModel = BookExportModel(
+                        books: books, library: libraryViewModel, fromReadingList: showsReadingList
+                    )
                 }
             },
             editText: { book, choosingApp in
@@ -2291,7 +2294,7 @@ struct LibraryView: View {
                 MetadataEditorView(
                     metadata: metadata,
                     isEPUB: true,
-                    handEdits: book.handEdits,
+                    editedByHand: book.fieldsEditedByHand,
                     onSave: { edited, opened, writeToFile in
                         // Writing an EPUB only in the cloud would download it
                         // first while the interface waited, so the editor
@@ -2326,7 +2329,7 @@ struct LibraryView: View {
                 // Audio books get the rich metadata editor with album, genre, etc.
                 MetadataEditorView(
                     audioMetadata: metadata,
-                    handEdits: book.handEdits,
+                    editedByHand: book.fieldsEditedByHand,
                     book: book,
                     onSave: { edited, opened in
                         // Compared with what the editor opened with, which

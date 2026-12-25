@@ -193,4 +193,26 @@ final class PageImageTextTests: XCTestCase {
             XCTAssertEqual(page.earlierText, missed == nil ? nil : earlier, "\(letters) letters")
         }
     }
+
+    /// A page recognition stopped on (B252) keeps all it has, though only a
+    /// few words of its picture are missing from the new reading.
+    func testAPageLeftUnreadKeepsEvenAFewWords() {
+        let own = String(repeating: "The gates close early. ", count: 20), whole = own + "NO MOORING"
+        XCTAssertNil(PageImageText.lettersMissed(by: own, of: whole))
+        XCTAssertEqual(PageImageText.lettersMissed(by: own, of: whole, isUnread: true), 9)
+        XCTAssertEqual(PageImageText.lettersMissed(by: whole, of: own, isUnread: true), 0)
+        XCTAssertNil(PageImageText.lettersMissed(by: own, of: "\n", isUnread: true))
+    }
+
+    /// Japanese has fewer letters than the same page read as Latin nonsense,
+    /// and stands all the same; a page of Japanese that lost some of its own
+    /// does not, and neither does one that turned into nonsense, or a page of
+    /// English with a few letters of Cyrillic seen in its poor print.
+    func testAPageReadInItsOwnScriptAtLastIsNotTheWorse() {
+        let nonsense = String(repeating: "LUL lJ EA ", count: 12), japanese = "渡し船は六時十分に出た。喫茶店の雨戸はまだ閉まっていた。"
+        XCTAssertNil(PageImageText.lettersMissed(by: japanese, of: nonsense))
+        XCTAssertEqual(PageImageText.lettersMissed(by: "渡し船は六時十分に出た。", of: japanese), 15)
+        XCTAssertEqual(PageImageText.lettersMissed(by: "LUL", of: japanese), 23)
+        XCTAssertEqual(PageImageText.lettersMissed(by: "The gates close early, Оєраті кодрпф.", of: "The gates close early, and dogs travel free with us."), 11)
+    }
 }

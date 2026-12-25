@@ -82,11 +82,13 @@ extension ReaderViewModel {
     /// Keeps `value`, a voice, speed, or pitch just chosen and applied, where
     /// it belongs (`playbackOwner`), and says `words`, naming the place when
     /// one around the book has settings of its own. A place that can keep
-    /// nothing now leaves it to the book: a feed whose record isn't read yet,
-    /// when TextMouth has just opened.
+    /// nothing now leaves it to the book: a feed whose record is only in the
+    /// cloud.
     func keepPlaybackChoice<Value>(
         _ value: Value, as choice: WritableKeyPath<PlaybackChoices, Value?>, saying words: String
     ) {
+        let layersBefore = playbackLayers
+        readRecordOfTheFeed()
         let kind = PlaybackKind(of: book)
         let keeper: PlaybackLayer?
         if let owner = playbackOwner, var scope = libraryViewModel.playbackScope(of: owner.place), scope[kind] != nil {
@@ -97,9 +99,24 @@ extension ReaderViewModel {
         } else {
             book.localVoiceSettings[keyPath: choice] = value
             saveLocalVoiceSettings()
+            // A feed whose settings were switched off on another device: as its
+            // record was read, the reader went back to the global settings.
+            if playbackLayers != layersBefore { applySpeechSettingsOfTheBook() }
             keeper = nil
         }
         announceToVoiceOver(playbackLayers.isEmpty ? words : PlaybackScopeWording.said(words, for: keeper))
+    }
+
+    /// Has the record of the feed around this book read now, if TextMouth has
+    /// just opened and it isn't yet, so that the feed can keep a change. The
+    /// places are then the record's, not what the device remembered of them.
+    private func readRecordOfTheFeed() {
+        // Neither a book with its own settings nor the Reading List asks the feed.
+        guard !book.keepsOwnPlayback, playbackLayers.first?.place != .readingList else { return }
+        var feedID = book.feedLink?.feedID
+        // A book of the listener's own can lie in a feed's folder.
+        if feedID == nil, case .feed(let id) = playbackLayers.first?.place { feedID = id }
+        if let feedID { libraryViewModel.feeds.store.readNow(feedID) }
     }
 
     /// Whether the book keeps settings of its own, as the switch in its sheet

@@ -39,6 +39,9 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 
 - In Word documents, templates, and macro documents, pages are the page breaks the author wrote, paragraphs set to start a page, sections that start a page, and the page breaks Word recorded when it last laid the document out.
 - Pages are numbered from 1.
+- A page that holds only a picture counts when the picture has a description, which is read there (from version 0.6.13); so a cover with a description is page 1, as in Word.
+  In a book already in your library, each page after such a cover then has a number one higher than before.
+  The pages of a later section that states its own first number keep their numbers.
 - A section can restart the number and set its format (decimal, lower or upper case roman numerals, or lower or upper case letters; any other format counts as decimal).
 - A document Word never laid out, such as one another program made, holds only its author's page breaks, so TextMouth shows fewer pages than Word would.
 

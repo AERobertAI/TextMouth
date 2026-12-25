@@ -29,12 +29,16 @@ enum ProtectionRemoval {
     /// (`LibraryViewModel.sweepLeftoversOfStoppedSaves()`,
     /// `removeLeftovers(among:inPackageAt:)`). The space needed is one copy,
     /// for as long as the write lasts.
+    /// - Returns: The new file's checksum, read before the rename, so that a
+    ///   file whose checksum can't be read never takes the book's place.
     /// - Throws: `Failure`.
-    static func removePassword(fromFileAt url: URL, format: BookFormat) throws {
+    @discardableResult
+    static func removePassword(fromFileAt url: URL, format: BookFormat) throws -> String {
         guard UnlockedSources.isUnlocked(url), let scheme = ProtectionDetector.scheme(ofFileAt: url, format: format) else {
             throw Failure.notUnlocked
         }
-        let temporary = url.deletingLastPathComponent().appendingPathComponent(".unprotecting-\(UUID().uuidString)")
+        let temporary = url.deletingLastPathComponent().appendingPathComponent(temporaryPrefix + UUID().uuidString)
+        let newHash: String
         do {
             switch scheme {
             case .zip, .officeOpenXML, .ownArchive:
@@ -44,8 +48,9 @@ enum ProtectionRemoval {
                 // The unlocked document is written with empty passwords: it
                 // opens with no prompt, and keeps its outline, labels, and
                 // information, which a copy of its pages would lose.
-                guard let document = UnlockedSources.openPDF(at: url),
-                      document.write(to: temporary, withOptions: [.userPasswordOption: "", .ownerPasswordOption: ""]) else {
+                guard let document = UnlockedSources.openPDF(at: url), !document.isLocked,
+                      document.write(to: temporary, withOptions: [.userPasswordOption: "", .ownerPasswordOption: ""]),
+                      isWhole(temporary, copyOf: document) else {
                     throw Failure.couldNotWrite
                 }
             }
@@ -53,6 +58,7 @@ enum ProtectionRemoval {
             // replaces the library's only copy of the book, so a power loss
             // just after it must not leave a name over bytes never written.
             try SavedFile.flushToDisk(temporary)
+            newHash = try FileImportService.contentChecksum(of: temporary, format: format)
             try SavedFile.renameReplacing(temporary, url)
         } catch let failure as Failure {
             discard(temporary)
@@ -63,6 +69,16 @@ enum ProtectionRemoval {
         }
         // What was found about the old file no longer holds.
         ProtectionDetector.forget(url)
+        return newHash
+    }
+
+    /// Whether the file at `copy` holds all of `document`, which PDFKit has
+    /// just written there. On a disk without room PDFKit says that it wrote
+    /// the file, and leaves one cut short that no reader opens (tried on
+    /// macOS 27.2): it would take the place of the only copy of the book.
+    static func isWhole(_ copy: URL, copyOf document: PDFDocument) -> Bool {
+        guard let written = PDFDocument(url: copy), !written.isLocked else { return false }
+        return written.pageCount == document.pageCount
     }
 
     /// The prefix of the hidden copy's name.

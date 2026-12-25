@@ -77,6 +77,8 @@ struct ReaderView: View {
                     .accessibilityLabel(ReaderViewWording.loading(title: viewModel.book.title))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let error = viewModel.loadErrorMessage {
+                // The conversion that such a load may need (FR118).
+                ReaderConversionStrip(reader: viewModel)
                 ReaderLoadFailureView(message: error)
             } else {
                 // The book's title, the heading being read, and its number.
@@ -89,6 +91,11 @@ struct ReaderView: View {
 
                 // The book's text: plain, formatted, or hidden (FR78).
                 ReaderBookContent(viewModel: viewModel)
+
+                // The conversion Play waits for, with Cancel, while there is
+                // one (FR118). SwiftUI gives Escape to the first control that
+                // asks for it, so an open Go To panel, above, comes first.
+                ReaderConversionStrip(reader: viewModel)
 
                 Divider()
 
@@ -394,10 +401,10 @@ struct ReaderLocationHeader: View {
 /// controls. An audiobook always shows the plain text area.
 ///
 /// It also answers the switching command (Option-Command-R) and the View
-/// menu's Show Text As. A switch moves VoiceOver into the new text only if it
-/// was in the old one, so focus never stays on a view that has gone, and
-/// never leaves a button for the text; when the text is hidden from under
-/// it, focus goes to Play.
+/// menu's Show Text As. A switch from the formatted text takes VoiceOver into
+/// the plain text only if it was in the formatted one, so it never leaves a
+/// button for the text; when the formatted text is hidden from under it,
+/// focus goes to Play. From the plain text both leave VoiceOver to macOS.
 ///
 /// And it answers the two commands that move focus on purpose (FR78's
 /// phase 1): Control-Tab, between the text and Play, and Go to Spoken
@@ -408,9 +415,6 @@ struct ReaderBookContent: View {
     let viewModel: ReaderViewModel
     /// The settings, observed so every open reader follows a switch at once.
     @ObservedObject private var settingsViewModel: SettingsViewModel
-    /// Whether VoiceOver is on the plain text area: read before a switch,
-    /// and set after one to bring VoiceOver to the plain text.
-    @AccessibilityFocusState private var plainTextHasFocus: Bool
     /// Whether the text a switch is about to show takes focus, because the
     /// text it replaces had it.
     @State private var newTextTakesFocus = false
@@ -476,12 +480,11 @@ struct ReaderBookContent: View {
     /// formatted text owes it.
     private var plainText: some View {
         ReaderTextArea(viewModel: viewModel)
-            .accessibilityFocused($plainTextHasFocus)
             .onAppear {
                 guard newTextTakesFocus else { return }
                 newTextTakesFocus = false
                 // On the next turn, when the area is in the window's tree.
-                DispatchQueue.main.async { plainTextHasFocus = true }
+                DispatchQueue.main.async { bringVoiceOverToPlainText() }
             }
     }
 
@@ -501,12 +504,14 @@ struct ReaderBookContent: View {
 
     /// Shows the book's text as `mode`, saying nothing: the switching key
     /// says the new text's name itself, and VoiceOver reads the menu's item.
-    /// The new text takes focus only if the old one had it, and focus that
-    /// was in a text now hidden goes to Play. An audiobook's text stays
-    /// plain, whatever is asked.
+    /// Focus that was in the formatted text goes to the plain text, or to
+    /// Play as the text is hidden. From the plain text VoiceOver is left to
+    /// macOS, as ever: the user names each place that it is sent to, and has
+    /// named none for that. An audiobook's text stays plain, whatever is
+    /// asked.
     private func show(_ mode: BookContentMode) {
         guard !viewModel.isAudioBook, mode != settingsViewModel.bookContentMode else { return }
-        let hadFocus = focusIsInContent
+        let hadFocus = shownMode == .formatted && focusIsInContent
         newTextTakesFocus = hadFocus && mode != .hidden
         settingsViewModel.bookContentMode = mode
         if hadFocus, mode == .hidden { moveFocusToControls() }
@@ -520,12 +525,32 @@ struct ReaderBookContent: View {
         if let window = viewModel.hostWindow, VoiceOverLanding.shared.isLeavingText(in: window) { return false }
         #endif
         switch shownMode {
-        case .plain: return plainTextHasFocus
+        case .plain: return voiceOverIsInPlainText
         // A focus that waits for a loading page counts: the person asked
         // for focus in the text (B57).
         case .formatted: return viewModel.formattedText.map { $0.focusIsInView() || $0.owesFocus } ?? false
         case .hidden: return false
         }
+    }
+
+    /// Whether VoiceOver is in the plain text. It lands on the text inside
+    /// the scroll area, never on the area itself, so whether the area has it
+    /// was always answered no, and Control-Tab never led to Play (B249).
+    private var voiceOverIsInPlainText: Bool {
+        #if os(macOS)
+        return viewModel.hostWindow.map { VoiceOverLanding.shared.isInside(ReaderTextArea.accessibilityID, in: $0) } ?? false
+        #else
+        return false
+        #endif
+    }
+
+    /// Brings VoiceOver to the plain text, by the app's own request. SwiftUI's
+    /// focus state brought it too, and had it say "1 updated item" (B243).
+    private func bringVoiceOverToPlainText() {
+        #if os(macOS)
+        guard let window = viewModel.hostWindow else { return }
+        VoiceOverLanding.shared.move(toElement: ReaderTextArea.accessibilityID, in: window)
+        #endif
     }
 
     /// Control-Tab (`ShortcutAction.moveBetweenContentAndControls`): from
@@ -546,7 +571,7 @@ struct ReaderBookContent: View {
         case .intoFormattedText:
             viewModel.formattedText?.focusLastOrSpokenBlock()
         case .intoPlainText:
-            plainTextHasFocus = true
+            bringVoiceOverToPlainText()
         case .sayHidden:
             VoiceOverAnnouncer.announce(BookContentWording.contentIsHidden, from: viewModel.hostWindow)
         }
@@ -585,6 +610,9 @@ struct ReaderTextArea: View {
         InterfaceText.line("readerTextArea.accessibilityLabel", "Book content")
     }
 
+    /// The scroll area's accessibility identifier, by which VoiceOver is known to be in the text and is brought to it.
+    nonisolated static let accessibilityID = "book-plain-text"
+
     var body: some View {
         let _ = ViewBodyCounter.record("ReaderTextArea")
         ScrollView {
@@ -605,6 +633,7 @@ struct ReaderTextArea: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityLabel(Self.accessibilityLabel)
+        .accessibilityIdentifier(Self.accessibilityID)
     }
 
     /// The paused reader's text, which can be selected and copied.
@@ -797,7 +826,7 @@ struct ReaderBookInfoSheet: View {
             MetadataEditorView(
                 metadata: metadata,
                 isEPUB: viewModel.book.format == .epub,
-                handEdits: viewModel.book.handEdits,
+                editedByHand: viewModel.book.fieldsEditedByHand,
                 onSave: { edited, opened, writeToFile in
                     viewModel.saveEPUBMetadata(edited, openedAs: opened, writeToFile: writeToFile)
                 }
@@ -805,7 +834,7 @@ struct ReaderBookInfoSheet: View {
         } else if let audioMeta = viewModel.audioMetadata {
             MetadataEditorView(
                 audioMetadata: audioMeta,
-                handEdits: viewModel.book.handEdits,
+                editedByHand: viewModel.book.fieldsEditedByHand,
                 book: viewModel.book,
                 onSave: { edited, opened in
                     viewModel.saveAudioMetadata(edited, openedAs: opened)

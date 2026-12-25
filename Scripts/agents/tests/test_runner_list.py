@@ -252,6 +252,23 @@ class ResultTests(MacCase):
                     self.assertIs(world.actors[0].ended, ran, "the job's last step")
                     self.assertEqual("it: FAILED: ran no test in " in shared_list.result_line(result), not ran)
 
+    def test_a_voiceover_part_that_gave_up_says_after_how_many_windows(self):
+        """final-edits was called PASSED in run 51685744115, after 5 windows that told nothing."""
+        gave_up = "focus mac it 9.1 min: FAILED: the tests gave up after 5 windows, as 5 in a row were cut short without the note's field\n"
+        for said, verdict in ((gave_up, "FAILED: gave up after 5 windows"), ("focus mac it 0.7 min: FAILED: xcodebuild ended with 65\n", "FAILED")):
+            with self.subTest(verdict), tempfile.TemporaryDirectory() as folder:
+                self.folder = Path(folder)
+
+                def outcome(command, said=said):
+                    """The bench writes its log, and ends with 1."""
+                    if "--out" in command:
+                        (Path(command[command.index("--out") + 1]) / "run.log").write_text(said, encoding="utf-8")
+                        return 60, 1
+                    return 1, 0
+
+                world = self.work({"name": "it", "kind": "voiceover", "request": {"classes": ["FooTests"]}}, outcome=outcome)
+                self.assertEqual(world.results()["it"]["verdict"], verdict)
+
     def test_a_part_without_tests_of_the_app_passes_without_one(self):
         self.assertEqual(self.work({"name": "it", "kind": "speed"}, summary=None).results()["it"]["verdict"], "PASSED")
 

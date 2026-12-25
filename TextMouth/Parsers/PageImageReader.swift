@@ -15,6 +15,18 @@ package protocol PageImageTextRecognizer: Sendable {
     ///   this picture; `ImportCancelled` when the import was cancelled
     ///   between two readings of it.
     func lines(in image: CGImage) throws -> [RecognizedTextLine]
+
+    /// The lines of text in `image`, the next page of a book whose pages
+    /// before it told what `scripts` holds (B224), and with this one tell more.
+    /// A recognizer to which every script is alike needs none of it.
+    /// - Throws: as `lines(in:)` does.
+    func lines(in image: CGImage, scripts: inout PageScripts) throws -> [RecognizedTextLine]
+}
+
+extension PageImageTextRecognizer {
+    package func lines(in image: CGImage, scripts: inout PageScripts) throws -> [RecognizedTextLine] {
+        try lines(in: image)
+    }
 }
 
 /// Reads a page with Vision's text recognition, exactly as a scanned PDF's
@@ -22,7 +34,12 @@ package protocol PageImageTextRecognizer: Sendable {
 /// picture's reading and not a PDF's (`BookFormat.stopsAtCancelWhileReadingText`).
 package struct VisionPageImageTextRecognizer: PageImageTextRecognizer {
     package func lines(in image: CGImage) throws -> [RecognizedTextLine] {
-        try VisionTextRecognition.lines(in: image, checkCancellation: ImportCancellation.throwIfCancelled)
+        var scripts = PageScripts()
+        return try lines(in: image, scripts: &scripts)
+    }
+
+    package func lines(in image: CGImage, scripts: inout PageScripts) throws -> [RecognizedTextLine] {
+        try VisionTextRecognition.lines(in: image, scripts: &scripts, checkCancellation: ImportCancellation.throwIfCancelled)
     }
 }
 
@@ -129,12 +146,9 @@ package enum PageImageReader {
         case recognitionFailed(String)
         /// Text recognition cannot run at all, for `reason`.
         case recognitionUnavailable(String)
+        /// Text recognition stopped working on this page, for `reason` (B252).
+        case recognitionStopped(String)
     }
-
-    /// How many letters fewer a page is read with, a short line's, for its
-    /// book to be read once more: fewer may be what another version of Vision
-    /// no longer sees in a drawing.
-    private static let fewestLettersMissed = 20
 
     /// `book`, read page by page.
     /// - Parameter earlierMarkdown: The content.md the book has, for a book
@@ -154,6 +168,8 @@ package enum PageImageReader {
         var firstRecognitionFailure: String?
         // Once text recognition proves unavailable, no later page asks it.
         var unavailableReason: String?
+        var stops = TextRecognitionStops()
+        var scripts = PageScripts()
 
         try ImportPageProgress.pagesRead(0, of: total)
         for index in 0..<total {
@@ -165,13 +181,14 @@ package enum PageImageReader {
             } else {
                 // Each page's pictures are large and temporary; draining them
                 // page by page keeps a long book's memory flat.
-                outcome = try autoreleasepool { try read(pageAt: index, of: book, with: recognizer) }
+                outcome = try autoreleasepool { try read(pageAt: index, of: book, with: recognizer, scripts: &scripts) }
             }
 
             var paragraphs: [[String]] = []
             let recognition: PDFPageDiagnosis.Recognition
             switch outcome {
             case .read(let found):
+                if !found.isEmpty { stops.wordsWereRead() }
                 paragraphs = found
                 recognition = found.isEmpty ? .foundNothing : .recognizedText
             case .unreadable(let error):
@@ -183,6 +200,10 @@ package enum PageImageReader {
             case .recognitionUnavailable(let reason):
                 unavailableReason = reason
                 recognition = .couldNotRun(reason)
+            case .recognitionStopped(let reason):
+                stops.pageFailed()
+                if stops.isSettled { unavailableReason = reason }
+                recognition = .couldNotRun(reason)
             }
             pages.append(PageImagePageText(title: book.title(ofPage: index), paragraphs: paragraphs))
             diagnoses.append(PDFPageDiagnosis(
@@ -191,21 +212,18 @@ package enum PageImageReader {
             try ImportPageProgress.pagesRead(number, of: total)
         }
 
-        var diagnostics = PDFExtractionDiagnostics(pages: diagnoses, ocrUnavailableReason: unavailableReason, medium: .pictures)
+        var diagnostics = PDFExtractionDiagnostics(
+            pages: diagnoses, ocrUnavailableReason: unavailableReason, medium: .pictures, recognitionStop: stops.stop
+        )
         guard pages.contains(where: \.hasText) else {
             throw refusal(of: book, diagnostics: diagnostics, firstUnreadable: firstUnreadable,
                           firstRecognitionFailure: firstRecognitionFailure)
         }
         let earlierTexts = earlierMarkdown.map(PageImageText.pageTexts) ?? []
         for index in earlierTexts.indices where earlierTexts.count == total {
-            guard let missed = pages[index].keep(earlierTexts[index]) else { continue }
-            diagnostics.pages[index].source = .recognized
-            if case .couldNotRun(let reason) = diagnoses[index].recognition {
-                diagnostics.pages[index].recognition = .keptEarlierText(reason)
-            } else {
-                diagnostics.pages[index].recognition = missed < fewestLettersMissed
-                    ? .recognizedText : .keptEarlierText("it was read with \(missed) letters fewer") // l10n: no (debug log)
-            }
+            let isUnread = diagnostics.wasLeftByStop(pageAt: index)
+            guard let missed = pages[index].keep(earlierTexts[index], isUnread: isUnread) else { continue }
+            diagnostics.noteEarlierTextKept(onPageAt: index, missing: missed)
         }
         return Extraction(
             markdown: PageImageText.markdown(of: pages, includesPages: includesPages),
@@ -218,21 +236,23 @@ package enum PageImageReader {
     /// the picture has transparency, where white would hide light print. A
     /// comic's page of panels or balloons has its words in the order of the
     /// story (`ComicPage`), and any other page from its top (`PageImageText`).
+    /// `scripts` is what the pages before it told.
     /// - Throws: `ImportCancelled`, and no other error: any other is the
     ///   page's outcome.
     private static func read(
         pageAt index: Int,
         of book: any PageImageBook,
-        with recognizer: (any PageImageTextRecognizer)?
+        with recognizer: (any PageImageTextRecognizer)?,
+        scripts: inout PageScripts
     ) throws -> PageOutcome {
         do {
             let decoded = try book.decodedPage(at: index)
             guard let recognizer else { return .recognitionUnavailable(recognitionNotAvailable) }
             var picture = try decoded.flattened(onto: .white)
-            var lines = try recognizer.lines(in: picture)
+            var lines = try recognizer.lines(in: picture, scripts: &scripts)
             if lines.isEmpty, decoded.hasAlpha {
                 picture = try decoded.flattened(onto: .black)
-                lines = try recognizer.lines(in: picture)
+                lines = try recognizer.lines(in: picture, scripts: &scripts)
             }
             let story = book.comicDirection.flatMap { ComicPage.paragraphs(of: lines, on: picture, reading: $0) }
             return .read(story ?? PageImageText.paragraphs(of: lines))
@@ -244,13 +264,15 @@ package enum PageImageReader {
             return .recognitionUnavailable(reason)
         } catch PDFTextRecognitionError.failed(let reason) {
             return .recognitionFailed(reason)
+        } catch PDFTextRecognitionError.stopped(let reason) {
+            return .recognitionStopped(reason)
         } catch {
             return .recognitionFailed("text recognition failed: \(error.localizedDescription)") // l10n: no (a parser's damage reason: finishes a page's reason, inside the pages' translated warning)
         }
     }
 
     /// Why a book on none of whose pages text was found imports nothing, in
-    /// the most telling words: text recognition could not run; the one
+    /// the most telling words: text recognition stopped, or could not run; the one
     /// page's own refusal, for a book of one; the pages that could not be
     /// read, when some could not; or that no text was found.
     private static func refusal(
@@ -258,17 +280,18 @@ package enum PageImageReader {
         diagnostics: PDFExtractionDiagnostics,
         firstUnreadable: PageImageError?,
         firstRecognitionFailure: String?
-    ) -> PageImageError {
+    ) -> any Error {
+        if let stop = diagnostics.recognitionStop { return TextRecognitionStopped(stop) }
         if let reason = diagnostics.ocrUnavailableReason {
-            return .recognitionUnavailable(book.subject, reason: reason)
+            return PageImageError.recognitionUnavailable(book.subject, reason: reason)
         }
         if book.pageCount == 1 {
             if let firstUnreadable { return firstUnreadable }
-            if let firstRecognitionFailure { return .recognitionUnavailable(book.subject, reason: firstRecognitionFailure) }
+            if let firstRecognitionFailure { return PageImageError.recognitionUnavailable(book.subject, reason: firstRecognitionFailure) }
         }
         if let problem = diagnostics.problem {
-            return .noPageReadable(problem)
+            return PageImageError.noPageReadable(problem)
         }
-        return .noText(book.subject, pageCount: book.pageCount)
+        return PageImageError.noText(book.subject, pageCount: book.pageCount)
     }
 }

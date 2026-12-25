@@ -200,7 +200,11 @@ Connect to the internet and try again."
 A sync service that downloads nothing for 60 seconds is reported as perhaps paused, signed out, or not running.
 A book whose package hasn't arrived on this Mac yet says so.
 A text book whose saved text is on this Mac opens from it instead, and says that its file isn't here (see [A text book without its file](syncing-your-library.md#a-text-book-without-its-file)).
-When its text went to the cloud with the file, as in iCloud Drive, the reason ends with "TextMouth can't open the book without its file, because its text isn't saved here."
+An audiobook that TextMouth has read before, and only some of whose tracks are on this Mac, opens with those; its chapters, place, and bookmarks stay as they were.
+It says what is missing: "Part of Harbour Pilots isn't on this Mac and couldn't be downloaded.
+Chapters not here: 2, 5 to 7.
+Play one of them to try again."
+When a text book's text went to the cloud with the file, as in iCloud Drive, the reason ends with "TextMouth can't open the book without its file, because its text isn't saved here."
 
 ### After the download
 <!-- id: after-download; keys: read offline, part of the book isn't on this Mac; src: TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift -->

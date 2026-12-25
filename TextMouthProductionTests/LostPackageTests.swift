@@ -700,8 +700,7 @@ final class LostPackageTests: XCTestCase {
     }
 
     /// The row takes what the sync folder holds by now, which another device may have changed: the format, the counts, and
-    /// the checksum, unless another book here has that one, since the library lists one book for each. The ISBN of the file
-    /// that was here goes with it.
+    /// the checksum, also where another book here has that one (B218). The ISBN of the file that was here goes with it.
     func testTheRowTakesTheFilesAsTheSyncFolderHasThem() async throws {
         let world = try makeWorld()
         let changed = try world.addBook("Changed", lost: true), sameFile = try world.addBook("Same File", lost: true)
@@ -720,7 +719,7 @@ final class LostPackageTests: XCTestCase {
             XCTAssertEqual(row.totalWordCount, 1_200, book.title)
             XCTAssertNil(row.epubISBN, book.title)
         }
-        XCTAssertEqual(world.model.library.books.map(\.md5Hash), ["new-file", sameFile.md5Hash, there.md5Hash])
+        XCTAssertEqual(world.model.library.books.map(\.md5Hash), ["new-file", there.md5Hash, there.md5Hash])
     }
 
     // MARK: - The Download

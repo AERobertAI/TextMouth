@@ -20,8 +20,11 @@ import TextMouthBase
 ///   are pages, where textutil's HTML loses them;
 /// - footnotes and endnotes are read after the main text, in the order the
 ///   file keeps them, with no heading of their own and no page of their own;
-/// - headers, footers, hidden text, text a tracked change deleted, pictures,
-///   and objects are not read, and a field is read for its result alone.
+/// - a picture or shape is read as its description (`wzDescription`), one
+///   in the line where it stands and a floating one after its paragraph;
+/// - headers, footers, hidden text, text a tracked change deleted, pictures
+///   with no description, and objects are not read, and a field is read for
+///   its result alone.
 ///
 /// The specification is Microsoft's Rich Text Format 1.9.1 (2008), free to
 /// implement under the Open Specification Promise. The reader is written
