@@ -545165,10 +545165,154 @@
       "comment" : "VoiceOver hint of the Cancel button shown while a book's audio is converted to a format TextMouth plays.",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يوقف تحويل صوت هذا الكتاب ويترك الكتاب كما كان."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই বইয়ের অডিও রূপান্তর থামায় এবং বইটি যেমন ছিল তেমনই রাখে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Beendet die Umwandlung des Audios dieses Buchs und lässt das Buch, wie es war."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stops converting this book's audio and leaves the book as it was."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deja de convertir el audio de este libro y deja el libro como estaba."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تبدیل صدای این کتاب را متوقف می‌کند و کتاب را همان‌طور که بود باقی می‌گذارد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Arrête la conversion de l’audio de ce livre et laisse le livre tel qu’il était."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "עוצר את המרת השמע של הספר הזה ומשאיר את הספר כפי שהיה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस पुस्तक का ऑडियो बदलना रोक देता है और पुस्तक को पहले जैसा छोड़ देता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Menghentikan konversi audio buku ini dan membiarkan buku seperti semula."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Interrompe la conversione dell’audio di questo libro e lascia il libro com’era."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このブックのオーディオの変換を停止し、ブックを元のまま残します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 책의 오디오 변환을 중지하고 책을 그대로 둡니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Stopt het converteren van de audio van dit boek en laat het boek zoals het was."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zatrzymuje konwersję dźwięku tej książki i pozostawia książkę bez zmian."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Interrompe a conversão do áudio deste livro e deixa o livro como estava."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Останавливает преобразование звука этой книги и оставляет книгу прежней."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Slutar konvertera bokens ljud och lämnar boken som den var."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "หยุดแปลงเสียงของหนังสือนี้และปล่อยหนังสือไว้ตามเดิม"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu kitabın sesini dönüştürmeyi durdurur ve kitabı olduğu gibi bırakır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Зупиняє перетворення аудіо цієї книги й залишає книгу такою, як була."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس کتاب کے آڈیو کی تبدیلی روک دیتا ہے اور کتاب کو ویسا ہی چھوڑ دیتا ہے جیسی وہ تھی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dừng chuyển đổi âm thanh của sách này và giữ sách như cũ."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "停止转换此图书的音频，图书保持原样。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "停止轉換此書的音訊，書籍保持原樣。"
           }
         }
       }
@@ -545177,10 +545321,154 @@
       "comment" : "What VoiceOver hears once the person cancelled the conversion of a book's audio to a format TextMouth plays. %@ is the book's title.",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تم إلغاء التحويل. لم يتغير “%@”."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "রূপান্তর বাতিল হয়েছে। “%@” বদলায়নি।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Umwandlung abgebrochen. „%@“ ist unverändert."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Conversion cancelled. “%@” is unchanged."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Conversión cancelada. “%@” no ha cambiado."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تبدیل لغو شد. «%@» تغییری نکرد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Conversion annulée. « %@ » est inchangé."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ההמרה בוטלה. “%@” לא השתנה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "बदलना रद्द किया गया। “%@” में कोई बदलाव नहीं हुआ।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Konversi dibatalkan. “%@” tidak berubah."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Conversione annullata. “%@” non è cambiato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "変換をキャンセルしました。「%@」は変更されていません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "변환이 취소되었습니다. “%@”은(는) 변경되지 않았습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Conversie geannuleerd. “%@” is ongewijzigd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Konwersja anulowana. Książka „%@” pozostała bez zmian."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Conversão cancelada. “%@” não foi alterado."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Преобразование отменено. Книга «%@» не изменена."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Konverteringen avbröts. ”%@” är oförändrad."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ยกเลิกการแปลงแล้ว “%@” ไม่เปลี่ยนแปลง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dönüştürme iptal edildi. “%@” değişmedi."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Перетворення скасовано. Книгу «%@» не змінено."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تبدیلی منسوخ ہو گئی۔ “%@” میں کوئی تبدیلی نہیں ہوئی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đã hủy chuyển đổi. “%@” không thay đổi."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "转换已取消。“%@”未更改。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已取消轉換。「%@」未更改。"
           }
         }
       }
@@ -545189,10 +545477,154 @@
       "comment" : "Shown in place of the percent done while a book waits for another book's audio to be converted to a format TextMouth plays.",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "في انتظار انتهاء تحويل آخر"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "অন্য একটি রূপান্তর শেষ হওয়ার অপেক্ষায়"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wartet auf das Ende einer anderen Umwandlung"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Waiting for another conversion to finish"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Esperando a que termine otra conversión"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "در انتظار پایان تبدیلی دیگر"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "En attente de la fin d’une autre conversion"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ממתין לסיום המרה אחרת"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "दूसरे ऑडियो का बदलना पूरा होने की प्रतीक्षा है"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Menunggu konversi lain selesai"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "In attesa che finisca un’altra conversione"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "別の変換が終わるのを待っています"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "다른 변환이 끝나기를 기다리는 중"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wacht tot een andere conversie klaar is"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Oczekiwanie na zakończenie innej konwersji"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aguardando o término de outra conversão"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ожидание завершения другого преобразования"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Väntar på att en annan konvertering ska bli klar"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "กำลังรอให้การแปลงอื่นเสร็จ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Başka bir dönüştürmenin bitmesi bekleniyor"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Очікування завершення іншого перетворення"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ایک اور آڈیو کی تبدیلی مکمل ہونے کا انتظار ہے"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đang chờ một lượt chuyển đổi khác hoàn tất"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "正在等待另一项转换完成"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "正在等待另一項轉換完成"
           }
         }
       }
@@ -545981,10 +546413,154 @@
       "comment" : "What VoiceOver hears when TextMouth runs again after the device had it pause, as on a Mac that slept or an iPhone that showed another app, while it converted a book's audio. The book, which the person had tried to play, won't start by itself any more. %@ is the book's title.",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "كان TextMouth متوقفًا مؤقتًا، وكذلك تحويل “%@”. يستمر التحويل الآن، لكن الكتاب لن يبدأ من تلقاء نفسه."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth থেমে ছিল, তাই “%@”-এর রূপান্তরও থেমে ছিল। এখন তা আবার চলছে, কিন্তু বইটি নিজে থেকে শুরু হবে না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth war angehalten und damit auch die Umwandlung von „%@“. Sie geht jetzt weiter, aber das Buch startet nicht von selbst."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "TextMouth was paused, and so was the conversion of “%@”. It goes on now, but the book won't start by itself."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth estuvo en pausa, y también la conversión de “%@”. Ahora continúa, pero el libro no empezará por sí solo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth متوقف شده بود و تبدیل «%@» هم همین‌طور. اکنون ادامه می‌یابد، اما کتاب خودبه‌خود شروع نمی‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth était en pause, et la conversion de « %@ » aussi. Elle reprend maintenant, mais le livre ne démarrera pas tout seul."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth היה מושהה, וכך גם ההמרה של “%@”. היא נמשכת כעת, אבל הספר לא יתחיל מעצמו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth रुका हुआ था, इसलिए “%@” का बदलना भी रुका था। वह अब जारी है, लेकिन पुस्तक अपने आप शुरू नहीं होगी।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth sempat dijeda, begitu pula konversi “%@”. Konversi kini berlanjut, tetapi buku tidak akan mulai sendiri."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth è rimasto in pausa, e con lui la conversione di “%@”. Ora continua, ma il libro non partirà da solo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth が一時停止していたため、「%@」の変換も止まっていました。変換は再開しましたが、ブックは自動では始まりません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 일시 정지되어 “%@”의 변환도 멈췄습니다. 이제 변환이 계속되지만 책이 저절로 시작되지는 않습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth was gepauzeerd, en de conversie van “%@” dus ook. Die gaat nu verder, maar het boek begint niet vanzelf."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Działanie TextMouth było wstrzymane, a z nim konwersja książki „%@”. Teraz trwa dalej, ale książka nie zacznie się sama."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth ficou em pausa, assim como a conversão de “%@”. Ela continua agora, mas o livro não vai começar sozinho."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth был приостановлен, а с ним и преобразование книги «%@». Сейчас оно продолжается, но сама книга не начнётся."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth var pausat, och därmed även konverteringen av ”%@”. Den fortsätter nu, men boken startar inte av sig själv."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth หยุดชั่วคราว การแปลง “%@” จึงหยุดไปด้วย ตอนนี้ทำต่อแล้ว แต่หนังสือจะไม่เริ่มเอง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth duraklatılmıştı, “%@” kitabının dönüştürülmesi de öyle. Şimdi sürüyor, ama kitap kendiliğinden başlamayacak."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth було призупинено, а з ним і перетворення книги «%@». Зараз воно триває, але сама книга не почнеться."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth رکا ہوا تھا، اس لیے “%@” کے آڈیو کی تبدیلی بھی رکی ہوئی تھی۔ وہ اب جاری ہے، لیکن کتاب خود بخود شروع نہیں ہوگی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth đã bị tạm dừng, và việc chuyển đổi “%@” cũng vậy. Việc đó đang tiếp tục, nhưng sách sẽ không tự bắt đầu."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 曾暂停，“%@”的转换也随之暂停。转换现在继续，但图书不会自动开始播放。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 曾暫停，「%@」的轉換也隨之暫停。轉換現在繼續，但書籍不會自動開始播放。"
           }
         }
       }
@@ -545993,514 +546569,154 @@
       "comment" : "What VoiceOver hears once iOS stopped the conversion of a book's audio to a format TextMouth plays. %@ is the book's title.",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "أوقف iOS تحويل صوت “%@”. لم يتغير الكتاب."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS “%@”-এর অডিও রূপান্তর থামিয়েছে। বইটি বদলায়নি।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS hat die Umwandlung des Audios von „%@“ gestoppt. Das Buch ist unverändert."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "iOS stopped converting the audio of “%@”. The book is unchanged."
           }
-        }
-      }
-    },
-    "oggConversionProgress.count" : {
-      "comment" : "The total of the count in the overlay titled Converting Audio: how many audio tracks of a book are being converted. %lld is the number of tracks. Follows \"12 of\".",
-      "extractionState" : "stale",
-      "localizations" : {
-        "ar" : {
-          "variations" : {
-            "plural" : {
-              "few" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld مقاطع تم تحويلها"
-                }
-              },
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld مقطعًا تم تحويله"
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld مقطع تم تحويله"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld مقطع تم تحويله"
-                }
-              },
-              "two" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld مقطعان تم تحويلهما"
-                }
-              },
-              "zero" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld مقاطع تم تحويلها"
-                }
-              }
-            }
-          }
-        },
-        "bn" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lldটি ট্র্যাক রূপান্তর করা হয়েছে"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lldটি ট্র্যাক রূপান্তর করা হয়েছে"
-                }
-              }
-            }
-          }
-        },
-        "de" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld Track umgewandelt"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld Tracks umgewandelt"
-                }
-              }
-            }
-          }
-        },
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld track converted"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld tracks converted"
-                }
-              }
-            }
-          }
         },
         "es" : {
-          "variations" : {
-            "plural" : {
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld de pistas convertidas"
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld pista convertida"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld pistas convertidas"
-                }
-              }
-            }
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS detuvo la conversión del audio de “%@”. El libro no ha cambiado."
           }
         },
         "fa" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld تراک تبدیل شد"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld تراک تبدیل شد"
-                }
-              }
-            }
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS تبدیل صدای «%@» را متوقف کرد. کتاب تغییری نکرد."
           }
         },
         "fr" : {
-          "variations" : {
-            "plural" : {
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld de pistes converties"
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld piste convertie"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld pistes converties"
-                }
-              }
-            }
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS a arrêté la conversion de l’audio de « %@ ». Le livre est inchangé."
           }
         },
         "he" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld רצועה הומרה"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld רצועות הומרו"
-                }
-              },
-              "two" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld רצועות הומרו"
-                }
-              }
-            }
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS עצרה את המרת השמע של “%@”. הספר לא השתנה."
           }
         },
         "hi" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld ट्रैक परिवर्तित"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld ट्रैक परिवर्तित"
-                }
-              }
-            }
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS ने “%@” का ऑडियो बदलना रोक दिया। पुस्तक में कोई बदलाव नहीं हुआ।"
           }
         },
         "id" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld trek dikonversi"
-                }
-              }
-            }
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS menghentikan konversi audio “%@”. Buku tidak berubah."
           }
         },
         "it" : {
-          "variations" : {
-            "plural" : {
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld di tracce convertite"
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld traccia convertita"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld tracce convertite"
-                }
-              }
-            }
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS ha interrotto la conversione dell’audio di “%@”. Il libro non è cambiato."
           }
         },
         "ja" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld個のトラックを変換済み"
-                }
-              }
-            }
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS が「%@」のオーディオの変換を停止しました。ブックは変更されていません。"
           }
         },
         "ko" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "변환할 트랙 %lld개"
-                }
-              }
-            }
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS가 “%@”의 오디오 변환을 중지했습니다. 책은 변경되지 않았습니다."
           }
         },
         "nl" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld track geconverteerd"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld tracks geconverteerd"
-                }
-              }
-            }
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS heeft het converteren van de audio van “%@” gestopt. Het boek is ongewijzigd."
           }
         },
         "pl" : {
-          "variations" : {
-            "plural" : {
-              "few" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld ścieżek przekonwertowanych"
-                }
-              },
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld ścieżek przekonwertowanych"
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld ścieżki przekonwertowanej"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld ścieżki przekonwertowanej"
-                }
-              }
-            }
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS zatrzymał konwersję dźwięku książki „%@”. Książka pozostała bez zmian."
           }
         },
         "pt-BR" : {
-          "variations" : {
-            "plural" : {
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld de faixas convertidas"
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld faixa convertida"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld faixas convertidas"
-                }
-              }
-            }
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O iOS interrompeu a conversão do áudio de “%@”. O livro não foi alterado."
           }
         },
         "ru" : {
-          "variations" : {
-            "plural" : {
-              "few" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld дорожек преобразовано"
-                }
-              },
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld дорожек преобразовано"
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld дорожки преобразовано"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld дорожки преобразовано"
-                }
-              }
-            }
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS остановила преобразование звука книги «%@». Книга не изменена."
           }
         },
         "sv" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld spår konverterat"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld spår konverterade"
-                }
-              }
-            }
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS stoppade konverteringen av ljudet i ”%@”. Boken är oförändrad."
           }
         },
         "th" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld แทร็กที่แปลง"
-                }
-              }
-            }
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS หยุดการแปลงเสียงของ “%@” หนังสือไม่เปลี่ยนแปลง"
           }
         },
         "tr" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld parça dönüştürüldü"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld parça dönüştürüldü"
-                }
-              }
-            }
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS, “%@” kitabının sesini dönüştürmeyi durdurdu. Kitap değişmedi."
           }
         },
         "uk" : {
-          "variations" : {
-            "plural" : {
-              "few" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld доріжок перетворено"
-                }
-              },
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld доріжок перетворено"
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld доріжки перетворено"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld доріжки перетворено"
-                }
-              }
-            }
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS зупинила перетворення аудіо книги «%@». Книгу не змінено."
           }
         },
         "ur" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld ٹریک تبدیل ہوا"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld ٹریک تبدیل ہوئے"
-                }
-              }
-            }
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS نے “%@” کے آڈیو کی تبدیلی روک دی۔ کتاب میں کوئی تبدیلی نہیں ہوئی۔"
           }
         },
         "vi" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld bản âm thanh đã chuyển đổi"
-                }
-              }
-            }
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS đã dừng chuyển đổi âm thanh của “%@”. Sách không thay đổi."
           }
         },
         "zh-Hans" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld 个音轨已转换"
-                }
-              }
-            }
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS 停止了“%@”的音频转换。图书未更改。"
           }
         },
         "zh-Hant" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "%lld 個音軌已轉換"
-                }
-              }
-            }
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS 停止了「%@」的音訊轉換。書籍未更改。"
           }
         }
       }
@@ -546665,10 +546881,154 @@
       "comment" : "How much of a book's audio has been converted to a format TextMouth plays, shown in the overlay titled Converting Audio and spoken now and then. %lld is the percent done, from 0 to 100.",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تم تحويل %lld في المئة"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%lld শতাংশ রূপান্তরিত হয়েছে"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%lld Prozent umgewandelt"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld percent converted"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%lld por ciento convertido"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%lld درصد تبدیل شد"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%lld pour cent convertis"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%lld אחוז הומרו"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%lld प्रतिशत बदला गया"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%lld persen dikonversi"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Convertito al %lld per cento"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%lldパーセント変換しました"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%lld퍼센트 변환됨"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%lld procent geconverteerd"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Przekonwertowano %lld procent"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%lld por cento convertido"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Преобразовано процентов: %lld"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%lld procent konverterat"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "แปลงแล้ว %lld เปอร์เซ็นต์"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Yüzde %lld dönüştürüldü"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Перетворено, відсотків: %lld"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%lld فیصد تبدیل ہو گیا"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đã chuyển đổi %lld phần trăm"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已转换百分之 %lld"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已轉換百分之 %lld"
           }
         }
       }
@@ -626983,20 +627343,20 @@
       "localizations" : {
         "ar" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "تعذّر تحويل صوت هذا الكتاب إلى تنسيق يشغّله TextMouth. للمحاولة مرة أخرى، أنهِ TextMouth وأعد فتحه، ثم شغّل الكتاب."
+            "state" : "machine_translated",
+            "value" : "تعذّر تحويل صوت هذا الكتاب إلى تنسيق يشغّله TextMouth. للمحاولة مرة أخرى، شغّل الكتاب."
           }
         },
         "bn" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "এই বইয়ের অডিও TextMouth চালাতে পারে এমন ফরম্যাটে রূপান্তর করা যায়নি। আবার চেষ্টা করতে TextMouth থেকে প্রস্থান করে সেটি আবার খুলুন, তারপর বইটি চালান।"
+            "state" : "machine_translated",
+            "value" : "এই বইয়ের অডিও TextMouth চালাতে পারে এমন ফরম্যাটে রূপান্তর করা যায়নি। আবার চেষ্টা করতে বইটি চালান।"
           }
         },
         "de" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Das Audio dieses Buchs konnte nicht in ein Format umgewandelt werden, das TextMouth wiedergibt. Um es erneut zu versuchen, beende TextMouth, öffne es wieder und starte dann die Wiedergabe des Buchs."
+            "state" : "machine_translated",
+            "value" : "Das Audio dieses Buchs konnte nicht in ein Format umgewandelt werden, das TextMouth wiedergibt. Um es erneut zu versuchen, starte die Wiedergabe des Buchs."
           }
         },
         "en" : {
@@ -627007,128 +627367,128 @@
         },
         "es" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "No se pudo convertir el audio de este libro a un formato que TextMouth pueda reproducir. Para volver a intentarlo, cierra TextMouth, ábrelo de nuevo y reproduce el libro."
+            "state" : "machine_translated",
+            "value" : "No se pudo convertir el audio de este libro a un formato que TextMouth pueda reproducir. Para volver a intentarlo, reproduce el libro."
           }
         },
         "fa" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "صدای این کتاب به قالبی که TextMouth پخش می‌کند تبدیل نشد. برای تلاش دوباره، از TextMouth خارج شوید و دوباره آن را باز کنید، سپس کتاب را پخش کنید."
+            "state" : "machine_translated",
+            "value" : "صدای این کتاب به قالبی که TextMouth پخش می‌کند تبدیل نشد. برای تلاش دوباره، کتاب را پخش کنید."
           }
         },
         "fr" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "L’audio de ce livre n’a pas pu être converti dans un format que TextMouth peut lire. Pour réessayer, quittez puis rouvrez TextMouth, et lisez le livre."
+            "state" : "machine_translated",
+            "value" : "L’audio de ce livre n’a pas pu être converti dans un format que TextMouth peut lire. Pour réessayer, lisez le livre."
           }
         },
         "he" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "לא ניתן היה להמיר את השמע של הספר הזה לפורמט ש-TextMouth מנגן. כדי לנסות שוב, צא מ-TextMouth ופתח אותו מחדש, ואז נגן את הספר."
+            "state" : "machine_translated",
+            "value" : "לא ניתן היה להמיר את השמע של הספר הזה לפורמט ש-TextMouth מנגן. כדי לנסות שוב, נגן את הספר."
           }
         },
         "hi" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "इस पुस्तक का ऑडियो ऐसे फ़ॉर्मैट में नहीं बदला जा सका जिसे TextMouth चलाता है। फिर से प्रयास करने के लिए TextMouth को छोड़कर दोबारा खोलें, फिर पुस्तक चलाएँ।"
+            "state" : "machine_translated",
+            "value" : "इस पुस्तक का ऑडियो ऐसे फ़ॉर्मैट में नहीं बदला जा सका जिसे TextMouth चलाता है। फिर से प्रयास करने के लिए पुस्तक चलाएँ।"
           }
         },
         "id" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Audio buku ini tidak dapat dikonversi ke format yang dapat diputar TextMouth. Untuk mencoba lagi, keluar lalu buka kembali TextMouth, kemudian putar buku ini."
+            "state" : "machine_translated",
+            "value" : "Audio buku ini tidak dapat dikonversi ke format yang dapat diputar TextMouth. Untuk mencoba lagi, putar buku ini."
           }
         },
         "it" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Non è stato possibile convertire l’audio di questo libro in un formato che TextMouth riproduce. Per riprovare, esci da TextMouth e riaprilo, poi riproduci il libro."
+            "state" : "machine_translated",
+            "value" : "Non è stato possibile convertire l’audio di questo libro in un formato che TextMouth riproduce. Per riprovare, riproduci il libro."
           }
         },
         "ja" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "このブックのオーディオを、TextMouth が再生できるフォーマットに変換できませんでした。もう一度試すには、TextMouth を終了して開き直してから、ブックを再生してください。"
+            "state" : "machine_translated",
+            "value" : "このブックのオーディオを、TextMouth が再生できるフォーマットに変換できませんでした。もう一度試すには、ブックを再生してください。"
           }
         },
         "ko" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "이 책의 오디오를 TextMouth가 재생하는 포맷으로 변환할 수 없었습니다. 다시 시도하려면 TextMouth를 종료한 뒤 다시 열고 책을 재생하십시오."
+            "state" : "machine_translated",
+            "value" : "이 책의 오디오를 TextMouth가 재생하는 포맷으로 변환할 수 없었습니다. 다시 시도하려면 책을 재생하십시오."
           }
         },
         "nl" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "De audio van dit boek kon niet worden geconverteerd naar een formaat dat TextMouth afspeelt. Om het opnieuw te proberen, sluit je TextMouth af, open je het opnieuw en speel je het boek af."
+            "state" : "machine_translated",
+            "value" : "De audio van dit boek kon niet worden geconverteerd naar een formaat dat TextMouth afspeelt. Speel het boek af om het opnieuw te proberen."
           }
         },
         "pl" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Nie udało się przekonwertować dźwięku tej książki na format, który TextMouth odtwarza. Aby spróbować ponownie, zakończ TextMouth i otwórz go ponownie, a potem odtwórz książkę."
+            "state" : "machine_translated",
+            "value" : "Nie udało się przekonwertować dźwięku tej książki na format, który TextMouth odtwarza. Aby spróbować ponownie, odtwórz książkę."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Não foi possível converter o áudio deste livro para um formato que o TextMouth reproduz. Para tentar novamente, encerre o TextMouth, abra-o de novo e reproduza o livro."
+            "state" : "machine_translated",
+            "value" : "Não foi possível converter o áudio deste livro para um formato que o TextMouth reproduz. Para tentar novamente, reproduza o livro."
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Не удалось преобразовать звук этой книги в формат, который TextMouth воспроизводит. Чтобы повторить попытку, завершите TextMouth, откройте его заново и воспроизведите книгу."
+            "state" : "machine_translated",
+            "value" : "Не удалось преобразовать звук этой книги в формат, который TextMouth воспроизводит. Чтобы повторить попытку, воспроизведите книгу."
           }
         },
         "sv" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Ljudet i den här boken kunde inte konverteras till ett format som TextMouth spelar upp. Försök igen genom att avsluta TextMouth, öppna det på nytt och spela upp boken."
+            "state" : "machine_translated",
+            "value" : "Ljudet i den här boken kunde inte konverteras till ett format som TextMouth spelar upp. Försök igen genom att spela upp boken."
           }
         },
         "th" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "แปลงเสียงของหนังสือนี้เป็นรูปแบบที่ TextMouth เล่นได้ไม่สำเร็จ หากต้องการลองอีกครั้ง ให้ออกจาก TextMouth แล้วเปิดใหม่ จากนั้นเล่นหนังสือ"
+            "state" : "machine_translated",
+            "value" : "แปลงเสียงของหนังสือนี้เป็นรูปแบบที่ TextMouth เล่นได้ไม่สำเร็จ หากต้องการลองอีกครั้ง ให้เล่นหนังสือ"
           }
         },
         "tr" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Bu kitabın sesi TextMouth'un oynattığı bir biçime dönüştürülemedi. Tekrar denemek için TextMouth'tan çıkıp yeniden açın, sonra kitabı oynatın."
+            "state" : "machine_translated",
+            "value" : "Bu kitabın sesi TextMouth'un oynattığı bir biçime dönüştürülemedi. Tekrar denemek için kitabı oynatın."
           }
         },
         "uk" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Аудіо цієї книги не вдалося перетворити на формат, який TextMouth відтворює. Щоб спробувати знову, завершіть TextMouth, відкрийте його знову й відтворіть книгу."
+            "state" : "machine_translated",
+            "value" : "Аудіо цієї книги не вдалося перетворити на формат, який TextMouth відтворює. Щоб спробувати знову, відтворіть книгу."
           }
         },
         "ur" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "اس کتاب کا آڈیو ایسے فارمیٹ میں تبدیل نہیں ہو سکا جسے TextMouth چلاتا ہے۔ دوبارہ کوشش کے لیے TextMouth بند کر کے دوبارہ کھولیں، پھر کتاب چلائیں۔"
+            "state" : "machine_translated",
+            "value" : "اس کتاب کا آڈیو ایسے فارمیٹ میں تبدیل نہیں ہو سکا جسے TextMouth چلاتا ہے۔ دوبارہ کوشش کے لیے کتاب چلائیں۔"
           }
         },
         "vi" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Không chuyển đổi được âm thanh của sách này sang định dạng mà TextMouth phát được. Để thử lại, hãy thoát rồi mở lại TextMouth, sau đó phát sách."
+            "state" : "machine_translated",
+            "value" : "Không chuyển đổi được âm thanh của sách này sang định dạng mà TextMouth phát được. Để thử lại, hãy phát sách."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "无法将此图书的音频转换为 TextMouth 可播放的格式。要重试，请退出并重新打开 TextMouth，然后播放图书。"
+            "state" : "machine_translated",
+            "value" : "无法将此图书的音频转换为 TextMouth 可播放的格式。要重试，请播放图书。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "此書的音訊無法轉換為 TextMouth 可播放的格式。若要再試一次，請結束並重新打開 TextMouth，然後播放這本書。"
+            "state" : "machine_translated",
+            "value" : "此書的音訊無法轉換為 TextMouth 可播放的格式。若要再試一次，請播放這本書。"
           }
         }
       }
@@ -627137,10 +627497,154 @@
       "comment" : "What VoiceOver hears after Play for a book whose audio TextMouth converts first to a format it plays.",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يجري تحويل صوت هذا الكتاب. يبدأ الكتاب عند انتهاء ذلك."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই বইয়ের অডিও রূপান্তর করা হচ্ছে। সেটি শেষ হলে বইটি শুরু হবে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Das Audio dieses Buchs wird umgewandelt. Das Buch startet, wenn das beendet ist."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Converting this book's audio. The book starts when that finishes."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Convirtiendo el audio de este libro. El libro empezará cuando termine."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "صدای این کتاب در حال تبدیل است. کتاب پس از پایان آن شروع می‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Conversion de l’audio de ce livre. Le livre démarrera quand elle sera terminée."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "השמע של הספר הזה מומר כעת. הספר יתחיל כשזה יסתיים."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस पुस्तक का ऑडियो बदला जा रहा है। इसके पूरा होने पर पुस्तक शुरू होगी।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mengonversi audio buku ini. Buku mulai setelah selesai."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Conversione dell’audio di questo libro. Il libro parte quando è finita."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このブックのオーディオを変換しています。完了するとブックが始まります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 책의 오디오를 변환하는 중입니다. 완료되면 책이 시작됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De audio van dit boek wordt geconverteerd. Het boek begint als dat klaar is."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Trwa konwersja dźwięku tej książki. Książka zacznie się po jej zakończeniu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Convertendo o áudio deste livro. O livro começa quando terminar."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Звук этой книги преобразуется. Книга начнётся, когда это завершится."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ljudet i den här boken konverteras. Boken startar när det är klart."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "กำลังแปลงเสียงของหนังสือนี้ หนังสือจะเริ่มเมื่อเสร็จ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu kitabın sesi dönüştürülüyor. Bu bitince kitap başlar."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Аудіо цієї книги перетворюється. Книга почнеться, коли це завершиться."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس کتاب کا آڈیو تبدیل کیا جا رہا ہے۔ اس کے ختم ہونے پر کتاب شروع ہوگی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đang chuyển đổi âm thanh của sách này. Sách sẽ bắt đầu khi xong."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "正在转换此图书的音频。完成后图书会开始播放。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "正在轉換此書的音訊。完成後書籍會開始播放。"
           }
         }
       }
@@ -627149,10 +627653,154 @@
       "comment" : "What VoiceOver hears after Play for a book whose audio TextMouth is converting already to a format it plays. %lld is the percent done, from 1 to 99.",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يجري تحويل صوت هذا الكتاب، واكتمل %lld في المئة. يبدأ الكتاب عند انتهاء ذلك."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই বইয়ের অডিও রূপান্তর করা হচ্ছে, %lld শতাংশ সম্পন্ন। সেটি শেষ হলে বইটি শুরু হবে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Das Audio dieses Buchs wird umgewandelt, %lld Prozent fertig. Das Buch startet, wenn das beendet ist."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Converting this book's audio, %lld percent done. The book starts when that finishes."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Convirtiendo el audio de este libro, %lld por ciento hecho. El libro empezará cuando termine."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "صدای این کتاب در حال تبدیل است، %lld درصد انجام شد. کتاب پس از پایان آن شروع می‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Conversion de l’audio de ce livre, %lld pour cent effectués. Le livre démarrera quand elle sera terminée."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "השמע של הספר הזה מומר כעת, %lld אחוז הושלמו. הספר יתחיל כשזה יסתיים."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस पुस्तक का ऑडियो बदला जा रहा है, %lld प्रतिशत पूरा हुआ। इसके पूरा होने पर पुस्तक शुरू होगी।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mengonversi audio buku ini, %lld persen selesai. Buku mulai setelah selesai."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Conversione dell’audio di questo libro, completata al %lld per cento. Il libro parte quando è finita."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このブックのオーディオを変換しています。%lldパーセント完了しました。完了するとブックが始まります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 책의 오디오를 변환하는 중이며 %lld퍼센트 완료되었습니다. 완료되면 책이 시작됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De audio van dit boek wordt geconverteerd, %lld procent klaar. Het boek begint als dat klaar is."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Trwa konwersja dźwięku tej książki, ukończono %lld procent. Książka zacznie się po jej zakończeniu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Convertendo o áudio deste livro, %lld por cento concluído. O livro começa quando terminar."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Звук этой книги преобразуется, готово процентов: %lld. Книга начнётся, когда это завершится."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ljudet i den här boken konverteras, %lld procent klart. Boken startar när det är klart."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "กำลังแปลงเสียงของหนังสือนี้ เสร็จแล้ว %lld เปอร์เซ็นต์ หนังสือจะเริ่มเมื่อเสร็จ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu kitabın sesi dönüştürülüyor, yüzde %lld tamamlandı. Bu bitince kitap başlar."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Аудіо цієї книги перетворюється, готово відсотків: %lld. Книга почнеться, коли це завершиться."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس کتاب کا آڈیو تبدیل کیا جا رہا ہے، %lld فیصد مکمل۔ اس کے ختم ہونے پر کتاب شروع ہوگی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đang chuyển đổi âm thanh của sách này, đã xong %lld phần trăm. Sách sẽ bắt đầu khi xong."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "正在转换此图书的音频，已完成百分之 %lld。完成后图书会开始播放。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "正在轉換此書的音訊，已完成百分之 %lld。完成後書籍會開始播放。"
           }
         }
       }
@@ -627317,10 +627965,154 @@
       "comment" : "What VoiceOver hears after Play for a book whose audio must be converted to a format TextMouth plays, while it converts another book's. %@ is the other book's title.",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "سيُحوَّل صوت هذا الكتاب بعد صوت “%@”. يبدأ الكتاب عند انتهاء ذلك."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই বইয়ের অডিও “%@”-এর পরে রূপান্তর করা হবে। সেটি শেষ হলে বইটি শুরু হবে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Das Audio dieses Buchs wird nach dem von „%@“ umgewandelt. Das Buch startet, wenn das beendet ist."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "This book's audio will be converted after that of “%@”. The book starts when that finishes."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El audio de este libro se convertirá después del de “%@”. El libro empezará cuando termine."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "صدای این کتاب پس از صدای «%@» تبدیل می‌شود. کتاب پس از پایان آن شروع می‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "L’audio de ce livre sera converti après celui de « %@ ». Le livre démarrera quand ce sera terminé."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "השמע של הספר הזה יומר אחרי השמע של “%@”. הספר יתחיל כשזה יסתיים."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस पुस्तक का ऑडियो “%@” के ऑडियो के बाद बदला जाएगा। इसके पूरा होने पर पुस्तक शुरू होगी।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Audio buku ini akan dikonversi setelah audio “%@”. Buku mulai setelah selesai."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "L’audio di questo libro verrà convertito dopo quello di “%@”. Il libro parte quando la conversione è finita."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このブックのオーディオは「%@」のあとに変換します。完了するとブックが始まります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 책의 오디오는 “%@” 다음에 변환됩니다. 완료되면 책이 시작됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De audio van dit boek wordt na die van “%@” geconverteerd. Het boek begint als dat klaar is."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dźwięk tej książki zostanie przekonwertowany po dźwięku książki „%@”. Książka zacznie się po zakończeniu konwersji."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O áudio deste livro será convertido depois do de “%@”. O livro começa quando terminar."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Звук этой книги будет преобразован после звука книги «%@». Книга начнётся, когда это завершится."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ljudet i den här boken konverteras efter ljudet i ”%@”. Boken startar när det är klart."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เสียงของหนังสือนี้จะแปลงต่อจากเสียงของ “%@” หนังสือจะเริ่มเมื่อเสร็จ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu kitabın sesi “%@” kitabınınkinden sonra dönüştürülecek. Bu bitince kitap başlar."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Аудіо цієї книги буде перетворено після аудіо книги «%@». Книга почнеться, коли це завершиться."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس کتاب کا آڈیو “%@” کے آڈیو کے بعد تبدیل کیا جائے گا۔ اس کے ختم ہونے پر کتاب شروع ہوگی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Âm thanh của sách này sẽ được chuyển đổi sau âm thanh của “%@”. Sách sẽ bắt đầu khi xong."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此图书的音频将在“%@”之后转换。完成后图书会开始播放。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此書的音訊會在「%@」之後轉換。完成後書籍會開始播放。"
           }
         }
       }
