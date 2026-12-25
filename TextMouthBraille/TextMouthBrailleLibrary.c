@@ -6807,11 +6807,14 @@ mend(const char *table, const table_emphasis *emphasis, const widechar *print, i
 	}
 }
 
-/* Whether `table`, a bare file name (main.c), is one of English braille: "en-ueb-g1.ctb". liblouis's names begin with
-   the language, and the table's own comments, which name it too, are out of reach once it is loaded. */
+/* Whether `table` is one of the language `code`, of two letters: "en" for "en-ueb-g1.ctb" and "en_US.tbl". liblouis's
+   file names begin with the language, and the table's own comments, which name it too, are out of reach once it is
+   loaded. The Mac's helper has a table by its bare name (main.c), and the iPhone by its path (`table_path`). */
 static int
-is_english(const char *table) {
-	return strncmp(table, "en-", 3) == 0 || strncmp(table, "en_", 3) == 0;
+is_of_language(const char *table, const char *code) {
+	const char *slash = strrchr(table, '/');
+	const char *name = slash != NULL ? slash + 1 : table;
+	return strncmp(name, code, 2) == 0 && (name[2] == '-' || name[2] == '_');
 }
 
 /* Whether `table` writes English in contracted braille: "the" ⠮. */
@@ -6844,7 +6847,7 @@ print_rules(const char *table, const table_emphasis *emphasis) {
 	static const widechar british[] = {CELL_3456, CELL_A, CELL_2, CELL_A, CELL_36, CELL_3456, CELL_A, CELL_56};
 	int rules = RULES_OTHER;
 	translation t;
-	if (uses_code(emphasis, CODE_UEB)) return is_english(table) ? RULES_UEB : RULES_OTHER;
+	if (uses_code(emphasis, CODE_UEB)) return is_of_language(table, "en") ? RULES_UEB : RULES_OTHER;
 	if (!translate(table, 1, print, NULL, (int)(sizeof print / sizeof print[0]), 0, &t)) return RULES_OTHER;
 	if (emphasis->signs_numbers && has_cells(t.chars, 0, t.length, american, (int)(sizeof american / sizeof american[0])))
 		rules = RULES_AMERICAN;
@@ -6976,7 +6979,7 @@ look_up_emphasis(const char *table, table_emphasis *emphasis) {
  */
 static void
 settle_arabic_marks(const char *table, widechar *print, int count) {
-	if (strncmp(table, "ar-", 3) != 0) return;
+	if (!is_of_language(table, "ar")) return;
 	for (int i = 0; i < count; i++) {
 		if (print[i] == 0x66A) print[i] = '%';
 		else if (print[i] == 0x66B) print[i] = '.';
