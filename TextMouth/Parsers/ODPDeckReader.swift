@@ -412,8 +412,7 @@ package final class ODPContentReader: ODTXMLReader {
         // its table, or a group's shapes (as a PowerPoint slide's are).
         var produced = shape.paragraphs.map(SlideBlock.paragraph)
         if produced.isEmpty {
-            let ownDescription = SlideBookWriter.tidied(shape.description)
-            let description = ownDescription.isEmpty ? SlideBookWriter.tidied(shape.shortTitle) : ownDescription
+            let description = PictureMarkdown.words(description: shape.description, title: shape.shortTitle)
             if !description.isEmpty {
                 // A description is kept beside the words the paragraphs count.
                 chargeDeck { try budget.spendBlock(describedBy: description) }
