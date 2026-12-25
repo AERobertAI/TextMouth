@@ -15,10 +15,9 @@ package struct LegacyPowerPointDeck: Equatable, Sendable {
     package enum TextKind: Equatable, Sendable {
         /// The slide's title.
         case title
-        /// A body placeholder: the slide's outline, whose paragraphs have
-        /// bullets unless they say otherwise.
+        /// A body placeholder: the slide's outline.
         case body
-        /// A centred body placeholder: a title slide's subtitle, without bullets.
+        /// A centred body placeholder: a title slide's subtitle.
         case centerBody
         /// The notes page's notes.
         case notes
@@ -32,8 +31,8 @@ package struct LegacyPowerPointDeck: Equatable, Sendable {
         package var text: String
         /// The indent level, 0 to 4.
         package var level = 0
-        /// Whether the paragraph has a bullet, when the file says so on the
-        /// slide itself; nil when it follows the master's style.
+        /// Whether the paragraph has a bullet, as the slide or else its
+        /// master says; nil when neither does.
         package var hasBullet: Bool?
     }
 
@@ -142,6 +141,7 @@ private struct LegacyPowerPointReader {
 
     /// The instances of the document's slide lists ([MS-PPT] 2.4.14.3).
     private static let slidesInstance = 0
+    private static let mastersInstance = 1
     private static let notesInstance = 2
 
     /// The whole presentation, from its document record.
@@ -156,6 +156,15 @@ private struct LegacyPowerPointReader {
             uniquingKeysWith: { first, _ in first }
         )
 
+        var masters = PPTMasters(
+            stream: stream, directory: directory,
+            identifiers: Dictionary(
+                entries(ofListWithInstance: Self.mastersInstance, in: children).map { ($0.slideIdentifier, $0.persistIdentifier) },
+                uniquingKeysWith: { first, _ in first }
+            ),
+            document: children.first { $0.type == PPTRecordType.environment }
+        )
+
         var deck = LegacyPowerPointDeck()
         // A slide's record is read once, however many entries name it, and
         // the records together are no longer than the stream.
@@ -168,7 +177,7 @@ private struct LegacyPowerPointReader {
             let listTexts = PPTTextRecords.texts(in: stream.records(in: entry.textRange), of: stream)
             if let offset = directory.offsets[entry.persistIdentifier],
                let record = stream.record(at: offset, ofType: PPTRecordType.slide), claims.claim(record) {
-                read(record, listTexts: listTexts, notesEntries: notesEntries, claims: &claims, into: &slide)
+                read(record, listTexts: listTexts, notesEntries: notesEntries, masters: &masters, claims: &claims, into: &slide)
             } else {
                 // No slide record: the list's own texts are all there is.
                 slide.elements = listTexts.compactMap { element(of: $0) }
@@ -224,8 +233,8 @@ private struct LegacyPowerPointReader {
     /// shapes, and the notes of its notes page. `claims` holds the records
     /// already read: a notes page is one slide's, and is read once.
     private func read(
-        _ record: PPTRecord, listTexts: [PPTRawText], notesEntries: [Int: ListEntry], claims: inout PPTObjectClaims,
-        into slide: inout LegacyPowerPointDeck.Slide
+        _ record: PPTRecord, listTexts: [PPTRawText], notesEntries: [Int: ListEntry], masters: inout PPTMasters,
+        claims: inout PPTObjectClaims, into slide: inout LegacyPowerPointDeck.Slide
     ) {
         var shapes = PPTShapeReader(stream: stream, listTexts: listTexts)
         for child in stream.records(in: record.dataRange) {
@@ -234,7 +243,8 @@ private struct LegacyPowerPointReader {
                 // Bit 2 of the flags after the timing and the effect: hidden.
                 if let flags = try? stream.bytes.u16(child.dataOffset + 10) { slide.isHidden = flags & 0x0004 != 0 }
             case PPTRecordType.slideAtom where child.length >= 20:
-                // After the layout (12 bytes) and the master: the notes page's identifier.
+                // After the layout (12 bytes): the master's identifier, then the notes page's.
+                if let master = try? stream.bytes.u32(child.dataOffset + 12) { shapes.styles = masters.styles(of: master, claims: &claims) }
                 if let notesIdentifier = try? stream.bytes.u32(child.dataOffset + 16), notesIdentifier != 0 {
                     slide.notes = notes(withIdentifier: notesIdentifier, in: notesEntries, claims: &claims)
                 }
@@ -317,6 +327,71 @@ private struct PPTObjectClaims {
     }
 }
 
+// MARK: - Masters
+
+/// The bullets each master of a presentation gives, read when a slide first
+/// names it, and once: a master's record is claimed as a slide's is, so
+/// what is read of masters is never more than the file holds.
+private struct PPTMasters {
+    let stream: PPTRecordStream
+    let directory: PPTPersistDirectory
+    /// Each master's persist identifier, by the identifier a slide names it by.
+    private let identifiers: [Int: Int]
+    /// What the document's environment says, which every master leaves to it.
+    private let documentBullets: PPTMasterStyles.Bullets
+    /// The masters read, by the identifier a slide names them by.
+    private var read: [Int: PPTMasterStyles] = [:]
+    /// What each main master says, by its offset: title masters and slides
+    /// share one.
+    private var mainBullets: [Int: PPTMasterStyles.Bullets] = [:]
+
+    /// The most title masters followed to a main master. A real one is one
+    /// step from it; a damaged file may name a circle.
+    private static let maximumSteps = 4
+
+    init(stream: PPTRecordStream, directory: PPTPersistDirectory, identifiers: [Int: Int], document environment: PPTRecord?) {
+        self.stream = stream
+        self.directory = directory
+        self.identifiers = identifiers
+        documentBullets = environment.map { Self.bullets(in: $0, of: stream) } ?? [:]
+    }
+
+    /// The styles a slide that names the master `identifier` takes.
+    mutating func styles(of identifier: Int, claims: inout PPTObjectClaims) -> PPTMasterStyles {
+        if let styles = read[identifier] { return styles }
+        var styles = PPTMasterStyles(document: documentBullets)
+        var next = identifier
+        for _ in 0..<Self.maximumSteps {
+            guard let persist = identifiers[next], let offset = directory.offsets[persist] else { break }
+            if let main = stream.record(at: offset, ofType: PPTRecordType.mainMaster) {
+                if mainBullets[offset] == nil, claims.claim(main) { mainBullets[offset] = Self.bullets(in: main, of: stream) }
+                styles.master = mainBullets[offset] ?? [:]
+                break
+            }
+            // A title master is a slide, whose first record names its main master.
+            guard let title = stream.record(at: offset, ofType: PPTRecordType.slide),
+                  let atom = stream.records(in: title.dataRange).first(where: { _ in true }),
+                  atom.type == PPTRecordType.slideAtom, atom.length >= 16,
+                  let follows = try? stream.bytes.u32(atom.dataOffset + 12) else { break }
+            next = follows
+        }
+        read[identifier] = styles
+        return styles
+    }
+
+    /// What the text master style atoms among `container`'s records say, the
+    /// first of each kind of text.
+    private static func bullets(in container: PPTRecord, of stream: PPTRecordStream) -> PPTMasterStyles.Bullets {
+        var bullets: PPTMasterStyles.Bullets = [:]
+        for record in stream.records(in: container.dataRange)
+        where record.type == PPTRecordType.textMasterStyleAtom && record.instance <= PPTRawText.quarterBodyType
+            && bullets[record.instance] == nil {
+            bullets[record.instance] = PPTTextRecords.masterBullets(in: record.dataRange, type: record.instance, of: stream.bytes)
+        }
+        return bullets
+    }
+}
+
 // MARK: - Shapes
 
 /// Reads the shapes of one slide's drawing ([MS-ODRAW] 2.2.13 and after) in
@@ -327,6 +402,9 @@ private struct PPTShapeReader {
     /// The slide's placeholder texts from the document's slide list, which a
     /// shape points into by position.
     let listTexts: [PPTRawText]
+    /// What the slide's master says of bullets; nil on a notes page, whose
+    /// master is another and is not read.
+    var styles: PPTMasterStyles?
     /// The positions already pointed at: each text is read once.
     private var listTextsUsed: Set<Int> = []
 
@@ -463,7 +541,7 @@ private struct PPTShapeReader {
         }
         guard !isLeftOut else { return shape }
         // A shape with words is read by them; one without, by its description.
-        let paragraphs = text.map { PPTTextRecords.paragraphs(of: $0, in: stream) } ?? []
+        let paragraphs = text.map { PPTTextRecords.paragraphs(of: $0, in: stream, styles: styles) } ?? []
         if let text, !paragraphs.isEmpty {
             shape.element = .text(kind: text.kind, paragraphs: paragraphs)
         } else if let description {

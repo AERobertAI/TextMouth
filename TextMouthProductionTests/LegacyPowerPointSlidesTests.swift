@@ -82,29 +82,105 @@ final class LegacyPowerPointSlidesTests: XCTestCase {
 
     // MARK: - Lists
 
-    func testABodysParagraphsAreListItemsWhenTheyLookLikeAListUnlessTheySayOtherwise() throws {
-        var mixed = Text(PPTRawText.bodyType, "Has a bullet\rSays it has none")
-        mixed.runs = [(13, 0, nil), (17, 0, false)]
-        var boxed = Text(PPTRawText.otherType, "A text box's bullet\rAnd a plain line")
-        boxed.runs = [(20, 0, true), (17, 0, nil)]
-        var indented = Text(PPTRawText.bodyType, "One indented paragraph")
-        indented.runs = [(23, 2, nil)]
-        let deck = try deck(of: [PPTDeckBuilder.Slide(shapes: [
-            .textbox(Text(PPTRawText.bodyType, "One\rTwo")),
-            .textbox(Text(PPTRawText.bodyType, "A lone sentence in a body")),
-            .textbox(indented), .textbox(mixed), .textbox(boxed),
-            .textbox(Text(PPTRawText.halfBodyType, "Left\rColumn")),
-            .textbox(Text(PPTRawText.centerBodyType, "Sub\rTitle")),
-        ])])
-        XCTAssertEqual(deck.slides.first?.blocks, [
-            item("One"), item("Two"),
-            plain("A lone sentence in a body"),
-            item("One indented paragraph", level: 2),
-            item("Has a bullet"), plain("Says it has none"),
-            item("A text box's bullet"), plain("And a plain line"),
-            item("Left"), item("Column"),
-            plain("Sub"), plain("Title"),
+    /// The paragraphs of a deck of one slide holding `shapes`, over `masters`
+    /// and the document's styles.
+    private func blocks(
+        _ shapes: [PPTDeckBuilder.Shape], masters: [PPTDeckBuilder.Master], document: [PPTDeckBuilder.MasterStyle] = [],
+        on master: Int = 0
+    ) throws -> [SlideBlock]? {
+        var builder = PPTDeckBuilder()
+        var slide = PPTDeckBuilder.Slide(shapes: shapes)
+        slide.master = master
+        builder.slides = [slide]
+        builder.masters = masters
+        builder.documentStyles = document
+        return try LegacyPowerPointSlides.deck(in: builder.file(), budget: SlideReadingBudget()).slides.first?.blocks
+    }
+
+    /// A text box of the kind `type` holding `words`, whose runs, each its
+    /// characters, level, and bullet, say what `runs` give.
+    private func box(_ type: Int, _ words: String, runs: [(Int, Int, Bool?)] = []) -> PPTDeckBuilder.Shape {
+        var text = Text(type, words)
+        text.runs = runs.map { (count: $0.0, level: $0.1, hasBullet: $0.2) }
+        return .textbox(text)
+    }
+
+    /// A main master whose body levels say `levels`.
+    private func bodyMaster(_ levels: [Bool?]) -> PPTDeckBuilder.Master {
+        PPTDeckBuilder.Master(styles: [PPTDeckBuilder.MasterStyle(type: PPTRawText.bodyType, levels: levels)])
+    }
+
+    /// A line is a list item as its master says, however many lines there
+    /// are and however they are indented, and its own run wins.
+    func testABulletIsTheFilesNotAGuess() throws {
+        let body = PPTRawText.bodyType
+        XCTAssertEqual(try blocks([box(body, "Sole")], masters: [bodyMaster([true])]), [item("Sole")])
+        XCTAssertEqual(try blocks([box(body, "One\rTwo")], masters: [bodyMaster([false])]), [plain("One"), plain("Two")])
+        XCTAssertEqual(try blocks([box(body, "One\rTwo")], masters: []), [plain("One"), plain("Two")])
+        let nested = box(body, "Top\rUnder", runs: [(4, 0, nil), (6, 1, nil)])
+        XCTAssertEqual(try blocks([nested], masters: [bodyMaster([true, nil])]), [item("Top"), item("Under", level: 1)])
+        XCTAssertEqual(try blocks([nested], masters: [bodyMaster([true, false])]), [item("Top"), plain("Under", level: 1)])
+        let mixed = box(body, "Yes\rNo", runs: [(4, 0, nil), (3, 0, false)])
+        XCTAssertEqual(try blocks([mixed], masters: [bodyMaster([true])]), [item("Yes"), plain("No")])
+    }
+
+    /// The other bodies take from the body what their own styles leave
+    /// unsaid, a text box takes the document's, and the document fills what a
+    /// master leaves.
+    func testEachKindOfTextTakesItsOwnStyles() throws {
+        let subtitle = PPTDeckBuilder.Master(styles: [
+            PPTDeckBuilder.MasterStyle(type: PPTRawText.bodyType, levels: [true]),
+            PPTDeckBuilder.MasterStyle(type: PPTRawText.centerBodyType, levels: [false]),
         ])
+        XCTAssertEqual(
+            try blocks([box(PPTRawText.halfBodyType, "Half"), box(PPTRawText.centerBodyType, "Sub")], masters: [subtitle]),
+            [item("Half"), plain("Sub")]
+        )
+        let boxStyle = PPTDeckBuilder.MasterStyle(type: PPTRawText.otherType, levels: [true])
+        XCTAssertEqual(
+            try blocks([box(PPTRawText.otherType, "Boxed")], masters: [bodyMaster([false])], document: [boxStyle]), [item("Boxed")]
+        )
+        let bodyStyle = PPTDeckBuilder.MasterStyle(type: PPTRawText.bodyType, levels: [true])
+        XCTAssertEqual(
+            try blocks([box(PPTRawText.bodyType, "Filled")], masters: [bodyMaster([nil])], document: [bodyStyle]), [item("Filled")]
+        )
+    }
+
+    /// A slide follows its own master, through a title master to the main
+    /// one, and a master that names itself ends the search.
+    func testASlideTakesItsOwnMaster() throws {
+        let body = [box(PPTRawText.bodyType, "Line")]
+        let masters = [bodyMaster([false]), PPTDeckBuilder.Master(follows: 2), bodyMaster([true])]
+        XCTAssertEqual(try blocks(body, masters: masters, on: 1), [item("Line")])
+        XCTAssertEqual(try blocks(body, masters: masters, on: 2), [item("Line")])
+        XCTAssertEqual(try blocks(body, masters: masters), [plain("Line")])
+        XCTAssertEqual(try blocks(body, masters: [PPTDeckBuilder.Master(follows: 0)]), [plain("Line")])
+    }
+
+    /// Two slides that reach one main master, one by way of a title master,
+    /// both take its bullets.
+    func testSlidesShareAMainMaster() throws {
+        var builder = PPTDeckBuilder()
+        var first = PPTDeckBuilder.Slide(shapes: [box(PPTRawText.bodyType, "First")])
+        var second = PPTDeckBuilder.Slide(shapes: [box(PPTRawText.bodyType, "Second")])
+        first.master = 1
+        second.master = 0
+        builder.slides = [first, second]
+        builder.masters = [bodyMaster([true]), PPTDeckBuilder.Master(follows: 0)]
+        let slides = try LegacyPowerPointSlides.deck(in: builder.file(), budget: SlideReadingBudget()).slides
+        XCTAssertEqual(slides.map(\.blocks), [[item("First")], [item("Second")]])
+    }
+
+    /// A master style that ends before it should, or counts more levels than
+    /// it holds, gives what it held and traps nothing.
+    func testADamagedMasterStyleIsReadAsFarAsItFits() {
+        let whole = PPTDeckBuilder.masterStyle(PPTDeckBuilder.MasterStyle(type: PPTRawText.bodyType, levels: [true, false]))
+        let data = OLEBytes(Data(whole.dropFirst(PPTRecordStream.headerLength)))
+        for length in 0...data.count {
+            let bullets = PPTTextRecords.masterBullets(in: 0..<length, type: PPTRawText.bodyType, of: data)
+            XCTAssertTrue(bullets.isEmpty || bullets[0] == true, "\(length): \(bullets)")
+        }
+        XCTAssertEqual(PPTTextRecords.masterBullets(in: 0..<data.count, type: PPTRawText.bodyType, of: data), [0: true, 1: false])
     }
 
     // MARK: - The Book
