@@ -181,14 +181,17 @@ final class ReaderBookContentTests: XCTestCase {
     }
 
     /// The text of a reader on `mode`, with a Play of the test's own under it, hosted off screen as if VoiceOver ran and the window were in
-    /// front, once SwiftUI has made its elements. What brings VoiceOver to an element only counts in `led` then.
-    private func hostWithPlay(_ mode: BookContentMode) throws -> (reader: ReaderViewModel, window: NSWindow, view: NSView) {
+    /// front, once SwiftUI has made its elements. What brings VoiceOver to an element only counts in `led` then. A Play that can't have the keyboard
+    /// stands for one that has it: VoiceOver is asked for it.
+    private func hostWithPlay(
+        _ mode: BookContentMode, playTakesKeyboard: Bool = true
+    ) throws -> (reader: ReaderViewModel, window: NSWindow, view: NSView) {
         let settings = makeSettings()
         settings.bookContentMode = mode
         let reader = makeReader(format: .txt, settings: settings)
         let view = VStack {
             ReaderBookContent(viewModel: reader)
-            Button("Play") {}.accessibilityIdentifier(voiceOverFocusID)
+            Button("Play") {}.disabled(!playTakesKeyboard).accessibilityIdentifier(voiceOverFocusID)
         }
         let hosted = hostOffscreen(view.frame(width: 700, height: 500), size: NSSize(width: 700, height: 500))
         reader.hostWindow = hosted.window
@@ -349,6 +352,49 @@ final class ReaderBookContentTests: XCTestCase {
             }
             settle(hosted.view, seconds: 0.5)
             XCTAssertEqual(asked, [ReaderTextArea.accessibilityID], isSwitched ? "Switched from Formatted Text" : "Control-Tab")
+        }
+    }
+
+    /// Control-Tab from the plain text hides that text from VoiceOver, which would stay on it, and from every client. Pressed again at once, it asks for
+    /// the text, which is there. So it is once VoiceOver has landed on Play, without a landing, and after a switch to Formatted Text and back. A
+    /// second reader's text is there all along (B249).
+    func testThePlainTextIsHiddenOnlyOnTheWayToPlay() throws {
+        try TestMachine.skipUnlessGitHubRunner("It makes a real reader, which hosted tests cannot yet be sure is silent (B53)")
+        /// Whether `view` has the plain text among its elements.
+        func hasText(_ view: NSView) -> Bool {
+            appElement(under: view) { $0.accessibilityIdentifier?() == ReaderTextArea.accessibilityID } != nil
+        }
+        let second = try hostWithPlay(.plain, playTakesKeyboard: false)
+        defer { takeDown(second.window) }
+        for way in ["again", "Play", "time", "switch"] {
+            let hosted = try hostWithPlay(.plain, playTakesKeyboard: false)
+            defer { takeDown(hosted.window) }
+            let play = try XCTUnwrap(VoiceOverLanding.markedElement(in: hosted.window) as? NSObject)
+            VoiceOverLanding.shared.voiceOverLanded(on: play)
+            VoiceOverLanding.shared.voiceOverLanded(on: try plainTextWords(in: hosted.view))
+            XCTAssertTrue(hasText(hosted.view), way)
+            command(.moveBetweenContentAndControls, from: hosted.window)
+            XCTAssertTrue(wait(in: hosted.view) { !hasText(hosted.view) }, "The text was never hidden: \(way)")
+            XCTAssertTrue(hasText(second.view), "The other reader's text was hidden: \(way)")
+
+            switch way {
+            case "again":
+                let mover = VoiceOverLanding.mover
+                defer { VoiceOverLanding.mover = mover }
+                var asked: [String] = []
+                VoiceOverLanding.mover = { target, _ in asked.append((target as AnyObject).accessibilityIdentifier?() ?? "no identifier") }
+                command(.moveBetweenContentAndControls, from: hosted.window)
+                XCTAssertEqual(asked, [ReaderTextArea.accessibilityID], "The text could not be asked for at once")
+            case "Play":
+                VoiceOverLanding.shared.voiceOverLanded(on: play)
+            case "switch":
+                command(.showBookContentAs, .formatted, from: hosted.window)
+                settle(hosted.view, seconds: 0.1)
+                command(.showBookContentAs, .plain, from: hosted.window)
+            default:
+                break
+            }
+            XCTAssertTrue(wait(VoiceOverLanding.longestHiding + 1, in: hosted.view) { hasText(hosted.view) }, "The text stayed hidden: \(way)")
         }
     }
 
