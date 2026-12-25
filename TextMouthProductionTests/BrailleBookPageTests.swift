@@ -553,7 +553,7 @@ final class BrailleBookPageTests: XCTestCase {
             }
         }
         let blocks = paragraphs.map { BrailleBlock.paragraph(text: $0.braille) }
-        let translation = BrailleBookReader.PagedTranslation(blocks: blocks, starts: starts)
+        let translation = BrailleBookReader.PagedTranslation(blocks: blocks, starts: starts, code: .unified)
         let folder = try makeSandboxDirectory("BraillePassages")
         let printed = try BrailleTranslator.translate(translation.texts, table: table, direction: .brailleToPrint, workingIn: folder)
         let withPages = try XCTUnwrap(translation.markdown(from: printed))
@@ -561,16 +561,12 @@ final class BrailleBookPageTests: XCTestCase {
         return (withPages, withoutPages)
     }
 
-    /// UEB's passages, read back by liblouis itself, with pages beginning
-    /// inside them: a capitals passage, a grade 1 passage, and a numeric
-    /// passage, each cut where its opening indicator is left behind. liblouis
-    /// 3.39.0 reads every one a word at a time, its indicator acting on the
-    /// first word only ("one two Three four five" for a capitals passage),
-    /// in the whole paragraph as in each piece, so each piece's print is the
-    /// whole print's stretch and every page is found at its first word; the
-    /// reading text is the whole paragraph's. A passage whose pieces read
-    /// otherwise would fall back to the place before it, which the tests of
-    /// made-up print above check.
+    /// UEB's passages, read back by the helper, with pages beginning inside
+    /// them: a capitals passage, a grade 1 passage, and a numeric passage, each
+    /// cut where its opening sign is left behind. A piece without that sign
+    /// reads otherwise than the whole, "five" and "do every" for "FIVE" and "d
+    /// e", and its page began a page early; with it every page is found at its
+    /// first word. The reading text is the whole paragraph's.
     func testPagesInsideUEBPassagesAreFoundAtTheirFirstWords() throws {
         let contracted = try readBack([
             (braille: "⠐⠕⠀⠞⠺⠕⠀⠠⠠⠠⠹⠗⠑⠑⠀⠋⠳⠗⠀⠋⠊⠧⠑⠀⠎⠊⠭⠀⠎⠑⠧⠢⠠⠄⠀⠑⠊⠣⠞⠀⠝⠔⠑", pageWords: [0, 4, 5, 7]),
@@ -578,7 +574,7 @@ final class BrailleBookPageTests: XCTestCase {
         ], table: "en-ueb-g2.ctb")
         let uncontracted = try readBack([(braille: "⠕⠝⠑⠀⠼⠼⠁⠃⠀⠉⠙⠀⠑⠋⠼⠄⠀⠝⠊⠝⠑", pageWords: [0, 2, 3])], table: grade1)
 
-        for (reading, words) in [(contracted, ["one", "five", "six", "eight", "do", "from"]), (uncontracted, ["one", "cd", "ef"])] {
+        for (reading, words) in [(contracted, ["one", "FIVE", "SIX", "eight", "d", "f"]), (uncontracted, ["one", "34", "56"])] {
             try assertSameReading(reading.withPages, reading.withoutPages)
             let paged = try chapter(reading.withPages)
             XCTAssertEqual(paged.pages.count, words.count, paged.text)
@@ -591,10 +587,28 @@ final class BrailleBookPageTests: XCTestCase {
                 from = found.upperBound
             }
         }
-        // What liblouis 3.39.0 reads, which the placements above rest on.
-        XCTAssertEqual(try chapter(contracted.withoutPages).text,
-                       "one two Three four five six seven eight nine\n\none b can do every from' nine")
-        XCTAssertEqual(try chapter(uncontracted.withoutPages).text, "one 12 cd ef' nine")
+        XCTAssertEqual(try chapter(contracted.withoutPages).text, "one two THREE FOUR FIVE SIX SEVEN eight nine\n\none b c d e f nine")
+        XCTAssertEqual(try chapter(uncontracted.withoutPages).text, "one 12 34 56 nine")
+    }
+
+    /// A piece begins with the signs of the passages open there, in their order, and with none after they end, after a
+    /// sign that is only shown, or in another code, whose cells they are not.
+    func testAPieceBeginsWithTheSignsOfItsPassages() {
+        /// The pieces of `braille` in `code`, cut at each word from the word `first` on.
+        func pieces(_ braille: String, _ code: EnglishBrailleCode?, from first: Int = 1) -> [String] {
+            let words = braille.components(separatedBy: String(BrailleCells.blank))
+            let offsets = words.indices.dropFirst(first).map { index in words[..<index].reduce(0) { $0 + $1.unicodeScalars.count + 1 } }
+            let starts = offsets.enumerated().map { start(String($0.offset + 1), block: 0, cell: $0.element) }
+            return BrailleBookReader.PagedTranslation(blocks: [.paragraph(text: braille)], starts: starts, code: code).texts.dropFirst().map(\.text)
+        }
+        let nested = "⠠⠠⠠⠁⠀⠰⠰⠰⠃⠀⠉⠰⠄⠀⠙⠠⠄⠀⠑"
+        XCTAssertEqual(pieces(nested, .unified), ["⠠⠠⠠⠁", "⠠⠠⠠⠰⠰⠰⠃", "⠠⠠⠠⠰⠰⠰⠉⠰⠄", "⠠⠠⠠⠙⠠⠄", "⠑"])
+        XCTAssertEqual(pieces("⠠⠠⠠⠀⠼⠼⠀⠁⠀⠃", .unified, from: 2), ["⠠⠠⠠⠀⠼⠼", "⠁", "⠃"])
+        // A sign given twice ends once.
+        XCTAssertEqual(pieces("⠠⠠⠠⠁⠀⠠⠠⠠⠃⠠⠄⠀⠉", .unified), ["⠠⠠⠠⠁", "⠠⠠⠠⠠⠠⠠⠃⠠⠄", "⠉"])
+        for code in [EnglishBrailleCode.american, nil] {
+            XCTAssertEqual(pieces(nested, code), ["⠠⠠⠠⠁", "⠰⠰⠰⠃", "⠉⠰⠄", "⠙⠠⠄", "⠑"])
+        }
     }
 
     // MARK: - Every Bundled Table
