@@ -110,7 +110,7 @@
 #define CELL_235 CELL(D2 | D3 | D5)     /* ⠖ "to", joined to its word, in contracted EBAE */
 #define CELL_236 CELL(D2 | D3 | D6)     /* ⠦ EBAE's opening quotation mark */
 #define CELL_345 CELL(D3 | D4 | D5)     /* ⠜ the second cell of UEB's closing brackets */
-#define CELL_346 CELL(D3 | D4 | D6)     /* ⠬ after ⠸, the start of EBAE's computer braille */
+#define CELL_346 CELL(D3 | D4 | D6)     /* ⠬ after ⠸, the start of EBAE's computer braille; "ing" in contracted UEB */
 #define CELL_356 CELL(D3 | D5 | D6)     /* ⠴ "by", joined to its word, in contracted EBAE */
 #define CELL_456 CELL(D4 | D5 | D6)     /* ⠸ EBAE's bold prefix; UEB's underline prefix */
 #define CELL_2356 CELL(D2 | D3 | D5 | D6) /* ⠶ EBAE's parenthesis; UEB's passage indicator */
@@ -157,7 +157,7 @@ enum { CODE_NONE = 0, CODE_EBAE, CODE_UEB };
 /* Whose rules a table writes print by, where TextMouth mends what liblouis
    wrote (`mend_cells`): American braille's (EBAE), British braille's, or any
    other's, which stays as liblouis writes it. */
-enum { RULES_OTHER = 0, RULES_AMERICAN, RULES_BRITISH };
+enum { RULES_OTHER = 0, RULES_AMERICAN, RULES_BRITISH, RULES_UEB };
 
 /*
  * The emphasis classes the protocol carries, by the names liblouis's tables
@@ -3749,8 +3749,8 @@ read_braille(const char *table, const table_emphasis *emphasis, const widechar *
  * put right here, in each record after they have written it (B169, December
  * 21, 2026). `mend_cells` goes over the print and the cells together, by the
  * character each cell came from, and changes nothing but what is listed.
- * UEB, which liblouis writes right, and all other braille never come here
- * (`print_rules`). The rules are cited from English Braille, American Edition
+ * UEB has a step of its own (`mend_ueb_cells`), and all other braille stays as
+ * liblouis writes it (`print_rules`). The rules are cited from English Braille, American Edition
  * (BANA, 1994), the Library of Congress's Instruction Manual for Braille
  * Transcribing (2009, "the manual"), and British Braille (Braille Authority
  * of the United Kingdom, 2004).
@@ -3841,6 +3841,18 @@ is_print_blank(widechar c) {
 static int
 is_print_hyphen(widechar c) {
 	return c == '-' || c == 0x2010 || c == 0x2011;
+}
+
+/* Whether `c` parts two words of print: a blank, a hyphen, or a dash. */
+static int
+is_print_gap(widechar c) {
+	return is_print_blank(c) || c == '-' || (c >= 0x2010 && c <= 0x2015);
+}
+
+/* Whether `c` is an opening bracket of print, or an opening quotation mark, which a typed one may not be. */
+static int
+is_opening_mark(widechar c) {
+	return c == '(' || c == '[' || c == '{' || c == 0x2018 || c == 0x201C || c == 0xAB || c == 0x2039 || c == 0x201A || c == 0x201E;
 }
 
 /* Whether the hyphen of a compound is at `print[i]`, and no dash of several hyphens. */
@@ -4079,8 +4091,7 @@ mark_cell(widechar mark) {
  */
 static int
 begins_word(widechar c) {
-	int is_dash = c == '-' || (c >= 0x2010 && c <= 0x2015);
-	return is_print_blank(c) || is_dash || c == '/' || c == '(' || c == '[' || c == '{' || c == 0x2018 || c == 0x201C;
+	return is_print_gap(c) || c == '/' || is_opening_mark(c);
 }
 
 /*
@@ -4146,6 +4157,25 @@ stand_apart(int rules, const widechar *print, int blank, int count, widechar sig
 }
 
 /*
+ * Begins the mending of `t` in `out`, with room for `room` cells. Returns 1,
+ * or 0 when memory runs out, leaving `t` empty.
+ */
+static int
+begin_mending(cell_list *out, size_t room, translation *t) {
+	*out = (cell_list){.cells = malloc(room * sizeof(widechar))};
+	if (out->cells == NULL) free_translation(t);
+	return out->cells != NULL;
+}
+
+/* Gives `t` the cells of `out` in place of its own. */
+static void
+end_mending(const cell_list *out, translation *t) {
+	free(t->chars);
+	t->chars = out->cells;
+	t->length = out->count;
+}
+
+/*
  * Mends `t`, which liblouis wrote from the print `print[0..count)` with a
  * table of `emphasis->rules`, not RULES_OTHER, as the comment above says. The
  * places in `t->input_pos` no longer fit then; nothing reads them after this.
@@ -4161,12 +4191,9 @@ mend_cells(const table_emphasis *emphasis, const widechar *print, int count, tra
 	/* Room for two cells in place of each of liblouis's, as `put_pound` may
 	   write, and, for each character, a letter and two signs: a word of one
 	   letter has no more, ⠰ and ⠠. */
-	cell_list out = {malloc((2 * (size_t)t->length + 3 * (size_t)count) * sizeof(widechar)), 0};
+	cell_list out;
 	print_piece piece = {0, 0, 0, 0};
-	if (out.cells == NULL) {
-		free_translation(t);
-		return 0;
-	}
+	if (!begin_mending(&out, 2 * (size_t)t->length + 3 * (size_t)count, t)) return 0;
 	for (; piece.i < count; piece.i = piece.next, piece.start = piece.end) {
 		int is_word = is_print_letter(print[piece.i]);
 		int written = out.count;
@@ -4187,14 +4214,66 @@ mend_cells(const table_emphasis *emphasis, const widechar *print, int count, tra
 		is_inside = !begins_word(print[piece.i]) && (is_inside || is_word || is_print_digit(print[piece.i]));
 	}
 	put_cells(&out, t->chars, piece.start, t->length);
-	free(t->chars);
-	t->chars = out.cells;
-	t->length = out.count;
+	end_mending(&out, t);
 	return 1;
 }
 
+/* MARK: - Writing UEB */
+
 /*
- * Whose rules `table` writes print by, told by what it writes for "1.1-1y":
+ * Whether `print[i]` is at the beginning of a word in UEB, "the letters-sequence
+ * which follows a space, hyphen or dash and which may be preceded by the
+ * punctuation and indicator symbols listed in rule 2.6.2" (Rules of Unified
+ * English Braille, 2024, 10.4.3): opening brackets, quotation marks, and
+ * apostrophes.
+ */
+static int
+begins_ueb_word(const widechar *print, int i) {
+	while (i > 0 && (is_opening_mark(print[i - 1]) || is_apostrophe(print[i - 1]) || print[i - 1] == '"')) i--;
+	return i == 0 || is_print_gap(print[i - 1]);
+}
+
+/*
+ * Mends `t`, which liblouis wrote from the print `print[0..count)` with a table
+ * of contracted UEB. "Use the strong groupsign for "ing" ... except at the
+ * beginning of a word" (10.4.3, "ingot" ⠔⠛⠕⠞): liblouis uses it there after a
+ * bracket, a quotation mark, or an apostrophe, "(ingot)" ⠐⠣⠬⠕⠞⠐⠜ (B219). As in
+ * `mend_cells`, the places in `t->input_pos` no longer fit then. Returns 1,
+ * or 0 when memory runs out, leaving `t` empty.
+ */
+static int
+mend_ueb_cells(const widechar *print, int count, translation *t) {
+	/* The sign and what replaces it: one cell more, for three characters. */
+	cell_list out;
+	if (!begin_mending(&out, (size_t)t->length + (size_t)count, t)) return 0;
+	for (int k = 0; k < t->length; k++) {
+		int i = t->input_pos[k];
+		int is_ing = t->chars[k] == CELL_346 && i + 2 < count && (print[i] | 0x20) == 'i' && (print[i + 1] | 0x20) == 'n' &&
+				(print[i + 2] | 0x20) == 'g';
+		if (is_ing && begins_ueb_word(print, i)) {
+			put_cell(&out, CELL_35);
+			put_cell(&out, letter_cell('g'));
+		} else {
+			put_cell(&out, t->chars[k]);
+		}
+	}
+	end_mending(&out, t);
+	return 1;
+}
+
+/* Mends `t`, written from `print[0..count)`, by the rules of its table: returns 1, or 0 when memory runs out. */
+static int
+mend(const table_emphasis *emphasis, const widechar *print, int count, translation *t) {
+	switch (emphasis->rules) {
+	case RULES_OTHER: return 1;
+	case RULES_UEB: return mend_ueb_cells(print, count, t);
+	default: return mend_cells(emphasis, print, count, t);
+	}
+}
+
+/*
+ * Whose rules `table` writes print by. Contracted UEB is told by the signs it
+ * writes (`detect_codes`), and the others by what they write for "1.1-1y":
  * in EBAE one number sign holds over the hyphen, ⠼⠁⠨⠁⠤⠁⠰⠽ (Rule VII.28.a),
  * and in British braille each number has its own, and the point is ⠂,
  * ⠼⠁⠂⠁⠤⠼⠁⠰⠽ (6.1.3 and 6.3). Of the 323 bundled tables and VoiceOver's, only
@@ -4203,14 +4282,15 @@ mend_cells(const table_emphasis *emphasis, const widechar *print, int count, tra
  * braille is, has no ⠰ before "y", a word.
  */
 static int
-print_rules(const char *table, int signs_numbers) {
+print_rules(const char *table, const table_emphasis *emphasis) {
 	static const widechar print[] = {'1', '.', '1', '-', '1', 'y'};
 	static const widechar american[] = {CELL_3456, CELL_A, CELL_46, CELL_A, CELL_36, CELL_A, CELL_56};
 	static const widechar british[] = {CELL_3456, CELL_A, CELL_2, CELL_A, CELL_36, CELL_3456, CELL_A, CELL_56};
 	int rules = RULES_OTHER;
 	translation t;
+	if (uses_code(emphasis, CODE_UEB) && emphasis->contracted) return RULES_UEB;
 	if (!translate(table, 1, print, NULL, (int)(sizeof print / sizeof print[0]), 0, &t)) return RULES_OTHER;
-	if (signs_numbers && has_cells(t.chars, 0, t.length, american, (int)(sizeof american / sizeof american[0])))
+	if (emphasis->signs_numbers && has_cells(t.chars, 0, t.length, american, (int)(sizeof american / sizeof american[0])))
 		rules = RULES_AMERICAN;
 	else if (has_cells(t.chars, 0, t.length, british, (int)(sizeof british / sizeof british[0])))
 		rules = RULES_BRITISH;
@@ -4328,7 +4408,7 @@ look_up_emphasis(const char *table, table_emphasis *emphasis) {
 	detect_codes(table, emphasis);
 	check_readable(table, emphasis);
 	emphasis->signs_numbers = uses_code(emphasis, CODE_EBAE) && reads_signed_numbers(table);
-	emphasis->rules = print_rules(table, emphasis->signs_numbers);
+	emphasis->rules = print_rules(table, emphasis);
 }
 
 /*
@@ -4392,8 +4472,7 @@ translate_record(const char *table, int forward, const table_emphasis *emphasis,
 			return status;
 		}
 	}
-	translated = forward ? translate(table, 1, chars, typeform, (int)count, 0, &out) &&
-									(emphasis->rules == RULES_OTHER || mend_cells(emphasis, chars, (int)count, &out))
+	translated = forward ? translate(table, 1, chars, typeform, (int)count, 0, &out) && mend(emphasis, chars, (int)count, &out)
 						 : read_braille(table, emphasis, chars, (int)count, &out);
 	free(chars);
 	free(typeform);

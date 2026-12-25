@@ -2,14 +2,15 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
 
-/// What TextMouth puts right in the braille that liblouis writes with the American (EBAE) and British tables, for the
-/// books it exports (B169, December 21, 2026; `mend_cells` in `TextMouthBraille/TextMouthBrailleLibrary.c`): the letter
-/// sign after a number, the pound sign, and the marks inside a word.
+/// What TextMouth puts right in the braille that liblouis writes with the American (EBAE), British, and UEB tables, for
+/// the books it exports (B169 and B219, December 2026; `mend_cells` and `mend_ueb_cells` in
+/// `TextMouthBraille/TextMouthBrailleLibrary.c`).
 ///
 /// The samples are braille ASCII, and most are the rule books' own examples, cited by number: English Braille, American
 /// Edition (BANA, 1994), called by its rules; the Library of Congress's Instruction Manual for Braille Transcribing
-/// (2009), "the manual"; and British Braille (Braille Authority of the United Kingdom, 2004). Each sample is also read
-/// back to its print, as a listener who adds the exported file to TextMouth would hear it.
+/// (2009), "the manual"; British Braille (Braille Authority of the United Kingdom, 2004); and the Rules of Unified
+/// English Braille (International Council on English Braille, third edition, 2024). Each sample is also read back to its
+/// print, as a listener who adds the exported file to TextMouth would hear it.
 ///
 /// Shared with the iPhone's unit bundle (project.yml): the iPhone translates in its own process, with the same code.
 final class BrailleExportSignsTests: XCTestCase {
@@ -242,10 +243,22 @@ final class BrailleExportSignsTests: XCTestCase {
         }
     }
 
-    // MARK: - Other Codes
+    // MARK: - UEB
 
-    /// UEB stays as liblouis writes it, which is right: each sample's braille from before this step.
-    func testUEBIsAsLiblouisWritesIt() throws {
+    /// "Ing" has its sign ⠬ "except at the beginning of a word", which opening brackets, quotation marks, and apostrophes may
+    /// come before (10.4.3 and 2.6.2). The first samples are the rule's own. liblouis wrote the sign after a mark (B219).
+    func testIngAtTheBeginningOfAUEBWordHasNoSign() throws {
+        try assertWrites([
+            ("finger", "F+]"), ("brown(ing)", "BR[N\"<+\">"), ("SmithInge", ",SMI?,+E"), ("Ch'ing Dynasty", ",*'+ ,DYNA/Y"),
+            ("ingot", "9GOT"), ("Ingoldsby", ",9GOLDSBY"), ("to-ing and fro-ing", "TO-9G & FRO-9G"),
+            ("\"Ingrid\"", "8,9GRID0"), ("(ingot)", "\"<9GOT\">"), ("[ingot]", ".<9GOT.>"), ("'Inge'", "',9GE'"), ("(\"INGOT\")", "\"<8,,9GOT0\">"),
+            ("\"inging\"", "89G+0"), ("re/ingest", "RE_/+E/"),
+        ], "en-ueb-g2.ctb")
+        XCTAssertEqual(try written(["\u{201C}Ingrid\u{201D}", "\"Ingrid\""], "en-ueb-g1.ctb"), ["8,INGRID0", "8,INGRID0"])
+    }
+
+    /// The rest of UEB stays as liblouis writes it, which is right: each sample's braille from before B169.
+    func testTheRestOfUEBIsAsLiblouisWritesIt() throws {
         let samples = [
             ("5a", "#E;A"), ("22B", "#BB,B"), ("300-cab", "#CJJ-CAB"), ("24/DPS", "#BD_/,,DPS"), ("5TH", "#E,,TH"), ("5,he", "#E1;HE"),
             ("£25", "@L#BE"), ("US£5", ",,US@L#E"), ("a.m.", "A4M4"), ("Ph.D.", ",PH4,D4"), ("x,y", "X;1Y"), ("p.12", "P4#AB"),
