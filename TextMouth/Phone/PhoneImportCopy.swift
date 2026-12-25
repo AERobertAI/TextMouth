@@ -84,7 +84,8 @@ enum PhoneImportCopyPlan {
     /// keeps its item's own name (a book's title comes from it), except a matching caption or page
     /// file, which takes the book's stem and a lowercase extension (FU53). The
     /// book's import looks for its page file under the book's own name, and the iPhone's disk
-    /// tells case apart, so `harbour.APNX` picked with `Harbour.azw3` is copied as `Harbour.apnx`. A folder holds at most one companion per stem and extension.
+    /// tells case apart, so `harbour.APNX` picked with `Harbour.azw3` is copied as
+    /// `Harbour.apnx`. A folder holds at most one companion per stem and extension.
     static func copyPlaces(forItemsNamed names: [String], source: (Int) -> URL? = { _ in nil }) -> [(folder: Int, name: String)] {
         folderSharing(forItemsNamed: names, source: source).enumerated().map { index, folder in
             guard folder != index else { return (folder, names[index]) }
