@@ -814,6 +814,9 @@ final class OnDiskContractTests: XCTestCase {
                     // Pictures of pages and comics are read again once at 1.1.0, for the lines whose
                     // letters touch (B56) and for a comic's words in the story's order (DR14).
                     "picture": "1.1.0", "comic": "1.1.0",
+                    // A scan gains those lines too, but no PDF is read again at launch for it: the
+                    // listener is asked as a scan opens (FU98, `ScanReadAgainTests`).
+                    "pdf": "1.1.0",
                     // A Keynote presentation's headings say their slides' numbers, as a deck's do (FR63).
                     "iworkKeynote": "1.1.0",
                     // Pictures marked as pictures (B258), and numbers with every digit (FU16).
