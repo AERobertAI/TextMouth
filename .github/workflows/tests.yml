@@ -358,10 +358,9 @@ jobs:
             build/remote-cache-ios
           key: build-ios-v2-${{ runner.os }}-${{ runner.arch }}-xcode-${{ steps.xcode.outputs.xcode-version }}-${{ steps.day.outputs.day }}-${{ github.sha }}
 
-      # The upload failed on GitHub's side ("ETIMEDOUT" in run 42932008427, "ENOTFOUND" in run 47489861131), which left
-      # the join saying the iPhone job was NOT RUN. An immediate retry hit the same outage within a second (TL45), so
-      # retry once after a minute and a third time after three more. Neither retry can fail the job: a good build stays
-      # a good job, and the join reports what it did not receive.
+      # The upload failed once on GitHub's side ("Failed to CreateArtifact: Unable to make request: ETIMEDOUT", run
+      # 42932008427), which left the join saying the iPhone build was NOT RUN. So it is tried again once if it failed. Neither
+      # attempt can fail the job: a good build stays a good job, and the join reports what it did not receive.
       - name: Upload the iPhone build's results
         id: upload
         if: always()
@@ -379,35 +378,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 2
 
-      - name: Wait before retrying the iPhone build's upload
-        if: ${{ always() && steps.upload.outcome == 'failure' }}
-        continue-on-error: true
-        run: sleep 60
-
       - name: Upload the iPhone build's results again
-        id: upload2
         if: ${{ always() && steps.upload.outcome == 'failure' }}
-        continue-on-error: true
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: ios-results-${{ matrix.shard }}
-          overwrite: true
-          path: |
-            build/remote-ios/ios-summary.txt
-            build/remote-ios/ios-errors.txt
-            build/remote-ios/ios.log
-            build/remote-ios/ios-ui-summary.txt
-            build/remote-ios/ios-ui.log
-          if-no-files-found: ignore
-          retention-days: 2
-
-      - name: Wait before a third try of the iPhone build's upload
-        if: ${{ always() && steps.upload.outcome == 'failure' && steps.upload2.outcome == 'failure' }}
-        continue-on-error: true
-        run: sleep 180
-
-      - name: Upload the iPhone build's results a third time
-        if: ${{ always() && steps.upload.outcome == 'failure' && steps.upload2.outcome == 'failure' }}
         continue-on-error: true
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:

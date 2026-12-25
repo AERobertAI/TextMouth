@@ -689,10 +689,19 @@ def parse_results(log_text, root=ROOT, iterations=1, run_timed_out=False, cut_of
 def bundle_results(parsed, bundle=None, every_try=False):
     """The outcomes ("passed", "failed", "skipped") of the tests of `bundle` (of both bundles, with None) that `parsed`
     (parse_results' answer) holds, one for each test; with `every_try`, one for each try of a run of iterations
-    (parsed["tries"]), as the summary counts them, the Mac's way. A test with no tries read counts once, by its outcome."""
+    (parsed["tries"]), as the summary counts them, the Mac's way. A test with no tries read counts once, by its outcome.
+    If a test's case outcome is "failed" (e.g. listed only under xcodebuild's "Failing tests:") while every try printed
+    passed, its last try counts as "failed" so the summary never counts 0 failures beside a FAILED line (TL78)."""
     tries = parsed.get("tries", {}) if every_try else {}
-    return [result for name, outcome in parsed["cases"].items() if bundle is None or parsed["bundles"].get(name) == bundle
-            for result in tries.get(name, (outcome,))]
+    results = []
+    for name, outcome in parsed["cases"].items():
+        if bundle is not None and parsed["bundles"].get(name) != bundle:
+            continue
+        case_tries = tries.get(name) or (outcome,)
+        if outcome == "failed" and "failed" not in case_tries:
+            case_tries = (*case_tries[:-1], "failed")
+        results.extend(case_tries)
+    return results
 
 
 # Uncaught Objective-C / CoreSimulator exception line in xcodebuild output (TL68, run 49049002238:

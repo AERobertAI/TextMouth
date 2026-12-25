@@ -44,7 +44,8 @@ final class PagesUpgradeTests: XCTestCase {
     /// begin at theirs in Chinese, Japanese, and Thai too, B81, and pictures in table cells, B171 and B195),
     /// DAISY at 1.0.3 (empty pages numbered through all of a book's files, the same pictures too, and DAISY 3's pictures, links, and text by their words, and its producer's notes, B194, B201, and B207, and DAISY 2.02's line breaks and numbers of sentences), braille at 1.3.0 (divided words, DR07, lists, DR08, EBAE's numbers, B147, and British books, B155; before it page numbers read where each layout puts them, B25, running heads, Roman change lines, Chapter rows that run into text, and stray long lines),
     /// pictures of pages and comic book archives at 1.1.0 (lines whose letters touch, B56, and a comic's words in the
-    /// story's order, DR14), and the rest at 1.0.0.
+    /// story's order, DR14), slide decks and Keynote presentations at 1.1.0 (the slide's number before its title, FR63),
+    /// and the rest at 1.0.0.
     private static func expectedVersion(of format: BookFormat) -> String {
         switch format {
         case .epub: return "1.0.5"
@@ -57,7 +58,7 @@ final class PagesUpgradeTests: XCTestCase {
         case .mobi: return "1.1.4"
         case .braille: return "1.3.0"
         case .daisy: return "1.0.3"
-        case .picture, .comic: return "1.1.0"
+        case .picture, .comic, .slides, .iworkKeynote: return "1.1.0"
         default: return "1.0.0"
         }
     }
@@ -76,9 +77,9 @@ final class PagesUpgradeTests: XCTestCase {
         // Pictures of pages and comic book archives (FMT34) have their pages from their first reading.
         let withPages: Set<BookFormat> = [
             .epub, .html, .pdf, .docx, .daisy, .rtf, .rtfd, .doc, .odt, .wordml, .braille, .txt, .kfx, .mobi, .picture, .comic,
-            // A slide deck's slides are its pages from its first reading (FMT33, FMT36), at 1.0.0.
+            // A slide deck's slides are its pages from its first reading (FMT33, FMT36), at 1.1.0 since FR63.
             .slides,
-            // A Keynote presentation's slides are its pages, at 1.0.0; Pages and Numbers documents have none.
+            // A Keynote presentation's slides are its pages, at 1.1.0 since FR63; Pages and Numbers documents have none.
             .iworkKeynote,
         ]
         for format in BookFormat.allCases {

@@ -550,6 +550,26 @@ class InterfaceTestsTests(RemoteTrainCase):
         self.assertIn("- iPhone tests passed on a later try: 0", self.result_of("alpha"))
         self.assertNotIn("iPhone tests passed on a later try", (next(train.TRAINS.iterdir()) / "summary.md").read_text())
 
+    def test_a_retried_skip_gets_its_own_heading_in_train_summary_and_agent_result(self):
+        # TL78: a RETRIED line whose later try skipped must not sit under "Passed on a later try".
+        mac_skip = "RETRIED FooTests.testA skipped on try 2 of 3"
+        ui_skip = "RETRIED ReaderUITests.testA skipped on try 2 of 3"
+        mac_summary = PASSING_SUMMARY.replace("PASSED", f"{mac_skip}\nPASSED")
+        ui_summary = UI_PASSED_RETRIED.replace(UI_RETRIED_LINE, ui_skip)
+        self.branch("alpha", self.FILES, areas=["stats"], classes=["ReaderUITests"])
+        self.gh_runs(with_interface_tests(results(mac_summary, PASSING_LOG), ui_summary))
+        self.assertEqual(self.run_train(), "ran")
+        summary = (next(train.TRAINS.iterdir()) / "summary.md").read_text()
+        self.assertNotIn("## Passed on a later try", summary)
+        self.assertIn(f"## Skipped on a later try\n- {mac_skip}\n", summary)
+        self.assertNotIn("## iPhone tests passed on a later try", summary)
+        self.assertIn(f"## iPhone tests skipped on a later try\n- {ui_skip}\n", summary)
+        result = self.result_of("alpha")
+        self.assertIn("- Passed on a later try: 0\n", result)
+        self.assertIn(f"- Skipped on a later try: 1\n  - {mac_skip}\n", result)
+        self.assertIn("- iPhone tests passed on a later try: 0\n", result)
+        self.assertIn(f"- iPhone tests skipped on a later try: 1\n  - {ui_skip}\n", result)
+
     def test_a_failed_unit_test_is_told_to_the_agent_that_asked_for_its_class_with_both_counts_and_fails_the_whole_train(self):
         unit = ("iOS UI tests: FAILED\nExecuted 52 tests, with 0 tests skipped and 1 failures (0 unexpected) in 9.0 (9.0) seconds\n"
                 "Unit tests (TextMouthiOSTests): 19 ran, 0 skipped, 1 failed\n"
@@ -1069,9 +1089,7 @@ class RemoteTrainFailureTests(RemoteTrainCase):
             """Try a local sender before each poll of the second attempt, even while GitHub shows the first."""
             self.pause(seconds)
             if any(call[:2] == ["run", "rerun"] for call in self.gh_calls()):
-                with self.assertRaises(github_run.RemoteFailure):
-                    with github_run.push_lock(self.repo, 0, waits.append):
-                        self.fail("the local sender took the train's turn during the re-run")
+                self.assert_push_blocked(0, "the local sender took the train's turn during the re-run", waits.append)
 
         self.patch_github(rerun_supported=lambda *_: True, SLEEP=poll)
         self.assertEqual(self.run_train(), "failed")
@@ -1080,7 +1098,7 @@ class RemoteTrainFailureTests(RemoteTrainCase):
         self.assert_put_back(requests)
         folder = next(train.TRAINS.iterdir())
         for report in ((folder / "remote-failure.txt").read_text(), self.result_of("alpha")):
-            self.assertIn("cancelled by a newer push to TestBuild", report)
+            self.assertIn("possibly cancelled by a newer push to TestBuild", report)
             self.assertIn(CANCELLED_ATTEMPT["url"], report)
             self.assertIn(NEW_PUSH["url"], report)
         self.assertEqual(json.loads((folder / "remote.json").read_text())["cancelled_by"], NEW_PUSH["url"])
@@ -1138,6 +1156,98 @@ class RemoteTrainFailureTests(RemoteTrainCase):
         self.assertEqual(self.run_train(), "ran")
         self.assertEqual(self.queued(), [])
         self.assertIn("Verdict of the whole train: PASSED", self.result_of("alpha"))
+
+
+class RemoteTrainLostRunnerTests(RemoteTrainCase):
+    """TL54: a train whose jobs GitHub never gave a runner requeues only when no test ran and up to a limit."""
+
+    ZERO_TESTS_SUMMARY = ("Executed 0 tests, with 0 tests skipped and 0 failures (0 unexpected) in 0.000 (0.000) seconds\n"
+                          "shards: 1\n"
+                          "FAILED: shard 1 of 1 reported nothing\n"
+                          "FAILED\n")
+    LOST_JOB = {"id": 11, "name": "tests / test (shard 1 of 1)", "status": "completed",
+                "conclusion": "cancelled", "steps": []}
+
+    def _run_lost_twice(self, summary, log="", extra_files=None, second_jobs=None):
+        """Sets up fake gh state where attempt 1 and attempt 2 both end FAILED with lost runner jobs."""
+        files = results(summary, log)
+        if extra_files:
+            files.update(extra_files)
+        first = {**DONE_FAILED, "attempt": 1}
+        second = {**DONE_FAILED, "attempt": 2}
+        self.gh_state({"list": [[STARTED]], "view": [first, second],
+                       "jobs": [[self.LOST_JOB], [self.LOST_JOB] if second_jobs is None else second_jobs],
+                       "download": [files]})
+        self.patch_github(rerun_supported=lambda *_: True)
+
+    def test_zero_tests_from_lost_runners_requeues_and_notifies_agents_and_orchestrator(self):
+        requests = [self.branch("alpha", {"a.txt": "a"}), self.branch("beta", {"b.txt": "b"})]
+        before = self.queued()
+        self._run_lost_twice(self.ZERO_TESTS_SUMMARY)
+        self.assertEqual(self.run_train(), "failed")
+        self.assertEqual(self.queued(), before, "requests keep their names and order")
+        for request in requests:
+            agent = request["agent"]
+            self.assertTrue(any("waits for the next train" in topic for topic in self.posts_to(agent)), self.posts)
+            self.assertIn("back in the queue", self.result_of(agent))
+            self.assertIn("no runner", self.result_of(agent))
+        self.assertTrue(any(to == "orchestrator" and tag == "notice" and "no runner" in topic
+                            for to, topic, tag in self.posts), self.posts)
+        train_dir = next(train.TRAINS.iterdir())
+        self.assertFalse((train_dir / "summary.md").exists())
+        counts = [json.loads((train.QUEUE / name).read_text())["lost_runner_requeues"] for name in self.queued()]
+        self.assertEqual(counts, [1, 1])
+
+    def test_requeued_request_runs_once_and_passes_when_runners_return(self):
+        self.branch("alpha", {"a.txt": "a"})
+        self._run_lost_twice(self.ZERO_TESTS_SUMMARY)
+        self.assertEqual(self.run_train(), "failed")
+        self.gh_runs(results(PASSING_SUMMARY, PASSING_LOG))
+        self.assertEqual(self.run_train(), "ran")
+        self.assertEqual(self.queued(), [])
+        self.assertIn("Verdict of the whole train: PASSED", self.result_of("alpha"))
+
+    def test_requeue_stops_at_limit_and_reports_failed(self):
+        self.branch("alpha", {"a.txt": "a"})
+        for attempt in range(train.MAX_LOST_RUNNER_REQUEUES):
+            self._run_lost_twice(self.ZERO_TESTS_SUMMARY)
+            self.assertEqual(self.run_train(), "failed", f"requeue {attempt + 1} should put the request back")
+            self.assertEqual(len(self.queued()), 1)
+        # Once the limit is reached, the train stops requeueing and reports FAILED.
+        self._run_lost_twice(self.ZERO_TESTS_SUMMARY)
+        self.assertEqual(self.run_train(), "ran")
+        self.assertEqual(self.queued(), [])
+        self.assertIn("Verdict of the whole train: FAILED", self.result_of("alpha"))
+
+    def test_some_tests_ran_and_failed_still_reports_failed_even_with_lost_jobs(self):
+        self.branch("alpha", {"a.txt": "a"})
+        self._run_lost_twice(FAILING_SUMMARY, FAILING_LOG)
+        self.assertEqual(self.run_train(), "ran")
+        self.assertEqual(self.queued(), [])
+        self.assertIn("Verdict of the whole train: FAILED", self.result_of("alpha"))
+
+    def test_compile_error_with_zero_tests_still_reports_failed(self):
+        self.branch("alpha", {"Broken.swift": "does not compile"})
+        self._run_lost_twice(BROKEN_SUMMARY)
+        self.assertEqual(self.run_train(), "ran")
+        self.assertEqual(self.queued(), [])
+        self.assertIn("Verdict of the whole train: FAILED", self.result_of("alpha"))
+
+    def test_zero_tests_with_unknown_reason_still_reports_failed(self):
+        self.branch("alpha", {"a.txt": "a"})
+        self.gh_runs(results(self.ZERO_TESTS_SUMMARY, ""), view=DONE_FAILED)
+        self.assertEqual(self.run_train(), "ran")
+        self.assertEqual(self.queued(), [])
+        self.assertIn("Verdict of the whole train: FAILED", self.result_of("alpha"))
+
+    def test_job_that_began_and_failed_on_rerun_still_reports_failed(self):
+        self.branch("alpha", {"a.txt": "a"})
+        began_and_failed = {"id": 12, "name": "tests / build the iPhone app (job 1 of 1)",
+                            "status": "completed", "conclusion": "failure", "steps": [{"name": "Build"}]}
+        self._run_lost_twice(self.ZERO_TESTS_SUMMARY, second_jobs=[self.LOST_JOB, began_and_failed])
+        self.assertEqual(self.run_train(), "ran")
+        self.assertEqual(self.queued(), [])
+        self.assertIn("Verdict of the whole train: FAILED", self.result_of("alpha"))
 
 
 class RemoteTrainLostConnectionTests(RemoteTrainCase):
