@@ -447,20 +447,20 @@ actor SyncEngine {
         )
     }
 
-    /// The books of `library` whose files here are of the other kind, text or audio, than the version this device recorded
-    /// last (`replaced`), and those whose winning version, another device's, is (`awaited`): what each has saved in them
-    /// says nothing of those other files (`SyncProjection.leaveOut(placesOf:settingsOf:)`, B250).
+    /// The books of `library` whose winning version is of the other kind, text or audio, than their files here: what a
+    /// listener has saved in these says nothing of those other files (`SyncProjection.leaveOut(placesOf:settingsOf:)`, B250).
+    /// `replaced` are those whose own new files haven't gone up, as this device recorded the other kind last, too, and
+    /// `awaited` those whose new files, another device's, have yet to come.
+    ///
+    /// With a winner of the same kind nothing waits, even if the files here haven't gone up: held back unrecorded, a place
+    /// saved in them would give way to the store's older one at the next merge.
     private func booksOfOtherKind(in library: Library) -> (replaced: Set<UUID>, awaited: Set<UUID>) {
         var replaced = Set<UUID>(), awaited = Set<UUID>()
         for book in library.books where !book.isFeedItem {
             let key = SyncKey.book(book.id, .content)
-            guard let winner = registers.entries[key]?.value else { continue }
             let isOther = { (content: JSONValue) in SyncValueCoding.isAudio(content: content).map { $0 != book.format.isAudio } ?? false }
-            if isOther(baseline.values[key] ?? winner) {
-                replaced.insert(book.id)
-            } else if isOther(winner) {
-                awaited.insert(book.id)
-            }
+            guard let winner = registers.entries[key]?.value, isOther(winner) else { continue }
+            if isOther(baseline.values[key] ?? winner) { replaced.insert(book.id) } else { awaited.insert(book.id) }
         }
         return (replaced, awaited)
     }

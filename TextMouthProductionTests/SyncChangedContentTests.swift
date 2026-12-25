@@ -1296,6 +1296,18 @@ final class SyncChangedContentTests: XCTestCase {
         }
     }
 
+    /// Puts `text`, as the file `name`, in the place of `old`, the book's file on `device`, as Replace Existing does. The
+    /// row's places stay as they are.
+    private func replaceByText(_ device: Device, _ world: World, in package: URL, old: String, name: String, text: String) throws {
+        try write(text, as: name, in: package)
+        try deleteInTextMouth([old], replacedBy: name, in: package)
+        device.host.library.edit(world.bookID) { row in
+            row.format = .txt
+            row.md5Hash = "text of \(name)"
+            row.filePath = package.appendingPathComponent(name).path
+        }
+    }
+
     /// A narrated EPUB takes the place of its text on the Mac. The places, now times, reach the iPhone only with the file,
     /// for the text there would open at a wrong word. What the listener reads and marks on the iPhone meanwhile is found in
     /// the recording by its words, and both devices end with every bookmark, at the later reading.
@@ -1384,12 +1396,8 @@ final class SyncChangedContentTests: XCTestCase {
         XCTAssertEqual(world.phone.host.library.books.first?.readingPosition?.characterOffset, 9_000)
         XCTAssertEqual(world.phone.host.library.books.first?.localWPM, 1.5)
 
-        try write("Another text.", as: "Other.txt", in: world.macPackage)
-        try deleteInTextMouth(["Harbour.m4b"], replacedBy: "Other.txt", in: world.macPackage)
+        try replaceByText(world.mac, world, in: world.macPackage, old: "Harbour.m4b", name: "Other.txt", text: "Another text.")
         world.mac.host.library.edit(world.bookID) { row in
-            row.format = .txt
-            row.md5Hash = "another-text"
-            row.filePath = world.macPackage.appendingPathComponent("Other.txt").path
             row.readingPosition = nil
             row.bookmarks = []
             row.localWPM = nil
@@ -1406,6 +1414,29 @@ final class SyncChangedContentTests: XCTestCase {
             XCTAssertNil(row.readingPosition)
             XCTAssertNil(row.localWPM)
             XCTAssertEqual(row.bookmarks, [])
+        }
+    }
+
+    /// On the Mac a text takes the recording's place again. Before it goes up, the iPhone's own new text wins. What the
+    /// listener has saved in the Mac's text fits that one too: it goes out, and the store's older place never replaces it.
+    func testPlacesInATextGoOutOnceAnotherDevicesTextWins() async throws {
+        let world = try await makeWorld()
+        world.mac.host.library.edit(world.bookID) { $0.readingPosition = position(at: 100, minute: 1) }
+        try replaceByRecording(world.mac, world, in: world.macPackage)
+        await sync(world.mac)
+        try replaceByText(world.mac, world, in: world.macPackage, old: "Harbour.m4b", name: "Other.txt", text: "Another text.")
+        world.mac.host.library.edit(world.bookID) { row in
+            row.readingPosition = position(at: 300, minute: 5)
+            row.bookmarks = [bookmark(1, at: 260)]
+        }
+        try replaceByText(world.phone, world, in: world.phonePackage, old: Name.book, name: "Third.txt", text: "A third text.")
+        for device in [world.phone, world.mac, world.phone, world.mac] { await sync(device) }
+        for device in [world.mac, world.phone] {
+            let row = try XCTUnwrap(device.host.library.books.first)
+            XCTAssertEqual(row.format, .txt)
+            XCTAssertEqual(row.readingPosition?.characterOffset, 300)
+            XCTAssertEqual(row.bookmarks.map(\.characterOffset), [260])
+            XCTAssertEqual(device.center.status.booksAwaitingUpload, [])
         }
     }
 

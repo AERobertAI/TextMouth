@@ -138,7 +138,8 @@ final class SyncBothFilesKeptTests: XCTestCase {
     /// it was. It stays on each device that has it, no older file comes back, and the next version brings it to all, with
     /// what the later one changed (FU20).
     func testWhatTheLaterVersionLeftAloneIsNotTakenBack() async throws {
-        let pictures = TextMouthPaths.pictureDescriptionsFileName, words = TextMouthPaths.transcriptFileName, extra = "extra.json"
+        let pictures = TextMouthPaths.pictureDescriptionsFileName, words = TextMouthPaths.transcriptFileName
+        let extra = TextMouthPaths.podcastChaptersFileName
         let changes: [(path: String, text: String?, opens: String, make: (Device) throws -> Void)] = [
             (minutes, "The minutes, mended.", minutes, { try self.write("The minutes, mended.", as: self.minutes, on: $0) }),
             ("report.txt", "Another edition.", "report.txt", { try self.replace(self.minutes, with: "Another edition.", as: "report.txt", on: $0) }),

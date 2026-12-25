@@ -300,6 +300,7 @@ struct AddFromURLSheet: View {
         .padding()
         .frame(width: 480)
         .navigationTitle(AddFromURLWording.sheetTitle)
+        .escapeInFieldsPressesCancel()
         .modifier(AddFromURLSheetBehaviour(model: model, onAdded: onAdded))
     }
 }

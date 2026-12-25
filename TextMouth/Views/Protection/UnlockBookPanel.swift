@@ -169,6 +169,7 @@ struct UnlockBookPanel: View {
         .padding(20)
         .frame(maxWidth: 480, maxHeight: .infinity, alignment: .center)
         .frame(maxWidth: .infinity)
+        .escapeInFieldsPressesCancel()
         .onAppear {
             remembers = remembersByDefault
             // After the panel is in its window, as the search and Add Feed
