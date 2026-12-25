@@ -20,6 +20,7 @@ extension ReaderViewModel {
     /// Read Again: the pages are read in the background while the book can be
     /// played, and the listener hears how it ended. Pages with less text are
     /// asked about at once in a silent book, and otherwise as it next opens.
+    /// The listener hears of a question that waits, also in a window behind another.
     @discardableResult
     func readScanAgain() -> Task<Void, Never> {
         Task { [weak self, libraryViewModel, id = book.id] in
@@ -27,11 +28,19 @@ extension ReaderViewModel {
             guard let self, !hasClosed else { return }
             switch ending {
             case .ended(let message): announceToVoiceOverAfterCurrentSpeech(message)
-            case .lessText where playsOrWillPlayOn: announceToVoiceOverAfterCurrentSpeech(ScanReadingWording.asksLater(1))
-            case .lessText(let pages): scanQuestion = .lessText(pages)
+            case .lessText(let pages):
+                let isHeard = playsOrWillPlayOn
+                if !isHeard { scanQuestion = .lessText(pages) }
+                if isHeard || isBehindAnotherWindow { announceToVoiceOverAfterCurrentSpeech(ScanReadingWording.asksLater(1)) }
             case .stopped: break
             }
         }
+    }
+
+    /// Whether the listener is in another window than the book's, or another
+    /// app, where VoiceOver reads no alert of it. Never on the iPhone, whose reader has no window of its own.
+    private var isBehindAnotherWindow: Bool {
+        hostWindow.map { !ImportDecisionPresenter.userIsIn($0) } ?? false
     }
 
     /// Leave As It Is: the book isn't asked about again until scans are read better still.

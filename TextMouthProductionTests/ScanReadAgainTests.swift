@@ -280,6 +280,25 @@ final class ScanReadAgainTests: ScanReadingTestCase {
         }
     }
 
+    /// A question that comes up in a window behind another is told of, since VoiceOver doesn't read it there.
+    func testAQuestionBehindAnotherWindowIsToldOf() async throws {
+        let (_, reader, book) = try await openScan()
+        _ = await question(of: reader)
+        let window = OffscreenTestWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        reader.hostWindow = window
+        recognize(Self.poorer)
+
+        await reader.readScanAgain().value
+
+        XCTAssertEqual(reader.scanQuestion, .lessText(PoorerPagesQuestion(scans: [.init(bookID: book.id, title: book.title, pagesWithLess: 2)])))
+        XCTAssertEqual(
+            reader.lastAnnouncement,
+            "1 book came back with less text on some pages, and keeps its text until you choose. TextMouth asks when you open it."
+        )
+    }
+
     /// Pages that Redo Text Extraction left to the listener, who had closed
     /// Settings, are asked about as the book opens.
     func testAReaderAsksAboutThePagesOfAnEarlierRedo() async throws {
