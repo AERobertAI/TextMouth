@@ -68,6 +68,40 @@ final class PhoneSheetFarewellTests: XCTestCase {
         XCTAssertFalse(stillHere())
     }
 
+    /// The AirPods' restart gesture, by the hook the app fills (B131): its words
+    /// wait their turn behind VoiceOver's own, as a shake's do, and the book
+    /// starts after them. The two once began together.
+    func testTheRestartGestureSaysItsWordsThenStartsTheBook() {
+        // Behind another app the reader's own command answers, and would play aloud.
+        guard PlatformApplication.isActive else { return XCTFail("The tests' app is not in front") }
+        let reader = makeReader()
+        reader.content = DocumentContent(
+            title: "Notices", author: "", chapters: [Chapter(title: "One", text: "A single sentence.", headings: [])]
+        )
+        var plays = 0
+        let model = PhoneReaderModel(
+            currentReader: { reader }, readers: Empty().eraseToAnyPublisher(),
+            playOrPause: {}, play: { plays += 1 }
+        )
+        reader.startSleepTimer(duration: .endOfBook)
+        reader.sleepTimerService._expireForTesting()
+        let schedule = PhoneAnnouncer.schedule
+        PhoneAnnouncer.schedule = { _, work in work() }
+        defer {
+            PhoneAnnouncer.schedule = schedule
+            reader.sleepTimerService.stop()
+            reader.close()
+        }
+
+        let said = VoiceOverAnnouncer.collectingAnnouncements {
+            withExtendedLifetime(model) { reader.phoneHooks.restartSleepTimer?() }
+        }
+
+        XCTAssertEqual(said, [VoiceOverAnnouncement(message: "Timer restarted: End of book.", priority: .low)])
+        XCTAssertTrue(reader.sleepTimerService.isActive)
+        XCTAssertEqual(plays, 1)
+    }
+
     /// Each test sends finish notices only to its own waiting farewells.
     private let center = NotificationCenter()
 

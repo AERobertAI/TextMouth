@@ -1456,6 +1456,12 @@ final class ReaderViewModel: ObservableObject {
         nc.publisher(for: .restartSleepTimer)
             .sink { [weak self] notification in
                 guard let self, self.acceptsSleepTimerRestart(notification) else { return }
+                #if os(iOS)
+                if let restart = self.phoneHooks.restartSleepTimer {
+                    restart()
+                    return
+                }
+                #endif
                 self.restartOrStartLastSleepTimer()
             }
             .store(in: &cancellables)

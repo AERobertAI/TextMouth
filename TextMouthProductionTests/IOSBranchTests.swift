@@ -184,6 +184,17 @@ final class IOSBranchTests: XCTestCase {
         XCTAssertTrue(source.contains("#if os(iOS)\n    /// The iPhone's hooks into this reader"), "phoneHooks is not iOS's alone")
     }
 
+    /// On iOS the restart gesture runs the phone's restart, which says its
+    /// words before the book plays (B131); the Mac runs the reader's own.
+    func testTheRestartGestureCallsThePhonesRestartWhenSet() throws {
+        let source = try Self.source("ViewModels/ReaderViewModel.swift")
+        let body = try Self.text(from: "nc.publisher(for: .restartSleepTimer)", upTo: ".store(in: &cancellables)", in: source)
+        let iOSBranch = try XCTUnwrap(body.range(of: "#if os(iOS)"), "the gesture has no iOS branch")
+        let branchEnd = try XCTUnwrap(body.range(of: "#endif"), "the gesture's iOS branch has no #endif")
+        XCTAssertTrue(body[iOSBranch.upperBound..<branchEnd.lowerBound].contains("self.phoneHooks.restartSleepTimer"))
+        XCTAssertTrue(body[branchEnd.upperBound...].contains("self.restartOrStartLastSleepTimer()"))
+    }
+
     // MARK: - Short Sounds (B49)
 
     /// A short sound plays only in audio the app already holds, so it takes
