@@ -1416,10 +1416,10 @@ extension ReaderViewModel {
         #endif
     }
 
-    /// What rendering `speech` asks of the synthesizer now: its exact text,
-    /// in the voice chosen now.
+    /// What rendering `speech` asks of the synthesizer now
+    /// (`SpeechService.renderRequest(for:)`).
     func renderRequest(for speech: ChapterSpeech) -> SpeechRenderRequest {
-        SpeechRenderRequest(text: speech.text, voice: speechService.currentVoice)
+        speechService.renderRequest(for: speech.text)
     }
 
     /// The signature that audio for chapter `chapterIndex` must carry to be
@@ -1789,7 +1789,7 @@ extension ReaderViewModel {
     }
 
     /// What chapter `chapterIndex`'s speech is prepared from now: its text,
-    /// its skipped sections, its pictures and the Pictures setting, and the
+    /// its skipped sections, its pictures and the Pictures settings, and the
     /// repeated-symbol, punctuation pause, and substitution settings in
     /// force. Nil when no content is loaded or the
     /// index is out of range.
@@ -1807,6 +1807,7 @@ extension ReaderViewModel {
             bookSkippedHeadingIDs: skippedIDs,
             pictures: content.chapters[chapterIndex].pictures,
             pictureReading: settingsViewModel.pictureReading,
+            notesPictures: soundEffectService?.pictureNote != nil,
             repeatedSymbolRule: substitutionService.repeatedSymbolRule,
             punctuationPauseLevel: settingsViewModel.punctuationPauseLevel,
             substitutions: substitutionService.substitutionPass

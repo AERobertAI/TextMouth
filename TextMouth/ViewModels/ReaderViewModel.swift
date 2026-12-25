@@ -151,7 +151,10 @@ final class ReaderViewModel: ObservableObject {
     @Published var book: Book
     let libraryViewModel: LibraryViewModel
     let settingsViewModel: SettingsViewModel
-    var soundEffectService: SoundEffectService?
+    /// The app's sounds, which the reader's speech shares.
+    var soundEffectService: SoundEffectService? {
+        didSet { speechService.soundEffects = soundEffectService }
+    }
     #if os(iOS)
     /// The iPhone's hooks into this reader (`ReaderPhoneHooks`), which the
     /// phone's session fills as it makes the reader. The defaults do what the

@@ -58,6 +58,7 @@ extension ConfigService.AppConfig {
         config.soundEffectAssignments = ([
             .play: "Glass", .pause: "None", .skipForward: "Funk",
             .skipBackward: "Bottle", .whereAmIStart: "Hero", .whereAmIEnd: "Purr",
+            .pictureDescription: "None",
         ] as [SoundEvent: String]).keyedByRawValue
         // Feeds (FR03), each unlike its default.
         config.feedRefreshAtLaunch = false

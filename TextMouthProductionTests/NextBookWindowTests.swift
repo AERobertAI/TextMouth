@@ -222,7 +222,8 @@ final class NextBookWindowTests: XCTestCase {
     func testThePopUpSpeaksItsLabelValueAndHint() throws {
         let settings = try makeIsolatedSettings("next-book-window-popup")
         withHostedView(
-            PlaybackSettingsView().environmentObject(settings),
+            PlaybackSettingsView().environmentObject(settings)
+                .environmentObject(SoundEffectService(preferences: makeSandboxedPreferences("next-book-window-sounds"), player: SilentSoundEffectPlayer())),
             size: NSSize(width: 600, height: 2400),
             until: { hosting in
                 accessibleControls(in: hosting).contains { $0.label == NextBookWindowWording.globalLabel }

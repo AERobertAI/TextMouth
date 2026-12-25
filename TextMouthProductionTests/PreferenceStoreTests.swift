@@ -585,7 +585,7 @@ final class PreferenceStoreTests: XCTestCase {
     /// stores, and show titles (FR34): the stored value is never shown.
     func testSoundEventsAndNoSoundKeepTheirStoredValuesAndShowTitles() {
         XCTAssertEqual(SoundEvent.allCases.map(\.rawValue),
-                       ["Play", "Pause", "Skip Forward", "Skip Backward", "Where Am I (Start)", "Where Am I (End)"])
+                       ["Play", "Pause", "Skip Forward", "Skip Backward", "Where Am I (Start)", "Where Am I (End)", "Picture Description"])
         XCTAssertEqual(SoundEvent.allCases.map(\.title), SoundEvent.allCases.map(\.rawValue))
         XCTAssertEqual(SoundEffectService.noSound, "None")
         XCTAssertEqual(SoundEffectService.title(ofSound: SoundEffectService.noSound), "None")

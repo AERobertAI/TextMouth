@@ -32,13 +32,18 @@ struct SpeechRenderSignature: Hashable, Sendable {
     let textUTF16Length: Int
     /// The voice's identifier, or nil for the system's default voice.
     let voiceIdentifier: String?
+    /// The sound mixed in before each picture's description; nil for a text
+    /// with none, which sounds the same whatever the sound.
+    let pictureNote: PictureNoteSound?
 
     /// The signature of rendering `text` with the voice `voiceIdentifier`
-    /// names, or with the system's default voice when it is nil.
-    init(text: String, voiceIdentifier: String?) {
+    /// names, or with the system's default voice when it is nil, and with
+    /// `pictureNote` before the descriptions marked in it.
+    init(text: String, voiceIdentifier: String?, pictureNote: PictureNoteSound? = nil) {
         textHash = Self.exactHash(of: text)
         textUTF16Length = text.utf16Length
         self.voiceIdentifier = voiceIdentifier
+        self.pictureNote = PictureNoteMark.isIn(text) ? pictureNote : nil
     }
 
     /// A hash of `text`'s exact UTF-8 bytes.
@@ -66,7 +71,8 @@ extension SpeechRenderSignature: CustomStringConvertible {
     }
 }
 
-/// One render: the text to synthesize and the voice to synthesize it with.
+/// One render: the text to synthesize, the voice to synthesize it with, and
+/// the sound before its pictures' descriptions.
 ///
 /// `AudioEngineService.render(_:completion:)` reads nothing but this request,
 /// and the request's signature covers every field, so the signature describes
@@ -82,12 +88,13 @@ struct SpeechRenderRequest: Sendable {
     /// Everything the rendered audio depends on.
     let signature: SpeechRenderSignature
 
-    /// A request to render `text` with `voice`, signed once here so the text
-    /// is hashed only once however often the signature is compared.
-    init(text: String, voice: AVSpeechSynthesisVoice?) {
+    /// A request to render `text` with `voice` and `pictureNote`, signed once
+    /// here so the text is hashed only once however often the signature is
+    /// compared.
+    init(text: String, voice: AVSpeechSynthesisVoice?, pictureNote: PictureNoteSound? = nil) {
         self.text = text
         self.voice = voice
-        signature = SpeechRenderSignature(text: text, voiceIdentifier: voice?.identifier)
+        signature = SpeechRenderSignature(text: text, voiceIdentifier: voice?.identifier, pictureNote: pictureNote)
     }
 }
 
@@ -1157,7 +1164,7 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
             // where the synthesizer, which is not Sendable, cannot go.
             let ticket = RenderTicket()
 
-            var written = self.write(spokenText(text, .markup), voice: request.voice, for: ticket, asRetry: false)
+            var written = self.write(request, guarded: { spokenText($0, .markup) }, for: ticket, asRetry: false)
             reportWrite?(written.report)
             // A cancel that was not this engine's own is the speech engine's
             // refusal of the text: once more with every bracket silent.
@@ -1168,7 +1175,7 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
                         + "of \(text.utf16Length) UTF-16 units; rendering it again strictly guarded",
                     in: .speechTransitions
                 )
-                written = self.write(spokenText(text, .everyBracket), voice: request.voice, for: ticket, asRetry: true)
+                written = self.write(request, guarded: { spokenText($0, .everyBracket) }, for: ticket, asRetry: true)
                 reportWrite?(written.report)
                 if written.wasRefused {
                     // Nothing is installed, and speech, which began
@@ -1222,7 +1229,11 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
                 reportFailure()
                 return
             }
-            let completedMap = Self.frameMap(utf16Length: text.utf16Length, speechFrameCount: audio.speechFrameCount)
+            let completedMap = Self.frameMap(
+                utf16Length: text.utf16Length,
+                speechFrameCount: audio.speechFrameCount,
+                chunkStarts: written.chunkStarts
+            )
             #if os(iOS)
             // The rate table and the 457 words a minute assumed here were
             // measured on a Mac; what a phone's voices do is unknown. Counted
@@ -1309,6 +1320,8 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
         /// The audio the synthesizer delivered: all of the speech only when
         /// the write is complete (`isComplete`).
         let builder: RenderedSpeechAudio.Builder
+        /// Where each chunk written begins, in the text and in the audio.
+        var chunkStarts: [(charOffset: Int, frame: Int)] = []
         /// How the write ended.
         let report: RenderWriteReport
         /// Whether the engine let go of the render meanwhile, by cancelling
@@ -1337,16 +1350,63 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
         }
     }
 
-    /// On the render queue: write `spokenText` in `voice` with a fresh
+    /// On the render queue: write `request`'s text, each chunk as `guarded`
+    /// makes it. Most texts are one chunk: only a picture's description
+    /// begins another, with its sound mixed in from the chunk's first frame
+    /// (`PictureNoteMixer`). A chunk that isn't written whole is the last,
+    /// and the whole write ended as it did.
+    private func write(
+        _ request: SpeechRenderRequest,
+        guarded: (String) -> String,
+        for ticket: RenderTicket,
+        asRetry: Bool
+    ) -> RenderWrite {
+        let builder = RenderedSpeechAudio.Builder()
+        let mixer = request.signature.pictureNote.map { PictureNoteMixer($0) }
+        var starts: [(charOffset: Int, frame: Int)] = []
+        var segmentEnds = 0
+        var seconds: TimeInterval = 0
+        var written = RenderWrite.notWritten
+        for chunk in DirectSpeechChunk.all(of: request.text, maximumLength: .max) {
+            let isFirst = starts.isEmpty
+            starts.append((charOffset: chunk.start, frame: builder.frameCount))
+            if chunk.startsDescription { mixer?.begin() }
+            written = write(
+                guarded(chunk.words(of: request.text)), voice: request.voice,
+                into: builder, mixer: mixer, for: ticket, asRetry: asRetry || !isFirst
+            )
+            segmentEnds += written.report.segmentEnds
+            seconds += written.report.seconds
+            guard written.isComplete else { break }
+        }
+        return RenderWrite(
+            builder: builder,
+            chunkStarts: starts,
+            report: RenderWriteReport(
+                waitEnd: written.report.waitEnd,
+                synthesizerCancelled: written.synthesizerCancelled,
+                frames: builder.frameCount,
+                segmentEnds: segmentEnds,
+                seconds: seconds
+            ),
+            wasLetGo: written.wasLetGo
+        )
+    }
+
+    /// On the render queue: write `spokenText` in `voice` to the end of
+    /// `builder`, with what is due of `mixer`'s sound, by a fresh
     /// synthesizer, required for write()'s reliability, and wait for its
     /// finish, its cancel, or two minutes (`waitForWrite`). The synthesizer is held as
     /// the engine's current render under `ticket`, so that `cancelRender()`
-    /// can stop it. A retry (`asRetry`) writes nothing once the engine has
+    /// can stop it. A retry (`asRetry`), as every chunk after a render's
+    /// first is, writes nothing once the engine has
     /// let go of the render (`RenderWrite.notWritten`), which it checks as
     /// it takes the render over, under the same lock.
     private func write(
         _ spokenText: String,
         voice: AVSpeechSynthesisVoice?,
+        into builder: RenderedSpeechAudio.Builder,
+        mixer: PictureNoteMixer?,
         for ticket: RenderTicket,
         asRetry: Bool
     ) -> RenderWrite {
@@ -1368,12 +1428,19 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
         // so no piece outlives the callback that delivers it. The delivery
         // hands pieces to the builder only until the write ends, so the
         // builder is this queue's alone once the wait below returns.
-        let builder = RenderedSpeechAudio.Builder()
+        let framesBefore = builder.frameCount
         let semaphore = DispatchSemaphore(value: 0)
         let clock = SystemSpeechBufferSynthesizer.defaultClock
         clock.hold()
         defer { clock.release() }
-        let delivery = SpeechBufferDelivery(onBuffer: { builder.append($0) }, waking: semaphore, clock: clock)
+        let delivery = SpeechBufferDelivery(
+            onBuffer: { piece in
+                mixer?.mix(into: piece)
+                builder.append(piece)
+            },
+            waking: semaphore,
+            clock: clock
+        )
         // The synthesizer's finish, not an empty buffer, ends the write: an
         // empty buffer ends only one of its segments, about a sentence
         // (`SpeechWriteRelay`). A cancel wakes the wait too.
@@ -1410,7 +1477,7 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
         let report = RenderWriteReport(
             waitEnd: waitEnd,
             synthesizerCancelled: cancelled.withLock { $0 },
-            frames: builder.frameCount,
+            frames: builder.frameCount - framesBefore,
             segmentEnds: delivery.segmentEndCount,
             seconds: Double(DispatchTime.now().uptimeNanoseconds - startedAt.uptimeNanoseconds) / 1_000_000_000
         )
@@ -1485,18 +1552,28 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
 
     /// The map from offsets into a text `charCount` UTF-16 units long to
     /// frames of the `speechFrameCount` frames of speech rendered from it:
-    /// a point every two-hundredth of the text, with frames spread evenly
-    /// over the characters, and the text's end at the speech's end. The
-    /// silence padding after the speech maps to no character.
+    /// a point where each of `chunkStarts` begins, which puts a picture's
+    /// description where its sound is, a point every two-hundredth of the
+    /// text after it, with frames spread evenly over the chunk's characters,
+    /// and the text's end at the speech's end. The silence padding after the
+    /// speech maps to no character.
     private static func frameMap(
         utf16Length charCount: Int,
-        speechFrameCount: Int
+        speechFrameCount: Int,
+        chunkStarts: [(charOffset: Int, frame: Int)]
     ) -> [(charOffset: Int, frame: AVAudioFramePosition)] {
-        let framesPerChar = charCount > 0 ? Double(speechFrameCount) / Double(charCount) : 0
         var map: [(charOffset: Int, frame: AVAudioFramePosition)] = []
         let step = max(1, charCount / 200)
-        for i in stride(from: 0, to: charCount, by: step) {
-            map.append((charOffset: i, frame: AVAudioFramePosition(Double(i) * framesPerChar)))
+        let ends = chunkStarts.dropFirst() + [(charOffset: charCount, frame: speechFrameCount)]
+        for (start, end) in zip(chunkStarts, ends) {
+            let length = end.charOffset - start.charOffset
+            let framesPerChar = length > 0 ? Double(end.frame - start.frame) / Double(length) : 0
+            for i in stride(from: 0, to: length, by: step) {
+                map.append((
+                    charOffset: start.charOffset + i,
+                    frame: AVAudioFramePosition(start.frame) + AVAudioFramePosition(Double(i) * framesPerChar)
+                ))
+            }
         }
         map.append((charOffset: charCount, frame: AVAudioFramePosition(speechFrameCount)))
         return map
@@ -2463,6 +2540,15 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
     ) {
         wordFrameMap = map
         self.totalFrames = totalFrames
+    }
+
+    /// The samples of the speech the engine holds, its first channel, without
+    /// the padding; nil when it holds none.
+    func _renderedSamplesForTesting() -> [Float]? {
+        guard let audio = renderedAudio,
+              let buffer = AVAudioPCMBuffer(pcmFormat: audio.format, frameCapacity: AVAudioFrameCount(audio.speechFrameCount)) else { return nil }
+        audio.copyFrames(0..<audio.speechFrameCount, into: buffer)
+        return buffer.floatChannelData.map { Array(UnsafeBufferPointer(start: $0[0], count: Int(buffer.frameLength))) }
     }
 
     /// Installs deterministic silence standing for rendered speech, so tests

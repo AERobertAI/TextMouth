@@ -42,7 +42,7 @@ struct SoundEffectsSettingsView: View {
             }
 
             Section {
-                ForEach(SoundEvent.allCases) { event in
+                ForEach(SoundEvent.listedInSoundEffects) { event in
                     SoundEventRow(event: event)
                 }
             } header: {
@@ -163,6 +163,9 @@ enum SoundEffectsSettingsWording {
         case .whereAmIEnd:
             // Translators: VoiceOver hint of the pop-up button that chooses the sound for the end of the Where Am I announcement. Where Am I is the name of a command.
             return InterfaceText.line("soundEffectsSettings.eventHint.whereAmIEnd", "Plays when Where Am I finishes speaking")
+        case .pictureDescription:
+            // Translators: VoiceOver hint of the pop-up button, in Settings, Pictures, that chooses the sound for the Picture Description event: when the sound plays.
+            return InterfaceText.line("soundEffectsSettings.eventHint.picture", "Plays when a picture's description starts")
         }
     }
 
