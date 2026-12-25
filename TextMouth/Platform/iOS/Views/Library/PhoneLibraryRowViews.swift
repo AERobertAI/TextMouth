@@ -9,6 +9,47 @@ import SwiftUI
 //
 // Nothing here has run on iOS.
 
+/// The Library's sections of rows. A SwiftUI `List` makes only the rows near
+/// the screen when each row is one view, known by its `ForEach` (FU103): a
+/// row that is a `switch`, or that carries its own `.id`, made every row
+/// twice at each redraw. So each row is one stack around what `row` draws,
+/// and the `ForEach` knows it by the identity VoiceOver's returns and the
+/// rotors scroll to, `PhoneLibraryFocus.row`.
+struct PhoneLibraryRowSections<Row: View>: View {
+    /// The list's sections.
+    let sections: [PhoneLibrarySection]
+    /// The row typed to, drawn highlighted.
+    let highlighted: PhoneRowID?
+    /// Draws one row, and marks it for VoiceOver.
+    @ViewBuilder let row: (PhoneRowValue) -> Row
+
+    var body: some View {
+        ForEach(sections) { section in
+            Section {
+                ForEach(section.rows, id: \.focusID) { value in
+                    VStack(alignment: .leading, spacing: 0) { row(value) }
+                        .listRowBackground(highlighted == value.id ? Color.accentColor.opacity(0.18) : nil)
+                }
+            } header: {
+                if let header = section.header {
+                    // Full contrast (`PhoneTextColor`); the heading's
+                    // text style still scales.
+                    Text(header)
+                        .phoneSecondaryText()
+                        .accessibilityAddTraits(.isHeader)
+                }
+            }
+            // iOS 26's section index, for touch: the letter sections'.
+            .sectionIndexLabel(section.indexLabel)
+        }
+    }
+}
+
+extension PhoneRowValue {
+    /// What the row is known by in the list, and by VoiceOver's focus.
+    var focusID: PhoneLibraryFocus { .row(id) }
+}
+
 /// A book's row: a button that opens the book, said in the Mac's words, with
 /// its commands as named VoiceOver actions and as a context menu for touch.
 struct PhoneBookRow: View, Equatable {

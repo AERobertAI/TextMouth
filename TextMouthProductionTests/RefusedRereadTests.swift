@@ -835,18 +835,42 @@ final class RefusedRereadTests: XCTestCase {
         let model = LibraryViewModel(initializeServices: false)
         model.library = try XCTUnwrap(LibraryPersistenceService.load().library)
         let read = OSAllocatedUnfairLock<[UUID]>(initialState: [])
+        let steps = OSAllocatedUnfairLock<[String]>(initialState: [])
+        let began = ContinuousClock.now
+        let slowness = Self.reportSlowness(since: began) { steps.withLock { $0 } }
+        defer { slowness.cancel() }
         MarkdownCacheService.extractionObserver = { book in
             read.withLock { $0.append(book.id) }
+            steps.withLock { $0.append("reads \(book.title) at \(ContinuousClock.now - began)") }
             whileReading?(book)
         }
         defer { MarkdownCacheService.extractionObserver = nil }
         let finished = expectation(description: "The launch's passes finished")
         finished.assertForOverFulfill = false
         model.extractMissingContentCaches(access: access) {
+            steps.withLock { $0.append("texts done at \(ContinuousClock.now - began)") }
             model.calculateMissingBookStats(access: access) { finished.fulfill() }
         }
         await fulfillment(of: [finished], timeout: 120)
         LibraryPersistenceService.flushPendingSave()
         return (model, read.withLock { $0 })
+    }
+
+    /// Prints, every 15 seconds once a launch has taken 30, the `steps` its passes have come to, the processor time this process
+    /// has used, and how busy the machine is. A pass once stood still for two minutes (B167): one that hangs uses no processor
+    /// time from line to line, and one that is only starved uses some.
+    private static func reportSlowness(
+        since began: ContinuousClock.Instant, steps: @escaping @Sendable () -> [String]
+    ) -> Task<Void, any Error> {
+        Task.detached(priority: .userInitiated) {
+            try await Task.sleep(for: .seconds(30))
+            while true {
+                let processorSeconds = Double(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)) / 1e9
+                var load = 0.0
+                getloadavg(&load, 1)
+                print("SLOW_LAUNCH_PASS \(ContinuousClock.now - began): \(steps()), processor \(processorSeconds) s, load \(load)")
+                try await Task.sleep(for: .seconds(15))
+            }
+        }
     }
 }

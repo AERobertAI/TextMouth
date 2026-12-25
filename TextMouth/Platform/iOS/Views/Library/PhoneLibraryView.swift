@@ -89,6 +89,11 @@ struct PhoneLibraryView: View {
     /// its own settings in place of the app's.
     private let isFolderScreen: Bool
 
+    /// The folder the screen was pushed for, "" at the root: what the
+    /// navigation path names it by. `rows.location` follows a folder that is
+    /// renamed while its screen is open (FU71); the path does not.
+    private let routeFolder: String
+
     /// The list, as values that change only when the list does.
     @StateObject var rows: PhoneLibraryRows
     /// What the search field holds.
@@ -142,6 +147,7 @@ struct PhoneLibraryView: View {
         self.model = model
         folderHistory = model.folderHistory
         isFolderScreen = location.view.kind == .folders && !location.folderPath.isEmpty
+        routeFolder = location.folderPath
         let session = model.session
         let settings = model.settings
         // The Continue row hears the book behind the one on screen, else the
@@ -223,26 +229,10 @@ struct PhoneLibraryView: View {
                     Text(selectionCount)
                         .accessibilityAddTraits(.isHeader)
                 }
-                ForEach(rows.sections) { section in
-                    Section {
-                        ForEach(section.rows) { row in
-                            rowView(row, selectionCount: selectionCount)
-                                .accessibilityFocused($focus, equals: .row(row.id))
-                                .id(PhoneLibraryFocus.row(row.id))
-                                .accessibilityAddTraits(bar == nil && typedRow == row.id ? .isSelected : [])
-                                .listRowBackground(typedRow == row.id ? Color.accentColor.opacity(0.18) : nil)
-                        }
-                    } header: {
-                        if let header = section.header {
-                            // Full contrast (`PhoneTextColor`); the heading's
-                            // text style still scales.
-                            Text(header)
-                                .phoneSecondaryText()
-                                .accessibilityAddTraits(.isHeader)
-                        }
-                    }
-                    // iOS 26's section index, for touch: the letter sections'.
-                    .sectionIndexLabel(section.indexLabel)
+                PhoneLibraryRowSections(sections: rows.sections, highlighted: typedRow) { row in
+                    rowView(row, selectionCount: selectionCount)
+                        .accessibilityFocused($focus, equals: .row(row.id))
+                        .accessibilityAddTraits(bar == nil && typedRow == row.id ? .isSelected : [])
                 }
                 if !rows.isSearching, let summary = rows.summary {
                     // One static element, built with the rows.
@@ -357,9 +347,9 @@ struct PhoneLibraryView: View {
             guard closing.origin == .library, rows.rowIDs.contains(.book(closing.bookID)) else { return }
             requestFocus(.row(.book(closing.bookID)))
         }
-        // The audio editor closing returns VoiceOver's focus to the row of the book it edited, where this screen lists it.
+        // The audio editor closing returns VoiceOver's focus to the row of the book it edited, showing its folder if need be.
         .onReceive(PhoneAudioEditorHub.shared.closedBooks) { bookID in
-            if rows.rowIDs.contains(.book(bookID)) { requestFocus(.row(.book(bookID))) }
+            returnFromAudioEditor(to: bookID)
         }
         // The editor that a row's Edit Text… or Edit Manifest… opened returns focus to that row as it closes (FR84).
         .onReceive(PhoneFileEditorHub.shared.closed) { closing in
@@ -552,7 +542,7 @@ struct PhoneLibraryView: View {
         let target = folderHistory.forwardID
         let offered = target != nil
         return Button {
-            guard PhoneRoute.showsLibrary(at: rows.location.folderPath, on: model.path),
+            guard PhoneRoute.showsLibrary(at: routeFolder, on: model.path),
                   let route = folderHistory.takeForward(target, from: step) else { return }
             searchFieldFocused = false
             // The stack change acknowledges goForward, keeping deeper visits.
@@ -628,7 +618,7 @@ struct PhoneLibraryView: View {
             // imports at Library Root and adds the books to the list (FU64).
             PhoneImportCopier.shared.showAddToLibrary(at: rows.location) {
                 // A book sent by another app may have opened over the Library.
-                guard PhoneRoute.showsLibrary(at: rows.location.folderPath, on: model.path) else { return }
+                guard PhoneRoute.showsLibrary(at: routeFolder, on: model.path) else { return }
                 returnToBar(.addToLibrary)
             }
         } label: {
@@ -911,7 +901,7 @@ struct PhoneLibraryView: View {
     /// Library's other screens, under that one, keep the rows they were left by.
     private func readerOpened(onBook bookID: UUID) {
         let covered = PhoneRoute.leavingReader(model.path).last
-        guard covered == (isFolderScreen ? .folder(path: rows.location.folderPath) : nil),
+        guard covered == (isFolderScreen ? .folder(path: routeFolder) : nil),
               let row = rowToReturnTo(fromBook: bookID) else { return }
         leave(row)
     }
@@ -931,6 +921,7 @@ struct PhoneLibraryView: View {
     /// now in its place, or the Continue row.
     private func arrive() {
         followViews(in: LibraryViewDefinitionStore.shared.list, opening: !hasAppeared)
+        let wanted = takePendingRow()
 
         guard hasAppeared else {
             hasAppeared = true
@@ -943,9 +934,16 @@ struct PhoneLibraryView: View {
                 )
                 PhoneAnnouncer.sayResult(
                     words, after: PhoneListFocus.settleDelay + PhoneAnnouncer.delay,
-                    isCurrent: folderHistory.arrivalIsCurrent(at: rows.location.folderPath)
+                    isCurrent: folderHistory.arrivalIsCurrent(at: routeFolder)
                 )
             }
+            // A turn later: before the list has laid out its rows, no scroll reaches one below the screen.
+            if let wanted { DispatchQueue.main.async { requestFocus(.row(wanted)) } }
+            return
+        }
+        if let wanted {
+            rowLeft = nil
+            requestFocus(.row(wanted))
             return
         }
         if !isFolderScreen, let number = model.pendingViewNumber {
@@ -968,6 +966,31 @@ struct PhoneLibraryView: View {
         } else if rows.continueRow != nil {
             requestFocus(.continueRow)
         }
+    }
+
+    /// The row this screen was shown to put VoiceOver on (`PhoneAppModel.pendingRowFocus`), taken once, when this screen
+    /// is the one showing and lists it.
+    private func takePendingRow() -> PhoneRowID? {
+        guard let wanted = model.pendingRowFocus,
+              PhoneRoute.showsLibrary(at: routeFolder, on: model.path) else { return nil }
+        model.pendingRowFocus = nil
+        return rows.rowIDs.contains(wanted) ? wanted : nil
+    }
+
+    /// The audio editor has closed on the book `bookID`. The Library screen on top puts VoiceOver on the book's row; where
+    /// it has none, as when the book was opened from Continue while it sits in a folder, it shows the book's folder, whose
+    /// screen puts VoiceOver on the row there (FU28, the user's answer to question 28). A screen covered by another does
+    /// nothing.
+    private func returnFromAudioEditor(to bookID: UUID) {
+        guard PhoneRoute.showsLibrary(at: routeFolder, on: model.path) else { return }
+        if rows.rowIDs.contains(.book(bookID)) {
+            requestFocus(.row(.book(bookID)))
+            return
+        }
+        guard let folder = library.bookByID(bookID)?.folderPath, folder != rows.location.folderPath,
+              library.library.folders.contains(where: { $0.fullPath == folder }) else { return }
+        model.pendingRowFocus = .book(bookID)
+        model.path = PhoneRoute.showingFolder(folder)
     }
 
     /// What happened to the export card (`PhoneExportCardFocus` decides): the card appearing is noted, for the dismissal of
@@ -1130,7 +1153,7 @@ struct PhoneLibraryView: View {
     /// Only the current list, with no field, sheet or question in front.
     private var libraryShortcuts: PhoneShortcuts {
         PhoneShortcuts(kind: .library, actions: PhoneShortcuts.library, available: {
-            PhoneRoute.showsLibrary(at: rows.location.folderPath, on: model.path)
+            PhoneRoute.showsLibrary(at: routeFolder, on: model.path)
                 && !searchFieldFocused && sheet == nil && alert == nil && !library.showError
                 && PhoneImportCopier.shared.addToLibraryFolder == nil && PhoneImportCopier.shared.question == nil
                 && !model.indexRecoverySheet.isPresented(in: library)

@@ -35,6 +35,13 @@ enum PhoneRoute: Hashable, Sendable {
         return Array(path[..<index])
     }
 
+    /// The path that shows the folder at `folderPath` ("Novels/Series"), with
+    /// each of its parents under it, so Back goes up one folder at a time.
+    static func showingFolder(_ folderPath: String) -> [PhoneRoute] {
+        let names = folderPath.split(separator: "/", omittingEmptySubsequences: true)
+        return names.indices.map { .folder(path: names[...$0].joined(separator: "/")) }
+    }
+
     /// Whether `path` shows the reader's screen, on top or under another.
     static func showsReader(_ path: [PhoneRoute]) -> Bool {
         path.contains(.reader)

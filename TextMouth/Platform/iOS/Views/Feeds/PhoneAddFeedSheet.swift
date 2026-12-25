@@ -180,6 +180,7 @@ struct PhoneAddFeedSheet: View {
                 }
             } header: {
                 Text(FeedWording.chooseCaption)
+                    .phoneSecondaryText()
                     .accessibilityAddTraits(.isHeader)
             }
             Section {
@@ -246,6 +247,7 @@ struct PhoneAddFeedSheet: View {
         } header: {
             // The results are the rows under this heading, which says how many when there are some.
             Text(model.searchResults.isEmpty ? FeedWording.searchLabel : FeedWording.searchResultsLabel(count: model.searchResults.count))
+                .phoneSecondaryText()
                 .accessibilityAddTraits(.isHeader)
         }
     }
