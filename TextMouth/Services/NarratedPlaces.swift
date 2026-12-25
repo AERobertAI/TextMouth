@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthExport
 import TextMouthParsers
 
 /// Moves the places saved in a book read from text to a recording of that book (FU83): a narrated EPUB, whose publisher
