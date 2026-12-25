@@ -95,6 +95,21 @@ final class RARImportTests: XCTestCase {
         XCTAssertTrue(RARWording.missingVolume(named: "x.r00").contains("x.r00"))
     }
 
+    /// A comic in several volumes is refused, each file of it, and never comes in as the part that one file holds: the
+    /// import reads each .cbr alone, though the others lie beside it. Its words don't ask for the files the listener has.
+    func testAComicInSeveralVolumesIsRefusedAsOne() throws {
+        let folder = try makeSandboxDirectory("RARComicVolumes")
+        let volumes = (1...3).map { folder.appendingPathComponent("Strip.part\($0).cbr") }
+        for (number, volume) in volumes.enumerated() {
+            try FileManager.default.copyItem(at: RARSamples.url("multivol.part\(number + 1).rar"), to: volume)
+        }
+        for volume in volumes {
+            XCTAssertThrowsError(try FileImportService.importFile(from: volume), volume.lastPathComponent) { error in
+                XCTAssertTrue(error.localizedDescription.contains(PageImageWording.splitArchive), error.localizedDescription)
+            }
+        }
+    }
+
     // MARK: - The Stand-In
 
     func testAStandInHoldsTheArchivesFilesStoredAndChecked() throws {
