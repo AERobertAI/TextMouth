@@ -22,11 +22,13 @@ package struct PageImagePageText: Equatable, Sendable {
 
     /// Keeps `earlier`, the text the page has in its book's content.md, when
     /// this reading of the page is clearly the poorer
-    /// (`PageImageText.lettersMissed(by:of:)`).
+    /// (`PageImageText.lettersMissed(by:of:isUnread:)`).
     /// - Returns: how many letters fewer this reading found when `earlier` is
     ///   kept; nil when this reading stands.
-    package mutating func keep(_ earlier: String) -> Int? {
-        let missed = PageImageText.lettersMissed(by: paragraphs.joined().joined(separator: "\n"), of: earlier)
+    package mutating func keep(_ earlier: String, isUnread: Bool = false) -> Int? {
+        let missed = PageImageText.lettersMissed(
+            by: paragraphs.joined().joined(separator: "\n"), of: earlier, isUnread: isUnread
+        )
         if missed != nil { earlierText = earlier }
         return missed
     }
@@ -135,10 +137,14 @@ package enum PageImageText {
     /// page has no fewer than before, but for a few that another macOS or iOS
     /// may see in a drawing. A page of Japanese that was read as Latin letters
     /// has fewer of its own, and is none the poorer (B224).
-    package static func lettersMissed(by text: String, of earlier: String) -> Int? {
+    /// - Parameter isUnread: Whether recognition stopped on the page this time
+    ///   (B252). It then keeps any letter it has: a PDF page's own text can
+    ///   hide that a few words of its picture are missing.
+    package static func lettersMissed(by text: String, of earlier: String, isUnread: Bool = false) -> Int? {
         /// How many letters and digits `text` has.
         func letters(in text: String) -> Int { text.count(where: { $0.isLetter || $0.isNumber }) }
         let before = letters(in: earlier), missed = before - letters(in: text)
+        if isUnread { return before > 0 ? max(missed, 0) : nil }
         guard 20 * missed > before, !PageScripts.othersAre(in: text) || PageScripts.othersAre(in: earlier) else { return nil }
         return missed
     }

@@ -70,13 +70,20 @@ package struct PDFExtractionDiagnostics: Equatable, Sendable {
     package var ocrUnavailableReason: String?
     /// What the pages are: a PDF's unless said otherwise.
     package var medium: Medium
+    /// How text recognition stopped during this extraction, when it did
+    /// (B252): the pages it left unread are read at the next launch.
+    package var recognitionStop: TextRecognitionStop?
 
     /// Diagnostics for `pages` of `medium`, with OCR unavailable for
     /// `ocrUnavailableReason` when one is given.
-    package init(pages: [PDFPageDiagnosis] = [], ocrUnavailableReason: String? = nil, medium: Medium = .pdf) {
+    package init(
+        pages: [PDFPageDiagnosis] = [], ocrUnavailableReason: String? = nil, medium: Medium = .pdf,
+        recognitionStop: TextRecognitionStop? = nil
+    ) {
         self.pages = pages
         self.ocrUnavailableReason = ocrUnavailableReason
         self.medium = medium
+        self.recognitionStop = recognitionStop
     }
 
     // MARK: Page Lists
@@ -115,6 +122,12 @@ package struct PDFExtractionDiagnostics: Equatable, Sendable {
         }
     }
 
+    /// Whether recognition stopped (B252) and the page at `index` was not read
+    /// in full, so that this reading says nothing of the words it has.
+    package func wasLeftByStop(pageAt index: Int) -> Bool {
+        recognitionStop != nil && pages[index].couldNotRunReason != nil
+    }
+
     /// Whether every page was read in full: OCR ran wherever a page needed
     /// it. A page OCR found nothing on was still read.
     package var isComplete: Bool { pagesWhereOCRCouldNotRun.isEmpty }
@@ -133,10 +146,21 @@ package struct PDFExtractionDiagnostics: Equatable, Sendable {
     /// whose every word is pictured, says it without the clause about text
     /// in images: "Text recognition could not read 1 of 3 pages: page 2
     /// (its picture could not be decoded)." (`PageImageWording.pagesNotRead`).
+    /// Recognition that stopped is told first, what helps with it before the
+    /// pages, unless it works again, and that they are read when the app next
+    /// starts after them.
     /// Each case is a whole sentence of its own (FR34): "its" or "their"
     /// agrees with how many pages it names, and a page's reason inside the
     /// parentheses is a parser's English.
     package var problem: String? {
+        guard let recognitionStop else { return unreadPagesProblem }
+        let pages = unreadPagesProblem.map { [$0, TextRecognitionStop.readsPagesLater] } ?? []
+        let said = [recognitionStop.advice].compactMap { $0 } + pages
+        return said.isEmpty ? nil : SentenceWording.joined(said)
+    }
+
+    /// `problem`'s sentence for the pages OCR could not run on.
+    private var unreadPagesProblem: String? {
         let failed = pagesWhereOCRCouldNotRun
         guard !failed.isEmpty else { return nil }
         if medium == .pictures {
