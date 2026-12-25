@@ -665,6 +665,40 @@ final class SyncChangedContentTests: XCTestCase {
         XCTAssertEqual(manifests(world).count, 2)
     }
 
+    /// TextMouth is stopped right after it recorded the Mac's version, before the package's pointer names it. The book,
+    /// edited again before the next sync, was changed on one device only: nobody is told of two, and no copy is kept (B236).
+    func testAnEditAfterAStopThatCutAnUploadShortIsNoConflict() async throws {
+        let world = try await makeWorld()
+        let (mac, folder) = try restartMac(of: world)
+        try write("The book, with one chapter more.", as: Name.book, in: world.macPackage)
+        folder.setUpload(.uploading)
+        await sync(mac)
+        folder.setUpload(.uploaded)
+        // The step after the record lists the package's files, which it can't while a link is among them.
+        let link = world.macPackage.appendingPathComponent("link.txt")
+        mac.host.afterLookup = {
+            do { try FileManager.default.createSymbolicLink(at: link, withDestinationURL: world.folder) } catch { XCTFail("\(error)") }
+        }
+        mac.center.moment(.active)
+        await mac.center.waitUntilIdle()
+        await mac.center.waitUntilBackupEnds()
+        try FileManager.default.removeItem(at: link)
+        let stopped = StoreFetch.pointer(in: world.macPackage)
+        XCTAssertNotNil(stopped?.recording, "the record is made, and the pointer still names the version before it")
+
+        let newest = "The book, with two chapters more."
+        try write(newest, as: Name.book, in: world.macPackage)
+        await sync(mac)
+        await sync(mac)
+        await sync(world.phone)
+        XCTAssertEqual(try keptFileNames(in: world.macPackage), [])
+        XCTAssertFalse(mac.host.updates.contains(where: \.keptBothFiles))
+        XCTAssertNil(StoreFetch.pointer(in: world.macPackage)?.recording)
+        XCTAssertEqual(text(of: Name.book, in: world.macPackage), newest)
+        XCTAssertEqual(text(of: Name.book, in: world.phonePackage), newest)
+        XCTAssertEqual(manifests(world).count, 3)
+    }
+
     /// A book moved to another folder, or replaced, while others are copied before it: its turn finds nothing where the
     /// scan saw it. That refused the book until the next launch; the sync after it copies the book from where it is.
     func testABookMovedBeforeItsTurnGoesUpAtTheNextSync() async throws {

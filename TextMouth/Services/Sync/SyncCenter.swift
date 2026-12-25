@@ -1220,8 +1220,14 @@ struct SyncCenterEnvironment {
         }
         // A removal can precede the recorder. Check the current row too, then
         // let the engine check for a removal or competing version in one step.
-        guard await stillBackingUp(id, in: waiting.package, with: engine),
-              (try? await engine.recordContent(
+        guard await stillBackingUp(id, in: waiting.package, with: engine) else {
+            await self.forgetAwaiting(id)
+            return
+        }
+        // A stop between the record and the pointer isn't to pass for another device's version (B236). A pointer that
+        // can't be written now stays as it was, and the version is recorded all the same.
+        try? StoreFetch.noteRecording(waiting.result.manifestName, in: waiting.package)
+        guard (try? await engine.recordContent(
                   waiting.content, for: id, replacing: waiting.replaces, scanned: waiting.scanned, joining: waiting.joining
               )) == true else {
             await self.forgetAwaiting(id)

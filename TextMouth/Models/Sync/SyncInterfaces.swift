@@ -567,5 +567,25 @@ struct StorePointer: Codable, Equatable, Sendable {
     /// earlier wrote last hasn't got it, since they pass over a key they don't know, and only for that one may a file be
     /// gone because TextMouth replaced it and didn't say (`replacedUnnoted`, B235).
     var notesDeletions: Bool?
+    /// What this device was doing with the package, so that a stop between two of its steps isn't taken for a change that
+    /// a person made here (B236). TextMouth 0.6.11 and earlier pass over both, and drop them when they write the pointer.
+    var recording: Recording?
+    var arriving: Arrival?
+
+    /// The version made from this package's files that is about to become the book's newest. What the package holds is
+    /// that version, or was changed since, even while `manifest` names the one before it.
+    struct Recording: Codable, Equatable, Sendable {
+        var manifest: String
+        /// True once Replace Existing has handed this pointer to a new package, which has none of that version's files.
+        var isReplaced: Bool?
+    }
+
+    /// Another device's version on its way into this package.
+    struct Arrival: Codable, Equatable, Sendable {
+        /// Its files, as they are listed once they are in place.
+        var files: [File]
+        /// True where both devices had changed the book's file, until the listener is told (B161).
+        var keptBothFiles: Bool?
+    }
     static let fileName = ".storeCopy.json"
 }

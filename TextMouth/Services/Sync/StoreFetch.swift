@@ -378,6 +378,17 @@ struct StoreFetch: Sendable {
         }
     }
 
+    /// Notes that the version called `manifest`, made from the files of the package at `package`, is about to become the
+    /// book's newest (`StorePointer.recording`). A stop before `StoreBackup.markUploaded` then leaves a pointer that says
+    /// whose version that is (`afterStop`).
+    static func noteRecording(_ manifest: String, in package: URL) throws {
+        try justDeleted.withLock { noted in
+            guard var pointer = storedPointer(in: package), pointer.manifest != manifest else { return }
+            pointer.recording = StorePointer.Recording(manifest: manifest)
+            try write(pointer, in: package, noting: &noted)
+        }
+    }
+
     /// Writes `pointer` atomically in the package at `package`, with what TextMouth has deleted there meanwhile. It lists
     /// what is there now, or was read by `pointer(in:)`, which has noted what an older TextMouth replaced: from here on a
     /// file that goes without a note is lost (`StorePointer.notesDeletions`). A pointer written again as it was stored,
