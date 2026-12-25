@@ -104,6 +104,14 @@ final class XLSXReaderTests: XCTestCase {
         ])
     }
 
+    /// A boolean written out as another program writes it is read as the
+    /// value it is, and one without a value as an empty cell (FU13).
+    func testABooleanWrittenOutIsReadByItsValue() throws {
+        let cells = [("A1", "true"), ("B1", "false"), ("C1", " TRUE "), ("D1", "")].map { "<c r=\"\($0)\" t=\"b\"><v>\($1)</v></c>" }
+        let rows = "<row r=\"1\">\(cells.joined())<c r=\"E1\" t=\"b\"/>\(xlsxText("F1", "end"))</row>"
+        XCTAssertEqual(try xlsxLines(sheets: [XLSXTestSheet(name: "Ticks", rows: rows)]), ["# Ticks", "true, false, true, , , end"])
+    }
+
     /// Numbers are read by the number format of their cell's style, so a
     /// date serial is a date, in the workbook's 1900 or 1904 system.
     func testNumbersAreReadByTheirStylesFormat() throws {

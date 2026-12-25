@@ -78,6 +78,48 @@ final class ODSReaderTests: XCTestCase {
         XCTAssertEqual(lines[5], "only an attribute, #DIV/0!, no type")
     }
 
+    /// A boolean whose cell has a number format with words of its own is
+    /// read by what the sheet shows, whether the cell, its row, or its column
+    /// names the style (FU13). A format without words shows only TRUE, in the
+    /// language of whoever saved the file.
+    func testABooleansOwnFormatIsReadAsShown() throws {
+        let styles = """
+            <number:boolean-style style:name="N99"><number:boolean/></number:boolean-style>\
+            <number:boolean-style style:name="N1"><number:text>Is it so? </number:text><number:boolean/></number:boolean-style>\
+            <number:number-style style:name="N2"><number:text>No</number:text>\
+            <style:map style:condition="value()=1" style:apply-style-name="N2P0"/></number:number-style>\
+            <number:number-style style:name="N3"><style:map style:condition="value()=1" style:apply-style-name="N2P0"/></number:number-style>\
+            <number:number-style style:name="N0"><number:number number:min-integer-digits="1"/></number:number-style>\
+            <style:style style:name="plain" style:family="table-cell" style:data-style-name="N99"/>\
+            <style:style style:name="asked" style:family="table-cell" style:data-style-name="N1"/>\
+            <style:style style:name="yes" style:family="table-cell" style:data-style-name="N2"/>\
+            <style:style style:name="chosen" style:family="table-cell" style:data-style-name="N3"/>\
+            <style:style style:name="general" style:family="table-cell" style:data-style-name="N0"/>\
+            <style:style style:name="bold" style:family="table-cell"/>
+            """
+        /// A true cell that shows `text`, in the cell style `style`.
+        func cell(_ text: String?, _ style: String? = nil) -> String {
+            odsCell(text, type: "boolean", "office:boolean-value=\"true\"" + (style.map { " table:style-name=\"\($0)\"" } ?? ""))
+        }
+        let columns = "<table:table-column table:number-columns-repeated=\"2\"/><table:table-column table:default-cell-style-name=\"yes\"/>"
+        let rows = odsRow(cell("Is it so? TRUE", "asked") + cell("Yes", "yes") + cell("On", "chosen"))
+            + odsRow(cell("WAHR", "plain") + cell("VRAI", "general") + cell("SANT", "bold"))
+            + odsRow(cell("PRAVDA") + cell(nil, "yes") + cell("Yes"))
+            + odsRow(cell("Yes") + cell("TOSI", "plain"), "table:default-cell-style-name=\"yes\"")
+        XCTAssertEqual(
+            try odsLines(odsTable("Answers", rows, columns: columns), styles: styles),
+            ["# Answers", "Is it so? TRUE, Yes, On", "true, true, true", "true, true, Yes", "Yes, true"]
+        )
+    }
+
+    /// A boolean whose value is neither true nor false is read by what the
+    /// sheet shows, and as an empty cell when it shows nothing.
+    func testABooleanWithAnotherValueIsReadAsShown() throws {
+        let cells = ["1", "maybe", ""].map { odsCell("shown", type: "boolean", "office:boolean-value=\"\($0)\"") }
+            + [odsCell("no value", type: "boolean"), odsCell(type: "boolean", "office:boolean-value=\"maybe\""), odsCell("end")]
+        XCTAssertEqual(try odsLines(odsTable("Odd", odsRow(cells.joined()))), ["# Odd", "shown, shown, shown, no value, , end"])
+    }
+
     /// A cell's paragraphs are joined, with its spaces, tabs, and line
     /// breaks as spaces; a comment, a drawing, and a phonetic guide are not
     /// the cell's words.

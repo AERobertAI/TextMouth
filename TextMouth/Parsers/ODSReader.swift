@@ -13,7 +13,8 @@ import TextMouthBase
 /// - each row's cells: a string by its paragraphs, a date by its
 ///   `office:date-value` (written as `SheetCellFormatter` writes a date, in
 ///   the listener's language, not in the digits the cell shows), a boolean
-///   by its `office:boolean-value` in the words for true and false, and a
+///   by its `office:boolean-value` in the words for true and false, unless
+///   its own number format gives it other words ("Yes"), and a
 ///   number, percentage, currency, or time by the text the
 ///   spreadsheet shows for it, or by its stored value when the file gives
 ///   no text. A formula is read by that same cached value, never computed;
@@ -106,6 +107,13 @@ package final class ODSContentReader: ODTXMLReader {
     private var hiddenTableStyles: Set<String> = []
     /// The table style being read, when one is.
     private var tableStyle: String?
+    /// The number format (a data style's name) of each cell style that names one.
+    private var formatsOfCellStyles: [String: String] = [:]
+    /// The number formats with text of their own, or that choose another
+    /// format by the value: `"Yes";"No"` is one of each.
+    private var wordedFormats: Set<String> = []
+    /// The number format being read, when one is, and the text read of it.
+    private var openFormat: (name: String, text: String)?
 
     // MARK: The table being read
 
@@ -116,6 +124,9 @@ package final class ODSContentReader: ODTXMLReader {
     private var hiddenColumns = IndexSet()
     /// The column the next `table:table-column` describes.
     private var describedColumn = 0
+    /// The columns whose cells have a worded format unless they or their row
+    /// name another style.
+    private var wordedColumns = IndexSet()
     /// Whether the open table's first row has begun, when its columns are
     /// all described and the sheet is begun in the writer.
     private var hasBegunRows = false
@@ -125,6 +136,9 @@ package final class ODSContentReader: ODTXMLReader {
     private var rowIndex = 0
     /// How many rows the row being read stands for.
     private var rowRepeat = 1
+    /// Whether the row's cells that name no style have a worded format; nil
+    /// when the row names none either, and their columns say.
+    private var rowIsWorded: Bool?
     /// The column of the cell being read, counted from 0.
     private var columnIndex = 0
     /// The cells of the row being read that hold words.
@@ -168,6 +182,13 @@ package final class ODSContentReader: ODTXMLReader {
             if writer == nil { finishEarly() }
         case "style:style":
             tableStyle = attributes["style:family"] == "table" ? attributes["style:name"] : nil
+            if attributes["style:family"] == "table-cell", let style = attributes["style:name"] {
+                formatsOfCellStyles[style] = attributes["style:data-style-name"]
+            }
+        case "number:boolean-style", "number:number-style":
+            openFormat = attributes["style:name"].map { ($0, "") }
+        case "style:map":
+            if let openFormat { wordedFormats.insert(openFormat.name) }
         case "style:table-properties":
             if let tableStyle, attributes["table:display"] == "false" { hiddenTableStyles.insert(tableStyle) }
         case "table:table":
@@ -176,6 +197,9 @@ package final class ODSContentReader: ODTXMLReader {
             let count = Self.repeatCount(attributes["table:number-columns-repeated"])
             if Self.isHidden(attributes["table:visibility"]) {
                 hiddenColumns.insert(integersIn: describedColumn..<(describedColumn + count))
+            }
+            if isWorded(cellStyle: attributes["table:default-cell-style-name"]) == true {
+                wordedColumns.insert(integersIn: describedColumn..<(describedColumn + count))
             }
             describedColumn += count
         case "table:table-row" where tableDepth == 1:
@@ -209,6 +233,9 @@ package final class ODSContentReader: ODTXMLReader {
         switch name {
         case "style:style":
             tableStyle = nil
+        case "number:boolean-style", "number:number-style":
+            if let openFormat, openFormat.text.contains(where: { !$0.isWhitespace }) { wordedFormats.insert(openFormat.name) }
+            openFormat = nil
         case "text:p", "text:h":
             if let text = paragraph, cellAttributes != nil {
                 paragraphs.append(text)
@@ -229,6 +256,8 @@ package final class ODSContentReader: ODTXMLReader {
     package override func characters(_ text: String) {
         if paragraph != nil {
             paragraph? += text
+        } else if openFormat != nil {
+            openFormat?.text += text
         } else if writer == nil {
             names.characters(text)
         }
@@ -247,6 +276,7 @@ package final class ODSContentReader: ODTXMLReader {
         tableName = attributes["table:name"] ?? ""
         hiddenColumns = IndexSet()
         describedColumn = 0
+        wordedColumns = IndexSet()
         hasBegunRows = false
         rowIndex = 0
     }
@@ -260,6 +290,7 @@ package final class ODSContentReader: ODTXMLReader {
             hasBegunRows = true
         }
         rowRepeat = Self.repeatCount(attributes["table:number-rows-repeated"])
+        rowIsWorded = isWorded(cellStyle: attributes["table:default-cell-style-name"])
         columnIndex = 0
         cells.removeAll(keepingCapacity: true)
         if Self.isHidden(attributes["table:visibility"]) || writer?.wantsMoreRows != true {
@@ -315,8 +346,11 @@ package final class ODSContentReader: ODTXMLReader {
             return formatter.dateText(date.date, showing: date.parts)
         case "boolean":
             // The stored value, in the words every spreadsheet says (FU13):
-            // the text shown is "TRUE" in the language of whoever saved it.
-            guard let value = attributes["office:boolean-value"] else { return shown }
+            // the text shown is "TRUE" in the language of whoever saved it,
+            // unless the cell's own format words it ("Yes", "On").
+            let hasItsOwnWords = isWorded(cellStyle: attributes["table:style-name"]) ?? rowIsWorded ?? wordedColumns.contains(columnIndex)
+            guard let value = attributes["office:boolean-value"], ["true", "false"].contains(value),
+                  shown.isEmpty || !hasItsOwnWords else { return shown }
             return formatter.text(of: .boolean(value == "true"))
         case _ where !shown.isEmpty:
             return shown
@@ -332,6 +366,12 @@ package final class ODSContentReader: ODTXMLReader {
         default:
             return attributes["office:string-value"] ?? ""
         }
+    }
+
+    /// Whether the cell style named `cellStyle` has a worded format; nil
+    /// when no style is named. The styles come before the tables.
+    private func isWorded(cellStyle: String?) -> Bool? {
+        cellStyle.map { style in formatsOfCellStyles[style].map(wordedFormats.contains) ?? false }
     }
 
     // MARK: Attribute values
