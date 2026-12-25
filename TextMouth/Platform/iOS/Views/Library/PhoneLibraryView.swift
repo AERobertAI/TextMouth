@@ -341,9 +341,9 @@ struct PhoneLibraryView: View {
             guard closing.origin == .library, rows.rowIDs.contains(.book(closing.bookID)) else { return }
             requestFocus(.row(.book(closing.bookID)))
         }
-        // The audio editor closing returns VoiceOver's focus to the row of the book it edited, where this screen lists it.
+        // The audio editor closing returns VoiceOver's focus to the row of the book it edited, showing its folder if need be.
         .onReceive(PhoneAudioEditorHub.shared.closedBooks) { bookID in
-            if rows.rowIDs.contains(.book(bookID)) { requestFocus(.row(.book(bookID))) }
+            returnFromAudioEditor(to: bookID)
         }
         // The editor that a row's Edit Text… or Edit Manifest… opened returns focus to that row as it closes (FR84).
         .onReceive(PhoneFileEditorHub.shared.closed) { closing in
@@ -915,6 +915,7 @@ struct PhoneLibraryView: View {
     /// now in its place, or the Continue row.
     private func arrive() {
         followViews(in: LibraryViewDefinitionStore.shared.list, opening: !hasAppeared)
+        let wanted = takePendingRow()
 
         guard hasAppeared else {
             hasAppeared = true
@@ -930,6 +931,12 @@ struct PhoneLibraryView: View {
                     isCurrent: folderHistory.arrivalIsCurrent(at: rows.location.folderPath)
                 )
             }
+            if let wanted { requestFocus(.row(wanted)) }
+            return
+        }
+        if let wanted {
+            rowLeft = nil
+            requestFocus(.row(wanted))
             return
         }
         if !isFolderScreen, let number = model.pendingViewNumber {
@@ -952,6 +959,31 @@ struct PhoneLibraryView: View {
         } else if rows.continueRow != nil {
             requestFocus(.continueRow)
         }
+    }
+
+    /// The row this screen was shown to put VoiceOver on (`PhoneAppModel.pendingRowFocus`), taken once, when this screen
+    /// is the one showing and lists it.
+    private func takePendingRow() -> PhoneRowID? {
+        guard let wanted = model.pendingRowFocus,
+              PhoneRoute.showsLibrary(at: rows.location.folderPath, on: model.path) else { return nil }
+        model.pendingRowFocus = nil
+        return rows.rowIDs.contains(wanted) ? wanted : nil
+    }
+
+    /// The audio editor has closed on the book `bookID`. The Library screen on top puts VoiceOver on the book's row; where
+    /// it has none, as when the book was opened from Continue while it sits in a folder, it shows the book's folder, whose
+    /// screen puts VoiceOver on the row there (FU28, the user's answer to question 28). A screen covered by another does
+    /// nothing.
+    private func returnFromAudioEditor(to bookID: UUID) {
+        guard PhoneRoute.showsLibrary(at: rows.location.folderPath, on: model.path) else { return }
+        if rows.rowIDs.contains(.book(bookID)) {
+            requestFocus(.row(.book(bookID)))
+            return
+        }
+        guard let folder = library.bookByID(bookID)?.folderPath, folder != rows.location.folderPath,
+              library.library.folders.contains(where: { $0.fullPath == folder }) else { return }
+        model.pendingRowFocus = .book(bookID)
+        model.path = PhoneRoute.showingFolder(folder)
     }
 
     /// What happened to the export card (`PhoneExportCardFocus` decides): the card appearing is noted, for the dismissal of

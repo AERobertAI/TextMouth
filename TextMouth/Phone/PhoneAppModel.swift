@@ -51,6 +51,9 @@ final class PhoneAppModel: ObservableObject {
     #if os(iOS)
     /// A folder's numbered view command, consumed by the root on return.
     var pendingViewNumber: Int?
+    /// A row for the next folder screen to put VoiceOver on as it arrives
+    /// (FU28: the folder of a book whose audio editor has closed).
+    var pendingRowFocus: PhoneRowID?
     #endif
 
     /// Search Library's searches and results (DR01), made when the screen
