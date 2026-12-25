@@ -541,6 +541,33 @@ final class FormattedTextFollowingTests: XCTestCase {
         }
     }
 
+    /// With Play from VoiceOver's place on, the iPhone's plain paragraphs are
+    /// VoiceOver's own elements, so that a swipe onto one gives it the page's
+    /// focus. A heading, a picture, and a paragraph with a page break in it
+    /// keep what they are to VoiceOver, as does every paragraph with the
+    /// setting off, and on the Mac, whose VoiceOver moves the keyboard focus.
+    func testPlainParagraphsTellOfSwipesOnlyWithPlayFromVoiceOversPlaceOn() async throws {
+        for landingsAreTold in [true, false] {
+            let sample = Fixtures.sample()
+            let host = FormattedTextHost(chapters: [sample.chapter])
+            defer { host.takeDown() }
+            host.coordinator.landingsAreTold = landingsAreTold
+            host.following.playsFromVoiceOverPlace = true
+            guard await host.load(place(0)) else { return }
+
+            /// The ids of the paragraphs with the role that makes them one element.
+            func telling() async -> [String]? {
+                await host.script("return Array.from(document.querySelectorAll('[role=text]'), (element) => element.id)") as? [String]
+            }
+            var found = await telling()
+            XCTAssertEqual(found, landingsAreTold ? ["b1", "b2", "b5", "b7", "b8"] : [])
+            host.following.playsFromVoiceOverPlace = false
+            host.coordinator.settingsChanged()
+            found = await telling()
+            XCTAssertEqual(found, [])
+        }
+    }
+
     /// Several skips right after each other make one landing, at the last
     /// one's place. The pages between are not shown, not even with Move
     /// VoiceOver to the spoken paragraph on, as the reader tells of each.

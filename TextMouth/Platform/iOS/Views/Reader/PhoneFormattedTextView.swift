@@ -133,8 +133,9 @@ struct PhoneFormattedTextView: UIViewRepresentable {
 ///   that VoiceOver left, and catches up with the speech; where the app can
 ///   read no element, the view holds still;
 /// - each focus the page reports, which comes with a landing the app asked
-///   for and with one on a button of the page, and never with a swipe to
-///   other words.
+///   for and with one on a button of the page, and with a swipe to other
+///   words only while Play from VoiceOver's place is on
+///   (`FormattedTextCoordinator.tellOfSwipes()`).
 ///
 /// While VoiceOver is in the text, it does what the plain text does with
 /// VoiceOver on it (`PhoneBookTextView`): the screen stays awake, since a

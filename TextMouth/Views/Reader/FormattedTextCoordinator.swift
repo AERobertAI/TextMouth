@@ -298,6 +298,10 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// if VoiceOver was on that paragraph already, since it then reads nothing.
     var sayIfVoiceOverStays: (() -> Void)?
 
+    /// Whether the page's plain paragraphs tell of VoiceOver's swipes
+    /// (`tellOfSwipes()`).
+    private var tellsOfSwipes = false
+
     /// Where that block stands in the chapter's reading text; nil for none.
     private var focusedBlockRange: Range<Int>? {
         guard let focusedBlock, let blocks = chapter?.blocks, blocks.indices.contains(focusedBlock) else { return nil }
@@ -748,8 +752,9 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// the app that it did and not on which.
     ///
     /// The page's own focus tells the block, and comes just before a landing
-    /// the app asked for, and one on a button. A landing without it is the
-    /// listener's move to other words, whose block is unknown from then on: a skip then
+    /// the app asked for, one on a button, and one on a paragraph that tells
+    /// of swipes (`tellOfSwipes()`). A landing without it is the listener's
+    /// move to other words, whose block is unknown from then on: a skip then
     /// takes VoiceOver to its paragraph wherever it is, and Play from
     /// VoiceOver's place plays from where speech stopped.
     func voiceOverMovedInText() {
@@ -786,6 +791,17 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         voiceOverFocusLog("FORMATTED_FOCUS stays=\(focusedBlock ?? -1)")
         sayIfVoiceOverStays?()
         sayIfVoiceOverStays = nil
+    }
+
+    /// With Play from VoiceOver's place on, has each plain paragraph tell of
+    /// VoiceOver's swipe onto it by the page's focus, where VoiceOver's
+    /// landings are told without their paragraph
+    /// (`FormattedTextScript`'s `tellOfSwipes`).
+    private func tellOfSwipes() {
+        guard isReady, landingsAreTold, let tells = reader?.following().playsFromVoiceOverPlace,
+              tells != tellsOfSwipes else { return }
+        tellsOfSwipes = tells
+        call("return textmouth.tellOfSwipes(tells)", ["tells": tells]) // l10n: no (script)
     }
 
     /// VoiceOver left the text, on the iPhone: the view catches up with
@@ -947,6 +963,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             load(chapter, index: shown.chapterIndex, window: shown.window)
             return
         }
+        tellOfSwipes()
         guard reader.following() != paintedFollowing else { return }
         follow()
     }
@@ -1086,6 +1103,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         scrollsOnNextPaint = true
         focusedBlock = nil
         endWaitForVoiceOver()
+        tellsOfSwipes = false
         partButtonHasFocus = false
         linkHasFocus = false
         lastClick = nil
@@ -1295,6 +1313,8 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     private func becomeReady() {
         isReady = true
         reloadAwaitsReady = false
+        // Before VoiceOver comes to a paragraph, which this makes another element.
+        tellOfSwipes()
         follow()
     }
 

@@ -191,6 +191,13 @@ enum FormattedTextScript {
     ///   up first, so that VoiceOver comes back from where a swipe took it,
     ///   which moves no focus on the iPhone. It answers whether the block
     ///   took it.
+    /// - `tellOfSwipes(tells)`: with `tells`, gives each plain paragraph
+    ///   `role="text"`, and without it takes that role away again. WebKit
+    ///   shows the iPhone's VoiceOver a paragraph's texts, never the
+    ///   paragraph, and gives none of them focus; with that role VoiceOver is
+    ///   on the paragraph itself, which a swipe then gives focus. Its texts
+    ///   become one item, so a paragraph that holds a link, a picture, or
+    ///   anything else VoiceOver goes to or says by itself stays as it is.
     /// - `state(full)`: what the page holds, for tests and diagnosis: the
     ///   highlights' text, the blocks with `aria-current`, the live regions
     ///   (always none), and the count of document changes other than
@@ -952,6 +959,22 @@ enum FormattedTextScript {
         return document.activeElement === block.element;
       }
 
+      // What stays an item, a line, or a voice of its own to VoiceOver.
+      const apart = 'a,br,button,input,select,textarea,img,svg,math,audio,video,canvas,object,iframe,details,table,'
+        + 'ul,ol,dl,[role],[lang],[tabindex],[aria-label],[aria-labelledby],[aria-hidden]';
+      // The paragraphs this script gave their role.
+      const telling = new Set();
+      function tellOfSwipes(tells) {
+        telling.forEach((element) => element.removeAttribute('role'));
+        telling.clear();
+        for (const {element} of tells ? blocks : []) {
+          if (element.localName !== 'p' || element.hasAttribute('role') || element.querySelector(apart)) { continue; }
+          element.setAttribute('role', 'text');
+          telling.add(element);
+        }
+        return telling.size;
+      }
+
       function state(full) {
         const texts = (highlight) => highlight ? Array.from(highlight, (range) => range.toString()) : [];
         const result = {
@@ -1024,7 +1047,7 @@ enum FormattedTextScript {
       }, {passive: true});
 
       window.textmouth = {
-        setup: setup, show: show, focusBlock: focusBlock, state: state,
+        setup: setup, show: show, focusBlock: focusBlock, tellOfSwipes: tellOfSwipes, state: state,
         prepare: prepare, setupAligned: setupAligned, goToAnchor: goToAnchor, focusLink: focusLink
       };
     })();
