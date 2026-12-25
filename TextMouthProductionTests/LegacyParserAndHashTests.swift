@@ -210,6 +210,78 @@ final class LegacyHTMLToMarkdownTests: XCTestCase {
         XCTAssertGreaterThan(result.count, 1_000)
         XCTAssertTrue(result.contains("#"))
     }
+
+    // MARK: - A List's Own Numbers (FU113)
+
+    /// The numbers the lists of `html` begin at once its Markdown is parsed,
+    /// and the words the reading text holds.
+    private func lists(in html: String) throws -> (starts: [Int], words: String) {
+        let markdown = try HTMLToMarkdownConverter.convert(html)
+        let parsed = try MarkdownDocParser.parseChapterWithStructure(markdown: markdown, title: "Page")
+        let starts = parsed.structure.events.compactMap { event -> Int? in
+            if case .open(.list(true, let start)) = event { return start }
+            return nil
+        }
+        return (starts, parsed.chapter.text.split(whereSeparator: \.isWhitespace).joined(separator: " "))
+    }
+
+    /// Checks each page of `cases` for the starts and the words it should have.
+    private func assertLists(_ cases: [(html: String, starts: [Int], words: String)], line: UInt = #line) throws {
+        for one in cases {
+            let found = try lists(in: one.html)
+            XCTAssertEqual(found.starts, one.starts, one.html, line: line)
+            XCTAssertEqual(found.words, one.words, one.html, line: line)
+        }
+    }
+
+    /// A page's `start` is its list's first number, whatever stands before the
+    /// list, and no number becomes a word of the text.
+    func testAListBeginsAtThePagesStart() throws {
+        try assertLists([
+            (#"<ol start="5"><li>Five</li><li>Six</li></ol>"#, [5], "Five Six"),
+            (#"<ol><li>A</li></ol><p>Note</p><ol start="2"><li>B</li></ol>"#, [1, 2], "A Note B"),
+            (#"<ol><li>A</li><li>B</li></ol><ol start="7"><li>C</li></ol>"#, [1, 7], "A B C"),
+            (#"<ol start="4"><li>A</li></ol><ol><li>B</li></ol>"#, [4, 1], "A B"),
+            (#"<div>Then:<ol start="3"><li>C</li></ol></div>"#, [3], "Then: C"),
+            (#"<ol start="2"><li>A<ol start="6"><li>a</li></ol></li><li>B</li></ol>"#, [2, 6], "A a B"),
+            (#"<ol start="0"><li>A</li><li>B</li></ol>"#, [0], "A B"),
+            (#"<ol type="a" start="3"><li>A</li></ol>"#, [3], "A"),
+        ])
+    }
+
+    /// An item's `value`, and a list that counts down, begin a list wherever
+    /// Markdown's counting on would say another number.
+    func testAnItemsValueAndAReversedListKeepTheirNumbers() throws {
+        try assertLists([
+            (#"<ol><li>A</li><li value="9">B</li><li>C</li></ol>"#, [1, 9], "A B C"),
+            (#"<ol start="5"><li>A</li><li value="2">B</li></ol>"#, [5, 2], "A B"),
+            ("<ol reversed><li>C</li><li>B</li><li>A</li></ol>", [3, 2, 1], "C B A"),
+            (#"<ol reversed start="10"><li>J</li><li>I</li></ol>"#, [10, 9], "J I"),
+            (#"<ol reversed start="1"><li>A</li><li>B</li><li>C</li></ol>"#, [1, 0, 0], "A B C"),
+            (#"<ul><li value="9">A</li></ul>"#, [], "A"),
+        ])
+    }
+
+    /// A number that is none, or that Markdown cannot write, is passed over,
+    /// and none of them traps or becomes a word.
+    func testAHostileListNumberIsPassedOver() throws {
+        try assertLists([
+            (#"<ol start="-3"><li>A</li><li>B</li></ol>"#, [1], "A B"),
+            (#"<ol start="99999999999999999999"><li>A</li></ol>"#, [1], "A"),
+            (#"<ol start="1000000000"><li>A</li></ol>"#, [1], "A"),
+            (#"<ol start="999999999"><li>A</li><li>B</li></ol>"#, [999_999_999, 999_999_999], "A B"),
+            (#"<ol><li value="9223372036854775807">A</li><li>B</li></ol>"#, [1], "A B"),
+            (#"<ol start="five"><li value="">A</li></ol>"#, [1], "A"),
+            (#"<ol start=" 4th"><li>A</li></ol>"#, [4], "A"),
+        ])
+    }
+
+    /// A list numbered 1, 2, 3 is written as it was before, so no stored book
+    /// changes for it.
+    func testAPlainListsMarkdownIsUnchanged() throws {
+        let markdown = try HTMLToMarkdownConverter.convert(#"<ol start="1"><li>A</li><li value="2">B</li></ol><ol><li>C</li></ol>"#)
+        XCTAssertEqual(markdown.split(separator: "\n").map(String.init), ["1. A", "2. B", "1. C"])
+    }
 }
 
 /// The digest TextMouth stores as each book's identity (`md5Hash` in

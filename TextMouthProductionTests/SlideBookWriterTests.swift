@@ -106,11 +106,6 @@ final class SlideBookWriterTests: XCTestCase {
         XCTAssertFalse(words.contains("5.") || words.contains("1)") || words.contains("9."), words)
     }
 
-    /// A web page's own `start` is not TextMouth's: its list is numbered as before.
-    func testAPagesOwnStartIsNumberedAsBefore() throws {
-        XCTAssertEqual(try HTMLToMarkdownConverter.convert("<ol start=\"5\"><li>A</li></ol>").trimmingCharacters(in: .newlines), "1. A")
-    }
-
     /// Without pages the same words are written, and no page.
     func testWithoutPagesNoPageIsWritten() throws {
         let html = SlideBookWriter.html(of: deck, includesPages: false)

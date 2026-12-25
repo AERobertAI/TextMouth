@@ -212,6 +212,15 @@ package enum HTMLToMarkdownConverter {
         }
     }
 
+    /// What the numbered lists written so far ended their numbers with, so
+    /// that a list can be kept apart from the one before it (`convertListItems`).
+    private final class ListNumbering {
+        /// The delimiter of the last numbered list written, nil before any.
+        var delimiter: Character?
+        /// Whether that list's numbers were its own, not 1, 2, 3.
+        var isRenumbered = false
+    }
+
     /// What conversion knows about the position of the node it converts.
     private struct Context {
         /// TOC destinations, keyed by the id (or legacy anchor name) marking them.
@@ -227,6 +236,8 @@ package enum HTMLToMarkdownConverter {
         var includesPages: Bool
         /// The ids whose pages are written already (PG05).
         let writtenPageIDs = WrittenPageIDs()
+        /// What the numbered lists written so far ended their numbers with.
+        let listNumbering = ListNumbering()
         /// Where the page markers that end the buffer being written begin; a
         /// buffer of its own has a `TrailingMarkers` of its own.
         var trailing = TrailingMarkers()
@@ -733,36 +744,62 @@ package enum HTMLToMarkdownConverter {
     static let listStartAttribute = "data-textmouth-list" // l10n: no (generated markup, not interface text)
 
     /// Convert the children of a <ul> or <ol> to Markdown: each list item
-    /// after its bullet, and anything else the list holds (text, or a list
-    /// nested directly inside the list) where it stands between the items,
-    /// as the direct reader reads it, so none of its words are lost.
+    /// after its bullet or number, and anything else the list holds (text, or
+    /// a list nested directly inside the list) where it stands between the
+    /// items, as the direct reader reads it, so none of its words are lost.
+    ///
+    /// A numbered list shows the numbers its page does: `start` and `reversed`
+    /// on the list and `value` on an item (HTML, 4.4.5 and 4.4.8). Markdown
+    /// gives a list its first number alone and counts on from it, so where
+    /// a number does not follow the one before, a new list begins, kept apart
+    /// from the last by a blank line and the other delimiter ("." or ")").
+    /// A list numbered 1, 2, 3 is written as it always was.
     private static func convertListItems(_ listElement: Element, ordered: Bool, into result: inout String, context: Context) {
-        var itemCount = 0
-        // Where the writer says the list begins, and its delimiter.
+        let items = listElement.getChildNodes().filter { child in
+            // A hidden item is not rendered: it must neither leave an empty
+            // bullet nor take a number from the visible items that follow it.
+            (child as? Element).map { isListItem($0) && !context.readingFlow.excludes($0) } ?? false
+        }.count
+        // Where TextMouth's own writer says the list begins, and its delimiter.
         let written = (try? listElement.attr(Self.listStartAttribute)) ?? ""
-        let start = ordered ? Int(written.dropLast()) : nil
-        let delimiter = start != nil && written.hasSuffix(")") ? ")" : "."
+        let writtenStart = ordered ? Int(written.dropLast()) : nil
+        let numbers = !ordered ? [] : writtenStart.map { start in (0..<items).map { start + $0 } }
+            ?? pageNumbers(of: listElement, context: context)
+        let numbering = context.listNumbering
+        let isRenumbered = writtenStart == nil && !numbers.enumerated().allSatisfy { $0.element == $0.offset + 1 }
+        var delimiter: Character = "."
+        if writtenStart != nil {
+            delimiter = written.hasSuffix(")") ? ")" : "."
+        } else if isRenumbered || numbering.isRenumbered {
+            // Markdown would take this list for more of the last one, and
+            // count on from that one's numbers.
+            delimiter = numbering.delimiter == "." ? ")" : "."
+        }
         // A list that begins past 1 cannot interrupt a paragraph, and one
         // after another list must not join it.
-        if start != nil { MarkdownMarkerWriter.ensureBlankLine(&result) }
+        if writtenStart != nil || isRenumbered { MarkdownMarkerWriter.ensureBlankLine(&result) }
+        var itemIndex = 0
         // Content between two items, collected until the next item begins.
         var between = ""
         // Each buffer written apart has a memory of its own for its markers.
         var betweenContext = context
         betweenContext.trailing = TrailingMarkers()
         for child in listElement.getChildNodes() {
-            guard let item = child as? Element, item.tagName().lowercased() == "li" else {
+            guard let item = child as? Element, isListItem(item) else {
                 convertChild(child, into: &between, context: betweenContext)
                 continue
             }
-            // A hidden item is not rendered: it must neither leave an empty
-            // bullet nor take a number from the visible items that follow it.
             guard !context.readingFlow.excludes(item) else { continue }
             appendBlock(between, to: &result)
             between = ""
             betweenContext.trailing = TrailingMarkers()
-            itemCount += 1
-            let bullet = ordered ? "\((start ?? 1) + itemCount - 1)\(delimiter) " : "- "
+            // A number that does not follow the last begins a list of its own.
+            if isRenumbered, itemIndex > 0, numbers[itemIndex] != numbers[itemIndex - 1] + 1 {
+                delimiter = delimiter == "." ? ")" : "."
+                MarkdownMarkerWriter.ensureBlankLine(&result)
+            }
+            let bullet = ordered ? "\(numbers[itemIndex])\(delimiter) " : "- "
+            itemIndex += 1
             var itemContent = ""
             var itemContext = context
             itemContext.trailing = TrailingMarkers()
@@ -775,6 +812,42 @@ package enum HTMLToMarkdownConverter {
                 opening: bullet, continuation: String(repeating: " ", count: bullet.count), to: &result)
         }
         appendBlock(between, to: &result)
+        // After its items, so that a list inside one of them does not count.
+        if ordered {
+            numbering.delimiter = delimiter
+            numbering.isRenumbered = isRenumbered
+        }
+    }
+
+    /// Whether `element` is a list's item.
+    private static func isListItem(_ element: Element) -> Bool {
+        element.tagName().lowercased() == "li"
+    }
+
+    /// The largest number Markdown's list markers can say: nine digits.
+    private static let largestListNumber = 999_999_999
+
+    /// The number each shown item of a page's numbered list has. A number
+    /// Markdown cannot write (less than nought, more than nine digits) or
+    /// that is no number is as if it were not there; counting stops at
+    /// nought and at the largest.
+    private static func pageNumbers(of listElement: Element, context: Context) -> [Int] {
+        /// The number the attribute `name` of `element` gives, by HTML's
+        /// reading of an integer: space, a sign, then the digits it begins with.
+        func number(_ name: String, of element: Element) -> Int? {
+            let value = ((try? element.attr(name)) ?? "").drop(while: \.isWhitespace)
+            let digits = value.drop(while: { $0 == "+" }).prefix { $0.isASCII && $0.isNumber }
+            return value.prefix(2) == "++" ? nil : Int(digits).flatMap { $0 <= largestListNumber ? $0 : nil }
+        }
+        let items = listElement.getChildNodes().compactMap { $0 as? Element }
+            .filter { isListItem($0) && !context.readingFlow.excludes($0) }
+        let isReversed = listElement.hasAttr("reversed")
+        var next = number("start", of: listElement) ?? (isReversed ? items.count : 1)
+        return items.map { item in
+            let shown = number("value", of: item) ?? next
+            next = isReversed ? max(shown - 1, 0) : min(shown + 1, largestListNumber)
+            return shown
+        }
     }
 
     /// Write `content`, the Markdown of a list item or a quotation converted
