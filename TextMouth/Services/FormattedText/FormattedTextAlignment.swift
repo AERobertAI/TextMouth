@@ -104,13 +104,14 @@ enum FormattedTextAlignment {
             return part
         }
 
-        /// Where the chapter's words beside `window` begin in the page's
-        /// text: the last before it, and the first after it; -1 for none.
+        /// Where the chapter's text beside `window` stands in the page's
+        /// text: where the last word before it ends, and where the first
+        /// after it begins; -1 for none.
         func edges(of window: Range<Int>) -> [Int] {
             let starts = stride(from: 0, to: words.count, by: 4)
             let first = starts.first { words[$0] >= window.lowerBound } ?? words.count
             let after = starts.first { words[$0] >= window.upperBound }
-            return [first > 0 ? words[first - 2] : -1, after.map { words[$0 + 2] } ?? -1]
+            return [first > 0 ? words[first - 2] + words[first - 1] : -1, after.map { words[$0 + 2] } ?? -1]
         }
 
         /// Where in the reading text the page's text stands at `offset`: the

@@ -238,7 +238,7 @@ final class FormattedTextAlignmentTests: XCTestCase {
         let second = result.part(in: turn..<whole.upperBound)
         XCTAssertEqual(pairs(second, chapter: chapter, page: page).map(\.first), ["five", "six", "Seven", "eight"])
         XCTAssertEqual(second.blockMap, [1, 21, 8, 3, 32, 11])
-        XCTAssertEqual(result.edges(of: turn..<whole.upperBound), [15, -1], "the page before ends with “four”")
+        XCTAssertEqual(result.edges(of: turn..<whole.upperBound), [19, -1], "the page before ends with “four”")
 
         // A stretch with no word of the chapter's holds nothing.
         let none = result.part(in: 30..<32)

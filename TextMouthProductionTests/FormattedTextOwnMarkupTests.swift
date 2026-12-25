@@ -516,8 +516,8 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
     // MARK: - One Page at a Time (FR95)
 
     /// A chapter's own document shown one page at a time shows that page
-    /// alone: a paragraph that runs on over the page's end is whole on both
-    /// pages, and a picture between two pages is on both. Previous page and
+    /// alone: a paragraph that runs on over the page's end goes on on the next
+    /// one, and a picture between two pages is on both. Previous page and
     /// Next page stand at its ends, the only buttons that show. A page none
     /// of whose words are in the document is shown as TextMouth writes it,
     /// and the next one is the document again.
@@ -562,8 +562,8 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         XCTAssertEqual(elements, "button - - p p img - button")
         // Speech is painted on the page's own words.
         host.coordinator.show(place(starts[0] + 1))
-        let current = await answer(host, "return document.querySelector('[aria-current]').textContent")
-        XCTAssertTrue(current.hasPrefix("The ferry left at noon."))
+        let current = await answer(host, "return document.querySelector('[aria-current]').innerText.trim()")
+        XCTAssertEqual(current, "Half of them stayed below.")
 
         turned = await next()
         XCTAssertTrue(turned, "Next page loaded nothing")
@@ -577,6 +577,56 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         elements = await visible()
         XCTAssertEqual(elements, "button - - - - img p", "the book's last page has Next page")
         XCTAssertEqual(host.settled, [true, true, true, true])
+    }
+
+    /// The pages of a document together show each of its words once, wherever
+    /// a page ends: in an emphasized phrase, right before a full stop outside
+    /// one, in a table's cell, in a quotation's paragraph, or in a list, whose
+    /// items keep the numbers they have in the whole list. A page's number
+    /// between two pages, which the reading leaves out, is on both.
+    func testTheDocumentsPagesTogetherShowEachWordOnce() async throws {
+        let text = "One two three four five six.\n\nSeven eight. Nine ten.\n\nred, blue\n\nEleven twelve thirteen.\n\n"
+            + "first thing\n\nsecond thing\n\nthird thing\n\nfourth thing\n\nThe end."
+        let host = try makeFolderBook(
+            content: """
+            <html><body><p>One <em>two three <b>four</b></em> five six.</p><p>Seven <i>eight</i>. Nine ten.</p>
+            <table><tr><td>red</td><td>blue</td></tr></table>
+            <blockquote>Eleven twelve <span id="mark">77</span>thirteen.</blockquote>
+            <ol start="4"><li>first thing</li><li>second thing</li><li>third thing</li><li>fourth thing</li></ol>
+            <p>The end.</p></body></html>
+            """,
+            chapters: [Chapter(title: "Counting", text: text)]
+        )
+        defer { host.takeDown() }
+        let starts = ["three", "Nine", "blue", "thirteen", "thing\n\nthird", "fourth", "The end"].map { offset(of: $0, in: text) }
+        host.pages = BookPages(breaks: starts.enumerated().map { PageBreak(label: "\($0 + 2)", characterOffset: $1) })
+        var pages: [String] = []
+        for start in [0] + starts {
+            guard await host.load(place(start)) else { return }
+            // Every text that shows, with a list item's number before it.
+            pages.append(await answer(host, """
+            const words = [];
+            const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+              const element = node.parentElement;
+              if (element.closest('button') || element.getClientRects().length === 0 || !node.data.trim()) { continue; }
+              const item = element.closest('li');
+              if (item && item.hasAttribute('value')) { words.push(item.value + ':'); }
+              words.push(node.data.trim());
+            }
+            return words.join(' ').replace(/ \\./g, '.');
+            """))
+        }
+        XCTAssertEqual(pages, [
+            "One two",
+            "three four five six. Seven eight.",
+            "Nine ten. red",
+            "blue Eleven twelve 77",
+            "77 thirteen. 4: first thing second",
+            "5: thing third thing",
+            "7: fourth thing",
+            "The end.",
+        ])
     }
 
     /// A link to a place on another page of the same document turns the page,
@@ -610,6 +660,39 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         let onLink = await pageComesTo(host, "return document.activeElement && document.activeElement.id === 'link'")
         XCTAssertTrue(onLink, "Go Back did not put focus on the link")
         XCTAssertTrue(host.played.isEmpty)
+    }
+
+    /// A link goes to the page of the first words at its place: from a mark
+    /// between two pages to the later one, and from the second half of a
+    /// paragraph to the page the paragraph begins on.
+    func testALinkGoesToThePageOfThePlacesFirstWords() async throws {
+        let text = "The ferry left at noon.\n\nNobody met the boat."
+        let host = try makeFolderBook(
+            content: """
+            <html><body><p>The ferry <a id="on" href="#mark">left</a> at noon.</p><a id="mark"></a>
+            <p id="boat">Nobody met the <a id="back" href="#boat">boat</a>.</p></body></html>
+            """,
+            chapters: [Chapter(title: "Ferry", text: text)]
+        )
+        defer { host.takeDown() }
+        let nobody = offset(of: "Nobody", in: text)
+        let met = offset(of: "met", in: text)
+        host.pages = BookPages(breaks: [nobody, met].map { PageBreak(label: "\($0)", characterOffset: $0) })
+        /// Clicks the element `id` and returns the window of the page it loads.
+        func follow(_ id: String) async -> Range<Int>? {
+            let before = host.settled.count
+            await host.script("document.getElementById(id).click(); return true", ["id": id])
+            let turned = await host.wait { host.settled.count > before }
+            XCTAssertTrue(turned, "\(id) turned no page")
+            return host.coordinator.shown?.window
+        }
+        guard await host.load(place(0)) else { return }
+        var window = await follow("on")
+        XCTAssertEqual(window, nobody..<met)
+        window = await follow(FormattedTextScript.nextPartID)
+        XCTAssertEqual(window, met..<text.utf16Length)
+        window = await follow("back")
+        XCTAssertEqual(window, nobody..<met)
     }
 
     /// A link pressed while the chapter showed whole, with pages chosen since:
