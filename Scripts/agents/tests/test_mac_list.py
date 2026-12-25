@@ -185,6 +185,39 @@ class SendTests(MacListCase):
         self.assertEqual(status, 3, said)
         self.assertIn("phone-old: not checked against the iPhone runner's time limits", said)
 
+    def test_send_refuses_an_iphone_part_whose_unit_tests_would_be_cut_off_under_old_rule(self):
+        # An older runner without divide_step_time refuses 4 pieces of Dec 25 numbers (35.56m UI + 5.52m unit each) and proposes 5.
+        ios_ui_tests_code = (
+            "UI = [f'Screen{i:02d}UITests' for i in range(20)]\n"
+            "UNIT = [f'Core{i:02d}Tests' for i in range(20)]\n"
+            "TIMES = {**{n: 35.56 * 60 / 5 for n in UI}, **{n: 5.52 * 60 / 5 for n in UNIT}}\n"
+            "def wanted(req):\n"
+            "    return [*UNIT, *UI] if req.get('ios_ui') else []\n"
+            "def slice_for(classes, number, count):\n"
+            "    return [c for i, c in enumerate(classes) if i % count == number - 1] if count > 1 else list(classes)\n"
+            "def estimated_seconds(classes):\n"
+            "    return {c: TIMES[c] for c in classes}\n"
+            "def ui_classes():\n"
+            "    return list(UI)\n"
+        )
+        run_on_runner_code = (
+            "import sys\nfrom pathlib import Path\n"
+            "sys.path.insert(0, str(Path(__file__).resolve().parent))\n"
+            "import ios_ui_tests\n"
+        )
+        self.commit("Scripts/agents/ios_ui_tests.py", ios_ui_tests_code)
+        self.commit("Scripts/agents/run-on-runner.py", run_on_runner_code)
+        self.head = self.commit("Scripts/agents/run-ios-ui-tests.py", "DEFAULT_LIMIT_MINUTES = 40\nSTEP_BUDGET_MINUTES = 54\n")
+        four = [{"name": "phone-1", "kind": "iphone-tests", "request": {"ios_ui": True}, "slice": [1, 4]}]
+        five = [{"name": "phone-1", "kind": "iphone-tests", "request": {"ios_ui": True}, "slice": [1, 5]}]
+        status, said = self.do("send", self.results, "--dry-run", entries=four)
+        self.assertEqual(status, 1, said)
+        self.assertIn("unit tests", said)
+        self.assertIn("so use at least 5 pieces", said)
+        status, said = self.do("send", self.results, "--dry-run", entries=five)
+        self.assertEqual(status, 0, said)
+        self.assertIn("It could be sent.", said)
+
 
 class StatusTests(MacListCase):
     """How a list stands."""

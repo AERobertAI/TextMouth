@@ -6,7 +6,9 @@ The logs are excerpts of trains' logs (split_logs.py) and lines made in their fo
 merge_shards.py, run-ios-ui-tests.py, build-train.py, run_suite.py) are tested with the same excerpts beside their own
 tests, in test_test_tries.py, test_merge_shards.py and test_run_ios_ui_tests.py.
 """
+import importlib.util
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -15,6 +17,8 @@ AGENTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTS))
 import app_log_lines  # noqa: E402  (imported by path, after sys.path is set)
 import split_logs  # noqa: E402
+import testkit_path  # noqa: F401,E402  (puts Scripts/test on the path)
+import testkit  # noqa: E402
 
 # A whole app line in the form of train 1125-1123's, which cut an iPhone test's class name (TL17).
 APP = "2026-11-25 17:06:45.859092+0000 TextMouth[65200:169312] [Client] XPC connection interrupted\n"
@@ -82,6 +86,83 @@ class RejoinTests(unittest.TestCase):
         with mock.patch.object(app_log_lines, "_moved_once", side_effect=lambda text: (text + "x", True)) as moved_once:
             self.assertEqual(app_log_lines.rejoin("a"), "a" + "x" * app_log_lines.MAX_PASSES)
         self.assertEqual(moved_once.call_count, app_log_lines.MAX_PASSES)
+
+    def test_app_line_start_whose_end_follows_an_xctest_line_does_not_shift_the_xctest_line(self):
+        # TL78: an app line cut by another app line whose own end comes after an XCTest line must not be
+        # glued onto the front of that XCTest line, or anchored readers (_EXECUTED, _TEST_ERROR) miss it.
+        executed = "\t Executed 10 tests, with 0 tests skipped and 1 failure (0 unexpected) in 0.500 (0.500) seconds\n"
+        test_err = "/Users/reader/TextMouthTests/PitchTests.swift:42: error: -[TextMouthProductionTests.PitchTests testPitch] : expected 1\n"
+        app_start = "2026-12-13 07:47:42.477"
+        app_end = "500+0000 TextMouth[25648:91245] [] <<< FigReportingAgentRef >>> signalled err=-12005 at <>:1602\n"
+        log = (
+            "Test Case '-[TextMouthProductionTests.PitchTests testPitch]' started.\n"
+            + app_start + APP
+            + test_err
+            + "Test Case '-[TextMouthProductionTests.PitchTests testPitch]' failed (0.003 seconds).\n"
+            + app_end
+            + "Test Suite 'All tests' failed at 2026-12-17 20:00:00.000.\n"
+            + app_start + APP
+            + executed
+            + app_end
+            + "** TEST FAILED **\n"
+        )
+        joined = app_log_lines.rejoin(log)
+        self.assertIn("\n" + test_err, joined)
+        self.assertIn("\n" + executed, joined)
+        self.assertIn(app_start + app_end, joined)
+        summary = testkit.summarize_log(log, Path("/Users/reader"))
+        self.assertEqual(summary.executed, 10)
+        self.assertEqual(summary.failures, 1)
+        self.assertEqual(summary.failed_tests, (("PitchTests.testPitch", "PitchTests.swift", "42", "expected 1"),))
+
+    def test_app_line_start_before_xctest_line_and_split_test_line_keeps_both_at_column_zero(self):
+        # An app line start with no tail before a whole XCTest line and then a split Test Case line must not glue
+        # onto either XCTest line.
+        app_start = "2026-12-13 07:47:42.477"
+        started = "Test Case '-[TextMouthProductionTests.PitchTests testPitch]' started.\n"
+        log = app_start + APP + started + cut(RESULT, "passed", APP)
+        joined = app_log_lines.rejoin(log)
+        self.assertIn("\n" + started, joined)
+        self.assertIn("\n" + RESULT, joined)
+
+    def test_a_test_line_cut_by_thread_performance_checker_backtrace_is_mended(self):
+        # TL78: Thread Performance Checker's warning and backtrace have no timestamp (seen cutting a STARTED line
+        # in train 1213-0012's iPhone log). Moving the checker block ahead of the cut line rejoins both started
+        # and result lines without losing the warning or backtrace.
+        tpc = (
+            "Thread Performance Checker: Thread running at User-interactive quality-of-service class waiting on a "
+            "lower QoS thread running at Default quality-of-service class. Investigate ways to avoid priority inversions\n"
+            "PID: 12345, TID: 67890\n"
+            "Backtrace\n"
+            "=================================================================\n"
+            "3   libdispatch.dylib                   0x0000000180123456 _dispatch_sync_f_slow + 123\n"
+            "4   TextMouth                           0x0000000102345678 $s9TextMouth10AsyncBridgeV + 456\n"
+        )
+        started = "Test Case '-[TextMouthiOSTests.PitchTests testPitch]' started.\n"
+        log = cut(started, "rted.", tpc) + cut(RESULT, "passed", tpc)
+        joined = app_log_lines.rejoin(log)
+        self.assertEqual(joined, tpc + started + tpc + RESULT)
+        # A checker block already at column 0 stays where it is.
+        whole = tpc + started + RESULT
+        self.assertEqual(app_log_lines.rejoin(whole), whole)
+
+
+class TestLogsRejoinTests(unittest.TestCase):
+    """Scripts/test/test-logs.py rejoins lines split by app log lines before counting tries (TL78)."""
+
+    def test_parse_log_counts_a_try_whose_result_line_was_cut_by_an_app_line(self):
+        spec = importlib.util.spec_from_file_location(
+            "test_logs_tl78", AGENTS.parent / "test" / "test-logs.py")
+        test_logs = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(test_logs)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "run.log"
+            path.write_text(split_logs.WINDOW_FOCUS + split_logs.TL48, encoding="utf-8")
+            parsed = test_logs.parse_log(str(path))
+        self.assertIn(split_logs.WINDOW_FOCUS_NAME, parsed.results)
+        self.assertEqual(parsed.results[split_logs.WINDOW_FOCUS_NAME].outcome, "passed")
+        self.assertIn(split_logs.TL48_NAME, parsed.results)
+        self.assertEqual(parsed.results[split_logs.TL48_NAME].outcome, "passed")
 
 
 if __name__ == "__main__":

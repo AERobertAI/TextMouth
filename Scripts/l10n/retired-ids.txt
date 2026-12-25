@@ -44,3 +44,6 @@ phoneRow.removalMessage.synced.one
 phoneRow.removalMessage.synced.several
 metadataEditor.artistLabel
 oggConversionProgress.count
+iWork.slide
+iWork.falseValue
+iWork.trueValue

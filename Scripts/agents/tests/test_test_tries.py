@@ -616,6 +616,36 @@ class MergedShardsTests(unittest.TestCase):
             self.assertIn("- Failures and errors: 0", text)
             self.assertIn("- Passed on a later try: 0", text)
 
+    def test_a_retried_skip_gets_its_own_heading_in_merge_runner_and_train(self):
+        # TL78: a test that failed on try 1 and skipped on try 2 must not sit under "Passed on a later try".
+        skipped_log = retry_logs.PASSED_ON_TRY_TWO.replace(PASS_LINE, PASS_LINE.replace("passed", "skipped"))
+        skipped_line = "RETRIED CountWordingTests.testFlaky skipped on try 2 of 3"
+        runner_summary = "\n".join(summary_of(skipped_log)) + "\n"
+        self.assertIn(skipped_line, runner_summary)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            shards, out, runner_out = root / "shards", root / "out", root / "runner"
+            shard = shards / "shard-results-1"
+            shard.mkdir(parents=True)
+            (shard / "run-summary.txt").write_text(runner_summary)
+            (shard / "run.log").write_text(skipped_log)
+            (shard / "request.json").write_text(json.dumps({"areas": ["all"], "shards": 1}))
+            self.assertTrue(merge_shards.merge(shards, out, 1))
+            merged_md = (out / "summary.md").read_text()
+            self.assertIn("- Passed on a later try: 0\n", merged_md)
+            self.assertIn(f"- Skipped on a later try: 1\n  - {skipped_line}\n", merged_md)
+
+            runner_out.mkdir()
+            import importlib.util
+            spec = importlib.util.spec_from_file_location("run_on_runner_tl78", Path(test_command.AGENTS) / "run-on-runner.py")
+            runner = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(runner)
+            runner.write_results(test_command.load_build_train(), {"areas": ["all"], "classes": [], "full": False},
+                                 runner_out, runner_summary, True, 5.0, left_out=0)
+            runner_md = (runner_out / "summary.md").read_text()
+            self.assertIn("- Passed on a later try: 0\n", runner_md)
+            self.assertIn(f"- Skipped on a later try: 1\n  - {skipped_line}\n", runner_md)
+
 
 if __name__ == "__main__":
     unittest.main()

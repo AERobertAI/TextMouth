@@ -27,6 +27,7 @@ from collections import defaultdict, namedtuple
 # `python3 -I`, which leaves the folders out of the path, and importing must leave no __pycache__ folder.
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "agents"))
+import app_log_lines  # noqa: E402
 import test_bundles  # noqa: E402
 
 # ---------------------------------------------------------------------------
@@ -96,15 +97,18 @@ def parse_lines(lines):
 
     A test that appears more than once keeps its LAST result; `runs` counts the
     appearances and `history` lists every outcome in order. Raises UsageProblem
-    when no `Test Case ... passed/failed/skipped` line is found. A run of
-    several test bundles prints an Executed line for each and none for the run,
-    so there the log's line adds them up (test_bundles.py), from the suite and
-    Executed lines kept on the way (a few beside the test lines).
+    when no `Test Case ... passed/failed/skipped` line is found. Lines cut in
+    two by the app's own log lines are rejoined first (app_log_lines.rejoin,
+    TL78). A run of several test bundles prints an Executed line for each and
+    none for the run, so there the log's line adds them up (test_bundles.py),
+    from the suite and Executed lines kept on the way (a few beside the test
+    lines).
     """
+    text = "".join(line if line.endswith("\n") else line + "\n" for line in lines)
     results = {}
     executed = None
     totals_lines = []
-    for line in lines:
+    for line in app_log_lines.rejoin(text).splitlines():
         # Cheap substring checks first: a 50 MB log is mostly other output.
         if "Test Case '" in line:
             m = TEST_CASE_RE.search(line)
