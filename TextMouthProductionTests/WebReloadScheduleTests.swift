@@ -560,6 +560,26 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         XCTAssertEqual(debugLogLines(containing: "WEB_RELOADED: \(title): the changed copy took its file's place").count, 1)
     }
 
+    /// A book reloaded in place has its new file's checksum also when another book holds the same file. With the old
+    /// file's, Find Duplicate Books took it for a copy of a book that holds that one (B218).
+    func testAReloadInPlaceTakesTheChecksumOfAFileThatAnotherBookHas() async throws {
+        server.serve("/harbour", page(WebTestPages.article()), page(changedArticle))
+        server.serve("/evening", page(changedArticle))
+        let model = makeLibrary()
+        let book = try await addPage("/harbour", to: model)
+        let other = try await addPage("/evening", to: model)
+        XCTAssertNotEqual(other.md5Hash, book.md5Hash)
+        model.registerOpenBook(book.id)
+        defer { model.unregisterOpenBook(book.id) }
+
+        _ = await model.reloadFromWeb(bookID: book.id, network: network)
+
+        let row = try current(book, in: model)
+        XCTAssertEqual(row.tmbDirectoryName, book.tmbDirectoryName, "the package was replaced, not reloaded in place")
+        XCTAssertEqual(row.md5Hash, try FileImportService.md5Hash(of: row.bookFileURL))
+        XCTAssertEqual(row.md5Hash, other.md5Hash)
+    }
+
     /// A reloaded file that can't take the book's place leaves the book's
     /// own file exactly where it was.
     func testAFailedInstallPutsTheOldFileBack() throws {

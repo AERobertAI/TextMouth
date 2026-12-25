@@ -835,24 +835,43 @@ final class BookTextEditSessions: Sendable {
     ///
     /// Nothing is kept for a content.md that is gone, only in the cloud,
     /// holding the bytes about to be written or (those two apart) those its
-    /// record describes, or whose record keeps no fingerprints.
+    /// record describes, or whose record keeps neither fingerprints nor an
+    /// edit: one made while the book's own file was away has no fingerprints
+    /// (B180). One in the cloud can't be copied, so a book whose record has
+    /// an edit there is left as it is, as one whose own file is in the cloud
+    /// is. One that can't be read is kept by a link to the file.
     /// content.md is read and digested even when stamped as its record says,
     /// since an edit can keep both its size and its date.
-    /// - Throws: `BookTextEditPending` when no copy could be kept, so the
-    ///   text is left as it is rather than lost.
+    /// - Throws: `BookTextEditPending` when no copy could be kept, and the
+    ///   refusal of a download (`MaintenanceFileAccess.refusal(of:)`) for an
+    ///   edit in the cloud, so the text is left as it is rather than lost.
     /// - Returns: Whether the replacement will drop a traveling edit.
     private func keepTextSavedWithoutSession(of book: Book, replacedBy newBytes: Data) throws -> Bool {
         let cacheURL = MarkdownCacheService.cacheURL(for: book)
-        guard FileStamp(of: cacheURL) != nil, !access.isInCloud(cacheURL),
-              let recorded = Self.recordedTextCacheFingerprint(of: book, access: access),
-              let bytes = try? access.read(cacheURL, { try Data(contentsOf: cacheURL) }),
-              bytes != newBytes else { return false }
-        let digest = access.hasher.digestOfData(bytes)
-        let isTakenEdit = digest == Self.recordedEditDigest(of: book, access: access)
+        guard FileStamp(of: cacheURL) != nil else { return false }
+        let recorded = Self.recordedTextCacheFingerprint(of: book, access: access)
+        let edit = Self.recordedEdit(of: book, access: access)
+        guard recorded != nil || edit != nil else { return false }
+        // Nil for a file that is here and can't be read.
+        let bytes: Data?
+        do {
+            guard !access.isInCloud(cacheURL) else { throw MaintenanceFileAccess.refusal(of: cacheURL) }
+            bytes = try access.read(cacheURL) { try Data(contentsOf: cacheURL) }
+        } catch where DatalessFiles.isDownloadRefusal(error) {
+            guard edit == nil else { throw error }
+            return false
+        } catch {
+            bytes = nil
+        }
+        guard bytes != newBytes else { return false }
+        let digest = bytes.map(access.hasher.digestOfData)
+        let isTakenEdit = digest != nil && digest == edit?.cacheDigest
+        // Whether the record says that these are the bytes TextMouth last wrote or took.
+        let isAsRecorded = digest != nil && digest == recorded?.cache.digest
         // When due for pages, the page comparison has already kept a copy if needed.
         // A repaired file at the same reader version bypasses that comparison.
         let refused = PageReaderVersions.notesFailure(book.pageReaderVersion) && !PageReaderVersions.isDueForPages(book)
-        guard digest != recorded.cache.digest || isTakenEdit || recorded.source == .ofNoFile || refused else { return false }
+        guard !isAsRecorded || isTakenEdit || recorded?.source == .ofNoFile || refused else { return false }
         guard let kept = Self.keepCopy(of: cacheURL, bytes: bytes) else {
             throw holding(book, .failed(BookTextEditWording.noCopyKept), keptCopy: nil)
         }
@@ -860,10 +879,12 @@ final class BookTextEditSessions: Sendable {
         // anything else is text saved while no session watched, or the text
         // of a file that was gone.
         let what: String
-        if digest != recorded.cache.digest {
-            what = "text saved while no edit was open" // l10n: no (debug-log reason)
+        if isTakenEdit {
+            what = "the text taken from Edit Text" // l10n: no (debug-log reason)
+        } else if bytes == nil {
+            what = "text that could not be read" // l10n: no (debug-log reason)
         } else {
-            what = isTakenEdit ? "the text taken from Edit Text" : "the text it had while its file could not be read" // l10n: no (debug-log reason)
+            what = isAsRecorded ? "the text it had while its file could not be read" : "text saved while no edit was open" // l10n: no (debug-log reason)
         }
         Self.logLine(
             "TEXT_EDIT_KEPT",

@@ -121,7 +121,8 @@ is read again with its pages too, once TextMouth has kept a copy of its text bes
 If no copy can be made, the book keeps its text, without pages, and every automatic rebuild keeps it, as it keeps text you changed with Edit Text.
 If the file is missing from its folder or TextMouth recognizes damage or copy protection, the book keeps its existing text and pages.
 TextMouth checks again when it detects a change to the file or has a new way to read it.
-It retries at each launch after a temporary problem such as a disconnected drive, a full disk, an empty file, or text recognition that fails on a page whose words the book has already.
+It retries at each launch after a temporary problem such as a disconnected drive, a full disk, or an empty file.
+A page of a scanned PDF that text recognition can't read again, or reads with clearly fewer words, keeps the words it had, and the next launch tries the book once more.
 It also retries when it can't read a DAISY or BARD book made up of several files in a folder.
 Files only in the cloud wait until they're on the device.
 If an automatic update or Redo Text Extraction stops halfway through saving a book's text, the next launch restores its earlier text unless you've edited it since.

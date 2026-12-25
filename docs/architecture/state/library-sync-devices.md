@@ -4,6 +4,7 @@
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
 What puts a synced book's files on a device or takes them off: a package deleted in Finder, a kept book, and Remove Download.
+Last, how the iPhone stays awake for the sync that sends its changes.
 A book whose files are away is a placeholder ([Library sync: books and rules](library-sync-store.md#placeholders-and-the-pointer)).
 
 ## A book whose whole package is gone
@@ -71,3 +72,12 @@ The settings are `SyncPreferences.booksOnThisDevice`, `removeAfterDays`, and `re
 `SyncSpacePolicy` counts days in 24-hour units from the latest of the opening, the play, the pointer's last write, and `removalsBeganAt`.
 `LibraryCloudCommands.removeUnopenedDownloads` is the sweep after each sync: one at a time, at most 25 removals, one summary.
 `downloadMissingBooks` is All books: it checks `pathIsCostly` and the choice before each book, and skips what `BooksFreedOnPurpose` holds, the books that lost files in Finder among them (B149, B203).
+
+## The iPhone's background hold
+<!-- id: library-sync-iphone-hold; keys: beginHold, HoldEnd, didEnterBackground, background task, 20 seconds, PhoneLifeCycle; src: TextMouth/Phone/PhoneSyncLifeCycle.swift, TextMouth/Platform/iOS/App/TextMouthAppDelegate.swift -->
+
+`PhoneSyncLifeCycle.install` joins the moments to the phone's life cycle.
+- On `didBecomeActive` it fires `.active`, except for the first activation of an app launched to the screen, whose launch sync has begun already; an app launched with no screen counts its first.
+- On `didEnterBackground` it begins a background hold named sync, fires `.background`, and ends the hold at whichever comes first: the sync going idle (`waitUntilIdle`), or `backgroundHold`, 20 seconds.
+  `HoldEnd` makes the end run once however many times it is asked, since the idle wait can't be cancelled.
+- With sync off every handler does nothing (R1).

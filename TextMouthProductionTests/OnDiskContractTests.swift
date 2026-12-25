@@ -1070,6 +1070,9 @@ final class OnDiskContractTests: XCTestCase {
         let sayingKeys = try Self.object(from: SyncFormats.encode(saying))
         XCTAssertEqual(Set(sayingKeys.keys), ["formatVersion", "bookID", "files", "madeFrom"])
         XCTAssertEqual(sayingKeys["madeFrom"] as? [String], ["beginning"])
+        // 0.6.11 and earlier pass over this one, which only a version with several files of the book's own has (B237).
+        saying.opens = "a"
+        XCTAssertEqual(Set(try Self.object(from: SyncFormats.encode(saying)).keys), ["formatVersion", "bookID", "files", "madeFrom", "opens"])
         let manifestFile = try XCTUnwrap((manifestKeys["files"] as? [[String: Any]])?.first)
         XCTAssertEqual(Set(manifestFile.keys), ["path", "sha256", "blob", "role", "size"])
         let pointer = StorePointer(
@@ -1086,6 +1089,18 @@ final class OnDiskContractTests: XCTestCase {
             Set(try Self.object(from: SyncFormats.encode(made)).keys),
             ["formatVersion", "storeID", "bookID", "manifest", "uploaded", "files", "madeFrom", "madeHere", "notesDeletions"]
         )
+        // Only while a step is under way that a stop can leave half done. 0.6.11 and earlier pass over them (B236).
+        var underWay = pointer
+        underWay.recording = StorePointer.Recording(manifest: "n", isReplaced: true)
+        underWay.arriving = StorePointer.Arrival(files: pointer.files, keptBothFiles: true)
+        let underWayKeys = try Self.object(from: SyncFormats.encode(underWay))
+        XCTAssertEqual(Set(underWayKeys.keys).subtracting(pointerKeys.keys), ["recording", "arriving"])
+        XCTAssertEqual(Set(try XCTUnwrap(underWayKeys["recording"] as? [String: Any]).keys), ["manifest", "isReplaced"])
+        XCTAssertEqual(Set(try XCTUnwrap(underWayKeys["arriving"] as? [String: Any]).keys), ["files", "keptBothFiles"])
+        // Only where a book has two names that differ only in capitals. 0.6.11 and earlier pass over it (B176).
+        var beside = pointer
+        beside.unheld = manifest.files
+        XCTAssertEqual(Set(try Self.object(from: SyncFormats.encode(beside)).keys).subtracting(pointerKeys.keys), ["unheld"])
         let pointerFile = try XCTUnwrap((pointerKeys["files"] as? [[String: Any]])?.first)
         XCTAssertEqual(Set(pointerFile.keys), ["path", "sha256", "size", "modified", "onThisDevice"])
     }

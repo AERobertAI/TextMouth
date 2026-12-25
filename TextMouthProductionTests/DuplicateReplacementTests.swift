@@ -720,9 +720,35 @@ final class DuplicateReplacementTests: XCTestCase {
         afterIt.undo()
     }
 
-    /// An ordinary local book can be replaced while sync is on. A library
-    /// with sync off ignores even a pointer left by an earlier sync (R1).
-    func testReplacementNeedsNoPointerAndIgnoresOneWhileSyncIsOff() throws {
+    /// Replaced while sync is off, a book that was synced hands its pointer on as with sync on: once sync is on again,
+    /// the new copy is found changed and goes up. Without the pointer it never did, and the other devices kept the old
+    /// file for good (B238). Sync switched on before the commit doesn't stop it.
+    func testReplacementWithSyncOffHandsThePointerOn() throws {
+        let scene = try makeScene()
+        let existing = try scene.importText(Self.oldWords, named: "Earlier Atlas", into: scene.shelf)
+        let copy = try scene.importText(Self.newWords, named: "Revised Atlas", into: scene.imports)
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(false)
+        defer { SyncActivity.set(wasOn) }
+        let old = existing.bookFileURL.lastPathComponent
+        try existing.writeSyncPointer(away: [], here: [old])
+
+        let prepared = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+        let carried = try XCTUnwrap(StoreFetch.pointer(in: prepared.movedTo), "the new copy would never go up")
+        XCTAssertEqual(carried.manifest, StoreFetch.pointer(in: existing.tmbDirectory)?.manifest)
+        XCTAssertEqual(carried.deleted, [old: ""], "the old file goes from the other devices")
+        XCTAssertFalse(StoreFetch.isMissingFiles(prepared.movedTo))
+        SyncActivity.set(true)
+        XCTAssertTrue(prepared.isCurrent(for: existing))
+        prepared.undo()
+        XCTAssertNil(StoreFetch.pointer(in: copy.tmbDirectory))
+    }
+
+    /// An ordinary local book can be replaced while sync is on. With sync off
+    /// nothing brings a missing file, so one is replaced without its pointer,
+    /// where sync on would have the file fetched first: the other devices
+    /// keep the transcript that this one never had.
+    func testReplacementNeedsNoPointerAndLeavesOneItCannotCarryWhileSyncIsOff() throws {
         let scene = try makeScene()
         let existing = try scene.importText(Self.oldWords, named: "Earlier Atlas", into: scene.shelf)
         let copy = try scene.importText(Self.newWords, named: "Revised Atlas", into: scene.imports)
@@ -735,11 +761,19 @@ final class DuplicateReplacementTests: XCTestCase {
         XCTAssertFalse(try entries(of: local.movedTo).contains(StorePointer.fileName))
         local.undo()
 
-        SyncActivity.set(false)
+        /// Refused with sync on, and replaced without a pointer with sync off.
+        func assertReplacedWithoutPointer(_ reason: String) throws {
+            SyncActivity.set(true)
+            XCTAssertThrowsError(try DuplicateReplacement.prepare(replacing: existing, with: copy), reason)
+            SyncActivity.set(false)
+            let offline = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+            XCTAssertFalse(try entries(of: offline.movedTo).contains(StorePointer.fileName), reason)
+            offline.undo()
+        }
+        try existing.writeSyncPointer(away: [TextMouthPaths.transcriptFileName], here: [existing.bookFileURL.lastPathComponent])
+        try assertReplacedWithoutPointer("a transcript that was never downloaded")
         try Data("{".utf8).write(to: existing.tmbDirectory.appendingPathComponent(StorePointer.fileName))
-        let offline = try DuplicateReplacement.prepare(replacing: existing, with: copy)
-        XCTAssertFalse(try entries(of: offline.movedTo).contains(StorePointer.fileName))
-        offline.undo()
+        try assertReplacedWithoutPointer("a damaged pointer")
     }
 
     /// A copy of the old originals that stops partway, as on a full disk,

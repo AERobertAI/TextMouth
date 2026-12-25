@@ -286,7 +286,10 @@ enum PageReaderVersions {
             // every such book is read again once. A scanned PDF gains the lines
             // too when its text is extracted again, but PDF keeps its version:
             // raising it would read every PDF of a library again, most of which
-            // have no page to recognize.
+            // have no page to recognize. Print in another script than the
+            // Latin is read since B224, which raised neither version: a book in
+            // one was refused as having no text, an English one reads as it
+            // did, and Redo Text Extraction gives a foreign line it quotes.
             return "1.1.0"
         case .slides:
             // A slide deck (FMT33, FMT36) has its pages from its first
@@ -382,8 +385,8 @@ enum PageReaderVersions {
     /// record its pages as done: "1.0.0+failed-once" the first time, which
     /// the next launch reads again, and "1.0.0+failed" when that try fails
     /// too, so a document that always fails is not read at every launch. So
-    /// it is with a book of pictures, a page of which keeps its earlier text
-    /// because it was read clearly worse this time (B56).
+    /// it is with a book of pictures or a PDF, a page of which keeps its earlier
+    /// text because it was read clearly worse this time (B56, B225).
     static func stamp(for format: BookFormat, pageRunFailed: Bool, previous: String?) -> String? {
         guard pageRunFailed, let current = current(for: format) else { return current(for: format) }
         return current + (previous == current + failedOnceNote ? failedNote : failedOnceNote)
@@ -428,6 +431,21 @@ enum PageReaderVersions {
     /// which is safe.
     static func notesSuccess(_ stamp: String?) -> Bool {
         stamp != nil && !notesFailure(stamp)
+    }
+
+    /// Whether the content.md of `book` is certainly TextMouth's own while its
+    /// record describes it, so that the launch re-read needs no compare: a
+    /// page reader that read its pages wrote it (V05), or text recognition
+    /// did, whose pages a compare would read twice more. Pictures of pages
+    /// came after B12, so whatever their stamp notes; a PDF did not, and only
+    /// a reading that kept the text of a page (B225) notes it as failed once.
+    static func vouchesForText(of book: Book) -> Bool {
+        let stamp = book.pageReaderVersion
+        switch book.format {
+        case .picture, .comic: return true
+        case .pdf: return notesSuccess(stamp) || stamp?.hasSuffix(failedOnceNote) == true
+        default: return notesSuccess(stamp)
+        }
     }
 
     /// The line logged for `title`'s book when its run for pages failed and

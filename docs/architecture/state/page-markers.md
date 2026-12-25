@@ -112,15 +112,16 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   That is because a web archive has no page reader line of its own (PageReaderVersions.current(for:) is nil for it) and no book of it is read again for pages, so its books would differ by when they were read.
 - Who may write it: every generation records its format's current version (MarkdownCacheService.GeneratedCache.pageReaderVersion, committed with the analysis through LibraryPersistenceService.saveContentAnalysis(…pageReaderVersion:)), since every generation writes pages.
   When textutil's run for the pages failed or timed out, the generation records a note after the version instead (PageReaderVersions.stamp(for:pageRunFailed:previous:), PG16): "1.0.0+failed-once", which the next launch reads again, then "1.0.0+failed", which no launch reads again.
-  Only a compound-file Word document older than Word 6, the one thing textutil still reads since 0.4.1, has such a run, or a book of pictures (B56); an own reading makes no second run, so its book is never noted this way.
+  Only a compound-file Word document older than Word 6, the one thing textutil still reads since 0.4.1, has such a run, or a scanned PDF or a book of pictures (B56, B225); an own reading makes no second run, so its book is never noted this way.
   The launch's batch also stamps a book whose content.md it keeps, through BookTextEditSessions.settleKeptText.
   A book whose file is refused, or gone from its folder, is stamped (`PageReaderVersions.refusalStamp(for:)`, or `Book.refusedReadingNote(stampedBefore:)` when it has no `content.md` here).
   With text, the stamp keeps the failed source's fingerprint.
   Without it, the note depends on the cache and page reader versions, source size and modification time or absence, and reading choices.
   `RereadFailure` leaves temporary errors, empty files and refusals of a loose DAISY or braille package's entry file unstamped for the next launch.
-  So is a scanned PDF on one of whose pages text recognition fails this time though content.md has words there: nothing is written, and a package opened with its text keeps that text.
-  Pictures and comics are taken page by page (B56): a page on which text recognition fails, or which it reads with more than a twentieth fewer letters than content.md has of it, keeps its text there (`PageImagePageText.keep(_:)`), and the others take the new reading.
+  Scanned PDFs, pictures and comics are taken page by page (B56, B225): a page on which text recognition fails, or which it reads with more than a twentieth fewer letters than content.md has of it, keeps its text there, and the others take the new reading.
+  `PageImageText.lettersMissed(by:of:)` is the one rule, and a page read in another script than the Latin for the first time has fewer letters and stands (B224).
   When such a page failed, or lacks 20 letters or more, the generation notes a failed run, as for textutil's: "1.1.0+failed-once", then "1.1.0+failed".
+  A content.md that isn't this reader's text of the file as it is now, an edited one for instance, lends a page nothing: when recognition fails on a page with words there, nothing is written, and a package opened with its text keeps that text.
   Redo Text Extraction takes all of a book or nothing: when a page would keep its text, it writes nothing and names the book among those that couldn't be read again.
   A fix that lets a reader take a file it refused must raise that reader's version.
   An analysis that carries none leaves the record's own (Book.applyContentAnalysis): an analysis says nothing about which page reader wrote content.md.
@@ -132,7 +133,7 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   It is on since PG16 (PageReaderVersions.launchRereadIsOn).
   Then booksNeedingCacheUpdate chooses the book, and BookContentAnalysisService.recoveredTextCache does not recover a record that predates its format's page reader.
   A book whose stamp notes success (PageReaderVersions.notesSuccess: an earlier page reader read its pages) and whose content.md is as its record describes it is read again without the compare below (V05).
-  So is a picture or comic book whose content.md is as its record describes it, whatever its stamp notes: comparing it would read every page twice more.
+  So is a picture or comic book whose content.md is as its record describes it, whatever its stamp notes, and a PDF whose stamp notes one failure: comparing them would read every page twice more (`PageReaderVersions.vouchesForText(of:)`).
   A build that records every edit wrote it, and compared, it would differ from what the newer reader writes, so the first bump of a format's page reader would keep a copy of every book of the format (EPUB at 1.0.1, 1.0.2, and 1.0.3, and HTML at those and 1.0.4, keep none).
   A book with no stamp, as every braille and plain text book has when its format gains its reader (V07), or whose stamp notes a failure, is compared as ever, so a braille book whose reading changed meanwhile keeps a copy.
   For a book behind only in its pages (isBehindOnlyInPages) that holds no edit taken, the batch compares the whole content.md, byte for byte, with the book's file read again (pageUpgradeCheck), before it looks for an edit saved while TextMouth was closed.

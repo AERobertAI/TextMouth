@@ -21,23 +21,13 @@ package struct PageImagePageText: Equatable, Sendable {
     package var hasText: Bool { earlierText != nil || !paragraphs.isEmpty }
 
     /// Keeps `earlier`, the text the page has in its book's content.md, when
-    /// this reading of the page found more than a twentieth fewer letters.
-    ///
-    /// Text recognition may fail for a while, and Vision has lost lines of a
-    /// page without a word: from four to sixteen of its 24 to 38, the long
-    /// ones, in one app and at every try (B56). Otherwise it finds the same
-    /// letters each time, and the rows it lost are read as well since, so a
-    /// page has no fewer than before, but for a few that another macOS or iOS
-    /// may see in a drawing.
+    /// this reading of the page is clearly the poorer
+    /// (`PageImageText.lettersMissed(by:of:)`).
     /// - Returns: how many letters fewer this reading found when `earlier` is
     ///   kept; nil when this reading stands.
     package mutating func keep(_ earlier: String) -> Int? {
-        /// How many letters and digits `text` has.
-        func letters(in text: String) -> Int { text.count(where: { $0.isLetter || $0.isNumber }) }
-        let before = letters(in: earlier)
-        let missed = before - paragraphs.joined().reduce(0) { $0 + letters(in: $1) }
-        guard 20 * missed > before else { return nil }
-        earlierText = earlier
+        let missed = PageImageText.lettersMissed(by: paragraphs.joined().joined(separator: "\n"), of: earlier)
+        if missed != nil { earlierText = earlier }
         return missed
     }
 }
@@ -130,6 +120,29 @@ package enum PageImageText {
         return isClosingQuote || last == ":" || last == "：" || line.endsSentence
     }
 
+    // MARK: - A Page Read Again
+
+    /// How many letters fewer `text`, a new reading of a page, has than
+    /// `earlier`, the text the page has in its book's content.md, when they
+    /// are more than a twentieth and the page is to keep what it has; nil when
+    /// the new reading stands. The one rule for a page of a book of pictures
+    /// and of a scanned PDF (B225).
+    ///
+    /// Text recognition may fail for a while, and Vision has lost lines of a
+    /// page without a word: from four to sixteen of its 24 to 38, the long
+    /// ones, in one app and at every try (B56). Otherwise it finds the same
+    /// letters each time, and the rows it lost are read as well since, so a
+    /// page has no fewer than before, but for a few that another macOS or iOS
+    /// may see in a drawing. A page of Japanese that was read as Latin letters
+    /// has fewer of its own, and is none the poorer (B224).
+    package static func lettersMissed(by text: String, of earlier: String) -> Int? {
+        /// How many letters and digits `text` has.
+        func letters(in text: String) -> Int { text.count(where: { $0.isLetter || $0.isNumber }) }
+        let before = letters(in: earlier), missed = before - letters(in: text)
+        guard 20 * missed > before, !PageScripts.othersAre(in: text) || PageScripts.othersAre(in: earlier) else { return nil }
+        return missed
+    }
+
     // MARK: - The Book's Markdown
 
     /// The content.md of a book of `pages`, in order.
@@ -199,8 +212,9 @@ package enum PageImageText {
     }
 
     /// The text of each page in `markdown`, a content.md that `markdown(of:includesPages:)`
-    /// wrote with its pages: what stands under each page's marker, as it is
-    /// written there, and empty for a page without text.
+    /// or a PDF's reader (`PDFTextParser`) wrote with its pages: what stands
+    /// under each page's marker, as it is written there, and empty for a page
+    /// without text.
     package static func pageTexts(in markdown: String) -> [String] {
         let chapters = ContentMarkdown.splitChapters(markdown).map(\.content)
         var pages: [[Substring]] = []

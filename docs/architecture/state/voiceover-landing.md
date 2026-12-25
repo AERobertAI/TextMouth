@@ -90,11 +90,10 @@ VoiceOver follows the keyboard there and says the control as it comes, and a req
   VoiceOver said "Play button" once in 34 of 34 (run 51637923677).
   Where the keyboard came to Play after a request instead, VoiceOver broke the words off and began again in 142 of 142 (run 51602777650).
 - To a control that takes the keyboard anyway: a text field, a bookmark's row, and Current Heading's row.
-  Bookmarks is an exception while it is open (Where the keyboard follows VoiceOver on the Mac).
   Where the keyboard came 0.5 seconds after a request instead, VoiceOver began Current Heading's row again in 5 of 5, and broke the name of Search in Book's field off in 11 of 30 (runs 51637923677 and 51655231354).
   Headings and the Sleep Timer take no keyboard as they open, and nothing broke off what VoiceOver said there after a request.
 
-In a short list of bookmarks the keyboard leads only as the sheet opens ([after a Delete](#the-next-bookmark-after-a-delete-add-save-or-cancel)).
+In a short list of bookmarks the keyboard leads VoiceOver to a row only as the sheet opens ([after a Delete](#the-next-bookmark-after-a-delete-add-save-or-cancel)).
 
 While VoiceOver is still coming into the window, the keyboard waits 0.5 seconds after its first landing there (`comingIn`); once VoiceOver is in it, as for Current Heading, it moves at once.
 Any key or click in that time, a shortcut's too, leaves VoiceOver where it is; a field that takes the keyboard gets it with that key.

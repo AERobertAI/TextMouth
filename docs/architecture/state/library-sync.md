@@ -163,6 +163,7 @@ A move to a different destination still travels.
 <!-- id: library-sync-removal-receipts; keys: B136, Removals, followingOwnEdits, Recently Deleted, presence, removalIDs; src: TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/SyncLocalFiles.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift, TextMouth/ViewModels/RecentlyDeletedBooks.swift -->
 
 With sync active and a device identity on disk, `SyncCenter.removing` asks for a local receipt before each book removal, including books removed with a folder.
+So it does while a launch still looks whether the library may sync (`SyncCenter.installing`, B228).
 A removal from sync already has a stamp and makes no new sync receipt.
 On iPhone, Recently Deleted keeps its own separate receipts for the packages.
 On a syncing Mac, `saveRemoval` waits for the index write before the local command returns.

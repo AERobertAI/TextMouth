@@ -25,9 +25,9 @@ extension StoreManifest.File {
         // download. Mark it for another backup only once it lands.
         var mark = cacheSourceMark
         if !here, role == "content", mark == false { mark = true }
-        // A file recovered under its ordinary name also needs
+        // A file recovered under its ordinary name, or under a kept copy's (B178), also needs
         // another backup. It remains identifiable by that name while away.
-        if cacheNamedSource == false, StoreBackup.travels(path) { mark = false }
+        if cacheNamedSource == false, reservedContent || StoreBackup.travels(path) { mark = false }
         return StorePointer.File(path: path, sha256: digest ?? sha256, size: size, modified: modified,
                                  onThisDevice: here, reservedContent: reservedContent ? true : nil,
                                  cacheNamedSource: mark)
@@ -50,8 +50,9 @@ extension StorePointer.File {
         cacheNamedSource == true && StoreBackup.couldBeCacheNamedSource(path)
     }
 
-    /// A manifest's content exception survives being marked away.
-    var travels: Bool { reservedContent == true || isCacheNamedSource || (cacheNamedSource != false && StoreBackup.travels(path)) }
+    /// A manifest's content exception survives being marked away. One recovered from a version that lacks it hasn't been
+    /// sent since, and so is a change to send (`recoveredSource`).
+    var travels: Bool { isCacheNamedSource || (cacheNamedSource != false && (reservedContent == true || StoreBackup.travels(path))) }
 
     /// Reconstruct the manifest role after a backup with no changes.
     var role: String {
@@ -237,14 +238,40 @@ extension StoreManifest {
     /// The first of the book's own files, by path.
     var contentPath: String? { bookPaths().min() }
 
-    /// What a library row can name to open the book, the first of them after a fetch or an update: one of its own files
-    /// at the top of the package, or the folder there that holds them, as an audiobook's tracks or an RTFD document's
-    /// files lie in one. Of a DAISY book kept as loose files, only a file that stands for the whole book.
+    /// What a library row can name to open the book: one of its own files at the top of the package, or the folder there
+    /// that holds them, as an audiobook's tracks or an RTFD document's files lie in one. Of a DAISY book kept as loose
+    /// files, only a file that stands for the whole book.
     /// - Parameter package: The package that holds these files, or is to hold them.
     func rowNames(in package: URL) -> Set<String> {
         let names = Set(bookPaths(in: package).map(PackageFileNames.topLevelName))
         let entries = names.filter(DAISYParser.isPackageEntryName)
         return entries.isEmpty ? names : entries
+    }
+
+    /// The one of the `rowNames` that the book's row names in the package at `package` after a fetch or an update: the one
+    /// that the device which made this version opens (`opens`), or the first where it doesn't say.
+    func nameToOpen(in package: URL) -> String? {
+        let names = rowNames(in: package)
+        return names.first { $0 == opens } ?? names.min()
+    }
+
+    /// This version as the volume of `package` can hold it, and the files that it can't. A Mac's volume usually ignores
+    /// capitals, and an iPhone's doesn't, so two files of a book can have one name on the Mac. Written one over the other,
+    /// each would pass for a change to the other, or for its deletion, on every device (B176). Of such files the one that
+    /// `pointer` says is here is taken, else the one that opens the book, else the first.
+    func split(forVolumeOf package: URL, holding pointer: StorePointer) -> (held: StoreManifest, unheld: [File]) {
+        let sameName = Dictionary(grouping: files) { $0.path.folding(options: .caseInsensitive, locale: nil) }
+        // Hardly any book has such names, and then the volume isn't asked.
+        guard sameName.count < files.count,
+              (try? package.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]))?.volumeSupportsCaseSensitiveNames != true
+        else { return (self, []) }
+        let here = Set(pointer.files.lazy.filter(\.onThisDevice).map(\.path)), opening = nameToOpen(in: package)
+        let taken = Set(sameName.values.compactMap { files in
+            (files.first { here.contains($0.path) } ?? files.first { $0.path == opening } ?? files.first)?.path
+        })
+        var held = self
+        held.files.removeAll { !taken.contains($0.path) }
+        return (held, files.filter { !taken.contains($0.path) })
     }
 
     /// The paths of the book's own files. Older backups marked a Kindle page file as content too, and Harbour.apnx sorts
@@ -375,6 +402,17 @@ struct StoreFetch: Sendable {
             guard let pointer = storedPointer(in: package), let deleted = pointer.deleted,
                   !deleted.keys.allSatisfy({ isGone($0, in: package) }) else { return }
             try? write(pointer, in: package, noting: &noted)
+        }
+    }
+
+    /// Notes that the version called `manifest`, made from the files of the package at `package`, is about to become the
+    /// book's newest (`StorePointer.recording`). A stop before `StoreBackup.markUploaded` then leaves a pointer that says
+    /// whose version that is (`afterStop`).
+    static func noteRecording(_ manifest: String, in package: URL) throws {
+        try justDeleted.withLock { noted in
+            guard var pointer = storedPointer(in: package), pointer.manifest != manifest else { return }
+            pointer.recording = StorePointer.Recording(manifest: manifest)
+            try write(pointer, in: package, noting: &noted)
         }
     }
 
@@ -526,7 +564,7 @@ struct StoreFetch: Sendable {
     /// what was moved in stays, and the pointer says so, so the next fetch goes on from there.
     ///
     /// Every file is written at its manifest `path`, so the book's content has the name it had where it was
-    /// backed up. Returns the name that opens the book (`StoreManifest.rowNames`), which the host sets as the
+    /// backed up. Returns the name that opens the book (`StoreManifest.nameToOpen`), which the host sets as the
     /// row's `filePath` (`SyncLibraryHost.syncDidFetch`). Returns nil when TextMouth has replaced that file here: the
     /// row already names the new one, which goes up with the next version (B235).
     @discardableResult
@@ -574,8 +612,12 @@ struct StoreFetch: Sendable {
         // Counted before the entries join that no progress tells of.
         let here = pointer.files.filter(\.onThisDevice)
         pointer.files += unlisted
-        // A placeholder made from a row alone doesn't know it yet.
+        // A placeholder made from a row alone doesn't know these yet.
         pointer.madeFrom = manifest.madeFrom
+        pointer.unheld = incoming.unheld
+        // From here the package holds this version's files. Taken for the one recorded before a stop (`afterStop`), they
+        // would go up over that one's.
+        pointer.recording = nil
         try Self.write(pointer, in: package)
 
         let totalBytes = manifest.files.reduce(Int64(0)) { $0 + $1.size }
@@ -627,7 +669,7 @@ struct StoreFetch: Sendable {
             progress(completedFiles, completedBytes, manifest.files.count, totalBytes)
         }
         Self.excludeFromBackup(package)
-        return manifest.rowNames(in: package).min().flatMap { Self.isGone($0, in: package) ? nil : $0 }
+        return manifest.nameToOpen(in: package).flatMap { Self.isGone($0, in: package) ? nil : $0 }
     }
 
     // MARK: The steps a fetch and an update share
@@ -715,10 +757,11 @@ struct StoreFetch: Sendable {
     /// left unclear in it.
     /// An older writer may have sent a real revision or a stale download.
     /// Return every disputed blob separately so it can be kept before
-    /// the caller commits to restoring the known version.
+    /// the caller commits to restoring the known version. So are the files that this volume can't hold (`split`), nil for
+    /// none.
     func readManifest(
         named name: String, for pointer: StorePointer, in package: URL, source recorded: String? = nil
-    ) async throws -> (manifest: StoreManifest, conflicts: [StoreManifest.File]) {
+    ) async throws -> (manifest: StoreManifest, conflicts: [StoreManifest.File], unheld: [StoreManifest.File]?) {
         // Validate the whole legacy manifest first. Neither an update nor
         // a full fetch should read, restore or track a local safety copy.
         var manifest = try await storedManifest(named: name, of: pointer.bookID)
@@ -814,7 +857,11 @@ struct StoreFetch: Sendable {
         // tracks as well. A version that lists none of them is no evidence
         // that any should be deleted.
         if sources.isEmpty {
-            for prior in pointer.files where prior.role == "content" && StoreBackup.travels(prior.path) {
+            for prior in pointer.files where prior.role == "content" {
+                // One named like a kept copy that is here stays without this (`entriesToKeep`). Away, it is known by nothing
+                // but this digest (B178).
+                guard StoreBackup.travels(prior.path) || (prior.reservedContent == true && !prior.onThisDevice),
+                      !manifest.files.contains(where: { $0.path == prior.path }) else { continue }
                 manifest.files.append(try Self.recoveredSource(prior))
             }
         }
@@ -825,7 +872,8 @@ struct StoreFetch: Sendable {
             manifest.files[index] = try Self.recoveredSource(prior)
             manifest.files[index].role = file.role
         }
-        return (manifest, conflicts)
+        let (held, unheld) = manifest.split(forVolumeOf: package, holding: pointer)
+        return (held, conflicts, unheld.isEmpty ? nil : unheld)
     }
 
     /// Older versions can list stale bytes of a book with a reserved
@@ -849,7 +897,7 @@ struct StoreFetch: Sendable {
         var own = prior.manifestEntry
         guard isSafe(own) else { throw SyncProblem.damaged(file: own.path) }
         own.role = "content"
-        if prior.isCacheNamedSource || StoreBackup.travels(prior.path) { own.cacheNamedSource = false }
+        if prior.isCacheNamedSource || prior.reservedContent == true || StoreBackup.travels(prior.path) { own.cacheNamedSource = false }
         return own
     }
 

@@ -9,6 +9,9 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 
 - A page that holds only a scanned image is read with the Mac's own text recognition, as [a picture of a page](#pictures-of-pages-and-comic-book-archives) is.
   A PDF that was in your library before version 0.6.11 gains the lines whose letters touch, and long ones that macOS 27 or iOS 27 had passed over, only through Redo Text Extraction.
+  One from before version 0.6.13 gains lines in other scripts the same way.
+- When a scanned PDF is read again, a page that comes back with clearly fewer words, or can't be read, keeps the text it had.
+  [Redo Text Extraction](settings-storage.md#redo-text-extraction) then leaves the whole book as it was, and names it among those that couldn't be read again.
 
 ## Pictures of pages and comic book archives
 <!-- id: pictures-comic-archives; keys: photo, PNG, TIFF, CBZ, comic, manga, ComicInfo.xml, text recognition; status: incomplete; issues: T10; src: TextMouth/Parsers/PageImageReader.swift, TextMouth/Parsers/PageImageDecoder.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouth/Parsers/PageImageText.swift, TextMouth/Parsers/PageImageWording.swift, TextMouth/Parsers/VisionTextRecognition.swift, TextMouth/Parsers/ComicPage.swift, TextMouth/Parsers/ComicPageOrder.swift, TextMouth/Parsers/LostRows.swift, TextMouth/Parsers/RecognizedTextLine.swift -->
@@ -27,7 +30,10 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - Lines whose letters touch, and small print, are read a second time, set apart, since text recognition loses most of them at first.
   On some devices it also loses long lines: those are read again in parts.
   Print so tight that every letter touches can still lose words, and nothing says so.
-- Text recognition is asked for English alone, and a comic in Japanese isn't read at all (T10).
+- Print in other scripts, such as Arabic, Chinese, Cyrillic, Japanese, Korean and Thai, is read where your version of macOS or iOS can read it.
+  You choose no language: a page, or a line, that isn't in the Latin alphabet is looked at once more for every script.
+  Greek and Hebrew can't be read, and neither can Chinese or Japanese set down the page, as in most manga (T10).
+- The first scanned page can take a minute or two on a Mac, while macOS prepares its text recognition, and again after an update of macOS or when the disk has been nearly full.
 - Every picture, TIFF page, and archive picture is a page of the book.
 - The book's title is the file's name, unless ComicInfo.xml gives one.
 - Transparent pictures are laid on white, and on black when nothing is found on white; a photo's orientation is applied.
