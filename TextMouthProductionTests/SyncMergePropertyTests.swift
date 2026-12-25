@@ -932,3 +932,70 @@ extension SyncMergePropertyTests {
         }
     }
 }
+
+// MARK: - Clocks that differ
+
+extension SyncMergePropertyTests {
+    /// Two devices whose clocks differ, by up to three days, change the same things of a book in turn, each once it has
+    /// heard of the other's change. Every change then stands on both: none is undone by the one before it, whose stamp may
+    /// be the later (a device doesn't follow a clock more than a day ahead). The bookmark that comes back after its removal
+    /// is one whose note was open on the first device while the second deleted it (B214).
+    func testAChangeStandsWhateverTheClocksSay() async throws {
+        let bookID = SyncTestFixtures.id(3)
+        let sluice = Bookmark(id: SyncTestFixtures.id(21), number: 1, chapterIndex: 0, characterOffset: 500, label: "Sluice")
+        let wheel = SkippedHeading(Heading(level: 2, text: "The Wheel", chapterIndex: 1, characterOffset: 0))
+        let stones = SkippedHeading(Heading(level: 2, text: "The Stones", chapterIndex: 2, characterOffset: 0))
+        let changes: [(inout Book) -> Void] = [
+            { $0.title = "The Old Mill"; $0.bookmarks = [sluice]; $0.setSkippedHeadings([wheel]) },
+            { $0.title = "The Mill"; $0.bookmarks[0].label = "Weir"; $0.setSkippedHeadings([wheel, stones]) },
+            { $0.localWPM = 300; $0.bookmarks[0].label = "Sluice"; $0.setSkippedHeadings([stones]) },
+            { $0.localWPM = nil; $0.bookmarks = []; $0.setSkippedHeadings(nil) },
+            { $0.localWPM = 300; $0.bookmarks = [sluice]; $0.setSkippedHeadings([wheel]) },
+        ]
+        /// What `device` holds of all that, and its place.
+        func state(of device: SyncHistory.Device) -> [String] {
+            guard let book = device.library.books.first else { return [] }
+            return [
+                book.title, "\(book.localWPM ?? 0) words a minute", "at \(book.readingPosition?.characterOffset ?? -1)",
+            ] + book.bookmarks.map(\.label) + (book.skippedHeadings ?? []).map(\.label)
+        }
+        let day: TimeInterval = 86_400
+        for ahead in [-3 * day, -180, 0, 180, 3 * day] {
+            for first in 0...1 {
+                let library = SyncTestFixtures.library(books: [SyncTestFixtures.book(id: bookID, title: "Mill")])
+                let root = try makeSandboxDirectory("sync-clocks-\(first)")
+                var time: TimeInterval = 10_000_000
+                /// The time on the clock of the device `index`: the second one's is `ahead`.
+                func clock(_ index: Int) -> TimeInterval { index == 1 ? time + ahead : time }
+                var devices = try [0, 1].map { try SyncHistory.Device($0 + 1, root: root, library: library, time: clock($0)) }
+                /// The devices take what the other has, in this order.
+                func sync(_ order: [Int]) async throws {
+                    for index in order {
+                        time += 5
+                        try await devices[index].receive(devices[1 - index].entries, time: clock(index))
+                    }
+                }
+                for index in 0...1 { try await devices[index].record() }
+                try await sync([0, 1])
+                for (step, change) in changes.enumerated() {
+                    let one = (first + step) % 2
+                    time += 60
+                    // The app runs already as the listener makes the change, and records it at once.
+                    try devices[one].reopen(clock(one))
+                    try await devices[one].record()
+                    devices[one].library.edit(bookID) { book in
+                        change(&book)
+                        book.readingPosition = ReadingPosition(characterOffset: 100 * (step + 1))
+                        book.readingPosition?.lastUpdated = Date(timeIntervalSince1970: clock(one))
+                    }
+                    try await devices[one].record()
+                    let wanted = state(of: devices[one])
+                    try await sync([1 - one, one])
+                    for device in devices {
+                        XCTAssertEqual(state(of: device), wanted, "\(Int(ahead)) s ahead, device \(first) first, change \(step)")
+                    }
+                }
+            }
+        }
+    }
+}
