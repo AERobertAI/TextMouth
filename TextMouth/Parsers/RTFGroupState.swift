@@ -15,10 +15,19 @@ package enum RTFDestination: Equatable {
     /// (`\NeXTGraphic`, `\NeXTPlainFile`): read by nobody, and followed in
     /// the text around it by one character that stands for it.
     case attachment
-    /// A drawing shape (`\shp`, `\shpgrp`, `\do`), whose properties and
-    /// pictures are read by nobody, and whose text box (`\shptxt`) is the
-    /// body of the document set in a frame, so it is read.
+    /// A drawing shape (`\shp`, `\shpgrp`, `\do`), whose pictures are read
+    /// by nobody; its text box (`\shptxt`) is the body of the document set in
+    /// a frame, so it is read, and a shape without one is read as its
+    /// description (`wzDescription`).
     case shape
+    /// A picture in the line (`\pict`, and `\*\shppict`, whose older copy
+    /// `\nonshppict` is skipped): its data is read by nobody, and its
+    /// description is read.
+    case picture
+    /// The name of one property of a shape or picture (`\sn`).
+    case propertyName
+    /// The value of that property (`\sv`).
+    case propertyValue
     /// The font table, read for its fonts' character sets.
     case fontTable
     /// The style sheet, whose groups are style definitions.
@@ -50,7 +59,7 @@ package enum RTFDestination: Equatable {
     /// Whether the text of the destination is read by nobody: skipped
     /// groups and attachments.
     package var isUnread: Bool {
-        self == .skipped || self == .attachment || self == .shape
+        self == .skipped || self == .attachment || self == .shape || self == .picture
     }
 
     /// Whether the text of the destination is the document's own words,
@@ -78,15 +87,16 @@ package enum RTFDestination: Equatable {
             "listtable": .listTable, "listoverridetable": .listTable,
             "listtext": .listText, "pntext": .listText,
             "NeXTGraphic": .attachment, "NeXTPlainFile": .attachment,
-            "shp": .shape, "shpgrp": .shape, "do": .shape
+            "shp": .shape, "shpgrp": .shape, "do": .shape,
+            "pict": .picture, "shppict": .picture
         ]
         // Destinations that hold nothing a listener should hear.
         let skippedNames = [
-            "colortbl", "pict", "object", "header", "headerl", "headerr", "headerf",
+            "colortbl", "object", "header", "headerl", "headerr", "headerf",
             "footer", "footerl", "footerr", "footerf", "fldinst",
             "annotation", "comment", "atnauthor", "atndate", "atnid", "atnref", "atntime",
             "atrfend", "atrfstart", "bkmkstart", "bkmkend", "private",
-            "nonshppict", "shppict", "falt", "panose", "fontemb", "fontfile",
+            "nonshppict", "falt", "panose", "fontemb", "fontfile",
             "filetbl", "generator", "themedata", "colorschememapping", "datastore",
             "latentstyles", "xmlnstbl", "rsidtbl", "revtbl", "protusertbl", "userprops",
             "pgdsctbl", "template", "tc", "tcn", "xe", "txe", "rxe", "ftnsep", "ftnsepc",

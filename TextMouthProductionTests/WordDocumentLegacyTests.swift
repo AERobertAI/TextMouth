@@ -526,7 +526,7 @@ final class WordDocumentLegacyTests: XCTestCase {
     }
 
     func testTheDocPageReaderIsAtOnePointThree() {
-        XCTAssertEqual(PageReaderVersions.current(for: .doc), "1.3.0")
+        XCTAssertEqual(PageReaderVersions.current(for: .doc), "1.4.0")
     }
 
     func testWord1AndWord2DocumentsAreRefusedWithTheUnreadableSentenceAtOnce() throws {

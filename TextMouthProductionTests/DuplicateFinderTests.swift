@@ -3,6 +3,7 @@ import Darwin
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Regression coverage for combined duplicate-finder criteria: the four
 /// criteria, which combine when checked together, with no fifth that two of
@@ -69,6 +70,16 @@ final class DuplicateFinderTests: XCTestCase {
         XCTAssertEqual(groups.count, 1)
         XCTAssertEqual(Set(groups[0].books.map(\.id)), Set([first.id, second.id]))
         XCTAssertEqual(groups[0].matchTypes, [.title, .author])
+    }
+
+    /// Two editions of one title, each there twice, have the same heading by Identical File and are two groups. One name
+    /// for both drew one of them twice, and let a question about one stand for the other (B254).
+    func testTwoEditionsOfOneTitleAreTwoGroups() {
+        let books = (0..<4).map { _ in makeBook(title: "Collected Letters", author: "R. Abara") }
+        let digests = Dictionary(uniqueKeysWithValues: books.enumerated().map { ($1.id, $0 < 2 ? "one file" : "another") })
+        let groups = DuplicateFinderEngine.findDuplicates(books: books, filters: [.md5Hash], isbnCache: [:], digests: digests)
+        XCTAssertEqual(groups.map(\.matchKey), ["Collected Letters", "Collected Letters"])
+        XCTAssertEqual(Set(groups.map(\.id)).count, 2)
     }
 
     func testMissingSelectedISBNExcludesBookFromCombinedMatch() {
@@ -169,6 +180,14 @@ final class DuplicateFinderTests: XCTestCase {
         XCTAssertEqual(DuplicateFinderWording.bookLabel(filed), "Atlas, by Dorothy Vance, EPUB, in Travel, added \(date)")
         XCTAssertEqual(DuplicateFinderWording.bookLabel(atRoot), "Atlas, by Dorothy Vance, PDF, in Library Root, added \(date)")
         XCTAssertEqual(DuplicateFinderWording.libraryRoot, "Library Root")
+
+        // The same file, and yet the only copy that holds the listener's work.
+        var worked = filed
+        worked.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 4)]
+        worked.editedText = EditedText(cacheDigest: "edited", takenAt: added)
+        XCTAssertEqual(
+            DuplicateFinderWording.bookLabel(worked), "Atlas, by Dorothy Vance, EPUB, in Travel, added \(date), 1 bookmark, edited text"
+        )
     }
 
     /// A duplicate's row on the iPhone also says which copy is the one being
@@ -494,6 +513,83 @@ final class DuplicateFinderTests: XCTestCase {
         finder.requestRemoval(preferences: RemovalPreferences(confirmsFirst: false, movesToTrash: false))
         XCTAssertEqual(library.library.books.count, 5)
         XCTAssertEqual(finder.scanResults.map { Set($0.books.map(\.title)) }, [["Atlas", "Atlas, Revised", "Pocket Atlas"]])
+    }
+
+    /// A synced book whose file isn't here has only its row's checksum to go by, which can be an older file's. It is never
+    /// called identical, and the scan says that it was skipped. Once its file is here, it is compared (B254).
+    @MainActor
+    func testAFileInTheCloudIsNeverCalledIdentical() throws {
+        let away = try makeSyncedEPUB("Pocket Atlas")
+        let library = LibraryViewModel(initializeServices: false)
+        let finder = DuplicateFinderModel(library: library, sayOutcome: { _ in })
+        /// Scans, and returns what was said.
+        func scan() -> [String] {
+            recordingAnnouncements {
+                finder.performScan()
+                XCTAssertTrue(waitUntil(timeout: 10) { !finder.isScanning }, "the scan never ended")
+            }.announcements.map(\.message)
+        }
+        let here = try makeSyncedEPUB("Atlas")
+        try Data("One and the same file".utf8).write(to: here.bookFileURL)
+        library.library = Library(books: [here, away])
+        for index in library.library.books.indices {
+            library.library.books[index].md5Hash = try FileImportService.md5Hash(of: here.bookFileURL)
+        }
+
+        XCTAssertEqual(scan(), ["No duplicates found with the selected criteria. 1 book in the cloud was skipped."])
+        XCTAssertTrue(finder.scanResults.isEmpty)
+
+        try FileManager.default.copyItem(at: here.bookFileURL, to: away.bookFileURL)
+        XCTAssertEqual(scan(), ["1 duplicate group found"])
+        XCTAssertEqual(finder.scanResults.map { Set($0.books.map(\.id)) }, [[here.id, away.id]])
+    }
+
+    /// An audiobook of tracks is known by the archive it came from, so an edited copy keeps its first checksum. The tracks
+    /// tell the two apart; the titles the listener gave, which are in the manifest, don't (B254).
+    func testTracksAreComparedAndTheirManifestIsNot() throws {
+        let folder = try makeSandboxDirectory("tracks-compared")
+        /// An audiobook with `track` as its one track and `manifest` as its manifest.
+        func book(_ name: String, track: String, manifest: String) throws -> Book {
+            let audio = folder.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: audio, withIntermediateDirectories: true)
+            try Data(track.utf8).write(to: audio.appendingPathComponent("01.mp3"))
+            try Data(manifest.utf8).write(to: audio.appendingPathComponent(AudioManifest.fileName))
+            return Book(title: name, format: .audio, filePath: audio.path, md5Hash: "the archive's")
+        }
+        /// The reading of `book`, which must succeed.
+        func reading(_ book: Book) throws -> BookFileReading {
+            guard case .read(let reading) = try BookFileReading.read(book) else { throw CocoaError(.fileReadUnknown) }
+            return reading
+        }
+        let original = try book("Original", track: "sound", manifest: "{}")
+        let renamed = try book("Renamed", track: "sound", manifest: #"{"title": "Mine"}"#)
+        let cut = try book("Cut", track: "soun", manifest: "{}")
+
+        XCTAssertEqual(try reading(original).digest, try reading(renamed).digest)
+        XCTAssertNotEqual(try reading(original).digest, try reading(cut).digest)
+        // Nothing says that the archive's checksum is wrong, so no row loses it.
+        XCTAssertEqual(try reading(cut).verdict(on: cut, isHeldElsewhere: { true }), .isUnproven)
+        XCTAssertTrue(try reading(cut).isCurrent(for: cut))
+        XCTAssertFalse(try reading(cut).isCurrent(for: original))
+    }
+
+    /// The second disc of an audiobook can't be listed now. It was passed over in silence, and the audiobook was the same
+    /// as one that never had it. Nothing says so now, before the comparison or after it (B254).
+    func testAnAudiobookWithADiscThatCannotBeListedIsNeverCalledIdentical() throws {
+        let audio = try makeSandboxDirectory("unreadable-disc")
+        let disc = audio.appendingPathComponent("CD2")
+        try FileManager.default.createDirectory(at: disc, withIntermediateDirectories: true)
+        try Data("one".utf8).write(to: audio.appendingPathComponent("01.mp3"))
+        try Data("two".utf8).write(to: disc.appendingPathComponent("02.mp3"))
+        let book = Book(title: "Two Discs", format: .audio, filePath: audio.path, md5Hash: "the archive's")
+        guard case .read(let whole) = try BookFileReading.read(book) else { return XCTFail("a readable audiobook wasn't read") }
+        XCTAssertEqual(Set(whole.stamps.keys), ["01.mp3", "CD2/02.mp3"])
+
+        XCTAssertEqual(chmod(disc.path, 0), 0)
+        defer { chmod(disc.path, 0o755) }
+
+        XCTAssertEqual(try BookFileReading.read(book), .unreadable)
+        XCTAssertFalse(whole.isCurrent(for: book))
     }
 
     // MARK: - The Question Before a Removal (FR91)

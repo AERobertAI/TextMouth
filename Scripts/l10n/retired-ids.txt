@@ -49,3 +49,4 @@ textRecognitionStop.diskNearlyFull
 iWork.slide
 iWork.falseValue
 iWork.trueValue
+daisyArchive.originalKept.import

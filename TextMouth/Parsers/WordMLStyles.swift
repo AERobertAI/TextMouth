@@ -129,8 +129,9 @@ package final class WordMLStyleSheet {
     private static let longestChain = 64
 
     private var styles: [String: WordMLStyle] = [:]
-    /// The id of the default paragraph style (`w:default="on"`).
-    private var defaultParagraphID: String?
+    /// The id of the default style of each type (`w:default="on"`): the one
+    /// a paragraph or a table that names none takes.
+    private var defaultIDs: [String: String] = [:]
     /// The font the document defaults name (`w:docDefaults`), if they name one.
     package var defaultFont: String?
     /// What the document's font table declares of its fonts (`w:fonts`).
@@ -142,12 +143,12 @@ package final class WordMLStyleSheet {
 
     package var count: Int { styles.count + listLevels.count }
 
-    /// Adds a style of `type` (`paragraph` or `character`) with `id`.
+    /// Adds a style of `type` (`paragraph`, `character`, or `table`) with `id`.
     package func add(_ style: WordMLStyle, type: String, id: String) {
         var style = style
         style.id = id
         styles[type + "\u{0}" + id] = style
-        if type == "paragraph", style.isDefault { defaultParagraphID = id }
+        if style.isDefault { defaultIDs[type] = id }
     }
 
     /// The properties of the style `id` of `type` with those of every style
@@ -155,7 +156,7 @@ package final class WordMLStyleSheet {
     /// "heading 1" to "heading 9" is its outline level.
     package func resolved(type: String, id: String?) -> (paragraph: WordMLParagraphProperties, run: WordMLRunProperties) {
         let chain = OfficeStyleChain.walk(
-            from: id ?? (type == "paragraph" ? defaultParagraphID : nil), limit: Self.longestChain,
+            from: id ?? (type == "character" ? nil : defaultIDs[type]), limit: Self.longestChain,
             lookup: { self.styles[type + "\u{0}" + $0] }, parent: { $0.basedOn }
         ).styles
         var paragraph = WordMLParagraphProperties()

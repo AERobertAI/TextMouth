@@ -51,6 +51,11 @@ package struct WordCharacterFormat: Equatable {
     package var isStyleSeparator = false
     /// Whether the characters are special characters (a picture's anchor).
     package var isSpecial = false
+    /// Where the picture the run anchors is in the Data stream, and whether
+    /// that place holds something else: data, or an embedded object.
+    package var pictureLocation: Int?
+    package var isData = false
+    package var isObject = false
     /// The font size in half-points, or nil.
     package var fontSize: Int?
     /// Whether the characters are text a tracked change deleted, which the
@@ -282,6 +287,9 @@ package enum WordDocumentProperties {
             format.style = nil
         case WordSprm.styleSeparator: format.isStyleSeparator = value == 1 || value == 0x81
         case WordSprm.special: format.isSpecial = value != 0
+        case WordSprm.pictureLocation: format.pictureLocation = value
+        case WordSprm.pictureIsData: format.isData = value != 0
+        case WordSprm.pictureIsObject: format.isObject = value != 0
         case WordSprm.legacyFont, WordSprm.fontAscii: format.fontIndex = value
         case WordSprm.legacyCharacterSet:
             // A flag byte (non-zero when the run's set differs from the document's), then 16 bits.

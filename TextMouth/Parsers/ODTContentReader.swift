@@ -267,13 +267,14 @@ package final class ODTContentReader: ODTXMLReader {
 
     /// A picture, formula, chart, or shape is read as its description
     /// (`svg:desc`, or else `svg:title`): a paragraph after the one holding
-    /// its anchor, which the guess at headings leaves alone. One with neither
-    /// is silent, and so is one that holds words of its own (a text box).
+    /// its anchor, marked as a picture, so that the Pictures setting applies
+    /// (B257) and it never makes a heading. One with neither is silent, and
+    /// so is one that holds words of its own (a text box).
     private func readDescription(_ shape: Anchored) throws {
-        let words = shape.description.isEmpty ? shape.title : shape.description
+        let words = PictureMarkdown.words(description: shape.description, title: shape.title)
         guard !words.isEmpty, !shape.holdsWords else { return }
-        writer.beginParagraph(kind: .body, run: OfficeRun(size: OfficeRun.descriptionSize))
-        try writer.addLiteral(words)
+        writer.beginParagraph(kind: .body, run: OfficeRun())
+        try writer.addPicture(words)
         try writer.endParagraph()
     }
 

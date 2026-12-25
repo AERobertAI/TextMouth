@@ -41,6 +41,58 @@ final class PlaceRelocatorBookTests: XCTestCase {
         XCTAssertFalse(outcome.counts.anythingMoved)
     }
 
+    // MARK: - A Word Document Whose Pictures Are Read Now (DR35)
+
+    /// The mill's report as read with its pictures' descriptions or, as before 0.6.13, without.
+    private func millReport(describesPictures: Bool) throws -> DocumentContent {
+        let markdown = try docxMarkdown(body: MillReport.body(describesPictures: describesPictures), includesPages: true)
+        let chapter = try MarkdownDocParser.parseChapter(markdown: markdown, title: "", includeNavigationHeadings: true)
+        return DocumentContent(title: "The Mill Report", author: "The Mill Society", chapters: [chapter])
+    }
+
+    /// Every place keeps its words when a document's pictures begin to be read:
+    /// one at the very start, before the cover's words now; those right before
+    /// and after a description in the same paragraph; those after a floating
+    /// picture; and a skipped heading. So it is when the book is read again,
+    /// and on another device, which has only the place's own words to go by,
+    /// whichever of the two has the older text. A book never begun stays at
+    /// its start.
+    func testPlacesKeepTheirWordsWhenAWordDocumentsPicturesAreRead() throws {
+        let without = try millReport(describesPictures: false), with = try millReport(describesPictures: true)
+        XCTAssertEqual(with.chapters.map { $0.text.hasPrefix("Cover\n\nThe Mill Report") }, [true])
+        XCTAssertEqual(without.chapters.map { $0.text.hasPrefix("The Mill Report") }, [true])
+        // The cover's page counts once it has words, as Word counts it: the heading after it is on Word's page 2.
+        XCTAssertEqual(with.chapters.flatMap(\.pages).map(\.label), ["1", "2"])
+        XCTAssertEqual(without.chapters.flatMap(\.pages).map(\.label), ["1"])
+        let phrases = ["The Mill Report", "The volunteers", "borrowed pump", "the fall", "with a level", "lost the figures", "The wheel itself",
+                       "eleven feet", "Nobody knew", "face down"]
+        for (old, new) in [(without, with), (with, without)] {
+            let (oldTexts, newTexts) = (old.chapters.map(\.text), new.chapters.map(\.text))
+            for phrase in phrases {
+                let saved = try Phrase.place(of: phrase, inChapter: 0, of: oldTexts)
+                let expected = try Phrase.place(of: phrase, inChapter: 0, of: newTexts)
+                let places = PlaceRelocator.Places(
+                    // The bookmark has the position's place, and a note.
+                    position: ReadingPosition(chapterIndex: 0, characterOffset: saved.offset, globalCharacterOffset: saved.offset,
+                                              anchor: try SavedPlace.anchor(at: saved, in: oldTexts)),
+                    bookmarks: [Bookmark(number: 1, chapterIndex: 0, characterOffset: saved.offset, label: "ask Nell",
+                                         anchor: try SavedPlace.anchor(at: saved, in: oldTexts))],
+                    skippedHeadings: [try SavedPlace.skip(of: try XCTUnwrap(old.allHeadings.last), in: oldTexts)]
+                )
+                let readAgain = PlaceRelocator(old: old, new: new).relocate(places).places
+                let elsewhere = PlaceRelocator.relocate(places, within: new)?.places ?? places
+                for (moved, how) in [(readAgain, "read again"), (elsewhere, "on another device")] {
+                    let isTheStart = saved.offset == 0
+                    XCTAssertEqual(moved.position?.characterOffset, isTheStart ? 0 : expected.offset, "\(phrase), position, \(how)")
+                    XCTAssertEqual(moved.bookmarks.map(\.characterOffset), [expected.offset], "\(phrase), bookmark, \(how)")
+                    XCTAssertEqual(moved.bookmarks.map(\.label), ["ask Nell"], how)
+                    XCTAssertEqual(moved.skippedHeadings.map(\.characterOffset), new.allHeadings.suffix(1).map(\.characterOffset), "skip, \(how)")
+                    XCTAssertEqual(moved.skippedHeadings.map(\.label), ["The Stones"], how)
+                }
+            }
+        }
+    }
+
     // MARK: - What a Moved Place Keeps
 
     /// A moved position takes its new chapter and offset, its offset across

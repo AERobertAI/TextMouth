@@ -596,6 +596,15 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         XCTAssertEqual(contents(of: place), Data("old".utf8))
         XCTAssertNil(contents(of: installed.aside))
 
+        // An old file that can't come back leaves the new one, never no file at all (B253).
+        try Data("newer".utf8).write(to: new)
+        let again = try ReloadedBookFile.install(new, inPlaceOf: place)
+        XCTAssertEqual(contents(of: again.aside), Data("old".utf8))
+        try FileManager.default.removeItem(at: again.aside)
+        again.putBack()
+        XCTAssertEqual(contents(of: place), Data("newer".utf8))
+        try Data("old".utf8).write(to: place)
+
         // A new file that is not there: the book's file stays.
         XCTAssertThrowsError(try ReloadedBookFile.install(folder.appendingPathComponent("missing.html"), inPlaceOf: place))
         XCTAssertEqual(contents(of: place), Data("old".utf8))

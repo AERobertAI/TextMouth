@@ -21,9 +21,10 @@ import Foundation
 /// - a table is read a row at a time, each row a paragraph of its cells'
 ///   words joined by ", " (an empty cell is passed over, and a row with no
 ///   words is left out), as a spreadsheet's rows are read;
-/// - a picture is read by its description alone, as a paragraph: a picture
-///   without one says nothing, and the note Office adds to a description it
-///   wrote itself ("Description automatically generated") is left out;
+/// - a picture is read by its description alone, as a paragraph marked as a
+///   picture, so that the Pictures setting applies (B257). A picture without
+///   one says nothing, and what Office writes there by itself is left out
+///   (`PictureMarkdown.words`);
 /// - the speaker's notes follow the slide's own text, after the line
 ///   "Speaker notes:", so that the next heading skips them.
 package enum SlideBookWriter {
@@ -89,8 +90,8 @@ package enum SlideBookWriter {
                 return .paragraph(RTFParagraph(inlines: [words(cells.joined(separator: cellSeparator))]))
             }
         case .picture(let description):
-            let text = withoutMachineNote(tidied(description))
-            return text.isEmpty ? [] : [.paragraph(RTFParagraph(inlines: [words(text)]))]
+            let text = PictureMarkdown.words(description: description)
+            return text.isEmpty ? [] : [.paragraph(RTFParagraph(inlines: [.picture(text)]))]
         }
     }
 
