@@ -692,6 +692,7 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
                 return self.list(in: hostingView)?.elements.count == 2 && focusTargetRow(in: hostingView) == 1
             }
             XCTAssertTrue(moved, "\(String(describing: focusTargetRow(in: hostingView)))")
+            assertTheKeyboardComes(toRow: 1, after: "Delete", in: hostingView)
         }
     }
 
@@ -1011,6 +1012,20 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
         XCTAssertTrue(isDrawn, "The note editor never came", file: file, line: line)
     }
 
+    /// Waits until the list has the keyboard on row `row`. Only a request
+    /// brings it there: the mark alone, which VoiceOver is sent to, lies on
+    /// that row also where nobody was sent.
+    private func assertTheKeyboardComes(
+        toRow row: Int, after way: Any, in hostingView: NSView, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        let hasCome = waitUntil {
+            hostingView.layoutSubtreeIfNeeded()
+            guard let list = self.list(in: hostingView) else { return false }
+            return list.window?.firstResponder === list && list.keyboardIndex == row
+        }
+        XCTAssertTrue(hasCome, "After \(way) the keyboard never came to row \(row)", file: file, line: line)
+    }
+
     /// Waits until the panel's one request for VoiceOver focus lies on row
     /// `row`, or, with nil, on the Add Bookmark button.
     private func assertVoiceOverIsAskedFor(
@@ -1022,6 +1037,7 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
             return row.map { focusTargetRow(in: hostingView) == $0 } ?? addButtonIsFocusTarget(in: hostingView)
         }
         XCTAssertTrue(isAsked, "After \(way): \(String(describing: focusTargetRow(in: hostingView)))", file: file, line: line)
+        if let row { assertTheKeyboardComes(toRow: row, after: way, in: hostingView, file: file, line: line) }
     }
 
     /// Whether row `row` (counted from zero at the top) lies wholly inside

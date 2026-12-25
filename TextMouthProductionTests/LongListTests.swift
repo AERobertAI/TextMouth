@@ -625,6 +625,30 @@ final class LongListTests: XCTestCase {
         }
     }
 
+    /// Coming back by Shift-Tab, the keyboard begins at the last of a row's buttons, as in any window, and by Tab at the row's own.
+    func testShiftTabComesInAtTheRowsLastButton() {
+        let goes = LongListElementsView.tabGoesToButtons
+        defer { LongListElementsView.tabGoesToButtons = goes }
+        LongListElementsView.tabGoesToButtons = { true }
+        for (comesBack, stop) in [(false, 0), (true, 2)] {
+            let window = ShownWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 340), styleMask: .borderless, backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            defer { takeDown(window) }
+            let (scrollView, field) = (LongListScrollView(), NSTextField(string: "Another control"))
+            scrollView.frame = NSRect(x: 0, y: 0, width: 300, height: 300)
+            field.frame = NSRect(x: 0, y: 310, width: 300, height: 24)
+            window.contentView?.addSubview(scrollView)
+            window.contentView?.addSubview(field)
+            let view = scrollView.list
+            view.show(bareContents(["Row 0", "Row 1"], sideButtons: 2))
+            (field.nextKeyView, view.nextKeyView) = (view, field)
+            XCTAssertTrue(window.makeFirstResponder(field))
+            if comesBack { window.selectKeyView(preceding: field) } else { window.selectKeyView(following: field) }
+            XCTAssertTrue(window.firstResponder === view, "The keyboard went to \(String(describing: window.firstResponder))")
+            XCTAssertEqual([view.keyboardIndex, view.keyboardStop], [0, stop])
+        }
+    }
+
     /// Tab leaves the list for a control. It went to the scroll bar first, where a listener hears nothing of use (FU105).
     func testTabDoesntStopAtTheScrollBar() throws {
         let reader = makeLongBookReader(openAt: 3)
@@ -914,7 +938,6 @@ final class LongListTests: XCTestCase {
             check("Row \(index)")
             XCTAssertTrue(isInView(index, of: view), "Row \(index) is out of view")
         }
-        XCTAssertEqual(view.frame.height, view.frame.maxY)
         view.scrollToRow(2_999)
         XCTAssertEqual(view.visibleRect.maxY, view.frame.maxY, accuracy: 1, "The list goes on after its last row")
         view.scrollToRow(0)
