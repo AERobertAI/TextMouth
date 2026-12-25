@@ -147,7 +147,7 @@ final class SheetSampleImportTests: XCTestCase {
         XCTAssertEqual(book.format, .spreadsheet)
         XCTAssertEqual(book.title, "Harbour Library Ledger")
         XCTAssertEqual(book.author, "Odile Banerjee")
-        XCTAssertNil(book.pageReaderVersion, "a spreadsheet has no pages")
+        XCTAssertEqual(book.pageReaderVersion, "1.1.0", "so that a change of the reader reads it again")
         let content = try openedContent(of: book)
         XCTAssertEqual(headingLines(of: content), ["1: Ledger", "1: Checks & times"])
         let heard = try heardLines(of: book)
