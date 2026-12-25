@@ -29,10 +29,13 @@ private func parseMarkdown(markdown: String, title: String) throws -> DocumentCo
 /// it, compared by UTF-8 byte count and SHA-256 digest (lowercase hex), with
 /// no damage reported: damage found only after the last word would leave the
 /// Markdown unchanged but still write a false alarm to the debug log.
-private func assertPinnedMarkdown(_ name: String, bytes: Int, sha256: String) throws {
+/// `beginning` is how the Markdown begins, in words a reader of this test can
+/// check, where the digest only tells that something changed.
+private func assertPinnedMarkdown(_ name: String, beginning: String = "", bytes: Int, sha256: String) throws {
     var damageReports: [DOCXParserError] = []
     let markdown = try DOCXParser.extractMarkdown(from: try requireFile(name), includesPages: false) { damageReports.append($0) }
     try assertTrue(damageReports.isEmpty, "\(name) was reported as damaged: \(damageReports)")
+    try assertTrue(markdown.hasPrefix(beginning), "\(name) begins \(String(reflecting: String(markdown.prefix(40))))")
     let actualBytes = markdown.utf8.count
     let actualDigest = SHA256.hash(data: Data(markdown.utf8)).map { String(format: "%02x", $0) }.joined()
     try assertTrue(
@@ -233,7 +236,10 @@ test("Alice DOCX produces DocumentContent with text") {
 // October 3, 2026, when DOCX text began to be written as Markdown literals
 // (TODO T05), and test_book.docx again on November 6, 2026, when the emphasis
 // went through MarkdownEmphasis (the struck sentence is plain text, and two
-// quotation marks stand outside their italics). An intact document must
+// quotation marks stand outside their italics), and alice.docx again on
+// December 25, 2026, when a picture began to be read by its description
+// (DR35): the document's cover is described as "Cover", which is the 14 bytes
+// it begins with now. An intact document must
 // convert exactly as pinned: a change
 // here changes every DOCX book's cached text, so it needs a cache format
 // version bump.
@@ -248,8 +254,9 @@ test("DOCX fixture test_book.docx converts to its pinned Markdown") {
 test("DOCX fixture alice.docx converts to its pinned Markdown") {
     try assertPinnedMarkdown(
         "alice.docx",
-        bytes: 175404,
-        sha256: "3cd03f3458bf2cb10ef868498f9c16eb0eb132d8b0373a01ac1351244e88b5a0"
+        beginning: "\n![Cover](<>)\n",
+        bytes: 175418,
+        sha256: "ae835e1ca182d2f2d91822088bff48b97ec82533fc1319d581c812bc8faa68df"
     )
 }
 

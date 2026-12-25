@@ -534,6 +534,23 @@ extension XCTestCase {
         }
         return edit.committed
     }
+
+    /// Checks that `said` tells exactly once that a change made on another device replaced the text of
+    /// `book`, and that the listener finds `text`, which was replaced, where the sentence sends them: in
+    /// Kept Copies, whose one text it is. The sentence names that list and no file (FU104), so the file is
+    /// looked for in the list itself.
+    func assertSaidOnceWhereTextWasKept(
+        _ said: [String], of book: Book, holding text: String, file: StaticString = #filePath, line: UInt = #line
+    ) throws {
+        let start = "A change made on another device replaced the text of “\(book.title)”."
+        XCTAssertEqual(
+            said.filter { $0.hasPrefix(start) }, [SyncWording.replacedEditedText(bookTitle: book.title)],
+            "all that was said: \(said)", file: file, line: line
+        )
+        let package = book.tmbDirectory
+        let kept = try PhoneKeptCopy.list(in: package, excluding: book.bookFileURL).filter { $0.kind == .text }
+        XCTAssertEqual(try kept.map { try $0.text(in: package) }, [text], "the texts in Kept Copies", file: file, line: line)
+    }
 }
 
 /// Whether a fixture a task writes is written, and what went wrong.

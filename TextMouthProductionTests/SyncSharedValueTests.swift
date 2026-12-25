@@ -431,7 +431,8 @@ final class SyncSharedValueTests: XCTestCase {
         let world = try makeIntegrationWorld("Shared Value Over An Edit")
         world.library.textRereads = TextRereads()
         let imported = try importMarkdown("# Ledger\n\nPlain words, alike in every encoding.", named: "Ledger.md", into: world)
-        let book = try await takeEditSavedWhileClosed(of: imported, to: "# Ledger\n\nWords edited on this device.")
+        let edited = "# Ledger\n\nWords edited on this device."
+        let book = try await takeEditSavedWhileClosed(of: imported, to: edited)
         XCTAssertTrue(world.replaceRow(with: book))
         let update = SyncSharedValueUpdate(bookID: book.id, name: "textEncoding", value: chosenValue("koi8-r"))
 
@@ -440,9 +441,7 @@ final class SyncSharedValueTests: XCTestCase {
 
         XCTAssertEqual(outcome, .landed)
         XCTAssertEqual(world.library.bookByID(book.id)?.textEncodingRecord, TextEncodingRecord(identifier: "koi8-r", source: .chosen))
-        let said = recorder.announcements.map(\.message)
-        let first = "A change made on another device replaced the text of “\(book.title)”."
-        XCTAssertEqual(said.filter { $0.hasPrefix(first) && $0.contains(TextMouthPaths.keptTextCopyMarker) }.count, 1, "\(said)")
+        try assertSaidOnceWhereTextWasKept(recorder.announcements.map(\.message), of: book, holding: edited)
     }
 
     /// A book read here whose download was freed keeps its reading while its file is away: another

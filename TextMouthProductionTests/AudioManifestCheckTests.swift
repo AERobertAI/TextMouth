@@ -139,6 +139,18 @@ final class AudioManifestCheckTests: XCTestCase {
         )
     }
 
+    /// The keys a newer TextMouth writes for the series and the narrator
+    /// (FU100) are no mistake here: the manifest is read without them. One
+    /// misspelled is named alone, as any other key.
+    func testTheKeysOfANewerTextMouthAreNoMistake() throws {
+        try writeTracks(["a.ogg", "b.ogg"])
+        try writeManifest(#"{"series": "Tide Watch", "seriesNumber": "2", "narrator": "", "tracks": ["b.ogg", "a.ogg"]}"#)
+        XCTAssertEqual(try check().tracks?.count, 2)
+
+        try writeManifest(#"{"series": "Tide Watch", "narater": "Ines Okafor", "tracks": ["b.ogg", "a.ogg"]}"#)
+        XCTAssertTrue(try problemMessage().hasPrefix("manifest.json has a key TextMouth doesn't know: “narater”. "))
+    }
+
     /// A key TextMouth doesn't know in an entry of tracks is named with the
     /// entry's number and the keys an entry takes.
     func testUnknownKeyInAnEntryIsNamedWithItsNumber() throws {

@@ -287,9 +287,7 @@ final class EditedTextTravelTests: XCTestCase {
         XCTAssertEqual(try text(of: mine), Self.edited)
         let row = try XCTUnwrap(world.library.bookByID(mine.id))
         XCTAssertEqual(row.editedText?.takenAt.timeIntervalSince1970 ?? 0, later.takenAt.timeIntervalSince1970, accuracy: 1)
-        let said = recorder.announcements.map(\.message)
-        let first = "A change made on another device replaced the text of “\(mine.title)”."
-        XCTAssertEqual(said.filter { $0.hasPrefix(first) && $0.contains(TextMouthPaths.keptTextCopyMarker) }.count, 1, "\(said)")
+        try assertSaidOnceWhereTextWasKept(recorder.announcements.map(\.message), of: mine, holding: Self.otherEdit)
         XCTAssertEqual(world.library.textRereads.begun, 1, "the book was not marked while its text was taken")
         XCTAssertFalse(world.library.textRereads.isReadingAgain(mine.id), "the book was left marked")
     }

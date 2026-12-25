@@ -237,7 +237,8 @@ package enum BrailleBookReader {
         // The file's pages, then the blocks the pages hold (a BRL file has
         // no layout to read, so its analysis is not "formatted").
         let pages = try BrailleFileReader.read(url, as: fileKind, code: code)
-        let structure = BraillePageAnalyzer.structure(of: pages, code: BrailleTableCatalog.table(withID: table)?.englishCode)
+        let englishCode = BrailleTableCatalog.table(withID: table)?.englishCode
+        let structure = BraillePageAnalyzer.structure(of: pages, code: englishCode)
         guard !structure.blocks.isEmpty else { throw FileImportError.noTextToRead }
 
         // What to translate: every block whole, and with pages, the pieces
@@ -248,7 +249,8 @@ package enum BrailleBookReader {
             blocks: structure.blocks,
             starts: includesPages && marksItsPages(pages, structure) ? pageStarts(of: structure) : [],
             volumeStarts: structure.volumeStarts,
-            divisions: structure.divisions
+            divisions: structure.divisions,
+            code: englishCode
         )
 
         // One translation reads every text, with the emphasis liblouis reads:

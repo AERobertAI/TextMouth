@@ -956,6 +956,30 @@ final class BookManifestEditTests: XCTestCase {
         }
     }
 
+    /// A manifest that a device with a newer TextMouth arranged anew, and
+    /// gave a series and a narrator (FU100), rearranges the book here too:
+    /// it is not refused for keys this TextMouth doesn't read, and a title
+    /// changed here leaves them in the file.
+    func testAManifestOfANewerTextMouthIsTakenAndKeepsItsKeys() throws {
+        let world = try makeIntegrationWorld("Newer Manifest Taken")
+        let book = try world.makeSilentAudioBook(title: "Harbour Pilots", trackDurations: [0.2, 0.2])
+        let manifest = AudioManifestLocation.forNewManifest(in: book.bookFileURL).url
+        try save(#"{"series": "Tide Watch", "seriesNumber": "2", "narrator": "Ines Okafor", "tracks": ["02.wav", "01.wav"]}"#, to: manifest)
+
+        guard case .adopted = BookManifestEditSessions().look(at: book) else {
+            return XCTFail("The newer manifest was not taken")
+        }
+        XCTAssertEqual(book.storedBookInfo()?.contentIndex?.chapters.map(\.audioFilePath), ["02.wav", "01.wav"])
+
+        try BookManifestFile.keepTitleAndAuthor(of: book, title: "Night Pilots", author: nil, sessions: BookManifestEditSessions())
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: manifest)) as? [String: Any])
+        XCTAssertEqual(object["title"] as? String, "Night Pilots")
+        XCTAssertEqual(
+            ["series", "seriesNumber", "narrator"].map { object[$0] as? String },
+            ["Tide Watch", "2", "Ines Okafor"]
+        )
+    }
+
     /// A manifest written outside a session with a mistake (a track the
     /// folder does not hold) changes nothing: the book keeps its headings,
     /// and VoiceOver hears the problem in the import's words once for the

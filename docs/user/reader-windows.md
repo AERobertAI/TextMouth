@@ -46,7 +46,7 @@ How much of the formatted text shows at once is another choice, of each book's o
 
 - Option-Command-R, the action Switch Formatted and Plain Text, changes between Formatted Text and Plain Text, and from Hidden shows Formatted Text.
   VoiceOver says the new name, "Formatted text" or "Plain text".
-- Switching from Formatted to Plain Text takes VoiceOver along only if it was in the text, and hiding Formatted Text from under VoiceOver puts it on Play; from Plain Text, macOS decides where VoiceOver goes.
+- Switching between Formatted Text and Plain Text takes VoiceOver along only if it was in the text, and hiding the text from under VoiceOver puts it on Play.
 - An audiobook has no text to format: its Book content stays plain, Show Text As is disabled, and Option-Command-R says "Plain text".
 - Control-Tab and Control-Shift-Tab, the action Move Between Book Content and Playback Controls, move the keyboard and VoiceOver between the text and Play, as a browser's move between its tabs; with only two places to go, both do the same.
   From the text, formatted or plain, they go to Play; from anywhere else, into the text, and in formatted text to the paragraph you were last on there, or the one being spoken.
