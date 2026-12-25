@@ -20,7 +20,8 @@ A list's Macs build from nothing once and keep what they built.
    What decides something comes first.
    Long work that can wait comes last: it keeps the Macs busy until more parts are added, since a Mac with nothing to do ends.
    Parts of 25 to 60 minutes bring results early.
-   A VoiceOver part of about 30 windows took 22 to 30 minutes with its build, and 37 with three versions of the app.
+   A VoiceOver part of 30 to 40 windows took 22 to 30 minutes with its build, 37 with three versions of the app, and an hour with five.
+   With versions that the Mac had already built, 10 minutes were enough.
    To learn whether a change made something worse, let one part try the published version and the new one by turns.
 3. **Check and send it.**
    The second command runs for hours, so give it to a background task.
@@ -45,6 +46,7 @@ A list's Macs build from nothing once and keep what they built.
 **When Macs are scarce,** GitHub gives up a job after 15 to 20 minutes without one, and the Macs that came do the whole list.
 What is missing when the run ends is asked for by a new run.
 When there were enough, three Macs came within 5 minutes and did 18 parts in 3 and a half hours, 12 of them added on the way.
+On an evening when one Mac came of three, it did 9 parts in 5 hours, 5 of them added on the way.
 
 ## How fast a GitHub Mac is
 <!-- id: shared-list-mac-speed; keys: M1, 3 cores, 7 GB, slower, benchmark, minutes of a part; src: Scripts/agents/probes/machine-speed.swift -->
@@ -97,7 +99,9 @@ A `voiceover` part's request names the versions of the app to measure, and they 
 
 - The pieces are dealt as a merge gate's shards are: every class once, and about equally long.
 - `"full": true` says the same, but not in every older version: there its pieces ran nothing, and were called `PASSED`.
-- The iPhone's suite in pieces is `iphone-tests` with `{"ios_ui": true}`.
+- The iPhone's suite in pieces is `iphone-tests` with `{"ios_ui": true}`, in **four pieces** of 70 minutes.
+  Its runner stops the interface tests after 40 minutes, whatever the part's `minutes` say (`DEFAULT_LIMIT_MINUTES` in `run-ios-ui-tests.py`).
+  In two pieces the first was cut off, with 1,829 tests passed and about 1,300 not run; nothing warns of that before.
 
 ## How the jobs share a list
 <!-- id: shared-list-marks; keys: mark, artifact name, same name, claim, race, turn, done twice, 330 minutes; src: .github/actions/next-part/action.yml, Scripts/agents/shared_list.py, Scripts/agents/runner_list.py -->
@@ -198,9 +202,10 @@ Each with what it costs, and when it can go.
   GitHub's terms forbid a remote desktop, tmate's public servers are shut down, the log with the address would be public, and a server of one's own needs a secret, which the workflow may not have.
   A part that prints what it saw, and a further part by mail, take its place.
 
-Not seen on a Mac yet, only in the tests or on Linux:
-- a lost Mac's part taken over by another;
-- VoiceOver's permissions and settings put back before the next part.
+- **Permissions aren't all put back** after a VoiceOver part (`not all permissions were put back` in the next part's `ready`).
+  An iPhone part after six VoiceOver parts, and a VoiceOver part after that, went well all the same.
+
+Not seen on a Mac yet, only in the tests or on Linux: a lost Mac's part taken over by another.
 
 ## Adding a kind of part
 <!-- id: shared-list-new-kind; keys: KINDS, commands_of, new kind; src: Scripts/agents/shared_list.py, Scripts/agents/runner_list.py -->
