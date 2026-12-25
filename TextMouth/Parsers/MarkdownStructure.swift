@@ -165,3 +165,20 @@ final class MarkdownStructureRecorder: MarkdownWalkObserver {
         })
     }
 }
+
+// MARK: - The Parts of a Numbered List
+
+/// Markdown gives a numbered list its first number alone. So a list whose
+/// numbers jump or run backwards stands in content.md in parts, each a list
+/// straight after the one before (`HTMLToMarkdownConverter.convertListItems`).
+/// What shows a book with its structure joins them again: a list that counts
+/// down from ten is one list of ten items to VoiceOver, not ten lists of one.
+package enum NumberedListParts {
+    /// Whether a numbered list that begins at `start`, straight after a
+    /// numbered list of `count` items, is a part of the same list. A list of
+    /// its own begins at 1, and after more than one item; the parts of a list
+    /// that runs backwards have one item each.
+    package static func goesOn(at start: Int, afterItems count: Int) -> Bool {
+        start != 1 || count == 1
+    }
+}
