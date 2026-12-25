@@ -77,10 +77,12 @@ final class WordDocumentReaderTests: XCTestCase {
         return record(0xF004, id + record(0xF00B, table + array + text, instance: count) + further, isContainer: true)
     }
 
-    /// The table that anchors the shape `identifier` at the character `position`.
-    private func anchor(of identifier: Int, at position: Int) -> [UInt8] {
-        WordDocumentBuilder.le32(position) + WordDocumentBuilder.le32(100) + WordDocumentBuilder.le32(identifier)
-            + [UInt8](repeating: 0, count: 22)
+    /// The table that anchors the shape `identifier` at the character
+    /// `position`, or at each of `count` characters from there.
+    private func anchor(of identifier: Int, at position: Int, count: Int = 1) -> [UInt8] {
+        let positions = (0..<count).flatMap { WordDocumentBuilder.le32(position + $0) } + WordDocumentBuilder.le32(100)
+        let anchor = WordDocumentBuilder.le32(identifier) + [UInt8](repeating: 0, count: 22)
+        return positions + [[UInt8]](repeating: anchor, count: count).flatMap { $0 }
     }
 
     /// The drawing records of a document whose shapes are `shapes`.
@@ -188,13 +190,14 @@ final class WordDocumentReaderTests: XCTestCase {
         builder.dataStream = inlinePicture(String(repeating: "boat ", count: 1_000))
         builder.paragraphs = [.init(runs: (0..<30).map { _ in pictureRun(at: 0) })]
         var floating = WordDocumentBuilder()
-        floating.paragraphs = [.init("A\u{8}.")]
+        floating.paragraphs = [.init("A" + String(repeating: "\u{8}", count: 30) + ".")]
         floating.extraStructures = [
-            .shapeAnchors: anchor(of: 1027, at: 1),
-            .drawings: drawings(record(0xF003, (0..<30).flatMap { shape(1027 + $0, "\($0) " + String(repeating: "boat ", count: 1_000)) }, isContainer: true)),
+            .shapeAnchors: anchor(of: 1027, at: 1, count: 30),
+            .drawings: drawings(shape(1027, String(repeating: "boat ", count: 1_000))),
         ]
         for document in [builder.build(), floating.build()] {
-            DocumentByteLimit.$current.withValue(50_000) {
+            XCTAssertLessThan(document.count, 50_000)
+            try DocumentByteLimit.$current.withValue(50_000) {
                 XCTAssertThrowsError(try body(of: document)) { XCTAssertTrue($0 is DocumentTooLargeError, "\($0)") }
             }
         }
