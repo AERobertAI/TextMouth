@@ -464,7 +464,7 @@ final class ImportStagingTests: XCTestCase {
     /// The name of what an import makes says which device made it, and is new each time.
     func testAHalfMadeItemsNameHasThisDevicesMark() throws {
         let names = [ImportScratchSpace.freshUUID(), ImportScratchSpace.freshUUID()]
-        XCTAssertNotEqual(names[0], names[1])
+        XCTAssertEqual(Set(names).count, names.count)
         for name in names {
             XCTAssertNotNil(UUID(uuidString: name), name)
             XCTAssertTrue(name.hasSuffix("-" + ImportScratchSpace.deviceMark), name)

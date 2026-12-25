@@ -573,8 +573,11 @@ final class RemovalOutcomeTests: XCTestCase {
     /// A row that gets its own checksum in the scan can turn out to be a copy of another book, which the same scan lists.
     func testACopyHiddenByAWrongChecksumIsFoundInTheSameScan() throws {
         var books = try identicalBooks(3, titled: "Edition")
-        for index in [1, 2] { try Data("Another edition altogether".utf8).write(to: books[index].bookFileURL) }
-        books[2].md5Hash = try FileImportService.md5Hash(of: books[2].bookFileURL)
+        for book in books.dropFirst() { try Data("Another edition altogether".utf8).write(to: book.bookFileURL) }
+        // The last row has its own file's checksum, the middle one the first's.
+        var last = try XCTUnwrap(books.popLast())
+        last.md5Hash = try FileImportService.md5Hash(of: last.bookFileURL)
+        books.append(last)
         let library = LibraryViewModel(initializeServices: false)
         library.library = Library(books: books)
         let finder = DuplicateFinderModel(library: library)
