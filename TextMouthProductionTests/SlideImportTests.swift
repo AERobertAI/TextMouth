@@ -61,8 +61,10 @@ final class SlideImportTests: XCTestCase {
     // MARK: - Importing
 
     /// The headings of the sample deck's book: a heading for each shown
-    /// slide, its title or "Slide N".
-    private let harbourHeadings = ["1: Harbour Pilot Briefing", "1: Tide Windows", "1: Berths", "1: Slide 5"]
+    /// slide, its number and its title when it has one.
+    private let harbourHeadings = [
+        "1: Slide 1: Harbour Pilot Briefing", "1: Slide 2: Tide Windows", "1: Slide 4: Berths", "1: Slide 5",
+    ]
 
     /// Imports a copy of `sample` and asserts what every form of the sample
     /// deck gives: the format, the names, the headings, a page for each
@@ -119,7 +121,10 @@ final class SlideImportTests: XCTestCase {
         let content = try openedContent(of: book)
         XCTAssertEqual(
             headingLines(of: content),
-            ["1: Tide Tables for Beginners", "1: Welcome to the tide tables", "1: Reading the chart", "1: Questions"]
+            [
+                "1: Slide 1: Tide Tables for Beginners", "1: Slide 2: Welcome to the tide tables",
+                "1: Slide 3: Reading the chart", "1: Slide 4: Questions",
+            ]
         )
         XCTAssertEqual(content.pages.breaks.map(\.label), ["1", "2", "3", "4"])
         let text = allText(of: content)
@@ -159,7 +164,7 @@ final class SlideImportTests: XCTestCase {
             let book = try importedForTest(try makePPTXPackage(slides: slides, overrides: overrides, named: name)).book
             XCTAssertEqual(book.title, (name as NSString).deletingPathExtension, name)
             XCTAssertEqual(book.author, Book.unknownAuthor, name)
-            XCTAssertEqual(headingLines(of: try openedContent(of: book)), ["1: Quay Rota"], name)
+            XCTAssertEqual(headingLines(of: try openedContent(of: book)), ["1: Slide 1: Quay Rota"], name)
         }
     }
 

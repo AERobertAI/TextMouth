@@ -86,6 +86,15 @@ final class LegacyPowerPointDeckTests: XCTestCase {
         XCTAssertEqual(slide(deck, 2)?.elements, [.text(kind: .other, paragraphs: [Paragraph(text: "Only a text box")])])
     }
 
+    /// The number the DocumentAtom says the deck begins at is the first slide's.
+    func testADeckMayBeginAtAnotherNumber() throws {
+        for (stored, numbers) in [(5, [5, 6]), (0, [0, 1]), (60_000, [1, 2])] {
+            var built = builder([outlineSlide(title: "One", body: "a"), outlineSlide(title: "Two", body: "b")])
+            built.firstSlideNumber = stored
+            XCTAssertEqual(try LegacyPowerPointDeck.read(built.file()).slides.map(\.number), numbers, "\(stored)")
+        }
+    }
+
     func testTheTitleIsReadFirstWhereverTheAuthorsOrderHasItAndEveryTitleKindCounts() throws {
         let deck = try LegacyPowerPointDeck.read(builder([
             // The title was made last, so it is the last shape.

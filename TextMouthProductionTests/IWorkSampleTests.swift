@@ -107,14 +107,14 @@ final class IWorkSampleTests: XCTestCase {
     /// nothing of the master slide or the slide numbers.
     func testTheKeynoteSampleReadsSlideBySlide() throws {
         let expected = [
-            "page 1", "H1: Reading a Tide Table",
+            "page 1", "H1: Slide 1: Reading a Tide Table",
             "P: High water and low water", "P: Springs and neaps", "P: Why the times drift",
             "P: Notes: Open with the harbour photograph.", "P: Leave time for questions.",
             "page 2", "H1: Slide 2",
             "P: Tuesday", "P: Time, Height", "P: 04:12, 0.8", "P: 10:31, 4.6",
             "P: Heights are in metres above chart datum.",
             "P: Picture: A graph of one day's tide, two peaks and two troughs.",
-            "page 4", "H1: Questions", "P: Thank you for listening.",
+            "page 4", "H1: Slide 4: Questions", "P: Thank you for listening.",
         ]
         XCTAssertEqual(try lines(of: formatSampleURL("keynote/tide-table-talk.key"), expecting: .keynote), expected)
         // The same talk kept as a zipped package reads the same.
@@ -210,7 +210,7 @@ final class IWorkSampleTests: XCTestCase {
         assertInOrder(
             ["<!-- page: 1 -->", "Springs and neaps", "<!-- page: 2 -->", "04:12, 0.8", "<!-- page: 4 -->", "Thank you for listening."],
             in: markdown)
-        assertInOrder(["Reading a Tide Table", "Slide 2", "Questions"], in: markdown)
+        assertInOrder(["Reading a Tide Table", "Slide 2", "Questions"], in: markdown) // Each after its "Slide N".
         XCTAssertFalse(markdown.contains("<!-- page: 3 -->"), markdown)
         XCTAssertFalse(markdown.contains("Spare slide"), markdown)
         XCTAssertFalse(markdown.contains("Click to edit the title"), markdown)
@@ -269,7 +269,7 @@ final class IWorkSampleTests: XCTestCase {
         XCTAssertEqual(keynote.title, "tide-table-talk")
         XCTAssertEqual(keynote.pageReaderVersion, "1.0.0")
         let keynoteContent = try openedContent(of: keynote)
-        XCTAssertEqual(headingLines(of: keynoteContent), ["1: Reading a Tide Table", "1: Slide 2", "1: Questions"])
+        XCTAssertEqual(headingLines(of: keynoteContent), ["1: Slide 1: Reading a Tide Table", "1: Slide 2", "1: Slide 4: Questions"])
         XCTAssertEqual(keynoteContent.chapters.flatMap { $0.pages.map(\.label) }, ["1", "2", "4"])
         assertInOrder(
             ["High water and low water", "Notes: Open with the harbour photograph.", "Tuesday", "10:31, 4.6", "Thank you for listening."],
@@ -431,7 +431,6 @@ final class IWorkSampleTests: XCTestCase {
 
     /// The words the reader adds, pinned, and the labels it reads with.
     func testTheWordsTheReaderAdds() {
-        XCTAssertEqual(IWorkWording.slide(7), "Slide 7")
         XCTAssertEqual(IWorkWording.notes("Begin slowly."), "Notes: Begin slowly.")
         XCTAssertEqual(IWorkWording.picture("A quay."), "Picture: A quay.")
         XCTAssertEqual(IWorkWording.tableContinues, "The table continues; this reading stops here.")
@@ -439,7 +438,8 @@ final class IWorkSampleTests: XCTestCase {
         XCTAssertEqual(IWorkWording.falseValue, "false")
         XCTAssertEqual(IWorkWording.unreadable, "TextMouth could not read the text of this document.")
         let labels = IWorkWording.labels
-        XCTAssertEqual(labels.slide(2), "Slide 2")
+        XCTAssertEqual(labels.slideHeading(2, ""), "Slide 2")
+        XCTAssertEqual(labels.slideHeading(2, "Berths"), "Slide 2: Berths", "the words every slide reader uses")
         XCTAssertEqual(labels.notes("x"), "Notes: x")
         XCTAssertEqual(labels.picture("y"), "Picture: y")
         XCTAssertEqual(labels.tableContinues, IWorkWording.tableContinues, "a Pages or Keynote table is no sheet")

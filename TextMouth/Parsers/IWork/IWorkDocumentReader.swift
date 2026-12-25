@@ -11,8 +11,8 @@ import TextMouthBase
 /// - **Pages:** the body text in order, its headings as headings (Title,
 ///   Subtitle, and Heading 1 to 6), each table where it stands, a row to a
 ///   paragraph, footnotes after the text, and floating text boxes last.
-/// - **Keynote:** a page and a heading for each slide (its title, or
-///   "Slide N"), then what is on the slide, then its presenter notes led by
+/// - **Keynote:** a page and a heading for each slide ("Slide N: title",
+///   or "Slide N" for one without a title), then what is on the slide, then its presenter notes led by
 ///   "Notes:". A slide skipped in the show is not read and keeps its number.
 /// - **Numbers:** a heading for each sheet, a smaller one for each table
 ///   that shows its name, and a paragraph for each row, its cells joined by
@@ -195,12 +195,6 @@ package struct IWorkUnreadableError: LocalizedError, LogDescribing, Equatable {
 /// The words the reader of Keynote, Numbers, and Pages documents adds to a
 /// document's own, and those of its refusal.
 package enum IWorkWording {
-    /// The heading of slide `number` when the slide has no title.
-    package static func slide(_ number: Int) -> String {
-        // Translators: The heading TextMouth gives a slide of a Keynote presentation that has no title, read aloud as a chapter's name. %lld is the slide's number.
-        InterfaceText.line("iWork.slide", "Slide \(number: number)")
-    }
-
     /// A slide's presenter notes, led by the word that says what they are.
     package static func notes(_ text: String) -> String {
         // Translators: The presenter notes of a Keynote slide, read aloud after the slide's own text. %@ is the notes' first paragraph. Keep the word for "Notes" short.
@@ -252,7 +246,8 @@ package enum IWorkWording {
     /// The words and the language the reader reads with: the interface's.
     package static var labels: IWorkLabels {
         IWorkLabels(
-            slide: { IWorkWording.slide($0) },
+            // The words every slide reader heads a slide with (FR63).
+            slideHeading: { SlideWording.heading(number: $0, title: $1) },
             notes: { IWorkWording.notes($0) },
             picture: { IWorkWording.picture($0) },
             tableContinues: tableContinues,
