@@ -17,17 +17,10 @@ extension LibraryViewModel {
     /// `message`, which the question before removing `books` says, with one
     /// sentence more when that stops anything: the book that plays and those
     /// that are open, which close (`readerCloser`), and the conversions of
-    /// the books' audio. A book that is transcribed or exported stays, as
-    /// the refusal then says, so nothing is said of it.
+    /// the books' audio. A book that stays, as the refusal then says, stops
+    /// and closes nothing, so nothing is said of it.
     func deletionMessage(_ message: String, deleting books: some Collection<Book>) -> String {
-        let going = books.filter { feedBookWork(on: $0.id) == nil }
-        let converting = Set(going.map(\.id).filter { oggConversion.isConverting($0) })
-        // A reader that waits for a conversion shows Playing, but plays nothing yet.
-        let playing = playingBookID().flatMap { id in going.first { $0.id == id && !converting.contains(id) } }
-        let openInReaders = openBookIDsNow
-        let open = going.filter { book in
-            book.id != playing?.id && (openInReaders.contains(book.id) || audioEditActivity.isBeingEdited(book.id))
-        }
+        let (playing, open, converting) = whatStops(with: books)
         var clauses: [String] = []
         if let playing { clauses.append(RemovalText.playingCloses(title: playing.title)) }
         if let first = open.first {
@@ -39,6 +32,32 @@ extension LibraryViewModel {
             clauses.append(RemovalText.conversionsStop(converting.count, ofOneBook: books.count == 1))
         }
         return clauses.isEmpty ? message : SentenceWording.joined([message, RemovalText.stopping(clauses)])
+    }
+
+    /// Refuses the Library's Remove of `books` before it asks anything, while
+    /// there is work on every one of them (`workRefusal(of:cloud:)`), so that
+    /// no question promises what won't happen. The error alert says why.
+    /// - Returns: Whether it refused. Nothing is removed then.
+    func refusesRemoval(of books: [Book]) -> Bool {
+        let refusals = books.compactMap { workRefusal(of: $0) }
+        guard refusals.count == books.count else { return false }
+        presentAlert(removalFailureMode.failureMessage(refusals))
+        return true
+    }
+
+    /// What the removal of `books` stops: the one that plays, the others that
+    /// are open, in a reader or the audio editor, and the conversions of the
+    /// audio of any. None is of a book that stays for the work on it.
+    private func whatStops(with books: some Collection<Book>) -> (playing: Book?, open: [Book], converting: Set<UUID>) {
+        let going = books.filter { workRefusal(of: $0) == nil }
+        let converting = Set(going.map(\.id).filter { oggConversion.isConverting($0) })
+        // A reader that waits for a conversion shows Playing, but plays nothing yet.
+        let playing = playingBookID().flatMap { id in going.first { $0.id == id && !converting.contains(id) } }
+        let openInReaders = openBookIDsNow
+        let open = going.filter { book in
+            book.id != playing?.id && (openInReaders.contains(book.id) || audioEditActivity.isBeingEdited(book.id))
+        }
+        return (playing, open, converting)
     }
 
     /// `hint`, of a button that closes the reader of `book` while the book
@@ -101,8 +120,8 @@ extension LibraryViewModel {
 
     /// Refuses to take `book` away while something writes into it that the
     /// removal stopped, or closed, before it came here: a conversion begun
-    /// since then, or an audio editor that stayed open, since it is at work,
-    /// records, or holds edits nobody was asked about.
+    /// since then, or an audio editor that stayed open, since it holds edits
+    /// nobody was asked about.
     func requireNothingWrites(into book: Book) throws {
         guard !oggConversion.isConverting(book.id), !oggConversion.holds(book.id) else { throw AudioConversionNeeded.underWay }
         guard !audioEditActivity.isBeingEdited(book.id) else { throw LibraryEditFailure(message: RecentlyDeletedWording.busy) }

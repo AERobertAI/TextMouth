@@ -282,11 +282,13 @@ extension LibraryViewModel {
         return current
     }
 
-    /// Why `book` stays while it is transcribed or exported, or nil: its
-    /// removal would throw that work away. `cloud` says where its files are,
-    /// for the iPhone, where a download under way keeps it too.
+    /// Why `book` stays while it is transcribed or exported, or its audio
+    /// editor records or is at work, or nil: its removal would throw that
+    /// away. `cloud` says where its files are, for the iPhone, where a
+    /// download under way keeps it too.
     func workRefusal(of book: Book, cloud: (UUID) -> BookCloudState? = { _ in nil }) -> String? {
-        PhoneLibraryEdit.fileRefusal(
+        guard !audioEditorIsAtWork(book.id) else { return "\(book.title): \(RecentlyDeletedWording.busy)" }
+        return PhoneLibraryEdit.fileRefusal(
             for: [book], moving: false, transcribing: TranscribedBooks.shared.transcribingBookID,
             exporting: BookExportModel.booksBeingExported, cloud: cloud
         )

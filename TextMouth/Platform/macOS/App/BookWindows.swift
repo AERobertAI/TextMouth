@@ -28,6 +28,7 @@ final class BookWindows {
         library.readerCloser = { [weak self] in self?.close($0) }
         library.playingBookID = { [weak self] in self?.playingBookID }
         library.unsavedEditsReview = { [weak self] in self?.editors.reviewBeforeRemoval(of: $0) }
+        library.audioEditorIsAtWork = { [weak self] in self?.editors.isAtWork(on: $0) == true }
     }
 
     /// Notes `reader`, which its window has just found.

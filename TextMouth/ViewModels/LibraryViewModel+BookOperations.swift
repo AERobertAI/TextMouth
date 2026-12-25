@@ -21,7 +21,7 @@ extension LibraryViewModel {
     /// Without one, a removal of feed items alone says at once what it did
     /// and kept, no dialog closing over the words.
     func removeBooks(_ books: [Book]) {
-        guard !books.isEmpty else { return }
+        guard !books.isEmpty, !refusesRemoval(of: books) else { return }
         if configService.config.confirmBeforeDelete {
             pendingRemoveBooks = books
             showRemoveBookDialog = true
@@ -247,8 +247,7 @@ extension LibraryViewModel {
         )
         let completion = Self.removalCompletion(removed, mode: mode, kept: kept, retained: !pending.isEmpty)
         guard !failures.isEmpty else { return .success(completion) }
-        let failureMode: RemovalMode = recentlyDeleted == nil ? mode : .keepFiles
-        let report = [completion, failureMode.failureMessage(failures)].compactMap { $0 }
+        let report = [completion, removalFailureMode.failureMessage(failures)].compactMap { $0 }
         return .failure(report.joined(separator: "\n\n"))
     }
 

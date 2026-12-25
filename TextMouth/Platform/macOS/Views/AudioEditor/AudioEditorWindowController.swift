@@ -32,6 +32,9 @@ final class AudioEditorWindowController: NSObject, NSWindowDelegate {
         @MainActor var needsReview: Bool {
             model.closeNeed == .unsavedEdits || model.session.isKeepingMarkers
         }
+
+        /// Whether the editor records or is at work, so that nothing closes it now.
+        @MainActor var isAtWork: Bool { [.working, .recording].contains(model.closeNeed) }
     }
 
     /// The window receiving keys, which the main Edit menu's commands act
@@ -243,7 +246,7 @@ final class AudioEditorWindowController: NSObject, NSWindowDelegate {
         }
         guard quitReview == nil else { return true }
         let open = inTitleOrder(editors.values)
-        if let busy = open.first(where: { $0.model.closeNeed == .working || $0.model.closeNeed == .recording }) {
+        if let busy = open.first(where: { $0.isAtWork }) {
             Self.raise(busy.window)
             let book = busy.model.bookTitle
             busy.model.announce(busy.model.closeNeed == .recording
@@ -308,6 +311,12 @@ final class AudioEditorWindowController: NSObject, NSWindowDelegate {
 
     // MARK: Removing the Book
 
+    /// Whether the editor of the book `bookID` is open and records, or is at
+    /// work, so that the book can't be removed now.
+    func isAtWork(on bookID: UUID) -> Bool {
+        editors[bookID]?.isAtWork == true
+    }
+
     /// Asks about an editor's unsaved edits as its book is removed, as
     /// `askBeforeQuitting` does as TextMouth quits.
     var askBeforeRemoving: @MainActor (AudioEditorModel, NSWindow) async -> AudioEditorUnsavedEditsAnswer = { model, _ in
@@ -330,7 +339,7 @@ final class AudioEditorWindowController: NSObject, NSWindowDelegate {
             let asked = open.filter { $0.model.closeNeed == .unsavedEdits }
             guard await review(open, asking: askBeforeRemoving) else { return false }
             // Also one whose edits Discard couldn't undo: they go with the book.
-            for editor in asked where [.nothing, .unsavedEdits].contains(editor.model.closeNeed) { closeForRemoval(editor) }
+            for editor in asked where !editor.isAtWork { closeForRemoval(editor) }
             return true
         }
     }

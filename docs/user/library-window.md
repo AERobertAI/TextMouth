@@ -350,7 +350,7 @@ It also stops the conversion of the book's audio.
 - If the Mac's audio editor holds edits you haven't saved, TextMouth then asks whether to save them, also when Confirm before removing a book is off.
   Cancel there keeps every book you were removing.
 - A book being transcribed or exported stays, and so does one the audio editor is recording into or working on.
-  An alert says why, and to try again when that ends.
+  An alert says why, without asking first, and to try again when that ends.
   On the iPhone, a book open in the audio editor or in Edit Text stays too.
 
 ## When a folder is deleted or renamed in another window

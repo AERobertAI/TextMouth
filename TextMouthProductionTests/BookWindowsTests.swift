@@ -58,8 +58,9 @@ final class BookWindowsTests: XCTestCase {
     }
 
     /// A book that is transcribed or exported stays, since its removal would
-    /// throw that work away, and so does its window, and the question doesn't
-    /// say that it closes. Once the work has ended both go.
+    /// throw that work away, and so does its window. Remove says so without
+    /// asking first, and a question about more books doesn't say that it
+    /// closes. Once the work has ended both go.
     func testABookBeingTranscribedOrExportedStaysWithItsWindow() async throws {
         keepDeletionsOutOfTheTrash()
         let world = try makeWorld("Book Windows At Work")
@@ -76,8 +77,10 @@ final class BookWindowsTests: XCTestCase {
             let question = library.deletionMessage("It goes.", deleting: [open.book])
             let deletion = library.removeBooksAndDeleteReturningOutcome([open.book])
             library.removeBooksFromLibraryOnly([open.book])
+            library.removeBooks([open.book])
             work.end()
 
+            XCTAssertFalse(library.showRemoveBookDialog, "It asked about a book that stays while it is \(work.name)")
             XCTAssertEqual(question, "It goes.", work.name)
             XCTAssertFalse(deletion.succeeded, "It was deleted while it was \(work.name)")
             XCTAssertNotNil(library.errorMessage, "Remove from Library Only gave no reason while it was \(work.name)")
@@ -234,6 +237,8 @@ final class BookWindowsTests: XCTestCase {
 
     /// Edits that nobody was asked about, work under way, and a recording
     /// each keep the book, its file, and the editor, whichever removal it is.
+    /// While it works or records, no question promises that it closes, and
+    /// Remove refuses before it asks.
     func testAnEditorThatWouldLoseSomethingKeepsItsBook() async throws {
         keepDeletionsOutOfTheTrash()
         let editor = try await openEditor()
@@ -248,15 +253,25 @@ final class BookWindowsTests: XCTestCase {
             XCTAssertTrue(FileManager.default.fileExists(atPath: editor.book.filePath), reason, line: line)
             XCTAssertEqual(editor.window.closings, 0, reason, line: line)
         }
+        /// Checks that no question promises that the editor closes, because of `reason`.
+        func assertRefusedUnasked(_ reason: String, line: UInt = #line) {
+            XCTAssertEqual(library.deletionMessage("It goes.", deleting: [editor.book]), "It goes.", reason, line: line)
+            library.removeBooks([editor.book])
+            XCTAssertFalse(library.showRemoveBookDialog, "Remove asked during \(reason)", line: line)
+            XCTAssertNotNil(library.bookByID(editor.book.id), reason, line: line)
+        }
 
         assertStays("edits nobody was asked about")
+        XCTAssertFalse(library.refusesRemoval(of: [editor.book]), "Edits can be asked about")
         editor.model.isWorking = true
+        assertRefusedUnasked("work under way")
         let goesOnWhileWorking = await library.readyForRemoval([editor.book])
         XCTAssertTrue(goesOnWhileWorking, "An editor at work can't be asked anything")
         assertStays("work under way")
         editor.model.isWorking = false
         await editor.model.startPunchIn()
         XCTAssertEqual(editor.model.closeNeed, .recording)
+        assertRefusedUnasked("a recording")
         assertStays("a recording")
         await editor.model.cancelPunchIn()
         XCTAssertEqual(editor.asked, [])

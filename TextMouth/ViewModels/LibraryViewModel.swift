@@ -421,6 +421,10 @@ final class LibraryViewModel: ObservableObject {
     /// sets it (`AudioEditorWindowController.reviewBeforeRemoval(of:)`); the
     /// iPhone refuses to remove a book whose editor is open.
     var unsavedEditsReview: @MainActor (Set<UUID>) -> (@MainActor () async -> Bool)? = { _ in nil }
+    /// Whether the audio editor of the book named records, or is at work, so
+    /// that the book can't be removed now (`workRefusal(of:cloud:)`). The
+    /// Mac's audio editor sets this too (`AudioEditorWindowController.isAtWork(on:)`).
+    var audioEditorIsAtWork: @MainActor (UUID) -> Bool = { _ in false }
     /// Whether an import offers to transcribe the book it added (FR05):
     /// the setting and this Mac's system decide (`TranscriptionOffers`);
     /// tests replace it to offer without either.
