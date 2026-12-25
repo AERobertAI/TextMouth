@@ -842,6 +842,8 @@ final class SyncCenterTests: XCTestCase {
         XCTAssertEqual(world.host.lostPackageLooks.count, 0, "sync is off")
         try await world.center.setUp(in: world.parent)
         await world.center.waitUntilIdle()
+        // The first sync's backup would say that the folder is gone, if it came to it after this.
+        await world.center.waitUntilBackupEnds()
         try FileManager.default.removeItem(at: world.parent.appendingPathComponent("TextMouth Sync"))
         let merges = world.host.appliedCount
         world.host.lostPackageLooks = []
