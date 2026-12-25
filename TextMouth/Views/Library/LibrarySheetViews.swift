@@ -959,6 +959,7 @@ struct LibraryFolderPicker: View {
             .padding(.vertical, 4)
         }
         .disabled(isDisabled)
+        .escapeInFieldsPressesCancel()
         .onAppear(perform: focusNameField)
     }
 
