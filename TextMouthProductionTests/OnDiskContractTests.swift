@@ -325,6 +325,9 @@ final class OnDiskContractTests: XCTestCase {
             "sourceFilePath", "lastPlaybackStarted", "lastPlaybackStopped", "localVoiceID", "localWPM",
             "localPitch", "skippedHeadingIDs", "skippedHeadings", "waitingSkippedHeadings",
             "localEndOfBookBehavior", "localSkipForwardUnit", "localSkipBackwardUnit", "manualSortOrder",
+            // FR95: how much of the formatted text shows at once, once the listener chose. An optional key,
+            // read leniently; an older TextMouth shows a chapter and keeps the key (V04).
+            "formattedTextScope",
             "audioDuration", "audioAlbum", "audioGenre", "audioYear", "epubPublisher", "epubPublicationDate",
             "epubISBN", "epubLanguage", "epubIdentifier", "epubVersion", "cacheFormatVersion",
             "contentIndexVersion", "textCacheFingerprint", "editedText", "pageReaderVersion",
@@ -417,6 +420,8 @@ final class OnDiskContractTests: XCTestCase {
             "lastPlaybackStarted", "lastPlaybackStopped", "localVoiceID", "localWPM", "localPitch",
             "skippedHeadingIDs", "skippedHeadings", "waitingSkippedHeadings", "localEndOfBookBehavior",
             "localSkipForwardUnit", "localSkipBackwardUnit", "manualSortOrder", "audioDuration",
+            // FR95, as in a library row.
+            "formattedTextScope",
             "cacheFormatVersion", "contentIndexVersion", "textCacheFingerprint", "editedText", "pageReaderVersion",
             "transcript", "revision",
         ]
@@ -718,6 +723,8 @@ final class OnDiskContractTests: XCTestCase {
             "slides",
             // A Keynote presentation's slides are its pages, from its first reading.
             "iworkKeynote",
+            // Pages and Numbers documents and sheets have no pages; their version only has them read again.
+            "iworkPages", "iworkNumbers", "spreadsheet",
         ]
         let forces = "every book of that format is read again at the next launch (V05, V07)"
         var versions: [String: String] = [:]
@@ -793,19 +800,17 @@ final class OnDiskContractTests: XCTestCase {
                     "picture": "1.1.0", "comic": "1.1.0",
                     // A Keynote presentation's headings say their slides' numbers, as a deck's do (FR63).
                     "iworkKeynote": "1.1.0",
+                    // Pictures marked as pictures (B258), and numbers with every digit (FU16).
+                    "iworkPages": "1.1.0", "iworkNumbers": "1.1.0", "spreadsheet": "1.1.0",
                 ]
                 return (name, raised[name] ?? "1.0.0")
             }),
             Self.because("a page reader's version, or the formats with pages", forces)
         )
-        // A spreadsheet and a delimited text (FMT35, FMT36, FMT15) have sheets and rows, and no pages.
         XCTAssertEqual(
             withoutPages,
-            // Pages keeps no pages in its file, and a Numbers sheet is a heading.
-            [
-                "markdown", "webarchive", "ssml", "audio", "spreadsheet", "csv", "iworkPages", "iworkNumbers", "webVTT", "subRip",
-                "lrc", "ttml", "fictionBook",
-            ],
+            // A delimited text (FMT15) has rows, each cell as it is written.
+            ["markdown", "webarchive", "ssml", "audio", "csv", "webVTT", "subRip", "lrc", "ttml", "fictionBook"],
             Self.because("the formats without pages", forces)
         )
     }
@@ -828,6 +833,9 @@ final class OnDiskContractTests: XCTestCase {
         XCTAssertEqual(FeedRecord.currentFormatVersion, 1, Self.because("the feed record's layout version", forces))
         XCTAssertEqual(TextAnchor.currentVersion, 1, Self.because("the text anchor's version", forces))
         XCTAssertEqual(AudioEditHistory.currentVersion, 1, Self.because("the audio edit list's layout version", forces))
+        // Only while a save isn't finished, so that an older TextMouth makes
+        // no edit twice in the audio that has it (B260).
+        XCTAssertEqual(AudioEditHistory.unfinishedSaveVersion, 2, Self.because("the layout version of an unfinished save", forces))
         XCTAssertEqual(
             TranscriptCleanupRuleSet.currentFormat,
             1,
@@ -945,6 +953,7 @@ final class OnDiskContractTests: XCTestCase {
             localEndOfBookBehavior: "behavior",
             localSkipForwardUnit: "forward",
             localSkipBackwardUnit: "backward",
+            formattedTextScope: "page",
             manualSortOrder: 4,
             audioDuration: 60,
             audioAlbum: "Album",

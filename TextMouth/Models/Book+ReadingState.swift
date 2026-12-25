@@ -7,10 +7,11 @@ extension Book {
     /// in its record (bookInfo.json), apart from the book's details: where
     /// they are in it, when they last opened and played it, their
     /// bookmarks, the headings they skip, and the book's own settings
-    /// (`hasOwnSettings`: voice, speed, pitch, what happens at its end, and
-    /// the units of a skip). Two copies of a book can hold it apart: the row
-    /// this Mac holds, and the record another Mac sharing the library in the
-    /// cloud wrote since (risk 2 of LOCAL-FIRST-LIBRARY-RESEARCH-2026-11-13.md).
+    /// (`hasOwnSettings`: voice, speed, pitch, what happens at its end, the
+    /// units of a skip, and how much of its formatted text shows at once).
+    /// Two copies of a book can hold it apart: the row this Mac holds, and
+    /// the record another Mac sharing the library in the cloud wrote since
+    /// (risk 2 of LOCAL-FIRST-LIBRARY-RESEARCH-2026-11-13.md).
     /// `readingState(standingAgainst:)` weighs them.
     ///
     /// A view of fields `Book` keeps, not a field of its own, so it adds
@@ -30,6 +31,7 @@ extension Book {
         var localEndOfBookBehavior: String?
         var localSkipForwardUnit: String?
         var localSkipBackwardUnit: String?
+        var formattedTextScope: String?
 
         /// The reading state `record` keeps, read through the book it
         /// describes (`Book(record:filePath:folderPath:tmbDirectoryName:)`),
@@ -53,7 +55,8 @@ extension Book {
             localPitch: Double?,
             localEndOfBookBehavior: String?,
             localSkipForwardUnit: String?,
-            localSkipBackwardUnit: String?
+            localSkipBackwardUnit: String?,
+            formattedTextScope: String?
         ) {
             self.readingPosition = readingPosition
             self.lastOpened = lastOpened
@@ -69,6 +72,7 @@ extension Book {
             self.localEndOfBookBehavior = localEndOfBookBehavior
             self.localSkipForwardUnit = localSkipForwardUnit
             self.localSkipBackwardUnit = localSkipBackwardUnit
+            self.formattedTextScope = formattedTextScope
         }
     }
 

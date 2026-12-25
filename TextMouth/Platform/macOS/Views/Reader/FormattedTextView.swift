@@ -32,6 +32,14 @@ struct FormattedTextArea: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // The question a pressed web link asks (FR78's phase 4).
         .formattedTextLinkQuestion(of: coordinator)
+        // View > Show Text By (FR95): VoiceOver reads the menu's item, so
+        // nothing more is said.
+        .onReceive(NotificationCenter.default.publisher(for: .showBookContentBy)) { notification in
+            guard viewModel.acceptsCommand(notification),
+                  let name = notification.userInfo?[FormattedTextScope.userInfoKey] as? String,
+                  let scope = FormattedTextScope(rawValue: name) else { return }
+            viewModel.showFormattedText(by: scope)
+        }
         .onAppear {
             coordinator.follow(viewModel)
             if takesFocus { coordinator.focusSpokenBlock() }
@@ -48,14 +56,17 @@ enum ReaderControlsFocus {
     /// its view marks for VoiceOver's focus (`voiceOverFocusID`,
     /// `PlaybackControlsView`).
     ///
-    /// The window's text gives up the keyboard first: SwiftUI draws Play
+    /// A formatted text gives up the keyboard first: SwiftUI draws Play
     /// itself, so Play may be no view to hand the keyboard to, and a web
     /// view left as first responder would go on counting as holding focus
     /// (`FormattedTextView.holdsFocus`) and never follow the speech again.
     /// The reader's keys still work: the app's key monitor takes them
     /// whatever the first responder is.
+    ///
+    /// A plain text never has the keyboard, so Play, or another control that
+    /// has it, keeps it. From there VoiceOver has yet to follow (B249).
     static func place(in window: NSWindow) {
-        window.makeFirstResponder(nil)
+        if FormattedTextView.webView(holding: window.firstResponder) != nil { window.makeFirstResponder(nil) }
         VoiceOverLanding.shared.moveToMarkedElement(in: window, leavesText: true)
     }
 }
@@ -102,7 +113,8 @@ struct FormattedTextView: NSViewRepresentable {
     /// Whether a Return pressed while `responder` has the keyboard is the
     /// formatted text's: `responder` is a formatted text's web view, or one
     /// of WebKit's views inside it, and the page's focus is on Previous part,
-    /// Next part, or a web link, which WebKit presses with Return
+    /// Next part (or Previous page, Next page), or a web link, which WebKit
+    /// presses with Return
     /// (`FormattedTextCoordinator.pageTakesReturn`). The app's key monitor
     /// then leaves Return to the page (`KeyboardShortcutManager`), though
     /// Open Selected Book has it in every other place.

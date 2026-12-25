@@ -935,6 +935,11 @@ extension LibraryViewModel {
         updateBook(id: bookID) { $0.localEndOfBookBehavior = behavior }
     }
 
+    /// Keeps `scope` as how much of the formatted text of the book `bookID` shows at once (FR95).
+    func updateFormattedTextScope(bookID: UUID, scope: FormattedTextScope) {
+        updateBook(id: bookID) { $0.formattedTextScope = scope.rawValue }
+    }
+
     /// Saves `headings` as the headings the book `bookID` skips during
     /// playback, each with the text at its start (T06's branch B), in its
     /// row and its record; their IDs are written from them for the reader's

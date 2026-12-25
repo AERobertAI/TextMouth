@@ -528,7 +528,9 @@ package final class XLSXSheetReader: XLSXPartReader {
             let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return .empty }
             guard let number = Double(trimmed) else { return .text(trimmed) }
-            return .number(number, formatCode: styles.formatCode(forStyle: cellStyle))
+            return .number(
+                number, exactly: SheetCellFormatter.exactWhole(trimmed), formatCode: styles.formatCode(forStyle: cellStyle)
+            )
         }
     }
 

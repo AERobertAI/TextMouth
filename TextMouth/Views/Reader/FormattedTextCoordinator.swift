@@ -35,6 +35,10 @@ import TextMouthParsers
 /// only shown. A link within the book moves the view and VoiceOver, never
 /// speech, and Go Back returns to the link (`bookLinkPressed`,
 /// `returnToLink()`).
+///
+/// For a book whose listener chose so, the view shows one page of the book
+/// at a time in place of a chapter (FR95, `Reader.pages`), by the same rules:
+/// the page turns with the speech when a chapter would.
 @MainActor
 final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDelegate {
     /// What the coordinator asks of the reader whose book it shows. A struct
@@ -59,6 +63,9 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         /// The book's language, a well-formed language tag, which its page
         /// declares (`FormattedChapterWriter.write`); nil when it names none.
         var language: String? = nil
+        /// The book's pages, while the person has them shown one at a time
+        /// (FR95, `FormattedTextScope`); nil shows a chapter.
+        var pages: () -> BookPages? = { nil }
         /// How the person has the text follow the speech, from Settings.
         var following: () -> FormattedTextFollowPolicy.Following = { FormattedTextFollowPolicy.Following() }
         /// Reads the structure of the book's chapter `index`, which the
@@ -103,10 +110,12 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     struct LinkReturn: Equatable, Sendable {
         /// The chapter the link is in.
         var chapterIndex: Int
+        /// Where in the chapter the paragraph focus was on begins, or the
+        /// text shown where it was on none: the page to show again where the
+        /// book is shown one page at a time.
+        var offset: Int
         /// The link's number in its page, when the page told it.
         var link: Int?
-        /// The block focus was on when the link was pressed.
-        var block: Int?
     }
 
     // MARK: State the views read
@@ -190,11 +199,19 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// "Book content". A text of its own (`showText`) names itself.
     private var contentName: String?
 
-    /// The words of the document that are not the book's: the app's, with
-    /// the web area named as `contentName` says.
-    private var labels: FormattedChapterWriter.Labels {
+    /// The words of chapter `index`'s document that are not the book's: the
+    /// app's, with the web area named as `contentName` says. One page at a
+    /// time, the part buttons are Previous page and Next page, which go on
+    /// into the chapters before and after.
+    private func labels(forChapter index: Int) -> FormattedChapterWriter.Labels {
         var labels = FormattedChapterWriter.Labels.current
         if let contentName { labels.contentName = contentName }
+        if reader?.pages() != nil {
+            labels.previousPart = BookContentWording.previousPage
+            labels.nextPart = BookContentWording.nextPage
+            labels.goesOnBefore = neighbor(.previous, of: index) != nil
+            labels.goesOnAfter = neighbor(.next, of: index) != nil
+        }
         return labels
     }
 
@@ -246,6 +263,12 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
 
     /// The block VoiceOver, or the keyboard, was last on in the page shown.
     private(set) var focusedBlock: Int?
+
+    /// Where that block stands in the chapter's reading text; nil for none.
+    private var focusedBlockRange: Range<Int>? {
+        guard let focusedBlock, let blocks = chapter?.blocks, blocks.indices.contains(focusedBlock) else { return nil }
+        return blocks[focusedBlock].range
+    }
 
     /// Whether the page's focus is on Previous part or Next part, as the
     /// page last reported: Return is then the page's, which presses the
@@ -346,8 +369,8 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         /// or the page's start when it names none.
         case anchor(String?)
         /// The link Go Back returns to, by its number in the page, or
-        /// else the block focus was on when it was pressed.
-        case link(Int?, block: Int?)
+        /// else the block at the place it was pressed at.
+        case link(Int?, offset: Int)
     }
 
     /// The block the view takes focus on once its page is ready
@@ -430,6 +453,10 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// costs no memory, and comparing it with the same text again is instant.
     private var shownText = ""
 
+    /// The book's pages as they were when the page shown was loaded; nil for
+    /// one that shows a chapter (`Reader.pages`).
+    private var shownPages: BookPages?
+
     /// Serves the page.
     private let schemeHandler: FormattedTextSchemeHandler
 
@@ -468,10 +495,17 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// The reader's book content was replaced. When the chapter shown reads
     /// differently now (its edited text was shown), the page is of the old
     /// text and its map is wrong, so it loads again whatever has focus; a
-    /// replacement that left the chapter's text alone changes nothing.
+    /// replacement that left the chapter's text alone changes nothing. Where
+    /// the book is shown one page at a time and its pages alone are others
+    /// now, or none (it was read again), the page there now is shown by the
+    /// rules speech turns pages by: not while VoiceOver is in the text.
     func contentChanged() {
-        guard let shown, reader?.chapter(shown.chapterIndex)?.text != shownText else { return }
-        self.shown = nil
+        guard let shown else { return }
+        if reader?.chapter(shown.chapterIndex)?.text != shownText {
+            self.shown = nil
+        } else if reader?.pages() == shownPages {
+            return
+        }
         follow()
     }
 
@@ -538,16 +572,21 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             // The place is the page's to find. A page TextMouth wrote has
             // no such places, and takes focus at its start.
             guard ownPage == nil else {
-                call("return textmouth.goToAnchor(name)", ["name": name ?? ""]) // l10n: no (script)
+                goToAnchor(name)
                 return
             }
             block = chapter.blocks.indices.first
-        case .link(let link, let fallback):
+        case .link(let link, let offset):
+            block = chapter.blockIndex(at: offset)
             if ownPage != nil, let link {
-                call("return textmouth.focusLink(link)", ["link": link]) // l10n: no (script)
+                let generation = generation
+                call("return textmouth.focusLink(link)", ["link": link]) { [weak self] result in // l10n: no (script)
+                    // A link on the paragraph's other page can't take focus.
+                    guard let self, generation == self.generation, let block, (try? result.get()) as? Bool == false else { return }
+                    self.focusBlock(block)
+                }
                 return
             }
-            block = fallback.flatMap { chapter.blocks.indices.contains($0) ? $0 : nil } ?? chapter.blocks.indices.first
         }
         guard let block else { return }
         focusBlock(block)
@@ -640,7 +679,9 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             movesVoiceOver: following.movesVoiceOver && speechMoved,
             secondsSinceScroll: lastScroll.map { now().timeIntervalSince($0) }
         )
-        switch FormattedTextFollowPolicy.step(for: place, in: chapter.text, shown: shown, mayMove: mayMove) {
+        switch FormattedTextFollowPolicy.step(
+            for: place, in: chapter.text, shown: shown, mayMove: mayMove, pages: reader.pages()
+        ) {
         case .load(let window):
             load(chapter, index: place.chapterIndex, window: window)
         case .paint(let scrolls):
@@ -742,6 +783,23 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         follow()
     }
 
+    /// The person chose how much of the text shows at once (FR95): the view
+    /// shows that much, whatever has focus, since the choice is their own. It
+    /// shows it around the paragraph they are on, or, when they are on none,
+    /// around the place speech is at. Nothing moves VoiceOver.
+    func scopeChanged() {
+        guard focusIsInView(), let shown, let chapter = reader?.chapter(shown.chapterIndex) else {
+            shown = nil
+            follow()
+            return
+        }
+        let spoken = place.flatMap {
+            $0.chapterIndex == shown.chapterIndex && shown.window.contains($0.offset) ? $0.offset : nil
+        }
+        let offset = focusedBlockRange?.lowerBound ?? spoken ?? shown.window.lowerBound
+        load(chapter, index: shown.chapterIndex, window: window(of: chapter, index: shown.chapterIndex, around: offset))
+    }
+
     // MARK: - Play from VoiceOver's Place
 
     /// Plays from the paragraph VoiceOver is on, when Play was asked for by
@@ -754,12 +812,11 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     ///   does: the setting is off, VoiceOver is not in the text, or it is on
     ///   the paragraph speech stopped in, where the book resumes.
     func playFromVoiceOverPlace() -> Bool {
-        guard isReady, let reader, reader.isPaused(), let shown, let chapter else { return false }
-        let focused = focusedBlock.flatMap { chapter.blocks.indices.contains($0) ? chapter.blocks[$0].range : nil }
+        guard isReady, let reader, reader.isPaused(), let shown else { return false }
         guard let offset = FormattedTextFollowPolicy.playStart(
             settingIsOn: reader.following().playsFromVoiceOverPlace,
             focusIsInView: focusIsInView(),
-            focusedBlock: focused,
+            focusedBlock: focusedBlockRange,
             shownChapter: shown.chapterIndex,
             spoken: place
         ) else { return false }
@@ -775,16 +832,52 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// focus on the paragraph next to the one they came from: the part's
     /// first after Next part, its last after Previous part.
     ///
+    /// Previous page and Next page, one page at a time (FR95), do the same
+    /// with the book's pages, and go on into the chapter before or after.
+    /// They move no focus: where VoiceOver goes by itself in the new page is
+    /// still to be heard, and where it should go is the user's to say.
+    ///
     /// The view then holds the part as it holds the person's own scroll:
     /// while focus stays in it, and for a few seconds without
     /// (`SpokenSentencePolicy.touchQuietInterval`), after which it goes back
     /// to the speech.
     private func showPart(_ direction: FormattedTextFollowPolicy.PartDirection) {
-        guard let shown, let chapter = reader?.chapter(shown.chapterIndex), chapter.text == shownText,
-              let window = FormattedTextFollowPolicy.part(direction, of: chapter.text, from: shown.window) else { return }
-        lastScroll = now()
-        load(chapter, index: shown.chapterIndex, window: window)
-        focus(direction == .next ? .first : .last)
+        guard let shown, let chapter = reader?.chapter(shown.chapterIndex), chapter.text == shownText else { return }
+        let pages = reader?.pages()
+        if let window = FormattedTextFollowPolicy.part(
+            direction, of: chapter.text, from: shown.window, chapterIndex: shown.chapterIndex, pages: pages
+        ) {
+            lastScroll = now()
+            load(chapter, index: shown.chapterIndex, window: window)
+        } else if pages != nil, let (index, chapter) = neighbor(direction, of: shown.chapterIndex) {
+            lastScroll = now()
+            let offset = direction == .next ? 0 : chapter.text.utf16Length
+            load(chapter, index: index, window: window(of: chapter, index: index, around: offset))
+        } else {
+            return
+        }
+        if pages == nil { focus(direction == .next ? .first : .last) }
+    }
+
+    /// The nearest chapter before or after chapter `index` that shows
+    /// anything; nil when there is none.
+    private func neighbor(
+        _ direction: FormattedTextFollowPolicy.PartDirection, of index: Int
+    ) -> (index: Int, chapter: Chapter)? {
+        let step = direction == .next ? 1 : -1
+        var index = index + step
+        while let chapter = reader?.chapter(index) {
+            if chapter.text.utf16.contains(where: { !FormattedChapterWriter.isBlank($0) }) { return (index, chapter) }
+            index += step
+        }
+        return nil
+    }
+
+    /// The part of `chapter`, the book's chapter `index`, to show around
+    /// `offset`: the chapter, or the page there where pages are shown one at
+    /// a time (`FormattedTextFollowPolicy.window`).
+    private func window(of chapter: Chapter, index: Int, around offset: Int) -> Range<Int> {
+        FormattedTextFollowPolicy.window(in: chapter.text, around: offset, chapterIndex: index, pages: reader?.pages())
     }
 
     /// Writes `window` of `chapter` and loads it, once the content rules are
@@ -801,10 +894,11 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// loads that document instead (phase 5): it has no page of TextMouth's
     /// until its words are lined up (`prepareOwnPage()`), and if they do
     /// not line up, or the document cannot be had, the chapter loads again
-    /// as TextMouth writes it (`refuseOwnPage(why:)`).
-    private func load(_ chapter: Chapter, index: Int, window: Range<Int>) {
+    /// as TextMouth writes it (`refuseOwnPage(why:)`), as it does at once
+    /// with `asWritten` true.
+    private func load(_ chapter: Chapter, index: Int, window: Range<Int>, asWritten: Bool = false) {
         let whole = 0..<chapter.text.utf16Length
-        let own = ownMarkup(for: chapter, index: index, length: whole.count)
+        let own = asWritten ? nil : ownMarkup(for: chapter, index: index, length: whole.count)
         let known: MarkdownStructure?? = own == nil ? knownStructure(of: chapter, index: index) : nil
         let formatted = known.map { document(of: chapter, index: index, window: window, structure: $0) }
         self.chapter = formatted
@@ -812,11 +906,11 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         alignment = nil
         pressedLink = nil
         shownText = chapter.text
+        shownPages = reader?.pages()
         shown = FormattedTextFollowPolicy.Shown(
-            // A document's range is its window clamped to the chapter; a
-            // book's own document shows the whole chapter.
+            // A document's range is its window clamped to the chapter.
             chapterIndex: index,
-            window: own != nil ? whole : formatted?.range ?? window.clamped(to: whole),
+            window: formatted?.range ?? window.clamped(to: whole),
             textLength: whole.count
         )
         problem = nil
@@ -915,7 +1009,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             "resources": ownWebFiles?.addresses ?? [], // l10n: no (script)
             "style": ownPage.usesBookStyle, // l10n: no (script)
             "css": FormattedTextScript.ownStyleSheet(usesBookStyle: ownPage.usesBookStyle), // l10n: no (script)
-            "name": labels.contentName, // l10n: no (script)
+            "name": labels(forChapter: shown.chapterIndex).contentName, // l10n: no (script)
             "picture": BookContentWording.pictureName, // l10n: no (script)
             // The script puts the link's own text where the mark stands.
             "footnote": BookContentWording.footnoteLink("%@"), // l10n: no (script)
@@ -978,13 +1072,28 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             refuseOwnPage(why: "score") // l10n: no (a log line's word)
             return
         }
+        // The chapter's words, or those of the page of it shown. A page none
+        // of whose words are in the document, as one that is a picture with
+        // its description, is shown as TextMouth writes it, and only that page.
+        let part = aligned.part(in: shown.window)
+        guard !part.blocks.isEmpty else {
+            refuseOwnPage(why: "page", keepsTrying: true) // l10n: no (a log line's word)
+            return
+        }
         // The page is the book's, so there is no document of TextMouth's:
         // only the blocks, each with its stretch of the reading text.
-        chapter = FormattedChapter(html: "", blocks: aligned.blocks, range: 0..<shown.textLength)
+        chapter = FormattedChapter(html: "", blocks: part.blocks, range: shown.window)
+        let whole = 0..<shown.textLength
+        let labels = labels(forChapter: shown.chapterIndex)
+        let titles = labels.partTitles(around: shown.window, of: whole)
         let generation = generation
-        call("return textmouth.setupAligned(words, map, length, trims)", [ // l10n: no (script)
-            "words": aligned.words, "map": aligned.blockMap, // l10n: no (script)
-            "length": aligned.pageLength, "trims": ownPage.isShared, // l10n: no (script)
+        call("return textmouth.setupAligned(words, map, length, trims, edges, parts)", [ // l10n: no (script)
+            "words": part.words, "map": part.blockMap, // l10n: no (script)
+            "length": part.pageLength, "trims": ownPage.isShared, // l10n: no (script)
+            "edges": aligned.edges(of: shown.window), // l10n: no (script)
+            "parts": [ // l10n: no (script)
+                "previous": titles.previous ?? "", "next": titles.next ?? "", "language": labels.language, // l10n: no (script)
+            ],
         ]) { [weak self] result in
             guard let self, generation == self.generation else { return }
             guard ((try? result.get()) as? [String: Any])?["ok"] as? Bool == true else { // l10n: no (the script's answer)
@@ -998,18 +1107,19 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
 
     /// The chapter shown cannot be shown as the book's own document, for
     /// the reason `why` names in the log: it is remembered, so it is not
-    /// tried again for the same text, and loaded as TextMouth writes it.
-    private func refuseOwnPage(why: String) {
+    /// tried again for the same text, unless `keepsTrying` says that only the
+    /// page shown can't be, and loaded as TextMouth writes it.
+    private func refuseOwnPage(why: String, keepsTrying: Bool = false) {
         guard let shown, let chapter = reader?.chapter(shown.chapterIndex) else {
             cannotShow()
             return
         }
         // Numbers and one fixed word, never the book's words.
         DiagnosticLog.event(.playback, "FORMATTED_ALIGNMENT: chapter=\(shown.chapterIndex) generated=\(why)")
-        ownRefused[shown.chapterIndex] = chapter.text
+        if !keepsTrying { ownRefused[shown.chapterIndex] = chapter.text }
         // A page loaded again after its process ended keeps that mark.
         let awaitsReady = reloadAwaitsReady
-        load(chapter, index: shown.chapterIndex, window: FormattedTextFollowPolicy.window(in: chapter.text, around: 0))
+        load(chapter, index: shown.chapterIndex, window: shown.window, asWritten: true)
         reloadAwaitsReady = awaitsReady
     }
 
@@ -1033,7 +1143,8 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// link is kept as the place Go Back returns to. The view then holds
     /// the new place as it holds the person's own scroll.
     ///
-    /// A place in the document shown is found by the page. Another
+    /// A place in the document shown is found by the page, or on another
+    /// page of the chapter (`goToAnchor(_:from:)`). Another
     /// document is shown as the chapter that was read from it; a file
     /// that is no chapter's (a picture, a document left out of the
     /// reading order, one shared by several chapters) goes nowhere.
@@ -1041,15 +1152,13 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         guard isReady, let ownPage, let shown, let files = reader?.ownMarkup?.files else { return }
         let pressed = pressedLink.flatMap { now().timeIntervalSince($0.at) < 2 ? $0.index : nil }
         pressedLink = nil
-        let origin = LinkReturn(chapterIndex: shown.chapterIndex, link: pressed, block: focusedBlock)
+        let origin = LinkReturn(
+            chapterIndex: shown.chapterIndex,
+            offset: focusedBlockRange?.lowerBound ?? shown.window.lowerBound,
+            link: pressed
+        )
         guard path != ownPage.path else {
-            let generation = generation
-            call("return textmouth.goToAnchor(name)", ["name": anchor ?? ""]) { [weak self] result in // l10n: no (script)
-                guard let self, generation == self.generation,
-                      ((try? result.get()) as? [String: Any])?["found"] as? Bool == true else { return } // l10n: no (the script's answer)
-                self.lastScroll = self.now()
-                self.setLinkReturn(origin)
-            }
+            goToAnchor(anchor, from: origin)
             return
         }
         let generation = generation
@@ -1059,10 +1168,60 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             guard let self, generation == self.generation, let target, target != origin.chapterIndex,
                   let chapter = self.reader?.chapter(target) else { return }
             self.lastScroll = self.now()
-            self.load(chapter, index: target, window: FormattedTextFollowPolicy.window(in: chapter.text, around: 0))
+            self.load(chapter, index: target, window: self.window(of: chapter, index: target, around: 0))
             self.setLinkReturn(origin)
             self.focus(.anchor(anchor))
         }
+    }
+
+    /// Has the book's own document shown go to the place `name` names in it
+    /// (nil for its start), and focus the paragraph there. One page at a
+    /// time (FR95), a place on another page of the chapter shows that page
+    /// first. The link pressed, `origin`, is then where Go Back returns to; a
+    /// place that isn't in the chapter leaves everything as it is.
+    private func goToAnchor(_ name: String?, from origin: LinkReturn? = nil) {
+        let generation = generation
+        call("return textmouth.goToAnchor(name)", ["name": name ?? ""]) { [weak self] result in // l10n: no (script)
+            guard let self, generation == self.generation, let shown = self.shown,
+                  let answer = (try? result.get()) as? [String: Any] else { return }
+            // The document's start is on the chapter's first page.
+            let isOffTheStart = name == nil && shown.window.lowerBound > 0
+            if isOffTheStart || answer["found"] as? Bool != true { // l10n: no (the script's answer)
+                // A chapter shown whole has no other page to look on.
+                let at = answer["at"] as? Int ?? -1 // l10n: no (the script's answer)
+                guard shown.window.count < shown.textLength,
+                      let offset = isOffTheStart ? 0 : self.readingOffset(ofPage: at) else { return }
+                self.turnPage(to: offset, focusing: .anchor(name))
+            }
+            guard let origin else { return }
+            self.lastScroll = self.now()
+            self.setLinkReturn(origin)
+        }
+    }
+
+    /// Where the own document's text at `offset`, as its page counts it,
+    /// stands in the chapter's reading text: what follows the chapter's last
+    /// word is at its end. Nil for no place (-1), and in a document other
+    /// chapters were read from too, for a place among their words.
+    private func readingOffset(ofPage offset: Int) -> Int? {
+        guard offset >= 0, let alignment, let ownPage, let shown else { return nil }
+        if ownPage.isShared, let first = alignment.words.dropFirst(2).first, offset < first { return nil }
+        return alignment.readingOffset(ofPage: offset) ?? (ownPage.isShared ? nil : shown.textLength)
+    }
+
+    /// Shows the page of the chapter shown that holds `offset`, where a link
+    /// within the book goes, and puts focus on `target` there. When the page
+    /// shown is that one already, focus goes to the block at `offset`.
+    private func turnPage(to offset: Int, focusing target: FocusTarget) {
+        guard let shown, let chapter = reader?.chapter(shown.chapterIndex) else { return }
+        let window = window(of: chapter, index: shown.chapterIndex, around: offset)
+        guard window != shown.window else {
+            if let block = self.chapter?.blockIndex(at: offset) { focusBlock(block) }
+            return
+        }
+        lastScroll = now()
+        load(chapter, index: shown.chapterIndex, window: window)
+        focus(target)
     }
 
     /// Go Back after a link within the book: brings the view back to the
@@ -1076,10 +1235,11 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         setLinkReturn(nil)
         guard let chapter = reader?.chapter(back.chapterIndex) else { return true }
         lastScroll = now()
-        if shown?.chapterIndex != back.chapterIndex {
-            load(chapter, index: back.chapterIndex, window: FormattedTextFollowPolicy.window(in: chapter.text, around: 0))
+        let window = window(of: chapter, index: back.chapterIndex, around: back.offset)
+        if shown?.chapterIndex != back.chapterIndex || shown?.window != window {
+            load(chapter, index: back.chapterIndex, window: window)
         }
-        focus(.link(back.link, block: back.block))
+        focus(.link(back.link, offset: back.offset))
         return true
     }
 
@@ -1124,6 +1284,14 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         window: Range<Int>,
         structure: MarkdownStructure?
     ) -> FormattedChapter {
+        let labels = labels(forChapter: index)
+        var chapter = chapter
+        // One page at a time, a page's number stands only where the page begins.
+        if let pages = reader?.pages() {
+            chapter.pages = FormattedTextFollowPolicy.breaks(
+                of: pages, inChapter: index, writtenIn: window, ofLength: chapter.text.utf16Length
+            )
+        }
         if let structure {
             if let formatted = FormattedMarkdownWriter.write(
                 chapter, structure: structure, range: window, language: reader?.language, labels: labels
@@ -1501,6 +1669,7 @@ extension FormattedTextCoordinator {
             },
             // Checked as an exported book's is, since it comes from the file.
             language: ExportBookDetails(viewModel.book).language,
+            pages: { [weak viewModel] in viewModel?.formattedTextScope == .page ? viewModel?.bookPages : nil },
             following: { [weak viewModel] in
                 viewModel?.settingsViewModel.formattedTextFollowing ?? FormattedTextFollowPolicy.Following()
             }

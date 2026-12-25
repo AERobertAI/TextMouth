@@ -77,6 +77,20 @@ final class PhoneLaunchRequestTests: XCTestCase {
         XCTAssertEqual(keyboard.components(separatedBy: "PhoneLaunchRequest.hasAKeyboard(").count - 1, 1, "PhoneLaunchRequest is read outside #if DEBUG")
     }
 
+    /// The formatted text's page is made longer only for a launch that asked for a sandbox and gave a length (FR95), and
+    /// only by the iPhone's debug build.
+    func testOnlyASandboxedLaunchShowsALongerFormattedPage() throws {
+        let key = "TEXTMOUTH_UI_FORMATTED_WINDOW"
+        XCTAssertEqual(PhoneLaunchRequest.formattedWindow(["TEXTMOUTH_UI_TEST": "1", key: "20000000"]), 20_000_000)
+        XCTAssertNil(PhoneLaunchRequest.formattedWindow([key: "20000000"]), "no sandbox")
+        for value in ["", "0", "-5", "long"] {
+            XCTAssertNil(PhoneLaunchRequest.formattedWindow(["TEXTMOUTH_UI_TEST": "1", key: value]), value)
+        }
+        let policy = try Self.source("Services/FormattedText/FormattedTextFollowPolicy.swift")
+        let debug = try Self.text(from: "#if os(iOS)\n        #if DEBUG", upTo: "#endif", in: policy)
+        XCTAssertTrue(debug.contains("PhoneLaunchRequest.formattedWindow(ProcessInfo.processInfo.environment)"))
+    }
+
     /// A text is left behind only for a launch that asked for a sandbox (B106), so none is ever offered to a person, and
     /// the drafts read it only in the iPhone's debug build.
     func testOnlyASandboxedLaunchFindsATextLeftBehind() throws {

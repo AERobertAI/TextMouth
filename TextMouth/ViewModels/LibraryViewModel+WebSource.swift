@@ -47,6 +47,8 @@ struct WebReloadQuestion: Equatable, Sendable, Identifiable {
     let title: String
     /// The alert's message: why TextMouth asks.
     let message: String
+    /// The answer that changes nothing, by its button's title.
+    let safeAnswer: String
 }
 
 extension LibraryViewModel {
@@ -346,14 +348,14 @@ extension LibraryViewModel {
             }
             return .unchanged(WebSourceWording.unchanged(bookTitle: book.title))
         }
-        // A page that may be a sign-in form or an error page is asked about first.
-        if let page, Self.isDoubtful(page, replacing: book) {
+        // A page that may not be the book's is asked about first.
+        if download.isPage, let doubt = Self.doubt(about: page, replacing: book) {
             // TextMouth's own reload asks nothing: the copy stays, and Book Information says why.
             guard origin == .listener else {
                 WebFetcher.discard(download)
                 return keepCopy(
-                    of: book, because: WebSourceWording.confirmMessage,
-                    logging: "the page may be a sign-in or error page", // l10n: no (debug log text)
+                    of: book, because: doubt,
+                    logging: "the page may not be the book's", // l10n: no (debug log text)
                     host: host, origin: origin
                 )
             }
@@ -361,7 +363,9 @@ extension LibraryViewModel {
                 bookID: book.id,
                 download: fetched,
                 title: WebSourceWording.confirmTitle(bookTitle: book.title),
-                message: WebSourceWording.confirmMessage
+                message: doubt,
+                // A book whose package is gone has no copy to keep.
+                safeAnswer: book.awaitsFirstWebLoad ? LibraryWindowWording.cancel : WebSourceWording.keepButton
             ))
         }
         return await replace(book, with: fetched, now: now, host: host, origin: origin)
@@ -373,6 +377,21 @@ extension LibraryViewModel {
     /// own, and the other device's is not known here).
     private func webReading(of book: Book) -> HTMLReading {
         book.wasNeverFetchedHere ? .article : book.standingHTMLReading
+    }
+
+    /// Why `page`, a reloaded copy, is asked about before it replaces `book`,
+    /// in the question's words; nil when it isn't. `page` is nil when the copy
+    /// can't be read as a page.
+    ///
+    /// For a book whose package is gone (B196), nothing is here to compare the
+    /// page with but what its row recorded: the digest of its text, and its
+    /// title. A page with neither may be another page, which would come under
+    /// the listener's place and bookmarks without a word (FU111).
+    nonisolated static func doubt(about page: WebPageText.Reading?, replacing book: Book) -> String? {
+        if let page, isDoubtful(page, replacing: book) { return WebSourceWording.confirmMessage }
+        guard book.awaitsFirstWebLoad, !book.wasNeverFetchedHere else { return nil }
+        let isTheBooks = page.map { $0.title == book.title || $0.digest == book.webSource?.digest } ?? false
+        return isTheBooks ? nil : WebSourceWording.mayBeAnotherPage
     }
 
     /// Whether `page`, a reloaded copy, is one to ask about before it

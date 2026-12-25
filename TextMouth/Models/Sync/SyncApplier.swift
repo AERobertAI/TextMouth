@@ -66,6 +66,9 @@ private struct SyncApplier {
     var contentUpdates: [SyncContentUpdate] = []
     var webBooksToAdd: [Book] = []
     var sharedValueUpdates: [SyncSharedValueUpdate] = []
+    var booksAwaitingFiles: Set<UUID> = []
+    var placesInWords: [UUID: [SyncKey: JSONValue]] = [:]
+    var checksumsHeldHere: Set<String> = []
     /// This device's subscriptions as the merge leaves them, or nil when the host gave none.
     private var mergedFeeds: [Feed]?
 
@@ -110,7 +113,8 @@ private struct SyncApplier {
             library: library, booksToAdd: booksToAdd, booksToRemove: booksToRemove,
             movesPackages: movesPackages, entriesToRecord: entriesToRecord, appliedKeys: appliedKeys,
             feeds: feeds, rules: rules, contentUpdates: contentUpdates, webBooksToAdd: webBooksToAdd,
-            sharedValueUpdates: sharedValueUpdates, sortPaths: plan.sortPaths, ownValues: ownValues()
+            sharedValueUpdates: sharedValueUpdates, sortPaths: plan.sortPaths, ownValues: ownValues(),
+            booksAwaitingFiles: booksAwaitingFiles, placesInWords: placesInWords, checksumsHeldHere: checksumsHeldHere
         )
     }
 
@@ -266,7 +270,8 @@ private struct SyncApplier {
         let id = book.id
         // The details and settings, each only when its value differs.
         for field in SyncBookValues.rowFields {
-            guard let entry = entries[.book(id, field)], SyncBookValues.canSync(field, in: book) else { continue }
+            guard let entry = entries[.book(id, field)], SyncBookValues.canSync(field, in: book),
+                  !isOfOtherFiles(entry, than: book) else { continue }
             if field == .voice, let voice = entry.value.stringValue, let voices, !voices.contains(voice) { continue }
             if let local = SyncBookValues.value(of: field, in: book), !SyncValueCoding.isSame(local, entry.value, for: entry.key) {
                 guard SyncBookValues.set(field, to: entry.value, in: &book) else { continue }
@@ -276,7 +281,7 @@ private struct SyncApplier {
             }
             appliedKeys.insert(entry.key)
         }
-        applyDetails(to: &book)
+        applyRowValues(to: &book)
         applyFolder(to: &book, folderID: folderID)
         applyBookmarks(to: &book)
         if let mark = entries[.book(id, .presence)], mark.key.marksRemoval(mark.value) {
@@ -288,16 +293,36 @@ private struct SyncApplier {
         return book
     }
 
-    /// Gives `book` the series, its number there, and the narrator the winners hold (FR110, FR114), each
-    /// with the note that a person typed it. Details of the row that this TextMouth can't read stay as
-    /// they are, and so does the book's own where the winner is no text.
-    private mutating func applyDetails(to book: inout Book) {
-        guard !book.hasUnreadableDetails else { return }
-        for shared in BookSharedValues.details {
+    /// Whether `entry` says something of other files than those of `book`, a row here, which are of the other kind, text or
+    /// audio (B250). Its key is then left unapplied, and noted where something can be done for it.
+    private mutating func isOfOtherFiles(_ entry: SyncEntry, than book: Book) -> Bool {
+        guard entry.key.isSavedPlace || entry.key.isVoiceSetting else { return false }
+        if let content = entries[.book(book.id, .content)], let isAudio = SyncValueCoding.isAudio(content: content.value),
+           isAudio != book.format.isAudio {
+            booksAwaitingFiles.insert(book.id)
+            return true
+        }
+        if case .book(_, .rate) = entry.key, let speed = SyncValueCoding.double(from: entry.value) {
+            // Words a minute are never as few as the times a recording plays its own speed.
+            return (speed <= AudioSpeed.range.upperBound) != book.format.isAudio
+        }
+        guard book.format.isAudio, SyncValueCoding.isPlaceInText(entry.value, for: entry.key) else { return false }
+        placesInWords[book.id, default: [:]][entry.key] = entry.value
+        return true
+    }
+
+    /// Gives `book` the values the winners hold that its row alone holds: the series, its number there, and
+    /// the narrator (FR110, FR114), each with the note that a person typed it, and how much of its
+    /// formatted text shows at once (FR95). A value of the row that this TextMouth can't read stays as it
+    /// is, and so does the book's own where the winner is no text.
+    private mutating func applyRowValues(to book: inout Book) {
+        for shared in BookSharedValues.rowValues where SyncBookValues.canSync(shared, in: book) {
             let key = SyncKey.bookValue(book.id, name: shared.name)
-            guard let detail = shared.detail, let entry = entries[key],
+            guard let entry = entries[key],
                   shared.value(book) == entry.value || shared.set(entry.value, &book) else { continue }
-            if entry.byHand, !book.details.editedByHand.contains(detail) { book.markEditedByHand([detail]) }
+            if let detail = shared.detail, entry.byHand, !book.details.editedByHand.contains(detail) {
+                book.markEditedByHand([detail])
+            }
             appliedKeys.insert(key)
         }
     }
@@ -337,6 +362,7 @@ private struct SyncApplier {
             guard case .bookmark(_, let bookmarkID) = key else { continue }
             let position = positions[bookmarkID]
             if let position, book.bookmarks[position].hasUnreadableLocation { continue }
+            if isOfOtherFiles(entry, than: book) { continue }
             appliedKeys.insert(key)
             if entry.value == .null {
                 if position != nil { removedIDs.insert(bookmarkID); changed = true }
@@ -397,7 +423,10 @@ private struct SyncApplier {
             guard let contentEntry = group[.book(id, .content)],
                   let content = SyncValueCoding.decode(SyncContent.self, from: contentEntry.value) else { continue }
             // A book this library has under another ID (imported on both devices) stays one book here.
-            if !content.md5Hash.isEmpty, ownHashes.contains(content.md5Hash) { continue }
+            if !content.md5Hash.isEmpty, ownHashes.contains(content.md5Hash) {
+                checksumsHeldHere.insert(content.md5Hash)
+                continue
+            }
             let made = applyAside(to: Book(
                 id: id, title: "", format: content.format, filePath: "", md5Hash: content.md5Hash,
                 dateAdded: content.dateAdded, totalWordCount: content.totalWordCount, audioDuration: content.audioDuration

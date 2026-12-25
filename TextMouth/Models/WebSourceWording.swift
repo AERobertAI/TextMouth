@@ -261,13 +261,21 @@ enum WebSourceWording {
         InterfaceText.line("webSource.confirmMessage", "The page now holds far less text than your copy, or looks like a sign-in or error page.")
     }
 
+    /// The question's message for a book whose own page is gone from this
+    /// device, when nothing says that the page at its address is still the
+    /// same one (FU111).
+    static var mayBeAnotherPage: String {
+        // Translators: Message of the alert that asks before a web page is loaded into a book again, and Book Information's reason for not loading it: the book's own copy of the page was lost, and the page at its web address may be another page by now.
+        InterfaceText.line("webSource.mayBeAnotherPage", "The book's page is no longer on this device, and the page at its address now has neither the same title nor the same text. It may be another page.")
+    }
+
     /// The answer that replaces the book's copy.
     static var replaceButton: String {
         // Translators: Button of the alert that asks before a reloaded web page replaces a book: replaces the book's text with the new page.
         InterfaceText.line("webSource.replaceButton", "Replace")
     }
 
-    /// The answer that keeps the book's copy, which Escape and Return give.
+    /// The answer that keeps the book's copy, which Escape and Return give. For a book whose copy is gone it is Cancel.
     static var keepButton: String {
         // Translators: Button of the alert that asks before a reloaded web page replaces a book: keeps the book as it is.
         InterfaceText.line("webSource.keepButton", "Keep My Copy")

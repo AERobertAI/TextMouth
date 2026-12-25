@@ -1,10 +1,11 @@
 import Foundation
 import TextMouthBase
 
-// LibraryViewModel+LostWebBooks.swift: a book that reloads by itself from its web address, and whose whole package is gone
-// from this device, waits for its address again (B196), as on a device that has yet to fetch it (FR69). Its files stay out
-// of the sync's backup, so no sync brings it back (`LostPackages.stage`), and without this its row could never be opened:
-// after its package's deletion in Finder, and on an iPhone restored from a backup.
+// LibraryViewModel+LostWebBooks.swift: a book from a web address whose whole package is gone from this device waits for its
+// address again (B196), as on a device that has yet to fetch it (FR69), when no sync brings it back: one that reloads by
+// itself, whose files stay out of the sync's backup (`LostPackages.stage`), and any other where sync is off (FU111).
+// Without this its row could never be opened: after its package's deletion in Finder, and on an iPhone restored from a
+// backup.
 
 /// Where the files of a book that its web address brings are, as a look at its package found
 /// (`LibraryViewModel.lookForWebBook(_:)`).
@@ -19,7 +20,7 @@ enum WebBookFiles: Equatable, Sendable {
 }
 
 extension LibraryViewModel {
-    /// Looks for the package of the book `bookID`, if its web address brings it (`Book.staysOffSyncBackup`). When the
+    /// Looks for the package of the book `bookID`, if its web address brings it (`isBroughtByItsAddress(_:)`). When the
     /// package is gone, the book gets that of one this device has yet to fetch (`SyncPlaceholder.makeWebPackage`), and its
     /// row says so. The place, the bookmarks, the choices, and how many words the book had stay: the next reload finds
     /// the places in the page as it is then, and weighs the page against the words (`reloadFromWeb`).
@@ -27,7 +28,7 @@ extension LibraryViewModel {
     /// A package on its way somewhere isn't lost, so everything is looked at twice, as for a synced book's
     /// (`putBackLostPackages`): off the main actor, and in the step that makes the package anew.
     func lookForWebBook(_ bookID: UUID) async -> WebBookFiles {
-        guard let missed = bookByID(bookID), missed.staysOffSyncBackup, FileImportService.namesManagedPackage(missed) else { return .here }
+        guard let missed = bookByID(bookID), Self.isBroughtByItsAddress(missed), FileImportService.namesManagedPackage(missed) else { return .here }
         let libraryDirectory = TextMouthPaths.libraryDir, removals = recentlyDeleted?.store, storage = CloudServices.bookStorage
         let place = SyncPlaceholder.packageDirectory(of: missed, in: libraryDirectory)
         let found = await OffMainWork.run { () -> WebBookFiles in
@@ -46,7 +47,7 @@ extension LibraryViewModel {
         // After a stop between the two steps below, the package waits and the row doesn't: both are made again.
         let isMade = SyncPlaceholder.awaitsWebLoad(place)
         if isMade, row.awaitsFirstWebLoad { return .atItsAddress }
-        guard row.staysOffSyncBackup, mayReturnPackages(in: libraryDirectory), isPackageLeftAlone(of: row, at: place, in: libraryDirectory),
+        guard Self.isBroughtByItsAddress(row), mayReturnPackages(in: libraryDirectory), isPackageLeftAlone(of: row, at: place, in: libraryDirectory),
               isMade || LostPackages.isLost(place, in: libraryDirectory) else { return .unclear }
         // A write that still waits holds the reading that went with the package.
         LibraryPersistenceService.forgetDeletedBook(row)
@@ -62,6 +63,14 @@ extension LibraryViewModel {
         LibraryPersistenceService.saveAndWait(library)
         DiagnosticLog.event(.storage, "\(Self.webBookLostLogTag): \(row.title): its package is gone, so its web address brings it again") // l10n: no (debug log text)
         return .atItsAddress
+    }
+
+    /// Whether nothing but its web address brings the files of `book` back: TextMouth reloads it by itself, so they are in
+    /// no backup, or this device syncs with no folder (FU111). The folder it joined is asked for as well, not only whether
+    /// sync runs, since a book may open at launch before sync does.
+    static func isBroughtByItsAddress(_ book: Book) -> Bool {
+        book.staysOffSyncBackup
+            || (book.offersWebReload && !SyncActivity.isOn && SyncPreferences.storeID.read(from: TextMouthRuntime.current.preferences) == nil)
     }
 
     /// The tag that begins the log line of a web book whose package was gone.
@@ -80,8 +89,8 @@ extension Book {
 
     /// Whether this device never held the book, whose row the sync made from its web address alone (FR69): the kind of
     /// file the row names is a stand-in then, and it tells no length. A book whose package is gone was here (B196): it has
-    /// the length that its import measured, and its kind is known.
+    /// the length that its import measured, or at least the time its address last gave it (FU111), and its kind is known.
     var wasNeverFetchedHere: Bool {
-        awaitsFirstWebLoad && totalWordCount == nil && audioDuration == nil
+        awaitsFirstWebLoad && totalWordCount == nil && audioDuration == nil && webSource?.lastChecked == nil
     }
 }

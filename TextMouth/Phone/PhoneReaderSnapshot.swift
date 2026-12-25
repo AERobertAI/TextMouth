@@ -46,6 +46,11 @@ struct PhoneReaderSnapshot: Equatable, Sendable {
     /// which the screen says until it is here (FR115).
     let missingFiles: MissingBookFiles?
 
+    /// How much of the formatted text shows at once, or nil in a book that
+    /// offers no choice (`ReaderViewModel.formattedTextScope`): the screen has
+    /// Show text by only for a book that does, and says its value (FR95).
+    let textScope: FormattedTextScope?
+
     /// Tells the text shown from any other (`ReaderViewModel.shownTextDigest`),
     /// so that Book content follows a text replaced while the book is open.
     let textDigest: String?
@@ -64,6 +69,7 @@ struct PhoneReaderSnapshot: Equatable, Sendable {
         hasSpeechRefusalReport = reader.speechRefusalAlert.report != nil
         isReadFromReadingList = reader.isOpenedFromReadingList
         missingFiles = reader.missingFiles
+        textScope = reader.formattedTextScope
         textDigest = reader.shownTextDigest
     }
 }

@@ -308,8 +308,13 @@ enum PageReaderVersions {
             // place shares (`String.wordRange(at:within:)`): at "1.1.1" it
             // could begin inside a word, or at its phrase (B81). Every .mobi
             // book is read again once more. At "1.1.3" a picture alone in a
-            // table cell stays in the text (B171, `cellPictureReaders`), and
-            // at "1.1.4" one above its caption leaves its row whole (B195).
+            // table cell stays in the text (B171), and at "1.1.4" one above
+            // its caption leaves its row whole (B195). At
+            // "1.1.4" too a page from a page file after a space written as a
+            // reference (`&nbsp;`) begins at its own word, and the second of
+            // two pages in one run without spaces is kept (B82). Since "1.1.2"
+            // only a book with a page file, or with tables read with commas,
+            // reads otherwise, so others are only stamped (`changeToldByText(of:)`).
             return "1.1.4"
         case .kfx:
             // A KFX book (FMT52) has pages when it carries a print page
@@ -340,15 +345,28 @@ enum PageReaderVersions {
             // (FR63, `SlideWording.heading(number:title:)`), and a deck that
             // begins at another number is numbered from it, so every such
             // book is read again once. A picture's description is marked as
-            // one there too, so that the Pictures setting applies (B257).
+            // one there too, so that the Pictures setting applies (B257). A PowerPoint
+            // paragraph's bullet or number is its file's too (FU17).
             return "1.1.0"
         case .iworkKeynote:
             // A Keynote presentation's pages are its slides, from its first
-            // reading. Pages keeps no pages in its file, and a Numbers
-            // sheet is a heading, so neither format writes any; a Pages
-            // document of iWork '09, read from the PDF it carries, is the
-            // one exception, and is not read again for a version. At
-            // "1.1.0" the headings say their slides' numbers, as a deck's do.
+            // reading. At "1.1.0" it is written as every slide deck is, its
+            // notes after "Speaker notes:" (FU16), its headings saying their
+            // slides' numbers, and its pictures marked as pictures (B258).
+            return "1.1.0"
+        case .iworkPages, .iworkNumbers:
+            // Neither app's file keeps pages, so these write no page
+            // markers; a version is how their books are read again when what
+            // the reader makes of them changes. At "1.1.0" a picture is
+            // marked as one, so that the Pictures setting applies (B258), and
+            // a Numbers number, currency, or percentage is written as the
+            // other spreadsheet readers write it (FU16). Nothing in a stored
+            // text tells whether either would change it, so each is read once.
+            return "1.1.0"
+        case .spreadsheet:
+            // A sheet has no pages either. At "1.1.0" a number of sixteen
+            // digits or more, which was read as an exponent, and a decimal of
+            // more than ten have every digit (FU16).
             return "1.1.0"
         default:
             return nil
@@ -360,10 +378,11 @@ enum PageReaderVersions {
     /// its caption leaves its row whole (B195). Only the text of a table read
     /// with commas (B26) differs, so a book that records no such table is not
     /// read again: the older version is as good for it as the newer one
-    /// (`reader(named:format:tables:)`).
+    /// (`reader(named:format:tables:)`). A Kindle book's page file counts too,
+    /// so its rule is in `changeToldByText(of:)`.
     private static let cellPictureReaders: [BookFormat: (before: [String], now: String)] = [
         .epub: (["1.0.3", "1.0.4"], "1.0.5"), .html: (["1.0.5", "1.0.6"], "1.0.7"),
-        .mobi: (["1.1.2", "1.1.3"], "1.1.4"), .daisy: (["1.0.2"], "1.0.3"),
+        .daisy: (["1.0.2"], "1.0.3"),
     ]
 
     /// The page readers whose one change a stored text tells of, each with the
@@ -380,10 +399,23 @@ enum PageReaderVersions {
         .daisy: ("1.0.2", "1.0.3", TableRowMarkdown.hasRowEndingAtPicture(in:)),
     ]
 
+    /// The published Kindle page readers whose books read the same now, but
+    /// for a page file's pages (B82) and for pictures in tables read with
+    /// commas (B171, B195). "1.1.0" is not one: since then a KF8 book without
+    /// a page file can read otherwise too (B73), and nothing tells which.
+    private static let kindleReadersOfPageFiles: Set<String> = ["1.1.2", "1.1.3"]
+
     /// Whether the page reader of now would give a stored text other words,
     /// asked of the text itself, for a `book` that is behind it in such a
-    /// change alone (`toldByText`); nil for any other book.
+    /// change alone (`toldByText`); nil for any other book, which is read
+    /// again. A Kindle book is one of those when its package holds a page
+    /// file; without one, and without tables read with commas, its text is
+    /// what the reader of now would write.
     static func changeToldByText(of book: Book) -> (@Sendable (String) -> Bool)? {
+        if book.format == .mobi, let stamp = book.pageReaderVersion, kindleReadersOfPageFiles.contains(stamp) {
+            if KindlePageFile.companion(of: book.bookFileURL) != nil { return nil }
+            if book.tableReading != .commas { return { _ in false } }
+        }
         guard let reader = toldByText[book.format], book.pageReaderVersion == reader.before,
               current(for: book.format) == reader.now else { return nil }
         return reader.mark
@@ -522,13 +554,14 @@ enum PageReaderVersions {
     /// record describes it, so that the launch re-read needs no compare: a
     /// page reader that read its pages wrote it (V05), or text recognition
     /// did, whose pages a compare would read twice more. Pictures of pages
-    /// came after B12, so whatever their stamp notes; a PDF did not, and only
+    /// came after B12, so whatever their stamp notes, and so did sheets and
+    /// iWork documents, whose first books have no stamp; a PDF did not, and only
     /// a reading that kept the text of a page (B225), or that recognition
     /// stopped in (B252), notes that it is read once more.
     static func vouchesForText(of book: Book) -> Bool {
         let stamp = book.pageReaderVersion
         switch book.format {
-        case .picture, .comic: return true
+        case .picture, .comic, .spreadsheet, .iworkPages, .iworkNumbers: return true
         case .pdf: return notesSuccess(stamp) || isTriedAgain(stamp)
         default: return notesSuccess(stamp)
         }

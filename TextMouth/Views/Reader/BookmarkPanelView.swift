@@ -44,8 +44,8 @@ enum BookmarkPanelOperation: Equatable {
 ///
 /// Everything works from the keyboard, with VoiceOver, and from a braille
 /// display: every row is a button with its own Edit Note and Delete buttons,
-/// offers all three commands as VoiceOver actions, and can be reached with
-/// Tab or the Up and Down Arrow keys.
+/// offers all three commands as VoiceOver actions, and is reached with the Up
+/// and Down Arrow keys, its two small buttons with Tab.
 ///
 /// Focus follows the work. On opening, it goes to the bookmark nearest the
 /// reading position; after an Add, to the new bookmark; after an edit, back
@@ -91,16 +91,8 @@ struct BookmarkPanelView: View {
     /// The latest request to move focus, made when the panel opens and after
     /// each add, edit, or delete; see `focusTarget(after:in:)`.
     @State private var focusRequest = BookmarkPanelFocusRequest()
-    #if os(macOS)
-    /// Whether the bookmarks have been too many, since the panel opened, for
-    /// all their rows to be made at once (`chooseListForRows()`). Deleting a
-    /// few then doesn't bring the other list, whose new rows VoiceOver would
-    /// have to find again.
-    @State private var drawsRowsInViewOnly = false
-    #endif
-    /// The list control with keyboard focus: a bookmark's row or the Add
-    /// button.
-    @FocusState private var focusedControl: BookmarkPanelFocusTarget?
+    /// Whether the Add button has the keyboard. The list has its own.
+    @FocusState private var addButtonFocused: Bool
     /// Whether the note's field has the keyboard.
     @FocusState private var noteFieldFocused: Bool
 
@@ -112,62 +104,27 @@ struct BookmarkPanelView: View {
 
     var body: some View {
         let _ = ViewBodyCounter.record("BookmarkPanelView")
-        ScrollViewReader { list in
-            VStack(spacing: 0) {
-                switch mode {
-                case .list:
-                    listContent
-                case .add:
-                    addContent
-                case .edit(let bookmark):
-                    editContent(bookmark)
-                }
-            }
-            .frame(width: 380, height: 400)
-            .navigationTitle(viewModel.book.title)
-            .onAppear {
-                rebuildRows()
-                chooseListForRows()
-                requestFocus(Self.openingFocusTarget(for: viewModel))
-            }
-            .onChange(of: mode) { _, _ in
-                chooseListForRows()
-            }
-            .onChange(of: shown.value.bookmarks) { _, _ in
-                rebuildRows()
-            }
-            .onChange(of: shown.value.headings) { _, _ in
-                rebuildRows()
-            }
-            // Keyboard focus follows each request once SwiftUI has drawn its
-            // target: after an add or an edit the list itself comes back, and
-            // on opening the sheet is still presenting. A newer request
-            // cancels one still waiting, and none is applied once the user
-            // has left the list to add or edit, where the note field has
-            // focus. VoiceOver follows through the target's own
-            // `RequestedVoiceOverFocus`, so the two land on the same control.
-            // The list scrolls to the target even when keyboard focus cannot
-            // go there (keyboard navigation off), so the new or nearest
-            // bookmark is in view.
-            .task(id: focusRequest) {
-                guard let target = focusRequest.target else { return }
-                try? await Task.sleep(for: Self.keyboardFocusDelay)
-                guard !Task.isCancelled, mode == .list else { return }
-                scroll(list, toShow: target)
-            }
-            // Keep the row with keyboard focus in view as the user moves it.
-            .onChange(of: focusedControl) { _, control in
-                guard let control else { return }
-                scroll(list, toShow: control)
+        VStack(spacing: 0) {
+            switch mode {
+            case .list:
+                listContent
+            case .add:
+                addContent
+            case .edit(let bookmark):
+                editContent(bookmark)
             }
         }
-    }
-
-    /// Scroll the list just enough to show the row `target` names. The Add
-    /// button, above the list, is always in view.
-    private func scroll(_ list: ScrollViewProxy, toShow target: BookmarkPanelFocusTarget) {
-        guard case .bookmark(let id) = target else { return }
-        list.scrollTo(id)
+        .frame(width: 380, height: 400)
+        .navigationTitle(viewModel.book.title)
+        .onAppear {
+            requestFocus(Self.openingFocusTarget(for: viewModel))
+        }
+        .onChange(of: shown.value.bookmarks) { _, _ in
+            rebuildRows()
+        }
+        .onChange(of: shown.value.headings) { _, _ in
+            rebuildRows()
+        }
     }
 
     // MARK: - List Mode
@@ -193,11 +150,12 @@ struct BookmarkPanelView: View {
                 .accessibilityHint(Self.addBookmarkHint)
                 // Focus comes here when no bookmark is left to focus, and
                 // back here when an Add is cancelled.
-                .focused($focusedControl, equals: .addButton)
-                .modifier(RequestedVoiceOverFocus(
+                .focused($addButtonFocused)
+                .modifier(InitialVoiceOverFocusModifier(
                     isTarget: focusRequest.target == .addButton,
-                    request: focusRequest,
-                    takesKeyboard: { if mode == .list { focusedControl = .addButton } }
+                    returnsVoiceOverOnClose: true,
+                    request: focusRequest.serial,
+                    takesKeyboard: { if mode == .list { addButtonFocused = true } }
                 ))
 
                 Button(Self.doneTitle) { dismiss() }
@@ -225,67 +183,41 @@ struct BookmarkPanelView: View {
         }
     }
 
-    /// The bookmarks, as a list whose rows are all made at once, or as one
-    /// that draws only the rows in view where they are too many for that
-    /// (B221).
+    /// The bookmarks, each a row that goes to its bookmark, with Edit Note and Delete buttons beside it.
+    ///
+    /// For VoiceOver a row is a container named after its bookmark, holding the three buttons as separate controls. The row and
+    /// its main button both offer all three commands as VoiceOver actions, so they are at hand wherever the VoiceOver cursor is
+    /// in the row. Pointer users find them in the row's context menu too.
     @ViewBuilder private var bookmarkList: some View {
         #if os(macOS)
-        if drawsRowsInViewOnly { longList } else { wholeList }
-        #else
-        wholeList
-        #endif
-    }
-
-    /// The bookmarks in rows that all stay alive while the panel is open, as
-    /// the headings panel's do. LazyVStack recycles rows out of view, which
-    /// can invalidate VoiceOver's current element and leaves those rows
-    /// unable to take focus.
-    private var wholeList: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                // Identified by bookmark, so a row keeps its identity,
-                // and with it focus, when the list changes around it.
-                ForEach(rows, id: \.bookmark.id) { row in
-                    bookmarkRowView(row)
-                    Divider()
-                }
-            }
-        }
-        .modifier(ListRotor.bookmarks(rows, id: \.bookmark.id, label: { $0.bookmarkAccessibilityLabel }))
-    }
-
-    #if os(macOS)
-    /// The bookmarks of a book that has very many, with the same words and
-    /// commands.
-    private var longList: some View {
         LongList(
             items: rows,
             id: \.bookmark.id,
-            rowHeight: 60,
-            landing: LongListLanding(row: requestedBookmark, request: focusRequest.serial, takesKeyboard: true),
+            landing: LongListLanding(
+                row: requestedBookmark, request: focusRequest.serial, takesKeyboard: true, returnsVoiceOverOnClose: true
+            ),
             rotorName: Self.title,
             rotorLabel: { $0.bookmarkAccessibilityLabel },
             describe: { row in
-                LongListRow(
+                let bookmark = row.bookmark
+                return LongListRow(
                     label: row.bookmarkAccessibilityLabel,
                     hint: BookmarkRow.hint,
-                    actions: commandActions(for: row.bookmark),
+                    actions: BookmarkCommand.allCases.map { action(for: $0, on: bookmark) },
                     sideButtons: BookmarkCommand.rowButtons.map { command in
                         LongListRow.SideButton(
-                            label: command.buttonLabel(forBookmarkNumber: row.bookmark.number),
-                            systemImage: command.systemImage,
-                            help: command.title,
-                            perform: { perform(command, on: row.bookmark) }
+                            label: command.buttonLabel(forBookmarkNumber: bookmark.number),
+                            command: action(for: command, on: bookmark)
                         )
                     }
                 )
             },
-            row: { row in
-                row.padding(.horizontal)
-                    // Each line of a row is cut to its width on the screen.
-                    .help(row.bookmarkAccessibilityLabel)
-            }
+            row: { $0 }
         )
+        #else
+        // The iPhone's reader has a sheet of its own for a book's bookmarks (`PhoneBookmarksSheet`): it never draws this view.
+        EmptyView()
+        #endif
     }
 
     /// The bookmark the latest request brings focus to, if it is one.
@@ -293,93 +225,11 @@ struct BookmarkPanelView: View {
         guard case .bookmark(let id)? = focusRequest.target else { return nil }
         return id
     }
-    #endif
 
-    // MARK: - Rows
-
-    /// One bookmark's row: a button that goes to the bookmark, with Edit Note
-    /// and Delete buttons beside it.
-    ///
-    /// Every row's button can take keyboard focus (with keyboard navigation
-    /// on, as for any button). Space or Return on it goes to the bookmark,
-    /// Up and Down Arrow move to the rows above and below it, and Tab visits
-    /// every control in turn. For VoiceOver the row is a container named
-    /// after its bookmark, holding the three buttons as separate controls.
-    /// The row and its main button both offer all three commands as
-    /// VoiceOver actions, so they are at hand wherever the VoiceOver cursor
-    /// is in the row. Pointer users find them in the row's context menu too.
-    private func bookmarkRowView(_ row: BookmarkRow) -> some View {
-        let bookmark = row.bookmark
-        return HStack(spacing: 8) {
-            Button {
-                perform(.goTo, on: bookmark)
-            } label: {
-                row
-                    .padding(.vertical, 6)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .focused($focusedControl, equals: .bookmark(bookmark.id))
-            // Return and Space go to the bookmark here: Return would
-            // otherwise look for a default button, and on macOS 27 a Space
-            // press, down and up, no longer reached the button SwiftUI draws
-            // itself (TL33). A held key does not repeat the navigation.
-            .onKeyPress(keys: [.return, .space], phases: .down) { _ in
-                perform(.goTo, on: bookmark)
-                return .handled
-            }
-            // Up and Down Arrow move between rows, as in a list; holding one
-            // keeps moving.
-            .onKeyPress(keys: [.upArrow, .downArrow]) { press in
-                moveFocus(from: bookmark, by: press.key == .upArrow ? -1 : 1)
-                return .handled
-            }
-            .accessibilityLabel(row.bookmarkAccessibilityLabel)
-            .accessibilityHint(row.accessibilityHintText)
-            .voiceOverActions(commandActions(for: bookmark))
-            .modifier(RequestedVoiceOverFocus(
-                isTarget: focusRequest.target == .bookmark(bookmark.id),
-                request: focusRequest,
-                takesKeyboard: { if mode == .list { focusedControl = .bookmark(bookmark.id) } }
-            ))
-
-            ForEach(BookmarkCommand.rowButtons, id: \.self) { command in
-                commandButton(command, for: bookmark)
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel(command.buttonLabel(forBookmarkNumber: bookmark.number))
-                    .help(command.title)
-            }
-        }
-        .padding(.horizontal)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(row.bookmarkAccessibilityLabel)
-        // VoiceOver goes from one row to the next on these containers, so a press there does what the row's button does.
-        .accessibilityAction { perform(.goTo, on: bookmark) }
-        .voiceOverActions(commandActions(for: bookmark))
-        .contextMenu {
-            ForEach(BookmarkCommand.allCases, id: \.self) { command in
-                commandButton(command, for: bookmark)
-            }
-        }
-    }
-
-    /// A button that runs `command` on `bookmark`, named and pictured as the
-    /// command: beside a row and in its context menu.
-    private func commandButton(_ command: BookmarkCommand, for bookmark: Bookmark) -> some View {
-        Button(role: command.role) {
+    /// `command` on `bookmark` under its name and with its picture: for the row, a button beside it, VoiceOver and the menu.
+    private func action(for command: BookmarkCommand, on bookmark: Bookmark) -> VoiceOverAction {
+        VoiceOverAction(command.title, systemImage: command.systemImage, isDestructive: command.isDestructive) {
             perform(command, on: bookmark)
-        } label: {
-            Label(command.title, systemImage: command.systemImage)
-        }
-    }
-
-    /// The commands on `bookmark` as VoiceOver actions, each under its name,
-    /// in the order of `BookmarkCommand.allCases`.
-    private func commandActions(for bookmark: Bookmark) -> [VoiceOverAction] {
-        BookmarkCommand.allCases.map { command in
-            VoiceOverAction(command.title) { perform(command, on: bookmark) }
         }
     }
 
@@ -398,19 +248,13 @@ struct BookmarkPanelView: View {
         }
     }
 
-    /// Move keyboard focus `offset` rows from `bookmark`'s row: -1 to the row
-    /// above, 1 to the row below. At either end of the list focus stays put,
-    /// as in any list. VoiceOver, whose cursor follows keyboard focus unless
-    /// the user turns that off, is not asked to move separately.
-    private func moveFocus(from bookmark: Bookmark, by offset: Int) {
-        guard let neighbor = Self.neighbor(of: bookmark.id, offset: offset, in: rows.map(\.bookmark)) else {
-            return
-        }
-        focusedControl = .bookmark(neighbor.id)
-    }
-
-    /// Ask for keyboard focus and the VoiceOver cursor to move to `target`.
+    /// Ask for keyboard focus and the VoiceOver cursor to move to `target`, in
+    /// the rows as the reader has them now. The panel's copy of the reader
+    /// (`shown`) comes a turn later: VoiceOver would be sent to a bookmark that
+    /// isn't listed yet, as after an Add, or be told of one by the number that
+    /// it had before a Delete.
     private func requestFocus(_ target: BookmarkPanelFocusTarget) {
+        rebuildRows()
         focusRequest = BookmarkPanelFocusRequest(target: target, serial: focusRequest.serial + 1)
     }
 
@@ -509,17 +353,6 @@ extension BookmarkPanelView {
     /// Rebuild the list's rows from the reader's bookmarks, in list order.
     private func rebuildRows() {
         rows = Self.listOrder(of: viewModel.bookmarks).map(bookmarkRow(for:))
-    }
-
-    /// Chooses the list the bookmarks are drawn in, by their number. Only as
-    /// the panel opens, and as it goes to or from the note's step, when no
-    /// list is on screen or it is drawn anew in any case: a bookmark that a
-    /// sync brings while VoiceOver is in the list never puts the other list,
-    /// all of new elements, in its place (B214).
-    private func chooseListForRows() {
-        #if os(macOS)
-        if LongListRule.applies(rows: viewModel.bookmarks.count, controlsInEach: BookmarkCommand.allCases.count) { drawsRowsInViewOnly = true }
-        #endif
     }
 }
 
@@ -636,10 +469,6 @@ extension BookmarkPanelView {
 // MARK: - Operations
 
 extension BookmarkPanelView {
-    /// How long keyboard focus waits before moving to a requested control:
-    /// time for SwiftUI to draw it, and on opening for the sheet to present.
-    static let keyboardFocusDelay: Duration = .milliseconds(150)
-
     /// Where focus goes after `operation`, among the bookmarks `viewModel`
     /// holds now.
     static func focusTarget(
@@ -828,11 +657,8 @@ enum BookmarkCommand: CaseIterable {
         }
     }
 
-    /// Delete removes the bookmark for good, so its button and menu item are
-    /// marked destructive.
-    var role: ButtonRole? {
-        self == .delete ? .destructive : nil
-    }
+    /// Delete removes the bookmark for good, so its menu item is red.
+    var isDestructive: Bool { self == .delete }
 
     /// What VoiceOver calls a button running the command on bookmark
     /// `number`. Each names its bookmark, so it makes sense on its own: "Go
@@ -908,12 +734,7 @@ struct BookmarkRow: View {
     /// What VoiceOver says the row's button does: its result, never a
     /// gesture or a key, since VoiceOver, a braille display, and the
     /// keyboard each do it their own way (TODO A10; it said "Double-tap to
-    /// navigate to this bookmark").
-    var accessibilityHintText: String {
-        Self.hint
-    }
-
-    /// The row's hint, localized (FR35); the phone's rows say the same.
+    /// navigate to this bookmark"). The phone's rows say the same.
     nonisolated static var hint: String {
         // Translators: VoiceOver hint of a bookmark's row in the Bookmarks list.
         InterfaceText.line("bookmarkRow.hint", "Goes to this bookmark and closes the list.")
@@ -935,34 +756,4 @@ private struct BookmarkPanelFocusRequest: Equatable {
     /// Numbers the requests, so that asking again for the control already
     /// asked for is still a new request.
     var serial = 0
-    /// Whether VoiceOver is asked for the control, and the keyboard follows
-    /// it: after each delete, add, or edit, though not on opening. What
-    /// VoiceOver was on, such as a Delete button or the note field, has just
-    /// gone then, and led by the keyboard it said the bookmark twice (B240).
-    var keyboardFollows: Bool { serial > 1 }
-}
-
-/// Points the panel's latest focus request at one control for VoiceOver.
-///
-/// `InitialVoiceOverFocusModifier` moves VoiceOver once, when its trigger
-/// view first enters the window. So the control a request targets takes the
-/// request's number as its identity, and a new request for the same control
-/// (the row below a deleted one, when that row was already the target, say)
-/// draws a fresh trigger that moves VoiceOver again. Every other control
-/// keeps one identity throughout.
-private struct RequestedVoiceOverFocus: ViewModifier {
-    /// Whether this control is the request's target.
-    let isTarget: Bool
-    /// The panel's latest request.
-    let request: BookmarkPanelFocusRequest
-    /// Gives the control the keyboard.
-    let takesKeyboard: @MainActor () -> Void
-
-    func body(content: Content) -> some View {
-        content
-            .modifier(InitialVoiceOverFocusModifier(
-                isTarget: isTarget, takesKeyboard: takesKeyboard, keyboardFollows: request.keyboardFollows
-            ))
-            .id(isTarget ? request.serial : 0)
-    }
 }

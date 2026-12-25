@@ -220,6 +220,14 @@ final class FormattedTextCommandsTests: XCTestCase {
         play.removeFromSuperview()
         ReaderControlsFocus.place(in: host.window)
         XCTAssertFalse(FormattedTextView.holdsFocus(webView))
+
+        // From a plain text, which never has the keyboard, the control that
+        // has it keeps it (B249).
+        let control = KeyboardTakingView(frame: play.frame)
+        content.addSubview(control)
+        XCTAssertTrue(host.window.makeFirstResponder(control))
+        ReaderControlsFocus.place(in: host.window)
+        XCTAssertTrue(host.window.firstResponder === control, "the control lost the keyboard")
     }
 
     /// The view that holds the keyboard outside the text, which a focus
@@ -463,6 +471,25 @@ final class FormattedTextCommandsTests: XCTestCase {
         XCTAssertEqual(chosen, ["hidden"])
         XCTAssertEqual(settings.bookContentMode, .formatted, "the menu wrote the choice itself")
         XCTAssertEqual(BookContentMode(rawValue: chosen.first ?? ""), .hidden)
+    }
+
+    /// The View menu's Show Text By lists Chapter and Page, checks the one the
+    /// key reader's book has, and posts a choice for that reader (FR95).
+    func testShowTextByReadsTheReadersChoiceAndPostsAChange() {
+        XCTAssertEqual(BookContentWording.showTextByMenu, "Show Text By")
+        XCTAssertEqual(FormattedTextScope.allCases.map(BookContentWording.name(of:)), ["Chapter", "Page"])
+        let center = NotificationCenter()
+        var chosen: [String] = []
+        // Posted, and so heard, on the main thread, within the choice.
+        let subscription = center.publisher(for: .showBookContentBy).sink { notification in
+            chosen.append(notification.userInfo?[FormattedTextScope.userInfoKey] as? String ?? "none")
+        }
+        defer { subscription.cancel() }
+        let choice = ViewCommands.scopeChoice(.chapter, center: center)
+        XCTAssertEqual(choice.wrappedValue, .chapter)
+        choice.wrappedValue = .page
+        XCTAssertEqual(chosen, ["page"])
+        XCTAssertEqual(choice.wrappedValue, .chapter, "the menu wrote the choice itself")
     }
 }
 

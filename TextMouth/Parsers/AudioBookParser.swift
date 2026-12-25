@@ -719,7 +719,7 @@ package enum AudioBookParser {
 
 // MARK: - Errors
 
-package enum AudioParseError: LocalizedError, Equatable {
+package enum AudioParseError: LocalizedError, Equatable, SelfDescribingCase {
     case invalidDuration
     case noAudioFiles
     case unsupportedFormat
@@ -805,6 +805,32 @@ package enum AudioParseError: LocalizedError, Equatable {
     }
 }
 
+/// Each case's own text, as Swift's reflection printed it before the libraries were built without its metadata
+/// (`SelfDescribingCase`). `AudioAnalysisFailures` tells one refusal of a book from another by it, and logs it (B105):
+/// without it every case printed as the type's bare name.
+extension AudioParseError {
+    package var description: String {
+        switch self {
+        case .invalidDuration: return "invalidDuration"  // l10n: no (log text)
+        case .noAudioFiles: return "noAudioFiles"  // l10n: no (log text)
+        case .unsupportedFormat: return "unsupportedFormat"  // l10n: no (log text)
+        case .invalidSegment: return "invalidSegment"  // l10n: no (log text)
+        case .unplayableFile(let file, let problem):
+            return "unplayableFile(file: \(String(reflecting: file)), problem: \(String(reflecting: problem)))"  // l10n: no (log text)
+        case .sectionStartsPastEnd(let section, let file, let start, let fileDuration):
+            return "sectionStartsPastEnd(section: \(String(reflecting: section)), file: \(String(reflecting: file)), "  // l10n: no (log text)
+                + "start: \(start), fileDuration: \(fileDuration))"  // l10n: no (log text)
+        case .sectionEndsPastEnd(let section, let file, let end, let fileDuration):
+            return "sectionEndsPastEnd(section: \(String(reflecting: section)), file: \(String(reflecting: file)), "  // l10n: no (log text)
+                + "end: \(end), fileDuration: \(fileDuration))"  // l10n: no (log text)
+        case .sectionStartsBeforeEarlierSection(let section, let file, let start, let earlierSection, let earlierStart):
+            return "sectionStartsBeforeEarlierSection(section: \(String(reflecting: section)), "  // l10n: no (log text)
+                + "file: \(String(reflecting: file)), start: \(start), "  // l10n: no (log text)
+                + "earlierSection: \(String(reflecting: earlierSection)), earlierStart: \(earlierStart))"  // l10n: no (log text)
+        }
+    }
+}
+
 extension AudioParseError: LogDescribing {
     /// The error in English for the debug log, which stays English whatever
     /// language the interface speaks (FR34). Times are spoken in English
@@ -850,11 +876,17 @@ extension AudioParseError: LogDescribing {
 /// its heading shows, or, for a heading without a title, by its place
 /// among the book's headings. User-facing text calls sections headings,
 /// never chapters.
-package struct AudioSectionName: Equatable, Sendable {
+package struct AudioSectionName: Equatable, Sendable, CustomDebugStringConvertible {
     /// The section's title, as the manifest gives it.
     package let title: String
     /// The section's place among the book's headings, counting from 1.
     package let number: Int
+
+    /// The name as a log line and a test's failure print it: the type's name and each field, written here because the
+    /// libraries hold no reflection metadata to print them from.
+    package var debugDescription: String {
+        "\(String(reflecting: Self.self))(title: \(String(reflecting: title)), number: \(number))"  // l10n: no (log text)
+    }
 
     /// The name as it reads after "the": `heading “Tide Tables”`, or
     /// `untitled heading 3` for a blank title. A title's line breaks become

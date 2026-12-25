@@ -136,7 +136,7 @@ struct SyncRowMerge: Equatable {
             merge({ SyncBookValues.value(of: field, in: $0) }, set: { SyncBookValues.set(field, to: $0, in: &$1) },
                   detail: SyncBookValues.metadataField(of: field))
         }
-        for shared in BookSharedValues.details {
+        for shared in BookSharedValues.rowValues {
             merge({ shared.value($0) ?? .null }, set: shared.set, detail: shared.detail)
         }
         // The folder, so a rename that moved the merged row still moves this one.
@@ -475,6 +475,9 @@ extension LibraryViewModel: SyncLibraryHost {
 
         // 7. The rules (FR117), which need nothing of the library.
         let waitingRules = SyncRuleHost().apply(application.rules)
+
+        // 8. The files behind the checksums that left a new book out, now that every package is where it stays.
+        lookAtFiles(withChecksums: application.checksumsHeldHere)
         return applied.filter { key in
             key.feedID.map { !waitingFeeds.contains($0) } ?? key.ruleList.map { !waitingRules.contains($0) } ?? true
         }
@@ -668,6 +671,13 @@ extension LibraryViewModel: SyncLibraryHost {
         }
         // The other device may have taken the book's password off (FU09): its row stops saying "Locked".
         if outcome.changedContent, let updated = bookByID(bookID) { lookForProtectedBooks(among: [updated]) }
+    }
+
+    /// Finds `places`, which another device saved in the text that the book `id` was before its recording came, in that
+    /// recording (B250), off the main thread. None are found while its files are away; the next sync asks again.
+    func syncPlacesInRecording(_ places: [SyncKey: JSONValue], of id: UUID) async -> [SyncKey: JSONValue] {
+        guard let recording = bookByID(id), recording.format.isAudio, !recording.tmbDirectoryName.isEmpty else { return [:] }
+        return await OffMainWork.run { NarratedPlaces.found(places, in: recording) }
     }
 
     /// Brings the book of `update` to a shared value another device chose for it (FU25).

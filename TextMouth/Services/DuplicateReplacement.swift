@@ -894,17 +894,19 @@ enum DuplicateReplacement {
 
         /// The pointer the new package takes over, or nil for a book that was never synced.
         ///
-        /// A pointer that cannot be read, or carried (`StoreFetch.canCarry`), stops the replacement while sync is on: the
-        /// missing files can come first. With sync off nothing can bring them, and the book is replaced without it: the new
-        /// copy then stays on this device alone, and the other devices lose nothing. Any other pointer is handed on with
-        /// sync off too, or the new copy would never go up once sync is on again (B238).
+        /// A pointer is handed on with sync off too, or the new copy would never go up once sync is on again (B238). One
+        /// that says of a file the new copy doesn't stand in for that it is away (`StoreFetch.canCarry`) stops the
+        /// replacement while sync is on: the missing files can come first. With sync off nothing can bring them, and they
+        /// stay in the book without being here (`StorePointer.replacementVersion`, B255). A pointer that can't be read
+        /// stops it too; with sync off, the new copy then stays on this device alone, and the other devices lose nothing.
         func pointerForReplacement(in names: [String]) throws -> StorePointer? {
             guard names.contains(StorePointer.fileName) else { return nil }
             let url = package.appendingPathComponent(StorePointer.fileName)
             do {
                 try requireOnThisMac(url)
                 guard let pointer = try read(url, { StoreFetch.pointer(in: package) }),
-                      StoreFetch.canCarry(pointer, of: book.id) else { throw refusal }
+                      pointer.bookID == book.id, !pointer.manifest.isEmpty,
+                      !SyncActivity.isOn || StoreFetch.canCarry(pointer, of: book.id) else { throw refusal }
                 return pointer
             } catch where !SyncActivity.isOn {
                 return nil
@@ -1664,7 +1666,8 @@ extension Book {
 
     /// Takes `other`'s own settings in place of this book's
     /// (`hasOwnSettings`): its voice, speed, and pitch, what happens at its
-    /// end, and the units of its skips forward and back. Skipped headings
+    /// end, the units of its skips forward and back, and how much of its
+    /// formatted text shows at once. Skipped headings
     /// are places, which move with the text (`setSkippedHeadings(_:)`).
     fileprivate mutating func takeOwnSettings(of other: Book) {
         localVoiceID = other.localVoiceID
@@ -1673,6 +1676,7 @@ extension Book {
         localEndOfBookBehavior = other.localEndOfBookBehavior
         localSkipForwardUnit = other.localSkipForwardUnit
         localSkipBackwardUnit = other.localSkipBackwardUnit
+        formattedTextScope = other.formattedTextScope
         // How often the book reloads from the web is the listener's setting too: a new copy
         // of the same address, added again and chosen to replace it, keeps it (FU24).
         if webSource != nil, let hours = other.webSource?.reloadHours {
