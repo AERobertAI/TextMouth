@@ -4176,6 +4176,24 @@ is_ueb_grade_1(const widechar *cells, int start, int end) {
 /* MARK: - UEB's signs that liblouis doesn't read */
 
 /*
+ * The length of the UEB terminator at `cells[i..n)` of a class the table
+ * writes in UEB, its prefix and ⠄ (⠨⠄ for italic), when it ends the cells
+ * before it: the cell before it is not blank. 0 for none.
+ */
+static int
+ueb_terminator_at(const table_emphasis *emphasis, const widechar *cells, int i, int n) {
+	int found = 0;
+	if (i == 0 || cells[i - 1] == CELL_BLANK) return 0;
+	for (size_t k = 0; k < EMPHASIS_CLASS_COUNT; k++) {
+		int length = EMPHASIS_CLASSES[k].ueb_length;
+		if (emphasis->code[k] == CODE_UEB && has_cells(cells, i, n, EMPHASIS_CLASSES[k].ueb, length) &&
+				i + length < n && cells[i + length] == CELL_3 && length + 1 > found)
+			found = length + 1;
+	}
+	return found;
+}
+
+/*
  * What the signs of UEB say of the print of a cell, where liblouis reads the words around them
  * right, but not them (FU99): "The Bbc africa news", "H-o Can-have-i", "1945.in3", "Hen2O",
  * "fa\45/!erie". `take_ueb_sign` notes it by cell, and `settle_ueb_print` does as it says.
@@ -4186,6 +4204,7 @@ is_ueb_grade_1(const widechar *cells, int start, int end) {
 #define PRINT_LOWERED 8  /* a digit of a subscript */
 #define PRINT_JOINED 16  /* a letter joined to the one before it */
 #define PRINT_CAPITAL 32 /* a letter of a passage in capitals */
+#define PRINT_LEVEL 64   /* the sign of a superscript or a subscript, whose own print is "in" or "en" */
 
 /* What holds at a cell of UEB until a sign, a space, or a hyphen ends it. */
 typedef struct {
@@ -4298,12 +4317,12 @@ take_ueb_sign(const widechar *cells, int i, int n, ueb_modes *modes, unsigned ch
 		/* The signs of a superscript and a subscript, which grade 1 tells from "in" and "en" (3.24.1). */
 		if (!(modes->number || modes->grade != GRADE_2 || (i > 0 && cells[i - 1] == CELL_56))) return 0;
 		if (next != CELL_3456 && next != CELL_6 && !is_letter_cell(next)) return 0;
-		prints[i] |= PRINT_NOTHING;
-		if (!(i > 0 && cells[i - 1] == CELL_56)) {
-			/* ⠰ has no place, since "³" would be the print of its cell. */
-			bare->at = -1;
+		/* liblouis gives what the two signs print to the first, and all of "³" too. */
+		prints[i] |= PRINT_LEVEL;
+		if (i > 0 && cells[i - 1] == CELL_56)
+			prints[i - 1] |= PRINT_LEVEL;
+		else
 			put_cell(bare, CELL_56);
-		}
 		put_cells(bare, cells, i, i + 1);
 		stop = next == CELL_3456 ? skip_ueb_number(cells, i + 1, n) : i;
 		for (int k = i + 1; k < stop; k++) prints[k] |= cells[i] == CELL_35 ? PRINT_RAISED : PRINT_LOWERED;
@@ -4376,8 +4395,34 @@ joined_letter(widechar first, widechar second) {
 }
 
 /*
- * Gives each character of `t`, the print of the cells `written`, the print that `prints` says its cell has
- * (`take_ueb_sign`). What a sign of several characters, liblouis's "\45/", is becomes one. The characters move, so
+ * What `prints` says of the character `t->chars[k]`, the print of the cells `written` (`take_ueb_sign`). liblouis gives a
+ * character the first of its cells, and signs before it that print nothing are among them, "R" ⠨⠶⠗ in italics. So
+ * whether it is a capital or joined to the letter before is asked of them all, and the rest of the first alone.
+ */
+static unsigned
+print_at(const translation *t, int k, const cell_list *written, const unsigned char *prints) {
+	int at = t->input_pos[k];
+	int next = k + 1;
+	int end;
+	unsigned says = written->places[at] >= 0 ? prints[written->places[at]] : 0;
+	while (next < t->length && t->input_pos[next] == at) next++;
+	end = next < t->length ? t->input_pos[next] : written->count;
+	for (int i = at + 1; i < end; i++)
+		if (written->places[i] >= 0) says |= prints[written->places[i]] & (PRINT_CAPITAL | PRINT_JOINED);
+	return says;
+}
+
+/* Whether `t->chars[k]` and the next one are "in" or "en" of the same cells: what liblouis reads the sign of a superscript
+   or a subscript as (`PRINT_LEVEL`). A raised "n" itself has a cell of its own. */
+static int
+is_level_sign(const translation *t, int k) {
+	widechar first = t->chars[k] | 0x20;
+	return k + 1 < t->length && t->input_pos[k + 1] == t->input_pos[k] && (first == 'i' || first == 'e') && (t->chars[k + 1] | 0x20) == 'n';
+}
+
+/*
+ * Gives each character of `t`, the print of the cells `written`, the print that `prints` says its cells have
+ * (`print_at`). What a sign of several characters, liblouis's "\45/", is becomes one. The characters move, so
  * `t->output_pos` no longer fits; nothing reads it after this.
  */
 static void
@@ -4385,12 +4430,15 @@ settle_ueb_print(translation *t, const cell_list *written, const unsigned char *
 	int count = 0;
 	int last = -1;
 	for (int k = 0; k < t->length; k++) {
-		int place = t->input_pos[k] < written->count ? written->places[t->input_pos[k]] : -1;
-		unsigned says = place >= 0 ? prints[place] : 0;
-		int is_same_cell = place >= 0 && place == last;
+		unsigned says = print_at(t, k, written, prints);
+		int is_same_cell = t->input_pos[k] == last;
 		widechar print = t->chars[k];
-		last = place;
+		last = t->input_pos[k];
 		if ((says & PRINT_NOTHING) || ((says & PRINT_QUOTE) && is_same_cell)) continue;
+		if ((says & PRINT_LEVEL) && !is_same_cell && is_level_sign(t, k)) {
+			k++;
+			continue;
+		}
 		if (says & PRINT_QUOTE) print = '"';
 		if (says & (PRINT_RAISED | PRINT_LOWERED)) print = digit_at_level(print, says & PRINT_RAISED);
 		if (says & PRINT_CAPITAL) print = capital_of(print);
@@ -4406,24 +4454,6 @@ settle_ueb_print(translation *t, const cell_list *written, const unsigned char *
 }
 
 /* MARK: - Reading UEB */
-
-/*
- * The length of the UEB terminator at `cells[i..n)` of a class the table
- * writes in UEB, its prefix and ⠄ (⠨⠄ for italic), when it ends the cells
- * before it: the cell before it is not blank. 0 for none.
- */
-static int
-ueb_terminator_at(const table_emphasis *emphasis, const widechar *cells, int i, int n) {
-	int found = 0;
-	if (i == 0 || cells[i - 1] == CELL_BLANK) return 0;
-	for (size_t k = 0; k < EMPHASIS_CLASS_COUNT; k++) {
-		int length = EMPHASIS_CLASSES[k].ueb_length;
-		if (emphasis->code[k] == CODE_UEB && has_cells(cells, i, n, EMPHASIS_CLASSES[k].ueb, length) &&
-				i + length < n && cells[i + length] == CELL_3 && length + 1 > found)
-			found = length + 1;
-	}
-	return found;
-}
 
 /* Gives `out` room for `count` cells, and their places. Returns 0 when there is no memory. */
 static int

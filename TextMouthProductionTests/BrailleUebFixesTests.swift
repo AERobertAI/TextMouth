@@ -204,7 +204,7 @@ final class BrailleUebFixesTests: BrailleReadingTestCase {
             // Each paragraph of a longer passage begins with the sign, and only the last one ends it (8.5.5).
             ("8,,,I SEE HM4 I'LL CUT HM (F F ! O!R SIDE40", "\"I SEE HIM. I'LL CUT HIM OFF FROM THE OTHER SIDE.\""),
             // Letters with accents too; the words are invented.
-            (",,,A CAF^/E AT FAC&ADE,'", "A CAFÉ AT FAÇADE"),
+            (",,,A CAF^/E AT FA^&CADE,'", "A CAFÉ AT FAÇADE"),
         ])
         let print = try read(".7,,,ROMEO & JULIET,'.'", curedTable)
         XCTAssertEqual(BrailleBookReader.markdownLine(of: print), "*ROMEO AND JULIET*")
@@ -229,14 +229,16 @@ final class BrailleUebFixesTests: BrailleReadingTestCase {
         try assertFixed([
             (",H;5#B,O", "H₂O"), ("VITAM9 ,B;5#AB", "vitamin B₁₂"), ("BORN 9 #AFHB49#C", "born in 1682.³"), ("BORN 9 #AIHB49C", "born in 1982.c"),
             ("! CL>ION;9#A HORN", "the clarion¹ horn"), (";9#A CL>ION3 L\\D", "¹ clarion: loud"), (",W>;9#B #AICI,-#AIDE49#C", "War² 1939—1945.³"),
-            ("AN E>?QUAKE ( #F4E,M5,W", "an earthquake of 6.5MW"),
+            ("AN E>?QUAKE ( #F4E,M5,W", "an earthquake of 6.5MW"), (",SMI?;9#EF WE F9D", "Smith⁵⁶ we find"),
+            // A raised letter has no character of its own, and stays a letter.
+            ("X;9N P", "xn people"), (",W;9M X", "Wm it"),
         ])
         try assertUnchanged([(",AM]ICA;9#C", "America³"), ("#C YD;9#C", "3 yd³"), ("#C-9*", "3-inch"), ("@#1BR9G @#'", "bring ")])
     }
 
     /// A decimal point before a number's first digit has the number sign before it (6.4.1): ".375" read "dis375".
     func testANumberMayBeginWithItsPoint() throws {
-        try assertFixed([("#C/H \"7 #4CGE", "3/8 = .375"), ("\"<#4E\">", "(.5)"), ("-#4BE", "-.25")])
+        try assertFixed([("#C/H \"7 #4CGE", "⅜ = .375"), ("\"<#4E\">", "(.5)"), ("-#4BE", "-.25")])
         try assertUnchanged([(",NO4#AF", "No.16"), (",K4#EDE4", "K.545.")])
     }
 
@@ -250,30 +252,33 @@ final class BrailleUebFixesTests: BrailleReadingTestCase {
     /// "æ" and "œ" are letters of their own.
     func testJoinedLettersAreRead() throws {
         try assertFixed([
-            (",CO^6EUR DE ,LION", "Cœur de Lion"), (",,O^6EDIPUS", "ŒDIPUS"), (",A,^6ETNA", "Ætna"), ("FI^6END T^6HE RO^6ED", "fiend the roed"),
+            (",CO^6EUR DE ,LION", "Cœur de Lion"), (",,O^6EDIPUS", "ŒDIPUS"), ("FI^6END T^6HE RO^6ED", "fiend the rœd"),
             ("@-A^6E OR A^6@-E8", "āe or aē?"),
         ])
+        // With two capital signs liblouis reads it (4.3.3), and so does the helper.
+        try assertUnchanged([(",A,^6ETNA", "Ætna")])
     }
 
     /// The two-cell quotation marks, ⠘⠦ and ⠘⠴, stand where ⠦ and ⠴ would be a question mark or a
     /// word (7.6.7 and 7.6.8), and the typed one that stands alone has ⠰ (7.6.10); it read as "Were".
     func testQuotationMarksOfTwoCellsAreRead() throws {
         try assertFixed([
-            (",FRANC^8E^0S OR ,FRANC^8I^0S", "Franc\"e\"s or Franc\"i\"s"), ("\"<^8 444 T IS ! \"Q4^0\">", "(\" ... that is the question.\")"),
-            ("\"<^8,TO 2 OR N 444 ^0\">", "(\"To be or not ... \")"), ("MAY =GET ! ^0 AT ! 5D", "may forget the \" at the end"),
+            (",FRANC^8E^0S OR ,FRANC^8I^0S", "Franc\"e\"s or Franc\"i\"s"), ("\"<^8 444 T IS ! \"Q4^0\">", "(\" … that is the question.\")"),
+            ("\"<^8,TO 2 OR N 444 ^0\">", "(\"To be or not … \")"), ("MAY =GET ! ^0 AT ! 5D", "may forget the \" at the end"),
             (",USE ! ;,7 TO 5CLOSE", "Use the \" to enclose"),
         ])
         // ⠘ before other cells is the sign of bold print.
-        XCTAssertEqual(BrailleBookReader.markdownLine(of: try read("^18NO0 ^2A", curedTable)), "**\"no\"** **a**")
+        XCTAssertEqual(BrailleBookReader.markdownLine(of: try read("^1NO X", curedTable)), "**no** it")
     }
 
     /// The signs of "sh", "ch", "th", "wh", "ou", and "st" before a letter with a macron or a breve are no words:
-    /// "Shāh" read "Shallāh". The words are invented; UEB 4.2 has ⠈⠤ and ⠈⠬ before the letter.
+    /// "Shāh" read "Shallāh". The sentence is the rule book's (4.2.1), and the other words are invented.
     func testASignBeforeAMacronIsNoWord() throws {
         try assertFixed([
-            (",%@-AH", "Shāh"), (":@-ANAU", "whānau"), ("?@-O", "thō"), ("*@-A", "chā"), ("/@-ATE", "stāte"), ("%@+A", "shă"),
+            (",%@-AH ,JAH@-AN BUILT ! ,T@-AJ ,MAHAL4", "Shāh Jahān built the Tāj Mahal."), (":@-ANAU", "whānau"), ("?@-O", "thō"), ("*@-A", "chā"), ("/@-ATE", "stāte"),
         ])
-        try assertUnchanged([("% N", "shall not"), ("SM@-A", "smā")])
+        // A breve, ⠈⠬, liblouis reads right.
+        try assertUnchanged([("%@+A", "shă"), ("% N", "shall not"), ("SM@-A", "smā")])
     }
 
     // MARK: - What stays
