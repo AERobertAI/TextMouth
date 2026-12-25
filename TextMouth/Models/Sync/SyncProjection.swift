@@ -823,6 +823,14 @@ extension SyncValueCoding {
         }
     }
 
+    /// Whether what is saved under `key` can move without a person's choice: the cases of `isMovedAlone`.
+    static func canMove(_ key: SyncKey) -> Bool {
+        switch key {
+        case .bookmark, .book(_, .skippedHeadings): true
+        default: false
+        }
+    }
+
     /// Whether the files that `content`, a book's content as its entry holds it, is about are audio; nil for a format this
     /// TextMouth doesn't know.
     static func isAudio(content: JSONValue) -> Bool? {
@@ -1081,8 +1089,10 @@ extension SyncMerge {
     /// The stamp of a change that this device records. Most get the time of the record.
     ///
     /// A change of what this device had from another whose clock is more than a day ahead, which this one's doesn't follow
-    /// (`SyncClock.observe`), comes after that, and after what other devices only moved of it (`SyncStamp.nextChoice`). By
-    /// the time alone it would be the older of the two, and the next merge would undo it.
+    /// (`SyncClock.observe`), comes right after that. By the time alone it would be the older of the two, and the next
+    /// merge would undo it. Where the entry can also move by itself, the change comes after what other devices only moved
+    /// of it (`SyncStamp.nextChoice`). Nothing else has that gap: a book's removal comes right after all that was known of
+    /// the book, and would lose to its mere opening elsewhere, made before it (B278).
     ///
     /// A book's place is stamped with when the listener was there, not when it is recorded, which can be a day later
     /// (B109). So a place recorded late loses to where they went on since on another device.
@@ -1111,7 +1121,8 @@ extension SyncMerge {
         }
         guard case .book(_, .position) = key, value != .null, saved.wall > 0 else {
             guard wasHere, let previous else { return recorded }
-            return max(recorded, previous.stamp.nextChoice(by: recorded.device))
+            let device = recorded.device
+            return max(recorded, SyncValueCoding.canMove(key) ? previous.stamp.nextChoice(by: device) : previous.stamp.next(by: device))
         }
         guard let previous, previous.stamp.wall >= saved.wall else { return saved }
         if !wasHere, let date = previous.value["lastUpdated"].flatMap({ SyncValueCoding.date(from: $0) }),

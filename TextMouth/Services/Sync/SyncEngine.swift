@@ -244,8 +244,6 @@ actor SyncEngine {
                     for: pair.key, value: pair.value, previous: previous,
                     held: updatingBaseline ? baseline.values[pair.key] : previous?.value, recorded: clock.next(at: time), now: time
                 )
-                // One that had to come after an entry from a clock ahead: this device's next change is later still.
-                if stamp > clock.last { clock.observe(stamp, at: time) }
             }
             let entry = SyncEntry(key: pair.key, value: pair.value, stamp: stamp, byHand: pair.byHand)
             // An undated value can tie the original joining stamp. Device
