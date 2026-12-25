@@ -3,6 +3,7 @@ import Combine
 import UIKit
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A reader sheet posts one announcement. Only the finish of those exact
 /// words or the wait limit should start the book while VoiceOver runs (B50).
