@@ -156,9 +156,13 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
   A verse whose lines run over and end in no punctuation reads as a list.
 - A word divided at a line's end is one word again when the book has the whole word elsewhere, or a close relative of it, as "astonished" is of "astonishment".
   A compound that the book has elsewhere with its hyphen keeps the hyphen, as "self-control" does.
-- When the book has the word both ways, or neither way, it stays as the lines have it, with its hyphen and a space, as in "pumper- nickel", and a search for the whole word misses it there.
+- In a long book that divides many words, a word whose two halves are both no words of the book is one word again too, as "pumpernickel" is.
+- Any other word keeps its hyphen and loses the space, as in "after-noon": in a short book, or when the book has the word both ways or one of its halves as a word.
+  A search for the whole word misses it there.
+- A hyphen that stands for the end of a later word keeps its space, as in "two- or three-day trips".
 - A number divided at a line's end is one number again, as in "1960-62".
-- A web address divided after its own hyphen keeps the hyphen and loses only the space.
+- A web address divided after its own hyphen keeps the hyphen and loses only the space, and one divided by the line-continuation sign of English braille is whole again.
+- A contents page is a list, without the row of dots between each title and its page number.
 
 ### Braille emphasis
 <!-- id: braille-emphasis; keys: typeform, italic, bold, UEB, EBAE, emphasis end sign, TextMouthBraille; src: TextMouth/Parsers/BrailleEmphasis.swift, TextMouth/Services/BrailleTranslator.swift, TextMouthBraille/main.c; status: incomplete; issues: DR10 -->
