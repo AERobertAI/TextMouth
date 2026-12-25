@@ -268,7 +268,9 @@ package struct BrailleDividedWords {
         // An address's hyphen is its own, but for a program's that divides
         // every word: where the book has the word whole, nobody can tell.
         // "appear-/ance" is none, though ⠨⠑ alone reads ".every".
-        if isAddress(joined.first?.characters ?? sideBySide.characters) { return word == nil || isCompound ? .settled(hyphenated) : .doubtful(Doubt(hyphenated: hyphenated)) }
+        if isAddress(joined.first?.characters ?? sideBySide.characters) {
+            return word == nil || isCompound ? .settled(hyphenated) : .doubtful(Doubt(hyphenated: hyphenated))
+        }
         switch (word, isCompound) {
         case let (word?, false): return .settled(word)
         case (nil, true): return .settled(hyphenated)
