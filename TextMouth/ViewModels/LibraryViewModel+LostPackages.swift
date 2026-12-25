@@ -68,7 +68,7 @@ enum LostPackages {
             return try lost.compactMap { book in
                 guard let content = contents[book.id] else { return nil }
                 let place = SyncPlaceholder.packageDirectory(of: book, in: libraryDirectory)
-                let row = book.neverRead(at: place, holding: content, among: books)
+                let row = book.neverRead(at: place, holding: content)
                 let staged = staging.appendingPathComponent(book.id.uuidString, isDirectory: true)
                 try SyncPlaceholder.write(row, holding: content, storeID: storeID, at: staged)
                 return ReturningPackage(book: row, content: content, staged: staged, place: place)
@@ -143,12 +143,10 @@ private extension Book {
     /// have that reading drop the edit everywhere. The place, the bookmarks, and the choices stay. The row names its file
     /// in `package`: a restored iPhone keeps the app's folder elsewhere than the one its rows were saved on, and launch
     /// names the file anew only for a book whose package is there.
-    /// - Parameter books: The library's books: another one may have the content's checksum.
-    func neverRead(at package: URL, holding content: SyncContent, among books: [Book]) -> Book {
+    func neverRead(at package: URL, holding content: SyncContent) -> Book {
         var row = self
         row.nameFile(in: package)
-        let checksumIsFree = md5Hash == content.md5Hash || !books.contains { $0.id != id && $0.md5Hash == content.md5Hash }
-        row.takeFiles(of: content, checksumIsFree: checksumIsFree)
+        row.takeFiles(of: content)
         row.contentAnalysisFields = ContentAnalysisFields(
             totalWordCount: row.totalWordCount, totalCharacterCount: totalCharacterCount, audioDuration: row.audioDuration,
             contentIndexVersion: nil, cacheFormatVersion: nil
@@ -205,7 +203,7 @@ extension LibraryViewModel {
             // A write that still waits holds the reading that went with the package.
             LibraryPersistenceService.forgetDeletedBook(row)
             guard LostPackages.putBack(package) else { continue }
-            books[index] = row.neverRead(at: package.place, holding: package.content, among: library.books)
+            books[index] = row.neverRead(at: package.place, holding: package.content)
             returned.append(row.id)
             if books[index] != package.book { changedSince.append(books[index]) }
         }
