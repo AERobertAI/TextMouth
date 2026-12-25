@@ -1578,10 +1578,9 @@ extension LibraryViewModel {
                 contentChanged = true
             }
         }
-        // Text whose page reader has changed only its line breaks (B159) or
-        // its rows with pictures (B195) since tells by itself whether the
-        // reader of now would give it other words. So does a Kindle book
-        // without a page file (B82).
+        // Text whose page reader has since changed only its pictures, their
+        // rows, and its numbered lists (FR62, B195, FU113) tells by itself
+        // whether the reader of now would give it other words.
         if contentAsRecorded, let isChanged = PageReaderVersions.changeToldByText(of: book) {
             let markdown = String(decoding: try access.read(cacheURL) { try Data(contentsOf: cacheURL) }, as: UTF8.self)
             return isChanged(markdown) ? .readAgain : .writtenWithPages
