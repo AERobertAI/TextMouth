@@ -532,17 +532,64 @@ final class FictionBookReaderTests: XCTestCase {
     }
 
     /// A wrong closing tag among what the book says of itself costs neither
-    /// its title nor its author.
-    func testWrongTagsInTheDescriptionKeepTitleAndAuthor() throws {
+    /// its title, nor its author, nor its language, which comes after what it
+    /// tells of its story (FU111).
+    func testWrongTagsInTheDescriptionKeepItsNamesAndLanguage() throws {
         let info = "<author><first-name>Odile</first-name><last-name>Banerjee</last-name></author><book-title>Ropes</book-title>"
-            + "<annotation><p>On knots.</p></annotation><lang>en</lang>"
+            + "<annotation><p>On knots.</p></annotation><date>1901</date><coverpage><image l:href=\"#c.png\"/></coverpage><lang>en</lang>"
         for (tags, wrong) in [
             ("</first-name>", ""), ("</first-name>", "</firstname>"), ("</last-name>", ""), ("</author>", ""), ("</author>", "</autor>"),
             ("</last-name></author>", ""), ("</book-title>", ""), ("</book-title>", "</title>"), ("</lang>", ""),
+            ("</annotation>", ""), ("</p></annotation>", ""), ("</annotation>", "</anotation>"),
         ] {
             let damaged = info.replacingOccurrences(of: tags, with: wrong)
             let book = try read(fictionBook(titleInfo: damaged, "<body>\(section("One", "<p>a</p>"))</body>"))
-            XCTAssertEqual([book.title, book.author], ["Ropes", "Odile Banerjee"], "\(tags) as \(wrong)")
+            XCTAssertEqual([book.title, book.author, book.language], ["Ropes", "Odile Banerjee", "en"], "\(tags) as \(wrong)")
+        }
+    }
+
+    /// What follows an annotation without its end, the cover first of all,
+    /// stands beside it again, in the description and in a chapter.
+    func testAnAnnotationWithoutItsEndTakesInNothing() throws {
+        let cover = "<coverpage><image l:href=\"#c.png\"/></coverpage>", section = "<section><p>a</p></section>"
+        for next in ["<keywords>k</keywords>", "<date>1901</date>", cover, "<lang>en</lang>", "<sequence name=\"Tales\"/>", section] {
+            let whole = "<FictionBook><description><annotation><p>On knots.</p></annotation>\(next)</description></FictionBook>"
+            let damaged = whole.replacingOccurrences(of: "</annotation>", with: "")
+            let mended = try XCTUnwrap(FictionBookTags.mended(Data(damaged.utf8)), next)
+            XCTAssertEqual(String(decoding: mended.data, as: UTF8.self), whole)
+            XCTAssertEqual(mended.corrections, 1)
+        }
+    }
+
+    /// A "&" and a "<" that the author typed as they are no longer cost the
+    /// listener the book: they are read as themselves, in the text, the
+    /// title, and an address, beside a wrong tag too (FU111).
+    func testSignsThatStandForThemselvesAreRead() throws {
+        let words = "Smith & Sons, AT&T: 3 < 5 &amp; <3"
+        let literal = "<p><![CDATA[a & b < c]]><!-- d & e < f --> and <a l:href=\"https://harbour.example/?a=1&b=2\">tides</a></p>"
+        for end in ["</p>", "</v>"] {
+            let body = "<body>\(section("Low & High", "<p>\(words)\(end)\(literal)"))</body>"
+            let book = try read(fictionBook(titleInfo: "<book-title>Ropes & Knots</book-title>", body))
+            XCTAssertEqual(book.title, "Ropes & Knots")
+            XCTAssertEqual(lines(of: book), [["Low & High", "Smith & Sons, AT&T: 3 < 5 & <3", "a & b < c and tides"]], end)
+        }
+    }
+
+    /// Only a sign that can be nothing else is written anew: no reference,
+    /// known or not, and no tag, whole or cut off, is touched.
+    func testOnlyLoneSignsAreEscaped() {
+        for (text, expected) in [
+            ("a & b", "a &amp; b"), ("&", "&amp;"), ("&&amp;", "&amp;&amp;"), ("&#; &;", "&amp;#; &amp;;"), ("1 << 2", "1 &lt;&lt; 2"),
+            ("<a b=\"c & d < e\">", "<a b=\"c &amp; d &lt; e\">"), ("a <- b <.5", "a &lt;- b &lt;.5"),
+        ] {
+            let escaped = XMLTagScanner.escapingLoneSigns(in: Array(text.utf8))
+            XCTAssertEqual(String(decoding: escaped.bytes, as: UTF8.self), expected)
+            XCTAssertGreaterThan(escaped.count, 0, text)
+        }
+        for text in ["&amp;&#233;&#xE9;&laugh;", "<p>a</p>", "<p", "<", "</", "<б>", "<!-- & < -->", "<![CDATA[& <]]>", "<?a & <?>", "<!A & >", ""] {
+            let escaped = XMLTagScanner.escapingLoneSigns(in: Array(text.utf8))
+            XCTAssertEqual(String(decoding: escaped.bytes, as: UTF8.self), text)
+            XCTAssertEqual(escaped.count, 0, text)
         }
     }
 
