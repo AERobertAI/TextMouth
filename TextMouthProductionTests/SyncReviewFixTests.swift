@@ -143,6 +143,24 @@ final class SyncReviewFixTests: XCTestCase {
         XCTAssertFalse(isSame([notes, index], [index], waiting: [index]), "one heading is no two")
     }
 
+    /// A skip that waits on another device names its heading here, where the text may have it (B211); a recording looks for
+    /// no heading by its words, so there it goes on waiting (B250).
+    func testASkipThatWaitsGoesOnWaitingInARecording() {
+        let waiting = SkippedHeading(
+            level: 1, label: "Notes", chapterIndex: 1, characterOffset: 0,
+            anchor: TextAnchor(before: "mill.", after: "Notes on oak", fraction: 0.5)
+        )
+        var lists = SyncSkippedHeadingsValue(Fixtures.book())
+        lists.waiting = [waiting]
+        for (format, skipped, waits) in [(BookFormat.epub, [waiting], nil), (.audio, nil, [waiting])] as [(BookFormat, [SkippedHeading]?, [SkippedHeading]?)] {
+            var book = Fixtures.book()
+            book.format = format
+            lists.write(to: &book)
+            XCTAssertEqual(book.skippedHeadings, skipped, "\(format)")
+            XCTAssertEqual(book.waitingSkippedHeadings, waits, "\(format)")
+        }
+    }
+
     /// A bookmark or a skipped heading given new words is no change.
     func testBookmarkAndSkipGivenAnchorsAreNotChanges() {
         var book = Fixtures.book()
