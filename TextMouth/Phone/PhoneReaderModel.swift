@@ -223,7 +223,7 @@ final class PhoneReaderModel {
 
     /// The units `reader`'s book offers.
     func offeredUnits(of reader: ReaderViewModel) -> [SkipUnit] {
-        PhoneNavigationUnits.offered(isAudioBook: reader.isAudioBook, hasSeveralPages: reader.hasSeveralPages)
+        PlaybackSkipUnitPolicy.offered(isAudioBook: reader.isAudioBook, hasSeveralPages: reader.hasSeveralPages)
     }
 
     /// The state of `reader` now, from its real cursor and its services'
@@ -442,7 +442,7 @@ final class PhoneReaderModel {
     /// "Navigation unit: Sentence" isn't also posted.
     func adjustUnit(up: Bool) {
         guard let reader else { return }
-        choose(PhoneNavigationUnits.unit(after: steps(of: reader).forward, up: up, in: offeredUnits(of: reader)))
+        choose(PlaybackSkipUnitPolicy.unit(after: steps(of: reader).forward, up: up, in: offeredUnits(of: reader)))
     }
 
     /// The original control sets both directions. Its directional choices

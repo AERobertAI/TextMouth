@@ -139,19 +139,14 @@ enum PhoneDefaults {
             return offered.contains(legacy) ? legacy : builtIn
         }
 
-        /// Ignore damaged and unavailable local values before asking the Mac's policy.
-        func available(_ raw: String?) -> String? {
-            guard let raw, let unit = SkipUnit(rawValue: raw), offered.contains(unit) else { return nil }
-            return raw
-        }
-
         // Older records with one unit keep it both ways. Two distinct saved
         // directions (including from a Mac) remain distinct.
         let pair = PlaybackSkipUnitPolicy.resolve(
             mode: secondary ? .none : .separate,
-            localForwardRawValue: available(localForward ?? localBackward),
-            localBackwardRawValue: available(localBackward ?? localForward),
-            globalForward: step(forward: true), globalBackward: step(forward: false)
+            localForwardRawValue: localForward ?? localBackward,
+            localBackwardRawValue: localBackward ?? localForward,
+            globalForward: step(forward: true), globalBackward: step(forward: false),
+            offered: offered
         )
         return PhoneSkipPair(forward: pair.forward, backward: pair.backward)
     }
