@@ -553,7 +553,7 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
             ("L1F/ALK", "leafstalk"), ("TRA99'", "trainin'"), (",*4 #E", "Ch. 5"),
         ])
         try assertUnchanged([
-            ("9SOM*", "insomuch"), ("LLR", "littler"), ("LL/", "littlest"), ("P]H4", "perhaps."), ("P]H1", "perhaps,"), ("DCLD", "declared"), ("TGR", "together"),
+            ("9SOM*", "insomuch"), ("LLR", "littler"), (",LLOV]", "Littleover"), ("LL/", "littlest"), ("P]H4", "perhaps."), ("P]H1", "perhaps,"), ("DCLD", "declared"), ("TGR", "together"),
         ])
     }
 

@@ -2289,6 +2289,11 @@ mark_inside_word(const widechar *cells, int start, int i, int end, int n, const 
 				is_bracket_among_letters(cells, start, i, end, n, open)));
 		int closes, is_beside;
 		if (is_square_bracket(cells, i, end, before, numbers)) return 0;
+		/* "(a + b)²" */
+		if (next == RAISES || next == LOWERS) {
+			numbers->bracket = 0;
+			return CELL_WITH | OWN_DOTS;
+		}
 		/* "gg" never touches a hyphen (8.2a), so this one closes: "(word)-word". */
 		if (contracted && follows_letters && is_before_hyphen(cells, i, end)) {
 			/* But for "x(-1)", where none is open. */
@@ -3239,7 +3244,7 @@ spell_compound(const widechar *cells, int i, int end, cell_list *out) {
 			{"lay", "ab", "", "about"}, {"/ir", "ab", "", "about"}, {"walk", "ab", "", "about"},
 			{"\"h9", "abv", "", "above"}, {"\"h9", "2f", "", "before"}, {"", "2h", "h&", "behind"},
 			{"", "2l", "/airs", "below"}, {"purb", "l", "", "lind"}, {"dry", "gd", "s", "good"},
-			{"", "fr", ".s;s", "friend"}, {"", "imm", ";s", "immediate"},
+			{"", "fr", ".s;s", "friend"}, {"", "imm", ";s", "immediate"}, {"", "ll", "ov]", "little"},
 	};
 	for (size_t k = 0; k < sizeof compounds / sizeof compounds[0]; k++) {
 		int at = i + (int)strlen(compounds[k].before);
@@ -3275,6 +3280,8 @@ part_letters(const widechar *cells, int i, int end, int begins, cell_list *out) 
 			{"m*", 1, 0, ""}, {"p]h", 1, -1, ""}, {"tgr", 1, 0, ""}, {"dcl", 1, 0, "aeio"}, {"ll", 1, 1, "aeiouy&>\\["},
 			{"turnab", 5, -1, ""},
 	};
+	/* "Littleover", a town. */
+	if (begins_with(cells, i, end, "llov]")) return i;
 	for (size_t k = 0; k < sizeof lookalikes / sizeof lookalikes[0]; k++) {
 		int after = i + (int)strlen(lookalikes[k].letters);
 		if (after >= end || (lookalikes[k].is_first == !begins && lookalikes[k].is_first >= 0) || !begins_with(cells, i, end, lookalikes[k].letters)) continue;
@@ -4745,6 +4752,24 @@ is_ueb_ligature(const widechar *cells, int i, int n) {
 	return i > 0 && i + 2 < n && cells[i] == CELL_45 && cells[i + 1] == CELL_235 && is_upper_sign(cells[i - 1]) && cells[i + 2] != CELL_BLANK;
 }
 
+/* Whether print has a superscript (`is_raised`) or a subscript of all that `cells[i..end)` are: numbers, the signs of arithmetic and
+   brackets, and letters. "ₛᵤₙ" has two of three, and is no more than "sun". */
+static int
+has_levels(const widechar *cells, int i, int end, int is_raised) {
+	int is_number = 0;
+	for (; i < end; i++) {
+		is_number = cells[i] == CELL_3456 || (is_number && is_one_of(cells[i], "abcdefghij"));
+		if (is_number || cells[i] == CELL_56) continue;
+		if (cells[i] == CELL_5 && i + 1 < end && is_one_of(cells[i + 1], "6-7<>")) {
+			i++;
+		} else {
+			widechar letter = is_letter_cell(cells[i]) ? (widechar)CELL_SIGNS[cells[i] - CELL_BLANK] : ' ';
+			if (letter == ' ' || at_level(letter, is_raised) == letter) return 0;
+		}
+	}
+	return 1;
+}
+
 /* The cell after ⠜, the end of the group that ⠣ begins at `cells[i]` (UEB 3.4), before `n` and the next blank; `i` for none.
    ⠐⠣ and ⠐⠜ are print's own brackets. */
 static int
@@ -4878,14 +4903,11 @@ take_ueb_sign(const widechar *cells, int i, int n, ueb_modes *modes, unsigned ch
 			if (cells[k] == CELL_34) return 0;
 		/* liblouis reads the sign as "in" or "en", or in grade 1 as "9" or "5", and gives that to ⠰ before it. */
 		prints[i] |= PRINT_NOTHING;
-		if (i > 0 && cells[i - 1] == CELL_56) {
-			prints[i - 1] |= PRINT_NOTHING;
-			if (i > 1 && cells[i - 2] == CELL_56) prints[i - 2] |= PRINT_NOTHING;
-		} else {
-			put_cell(bare, CELL_56);
-		}
+		if (i == 0 || cells[i - 1] != CELL_56) put_cell(bare, CELL_56);
+		for (int k = i - 1; k >= 0 && cells[k] == CELL_56; k--) prints[k] |= PRINT_NOTHING;
 		put_cells(bare, cells, i, i + 1);
-		for (int k = i + 1; k < stop; k++) prints[k] |= cells[i] == CELL_35 ? PRINT_RAISED : PRINT_LOWERED;
+		if (next != CELL_126 || has_levels(cells, i + 2, stop - 1, cells[i] == CELL_35))
+			for (int k = i + 1; k < stop; k++) prints[k] |= cells[i] == CELL_35 ? PRINT_RAISED : PRINT_LOWERED;
 		/* The braille grouping signs, which print has not. */
 		if (next == CELL_126) prints[i + 1] = prints[stop - 1] = PRINT_NOTHING;
 		if (next == CELL_3456 || next == CELL_126) {
@@ -6284,10 +6306,22 @@ put_signs(settled_print *out, const char *signs, int at) {
 	for (; *signs != '\0'; signs++) put_print(out, letter_cell(*signs), at);
 }
 
+/* Whether the bracket that `print[close]` closes holds a term of arithmetic, "(a+b)" and "(2)", and no words, "(in 1945)":
+   a digit or a sign of arithmetic, and no two letters together. */
+static int
+closes_term(const widechar *print, int close) {
+	int is_term = 0;
+	for (int k = close - 1; k >= 0 && print[k] != '('; k--) {
+		if (is_print_letter(print[k]) && is_print_letter(print[k + 1])) return 0;
+		is_term = is_term || is_print_digit(print[k]) || print[k] == '+' || print[k] == '=' || print[k] == 0xD7 || print[k] == 0xF7 || print[k] == 0x2212;
+	}
+	return is_term;
+}
+
 /*
  * Whether the raised figures `print[i..end)` are the number of a note, "the end.³", and no index, "10³", "m²", or "¹⁴C": they
- * follow a word or a mark, or a year, or stand before a word. After one letter, a unit, or another number they are an
- * index, and so is all that has a sign or a letter, "Fe³⁺".
+ * follow a word or a mark, or a year, or stand before a word. After one letter, a unit, another number, or a term in
+ * brackets they are an index, and so is all that has a sign or a letter, "Fe³⁺".
  */
 static int
 is_note_number(const widechar *print, int i, int end, int count) {
@@ -6302,7 +6336,7 @@ is_note_number(const widechar *print, int i, int end, int count) {
 		while (start > 0 && is_print_digit(print[start - 1])) start--;
 		return i - start == 4 && !(start > 0 && (print[start - 1] == '.' || print[start - 1] == ','));
 	}
-	if (print[i - 1] == ')' && i > 1 && is_print_digit(print[i - 2])) return 0;
+	if (print[i - 1] == ')' && closes_term(print, i - 1)) return 0;
 	while (start > 0 && is_print_letter(print[start - 1])) start--;
 	return i - start != 1 && !(end == i + 1 && is_listed(print, start, i, " mm cm dm km nm ft yd mi mc sec "));
 }

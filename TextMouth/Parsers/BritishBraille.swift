@@ -36,7 +36,6 @@ import Foundation
 ///
 /// - **Signs of mathematics.** × is ⠰⠦, ÷ ⠰⠲, + ⠰⠖, = ⠰⠶, and − ⠰⠤ (2.5). They become signs of the braille helper's own too.
 /// - **Word signs beside a stroke.** "in/out" is ⠊⠝⠸⠌⠳ (4.6.5), where EBAE spells the word (Rule VII.28.e).
-///
 /// - **Raised and lowered figures.** ⠬ or ⠡ and lowered digits, "m²" ⠰⠍⠬⠆ and "H₂O" ⠠⠓⠡⠆⠠⠕ (6.5.7), which are "ing" and "ch" and a
 ///   mark in a word, get signs of the braille helper's own.
 package struct BritishBraille {
@@ -55,7 +54,7 @@ package struct BritishBraille {
         /// The full stop ⠲, which before a number is the dollar sign.
         static let stop: UInt8 = 0x32
         static let `in`: UInt8 = 0x14, to: UInt8 = 0x16, of: UInt8 = 0x37, con: UInt8 = 0x12
-        static let d: UInt8 = 0x19, g: UInt8 = 0x1B, l: UInt8 = 0x07, m: UInt8 = 0x0D, p: UInt8 = 0x0F, s: UInt8 = 0x0E, y: UInt8 = 0x3D, out: UInt8 = 0x33, ch: UInt8 = 0x21
+        static let d: UInt8 = 0x19, g: UInt8 = 0x1B, l: UInt8 = 0x07, m: UInt8 = 0x0D, p: UInt8 = 0x0F, s: UInt8 = 0x0E, y: UInt8 = 0x3D, ch: UInt8 = 0x21
         /// The letters a to j, the digits 1 to 9 and 0.
         static let digits: [UInt8] = [0x01, 0x03, 0x09, 0x19, 0x11, 0x0B, 0x1B, 0x13, 0x0A, 0x1A]
         /// The consonants, without y.
@@ -76,7 +75,7 @@ package struct BritishBraille {
         static let unitsWithIndex: Set<[UInt8]> = [[0x09, 0x0D], [0x0D, 0x0D], [0x05, 0x0D], [0x19, 0x0D], [0x1D, 0x0D], [0x0B, 0x1E], [0x3D, 0x19], [0x0D, 0x09]]
         /// The capitals before the number of a formula, "CO₂", "SO₄", "NO₃", "NH₃", and "PO₄".
         static let formulas: Set<[UInt8]> = [[0x09, 0x15], [0x0E, 0x15], [0x1D, 0x15], [0x1D, 0x13], [0x0F, 0x15]]
-        /// Those of the signs that a letter sign and a mark write: × ⠰⠦, ÷ ⠰⠲, + ⠰⠖, and = ⠰⠶.
+        /// Those of the signs that a letter sign and a mark write: × ⠰⠦, ÷ ⠰⠲, + ⠰⠖, = ⠰⠶, and − ⠰⠤.
         static let mathematics: [UInt8: UInt8] = [openingQuote: 0xED, stop: 0xD9, to: 0xCF, bracket: 0xDF, hyphen: 0xCD]
 
         static func isDigit(_ cell: UInt8) -> Bool { digits.contains(cell) }
@@ -165,7 +164,7 @@ package struct BritishBraille {
 
     /// The cell at `index`, a blank past the end.
     private func cell(_ index: Int) -> UInt8 {
-        index < cells.count ? cells[index] : Cell.blank
+        cells.indices.contains(index) ? cells[index] : Cell.blank
     }
 
     /// Whether `signs` stand at `index`.
@@ -246,10 +245,11 @@ package struct BritishBraille {
             // A word's italics end at a dash or a stroke (5.5.1, 5.5.15).
             if italics == .word, isStroke || next == Cell.hyphen { endItalics() }
             if !isStroke, endsCapitals(at: index, in: word) { written += [Cell.capital, Cell.dot3] }
-            // Beside a gap a word sign is its word, "in/out" ⠊⠝⠸⠌⠳. "s's" is a letter's, and no "so's".
+            // Beside a gap a word sign is its word, "in/out" ⠊⠝⠸⠌⠳. "s's" is a letter's, and no "so's", and ⠼ before a gap is "ble".
             let gap = isStroke ? [Cell.gap, Cell.blank] : []
             let second = cell(index + 2) == Cell.capital ? index + 3 : index + 2
-            if index > word.lowerBound, Cell.isUpper(cells[index - 1]) { written += gap }
+            let part = cells[word.lowerBound..<index]
+            if let last = part.last, Cell.isUpper(last), !part.contains(Cell.numberSign) { written += gap }
             written += isStroke ? [sign, next] : [sign]
             if Cell.isUpper(cell(second)), !has(Cell.s, Cell.dot3, at: second) { written += gap }
             startLetters()
@@ -272,11 +272,12 @@ package struct BritishBraille {
             isInWord = true
         }
         if sign == Cell.letterSign, let own = Cell.mathematics[next] {
-            // They are spaced before and not after: "2 × 3" ⠼⠃⠀⠰⠦⠼⠉. A − before a number, with no other number or single letter before it, is the
-            // number's, "at −5".
+            // They are spaced before and not after: "2 × 3" ⠼⠃⠀⠰⠦⠼⠉. A − before a number is that number's own, "at −5", but after
+            // another number or a single letter.
             let isSpaced = index > 0 && index == word.lowerBound && index + 2 < word.upperBound
-            let isBetween = next != Cell.hyphen || cell(index + 2) != Cell.numberSign || numberEnd == written.count - 1 || (Cell.isUpper(cell(index - 2)) && !Cell.isUpper(cell(index - 3)))
-            written += isSpaced && isBetween ? [own, Cell.blank] : [own]
+            let followsTerm = numberEnd == written.count - 1 || (Cell.isUpper(cell(index - 2)) && !Cell.isUpper(cell(index - 3)))
+            let isNegative = next == Cell.hyphen && cell(index + 2) == Cell.numberSign && !followsTerm
+            written += isSpaced && !isNegative ? [own, Cell.blank] : [own]
             startLetters()
             return writeSymbol(after: index + 2, digits: 0)
         }
@@ -291,19 +292,21 @@ package struct BritishBraille {
     /// - right after a number, "10⁸", or before a capital where the word begins, "¹⁴C";
     /// - after letters that a letter sign or another index of the word stands before, "x²" ⠰⠭⠬⠆ and the "H" of "C₆H₁₂", though not
     ///   the sign of "mentioning" ⠍⠢⠰⠝⠬; before a letter, "xⁿ", nowhere else, for "willingness" is ⠺⠊⠇⠇⠬⠰⠎;
-    /// - after a unit, "cm³";
+    /// - after a unit, "cm³", or a term in brackets, "(a + b)²";
     /// - as ⠡ after a single capital that is no vowel, "B₁₂", but for "Much" and "Such", or the capitals of an oxide and its like,
     ///   "CO₂"; and
     /// - before a sign, "Fe³⁺".
     private func isIndexSign(at index: Int, figures: Range<Int>, in word: Range<Int>) -> Bool {
         let isRaised = cells[index] == Cell.ing
         if index == word.lowerBound { return isRaised && [Cell.capital, Cell.letterSign].contains(cell(figures.upperBound)) }
-        if numberEnd == written.count { return true }
+        if numberEnd > 0, numberEnd == written.count { return true }
         let letters = Array(cells[word.lowerBound..<index].reversed().prefix(while: Cell.isUpper).reversed())
         var start = index - letters.count
         // The digits of "5mm²" ⠼⠑⠍⠍⠬⠆ are such cells too.
         let unit = start > word.lowerBound && cells[start - 1] == Cell.numberSign ? Array(letters.drop(while: Cell.isDigit)) : letters
-        guard !letters.isEmpty else { return false }
+        guard !letters.isEmpty else {
+            return isRaised && cells[index - 1] == Cell.bracket && cells[word.lowerBound..<index].contains { [Cell.numberSign, Cell.letterSign].contains($0) }
+        }
         if isRaised, Cell.unitsWithIndex.contains(unit) { return true }
         let isLetter = figures.count > 1 && Cell.isUpper(cells[figures.lowerBound + 1])
         if !isLetter, cells[figures].contains(Cell.letterSign) { return true }
@@ -375,7 +378,7 @@ package struct BritishBraille {
         }
         // "you's", where EBAE has a letter's plural; that has a letter sign here too.
         if has(Cell.y, Cell.dot3, Cell.s, at: index), !Cell.isUpper(cell(index + 3)), !cells[word.lowerBound..<index].contains(Cell.letterSign) {
-            written += capitals + [Cell.y, Cell.out]
+            written += capitals + [Cell.y, Cell.gap, Cell.blank]
             return index + 1
         }
         let next = has(Cell.in, Cell.to, at: index) ? index + 2 : index + 1

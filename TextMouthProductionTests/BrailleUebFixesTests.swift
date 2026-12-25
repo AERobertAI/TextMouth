@@ -238,14 +238,17 @@ final class BrailleUebFixesTests: BrailleReadingTestCase {
             ("AN E>?QUAKE ( #F4E,M5,W", "an earthquake of 6.5MW"), (",SMI?;9#EF WE F9D", "Smith⁵⁶ we find"),
             // liblouis has a sign "²" of its own, which took the first digit of these alone: "war²e".
             ("WAR;9#BE4 X", "war²⁵. it"), ("X;9#CJ", "x³⁰"), (";5#IB;9#BCH,U", "₉₂²³⁸U"),
-            // A raised letter has no character of its own, and stays a letter.
-            ("X;9N P", "xn people"), (",W;9M X", "Wm it"),
+            // "ⁿ" is a character of print, and a raised "m" is none and stays a letter.
+            ("X;9N P", "xⁿ people"), (",W;9M X", "Wm it"),
+            // The grouping signs hold one of several signs together (11.4.1). Print has no lowered "u" for "sun" (B276).
+            ("X;;9<\"-#A> X", "x⁻¹ it"), (",FE;;9<#C\"6>4", "Fe³⁺."), ("X;;9<\"<N\"6#A\">>", "x⁽ⁿ⁺¹⁾"), ("M;;5<SUN> X", "msun it"),
+            (";;;9\"-#B \"7;'", "⁻2 ="),
         ])
         try assertUnchanged([(",AM]ICA;9#C", "America³"), ("#C YD;9#C", "3 yd³"), ("#C-9*", "3-inch"), ("@#1BR9G @#'", "bring ")])
         // Nor has a raised fraction, which would read as a part of the number: "81¾".
         try assertUnchanged([("#HA9#C/D", "81in¾")])
         // In uncontracted braille the sign's own print is "9" and "5".
-        for (braille, expected) in [("WAR;9#ABB X", "war¹²² x"), ("WAR;9#BE X", "war²⁵ x"), (",H;5#B,O", "H₂O"), ("X;9N", "xn")] {
+        for (braille, expected) in [("WAR;9#ABB X", "war¹²² x"), ("WAR;9#BE X", "war²⁵ x"), (",H;5#B,O", "H₂O"), ("X;9N", "xⁿ")] {
             XCTAssertEqual(try read(braille, "en-ueb-g1.ctb").text, expected, braille)
         }
     }

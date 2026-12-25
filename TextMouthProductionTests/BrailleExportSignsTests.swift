@@ -241,10 +241,10 @@ final class BrailleExportSignsTests: XCTestCase {
     func testABrailleCellIsWrittenAsItselfWithEveryTable() throws {
         #if os(macOS)
         let akkadian = "mac:akk.utb"
+        try XCTSkipIf(BrailleTableCatalog.table(withID: akkadian) == nil, "This Mac has no VoiceOver braille tables")
         #else
         let akkadian = "akk.utb"
         #endif
-        try XCTSkipIf(BrailleTableCatalog.table(withID: akkadian) == nil, "This Mac has no VoiceOver braille tables")
         let cells = (0x2801...0x283F).compactMap(Unicode.Scalar.init).map(String.init)
         XCTAssertEqual(try BrailleTranslator.translate(cells, table: akkadian, direction: .printToBraille, workingIn: work), cells)
     }
@@ -269,7 +269,7 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertWrites(
             [
                 ("m²", ";M+2"), ("cm³", "CM+3"), ("x⁻⁵", ";X+;-5"), ("H₂O", ";,H*2,O"), ("CO₂", ",,CO*2"), ("H₂SO₄", ";,H*2,,SO*4"), ("vitamin B₁₂", "VITAM9 ;,B*12"),
-                ("3 m²; 5mm².", "#C ;M+2,2 #E;MM+2,4"), ("10⁸", "#AJ+8"), ("xⁿ", ";X+;N"), ("aₙ", ";A*;N"), ("A₁, a²", ";,A*1,1 ;A+2"), ("Fe³⁺", ",FE+3;6"),
+                ("3 m²; 5mm².", "#C ;M+2,2 #E;MM+2,4"), ("10⁸", "#AJ+8"), ("xⁿ", ";X+;N"), ("aₙ", ";A*;N"), ("A₁, a²", ";,A*1,1 ;A+2"), ("Fe³⁺", ",FE+3;6"), ("(a + b)²", "7A ;6;B7+2"),
                 ("the ring, much; bring:", "! R+1 M*2 BR+3"),
             ], british
         )
@@ -282,14 +282,14 @@ final class BrailleExportSignsTests: XCTestCase {
             let braille = try BrailleTranslator.translate(samples.map(\.0), table: table, direction: .printToBraille, workingIn: work)
             XCTAssertEqual(try BrailleTranslator.translate(braille, table: table, direction: .brailleToPrint, workingIn: work), samples.map(\.1), table)
         }
-        XCTAssertEqual(try written(["H₂O"], contracted), [";,H7#B7,O"])
+        XCTAssertEqual(try written(["H₂O", "(a+b)²"], contracted), [";,H7#B7,O", "7A@+;B77#B7"])
     }
 
     /// The number of a note stands after an asterisk in American and British braille, with a space before the two and after (the
     /// manual, 17.3; British 7.2.3 to 7.2.5). American braille writes the mark that follows it before it.
     func testNumbersOfNotes() throws {
         try skipWithoutBritishTables()
-        let samples = [("a note¹ and", "A NOTE 99#A &"), ("The end.²", ",! 5D4 99#B"), ("“So.”¹² He", "8,S40 99#AB ,HE"), ("³ The note", "99#C ,! NOTE"), ("in 1945⁴", "9 #AIDE 99#D")]
+        let samples = [("a note¹ and", "A NOTE 99#A &"), ("The end.²", ",! 5D4 99#B"), ("“So.”¹² He", "8,S40 99#AB ,HE"), ("³ The note", "99#C ,! NOTE"), ("in 1945⁴", "9 #AIDE 99#D"), ("(in 1945)³", "7IN #AIDE7 99#C")]
         for table in [contracted, british] { XCTAssertEqual(try written(samples.map(\.0), table), samples.map(\.1), table) }
         XCTAssertEqual(try written(["word⁵, and"], contracted), ["^W1 99#E &"])
         XCTAssertEqual(try written(["word⁵, and"], british), ["^W 99#E1 &"])

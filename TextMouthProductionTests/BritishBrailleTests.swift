@@ -72,6 +72,7 @@ final class BritishBrailleTests: XCTestCase {
             (",GO+47", "Going.)"), ("L;G+3", "longing:"), (",M*1", "Much,"), (",S*2", "Such;"), (",BA*1", "Bach,"), (",,*UR*1", "CHURCH,"),
             ("M5;N+4", "mentioning."), ("-;T+1", "commenting,"), ("WILL+;S1", "willingness,"), ("ATTA*;T4", "attachment."), (",R+2", "Ring;"),
             ("CM+2", "cm²"), (",B*12", "B₁₂"), (",,CO*2", "CO₂"), (",H*2,O", "H₂O"), ("+14,C", "¹⁴C"), (",FE+3;6", "Fe³⁺"), (";,Y'S", "Y's"),
+            (",,ASD#EBG_/#H", "ASD527/8"), (";-#E", "−5"),
         ])
     }
 
