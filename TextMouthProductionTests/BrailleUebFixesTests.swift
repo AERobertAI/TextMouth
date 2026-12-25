@@ -95,7 +95,7 @@ final class BrailleUebFixesTests: BrailleReadingTestCase {
         try assertFixed([
             ("A ;,,CD PLAY]", "a CD player"), (";,,CD-,,ROM", "CD-ROM"), ("#E-;,,CD SET", "5-CD set"), ("\"<;,,TN\">", "(TN)"), (";,,LLC", "LLC"), (";,,LL4,D4", "LL.D."),
         ])
-        try assertUnchanged([(";,B4", "B."), (",,NATO", "NATO"), (";,,,T-%IRTS = SALE,'", "T-shirts for sale")])
+        try assertUnchanged([(";,B4", "B."), (",,NATO", "NATO")])
     }
 
     /// A word before a closing bracket stands alone (2.6.3): "(it)" read "(x)", "(him)"
@@ -189,12 +189,98 @@ final class BrailleUebFixesTests: BrailleReadingTestCase {
         }
     }
 
+    // MARK: - Passages and signs liblouis doesn't read (FU99)
+
+    /// All letters of a passage in capitals, ⠠⠠⠠ to ⠠⠄ (8.5.1 and 8.5.3), are capitals: "THE BBC
+    /// AFRICA NEWS" read "The Bbc africa news". The samples are the rule book's (5.8.1, 8.5 and 8.6).
+    func testAPassageInCapitalsIsAllInCapitals() throws {
+        try assertFixed([
+            (",,,! BBC AFRICA NEWS,'", "THE BBC AFRICA NEWS"), (",PL1SE ,,,KEEP (F ! GRASS,' 9 ? >EA4", "Please KEEP OFF THE GRASS in this area."),
+            (",,,CAU;N3 WET PA9T6,'", "CAUTION: WET PAINT!"), (",,,PR\\D TO 2 A .F.B.K,'", "PROUD TO BE A ΦΒΚ"),
+            (",,,= SALE3 #AIGE FIREBIRD,'", "FOR SALE: 1975 FIREBIRD"), (",,,A4A4 \"<ALAN ALEX&]\"> MILNE,'", "A.A. (ALAN ALEXANDER) MILNE"),
+            (",,,/OP RUNN+ N[6,' ,X'S DANG]\\S4", "STOP RUNNING NOW! It's dangerous."), (";,,,T-%IRTS = SALE,'", "T-SHIRTS FOR SALE"),
+            (",HE %\\T$ 8,,,I W N6,'0", "He shouted \"I WILL NOT!\""), (",,,X'S A HOAX6 \"<APRIL FOOL6\">,'", "IT'S A HOAX! (APRIL FOOL!)"),
+            (",,,9ITIALS ( WRIT],'_/9ITIALS ( SECRET>Y", "INITIALS OF WRITER/initials of secretary"),
+            // Each paragraph of a longer passage begins with the sign, and only the last one ends it (8.5.5).
+            ("8,,,I SEE HM4 I'LL CUT HM (F F ! O!R SIDE40", "\"I SEE HIM. I'LL CUT HIM OFF FROM THE OTHER SIDE.\""),
+            // Letters with accents too; the words are invented.
+            (",,,A CAF^/E AT FAC&ADE,'", "A CAFÉ AT FAÇADE"),
+        ])
+        let print = try read(".7,,,ROMEO & JULIET,'.'", curedTable)
+        XCTAssertEqual(BrailleBookReader.markdownLine(of: print), "*ROMEO AND JULIET*")
+        XCTAssertEqual(try read(",,,wet paint,' here", "en-ueb-g1.ctb").text, "WET PAINT here")
+        // The word's own sign and its end, ⠠⠠ and ⠠⠄, liblouis reads right.
+        try assertUnchanged([(",,WALK,'+", "WALKing"), ("UN,,SELF,'I%", "unSELFish"), (",,VII,'B", "VIIb")])
+    }
+
+    /// The words of a passage in grade 1, ⠰⠰⠰ to ⠰⠄ (5.4), are letters alone, and ⠰⠄ also ends the
+    /// grade 1 of a word (5.5.2) and of a number (5.6.2): "H-o C-h-i" read "H-o Can-have-i", and
+    /// ⠰⠄ as an apostrophe.
+    func testGrade1EndsAtItsSign() throws {
+        try assertFixed([
+            (",HE SPELT ;;;,H-O ,C-H-I ,M-I-N-H;' ,C;Y4", "He spelt H-o C-h-i M-i-n-h City."), (";;P-P-P-;'P]I%+", "p-p-p-perishing"),
+            ("C3_*P]SONAL_*#BJJI;'F9.ES", "c:\\personal\\2009finances"),
+        ])
+    }
+
+    /// A raised or lowered number is one in print (3.24.1): "H₂O" read "Hen2O", and "in the Second World
+    /// War² 1939–1945.³" ended in "1945.in3".
+    func testRaisedAndLoweredNumbersAreRead() throws {
+        try assertFixed([
+            (",H;5#B,O", "H₂O"), ("VITAM9 ,B;5#AB", "vitamin B₁₂"), ("BORN 9 #AFHB49#C", "born in 1682.³"), ("BORN 9 #AIHB49C", "born in 1982.c"),
+            ("! CL>ION;9#A HORN", "the clarion¹ horn"), (";9#A CL>ION3 L\\D", "¹ clarion: loud"), (",W>;9#B #AICI,-#AIDE49#C", "War² 1939—1945.³"),
+            ("AN E>?QUAKE ( #F4E,M5,W", "an earthquake of 6.5MW"),
+        ])
+        try assertUnchanged([(",AM]ICA;9#C", "America³"), ("#C YD;9#C", "3 yd³"), ("#C-9*", "3-inch"), ("@#1BR9G @#'", "bring ")])
+    }
+
+    /// A decimal point before a number's first digit has the number sign before it (6.4.1): ".375" read "dis375".
+    func testANumberMayBeginWithItsPoint() throws {
+        try assertFixed([("#C/H \"7 #4CGE", "3/8 = .375"), ("\"<#4E\">", "(.5)"), ("-#4BE", "-.25")])
+        try assertUnchanged([(",NO4#AF", "No.16"), (",K4#EDE4", "K.545.")])
+    }
+
+    /// Numbers have no signs of their own in a passage of them, ⠼⠼ to ⠼⠄ (6.9), and letters a to j have ⠰.
+    /// The rule book shows no sample of it in one line; these are written by its words.
+    func testAPassageOfNumbersIsRead() throws {
+        try assertFixed([("##AB CD#' A", "12 34 a"), ("##A4E \"6 B1JJJ#' X", "1.5 + 2,000 it"), ("##AB ;C#'", "12 c")])
+    }
+
+    /// The sign between two joined letters, ⠘⠖ (4.3), is no letter: "Cœur" read "Co\45/!eur". Of what print joins only
+    /// "æ" and "œ" are letters of their own.
+    func testJoinedLettersAreRead() throws {
+        try assertFixed([
+            (",CO^6EUR DE ,LION", "Cœur de Lion"), (",,O^6EDIPUS", "ŒDIPUS"), (",A,^6ETNA", "Ætna"), ("FI^6END T^6HE RO^6ED", "fiend the roed"),
+            ("@-A^6E OR A^6@-E8", "āe or aē?"),
+        ])
+    }
+
+    /// The two-cell quotation marks, ⠘⠦ and ⠘⠴, stand where ⠦ and ⠴ would be a question mark or a
+    /// word (7.6.7 and 7.6.8), and the typed one that stands alone has ⠰ (7.6.10); it read as "Were".
+    func testQuotationMarksOfTwoCellsAreRead() throws {
+        try assertFixed([
+            (",FRANC^8E^0S OR ,FRANC^8I^0S", "Franc\"e\"s or Franc\"i\"s"), ("\"<^8 444 T IS ! \"Q4^0\">", "(\" ... that is the question.\")"),
+            ("\"<^8,TO 2 OR N 444 ^0\">", "(\"To be or not ... \")"), ("MAY =GET ! ^0 AT ! 5D", "may forget the \" at the end"),
+            (",USE ! ;,7 TO 5CLOSE", "Use the \" to enclose"),
+        ])
+        // ⠘ before other cells is the sign of bold print.
+        XCTAssertEqual(BrailleBookReader.markdownLine(of: try read("^18NO0 ^2A", curedTable)), "**\"no\"** **a**")
+    }
+
+    /// The signs of "sh", "ch", "th", "wh", "ou", and "st" before a letter with a macron or a breve are no words:
+    /// "Shāh" read "Shallāh". The words are invented; UEB 4.2 has ⠈⠤ and ⠈⠬ before the letter.
+    func testASignBeforeAMacronIsNoWord() throws {
+        try assertFixed([
+            (",%@-AH", "Shāh"), (":@-ANAU", "whānau"), ("?@-O", "thō"), ("*@-A", "chā"), ("/@-ATE", "stāte"), ("%@+A", "shă"),
+        ])
+        try assertUnchanged([("% N", "shall not"), ("SM@-A", "smā")])
+    }
+
     // MARK: - What stays
 
-    /// Words in grade 1 are letters already, one after ⠰⠰ and all of a passage from ⠰⠰⠰
-    /// to ⠰⠄; the word after the passage is in grade 2 again.
+    /// Words in grade 1 are letters already, one after ⠰⠰; the word after them is in grade 2 again.
     func testGrade1IsLeftAlone() throws {
-        for braille in [";;A4M4", ";;;A4M4 B4C4;' X", "3 ;;X\"<Y\">"] {
+        for braille in [";;A4M4", "3 ;;X\"<Y\">"] {
             XCTAssertEqual(try read(braille, curedTable), try read(braille, curedTable, liblouisAlone: true), braille)
         }
         // The words after a passage's end are read with the fixes again.

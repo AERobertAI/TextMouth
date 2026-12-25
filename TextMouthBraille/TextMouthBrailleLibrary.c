@@ -3802,6 +3802,23 @@ put_capitals_before_apostrophe(const char *table, const widechar *cells, int cor
 }
 
 /*
+ * The letters of the sign at `cells[i]` that liblouis reads wrongly where no letter is before it: "ing", and
+ * "ch", "sh", "th", "wh", "ou", and "st" before a letter with a macron ⠈⠤ or a breve ⠈⠬, where it reads
+ * their words, "Shallāh" for "Shāh" ⠠⠩⠈⠤⠁⠓. NULL for any other.
+ */
+static const char *
+ueb_sign_in_letters(const widechar *cells, int i, int end) {
+	static const char signs[] = "*%?:\\/";
+	static const char *letters[] = {"ch", "sh", "th", "wh", "ou", "st"};
+	if (cells[i] == CELL_346) return "ing";
+	if (i + 2 >= end || cells[i + 1] != CELL_4 || !(cells[i + 2] == CELL_36 || cells[i + 2] == CELL_346)) return NULL;
+	for (int k = 0; signs[k] != '\0'; k++) {
+		if (cells[i] == letter_cell(signs[k])) return letters[k];
+	}
+	return NULL;
+}
+
+/*
  * Writes the letters of a word's part, `cells[core..closing)`, with ⠰ before those
  * that liblouis would read as a word though they don't stand alone: letters after
  * a mark or a bracket (`ueb_letters_end`), "e.g." and "word(s)", and after an
@@ -3825,6 +3842,7 @@ put_ueb_letters(const char *table, const widechar *cells, int part, int core, in
 	int is_beside_sign = first_end > 0 && ((first_end + 1 < closing && cells[first_end + 1] == CELL_36) ||
 			is_mark_before_slash(cells, first_end, closing));
 	int i = is_capitals ? put_capitals_before_apostrophe(table, cells, core, closing, out) : core;
+	const char *word;
 	while (i < closing) {
 		int bracket = ueb_bracket_at(cells, i, closing, 0) + ueb_bracket_at(cells, i, closing, 1);
 		int stop = i + 1;
@@ -3853,9 +3871,10 @@ put_ueb_letters(const char *table, const widechar *cells, int part, int core, in
 			put_cells(out, cells, i, i + 1);
 			i += 3;
 			continue;
-		} else if (cells[i] == CELL_346 && !has_number && (after_mark || follows_no_letter(cells, core, i))) {
+		} else if (!has_number && (word = ueb_sign_in_letters(cells, i, closing)) != NULL &&
+				((cells[i] == CELL_346 && after_mark) || follows_no_letter(cells, core, i))) {
 			out->at = i;
-			put_letters(out, "ing");
+			put_letters(out, word);
 			after_mark = after_number = 0;
 			i = stop;
 			continue;
@@ -4146,25 +4165,244 @@ fix_ueb_word(const char *table, const widechar *cells, int start, int end, int *
 	}
 }
 
+/* Whether the word `cells[start..end)` is in grade 1 mode, ⠰⠰, where nothing is contracted (5.3). */
+static int
+is_ueb_grade_1(const widechar *cells, int start, int end) {
+	for (int k = start; k + 1 < end; k++)
+		if (cells[k] == CELL_56 && cells[k + 1] == CELL_56) return 1;
+	return 0;
+}
+
+/* MARK: - UEB's signs that liblouis doesn't read */
+
 /*
- * Whether the word `cells[start..end)` has any cell in grade 1 mode for more than a
- * letter, where nothing is contracted: ⠰⠰ is before a word, and ⠰⠰⠰ before a
- * passage, which ⠰⠄ ends (5.3 to 5.5). Updates `*in_passage` to the state after the
- * word.
+ * What the signs of UEB say of the print of a cell, where liblouis reads the words around them
+ * right, but not them (FU99): "The Bbc africa news", "H-o Can-have-i", "1945.in3", "Hen2O",
+ * "fa\45/!erie". `take_ueb_sign` notes it by cell, and `settle_ueb_print` does as it says.
+ */
+#define PRINT_NOTHING 1  /* it is a sign, no letter or mark */
+#define PRINT_QUOTE 2    /* a double quotation mark of two cells */
+#define PRINT_RAISED 4   /* a digit of a superscript */
+#define PRINT_LOWERED 8  /* a digit of a subscript */
+#define PRINT_JOINED 16  /* a letter joined to the one before it */
+#define PRINT_CAPITAL 32 /* a letter of a passage in capitals */
+
+/* What holds at a cell of UEB until a sign, a space, or a hyphen ends it. */
+typedef struct {
+	/* A passage in capitals, ⠠⠠⠠ to ⠠⠄ (8.5). */
+	int capitals;
+	/* Grade 1, for a word, ⠰⠰, or a passage, ⠰⠰⠰ to ⠰⠄ (5.3 to 5.5). */
+	enum { GRADE_2 = 0, GRADE_1_WORD, GRADE_1_PASSAGE } grade;
+	/* A number, whose sign ⠼ also sets grade 1, up to a space, a hyphen, or a dash (6.5.1). */
+	int number;
+	/* A passage of numbers without their signs, ⠼⠼ to ⠼⠄ (6.9). */
+	int numbers;
+} ueb_modes;
+
+/* Whether the sign that joins two letters, ⠘⠖ (4.3), is at `cells[i]`, between two signs. */
+static int
+is_ueb_ligature(const widechar *cells, int i, int n) {
+	return i > 0 && i + 2 < n && cells[i] == CELL_45 && cells[i + 1] == CELL_235 && is_upper_sign(cells[i - 1]) && cells[i + 2] != CELL_BLANK;
+}
+
+/*
+ * Writes the cells of the sign at `cells[i]`, before `cells[n]`, to `bare` as liblouis reads them, and
+ * notes in `modes` what the sign begins or ends, and in `prints` what print it and the cells it holds for have.
+ * Returns how many cells it took; 0 for no such sign. A sign with nothing after it, as a list of signs shows
+ * it, holds for nothing.
  */
 static int
-touches_ueb_grade_1(const widechar *cells, int start, int end, int *in_passage) {
-	int touched = *in_passage;
-	for (int k = start; k + 1 < end; k++) {
-		if (cells[k] != CELL_56) continue;
-		if (cells[k + 1] == CELL_56) {
-			touched = 1;
-			if (k + 2 < end && cells[k + 2] == CELL_56) *in_passage = 1;
-		} else if (cells[k + 1] == CELL_3) {
-			*in_passage = 0;
+take_ueb_sign(const widechar *cells, int i, int n, ueb_modes *modes, unsigned char *prints, cell_list *bare) {
+	widechar next = i + 1 < n ? cells[i + 1] : CELL_BLANK;
+	widechar third = i + 2 < n ? cells[i + 2] : CELL_BLANK;
+	int is_tripled = next == cells[i] && third == cells[i] && i + 3 < n && cells[i + 3] != CELL_BLANK;
+	int stop;
+	bare->at = i;
+	switch (cells[i]) {
+	case CELL_6:
+		if (is_tripled) {
+			modes->capitals = 1;
+			return 3;
+		}
+		if (next == CELL_3 && modes->capitals) {
+			modes->capitals = 0;
+			return 2;
+		}
+		if (i > 0 && is_upper_sign(cells[i - 1]) && next == CELL_45 && third == CELL_235 && i + 3 < n) {
+			/* "Æ" ⠠⠁⠠⠘⠖⠑: the capital sign is the second letter's (4.3.3). */
+			put_cell(bare, CELL_6);
+			prints[i + 3] |= PRINT_JOINED;
+			return 3;
+		}
+		return 0;
+	case CELL_45:
+		if (is_ueb_ligature(cells, i, n)) {
+			prints[i + 2] |= PRINT_JOINED;
+			return 2;
+		}
+		if (next != CELL_236 && next != CELL_356) return 0;
+		/* ⠘⠦ and ⠘⠴, where ⠦ and ⠴ would be something else (7.6.7 and 7.6.8). */
+		prints[i] |= PRINT_QUOTE;
+		prints[i + 1] |= PRINT_NOTHING;
+		put_cells(bare, cells, i, i + 2);
+		return 2;
+	case CELL_56:
+		if (next == CELL_56) {
+			/* A passage in grade 1 is one of words in grade 1, each with its sign (`bare_ueb`). */
+			modes->grade = is_tripled ? GRADE_1_PASSAGE : modes->grade == GRADE_2 ? GRADE_1_WORD : modes->grade;
+			put_cells(bare, cells, i, i + 2);
+			return is_tripled ? 3 : 2;
+		}
+		if (next == CELL_3 && (modes->grade != GRADE_2 || modes->number)) {
+			modes->grade = GRADE_2;
+			modes->number = 0;
+			prints[i] |= PRINT_NOTHING;
+			prints[i + 1] |= PRINT_NOTHING;
+			put_cells(bare, cells, i, i + 2);
+			return 2;
+		}
+		if (next != CELL_6 || !(third == CELL_236 || third == CELL_356 || third == CELL_2356)) return 0;
+		/* A quotation mark that stands alone (7.6.10), which liblouis reads as "His", "Was", or "Were": the single ones
+		   become an apostrophe, and the typed double one ⠘⠦. */
+		if (third != CELL_2356) {
+			put_cell(bare, CELL_3);
+			return 3;
+		}
+		prints[i] |= PRINT_QUOTE;
+		prints[i + 1] |= PRINT_NOTHING;
+		put_cell(bare, CELL_45);
+		bare->at = i + 1;
+		put_cell(bare, CELL_236);
+		return 3;
+	case CELL_3456:
+		if (next == CELL_3456 && third != CELL_BLANK) {
+			modes->numbers = 1;
+			return 2;
+		}
+		if (next == CELL_3 && modes->numbers) {
+			modes->numbers = 0;
+			return 2;
+		}
+		/* ⠼ is also in the signs of a transcriber's own typefaces, ⠈⠼⠂, where no digit comes after it. */
+		if (is_digit_at(cells, i + 1, n)) modes->number = 1;
+		if (next != CELL_256 || !is_digit_at(cells, i + 2, n)) return 0;
+		modes->number = 1;
+		/* ".375" ⠼⠲⠉⠛⠑ (6.4), which liblouis reads as "dis375": the point goes before the number sign. */
+		put_cell(bare, CELL_56);
+		put_cells(bare, cells, i + 1, i + 2);
+		bare->at = i;
+		put_cell(bare, CELL_3456);
+		return 2;
+	case CELL_35:
+	case CELL_26:
+		/* The signs of a superscript and a subscript, which grade 1 tells from "in" and "en" (3.24.1). */
+		if (!(modes->number || modes->grade != GRADE_2 || (i > 0 && cells[i - 1] == CELL_56))) return 0;
+		if (next != CELL_3456 && next != CELL_6 && !is_letter_cell(next)) return 0;
+		prints[i] |= PRINT_NOTHING;
+		if (!(i > 0 && cells[i - 1] == CELL_56)) {
+			/* ⠰ has no place, since "³" would be the print of its cell. */
+			bare->at = -1;
+			put_cell(bare, CELL_56);
+		}
+		put_cells(bare, cells, i, i + 1);
+		stop = next == CELL_3456 ? skip_ueb_number(cells, i + 1, n) : i;
+		for (int k = i + 1; k < stop; k++) prints[k] |= cells[i] == CELL_35 ? PRINT_RAISED : PRINT_LOWERED;
+		return 1;
+	default:
+		return 0;
+	}
+}
+
+/*
+ * Writes the cells `cells[0..n)` to `bare`, which has room for three in place of each, without the terminators of
+ * emphasis (`ueb_terminator_at`), and with the signs of UEB (`reads_signs`) as `take_ueb_sign` writes them. A word of a
+ * passage in grade 1 gets its own sign, and a number of a passage of numbers its own. Notes in `prints`,
+ * a cell each, what print the cells have.
+ */
+static void
+bare_ueb(const table_emphasis *emphasis, const widechar *cells, int n, int reads_signs, unsigned char *prints, cell_list *bare) {
+	ueb_modes modes = {0};
+	for (int i = 0, length; i < n; i += length) {
+		length = ueb_terminator_at(emphasis, cells, i, n);
+		if (length > 0) continue;
+		if (reads_signs) length = take_ueb_sign(cells, i, n, &modes, prints, bare);
+		for (int k = i; modes.capitals && k < i + (length > 0 ? length : 1); k++) prints[k] |= PRINT_CAPITAL;
+		if (length > 0) continue;
+		length = 1;
+		if (cells[i] == CELL_BLANK || is_ueb_hyphen(cells, 0, i)) modes.number = 0;
+		if (cells[i] == CELL_BLANK && modes.grade == GRADE_1_WORD) modes.grade = GRADE_2;
+		if (modes.numbers && is_digit_cell(cells[i]) && !(i > 0 && (cells[i - 1] == CELL_56 || is_digit_cell(cells[i - 1]))) &&
+				!(i > 1 && (cells[i - 1] == CELL_2 || cells[i - 1] == CELL_256) && is_digit_cell(cells[i - 2]))) {
+			bare->at = i;
+			put_cell(bare, CELL_3456);
+		}
+		put_cells(bare, cells, i, i + 1);
+		if (cells[i] == CELL_BLANK && modes.grade == GRADE_1_PASSAGE && i + 1 < n && cells[i + 1] != CELL_BLANK && cells[i + 1] != CELL_56) {
+			bare->at = i + 1;
+			put_cell(bare, CELL_56);
+			put_cell(bare, CELL_56);
 		}
 	}
-	return touched;
+}
+
+/* The capital of `letter`, for the letters of Latin and Greek that UEB has signs for; any other character itself. */
+static widechar
+capital_of(widechar letter) {
+	if ((letter >= 'a' && letter <= 'z') || (letter >= 0xE0 && letter <= 0xFE && letter != 0xF7) ||
+			(letter >= 0x3B1 && letter <= 0x3C9 && letter != 0x3C2))
+		return letter - 0x20;
+	/* ā to ž come right after their capitals, which have even numbers, but from Ĺ to ň and from Ź to ž odd ones. */
+	if ((letter >= 0x139 && letter <= 0x148) || (letter >= 0x179 && letter <= 0x17E)) return letter - (letter % 2 == 0);
+	if ((letter >= 0x100 && letter <= 0x137 && letter != 0x131) || (letter >= 0x14A && letter <= 0x177)) return letter - letter % 2;
+	return letter == 0x3C2 ? 0x3A3 : letter;
+}
+
+/* The digit `print` as a superscript (`is_raised`) or a subscript; any other character itself. */
+static widechar
+digit_at_level(widechar print, int is_raised) {
+	if (print < '0' || print > '9') return print;
+	if (!is_raised) return 0x2080 + (print - '0');
+	return print == '1' ? 0xB9 : print == '2' || print == '3' ? 0xB0 + (print - '0') : 0x2070 + (print - '0');
+}
+
+/* The one letter that `first` and `second` are when they are joined, "æ" or "œ"; 0 for others, which print
+   joins in ways that have no letter of their own (4.3.1). */
+static widechar
+joined_letter(widechar first, widechar second) {
+	int is_capital = first == 'A' || first == 'O';
+	if (capital_of(second) != 'E') return 0;
+	if (capital_of(first) == 'A') return is_capital ? 0xC6 : 0xE6;
+	return capital_of(first) != 'O' ? 0 : is_capital ? 0x152 : 0x153;
+}
+
+/*
+ * Gives each character of `t`, the print of the cells `written`, the print that `prints` says its cell has
+ * (`take_ueb_sign`). What a sign of several characters, liblouis's "\45/", is becomes one. The characters move, so
+ * `t->output_pos` no longer fits; nothing reads it after this.
+ */
+static void
+settle_ueb_print(translation *t, const cell_list *written, const unsigned char *prints) {
+	int count = 0;
+	int last = -1;
+	for (int k = 0; k < t->length; k++) {
+		int place = t->input_pos[k] < written->count ? written->places[t->input_pos[k]] : -1;
+		unsigned says = place >= 0 ? prints[place] : 0;
+		int is_same_cell = place >= 0 && place == last;
+		widechar print = t->chars[k];
+		last = place;
+		if ((says & PRINT_NOTHING) || ((says & PRINT_QUOTE) && is_same_cell)) continue;
+		if (says & PRINT_QUOTE) print = '"';
+		if (says & (PRINT_RAISED | PRINT_LOWERED)) print = digit_at_level(print, says & PRINT_RAISED);
+		if (says & PRINT_CAPITAL) print = capital_of(print);
+		if ((says & PRINT_JOINED) && !is_same_cell && count > 0 && joined_letter(t->chars[count - 1], print) != 0) {
+			t->chars[count - 1] = joined_letter(t->chars[count - 1], print);
+			continue;
+		}
+		t->chars[count] = print;
+		t->typeform[count] = t->typeform[k];
+		t->input_pos[count++] = t->input_pos[k];
+	}
+	t->length = count;
 }
 
 /* MARK: - Reading UEB */
@@ -4187,60 +4425,49 @@ ueb_terminator_at(const table_emphasis *emphasis, const widechar *cells, int i, 
 	return found;
 }
 
+/* Gives `out` room for `count` cells, and their places. Returns 0 when there is no memory. */
+static int
+make_room(cell_list *out, size_t count) {
+	memset(out, 0, sizeof *out);
+	out->cells = malloc(count * sizeof *out->cells);
+	out->places = malloc(count * sizeof *out->places);
+	return out->cells != NULL && out->places != NULL;
+}
+
 /*
  * Writes the cells `cells[0..n)` as `read_ueb` has liblouis read their words, into
- * `*out`, whose cells and places the caller frees: without the terminators
- * (`ueb_terminator_at`), with an apostrophe for a single quotation mark that stands
- * alone, ⠰⠠⠦ or ⠰⠠⠴ (7.6.10), which liblouis reads as "His" and "Was", and in
- * contracted UEB with each word rewritten (`fix_ueb_word`), but for those in grade 1.
- * Returns 0 when there is no memory.
+ * `*out`, whose cells and places the caller frees: with its signs as `bare_ueb` writes
+ * them, whose notes on the print go into `prints`, and in contracted UEB with each word
+ * rewritten (`fix_ueb_word`), but for those in grade 1. Returns 0 when there is no memory.
  */
 static int
-rewrite_ueb(const char *table, const table_emphasis *emphasis, const widechar *cells, int n, cell_list *out) {
-	/* A cell becomes six at most, the letters of "enough". */
-	size_t room = (size_t)n * 6 + 16;
-	widechar *bare = malloc(((size_t)n + 1) * sizeof *bare);
-	int *places = malloc(((size_t)n + 1) * sizeof *places);
-	int count = 0;
-	int in_passage = 0;
-	closing_brackets *left = malloc(((size_t)n + 1) * sizeof *left);
+rewrite_ueb(const char *table, const table_emphasis *emphasis, const widechar *cells, int n, unsigned char *prints, cell_list *out) {
+	cell_list bare;
+	closing_brackets *left = NULL;
 	int open = 0;
-	int ok;
+	int ok = make_room(&bare, 3 * (size_t)n + 1);
 	memset(out, 0, sizeof *out);
-	out->cells = malloc(room * sizeof *out->cells);
-	out->places = malloc(room * sizeof *out->places);
-	ok = bare != NULL && places != NULL && left != NULL && out->cells != NULL && out->places != NULL;
-	for (int i = 0; ok && i < n; i++) {
-		int length = ueb_terminator_at(emphasis, cells, i, n);
-		if (length > 0) {
-			i += length - 1;
-			continue;
-		}
-		bare[count] = cells[i];
-		places[count++] = i;
-		if (emphasis->has_letter_sign && i + 2 < n && cells[i] == CELL_56 && cells[i + 1] == CELL_6 &&
-				(cells[i + 2] == CELL_236 || cells[i + 2] == CELL_356)) {
-			bare[count - 1] = CELL_3;
-			i += 2;
-		}
-	}
-	if (ok && emphasis->contracted) count_left_brackets(bare, count, left);
-	for (int i = 0; ok && i < count;) {
+	if (ok) bare_ueb(emphasis, cells, n, emphasis->has_letter_sign, prints, &bare);
+	if (ok) left = malloc(((size_t)bare.count + 1) * sizeof *left);
+	/* A cell becomes six at most, the letters of "enough". */
+	ok = ok && left != NULL && make_room(out, (size_t)bare.count * 6 + 16);
+	if (ok && emphasis->contracted) count_left_brackets(bare.cells, bare.count, left);
+	for (int i = 0; ok && i < bare.count;) {
 		int end = i;
-		while (end < count && bare[end] != CELL_BLANK) end++;
+		while (end < bare.count && bare.cells[end] != CELL_BLANK) end++;
 		if (end == i)
-			put_cells(out, bare, i, ++end);
-		else if (!emphasis->contracted || touches_ueb_grade_1(bare, i, end, &in_passage))
-			put_cells(out, bare, i, end);
+			put_cells(out, bare.cells, i, ++end);
+		else if (!emphasis->contracted || is_ueb_grade_1(bare.cells, i, end))
+			put_cells(out, bare.cells, i, end);
 		else
-			fix_ueb_word(table, bare, i, end, &open, left[i], out);
+			fix_ueb_word(table, bare.cells, i, end, &open, left[i], out);
 		i = end;
 	}
 	/* The places were those in `bare`. */
 	for (int k = 0; k < out->count; k++)
-		if (out->places[k] >= 0) out->places[k] = places[out->places[k]];
-	free(bare);
-	free(places);
+		if (out->places[k] >= 0) out->places[k] = bare.places[out->places[k]];
+	free(bare.cells);
+	free(bare.places);
 	free(left);
 	return ok;
 }
@@ -4276,8 +4503,9 @@ drop_gaps(translation *t, const cell_list *written) {
  * each cell takes from the first character of its rule (liblouis's outputPos); and
  * as `rewrite_ueb` writes it, for the words: without the terminators, which no
  * longer part them from what follows, and with the misreadings of contracted UEB
- * mended (`fix_ueb_part`). The characters take their cells' emphasis
- * (`give_cells_emphasis`). The indicators that begin emphasis stay for the second
+ * mended (`fix_ueb_part`), and with the signs that say what the print of the cells after them
+ * is (`take_ueb_sign`), which it is given then (`settle_ueb_print`). The characters take their
+ * cells' emphasis (`give_cells_emphasis`). The indicators that begin emphasis stay for the second
  * reading, which takes them as indicators as the first did. A terminator's place
  * stays known through the cells' emphasis: "people's" (⠏⠄⠎), one rule, is split
  * where its italic ends. Braille that `rewrite_ueb` leaves as it is reads exactly as
@@ -4287,12 +4515,16 @@ static int
 read_ueb(const char *table, const table_emphasis *emphasis, const widechar *cells, int n,
 		translation *result) {
 	translation first;
-	cell_list written;
+	cell_list written = {0};
 	formtype *bits = NULL;
+	unsigned char *prints = calloc((size_t)n + 1, 1);
 	int ok;
 	memset(result, 0, sizeof *result);
-	if (!read_cells(table, emphasis->has_letter_sign, cells, n, &first)) return 0;
-	ok = rewrite_ueb(table, emphasis, cells, n, &written);
+	if (prints == NULL || !read_cells(table, emphasis->has_letter_sign, cells, n, &first)) {
+		free(prints);
+		return 0;
+	}
+	ok = rewrite_ueb(table, emphasis, cells, n, prints, &written);
 	if (ok && (first.length == 0 ||
 			(written.count == n && memcmp(written.cells, cells, (size_t)n * sizeof *cells) == 0))) {
 		*result = first;
@@ -4307,7 +4539,9 @@ read_ueb(const char *table, const table_emphasis *emphasis, const widechar *cell
 		if (ok) drop_gaps(result, &written);
 		free_translation(&first);
 	}
+	if (ok) settle_ueb_print(result, &written, prints);
 	free(bits);
+	free(prints);
 	free(written.cells);
 	free(written.places);
 	return ok;
