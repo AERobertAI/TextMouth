@@ -1357,6 +1357,34 @@ def rerun_note(rerun):
     return note
 
 
+def write_result(agent, text, written):
+    """Writes `text` to `RESULTS / f"{agent}.md"`, appending when the same train has already written another branch
+    for `agent` (tracked in `written`) so two branches of one agent never overwrite each other (TL72)."""
+    path = RESULTS / f"{agent}.md"
+    if agent in written:
+        path.write_text(path.read_text() + "\n" + text)
+    else:
+        path.write_text(text)
+        written.add(agent)
+    return path
+
+
+def allocate_train_dir(now=None):
+    """Creates and returns `(train_id, train_dir)` under `TRAINS`, appending `-2`, `-3`, ... when a train already
+    claimed that minute's folder so two trains started in the same minute never share one (TL72)."""
+    TRAINS.mkdir(parents=True, exist_ok=True)
+    base_id = (datetime.now() if now is None else now).strftime("%m%d-%H%M")
+    suffix = 1
+    while True:
+        train_id = base_id if suffix == 1 else f"{base_id}-{suffix}"
+        train_dir = TRAINS / train_id
+        try:
+            train_dir.mkdir(exist_ok=False)
+            return train_id, train_dir
+        except FileExistsError:
+            suffix += 1
+
+
 def result_post(train_id, verdict, yours, ios_note, result_path, executed):
     """The board post that tells an agent its train's result: the whole train's verdict and what is the agent's own, then
     the result file, then the Executed line, which goes last because the board's limit cuts the end off."""
@@ -1379,6 +1407,7 @@ def report(train_id, base, merged, conflicts, output, train_dir, census=None, br
     ios_build = ios_build_verdict(census)
     verdict = train_verdict(mac_verdict, interface, warnings, ios_build)
     RESULTS.mkdir(parents=True, exist_ok=True)
+    written = set()
     summary = [f"# Train {train_id}", "", f"- Base: {base}",
                f"- Merged: {', '.join(r['branch'] + ' (' + r['agent'] + ')' for r in merged) or 'none'}",
                f"- Verdict: {verdict}", f"- Mac suite verdict: {mac_verdict}", f"- {executed}", f"- Crash: {'yes' if crashed else 'no'}",
@@ -1515,7 +1544,7 @@ def report(train_id, base, merged, conflicts, output, train_dir, census=None, br
         lines += [f"- Names left out, unknown to run-area.py on the merged tree: "
                   f"{', '.join(request.get('dropped', [])) or 'none'}",
                   f"- Every failure and error in the train: {train_dir / 'summary.md'}", ""]
-        (RESULTS / f"{agent}.md").write_text("\n".join(lines))
+        write_result(agent, "\n".join(lines), written)
         if request.get("not_run"):
             ios_note += f"; {len(request['not_run'])} of what you asked for NOT RUN on GitHub (see your result)"
         post(agent, result_post(train_id, verdict, yours_words(len(mine), len(mine_ui) if interface_line else None,
@@ -1523,27 +1552,29 @@ def report(train_id, base, merged, conflicts, output, train_dir, census=None, br
                                                                iphone_not_run=iphone_not_run),
                                 ios_note, short_path(RESULTS / (agent + ".md")), executed))
     for agent, (request, files) in conflicts.items():
-        (RESULTS / f"{agent}.md").write_text(
+        write_result(agent,
             f"# {agent}: train {train_id}\n\n- {request['branch']} was left out: it conflicts with the base "
             f"or a branch merged before it, in:\n" + "".join(f"  - {f}\n" for f in files) +
-            "- Rebase it onto the base, or ask the orchestrator, then request again.\n")
+            "- Rebase it onto the base, or ask the orchestrator, then request again.\n", written)
         post(agent, f"train {train_id}: {request['branch']} LEFT OUT; see {short_path(RESULTS / (agent + '.md'))}; "
                     f"conflicts in {', '.join(Path(f).name for f in files)}")
-    report_broken(train_id, train_dir, broken)
+    report_broken(train_id, train_dir, broken, written)
     print("\n".join(summary))
 
 
-def report_broken(train_id, train_dir, broken):
+def report_broken(train_id, train_dir, broken, written=None):
     """Give each excluded branch its own compile errors even if the retry never ran."""
+    if written is None:
+        written = set()
     for request, mine in broken:
         agent = request["agent"]
         build = "first build" if request["build_log"] == "run-with-all.log" else "retry"
-        (RESULTS / f"{agent}.md").write_text(
+        write_result(agent,
             f"# {agent}: train {train_id}\n\n- Your branch: {request['branch']} at {request['head'][:8]}\n"
             f"- The train's {build} failed to compile, with errors in files your branch changes. "
             "The train left your branch out.\n" + "".join(f"  - {e}\n" for e in mine) +
             f"- Build log: {train_dir / request['build_log']}\n"
-            "- Fix the errors, then request again.\n")
+            "- Fix the errors, then request again.\n", written)
         post(agent, f"train {train_id}: {request['branch']} LEFT OUT, {counted(len(mine), 'compile error')} in your files; "
                     f"see {short_path(RESULTS / (agent + '.md'))}")
 
@@ -1581,16 +1612,17 @@ def give_up_remote(train_id, train_dir, requests, reason, broken=(), lost_runner
     requeue(train_dir, excluded, lost_runner=lost_runner)
     (train_dir / "remote-failure.txt").write_text(reason + "\n")
     RESULTS.mkdir(parents=True, exist_ok=True)
+    written = set()
     for request in waiting:
         agent = request["agent"]
-        (RESULTS / f"{agent}.md").write_text(
+        write_result(agent,
             f"# {agent}: train {train_id}\n\n- Your branch: {request['branch']} at {request['head'][:8]}\n"
             f"- The train could not test it: the run on GitHub failed ({reason}).\n"
-            "- Your request is back in the queue and goes with the next train. You need not ask again.\n")
+            "- Your request is back in the queue and goes with the next train. You need not ask again.\n", written)
         post(agent, f"train {train_id}: the run on GitHub failed, so your request waits for the next train; "
                     f"see {short_path(RESULTS / (agent + '.md'))}")
-    # As in report(), leave the compile errors in the result file even if the agent requested another branch too.
-    report_broken(train_id, train_dir, broken)
+    # Append the compile errors alongside any waiting branch of the same agent rather than overwriting it (TL72).
+    report_broken(train_id, train_dir, broken, written)
     message = (f"build-train: remote train {train_id} failed ({reason}); "
                f"{counted(len(waiting), 'request')} queued for the next train")
     print(message)
@@ -1650,9 +1682,7 @@ def run_one_train(args):
                 return "skipped"
             # The requests are taken only now, so those made while the train
             # waited for the lock go with it.
-            train_id = datetime.now().strftime("%m%d-%H%M")
-            train_dir = TRAINS / train_id
-            train_dir.mkdir(parents=True, exist_ok=True)
+            train_id, train_dir = allocate_train_dir()
             set_state(f"train {train_id}: merging")
             requests = take_requests(train_dir)
             runner = remote_run_tests if remote else run_tests

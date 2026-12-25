@@ -317,12 +317,11 @@ enum PageReaderVersions {
             // number in the deck (`SlideBookWriter`). Raise this when either
             // slide reader or the writer changes what a deck's book holds.
             // At "1.1.0" a slide's heading says its number before its title
-            // (FR63, `SlideWording.heading(number:title:)`), a deck that
-            // begins at another number is numbered from it, a picture's
-            // description is marked as one, so that the Pictures setting
-            // applies to it (B257), and a PowerPoint paragraph's bullet or
-            // number is its file's (FU17), so every such book is read again
-            // once.
+            // (FR63, `SlideWording.heading(number:title:)`), and a deck that
+            // begins at another number is numbered from it, so every such
+            // book is read again once. A picture's description is marked as
+            // one there too, so that the Pictures setting applies (B257). A PowerPoint
+            // paragraph's bullet or number is its file's too (FU17).
             return "1.1.0"
         case .iworkKeynote:
             // A Keynote presentation's pages are its slides, from its first

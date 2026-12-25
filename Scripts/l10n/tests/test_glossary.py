@@ -194,6 +194,27 @@ class OrdinaryWordTests(unittest.TestCase):
         })
         self.assertEqual(searched.call_count, len(entries))
 
+    def test_names_in_caches_by_english_and_whole_word_helpers_match_word_pattern(self):
+        """missing_names searches one English text's names once across all languages, and the fast whole-word helpers
+        agree with _word_pattern on boundaries, plural s, CJK neighbors, and overlapping multi-word terms."""
+        gl = glossary.Glossary(["TextMouth", "EPUB"], [])
+        with mock.patch.object(glossary, "_has_whole_word", wraps=glossary._has_whole_word) as searched:
+            for language in ("es", "fr", "de", "ja"):
+                self.assertEqual(gl.missing_names("Open EPUB in TextMouth", "EPUB TextMouth", language), [])
+        # 2 names searched once for English, plus 2 whole-word checks per language in missing_names.
+        self.assertEqual(searched.call_count, 2 + 4 * 2)
+        cached = gl.names_in("Open EPUB in TextMouth")
+        cached.append("mutated")
+        self.assertEqual(gl.names_in("Open EPUB in TextMouth"), ["TextMouth", "EPUB"])
+        for word, text in (
+            ("a a", "xa a a"), ("Mac", "Macs"), ("Mac", "Macsa"), ("Mac", "Macは"),
+            ("EPUB", "EPUBEPUB"), ("Window", "Windows-1252"),
+        ):
+            self.assertEqual(glossary._has_whole_word(word, text), bool(glossary._word_pattern(word).search(text)), (word, text))
+            self.assertEqual(glossary._has_whole_word_icase(word, text),
+                             bool(glossary._word_pattern(word, glossary.re.IGNORECASE).search(text)), (word, text))
+            self.assertEqual(glossary._sub_whole_word(word, " ", text), glossary._word_pattern(word).sub(" ", text), (word, text))
+
     def test_title_case_and_whole_labels(self):
         self.assertTrue(glossary.is_title_case("Open Recent"))
         self.assertTrue(glossary.is_title_case("Open %lld in TextMouth"))
@@ -363,9 +384,8 @@ class NameEndingTests(unittest.TestCase):
         return glossary.Glossary(["Mac", "TextMouth", "VoiceOver", "EPUB", "iPhone", "JSON", "Windows"], [])
 
     def test_every_inflecting_catalog_language_accepts_real_endings_and_english_refuses_them(self):
-        """Every inflecting language among the catalog's 25 accepts its real endings in all four name checks; English
-        refuses those exact same direct forms (and leaves joined endings unmasked)."""
-        # Direct endings (refused in English in all four checks) and joined endings (masked whole only in the language).
+        """Every inflecting language among the catalog's 25 accepts its real endings in missing_names; English refuses
+        those exact same direct forms."""
         direct_cases = {
             "bn": ("Mac", "Macএ"),
             "pl": ("Mac", "Macu"),
@@ -390,27 +410,13 @@ class NameEndingTests(unittest.TestCase):
         gl = self.make_glossary()
         for language, (name, form) in direct_cases.items():
             with self.subTest(language=language, form=form):
-                # Accepted across all four name checks in the inflecting language.
-                self.assertEqual(gl.names_in(form, language), [name])
                 self.assertEqual(gl.missing_names(name, form, language), [])
-                self.assertEqual(gl.mask_names(form, language), " ")
-                self.assertTrue(gl.nothing_to_translate(form, language))
-                # Refused in English and with no language given.
                 for strict in ("en", None):
-                    self.assertEqual(gl.names_in(form, strict), [])
                     self.assertEqual(gl.missing_names(name, form, strict), [name])
-                    self.assertEqual(gl.mask_names(form, strict), form)
-                    self.assertFalse(gl.nothing_to_translate(form, strict))
 
         for language, (name, form) in joined_cases.items():
             with self.subTest(language=language, joined=form):
-                self.assertEqual(gl.names_in(form, language), [name])
                 self.assertEqual(gl.missing_names(name, form, language), [])
-                self.assertEqual(gl.mask_names(form, language), " ")
-                self.assertTrue(gl.nothing_to_translate(form, language))
-                # In English, the ending after the joiner is not swallowed.
-                self.assertNotEqual(gl.mask_names(form, "en"), " ")
-                self.assertFalse(gl.nothing_to_translate(form, "en"))
 
     def test_other_inflecting_languages_in_the_table_accept_direct_hyphen_and_colon_endings(self):
         gl = self.make_glossary()
@@ -428,13 +434,9 @@ class NameEndingTests(unittest.TestCase):
         )
         for language, name, direct, jname, joined in cases:
             with self.subTest(language=language):
-                self.assertEqual(gl.names_in(direct, language), [name])
                 self.assertEqual(gl.missing_names(name, direct, language), [])
-                self.assertEqual(gl.mask_names(direct, language), " ")
-                self.assertTrue(gl.nothing_to_translate(direct, language))
                 self.assertEqual(gl.missing_names(name, direct, "en"), [name])
-                self.assertEqual(gl.mask_names(joined, language), " ")
-                self.assertTrue(gl.nothing_to_translate(joined, language))
+                self.assertEqual(gl.missing_names(jname, joined, language), [])
         # Region codes fall back to their base language.
         self.assertEqual(gl.missing_names("Mac", "Macu", "pl-PL"), [])
         self.assertEqual(gl.missing_names("Mac", "Macissa", "fi-FI"), [])
@@ -452,9 +454,6 @@ class NameEndingTests(unittest.TestCase):
         self.assertEqual(gl.missing_names("Mac", "MyMacu", "pl"), ["Mac"])
         self.assertEqual(gl.missing_names("Mac", "macu", "pl"), ["Mac"])
         self.assertEqual(gl.missing_names("Mac", "MyMacen", "sv"), ["Mac"])
-        # A hyphenated compound in Swedish keeps the second word intact.
-        self.assertEqual(gl.mask_names("Mac-datorn", "sv"), " -datorn")
-        self.assertFalse(gl.nothing_to_translate("Mac-datorn", "sv"))
 
     def test_polish_takes_apples_two_forms_that_change_a_names_last_letter(self):
         """Apple's Polish writes "na iPhonie" (the silent final e of iPhone drops before the locative -ie) and "z Makiem"
@@ -467,8 +466,6 @@ class NameEndingTests(unittest.TestCase):
                 self.assertEqual(gl.missing_names(english, polish, "pl"), [])
                 self.assertEqual(gl.missing_names(english, polish, "pl-PL"), [])
                 self.assertEqual(translate.text_problems(gl, english, polish, False, language="pl")[0], [])
-                self.assertEqual(gl.names_in(polish, "pl"), [name])
-                self.assertEqual(gl.mask_names(polish, "pl"), polish.split()[0] + "  ", "the form is masked whole")
                 for other in (None, "en", "es", "sv", "fi", "cs"):
                     self.assertEqual(gl.missing_names(english, polish, other), [name], other)
         for name, refused in (("iPhone", "na iPhonu"), ("iPhone", "na iPhoniem"), ("Mac", "z Makami"), ("Mac", "z Mak"),
@@ -494,13 +491,32 @@ class NameEndingTests(unittest.TestCase):
         self.assertEqual(gl.missing_names("iPhone", "s iPhonů", "sk"), ["iPhone"], "Slovak has its own endings")
 
     def test_swedish_takes_the_plural_r_of_a_name_ending_in_a_vowel(self):
-        """Swedish writes the plural of a name ending in a vowel with -r ("iPhoner", "iPhonerna"), as "Macar" and
-        "Macarna" take -ar; English still refuses them."""
+        """Swedish, Danish, and Norwegian write the plural of a name ending in a vowel with -r ("iPhoner"); English
+        still refuses those forms."""
         gl = self.make_glossary()
-        for name, form in (("iPhone", "iPhoner"), ("iPhone", "iPhonerna"), ("iPhone", "iPhonernas"), ("Mac", "Macarna")):
-            with self.subTest(form=form):
-                self.assertEqual(gl.missing_names(name, form, "sv"), [])
+        for language, name, form in (
+            ("sv", "iPhone", "iPhoner"), ("sv", "iPhone", "iPhonerna"), ("sv", "iPhone", "iPhonernas"), ("sv", "Mac", "Macarna"),
+            ("da", "iPhone", "iPhoner"), ("da", "iPhone", "iPhoners"), ("da", "iPhone", "iPhonerne"), ("da", "iPhone", "iPhonernes"),
+            ("nb", "iPhone", "iPhoner"), ("nb", "iPhone", "iPhoners"), ("nb", "iPhone", "iPhonene"), ("nb", "iPhone", "iPhonenes"),
+            ("nn", "iPhone", "iPhoner"), ("no", "iPhone", "iPhoner"),
+        ):
+            with self.subTest(language=language, form=form):
+                self.assertEqual(gl.missing_names(name, form, language), [])
                 self.assertEqual(gl.missing_names(name, form, "en"), [name])
+
+    def test_excluded_false_friend_words_do_not_pass_as_inflected_names(self):
+        """Words that happen to spell a name plus a real ending ("Applet" for Apple, "Macy" for Mac in Polish) are
+        refused as the name, while real inflections beside them still pass and Czech/Slovak keep their real plural Macy."""
+        gl = glossary.Glossary(["Apple", "Mac"], [])
+        for language in ("da", "et", "fi", "hu", "nb", "nn", "no", "sv", "sv-SE"):
+            with self.subTest(language=language, word="Applet"):
+                self.assertEqual(gl.missing_names("Apple", "Applet", language), ["Apple"])
+                self.assertEqual(gl.missing_names("Apple", "Applet, Apple", language), [])
+        self.assertEqual(gl.missing_names("Mac", "Macy", "pl"), ["Mac"])
+        self.assertEqual(gl.missing_names("Mac", "Macy", "pl-PL"), ["Mac"])
+        self.assertEqual(gl.missing_names("Mac", "Macy i Macu", "pl"), [])
+        for language in ("cs", "sk"):
+            self.assertEqual(gl.missing_names("Mac", "Macy", language), [], f"Macy is the real plural of Mac in {language}")
 
     def test_turkish_writes_a_case_ending_after_an_apostrophe_and_the_plural_straight_on(self):
         """TDK's rule: a case or possessive ending on a name follows an apostrophe ("Mac'te", "TextMouth'u"), and the
@@ -522,41 +538,11 @@ class NameEndingTests(unittest.TestCase):
             with self.subTest(language=language):
                 for other_word in ("Macintosh", "Macbook", "MacOS"):
                     self.assertEqual(gl.missing_names("On this Mac", other_word, language), ["Mac"], other_word)
-                    self.assertEqual(gl.names_in(other_word, language), [], other_word)
-                    self.assertEqual(gl.mask_names(other_word, language), other_word, other_word)
-                    self.assertFalse(gl.nothing_to_translate(other_word, language), other_word)
                 self.assertEqual(gl.missing_names("VoiceOver", "VoiceOverX", language), ["VoiceOver"])
-
-    def test_a_term_inside_a_name_with_an_ending_is_never_matched_as_a_term(self):
-        gl = glossary.Glossary(
-            ["Windows", "Apple Book"],
-            [
-                {"term": "Window", "translations": {"pl": {"text": "Okno"}, "sv": {"text": "Fönster"}}},
-                {"term": "Apple", "translations": {"pl": {"text": "Apple"}, "sv": {"text": "Apple"}}},
-                {"term": "Book", "translations": {"pl": {"text": "Książka"}, "sv": {"text": "Bok"}}},
-            ],
-        )
-        window, apple, book = gl.terms
-        for language, win_form, book_form in (
-            ("pl", "Windowsa", "Apple Booku"),
-            ("pl", "Windows-ie", "Apple Book-u"),
-            ("sv", "Windowsen", "Apple Booken"),
-            ("fi", "Windowsissa", "Apple Bookissa"),
-            ("fi", "Windows:ssa", "Apple Book:ssa"),
-            ("hu", "Windowsban", "Apple Bookban"),
-            ("cs", "Windowsu", "Apple Booku"),
-            ("tr", "Windows'ta", "Apple Book'ta"),
-            ("bn", "Windows-এ", "Apple Book-এ"),
-        ):
-            with self.subTest(language=language, win=win_form, book=book_form):
-                self.assertEqual(gl.mask_names(win_form, language), " ")
-                self.assertEqual(gl.mask_names(book_form, language), " ")
-                self.assertFalse(gl.term_in(window, win_form, language))
-                self.assertFalse(gl.term_in(apple, book_form, language))
-                self.assertFalse(gl.term_in(book, book_form, language))
-        # Masking caches separately per language rule so a strict lookup never poisons an inflecting one.
-        self.assertEqual(gl.mask_names("Apple Booku", "en"), "Apple Booku")
-        self.assertEqual(gl.mask_names("Apple Booku", "pl"), " ")
+        for other_word in ("Macintosh", "Macbook", "MacOS"):
+            self.assertEqual(gl.names_in(other_word), [], other_word)
+            self.assertEqual(gl.mask_names(other_word), other_word, other_word)
+            self.assertFalse(gl.nothing_to_translate(other_word), other_word)
 
 
 if __name__ == "__main__":

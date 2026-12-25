@@ -48,7 +48,7 @@ final class TextPipelineGoldenTests: XCTestCase {
     /// books that gained pages (PG05 to PG08) were recorded again with their
     /// pages; the two audio books last, in a checkout that holds them.
     /// alice.docx was recorded again with B159, which keeps the line breaks
-    /// of a Word document.
+    /// of a Word document, and with DR35, which reads its cover's description.
     ///
     /// test_book.docx was recorded again when the DOCX reader's emphasis went
     /// through MarkdownEmphasis (its struck sentence is plain text now, and the
@@ -59,7 +59,7 @@ final class TextPipelineGoldenTests: XCTestCase {
     /// the three DAISY 3 books (Lathe, Hyperion, and Are You Ready?) with
     /// their words as the files have them and the numbers of their lists.
     private static let recordedCaches: [String: String] = [
-        "alice.docx": "cd992e3bc284fb3a",
+        "alice.docx": "75969e3bff2a0c4a",
         "alice.epub": "7693c954870e8e27",
         "are-you-ready-d3-audio.zip": "9783baedc22b2f4b",
         "converted-12.epub": "65ea3c4fb57ed662",
@@ -85,9 +85,10 @@ final class TextPipelineGoldenTests: XCTestCase {
     /// recorded on main before PERF18, as `recordedCaches` was.
     /// navigation.epub was recorded again with B95, which counts its
     /// "日本語です." as three words, not one, and changes nothing else of it,
-    /// and alice.docx with B159: 153 of its spaces are the ends of lines.
+    /// and alice.docx with B159: 153 of its spaces are the ends of lines,
+    /// and with DR35: it begins with "Cover", the description of its cover.
     private static let recordedReadings: [String: String] = [
-        "alice.docx": "62362ecdf4403677",
+        "alice.docx": "4a12f591c47ce9fd",
         "alice.epub": "98ad24b7bb26f619",
         "are-you-ready-d3-audio.zip": "6610790ff80afa81",
         "converted-12.epub": "a9fe607222334425",
@@ -114,9 +115,11 @@ final class TextPipelineGoldenTests: XCTestCase {
     /// (9636b41d, PG05), alice.docx and test_book.docx (94e38ad9, PG07), the
     /// two DAISY books (122509a0, PG08), and the two DAISY audio books only
     /// some checkouts hold (79f74958). hyperion_daisy.zip has no pages: its
-    /// words are what changed (B201), and only with pages.
+    /// words are what changed (B201), and only with pages. alice.docx was
+    /// recorded again with the description of its cover (DR35), which a read
+    /// without pages gives too.
     private static let recordedCachesBeforePages: [String: String] = [
-        "alice.docx": "3cd03f3458bf2cb1",
+        "alice.docx": "ae835e1ca182d2f2",
         "are-you-ready-d3-audio.zip": "d1d3f9c2159d5732",
         "fire-safety-d202-audio.zip": "38d5759450e06358",
         "hyperion_daisy.zip": "538946f073739b22",

@@ -37,9 +37,17 @@ final class DuplicateFinderModel: ObservableObject {
     @Published private(set) var hasScanned = false
     /// Whether the ISBNs are being read, before the scan they're for.
     @Published private(set) var isLoadingISBNs = false
-    /// How many EPUBs the last scan by ISBN skipped: only their files name
-    /// one, and those are in the cloud.
-    @Published private(set) var skippedInCloud = 0
+    /// Whether files are being compared, at the scan's beginning.
+    @Published private(set) var isComparingFiles = false
+    /// Whether that takes long enough to be said and shown, and the scan
+    /// button now stops it.
+    @Published private(set) var canStopComparing = false
+    /// The books the last scan skipped because their files are in the cloud:
+    /// by Identical File those that may be a copy, and by ISBN those whose
+    /// ISBN only their files name.
+    private var booksInCloud: Set<UUID> = []
+    /// How many they are.
+    var skippedInCloud: Int { booksInCloud.count }
     /// Whether the last scan compared any book: one that has what every
     /// criterion checked compares.
     @Published private(set) var comparedBooks = true
@@ -56,6 +64,34 @@ final class DuplicateFinderModel: ObservableObject {
     private let syncIsOn: () -> Bool
     /// The ISBNs read so far, of the books whose rows have none.
     private var isbnCache = DuplicateISBNCache()
+    /// What the files held that the last scan compared, by book.
+    private var comparedFiles: [UUID: ComparedFiles] = [:]
+    /// Stops the comparison under way, if there is one.
+    private var comparison: ImportCancellation?
+    /// Reads a book's files; a test gives its own.
+    private let readFiles: FileReader
+
+    /// Reads what a book's files hold, asking the check it is given whether
+    /// to go on.
+    typealias FileReader = @Sendable (Book, () throws -> Void) throws -> BookFileReading.Outcome
+
+    /// What a book's files held, and the row they were read for.
+    private struct ComparedFiles: Sendable {
+        let book: Book
+        let outcome: BookFileReading.Outcome
+
+        /// What they held, when they could be read.
+        var reading: BookFileReading? {
+            guard case .read(let reading) = outcome else { return nil }
+            return reading
+        }
+
+        /// Whether `row` still names the files read. Another place read in
+        /// the book changes nothing about them.
+        func describes(_ row: Book) -> Bool {
+            row.id == book.id && row.md5Hash == book.md5Hash && row.bookFileURL == book.bookFileURL
+        }
+    }
 
     /// A finder over `library`.
     /// - Parameters:
@@ -63,15 +99,21 @@ final class DuplicateFinderModel: ObservableObject {
     ///     which would cut the words off (REV11 F6). The iPhone gives its own,
     ///     which also waits for focus to return.
     ///   - syncIsOn: Whether sync is on now; a test gives its own.
+    ///   - readFiles: Reads a book's files.
     init(
         library: LibraryViewModel,
         sayOutcome: @escaping (String) -> Void = { VoiceOverAnnouncer.announceAfterSheetCloses($0, from: nil) },
-        syncIsOn: @escaping () -> Bool = { SyncCenter.shared.status.isOn }
+        syncIsOn: @escaping () -> Bool = { SyncCenter.shared.status.isOn },
+        readFiles: @escaping FileReader = { try BookFileReading.read($0, check: $1) }
     ) {
         self.library = library
         self.sayOutcome = sayOutcome
         self.syncIsOn = syncIsOn
+        self.readFiles = readFiles
     }
+
+    /// The sheet closed: a comparison still reading has nobody to tell.
+    deinit { comparison?.cancel() }
 
     // MARK: - The Criteria
 
@@ -92,18 +134,161 @@ final class DuplicateFinderModel: ObservableObject {
 
     // MARK: - The Scan
 
-    /// Whether a scan can be started: some criterion is checked, and no
-    /// scan is still reading ISBNs.
-    var canScan: Bool { !activeFilters.isEmpty && !isLoadingISBNs }
+    /// Whether a scan is still reading files or ISBNs.
+    var isScanning: Bool { isComparingFiles || isLoadingISBNs }
 
-    /// Start a scan and say what it found. A scan by ISBN first brings the
+    /// Whether a scan can be started: some criterion is checked, and no
+    /// scan is under way.
+    var canScan: Bool { !activeFilters.isEmpty && !isScanning }
+
+    /// Whether the scan button takes a press. It isn't dimmed for the moment
+    /// that most comparisons take, in which a press does nothing.
+    var canPressScanButton: Bool { canScan || isComparingFiles }
+
+    /// The scan button: starts a scan, or stops the long comparison under
+    /// way. One button does both, so VoiceOver stays where it is.
+    func pressScanButton() {
+        if canStopComparing {
+            stopComparing()
+            VoiceOverAnnouncer.announce(LibraryComparisonWording.stoppedSentence)
+        } else {
+            performScan()
+        }
+    }
+
+    /// Start a scan and say what it found.
+    ///
+    /// Identical File first compares the files of the books that may be the
+    /// same by their rows (`compareFiles`). A scan by ISBN then brings the
     /// ISBN cache up to date with the library: it reads the EPUBs added or
     /// changed since the last scan, and only those (B36).
     func performScan() {
+        guard canScan else { return }
+        booksInCloud = []
+        compareFiles(until: ImportCancellation())
+    }
+
+    /// The books whose files say whether they are the same: those that the
+    /// checksums in the rows group with another, by the other criteria too.
+    /// An ISBN is left out, since it is read only later.
+    private var booksToCompare: [Book] {
+        guard activeFilters.contains(.md5Hash) else { return [] }
+        return DuplicateFinderEngine.findDuplicates(
+            books: library.booksForDuplicateScan, filters: activeFilters.subtracting([.isbn]), isbnCache: [:]
+        ).flatMap(\.books)
+    }
+
+    /// Reads the files of `booksToCompare` off the main thread, and then goes
+    /// on with the scan.
+    ///
+    /// The checksum in a row can be another file's, and by it alone the last
+    /// copy of a book passed for a copy (B254). A row found to have a wrong
+    /// one gets its own file's. That can make it a match for another book, so
+    /// the books are then looked at once more; those already read are only
+    /// asked for their sizes and times.
+    private func compareFiles(until cancellation: ImportCancellation) {
+        let books = booksToCompare
+        guard !books.isEmpty else {
+            comparedFiles = [:]
+            stopComparing()
+            readISBNs()
+            return
+        }
+        if comparison == nil {
+            isComparingFiles = true
+            comparison = cancellation
+            sayComparing(cancellation)
+        }
+        let known = comparedFiles, readFiles = self.readFiles
+        Task { [weak self] in
+            let found = await Self.compare(books, known: known, reading: readFiles, until: cancellation)
+            // The finder goes with its sheet, and the listener can stop the comparison.
+            guard let self, self.comparison === cancellation, let found else { return }
+            self.comparedFiles = found
+            if correctChecksums(found) {
+                compareFiles(until: cancellation)
+            } else {
+                booksInCloud.formUnion(found.values.filter { $0.outcome == .inCloud }.map(\.book.id))
+                stopComparing()
+                readISBNs()
+            }
+        }
+    }
+
+    /// Ends the comparison under way. What the last scan found stays shown.
+    private func stopComparing() {
+        comparison?.cancel()
+        comparison = nil
+        isComparingFiles = false
+        canStopComparing = false
+    }
+
+    /// Says and shows, once the comparison has taken a second, what takes so
+    /// long, and lets the scan button stop it.
+    private func sayComparing(_ cancellation: ImportCancellation) {
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard let self, self.comparison === cancellation else { return }
+            canStopComparing = true
+            VoiceOverAnnouncer.announce(DuplicateFinderWording.comparingFiles)
+        }
+    }
+
+    /// What the files of `books` hold, by book; nil once `cancellation` ends
+    /// it. A book's files are read again only if they changed since `known`.
+    /// One book is read after the other: two on one disk are no faster.
+    private static func compare(
+        _ books: [Book], known: [UUID: ComparedFiles], reading readFiles: @escaping FileReader,
+        until cancellation: ImportCancellation
+    ) async -> [UUID: ComparedFiles]? {
+        await OffMainWork.run {
+            var compared: [UUID: ComparedFiles] = [:]
+            for book in books {
+                if let known = known[book.id], known.describes(book), known.reading?.isCurrent(for: book) == true {
+                    compared[book.id] = known
+                    continue
+                }
+                let outcome = try? autoreleasepool {
+                    try readFiles(book) { if cancellation.isCancelled { throw ImportCancelled() } }
+                }
+                guard let outcome else { return nil }
+                compared[book.id] = ComparedFiles(book: book, outcome: outcome)
+            }
+            return compared
+        }
+    }
+
+    /// Gives each row whose checksum is certainly another file's its own
+    /// file's.
+    /// - Returns: Whether there was one.
+    private func correctChecksums(_ compared: [UUID: ComparedFiles]) -> Bool {
+        var correctedAny = false
+        let held = Set(compared.values.compactMap(\.reading?.checksum))
+        for files in compared.values {
+            guard let reading = files.reading,
+                  reading.verdict(on: files.book, isHeldElsewhere: { held.contains(files.book.md5Hash) }) == .isAnothers
+            else { continue }
+            library.correctChecksum(of: files.book, to: reading.checksum)
+            correctedAny = true
+        }
+        return correctedAny
+    }
+
+    /// The digests of `books` whose files were compared and are still named
+    /// by their rows, or nil while Identical File isn't checked.
+    private func digests(of books: [Book]) -> [UUID: String]? {
+        guard activeFilters.contains(.md5Hash) else { return nil }
+        return Dictionary(books.compactMap { book in
+            guard let files = comparedFiles[book.id], files.describes(book), let reading = files.reading else { return nil }
+            return (book.id, reading.digest)
+        }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// Brings the ISBN cache up to date, and shows what the scan found.
+    private func readISBNs() {
         let books = library.booksForDuplicateScan
         let toRead = activeFilters.contains(.isbn) ? isbnCache.booksToRead(in: books) : []
         guard !toRead.isEmpty else {
-            skippedInCloud = 0
             runScan()
             return
         }
@@ -115,7 +300,7 @@ final class DuplicateFinderModel: ObservableObject {
             // No answer means that the file is in the cloud. The next scan asks again.
             let read = toRead.filter { isbns[$0.id] != nil }
             isbnCache.update(keeping: books, read: read, isbns: isbns)
-            skippedInCloud = toRead.count - read.count
+            booksInCloud.formUnion(Set(toRead.map(\.id)).subtracting(read.map(\.id)))
             isLoadingISBNs = false
             runScan()
         }
@@ -131,9 +316,14 @@ final class DuplicateFinderModel: ObservableObject {
         let books = library.booksForDuplicateScan
         isbnCache.update(keeping: books)
         let isbns = isbnCache.isbns
-        scanResults = DuplicateFinderEngine.findDuplicates(books: books, filters: activeFilters, isbnCache: isbns)
-        comparedBooks = books.contains {
-            DuplicateFinderEngine.key(of: $0, filters: activeFilters, isbnCache: isbns) != nil
+        let digests = self.digests(of: books)
+        scanResults = DuplicateFinderEngine.findDuplicates(
+            books: books, filters: activeFilters, isbnCache: isbns, digests: digests
+        )
+        // A checksum no other row has says that the book is no copy, without its file being read.
+        comparedBooks = books.contains { book in
+            (comparedFiles[book.id] == nil || digests?[book.id] != nil || digests == nil)
+                && DuplicateFinderEngine.key(of: book, filters: activeFilters, isbnCache: isbns) != nil
         }
         selectedForRemoval = DuplicateRemoval.stillShown(selectedForRemoval, in: scanResults)
         pageIndex = afterRemoval ? pages.page(keeping: headingGroupID, of: scanResults, orElse: pageIndex) : 0
@@ -222,10 +412,14 @@ final class DuplicateFinderModel: ObservableObject {
         library.library.books.filter { selectedForRemoval.contains($0.id) }
     }
 
+    /// Whether the selected books can be removed now. While a scan is under
+    /// way, the list still shows what the one before it found.
+    var canRemove: Bool { !isScanning && !selectedBooks.isEmpty }
+
     /// Removes the selected books, first asking when `preferences` say so.
     func requestRemoval(preferences: RemovalPreferences) {
+        guard canRemove else { return }
         let books = selectedBooks
-        guard !books.isEmpty else { return }
         let bookIDs = Set(books.map(\.id))
         switch DuplicateRemoval.firstStep(removing: books, preferences: preferences) {
         case .confirm(let wording):
@@ -284,6 +478,9 @@ final class DuplicateFinderModel: ObservableObject {
     ///   no copies any more, and the book selected may be the only one of its
     ///   edition.
     ///
+    /// By Identical File the files themselves must still be the ones
+    /// compared (B254).
+    ///
     /// A scan can also have ended since the question was asked, and no longer
     /// list a book at all.
     private func listHolds(for bookIDs: Set<UUID>, emptying expected: [DuplicateGroup]) -> Bool {
@@ -292,10 +489,18 @@ final class DuplicateFinderModel: ObservableObject {
         func facts(_ book: Book) -> [String]? {
             DuplicateFinderEngine.key(of: book, filters: activeFilters, isbnCache: isbns).map { $0 + [book.md5Hash] }
         }
+        /// Whether the files of `book` are the ones compared.
+        func isAsCompared(_ book: Book) -> Bool {
+            guard activeFilters.contains(.md5Hash) else { return true }
+            guard let files = comparedFiles[book.id], files.describes(book) else { return false }
+            return files.reading?.isCurrent(for: book) == true
+        }
         let touched = scanResults.filter { $0.books.contains { bookIDs.contains($0.id) } }.flatMap(\.books)
         return bookIDs.isSubset(of: touched.map(\.id))
             && emptiedGroups(by: bookIDs).map(\.id) == expected.map(\.id)
-            && touched.allSatisfy { found in library.bookByID(found.id).map { facts($0) == facts(found) } ?? true }
+            && touched.allSatisfy { found in
+                library.bookByID(found.id).map { facts($0) == facts(found) && isAsCompared($0) } ?? true
+            }
     }
 
     /// Keeps `outcome` to be shown and has VoiceOver announce it, and scans
@@ -305,6 +510,12 @@ final class DuplicateFinderModel: ObservableObject {
         removalOutcome = outcome
         if let message = outcome.message {
             sayOutcome(message)
+        }
+        // Files changed since they were compared match nothing until the next scan reads them. Listed as they were, their
+        // books would be refused again and again.
+        comparedFiles = comparedFiles.filter { id, files in
+            guard let reading = files.reading, let row = library.bookByID(id) else { return true }
+            return reading.isCurrent(for: row)
         }
         runScan(afterRemoval: true)
     }

@@ -12,7 +12,7 @@ NeroChapterReader.read(at:) walks the box headers of the file to the chpl atom u
 NeroChapterReader.bookChapters(from:fileDuration:) sorts the chapters, drops one at or past the end of the file, and names an untitled one "Chapter N".
 
 ## Chapters in WAVE, AIFF, FLAC, Ogg, and CAF files, and in converted ones
-<!-- id: chapters-markers-cue-ogg; keys: FileChapterReaders, AudioMarkerList, FLACCueSheetReader, CHAPTER comments, ChapterTrackWriter, keepChapters, AUDIO_CHAPTERS_NOT_KEPT, leadingTitle; status: incomplete; issues: FU81; src: TextMouth/Parsers/FileChapterReaders.swift, TextMouth/Parsers/AudioMarkerList.swift, TextMouth/Parsers/FLACCueSheetReader.swift, TextMouth/Parsers/CAFMarkerReader.swift, TextMouth/Services/ChapterTrackWriter.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/OggHeaderReader.swift, TextMouth/Services/AudioFileInfo.swift -->
+<!-- id: chapters-markers-cue-ogg; keys: FileChapterReaders, AudioMarkerList, FLACCueSheetReader, CHAPTER comments, ChapterTrackWriter, keepChapters, AUDIO_CHAPTERS_NOT_KEPT, leadingTitle; src: TextMouth/Parsers/FileChapterReaders.swift, TextMouth/Parsers/AudioMarkerList.swift, TextMouth/Parsers/FLACCueSheetReader.swift, TextMouth/Parsers/CAFMarkerReader.swift, TextMouth/Parsers/QuickTimeChapterTrack.swift, TextMouth/Services/ChapterTrackWriter.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/OggHeaderReader.swift, TextMouth/Services/AudioFileInfo.swift -->
 
 Chapters: FileChapterReaders.bookChapters(of:lasting:leadingTitle:) picks the reader by a file's kind, when AVFoundation finds no chapter (AudioPlaybackService.extractChapters):
 - a Nero list for an MPEG-4 file (above);
@@ -32,10 +32,10 @@ A file the import converts keeps its chapters through the conversion:
 - SourceInfo.chapters holds them:
   - an Ogg file's CHAPTERnnn and CHAPTERnnnNAME comments (xiph.org's chapter extension), read by OggHeaderReader.chapters(in:) from the file's own bytes, never through Apple's frameworks;
   - a CAF file's markers, read from afinfo's output in its child process (AudioFileInfo.markers);
-  - an MPEG-4 file's Nero list (`NeroChapterReader.chaptersToKeep(of:)`), its first chapter from the file's start; what only a QuickTime chapter track names is not kept.
+  - an MPEG-4 file's chapter track (`QuickTimeChapterTrack`), else its Nero list, both by `NeroChapterReader.chaptersToKeep(of:)` from the file's own bytes, the first chapter from the file's start.
 - ImportAudioConverter.keepChapters writes them into the checked .m4a as a chapter track (ChapterTrackWriter, copying the samples as they are, not re-encoding) into a hidden file beside it, checks that file as the conversion was checked, and only then replaces the .m4a.
   A failure of either keeps the .m4a without chapters and logs AUDIO_CHAPTERS_NOT_KEPT with the file's name and an error's domain and code; Stop ends the import, the file as it was.
-- A conversion the library runs on an older book's files keeps none for a file it renames, so that book's chapters stay as they were, and keeps a file's Nero list where the file keeps its name.
+- A conversion the library runs on an older book's files keeps none for a file it renames, so that book's chapters stay as they were, and keeps a file's chapters where the file keeps its name.
 - A file the helper converts keeps its own chapters: FFmpegAudioConverter.convert writes the report's chapter marks with ImportAudioConverter.keepChapters itself (when keepingChapters), so ImportAudioConverter.convert returns before its own call for it.
 
 ## Cue sheets and Audacity label files

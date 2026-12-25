@@ -313,6 +313,21 @@ enum TextImportPolicy {
         }
     }
 
+    /// Takes away the file at `url`, once New from Text needs it no more.
+    /// What the external editor saved there and Reload never read is the only
+    /// copy of the listener's text, so a file that no longer holds `known`,
+    /// what TextMouth last wrote or read there, goes to the Trash (B253). One
+    /// that can't go there stays in the temporary folder, which macOS empties.
+    static func retireEditorFile(
+        at url: URL, knowing known: Data, trashItem: (URL) throws -> Void = FileImportService.moveToTrash
+    ) {
+        if (try? Data(contentsOf: url)) == known {
+            try? FileManager.default.removeItem(at: url)
+        } else {
+            try? trashItem(url)
+        }
+    }
+
     /// The title a book made from text is given: the one typed without its
     /// surrounding blanks, or "Untitled" when it holds nothing else, so a
     /// title of spaces is no title and no file named for spaces.
@@ -346,6 +361,8 @@ struct TextInputView: View {
     let onCancel: () -> Void
 
     @State private var editorTempURL: URL?
+    /// What that file held when TextMouth last wrote or read it.
+    @State private var editorBytes = Data()
     @State private var showReload = false
     /// Why the last paste, Open in Editor, or Reload did not do its work,
     /// shown beside the buttons as well as spoken, so a braille display
@@ -518,6 +535,7 @@ struct TextInputView: View {
         }
         cleanupTempFile()
         editorTempURL = fileURL
+        editorBytes = Data(model.text.utf8)
         showReload = true
         #else
         // Phase 0: iOS has no external editor to open the text in; phase 1
@@ -527,11 +545,13 @@ struct TextInputView: View {
 
     private func reloadFromEditor() {
         beginAction()
-        guard let url = editorTempURL, let reloaded = TextImportPolicy.reloadedText(from: url) else {
+        // The bytes come first: what the editor saves between the two reads then counts as never read.
+        guard let url = editorTempURL, let bytes = try? Data(contentsOf: url), let reloaded = TextImportPolicy.reloadedText(from: url) else {
             // The content stays as it was, and the listener is told so.
             fail(TextImportPolicy.reloadFailedAnnouncement)
             return
         }
+        editorBytes = bytes
         model.text = reloaded.text
         if reloaded.mayBeMisread {
             reloadNote = TextImportPolicy.reloadMayBeMisreadAnnouncement
@@ -540,9 +560,10 @@ struct TextInputView: View {
         }
     }
 
+    /// Lets the external editor's file go.
     private func cleanupTempFile() {
         guard let url = editorTempURL else { return }
-        try? FileManager.default.removeItem(at: url)
+        TextImportPolicy.retireEditorFile(at: url, knowing: editorBytes)
         editorTempURL = nil
     }
 }

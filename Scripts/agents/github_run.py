@@ -159,7 +159,8 @@ RERUN_UPLOAD_STEP = "name: Upload the results"
 # (CLOCK_UPTIME_RAW, mach_absolute_time, which time.monotonic() reads too): it stops while the Mac sleeps, so no run
 # limit or push wait runs out in its sleep (TL07, November 17, 2026), and every process reads it alike, so a push
 # ticket's deadline means the same to the senders behind it (Apple's Python 3.9 counts time.monotonic() from each
-# process's own start).
+# process's own start). Splitting clocks (CLOCK_UPTIME_RAW here vs CLOCK_MONOTONIC in heavy_lock.py) is a
+# guess/convention rather than a measured rule (TL80).
 CLOCK = functools.partial(time.clock_gettime, time.CLOCK_UPTIME_RAW)
 SLEEP = time.sleep
 

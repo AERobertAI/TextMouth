@@ -101,6 +101,9 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         var last: Character? {
             raw.last ?? committed.last
         }
+
+        /// Whether what is added next would touch what the line ends with.
+        var endsWithoutSpace: Bool { last?.isWhitespace == false }
     }
 
     /// Everything the converter holds about the paragraph being read: the
@@ -179,6 +182,9 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         var hyperlinkRelId = ""
         /// The label of the link being read.
         var linkLine = StyledLine()
+        /// Whether the link touches the word before it: a picture that begins
+        /// its label is kept apart from that word.
+        var linkTouchesWord = false
 
         /// The drawings being read, outermost first (`w:drawing`, `w:pict`,
         /// `w:object`), whose descriptions are read when they end.
@@ -523,7 +529,8 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
             // A page that began before the link begins before its words, not
             // inside the label (PG07)
             startWaitingPage()
-            placePendingPage()
+            let touchesWord = paragraph.line.endsWithoutSpace
+            paragraph.linkTouchesWord = !placePendingPage() && touchesWord
             // Start of a hyperlink -- capture the relationship ID for the URL
             paragraph.isInHyperlink = true
             paragraph.hyperlinkRelId = attributes["r:id"] ?? ""
@@ -1247,9 +1254,14 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// marked before it, and the words around it are kept apart from its own.
     private func appendPicture(_ words: String) {
         paragraph.dropsLeadingWhitespace = false
-        if !paragraph.isInHyperlink && pageTracker?.isPending == true { placePendingPage() }
-        let line = paragraph.isInHyperlink ? paragraph.linkLine : paragraph.line
-        if let last = line.last, !last.isWhitespace { appendStyled(" ", []) }
+        // Whether a word is right before it, asked before a page's marker, which may bring the space, stands between.
+        let touchesWord = (paragraph.isInHyperlink ? paragraph.linkLine : paragraph.line).endsWithoutSpace
+        let hasSpace = !paragraph.isInHyperlink && pageTracker?.isPending == true && placePendingPage()
+        if touchesWord && !hasSpace { appendStyled(" ", []) }
+        // A link's label is trimmed, so the space before a picture that begins one is written before the link.
+        if paragraph.isInHyperlink && paragraph.linkTouchesWord && paragraph.linkLine.isBlank {
+            paragraph.line.append(" ", style: [])
+        }
         appendFixed(PictureMarkdown.image(words, source: ""))
         paragraph.followsPicture = true
         paragraph.hasContent = true

@@ -177325,6 +177325,162 @@
         }
       }
     },
+    "daisyArchive.notImported" : {
+      "comment" : "Two sentences about an archive that holds other files than the DAISY book that was imported from it. %@ is one or more names of files or folders in curly quotes, listed as a sentence lists them. After importing one book, they follow the sentence that the original file was kept; in the alert about a ZIP batch, the name of the book's folder or file and a colon come first.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لم يُستورد من الأرشيف: %@. لاستيراد الباقي، فك ضغط الأرشيف."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আর্কাইভ থেকে আমদানি হয়নি: %@। বাকিটা আমদানি করতে আর্কাইভটি আনজিপ করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nicht aus dem Archiv importiert: %@. Um den Rest zu importieren, entpacke das Archiv."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not imported from the archive: %@. To import the rest, unzip the archive."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se importó del archivo comprimido: %@. Para importar el resto, descomprímelo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "از آرشیو وارد نشد: %@. برای وارد کردن بقیه، آرشیو را از حالت فشرده درآورید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non importé depuis l’archive : %@. Pour importer le reste, décompressez l’archive."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לא יובא מהארכיון: %@. כדי לייבא את השאר, חלץ את הארכיון."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "आर्काइव से आयात नहीं हुआ: %@। बाकी आयात करने के लिए आर्काइव को खोलें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tidak diimpor dari arsip: %@. Untuk mengimpor sisanya, ekstrak arsip."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non importato dall’archivio: %@. Per importare il resto, decomprimi l’archivio."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "アーカイブから読み込まれなかったもの：%@。残りを読み込むには、アーカイブを展開してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "압축 파일에서 가져오지 않은 항목: %@. 나머지를 가져오려면 압축을 푸십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Niet geïmporteerd uit het archief: %@. Pak het archief uit om de rest te importeren."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nie zaimportowano z archiwum: %@. Aby zaimportować resztę, rozpakuj archiwum."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Não importado do arquivo compactado: %@. Para importar o restante, descompacte-o."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не импортировано из архива: %@. Чтобы импортировать остальное, распакуйте архив."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Inte importerat från arkivet: %@. Packa upp arkivet för att importera resten."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไม่ได้นำเข้าจากไฟล์เก็บถาวร: %@ หากต้องการนำเข้าส่วนที่เหลือ ให้แตกไฟล์เก็บถาวร"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Arşivden içe aktarılmadı: %@. Kalanını içe aktarmak için arşivi açın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не імпортовано з архіву: %@. Щоб імпортувати решту, розпакуйте архів."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آرکائیو سے درآمد نہیں ہوا: %@۔ باقی درآمد کرنے کے لیے آرکائیو کو ان زپ کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chưa nhập từ tệp lưu trữ: %@. Để nhập phần còn lại, hãy giải nén tệp lưu trữ."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "未从归档中导入：%@。若要导入其余内容，请将归档解压缩。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "未從封存檔輸入：%@。若要輸入其餘內容，請將封存檔解壓縮。"
+          }
+        }
+      }
+    },
     "daisyArchive.originalKept.audio" : {
       "comment" : "Notice after the audio of a DAISY book was imported from an archive that keeps its text, so the original file was kept. %1$@ is the book's title and %2$@ the archive's file name.",
       "extractionState" : "manual",
@@ -177633,510 +177789,6 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "已保留原始檔案：TextMouth 只從封存檔「%2$@」輸入了 DAISY 書籍「%1$@」。"
-          }
-        }
-      }
-    },
-    "daisyArchive.originalKept.import" : {
-      "comment" : "Second sentence of the notice about an archive that holds other books than the one imported. %lld is the number of other books.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "variations" : {
-            "plural" : {
-              "few" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "يحتوي الأرشيف أيضًا على %lld كتب أخرى لم تُستورد؛ فك ضغطه لاستيرادها."
-                }
-              },
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "يحتوي الأرشيف أيضًا على %lld كتابًا آخر لم تُستورد؛ فك ضغطه لاستيرادها."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "يحتوي الأرشيف أيضًا على %lld كتاب آخر لم يُستورد؛ فك ضغطه لاستيراده."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "يحتوي الأرشيف أيضًا على %lld كتاب آخر لم تُستورد؛ فك ضغطه لاستيرادها."
-                }
-              },
-              "two" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "يحتوي الأرشيف أيضًا على %lld كتابين آخرين لم يُستوردا؛ فك ضغطه لاستيرادهما."
-                }
-              },
-              "zero" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "يحتوي الأرشيف أيضًا على %lld كتب أخرى لم تُستورد؛ فك ضغطه لاستيرادها."
-                }
-              }
-            }
-          }
-        },
-        "bn" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "আর্কাইভে আরও %lldটি বই আছে যা আমদানি হয়নি; সেটি আমদানি করতে আনজিপ করুন।"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "আর্কাইভে আরও %lldটি বই আছে যা আমদানি হয়নি; সেগুলো আমদানি করতে আনজিপ করুন।"
-                }
-              }
-            }
-          }
-        },
-        "de" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Das Archiv enthält außerdem %lld weiteres Buch, das nicht importiert wurde; entpacke es, um es zu importieren."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Das Archiv enthält außerdem %lld weitere Bücher, die nicht importiert wurden; entpacke es, um sie zu importieren."
-                }
-              }
-            }
-          }
-        },
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "The archive also holds %lld other book that was not imported; unzip it to import it."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "The archive also holds %lld other books that were not imported; unzip it to import them."
-                }
-              }
-            }
-          }
-        },
-        "es" : {
-          "variations" : {
-            "plural" : {
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "El archivo comprimido también contiene %lld de libros más que no se importaron; descomprímelo para importarlos."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "El archivo comprimido también contiene %lld libro más que no se importó; descomprímelo para importarlo."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "El archivo comprimido también contiene %lld libros más que no se importaron; descomprímelo para importarlos."
-                }
-              }
-            }
-          }
-        },
-        "fa" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "آرشیو %lld کتاب دیگر هم دارد که وارد نشد؛ برای وارد کردن آن، آرشیو را از حالت فشرده درآورید."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "آرشیو %lld کتاب دیگر هم دارد که وارد نشدند؛ برای وارد کردن آن‌ها آرشیو را از حالت فشرده درآورید."
-                }
-              }
-            }
-          }
-        },
-        "fr" : {
-          "variations" : {
-            "plural" : {
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "L’archive contient aussi %lld d’autres livres qui n’ont pas été importés ; décompressez-la pour les importer."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "L’archive contient aussi %lld autre livre qui n’a pas été importé ; décompressez-la pour l’importer."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "L’archive contient aussi %lld autres livres qui n’ont pas été importés ; décompressez-la pour les importer."
-                }
-              }
-            }
-          }
-        },
-        "he" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "הארכיון מכיל גם %lld ספר אחר שלא יובא; חלץ אותו כדי לייבא אותו."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "הארכיון מכיל גם %lld ספרים אחרים שלא יובאו; חלץ אותו כדי לייבא אותם."
-                }
-              },
-              "two" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "הארכיון מכיל גם %lld ספרים אחרים שלא יובאו; חלץ אותו כדי לייבא אותם."
-                }
-              }
-            }
-          }
-        },
-        "hi" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "आर्काइव में %lld और पुस्तक भी है जो आयात नहीं हुई; उसे आयात करने के लिए आर्काइव को खोलें।"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "आर्काइव में %lld और पुस्तकें भी हैं जो आयात नहीं हुईं; उन्हें आयात करने के लिए आर्काइव को खोलें।"
-                }
-              }
-            }
-          }
-        },
-        "id" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Arsip ini juga berisi %lld buku lain yang tidak diimpor; ekstrak arsip untuk mengimpornya."
-                }
-              }
-            }
-          }
-        },
-        "it" : {
-          "variations" : {
-            "plural" : {
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "L’archivio contiene anche %lld di altri libri non importati; decomprimilo per importarli."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "L’archivio contiene anche %lld altro libro non importato; decomprimilo per importarlo."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "L’archivio contiene anche %lld altri libri non importati; decomprimilo per importarli."
-                }
-              }
-            }
-          }
-        },
-        "ja" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "アーカイブには、読み込まれなかったブックがほかに%lld冊あります。読み込むには、アーカイブを展開してください。"
-                }
-              }
-            }
-          }
-        },
-        "ko" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "압축 파일에 가져오지 않은 다른 책 %lld권이 더 있습니다. 압축을 풀어 가져오십시오."
-                }
-              }
-            }
-          }
-        },
-        "nl" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Het archief bevat nog %lld ander boek dat niet is geïmporteerd; pak het uit om het te importeren."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Het archief bevat nog %lld andere boeken die niet zijn geïmporteerd; pak het uit om ze te importeren."
-                }
-              }
-            }
-          }
-        },
-        "pl" : {
-          "variations" : {
-            "plural" : {
-              "few" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Archiwum zawiera też %lld inne książki, które nie zostały zaimportowane; rozpakuj je, aby je zaimportować."
-                }
-              },
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Archiwum zawiera też %lld innych książek, które nie zostały zaimportowane; rozpakuj je, aby je zaimportować."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Archiwum zawiera też %lld inną książkę, która nie została zaimportowana; rozpakuj je, aby ją zaimportować."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Archiwum zawiera też %lld innej książki, która nie została zaimportowana; rozpakuj je, aby ją zaimportować."
-                }
-              }
-            }
-          }
-        },
-        "pt-BR" : {
-          "variations" : {
-            "plural" : {
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "O arquivo compactado contém também %lld de outros livros que não foram importados; descompacte-o para importá-los."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "O arquivo compactado contém também %lld outro livro que não foi importado; descompacte-o para importá-lo."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "O arquivo compactado contém também %lld outros livros que não foram importados; descompacte-o para importá-los."
-                }
-              }
-            }
-          }
-        },
-        "ru" : {
-          "variations" : {
-            "plural" : {
-              "few" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "В архиве есть ещё %lld книги, которые не импортированы; распакуйте архив, чтобы импортировать их."
-                }
-              },
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "В архиве есть ещё %lld книг, которые не импортированы; распакуйте архив, чтобы импортировать их."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "В архиве есть ещё %lld книга, которая не импортирована; распакуйте архив, чтобы импортировать её."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "В архиве есть ещё %lld книги, которые не импортированы; распакуйте архив, чтобы импортировать их."
-                }
-              }
-            }
-          }
-        },
-        "sv" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Arkivet innehåller också %lld annan bok som inte importerades; packa upp det för att importera den."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Arkivet innehåller också %lld andra böcker som inte importerades; packa upp det för att importera dem."
-                }
-              }
-            }
-          }
-        },
-        "th" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "ไฟล์เก็บถาวรยังมีหนังสืออื่นอีก %lld เล่มที่ไม่ได้นำเข้า แตกไฟล์ ZIP เพื่อนำเข้าหนังสือเหล่านั้น"
-                }
-              }
-            }
-          }
-        },
-        "tr" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Arşivde içe aktarılmayan %lld kitap daha var; onu içe aktarmak için arşivi açın."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Arşivde içe aktarılmayan %lld kitap daha var; bunları içe aktarmak için arşivi açın."
-                }
-              }
-            }
-          }
-        },
-        "uk" : {
-          "variations" : {
-            "plural" : {
-              "few" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "В архіві також є %lld інші книги, які не імпортовано; розпакуйте архів, щоб їх імпортувати."
-                }
-              },
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "В архіві також є %lld інших книг, які не імпортовано; розпакуйте архів, щоб їх імпортувати."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "В архіві також є %lld інша книга, яку не імпортовано; розпакуйте архів, щоб її імпортувати."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "В архіві також є %lld іншої книги, яку не імпортовано; розпакуйте архів, щоб її імпортувати."
-                }
-              }
-            }
-          }
-        },
-        "ur" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "آرکائیو میں %lld اور کتاب بھی ہے جو درآمد نہیں ہوئی؛ اسے درآمد کرنے کے لیے آرکائیو کو ان زپ کریں۔"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "آرکائیو میں %lld اور کتابیں بھی ہیں جو درآمد نہیں ہوئیں؛ انہیں درآمد کرنے کے لیے آرکائیو کو ان زپ کریں۔"
-                }
-              }
-            }
-          }
-        },
-        "vi" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Tệp lưu trữ còn chứa %lld sách khác chưa được nhập; hãy giải nén nó để nhập chúng."
-                }
-              }
-            }
-          }
-        },
-        "zh-Hans" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "该归档中还有 %lld 本其他图书未导入；请将其解压缩后再导入。"
-                }
-              }
-            }
-          }
-        },
-        "zh-Hant" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "該封存檔還包含 %lld 本未輸入的其他書籍；請將其解壓縮以輸入它們。"
-                }
-              }
-            }
           }
         }
       }
@@ -200473,6 +200125,162 @@
         }
       }
     },
+    "duplicateFinder.comparingFiles" : {
+      "comment" : "What Find Duplicate Books shows and VoiceOver says while it compares the files of books that may be the same, which can take a while for long audiobooks. Ends with an ellipsis written as three full stops.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "جارٍ مقارنة الملفات…"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ফাইলগুলো তুলনা করা হচ্ছে..."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dateien werden verglichen…"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparing files..."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Comparando archivos…"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "در حال مقایسه فایل‌ها..."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Comparaison des fichiers…"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "משווה קבצים..."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "फ़ाइलों की तुलना हो रही है..."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Membandingkan file..."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Confronto dei file…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ファイルを比較中…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "파일 비교하는 중..."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bestanden vergelijken…"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Porównywanie plików..."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Comparando arquivos…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Сравнение файлов..."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Jämför filer..."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "กำลังเปรียบเทียบไฟล์..."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dosyalar karşılaştırılıyor..."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Порівняння файлів..."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فائلوں کا موازنہ ہو رہا ہے..."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đang so sánh các tệp..."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "正在比较文件…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "正在比較檔案…"
+          }
+        }
+      }
+    },
     "duplicateFinder.criteriaHeading" : {
       "comment" : "The line over the checkboxes of Find Duplicate Books that choose how books are matched. Checked criteria must all match together.",
       "extractionState" : "manual",
@@ -200625,6 +200433,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "比對條件（勾選的篩選條件會合併使用）："
+          }
+        }
+      }
+    },
+    "duplicateFinder.editedText" : {
+      "comment" : "Said and shown last in a book's row in Find Duplicate Books: the listener changed the text of this copy with the command Edit Text, so it is not the same as the other copies. Lower case, after a comma: \"Atlas, by Dorothy Vance, EPUB, in Travel, added October 6, 2026, 2 bookmarks, edited text\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نص محرر"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "সম্পাদিত টেক্সট"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "bearbeiteter Text"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "edited text"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "texto editado"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "متن ویرایش‌شده"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "texte modifié"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "טקסט ערוך"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "संपादित टेक्स्ट"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "teks hasil edit"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "testo modificato"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "編集済みテキスト"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "편집된 텍스트"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "bewerkte tekst"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "edytowany tekst"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "texto editado"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "изменённый текст"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "redigerad text"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ข้อความที่แก้ไข"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "düzenlenmiş metin"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "відредагований текст"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ترمیم شدہ متن"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "văn bản đã sửa"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已编辑文本"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "編輯過的文字"
           }
         }
       }
@@ -686941,6 +686905,162 @@
         }
       }
     },
+    "removal.filesAreShared" : {
+      "comment" : "Why a book was not deleted, after the book's title and a colon: two books in the library are kept in one folder on the disk, so deleting one would delete the other too.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يستخدم كتاب آخر في مكتبتك الملفات نفسها، لذا لم يتم حذفها."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আপনার লাইব্রেরির আরেকটি বই একই ফাইলগুলো ব্যবহার করে, তাই সেগুলো মুছে ফেলা হয়নি।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ein anderes Buch in deiner Bibliothek verwendet dieselben Dateien, deshalb wurden sie nicht gelöscht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another book in your library uses the same files, so they were not deleted."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Otro libro de tu biblioteca usa los mismos archivos, así que no se eliminaron."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتاب دیگری در کتابخانه شما از همین فایل‌ها استفاده می‌کند، بنابراین حذف نشدند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un autre livre de votre bibliothèque utilise les mêmes fichiers, ils n’ont donc pas été supprimés."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ספר אחר בספרייה שלך משתמש באותם קבצים, ולכן הם לא נמחקו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "आपकी लाइब्रेरी की एक और पुस्तक इन्हीं फ़ाइलों का उपयोग करती है, इसलिए इन्हें डिलीट नहीं किया गया।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Buku lain di pustaka Anda menggunakan file yang sama, jadi file itu tidak dihapus."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un altro libro nella tua libreria usa gli stessi file, quindi non sono stati eliminati."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ライブラリ内の別のブックが同じファイルを使っているため、ファイルは削除されませんでした。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "보관함의 다른 책이 같은 파일을 사용하므로 파일을 삭제하지 않았습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Een ander boek in je bibliotheek gebruikt dezelfde bestanden, dus zijn ze niet verwijderd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Inna książka w Twojej bibliotece używa tych samych plików, więc nie zostały usunięte."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Outro livro da sua biblioteca usa os mesmos arquivos, então eles não foram apagados."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Другая книга в вашей библиотеке использует те же файлы, поэтому они не удалены."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "En annan bok i ditt bibliotek använder samma filer, så de raderades inte."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "หนังสืออีกเล่มในไลบรารีของคุณใช้ไฟล์ชุดเดียวกัน จึงไม่ได้ลบไฟล์เหล่านั้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitaplığınızdaki başka bir kitap aynı dosyaları kullanıyor, bu yüzden silinmediler."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Інша книга у вашій бібліотеці використовує ті самі файли, тому їх не видалено."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آپ کی لائبریری کی ایک اور کتاب یہی فائلیں استعمال کرتی ہے، اس لیے انہیں حذف نہیں کیا گیا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Một cuốn sách khác trong thư viện của bạn dùng cùng các tệp này, nên chúng không bị xóa."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "你资料库中的另一本图书使用相同的文件，因此这些文件未被删除。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "你書庫中的另一本書籍使用相同的檔案，因此這些檔案未被刪除。"
+          }
+        }
+      }
+    },
     "removal.playbackStops" : {
       "comment" : "Last sentence of the iPhone's question before books, podcast episodes, or a whole podcast feed are deleted, while one of them is playing: deleting it stops the playback. Also the last sentence of the VoiceOver hint of two buttons, Replace Existing and Remove Download, while the book in question is playing. %@ is the title of the one that is playing.",
       "extractionState" : "manual",
@@ -887049,6 +887169,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "已保留原始檔案。"
+          }
+        }
+      }
+    },
+    "zipImportResult.originalKeptUnproven" : {
+      "comment" : "Last sentence of the alert about a ZIP batch: the ZIP file was neither deleted nor offered for deletion, although the setting After Importing a Book asks for that, because a book in it was skipped as already in the library and TextMouth could not check that the library really has all of it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تم الاحتفاظ بالملف الأصلي، لأن TextMouth لم يتمكن من التأكد من أن مكتبتك تحتوي بالفعل على كل ما فيه."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "মূল ফাইলটি রাখা হয়েছে, কারণ এর সবকিছু আপনার লাইব্রেরিতে আগে থেকেই আছে কি না, TextMouth তা নিশ্চিত করতে পারেনি।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Originaldatei wurde behalten, weil TextMouth nicht sicherstellen konnte, dass deine Bibliothek schon alles daraus enthält."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The original file was kept, because TextMouth couldn't make sure that your library already has everything in it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se conservó el archivo original, porque TextMouth no pudo comprobar que tu biblioteca ya tenga todo lo que contiene."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فایل اصلی نگه داشته شد، چون TextMouth نتوانست مطمئن شود که کتابخانه شما همه محتوای آن را از قبل دارد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le fichier d’origine a été conservé, car TextMouth n’a pas pu vérifier que votre bibliothèque contient déjà tout ce qu’il renferme."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "קובץ המקור נשמר, כי TextMouth לא הצליח לוודא שכל מה שיש בו כבר נמצא בספרייה שלך."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "मूल फ़ाइल रखी गई, क्योंकि TextMouth यह पक्का नहीं कर सका कि इसका सब कुछ आपकी लाइब्रेरी में पहले से है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "File asli dipertahankan, karena TextMouth tidak dapat memastikan bahwa pustaka Anda sudah memiliki semua isinya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il file originale è stato conservato, perché TextMouth non ha potuto verificare che la tua libreria contenga già tutto ciò che c’è al suo interno."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "元のファイルは保持されました。その内容がすべてライブラリにすでにあることを TextMouth が確認できなかったためです。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 이 파일의 모든 내용이 보관함에 이미 있는지 확인할 수 없어 원본 파일을 유지했습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het originele bestand is bewaard, omdat TextMouth niet kon nagaan of je bibliotheek alles daaruit al bevat."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Oryginalny plik został zachowany, ponieważ TextMouth nie mógł upewnić się, że Twoja biblioteka ma już całą jego zawartość."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O arquivo original foi mantido, porque o TextMouth não conseguiu confirmar que a sua biblioteca já tem tudo o que há nele."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Исходный файл сохранён, так как TextMouth не удалось убедиться, что в вашей библиотеке уже есть всё его содержимое."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Originalfilen behölls, eftersom TextMouth inte kunde kontrollera att ditt bibliotek redan har allt som finns i den."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เก็บไฟล์ต้นฉบับไว้ เพราะ TextMouth ไม่สามารถยืนยันได้ว่าไลบรารีของคุณมีทุกอย่างในไฟล์นั้นอยู่แล้ว"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Orijinal dosya saklandı, çünkü TextMouth içindeki her şeyin kitaplığınızda zaten bulunduğundan emin olamadı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Оригінальний файл збережено, оскільки TextMouth не вдалося переконатися, що у вашій бібліотеці вже є весь його вміст."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اصل فائل رکھی گئی، کیونکہ TextMouth یہ یقینی نہیں بنا سکا کہ اس کا سب کچھ آپ کی لائبریری میں پہلے سے موجود ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tệp gốc đã được giữ lại, vì TextMouth không thể chắc chắn rằng thư viện của bạn đã có mọi thứ trong đó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "原始文件已保留，因为 TextMouth 无法确定你的资料库已包含其中的所有内容。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已保留原始檔案，因為 TextMouth 無法確定你的書庫已包含其中的所有內容。"
           }
         }
       }

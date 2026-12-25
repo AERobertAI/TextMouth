@@ -54,14 +54,14 @@ final class ImportStaging {
         directory = folder.appendingPathComponent(Self.freshName(), isDirectory: true)
     }
 
-    /// A staged package's name no other can have: `.import-`, a new UUID,
-    /// then `.tmb`. Replace Existing sets a replaced package aside under one
-    /// before deleting it (ST04, `DuplicateReplacement`), so that a deletion
-    /// stopped partway leaves only what every walk of the library passes
-    /// over and the next import into its folder removes
-    /// (`removeAbandoned(in:)`).
+    /// A staged package's name no other can have: `.import-`, a new UUID with
+    /// this device's mark (`ImportScratchSpace.freshUUID()`), then `.tmb`.
+    /// Replace Existing sets a replaced package aside under one before
+    /// deleting it (ST04, `DuplicateReplacement`), so that a deletion stopped
+    /// partway leaves only what every walk of the library passes over and the
+    /// next import into its folder removes (`removeAbandoned(in:)`).
     static func freshName() -> String {
-        "\(namePrefix)\(UUID().uuidString)\(nameSuffix)"
+        "\(namePrefix)\(ImportScratchSpace.freshUUID())\(nameSuffix)"
     }
 
     /// The staged package's directory name, which a staged `Book` uses as
@@ -180,20 +180,23 @@ final class ImportStaging {
 
     /// Removes the staged packages interrupted imports left directly in
     /// `folder`: directories named as staged packages that no import in
-    /// this process is building. Only an import names a directory that way,
+    /// this process is building, and that no other Mac sharing the library
+    /// may be building either (`ImportScratchSpace.isAbandoned(_:now:)`,
+    /// B253). Only an import names a directory that way,
     /// and an interrupted import can never be resumed, so each is removed
     /// with everything inside it and the removal is logged, naming it by its
     /// path inside this Mac's TextMouth folder or the data directory
     /// (`ImportScratchSpace.loggablePath`). Returns how many were removed.
     @discardableResult
-    static func removeAbandoned(in folder: URL) -> Int {
+    static func removeAbandoned(in folder: URL, now: Date = Date()) -> Int {
         let fileManager = FileManager.default
         let names = (try? fileManager.contentsOfDirectory(atPath: folder.path)) ?? []
         var removed = 0
         for name in names where isStagedPackageName(name) && !inUse.contains(name) {
             let leftover = folder.appendingPathComponent(name, isDirectory: true)
             let values = try? leftover.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-            guard values?.isDirectory == true, values?.isSymbolicLink != true else { continue }
+            guard values?.isDirectory == true, values?.isSymbolicLink != true,
+                  ImportScratchSpace.isAbandoned(leftover, now: now) else { continue }
             if removeStagedPackage(at: leftover) {
                 removed += 1
                 DiagnosticLog.event(

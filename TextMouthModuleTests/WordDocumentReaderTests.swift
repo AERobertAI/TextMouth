@@ -198,7 +198,9 @@ final class WordDocumentReaderTests: XCTestCase {
         for document in [builder.build(), floating.build()] {
             XCTAssertLessThan(document.count, 50_000)
             try DocumentByteLimit.$current.withValue(50_000) {
-                XCTAssertThrowsError(try body(of: document)) { XCTAssertTrue($0 is DocumentTooLargeError, "\($0)") }
+                XCTAssertThrowsError(try WordDocumentReader.html(from: document, includesPages: false)) {
+                    XCTAssertTrue($0 is DocumentTooLargeError, $0.localizedDescription)
+                }
             }
         }
     }
