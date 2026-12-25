@@ -378,6 +378,31 @@ final class PageNavigationTests: XCTestCase {
         }
     }
 
+    /// A held key says it once, at the press, and not again over the book at each repeat that the skip's debounce lets
+    /// through: from the key press, through the manager's post, to the reader's words.
+    func testAHeldSkipKeyInAnAudiobookSaysItOnce() throws {
+        let settings = try makeIsolatedSettings("held-skip")
+        settings.skipForwardUnit = .sentence
+        let center = NotificationCenter()
+        let reader = makePagedReader(pages: [], settings: settings, format: .audio, notificationCenter: center)
+        defer { reader.close() }
+        let manager = KeyboardShortcutManager(
+            userDefaults: makeSandboxedPreferences("held-skip-keys"), installsEventMonitor: false, notificationCenter: center
+        )
+        let window = makeShortcutWindow(.reader)
+        let presses: [(isRepeat: Bool, words: String?)] = [
+            (false, ReaderViewModel.noTextUnitsInAudiobookAnnouncement), (true, nil), (true, nil),
+        ]
+        for (isRepeat, words) in presses {
+            reader.lastAnnouncement = nil
+            reader.lastSkipTime = .distantPast
+            let press = try ShortcutKeyPresses.keyDown(keyCode: 37, characters: "l", modifiers: [], isRepeat: isRepeat)
+            XCTAssertTrue(manager.handleKeyEvent(press, keyWindow: window, firstResponder: nil))
+            XCTAssertNotEqual(reader.lastSkipTime, .distantPast, "the skip never ran")
+            XCTAssertEqual(reader.lastAnnouncement, words)
+        }
+    }
+
     /// In a book without pages every page command says so and moves nothing.
     func testABookWithoutPagesSaysSoAndMovesNothing() {
         let reader = makePagedReader(pages: [])
@@ -546,7 +571,8 @@ extension XCTestCase {
     /// `pages` placed as chapters hold them, read from memory: nothing plays,
     /// and nothing is read from disk. `chapterZeroText` gives chapter One
     /// words of its own, and `substitutions` gives the reader text
-    /// substitution rules of its own; without them it uses the app's.
+    /// substitution rules of its own; without them it uses the app's. It hears
+    /// commands on `notificationCenter`.
     @MainActor
     func makePagedReader(
         pages: [PageBreak],
@@ -554,7 +580,8 @@ extension XCTestCase {
         settings: SettingsViewModel? = nil,
         chapterZeroText: String = String(repeating: "word ", count: 40),
         substitutions: [SubstitutionRule]? = nil,
-        format: BookFormat = .txt
+        format: BookFormat = .txt,
+        notificationCenter: NotificationCenter = .default
     ) -> ReaderViewModel {
         let book = Book(
             title: "Paged Book",
@@ -570,7 +597,8 @@ extension XCTestCase {
             settingsViewModel: settings ?? ((try? makeIsolatedSettings("page-reader")) ?? SettingsViewModel(initializeServices: false)),
             // A service of the test's own, which reads and writes no rule
             // file; nil keeps the app's.
-            substitutionService: substitutions.map { TextSubstitutionService(rules: $0) }
+            substitutionService: substitutions.map { TextSubstitutionService(rules: $0) },
+            notificationCenter: notificationCenter
         )
         reader.silenceSpeechForTesting()
         // Pages are held by their chapter with a chapter index of 0, as the

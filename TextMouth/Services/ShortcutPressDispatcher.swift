@@ -130,6 +130,8 @@ final class ShortcutPressDispatcher {
         /// The window the key was pressed in, where the action acts; nil
         /// when none was key.
         let window: PlatformWindow?
+        /// Whether a held key's automatic repeat triggered it, not a press.
+        var isRepeat = false
     }
 
     // MARK: State
@@ -247,7 +249,7 @@ final class ShortcutPressDispatcher {
             // A held key repeats its single action, unless the key has a
             // double action, whose presses its repeats would fake.
             if match.actions.double == nil, let single = match.actions.single {
-                trigger(single, binding: match.stroke, shiftHeld: match.shiftHeld, window: press.window)
+                trigger(single, binding: match.stroke, shiftHeld: match.shiftHeld, window: press.window, isRepeat: true)
             }
             return true
         }
@@ -362,9 +364,12 @@ final class ShortcutPressDispatcher {
         )
     }
 
-    /// Posts `action`, triggered by `binding` in `window`.
-    private func trigger(_ action: ShortcutAction, binding: KeyBinding, shiftHeld: Bool, window: PlatformWindow?) {
-        perform(Trigger(action: action, binding: binding, shiftHeld: shiftHeld, window: window))
+    /// Posts `action`, triggered by `binding` in `window`, by a held key's
+    /// repeat when `isRepeat`.
+    private func trigger(
+        _ action: ShortcutAction, binding: KeyBinding, shiftHeld: Bool, window: PlatformWindow?, isRepeat: Bool = false
+    ) {
+        perform(Trigger(action: action, binding: binding, shiftHeld: shiftHeld, window: window, isRepeat: isRepeat))
     }
 }
 

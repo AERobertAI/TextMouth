@@ -817,12 +817,16 @@ final class KeyboardShortcutManager: ObservableObject {
 
 #endif
     /// Posts the action `trigger` names, with the window it was pressed in,
-    /// so that only that window acts (`WindowCommandRouting`), and whether
-    /// Shift was held beyond the binding's own modifiers.
+    /// so that only that window acts (`WindowCommandRouting`), whether Shift
+    /// was held beyond the binding's own modifiers, and whether the key is
+    /// held down and repeats.
     private func post(_ trigger: ShortcutPressDispatcher.Trigger) {
         var userInfo: [String: Any] = ["action": trigger.action.rawValue]
         if trigger.shiftHeld {
             userInfo["shiftHeld"] = true
+        }
+        if trigger.isRepeat {
+            userInfo["isRepeat"] = true
         }
         if let window = trigger.window {
             userInfo["sourceWindow"] = window

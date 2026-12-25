@@ -129,7 +129,8 @@ extension ReaderViewModel {
     /// both) without dropping a deliberate second press.
     /// `lastSkipTime` is updated BEFORE running the skip so a re-entrant
     /// call inside the same main-loop tick is reliably blocked.
-    func skipForward(useShiftUnit: Bool = false) {
+    /// `isRepeat` says that the key is held down (`performSkip`).
+    func skipForward(useShiftUnit: Bool = false, isRepeat: Bool = false) {
         guard acquireSkipToken() else { return }
         cancelWhereAmIIfActive()
         soundEffectService?.play(for: .skipForward)
@@ -139,12 +140,12 @@ extension ReaderViewModel {
             useSecondary: useShiftUnit
         )
         DiagnosticLog.trace(.playback, "skipForward called, unit=\(unit.rawValue) shift=\(useShiftUnit)")
-        performSkip(unit: unit, forward: true)
+        performSkip(unit: unit, forward: true, isRepeat: isRepeat)
     }
 
     /// Skip backward by the configured unit (or shift-unit if shift is held).
     /// Debounces rapid-fire calls. See `skipForward` for the rationale.
-    func skipBackward(useShiftUnit: Bool = false) {
+    func skipBackward(useShiftUnit: Bool = false, isRepeat: Bool = false) {
         guard acquireSkipToken() else { return }
         cancelWhereAmIIfActive()
         soundEffectService?.play(for: .skipBackward)
@@ -154,7 +155,7 @@ extension ReaderViewModel {
             useSecondary: useShiftUnit
         )
         DiagnosticLog.trace(.playback, "skipBackward called, unit=\(unit.rawValue) shift=\(useShiftUnit)")
-        performSkip(unit: unit, forward: false)
+        performSkip(unit: unit, forward: false, isRepeat: isRepeat)
     }
 
     /// Atomically check the debounce window and update `lastSkipTime`.
@@ -229,7 +230,10 @@ extension ReaderViewModel {
     /// 2026 (question 14). A skip made while that replay plays is part of it,
     /// a structural one too, though it jumps (`navigateTo`), which ends a
     /// replay.
-    func performSkip(unit: SkipUnit, forward: Bool) {
+    ///
+    /// `isRepeat` is a held key's: a skip that can't be made says so at the
+    /// press, and not again over the book for as long as the key is down.
+    func performSkip(unit: SkipUnit, forward: Bool, isRepeat: Bool = false) {
         DiagnosticLog.trace(.playback, "performSkip unit=\(unit.rawValue) forward=\(forward) wpm=\(speechService.wordsPerMinute)")
         guard !(forward && cursorRestsAtEnd) else {
             DiagnosticLog.trace(.playback, "performSkip: the book rests at its end; a forward skip stays there")
@@ -238,7 +242,7 @@ extension ReaderViewModel {
         // An audiobook has no words to find a sentence or a paragraph in, so
         // the skip says that and moves nothing, never silence (B160).
         guard !(isAudioBook && (unit == .sentence || unit == .paragraph)) else {
-            announceToVoiceOver(Self.noTextUnitsInAudiobookAnnouncement)
+            if !isRepeat { announceToVoiceOver(Self.noTextUnitsInAudiobookAnnouncement) }
             return
         }
         // Taken before the skip: a structural skip jumps (`navigateTo`),
