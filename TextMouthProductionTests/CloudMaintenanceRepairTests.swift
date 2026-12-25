@@ -336,9 +336,16 @@ final class CloudMaintenanceRepairTests: CloudMaintenanceTestCase {
         }
     }
 
-    /// The tracks of an audiobook are unlocked too, which no row names (FU97).
-    func testLockedTracksAreUnlockedInTheirPackage() throws {
-        var book = try makePackagedBook()
+    /// The launch unlocks the files that no row names too, in the background: an audiobook's tracks, and the page file
+    /// beside a Kindle book (FU97).
+    @MainActor
+    func testTheOtherLockedFilesAreUnlockedAtLaunch() throws {
+        var kindle = try makePackagedBook(title: "Kindle")
+        kindle.format = .mobi
+        let pages = kindle.tmbDirectory.appendingPathComponent("source.apnx")
+        try Data("pages".utf8).write(to: pages)
+        try lock(pages)
+        var book = try makePackagedBook(title: "Tracks")
         let tracks = book.tmbDirectory.appendingPathComponent("audio/Side A", isDirectory: true)
         try FileManager.default.createDirectory(at: tracks, withIntermediateDirectories: true)
         let track = tracks.appendingPathComponent("01.mp3")
@@ -348,10 +355,11 @@ final class CloudMaintenanceRepairTests: CloudMaintenanceTestCase {
         try lock(track)
         try lock(tracks)
 
-        LibraryViewModel.unlockPackages(of: [book])
+        makeModel(with: [book, kindle]).migrateOldBooksIfNeeded(access: cloud.access)
 
-        XCTAssertFalse(SavedFile.isLocked(tracks))
-        XCTAssertFalse(SavedFile.isLocked(track))
+        for item in [pages, tracks, track] {
+            XCTAssertTrue(eventually(within: 10) { !SavedFile.isLocked(item) }, item.lastPathComponent)
+        }
     }
 
     /// Locks `item` as the Finder's Get Info does, until the test ends.

@@ -310,8 +310,9 @@ extension LibraryViewModel {
     ///
     /// A file that is here is unlocked where an older TextMouth left it locked
     /// (`unlockFile(of:)`). A package can hold other locked files, which no row
-    /// names, such as an audiobook's tracks. They can be thousands, so those
-    /// are looked at in the background (`unlockPackages(of:)`).
+    /// names, such as an audiobook's tracks or a Kindle book's page file. They
+    /// can be thousands, so those are looked at in the background
+    /// (`unlockPackages(of:)`).
     private func repairStaleFilePaths(access: MaintenanceFileAccess, skips: CloudSkips) -> Bool {
         var books = library.books
         var changed = false
@@ -331,7 +332,7 @@ extension LibraryViewModel {
             let found = presence(of: book.bookFileURL)
             if found == .present {
                 Self.unlockFile(of: book)
-                if [.audio, .daisy, .rtfd, .braille].contains(book.format) { booksOfManyFiles.append(book) }
+                if [.audio, .braille, .daisy, .mobi, .rtfd].contains(book.format) { booksOfManyFiles.append(book) }
             }
             guard found == .absent else { continue }
             var row = book
