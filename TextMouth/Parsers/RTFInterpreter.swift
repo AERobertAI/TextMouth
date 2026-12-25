@@ -102,6 +102,26 @@ package struct RTFInterpreter {
     /// Whether some paragraph is a heading by its style or outline level.
     private var hasNamedHeading = false
 
+    // MARK: Pictures and shapes
+
+    /// What one shape or picture says of itself.
+    private struct ShapeDescription {
+        var description = ""
+        var isHidden = false
+        /// Whether it has a text box, whose words are read instead.
+        var holdsWords = false
+    }
+    /// The shapes of the picture or drawing being read, in order.
+    private var shapes: [ShapeDescription] = []
+    /// How many text boxes waited when the drawing began: its own
+    /// description is read before the words of the boxes it holds.
+    private var shapeBoxIndex = 0
+    /// The property of a shape being read.
+    private var propertyName = ""
+    private var propertyValue = ""
+    /// The longest property value kept: a description is a sentence or two.
+    private static let longestDescription = 16_384
+
     // MARK: Notes
 
     /// What was in hand when a footnote, an endnote, or a shape's text box
@@ -114,6 +134,9 @@ package struct RTFInterpreter {
         var lastParagraphProperties: RTFParagraphProperties
         /// Whether it is a text box, not a note.
         var isBox: Bool
+        /// The drawing around it, which a picture inside must not replace.
+        var shapes: [ShapeDescription]
+        var shapeBoxIndex: Int
     }
     /// What was set aside while a note or a text box is read, the innermost
     /// last; empty when neither is. A text box holds at most one note (the
@@ -311,8 +334,18 @@ package struct RTFInterpreter {
         // place when the shape is in a note or another box). A shape in a
         // header or a footer is skipped with its text box.
         if state.destination == .shape, name == "shptxt" || name == "dptxbxtext" {
+            if !shapes.isEmpty { shapes[shapes.count - 1].holdsWords = true }
             return isReadingSideText ? .body : .box
         }
+        // Each shape of a drawing begins with its own instructions, and its
+        // properties, as a picture's, are a name and a value.
+        if state.destination == .shape, name == "shpinst" { shapes.append(ShapeDescription()) }
+        if state.destination == .shape || state.destination == .picture {
+            if name == "sn" { return .propertyName }
+            if name == "sv" { return .propertyValue }
+        }
+        // A picture given as a property's value (a shape's own image) is data.
+        if state.destination == .propertyValue, name == "pict" { return .skipped }
         if state.destination.isUnread { return nil }
         // A note is read where the body or a text box is read: not inside the
         // title, a list marker, or another note, and only when a person who
@@ -340,12 +373,40 @@ package struct RTFInterpreter {
         return starred ? .skipped : nil
     }
 
+    /// The drawing or picture that began inside `parent` ends: what its
+    /// shapes are read as is written. A picture in the line is read where it
+    /// stands; a floating shape is read right after the paragraph that holds
+    /// its anchor, as a text box is (in a note or a box, where it stands).
+    private mutating func writeDescriptions(floating: Bool) throws {
+        let words = PictureMarkdown.unrepeated(
+            shapes.filter { !$0.isHidden && !$0.holdsWords }.map { PictureMarkdown.words(description: $0.description) }
+        )
+        shapes = []
+        guard !words.isEmpty, !state.isUnreadRun else { return }
+        if floating && !isReadingSideText {
+            let blocks = words.map { RTFBlock.paragraph(RTFParagraph(inlines: [.picture($0)])) }
+            pendingBoxBlocks.insert(contentsOf: blocks, at: min(shapeBoxIndex, pendingBoxBlocks.count))
+        } else {
+            lastParagraphProperties = state.paragraph
+            for words in words { try builder.appendPicture(words) }
+        }
+    }
+
     /// The group just begun is a destination of this kind.
     private mutating func beginDestination(_ destination: RTFDestination) {
+        // A drawing or picture that stands in the text begins a new list of shapes.
+        if (destination == .shape || destination == .picture), stack.last?.destination.isBody == true {
+            shapes = [ShapeDescription()]
+            shapeBoxIndex = pendingBoxBlocks.count
+        }
         state.destination = destination
         switch destination {
         case .title, .author:
             infoText = ""
+        case .propertyName:
+            propertyName = ""
+        case .propertyValue:
+            propertyValue = ""
         case .listText:
             markerText = ""
         case .note:
@@ -367,7 +428,8 @@ package struct RTFInterpreter {
     /// is held until that is known (`holdsNoteMark`).
     private mutating func beginSideText(isBox: Bool) {
         bodiesInHand.append(BodyInHand(
-            builder: builder, listMarker: listMarker, lastParagraphProperties: lastParagraphProperties, isBox: isBox
+            builder: builder, listMarker: listMarker, lastParagraphProperties: lastParagraphProperties, isBox: isBox,
+            shapes: shapes, shapeBoxIndex: shapeBoxIndex
         ))
         builder = RTFBlockBuilder(includesPages: false, limit: builder.limit, budget: builder.remainingBudget)
         listMarker = nil
@@ -424,6 +486,8 @@ package struct RTFInterpreter {
         builder = saved.builder
         listMarker = saved.listMarker
         lastParagraphProperties = saved.lastParagraphProperties
+        shapes = saved.shapes
+        shapeBoxIndex = saved.shapeBoxIndex
         try builder.spend(spent)
         if saved.isBox {
             pendingBoxBlocks.append(contentsOf: blocks)
@@ -457,11 +521,26 @@ package struct RTFInterpreter {
             listTable.finish()
         case .styleEntry:
             finishStyle()
+        case .shape, .picture:
+            if parent.isBody { try writeDescriptions(floating: destination == .shape) }
+        case .propertyValue:
+            readShapeProperty()
         case .attachment:
             // The one character after an attachment stands for it.
             pendingSkip = 1
         default:
             break
+        }
+    }
+
+    /// The property just read, of the latest shape: its description, or that
+    /// it is hidden.
+    private mutating func readShapeProperty() {
+        guard !shapes.isEmpty else { return }
+        switch propertyName.trimmingCharacters(in: .whitespaces) {
+        case "wzDescription": shapes[shapes.count - 1].description = propertyValue
+        case "fHidden": shapes[shapes.count - 1].isHidden = propertyValue.trimmingCharacters(in: .whitespaces) == "1"
+        default: break
         }
     }
 
@@ -544,7 +623,7 @@ package struct RTFInterpreter {
     /// Whether the text of this group is read by nothing.
     private var isIgnoringText: Bool {
         switch state.destination {
-        case .skipped, .attachment, .shape, .fontTable, .styleSheet, .listTable, .info: return true
+        case .skipped, .attachment, .shape, .picture, .fontTable, .styleSheet, .listTable, .info: return true
         default: return false
         }
     }
@@ -590,6 +669,10 @@ package struct RTFInterpreter {
             if infoText.count < Self.longestName { infoText += text }
         case .styleEntry:
             if styleName.count < Self.longestName { styleName += text }
+        case .propertyName:
+            if propertyName.count < Self.longestName { propertyName += text }
+        case .propertyValue:
+            if propertyValue.utf8.count < Self.longestDescription { propertyValue += text }
         default:
             break
         }
@@ -687,7 +770,7 @@ package struct RTFInterpreter {
     /// A control word, by where it stands.
     private mutating func handleWord(_ name: String, _ parameter: Int?) throws {
         switch state.destination {
-        case .skipped, .attachment, .shape, .styleSheet, .info:
+        case .skipped, .attachment, .shape, .picture, .styleSheet, .info:
             return
         case .fontTable:
             readFontWord(name, parameter)
@@ -695,7 +778,7 @@ package struct RTFInterpreter {
             readStyleWord(name, parameter)
         case .listTable:
             readListWord(name, parameter)
-        case .body, .note, .box, .listText, .title, .author:
+        case .body, .note, .box, .listText, .title, .author, .propertyName, .propertyValue:
             if name == "tab", state.destination.isBody, !state.isUnreadRun,
                let bullet = builder.takeBulletMark(from: TextutilHTMLStructure.bulletCharacters) {
                 // A bullet and a tab begin a list item, as writers without

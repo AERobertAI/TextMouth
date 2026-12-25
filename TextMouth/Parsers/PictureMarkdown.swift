@@ -266,6 +266,15 @@ package enum PictureMarkdown {
         return ""
     }
 
+    /// `words`, what the shapes of a drawing are read as, in order, without
+    /// the empty ones and without one that only repeats the one before it (a
+    /// group and its only picture, say).
+    package static func unrepeated(_ words: [String]) -> [String] {
+        words.reduce(into: []) { said, words in
+            if !words.isEmpty && said.last != words { said.append(words) }
+        }
+    }
+
     /// The HTML element of a picture read as `words`, for a reader that writes
     /// HTML: the shared converter makes of it what it makes of a web page's
     /// picture (`image(_:source:)`), so the Pictures setting applies.

@@ -1718,11 +1718,7 @@ private struct DOCXDrawing {
         guard !whole.isSilenced else { return [] }
         let own = whole.words
         let parts = shapes.filter { !$0.holdsWords }.map(\.words).filter { !$0.isEmpty }
-        if isVML || isGroup {
-            return ([own] + parts).filter { !$0.isEmpty }.reduce(into: []) { said, words in
-                if said.last != words { said.append(words) }
-            }
-        }
+        if isVML || isGroup { return PictureMarkdown.unrepeated([own] + parts) }
         if holdsWords { return [] }
         return own.isEmpty ? Array(parts.prefix(1)) : [own]
     }

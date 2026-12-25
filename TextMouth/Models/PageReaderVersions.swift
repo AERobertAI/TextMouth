@@ -144,8 +144,9 @@ enum PageReaderVersions {
             // read, a list item inside a table cell is a list in the Markdown
             // (the reading text leaves every list's number out), footnotes
             // and endnotes are read after the text, and a shape's text box
-            // right after the paragraph that holds it.
-            return "1.2.0"
+            // right after the paragraph that holds it. At "1.3.0" a picture or
+            // shape is read as its description (DR35).
+            return "1.3.0"
         case .doc:
             // Word 97-2003 is read by TextMouth's own reader (FMT47) from
             // "1.1.0", which finds the pages and the headings by the
