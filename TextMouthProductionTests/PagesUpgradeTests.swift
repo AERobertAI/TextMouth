@@ -684,6 +684,59 @@ final class PagesUpgradeTests: XCTestCase {
         }
     }
 
+    /// An OpenDocument text and a slide deck from before their pictures were
+    /// marked (B257) are read again at the next launch. The words, and so every
+    /// place and page, are what they were, but for a description that is only the
+    /// name of a picture's file, which is gone: a position within a description,
+    /// a bookmark after the file's name, and a skipped heading stay on their
+    /// words. A text the user edited stays as it is.
+    func testBooksWhosePicturesAreMarkedNowKeepTheirPlaces() async throws {
+        func picture(_ words: String) -> String { "<draw:frame><draw:image/><svg:desc>\(words)</svg:desc></draw:frame>" }
+        let document = "<text:h text:outline-level=\"1\">The Quay</text:h><text:p>Low water.\(picture("A crane over the quay"))</text:p>"
+            + "<text:h text:outline-level=\"1\">The Mole</text:h><text:p>Mind the steps.\(picture("mole.png"))</text:p><text:p>Berth nine is dry.</text:p>"
+        let slides = [
+            pptxTitle("The Quay") + pptxShape(pptxParagraph("Low water.")) + pptxPicture(description: "A crane over the quay"),
+            pptxTitle("The Mole") + pptxShape(pptxParagraph("Mind the steps.")) + pptxPicture(description: "mole.png")
+                + pptxShape(pptxParagraph("Berth nine is dry.")),
+        ].map { pptxSlideXML($0) }
+        // What the readers wrote before: each description a plain paragraph, a file's name too.
+        let unmarked: @Sendable (String) -> String = {
+            $0.replacingOccurrences(of: "!\\[([^\\]]*)\\]\\(<>\\)", with: "$1", options: .regularExpression)
+                .replacingOccurrences(of: "Mind the steps.", with: "Mind the steps.\n\nmole.png")
+        }
+        let places = FixturePlaces(position: "over the quay", bookmark: "nine is dry", skippedHeading: "The Mole")
+        for (format, earlier) in [(BookFormat.odt, "1.1.0"), (.slides, "1.0.0")] {
+            for isEdited in [false, true] {
+                let what = "\(format), edited: \(isEdited)"
+                let world = try makeIntegrationWorld("Pages Upgrade Marked Pictures \(format) \(isEdited)")
+                let fixture = try makeBookBeforePages(
+                    file: format == .odt ? makeODT(body: document) : makePPTXPackage(slides: slides), places: places,
+                    withPages: true, changingText: unmarked, recordingEdit: isEdited, stamp: earlier, in: world
+                )
+                XCTAssertEqual(fixture.book.format, format)
+                XCTAssertEqual(fixture.oldText.chapters.flatMap(\.pictures), [], what)
+
+                await runBatch(in: world)
+
+                let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+                let content = try MarkdownCacheService.loadFromCache(for: row)
+                assertPlaces(of: row, areAt: places, in: content)
+                XCTAssertEqual(keptCopies(of: row), [], what)
+                XCTAssertEqual(content.pages.breaks.map(\.label), fixture.oldText.pages.breaks.map(\.label), what)
+                if isEdited {
+                    XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), fixture.bytes, what)
+                } else {
+                    XCTAssertEqual(
+                        content.chapters.map(\.text),
+                        fixture.oldText.chapters.map { $0.text.replacingOccurrences(of: "mole.png\n\n", with: "") }, what
+                    )
+                    XCTAssertEqual(content.chapters.flatMap(\.pictures).count, 1, what)
+                    XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: format), what)
+                }
+            }
+        }
+    }
+
     /// A batch that stopped after writing a textutil document's content.md
     /// with pages leaves it differing from its record. When the next
     /// launch's run for the pages fails, nothing says whether that text is
