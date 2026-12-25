@@ -761,6 +761,9 @@ def rerun_lost_jobs(cwd, commit, run, state, limit_minutes, progress, deadline=N
         state.setdefault("attempt", attempt + 1)
         lost, failed = _lost_and_failed(run, state)
         note["lost_again"] = lost
+    if failed:
+        # Record jobs that began and failed on the last re-run without reusing "failed", which means not re-run.
+        note["failed_after_rerun"] = failed
     return state, note
 
 

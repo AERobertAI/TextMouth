@@ -142,6 +142,10 @@ TOPIC_LIMIT = 200
 # After a remote train fails, how long the loop waits before it tries again, so that a
 # push that is refused or a GitHub that is down is not asked every few minutes.
 REMOTE_RETRY_MINUTES = 15
+# How many times a remote train puts its requests back in the queue when no test ran at all because GitHub gave its
+# jobs no runner even after the re-run (TL54). Two requeues (three trains, six GitHub attempts over ~2 hours) ride out
+# a runner shortage without looping forever.
+MAX_LOST_RUNNER_REQUEUES = 2
 # How often a loop with --soon looks at the queue, in seconds.
 SOON_POLL_SECONDS = 20
 # How long the loop waits after a train that found another train running or the heavy-work
@@ -746,6 +750,36 @@ def recover_missing_ios_from_logs(train_dir, run_id):
     return labels
 
 
+class LostRunnerFailure(github_run.RemoteFailure):
+    """Raised by remote_run_tests when no test ran at all because GitHub gave the run's jobs no runner (TL54)."""
+
+
+def lost_to_runner_pool(result, output, train_dir):
+    """Whether the remote run in `result` ran no test at all because GitHub never gave its jobs a runner, even after
+    the re-run (TL54). False when any Mac or iPhone test ran, any build failed (compile errors, failed iPhone build, or
+    a job that began and failed), or the failure cannot be tied to lost runners."""
+    rerun = result.get("rerun")
+    if not rerun or rerun.get("failed") or rerun.get("failed_after_rerun"):
+        return False
+    if not (rerun.get("lost_again") or (rerun.get("refused") and rerun.get("lost"))):
+        return False
+    mac_verdict, executed, failures, errors, crashed = summarize(output)
+    if not ran_no_tests(executed) or failures or errors or crashed:
+        return False
+    interface = remote_ios_ui_result(train_dir)
+    asked_ui = bool(interface) and interface[0] != IOS_UI_NOT_ASKED
+    if asked_ui:
+        ui_verdict, ui_executed, ui_failures, _ = interface
+        if ui_failures or (ui_executed and not ran_no_tests(ui_executed)):
+            return False
+    if mac_verdict == "PASSED" and (not asked_ui or interface[0] == "PASSED"):
+        return False
+    census = remote_ios_result(train_dir)
+    if census and (census[1] or ios_build_verdict(census) == "FAILED"):
+        return False
+    return True
+
+
 def remote_run_tests(merged, train_dir):
     """Runs the union of the merged requests' areas and classes on GitHub Actions;
     returns run-area's output, read from the run's summary, as run_tests does.
@@ -806,7 +840,15 @@ def remote_run_tests(merged, train_dir):
     if from_log:
         result["ios_from_log"] = from_log
         (train_dir / "remote.json").write_text(json.dumps(result, indent=2) + "\n")
-    return (train_dir / "run-summary.txt").read_text(encoding="utf-8", errors="replace")
+    output = (train_dir / "run-summary.txt").read_text(encoding="utf-8", errors="replace")
+    # TL54: when no test ran at all because GitHub gave the jobs no runner even after the re-run, put the requests back
+    # in the queue up to MAX_LOST_RUNNER_REQUEUES times instead of reporting a bogus FAILED.
+    if lost_to_runner_pool(result, output, train_dir) and all(
+            int(r.get("lost_runner_requeues", 0)) < MAX_LOST_RUNNER_REQUEUES for r in merged):
+        lost = result["rerun"].get("lost_again") or result["rerun"].get("lost") or []
+        raise LostRunnerFailure(f"no tests ran because GitHub gave {counted(len(lost), 'job')} no runner "
+                                f"even after the re-run ({'; '.join(lost)}): {result['url']}")
+    return output
 
 
 def keep_aside(path, stem, suffix):
@@ -1506,16 +1548,29 @@ def report_broken(train_id, train_dir, broken):
                     f"see {short_path(RESULTS / (agent + '.md'))}")
 
 
-def requeue(train_dir, excluded):
-    """Restore the old queue order, leaving even superseded copies of excluded requests in the train's archive."""
+def requeue(train_dir, excluded, lost_runner=False):
+    """Restore the old queue order, leaving even superseded copies of excluded requests in the train's archive.
+    When `lost_runner` is True, each requeued request's `lost_runner_requeues` count is raised by one so a runner
+    outage cannot loop the same request forever (TL54)."""
     QUEUE.mkdir(parents=True, exist_ok=True)
-    for path in sorted((train_dir / "requests").glob("*.json")):
-        if excluded and request_key(json.loads(path.read_text())) in excluded:
+    loaded = [(path, json.loads(path.read_text())) for path in sorted((train_dir / "requests").glob("*.json"))]
+    counts = {}
+    if lost_runner:
+        # Keep the highest count for each (agent, branch) so an older superseded file cannot lower it.
+        for _, request in loaded:
+            key = request_key(request)
+            counts[key] = max(counts.get(key, 0), int(request.get("lost_runner_requeues", 0)))
+    for path, request in loaded:
+        key = request_key(request)
+        if excluded and key in excluded:
             continue
+        if lost_runner:
+            request["lost_runner_requeues"] = counts[key] + 1
+            path.write_text(json.dumps(request, indent=2))
         path.rename(QUEUE / path.name)
 
 
-def give_up_remote(train_id, train_dir, requests, reason, broken=()):
+def give_up_remote(train_id, train_dir, requests, reason, broken=(), lost_runner=False):
     """Ends a remote train whose push or run failed, leaving nothing half done:
     requests without known compile errors go back in the queue, each agent is told, and
     the orchestrator gets a notice, and a second one naming the branches left out for
@@ -1523,7 +1578,7 @@ def give_up_remote(train_id, train_dir, requests, reason, broken=()):
     is harmless; the next push replaces it."""
     excluded = {request_key(request) for request, _ in broken}
     waiting = [request for request in requests if request_key(request) not in excluded]
-    requeue(train_dir, excluded)
+    requeue(train_dir, excluded, lost_runner=lost_runner)
     (train_dir / "remote-failure.txt").write_text(reason + "\n")
     RESULTS.mkdir(parents=True, exist_ok=True)
     for request in waiting:
@@ -1635,7 +1690,8 @@ def run_one_train(args):
                     # of that and reports the iPhone build its run made on GitHub, if the run made one.
                     census = remote_ios_result(train_dir) if remote else ios_census(train_dir)
             except github_run.RemoteFailure as failure:
-                give_up_remote(train_id, train_dir, requests, str(failure), broken)
+                give_up_remote(train_id, train_dir, requests, str(failure), broken,
+                               lost_runner=isinstance(failure, LostRunnerFailure))
                 return "failed"
         report(train_id, args.base, merged, conflicts, output, train_dir, census, broken, taken_back)
     finally:
