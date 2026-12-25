@@ -5402,6 +5402,19 @@ is_letter_with_s(const widechar *print, print_piece word, const capital_range *c
 			(print[word.i + 2] | 0x20) == 's' && before != '/' && (begins_word(before) || before == '"');
 }
 
+/* Whether the word that a hyphen joins to `word` has one cell, a letter's, in the contracted braille `t`, "A-do" ⠠⠁⠤⠙:
+   after a letter sign it would be that letter. */
+static int
+is_joined_to_word_sign(const widechar *print, int count, const translation *t, print_piece word) {
+	int sign = word.end + 1;
+	if (word.next + 2 >= count || !is_print_letter(print[word.next + 2]) || sign >= t->length || t->chars[word.end] != CELL_36 ||
+			!is_letter_cell(t->chars[sign])) return 0;
+	/* Only marks after it, and no "ea" and "m" as in "A-team" ⠠⠁⠤⠞⠂⠍. */
+	for (sign++; sign < t->length && t->chars[sign] != CELL_BLANK && t->chars[sign] != CELL_36; sign++)
+		if (is_upper_sign(t->chars[sign])) return 0;
+	return 1;
+}
+
 /*
  * Whether the a, i, or o `print[word.i]`, which one hyphen joins to more, means a letter,
  * "a-j", "A-frame", "Triple-A", and no word, "three-a-day", "A-hunting", "I-told-you-so".
@@ -5506,7 +5519,7 @@ is_last_letter(const widechar *print, int count, print_piece word) {
  *   alone (`is_last_letter`): "Vitamin C." came back as "Vitamin Can."
  */
 static int
-letter_sign(int rules, const widechar *print, int count, print_piece word, const capital_range *capitals) {
+letter_sign(int rules, const widechar *print, int count, const translation *t, print_piece word, const capital_range *capitals) {
 	widechar letter = print[word.i];
 	widechar before = word.i > 0 ? print[word.i - 1] : ' ';
 	widechar after = word.next < count ? print[word.next] : ' ';
@@ -5525,6 +5538,7 @@ letter_sign(int rules, const widechar *print, int count, print_piece word, const
 	if (letter > 'z' || strchr("AIOaio", (char)letter) == NULL) return 0;
 	if (is_compound_hyphen(print, word.next, count) || is_compound_hyphen(print, word.i - 1, count)) {
 		if (rules == RULES_AMERICAN && word.next + 1 < count && is_print_digit(print[word.next + 1])) return 1;
+		if (is_joined_to_word_sign(print, count, t, word)) return 0;
 		return is_joined_letter(print, count, word) ? 1 : -((letter | 0x20) == 'a' && begins_quotation(print, word.i));
 	}
 	if (rules == RULES_BRITISH) return (before == '(' && after == ')') || (before == '[' && after == ']');
@@ -5543,7 +5557,7 @@ put_word(int rules, const widechar *print, int count, const translation *t, prin
 		int next = word.next + 1;
 		int sign;
 		find_capitals(rules, print, count, word, capitals);
-		sign = letter_sign(rules, print, count, word, capitals);
+		sign = letter_sign(rules, print, count, t, word, capitals);
 		if (sign < 0 && word.start < word.end && t->chars[word.start] == CELL_56) word.start++;
 		put_capitals(print, t, word, capitals, sign > 0, out);
 		if (rules == RULES_AMERICAN && word.next == capitals->end && is_compound_hyphen(print, word.next, count) && next < count &&
