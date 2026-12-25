@@ -762,6 +762,292 @@ final class BraillePageAnalyzerTests: XCTestCase {
         XCTAssertEqual(structure.pages.map(\.firstCellOffset), [0, 19])
     }
 
+    /// In Unified English Braille ⠐ at a row's end divides a word or a number
+    /// where the print has no space, and ⠐⠐ where it has one (Guidelines for
+    /// Technical Material 2014, 17.2): the sign goes, and the next row goes on
+    /// wherever it begins. In a number the space is the number's own, ⠐
+    /// (Rules of Unified English Braille 2024, §6.10, its own examples here).
+    func testARowThatEndsInAContinuationSignGoesOnInTheNext() {
+        func text(_ first: String, _ second: String, indent: Int = 4) -> [BrailleBlock] {
+            BraillePageAnalyzer.structure(of: [[row(2, first), row(indent, second)]], formatted: true, code: .unified).blocks
+        }
+        for (first, second, whole) in [
+            ("at http3_/_/www4iceb4org_/\"", "ueb4html4", "at http3_/_/www4iceb4org_/ueb4html4"),
+            ("c3_*program files_*abc\"\"", "corpora;n", "c3_*program files_*abc corpora;n"),
+            ("#ajj1jjj1jjj1\"", "jjj1jjj^j,c4", "#ajj1jjj1jjj1jjj1jjj^j,c4"),
+            ("#ajj\"jjj\"jjj\"\"", "jjj\"jjj^j,c4", "#ajj\"jjj\"jjj\"jjj\"jjj^j,c4"),
+            // A letter after the space ends the number, and so does a word before it.
+            ("add #aj\"\"", ";a", "add #aj ;a"), ("#ajk\"\"", "bad", "#ajk bad"),
+            // ⠿ is "for" at an address's start, and no sign that is shown.
+            ("=um4boat4org_/\"", "ropes", "=um4boat4org_/ropes"),
+        ] {
+            for indent in [0, 2, 3, 4, 7] {
+                XCTAssertEqual(text(first.uppercased(), second.uppercased(), indent: indent), [paragraph(whole.uppercased())], "in cell \(indent + 1)")
+            }
+        }
+        // A sign alone, or shown as a sign (§3.13), divides nothing.
+        for shown in ["THE SIGN .=\"", "THE SIGN .=\"\"", "THE SIGN \""] {
+            XCTAssertEqual(text(shown, "IS A CELL", indent: 0), [paragraph(shown + " IS A CELL")])
+        }
+    }
+
+    /// In British braille ⠐ divides computer code where it has no space, and
+    /// marks a line of verse that runs over between two words, after the
+    /// hyphen of a divided one (British Braille 2004, 5.3.5, whose example
+    /// this is, and 9.7.6).
+    func testABritishContinuationSignDividesComputerCodeAndVerse() {
+        func structure(_ first: String, _ second: String, _ code: EnglishBrailleCode?) -> BrailleStructure {
+            BraillePageAnalyzer.structure(of: [[row(0, first), row(2, second)]], formatted: true, code: code)
+        }
+        let address = ",+HTTP3//WWW4W%4ORG/PUB/,WWW/TR/WD-", itsEnd = "XML-LANG-970331.HTML,+"
+        XCTAssertEqual(structure(address + "\"", itsEnd, .british).blocks, [paragraph(address + itsEnd)])
+        XCTAssertEqual(structure("AND SO !Y SAIL$\"", "AWAY", .british).blocks, [paragraph("AND SO !Y SAIL$ AWAY")])
+        XCTAssertEqual(structure("SEE ,+A!B4UK,+ AND SAIL\"", "AWAY", .british).blocks, [paragraph("SEE ,+A!B4UK,+ AND SAIL AWAY")])
+        // A line may break after a word that begins with ⠿; that sign before ⠐ alone shows ⠐.
+        XCTAssertEqual(structure("AND SO !Y =GET\"", "X ALL", .british).blocks, [paragraph("AND SO !Y =GET X ALL")])
+        XCTAssertEqual(structure("AND THE SIGN IS =\"", "ALONE", .british).blocks, [paragraph("AND THE SIGN IS =\" ALONE")])
+        let divided = structure("AND SO !Y SAI-\"", "L$ AWAY", .british)
+        XCTAssertEqual(divided.blocks, [paragraph("AND SO !Y SAI- L$ AWAY")])
+        XCTAssertEqual(divided.divisions, [BrailleDivision(blockIndex: 0, cellOffset: 15)])
+        // The cell is another thing in American braille and in other languages, and stays.
+        for code in [EnglishBrailleCode.american, nil] {
+            XCTAssertEqual(structure("AND SO !Y SAIL$\"", "AWAY", code).blocks, [paragraph("AND SO !Y SAIL$\" AWAY")])
+        }
+    }
+
+    /// A page that begins in a word divided by a continuation sign begins at
+    /// the word, since no page begins inside one.
+    func testAPageThatBeginsAfterAContinuationSignBeginsAtTheWord() {
+        let structure = BraillePageAnalyzer.structure(
+            of: [[row(2, "AT WWW4\"")], [row(0, "ICEB4\"")], [row(0, "ORG NOW")], [row(0, "AND ON")]], formatted: true, code: .unified
+        )
+        XCTAssertEqual(structure.blocks, [paragraph("AT WWW4ICEB4ORG NOW AND ON")])
+        XCTAssertEqual(structure.pages.map(\.firstCellOffset), [0, 3, 3, 20])
+    }
+
+    // MARK: Guide dots
+
+    /// A row of a contents page: `title` from cell `indent + 1`, and `number`
+    /// at the end of a line of 40 cells after guide dots, or after blanks
+    /// where there is no room for two.
+    private func entryRow(_ indent: Int, _ title: String, _ number: String) -> String {
+        let gap = 40 - indent - title.count - number.count
+        return row(indent, title + (gap < 4 ? String(repeating: " ", count: gap) : " " + String(repeating: "\"", count: gap - 2) + " ") + number)
+    }
+
+    /// Each entry of a contents page is an item with its page number, and the
+    /// guide dots are gone (Braille Formats 2016, §2.10.7; English Braille
+    /// American Edition, Rule III §15.b). A row without a page number ends six
+    /// cells early, so the word after it could have fitted; an entry with no
+    /// room for dots ends in the others' last cell.
+    func testTheEntriesOfAContentsPageAreItems() {
+        let rows = [
+            row(0, ",*APT]"), entryRow(0, ",PREFACE ,TO ! ,F/ ,$I;N", "XVII"), entryRow(0, ",=E^W TO ! ,SECOND ,$I;N ( ? ,BOOK", "XVIII"),
+            row(0, ",PREFACE TO ! ,?IRD ,$I;N ( !"), entryRow(2, ",BOOK", "XXIII"), row(0, ""), row(2, ",PR9CIPLES"),
+        ]
+        let items = [",PREFACE ,TO ! ,F/ ,$I;N XVII", ",=E^W TO ! ,SECOND ,$I;N ( ? ,BOOK XVIII", ",PREFACE TO ! ,?IRD ,$I;N ( ! ,BOOK XXIII"]
+        for code in [EnglishBrailleCode.unified, .american] {
+            XCTAssertEqual(
+                BraillePageAnalyzer.structure(of: [rows], formatted: true, code: code).blocks,
+                [paragraph(",*APT]")] + items.map { .listItem(depth: 1, text: cells($0)) } + [paragraph(",PR9CIPLES")]
+            )
+        }
+    }
+
+    /// Entries inside others begin two cells further in, and all of them run
+    /// over in one cell (§2.10.6b), over a page as well; the dots may have a
+    /// row of their own.
+    func testTheEntriesOfANestedContentsPageAreItemsOfTheirDepth() {
+        let structure = BraillePageAnalyzer.structure(of: [[
+            row(0, ",SEC;N #A ,BASIC ,PR9CIPLES &"), entryRow(4, ",G5]AL ,=MATS", "#A#A"),
+            entryRow(2, "#A4A ,FUNDA;TALS", "#A#A"), row(2, "#A4B ,TE*NICAL & ,SPECIALIZ$"), entryRow(4, ",MAT]IALS", "#A#C"),
+        ], [
+            row(2, "#A4C ,9TRODUC;N"), row(1, String(repeating: "\"", count: 34) + " #A#D"), entryRow(0, ",SEC;N #B", "#B#A"),
+        ]], formatted: true, code: .unified)
+        XCTAssertEqual(structure.blocks, [
+            .listItem(depth: 1, text: cells(",SEC;N #A ,BASIC ,PR9CIPLES & ,G5]AL ,=MATS #A#A")),
+            .listItem(depth: 2, text: cells("#A4A ,FUNDA;TALS #A#A")),
+            .listItem(depth: 2, text: cells("#A4B ,TE*NICAL & ,SPECIALIZ$ ,MAT]IALS #A#C")),
+            .listItem(depth: 2, text: cells("#A4C ,9TRODUC;N #A#D")), .listItem(depth: 1, text: cells(",SEC;N #B #B#A")),
+        ])
+    }
+
+    /// Guide dots lead over the gap to a column too (Rules of Unified English
+    /// Braille 2024, §16.5.1). Dots within a sentence are a blank to fill in,
+    /// and dots alone on a row lead nowhere; both stay, and so does all of it
+    /// in another language, where ⠐⠐⠐ is an ellipsis in Chinese.
+    func testGuideDotsAreLeftOutWhereTheyLeadOverAGap() {
+        func text(_ ascii: String, _ code: EnglishBrailleCode? = .unified) -> [BrailleBlock] {
+            BraillePageAnalyzer.structure(of: [[cells(ascii)]], formatted: true, code: code).blocks
+        }
+        XCTAssertEqual(text("AWAKE \"\"\"  AWOKE   AWOK5"), [paragraph("AWAKE AWOKE AWOK5")])
+        XCTAssertEqual(text("LI?IUM \"\"  ,LI \"\"  #C"), [paragraph("LI?IUM ,LI #C")])
+        XCTAssertEqual(text("  \"\"\"\"\"\" ,,ANGLO-"), [paragraph(",,ANGLO-")])
+        XCTAssertEqual(text(",MON\"D  \"\"\"\"\"\""), [paragraph(",MON\"D")])
+        XCTAssertEqual(text(",X IS \"\"\" O'CLOCK4 ,COME"), [paragraph(",X IS \"\"\" O'CLOCK4 ,COME")])
+        XCTAssertEqual(text("\"\"\""), [paragraph("\"\"\"")])
+        // *British Braille* (2004) has no guide dots either.
+        for code in [EnglishBrailleCode.british, nil] {
+            XCTAssertEqual(text("AWAKE \"\"\"  AWOKE", code), [paragraph("AWAKE \"\"\" AWOKE")])
+        }
+        // A word after dots is no page number, and ends no entry: the paragraph goes on.
+        let blank = [row(2, ",! KEY ( ! LAMP ROOM IS \"\"\" ="), row(0, "! BOYS4")]
+        XCTAssertEqual(
+            BraillePageAnalyzer.structure(of: [blank], formatted: true, code: .unified).blocks, [paragraph(",! KEY ( ! LAMP ROOM IS = ! BOYS4")]
+        )
+    }
+
+    /// A row with guide dots is no heading, centered or in cell 5 or 7, after a blank row either: it is an entry, or a row of a
+    /// table. Such a heading kept the dots, each read as "\5/".
+    func testARowWithGuideDotsIsNoHeading() {
+        let rows = [
+            (entryRow(4, ",MAT]IALS", "#A#C"), ",MAT]IALS #A#C"), (entryRow(4, "AWAKE", "AWOKE"), "AWAKE AWOKE"), (entryRow(6, "AWAKE", "AWOKE"), "AWAKE AWOKE"),
+            (row(10, "AWAKE  \"\"\"\"\"\"  AWOKE"), "AWAKE AWOKE"),
+        ]
+        for (row, text) in rows {
+            let page = [cells(",A LI/3"), "", row, "", rightAligned("#A")]
+            let blocks = BraillePageAnalyzer.structure(of: [page], formatted: true, code: .unified).blocks
+            XCTAssertEqual(blocks.map(\.text), [cells(",A LI/3"), cells(text)])
+            for case .heading in blocks { XCTFail("\(text) is a heading") }
+        }
+    }
+
+    // MARK: Paragraphs set in from the left
+
+    /// Two sentences and a bit, whose rows are laid out by `setIn(_:first:margin:)`.
+    private let setInText = "! LETT] WAS LEFT TO ! BOYS1 :O KEPT X 9 ! BOX UNDER ! /AIRS UNTIL NOBODY EV] ASK$ = X4 ,X WAS N A GD YE>4"
+
+    /// `text` in rows as full as 40 cells let them be, its first row after
+    /// `first` blank cells and the others after `margin`.
+    private func setIn(_ text: String, first: Int, margin: Int) -> [String] {
+        var rows = [String(repeating: " ", count: first)]
+        for word in text.split(separator: " ") {
+            let isEmpty = rows[rows.count - 1].allSatisfy { $0 == " " }
+            if !isEmpty, rows[rows.count - 1].count + 1 + word.count > 40 { rows.append(String(repeating: " ", count: margin) + word); continue }
+            rows[rows.count - 1] += (isEmpty ? "" : " ") + word
+        }
+        return rows.map(cells)
+    }
+
+    /// A paragraph set in from the left is one paragraph: blocked at its
+    /// margin, or with its first row two cells further in (Braille Formats
+    /// 2016, §9.2.2.d), as a transcriber's note is, "7-5" (§3.1.4). It was a
+    /// paragraph for each row, or a heading in cells 5 and 7.
+    func testAParagraphSetInFromTheLeftIsOneParagraph() {
+        let before = row(2, ",! BOYS WROTE BACK AT ONCE4")
+        let after = [row(2, ",NOBODY ANSW]$4"), "", rightAligned("#A")]
+        let first = paragraph(",! BOYS WROTE BACK AT ONCE4"), last = paragraph(",NOBODY ANSW]$4")
+        for margin in [2, 3, 4, 6, 8] {
+            for start in [margin, margin + 2] {
+                XCTAssertEqual(
+                    formattedStructure([before, ""] + setIn(setInText, first: start, margin: margin) + [""] + after).blocks,
+                    [first, paragraph(setInText), last], "cells \(start + 1)-\(margin + 1)"
+                )
+            }
+        }
+        // A blank row of as many blanks as the margin is a blank row still, at a book's start too.
+        for blankRow in ["", cells("    ")] {
+            XCTAssertEqual(
+                formattedStructure([blankRow] + setIn(setInText, first: 6, margin: 4) + [""] + after).blocks, [paragraph(setInText), last]
+            )
+        }
+        // A note stands right between two paragraphs, and may have two rows.
+        let note = "@.<,! LETT] IS %[N ON ! NEXT PAGE 9 BRL4@.>"
+        XCTAssertEqual(setIn(note, first: 6, margin: 4).count, 2)
+        XCTAssertEqual(formattedStructure([before] + setIn(note, first: 6, margin: 4) + after).blocks, [first, paragraph(note), last])
+    }
+
+    /// A transcriber's note between the speeches of a play leaves the speeches
+    /// apart: each is an item in cell 1 that runs over in cell 3.
+    func testASetInParagraphIsNoItemOfTheListAroundIt() {
+        let speeches = [",WOMAN ,MY P>5TS GET 9TO T[N NEXT WEEK1 S ,I NE$ YR HELP", ",E?AN ,SUP]B4", ",WOMAN ,GD4"]
+        let rows = setIn(speeches[0], first: 0, margin: 2) + speeches.dropFirst().map(cells)
+        let structure = formattedStructure([row(2, ",S X 2GAN4")] + setIn(setInText, first: 6, margin: 4) + rows + ["", rightAligned("#A")])
+        XCTAssertEqual(structure.blocks, [paragraph(",S X 2GAN4"), paragraph(setInText)] + speeches.map(paragraph))
+    }
+
+    /// The number of a section in the middle of a page's last line, as BANA's
+    /// own books have it, takes nothing from the next page, whose first row is
+    /// a title in cell 1. One that ends in full and goes on there still does.
+    func testALastLineSetInBesideThePageNumberTakesNoTitleFromTheNextPage() {
+        /// The blocks of a page whose last line has `foot` in it, and a page that begins with `top`.
+        func blocks(foot: String, top: String) -> [BrailleBlock] {
+            let first = setIn(setInText, first: 6, margin: 4) + [rightAligned("#AE", text: foot)]
+            let second = [row(0, top), row(2, ",USE ! PROSE PLAY =MAT4"), rightAligned("#AF")]
+            return BraillePageAnalyzer.structure(of: [first, second], formatted: true).blocks
+        }
+        let foot = "#AD4H4B", title = "#AD4I ,9T]VIEWS", blank = String(repeating: " ", count: 16), long = "! ROPES ( ! PI] &"
+        XCTAssertEqual(blocks(foot: blank + foot, top: title), [paragraph(setInText), paragraph(foot), paragraph(title), paragraph(",USE ! PROSE PLAY =MAT4")])
+        XCTAssertEqual(blocks(foot: blank + long, top: "LADD]S"), [paragraph(setInText), paragraph(long + " LADD]S"), paragraph(",USE ! PROSE PLAY =MAT4")])
+    }
+
+    /// It goes on over a page, whose first row then goes on the paragraph.
+    func testAParagraphSetInFromTheLeftGoesOnOverAPage() {
+        let text = setInText + " " + setInText, rows = setIn(text, first: 4, margin: 4)
+        for cut in 3..<rows.count {
+            let structure = BraillePageAnalyzer.structure(
+                of: [[row(2, ",! BOYS WROTE BACK4"), ""] + rows.prefix(cut), rows.suffix(from: cut) + ["", row(2, ",S4")]], formatted: true
+            )
+            XCTAssertEqual(structure.blocks, [paragraph(",! BOYS WROTE BACK4"), paragraph(text), paragraph(",S4")], "after \(cut) rows")
+            XCTAssertEqual(structure.pages.last?.firstBlockIndex, 1)
+        }
+    }
+
+    /// Rows of one indent that are not one paragraph stay what they were:
+    /// paragraphs of one row that each end a sentence, as talk does, though
+    /// each is full; rows with room for the next one's first word; and a long
+    /// heading in cell 5, with its text below it. So do an index's items with
+    /// smaller ones, rows with columns, and a page's running head. Rows
+    /// without end that are none are looked over once, not once for each.
+    func testRowsOfOneIndentThatAreNoParagraphStayApart() {
+        let talk = ["8,WE LEFT ! ROPES ON ! PI] LA/ NI<T40", "8,!N :O TOOK !M1 AND :]E >E !Y N[80", "8,ASK ! BOYS40"]
+        XCTAssertEqual(formattedStructure([row(0, ",S X 2GAN4"), ""] + talk.map { row(2, $0) }).blocks, [paragraph(",S X 2GAN4")] + talk.map(paragraph))
+        let short = ["! LI<T", "! KEY ( ! DOOR 2L ! LAMP ROOM /AIR", "! ROPES"]
+        XCTAssertEqual(formattedStructure([row(0, ",S X 2GAN4"), ""] + short.map { row(2, $0) }).blocks, [paragraph(",S X 2GAN4")] + short.map(paragraph))
+        // Two full rows, a short one, and another of their indent.
+        let run = setIn(setInText, first: 2, margin: 2) + [row(2, "! ROPES")]
+        XCTAssertEqual(formattedStructure([row(0, ",S X 2GAN4"), ""] + run + ["", rightAligned("#A")]).blocks.count, 1 + run.count)
+        let heading = setIn(setInText, first: 4, margin: 4)
+        XCTAssertEqual(
+            formattedStructure([row(0, ",S X 2GAN4"), ""] + heading + [row(2, ",NOBODY ANSW]$4")]).blocks,
+            [paragraph(",S X 2GAN4"), .heading(level: 2, text: cells(setInText)), paragraph(",NOBODY ANSW]$4")]
+        )
+        // Three rows in cell 5 are a heading still where a blank row ends them and no sentence does.
+        let title = String(setInText.dropLast())
+        XCTAssertEqual(
+            formattedStructure([row(0, ",S X 2GAN4"), ""] + setIn(title, first: 4, margin: 4) + ["", row(2, ",NOBODY ANSW]$4")]).blocks,
+            [paragraph(",S X 2GAN4"), .heading(level: 2, text: cells(title)), paragraph(",NOBODY ANSW]$4")]
+        )
+        // Two rows with text right below them, and rows one cell in, which is no margin of a layout.
+        let two = ["! LETT] WAS LEFT TO ! BOYS1 :O KEPT X", "9 ! BOX UNDER ! /AIRS"]
+        XCTAssertEqual(
+            formattedStructure([row(0, ",S X 2GAN4"), ""] + two.map { row(2, $0) } + [row(0, ",NOBODY ANSW]$4")]).blocks,
+            [paragraph(",S X 2GAN4"), paragraph(two[0]), paragraph(two[1] + " ,NOBODY ANSW]$4")]
+        )
+        let inCellTwo = setIn(setInText, first: 1, margin: 1)
+        XCTAssertEqual(formattedStructure([row(0, ",S X 2GAN4"), ""] + inCellTwo + ["", rightAligned("#A")]).blocks.count, 1 + inCellTwo.count)
+        /// The text of each block of a page with `rows` between blank rows.
+        func texts(_ rows: [String]) -> [String] {
+            formattedStructure([row(0, ",S X 2GAN4"), ""] + rows + ["", rightAligned("#A")]).blocks.map(\.text)
+        }
+        let item = "SEQU;E (1 #H1D1A1 & SIGNS1 #C1C1 9", end = "CAPITAL LRS1 #H1D1B1 & SIGNS"
+        XCTAssertEqual(texts([row(4, item), row(6, end), row(4, item), row(6, end)]).filter { $0.contains(cells(end + " " + item)) }, [])
+        for fill in ["          ", " -------- "] {
+            let entry = "SIGNS ( ! /&>D BRL CODE" + fill + "#AI"
+            XCTAssertFalse(texts([row(2, entry), row(2, entry), row(2, entry)]).contains { $0.contains(cells(entry + " " + entry)) }, fill)
+        }
+        let runningHead = "#AB1F4 ,MISCELLANE\\S NOT,N"
+        let pages = [
+            [row(2, ",S X 2GAN4"), rightAligned("#A")],
+            [rightAligned("#GA", text: "      " + runningHead), row(4, "SEQU;ES 9 A TABLE"), "", rightAligned("#B")],
+        ]
+        XCTAssertEqual(BraillePageAnalyzer.structure(of: pages, formatted: true).blocks, [
+            paragraph(",S X 2GAN4"), .heading(level: 3, text: cells(runningHead)), .heading(level: 2, text: cells("SEQU;ES 9 A TABLE")),
+        ])
+        let stretch = Array(repeating: row(4, word(36)), count: 40_000)
+        XCTAssertEqual(formattedStructure([row(0, ",S X 2GAN4"), ""] + stretch + [row(4, "END1"), row(4, "END1")]).blocks.first, paragraph(",S X 2GAN4"))
+    }
+
     /// In a book of several volumes a division's block is counted from the
     /// book's first, not from its volume's.
     func testTheDivisionsOfALaterVolumeAreInTheBooksBlocks() throws {

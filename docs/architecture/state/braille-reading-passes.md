@@ -69,6 +69,7 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
     So uncontracted EBAE gets the rewriting of numbers and marks alone (below), and UEB has fixes of its own (above); with no memory the cells are read unfixed.
     The result goes to read_ebae and its safety net (keep_liblouis_words), which read it as given.
   - How it goes: the numbers and marks are rewritten first; words are the cells between blanks, and fix_ebae_word gives each the first fix that fits it, in this order, through the marks that open it (is_leading_mark) and before the marks that may end it.
+    A dash beside a letter that only an apostrophe parts from others, "capt'n--he", divides a word in two.
     A word that begins inside computer braille, holds its indicators ⠸⠬ and ⠸⠱, or lies between them is left as it is (touches_computer_braille), since no cell there is a contraction.
     `write_computer_braille` then gives each cell between the two signs dot 8, or dot 7 for a capital, so that it comes back as its sign in braille ASCII (B220).
     A word grows at most five times (a lone ⠌⠲ is spelled in seven cells from two), so the output buffer's 6 * n + 16 cells is room for any input.
@@ -117,13 +118,16 @@ In EBAE one number sign ⠼ holds for a whole number, its marks too (BANA's Rule
 - Of 102 numbers and phrases that liblouis wrote, 96 read back right in contracted EBAE and 94 in uncontracted, where 44 did before.
 
 ## Contracted British braille
-<!-- id: contracted-british-reading; keys: BritishBraille, inEBAE, isContractedBritish, en_GB.tbl, bauk, ITALIC_BEGINS, British Braille 2004, B155; status: incomplete; issues: FU85; src: TextMouth/Parsers/BritishBraille.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouthProductionTests/BritishBrailleTests.swift -->
+<!-- id: contracted-british-reading; keys: BritishBraille, inEBAE, ebaeTableID, en_GB.tbl, en-gb-g1.utb, ITALIC_BEGINS, British Braille 2004, B155; status: incomplete; issues: FU85; src: TextMouth/Parsers/BritishBraille.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouthProductionTests/BritishBrailleTests.swift -->
 
 liblouis's contracted British table (`en_GB.tbl`, system bauk) writes British braille and reads it badly: 82 words in 100 of three novels came back right (B155).
 The code shares its contractions, punctuation, and letter sign with EBAE, so `BrailleTranslator.translate` reads it with the contracted EBAE table, once `BritishBraille.inEBAE(_:)` has rewritten what the two write differently, by the rules of *British Braille* (2004): 99.9 in 100 are right so.
 
 - Rewritten: the comma, decimal point, groups, and fractions of numbers; the signs for degrees, per cent, feet, and inches; passages in capitals; and italics, which become two cells the helper knows as its own (`ITALIC_BEGINS`, `ITALIC_ENDS`).
-- A number sign right after a number begins the print's next group of digits, whatever stood between them, so 10:30 reads "10 30".
+- A number sign right after a number begins the print's next group of digits, whatever stood between them, so 8/9/36 reads "8 9 36", and two that can be a time have its colon, "10:30" (`isTime`).
+- Computer code between ⠠⠬ and ⠠⠬, whose digits and marks are its own (*British Braille* 2.7 and 5.3), becomes EBAE's computer braille (`writeComputerBraille`).
+  TextMouth 0.6.12 wrote braille ASCII there, which "://" ⠱⠌⠌ gives away.
+- Uncontracted British braille (`en-gb-g1.utb`) goes the same way, with EBAE's uncontracted table (`BrailleTable.ebaeTableID`), since liblouis read "it," as "it1" and "Miss" as "Miß": of 8,113 paragraphs of a novel, 229 came back right before, and 8,086 so.
 - It is for reading alone, and for a book whose table is British: print is written with the British table, and a British book that was guessed as EBAE is read as EBAE, since the guess can't tell the two apart.
 - Still misread: accented letters, "hereafter", and at times "1;" as "1/2".
 

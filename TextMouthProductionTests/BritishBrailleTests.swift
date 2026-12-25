@@ -73,9 +73,16 @@ final class BritishBrailleTests: XCTestCase {
         // An export still writes the British comma, ⠄.
         let comma = try BrailleTranslator.translate(["4,500"], table: british, direction: .printToBraille, workingIn: work)
         XCTAssertEqual(comma, [brailleCells("#D'EJJ")])
-        // The colon between two numbers is a second number sign (7.5.6), which may be another mark too.
-        let time = try BrailleTranslator.translate(["10:30"], table: british, direction: .printToBraille, workingIn: work)
-        XCTAssertEqual(try readings(time).map(\.text), ["10 30"])
+        try assertComeBack(["10:30", "At 8:05, or 23:59.", "3:32.68", "John 3:16", "(10:30-11:00)"])
+    }
+
+    /// "Where a colon is used as a separator, it is generally best to use a repeated numeral sign only" (7.5.6). A time was read
+    /// "10 30" (FU85). What can't be one keeps its space, for the sign parts the groups of dates and telephone numbers too.
+    func testATimeHasItsColon() throws {
+        try assertReads([
+            ("#C#CB1FH", "3:32.68"), ("AT #AJ#CJ ;PM4", "at 10:30 pm."), ("#AF#AE-#AG#CJ", "16:15-17:30"), ("#BD#JJ", "24:00"), ("#JH#CJ", "08:30"),
+            ("#H#FE", "8 65"), ("#BE#CJ", "25 30"), ("#H#I", "8 9"), ("#H#AB#CF", "8 12 36"), ("#DEF#CD", "456 34"), ("#A#AE16", "1 15/16"), ("#B#A2", "2 1/2"),
+        ])
     }
 
     // MARK: - Numbers
@@ -95,9 +102,14 @@ final class BritishBrailleTests: XCTestCase {
             ("#A,4", "1."), ("#AJFF4", "1066."),
             // Symbols (2.6, 7.5.5).
             ("#CD 3P", "34%"), ("#EJ 3P1", "50%,"), ("#E@9", "5'"), ("#AJ@99", "10\""), ("#HI;P", "89p"), (",A@4#FJ", "A$60"),
-            // "ble" is ⠼ too.
-            ("TA#D1 STA#1 _U#D4", "tabled, stable, _ubled."),
+            // "ble" is ⠼ too, and ⠴ after it no degree sign, though the quotation it ends began in another paragraph.
+            ("TA#D1 STA#1 _U#D4", "tabled, stable, _ubled."), ("TROU#D0 HE SD", "troubled\" he said"), ("TROU#'D0 HE SD", "trouble'd\" he said"),
         ])
+    }
+
+    /// ⠠ before a bracket that closes, "(½)." (6.5.6), where ⠠⠶ was read as one that opens (B219).
+    func testTheSeparationSignBeforeABracket() throws {
+        try assertReads([("7#A2,74", "(1/2)."), ("7#A2,7", "(1/2)"), ("#A2,4", "1/2."), (",7#A7'", "[1]")])
     }
 
     /// A fraction's denominator is its digits lowered (6.4.1), the cells of
@@ -106,6 +118,8 @@ final class BritishBrailleTests: XCTestCase {
     func testAFractionIsToldFromAMarkAfterANumber() throws {
         try assertReads([
             ("#A2;P", "1/2p"), ("#A#C16", "1 3/16"), ("#D#E16", "4 5/16"), ("#B#A2,4", "2 1/2."), ("#G#A2;P2", "7 1/2p;"), ("7#A77", "(1/7)"),
+            // After a pound sign, and before the separation sign and a mark.
+            ("L#B#A2", "£2 1/2"), (",HE SD #A4,4", "He said 1/4."),
             (",X TOOK #C4 ( AN H\\R4", "It took 3/4 of an hour."), (",TAKE #B3 ( X4", "Take 2/3 of it."), ("A #A4-9* GAP", "a 1/4-inch gap"),
         ])
         try assertReads([
@@ -116,7 +130,33 @@ final class BritishBrailleTests: XCTestCase {
         ])
     }
 
+    /// TextMouth 0.6.12 exported "$.50" with its point before the number sign, which read "$450", and "£.50" as "l.50". After a blank
+    /// the same sign is the dollar's, as in the examples of a braille primer, "$2".
+    func testAPointBeforeTheNumberSign() throws {
+        try assertReads([("@44#EJ", "$.50"), (",X COST @L4#EJ1 &", "It cost £.50, and"), ("+4#E", "+.5"), ("4#B2 4#H1GE2", "$2; $8.75;"), (",NO4#E", "No.5")])
+    }
+
     // MARK: - Capitals and Italics
+
+    /// ⠠⠠ holds over an apostrophe, and not over a hyphen: the rule's own examples (5.2.3). In EBAE it holds over both.
+    func testAWordInCapitals() throws {
+        try assertReads([
+            (",,H5RY'S ,,H\\SE", "HENRY'S HOUSE"), (",,LEFT-,,H&", "LEFT-HAND"), (",,LEFT-H&", "LEFT-hand"), ("A ,,BBC-FUND$ %[", "a BBC-funded show"),
+            (",,SELF-;,B", "SELF-B"), (",,K+--S", "KING -- so"),
+            // ⠤ that begins a word is "com", and no hyphen (8.4.19).
+            (",,-POSI;N", "COMPOSITION"), (",,-MON ,,LAW", "COMMON LAW"),
+        ])
+    }
+
+    /// Initials with full stops are one word of capitals (5.2.3, 7.1.6), which was read "B.b.c." (B219).
+    func testInitialsInCapitals() throws {
+        try assertReads([
+            (",,B4B4C4 NEWS", "B.B.C. news"), (",,C4P4E4 ,BA*", "C.P.E. Bach"), (",,S4W4#A", "S.W.1"), ("7,,U4K47", "(U.K.)"), ("! ,,U4S4A4'S", "the U.S.A.'s"),
+            (",,R4N4L4I41 HE", "R.N.L.I., he"), (",,B4B4C4-FUND$", "B.B.C.-funded"),
+            // ⠲ is "dd" too.
+            (",,O4S4", "ODDS."), (",,A4S UP", "ADDS up"), (",,LA4]", "LADDER"),
+        ])
+    }
 
     /// ⠠⠠⠠ begins a passage in capitals and ⠠⠄ ends it (5.2.4), where EBAE
     /// writes ⠠⠠ before each word. Its table read only the first word in
@@ -152,15 +192,65 @@ final class BritishBrailleTests: XCTestCase {
 
     // MARK: - The Table
 
+    /// Uncontracted British braille is read in the same way, with EBAE's uncontracted table: liblouis's own read "it1", "£92rary",
+    /// "Miß", and "10:cj".
+    func testUncontractedBritishBrailleComesBack() throws {
+        let table = "en-gb-g1.utb"
+        #if os(macOS)
+        try XCTSkipIf(BrailleTableCatalog.table(withID: table) == nil, "This Mac has no VoiceOver braille tables")
+        #endif
+        let prints = [
+            "It is late, and the library is shut; ask Miss Lee.", "'Go at 10:30,' she said. \"Why?\"", "It costs £2.50, or $.50 for 1,000 (or 3/4 of it).", "THE END",
+            "the bridge at the table's end",
+        ]
+        let braille = try BrailleTranslator.translate(prints, table: table, direction: .printToBraille, workingIn: work)
+        XCTAssertEqual(try BrailleTranslator.translate(braille, table: table, direction: .brailleToPrint, workingIn: work), prints)
+        // As TextMouth 0.6.12 wrote it, with the point before the number sign: "+45" was read.
+        let point = try BrailleTranslator.translate([brailleCells("+4#E")], table: table, direction: .brailleToPrint, workingIn: work)
+        XCTAssertEqual(point, ["+.5"])
+    }
+
     /// A British book is read with EBAE's table, which both apps carry, so it
     /// keeps no liblouis version, and one that kept VoiceOver's is read again
     /// after a macOS update, or on an iPhone.
     func testABritishBookIsReadWhateverLiblouisItsTableIsOf() throws {
-        XCTAssertEqual(BrailleTableCatalog.table(withID: british)?.isContractedBritish, true)
-        for table in [british, "mac:" + british] {
+        XCTAssertEqual(BrailleTableCatalog.table(withID: british)?.ebaeTableID, "en_US.tbl")
+        XCTAssertEqual(BrailleTableCatalog.table(withID: "en-gb-g1.utb")?.ebaeTableID, "en-us-g1.ctb")
+        XCTAssertNil(BrailleTableCatalog.table(withID: "en-ueb-g2.ctb")?.ebaeTableID)
+        for table in [british, "mac:" + british, "en-gb-g1.utb"] {
             XCTAssertFalse(BrailleTableCatalog.liblouisVersionRead(forTable: table).guarded, table)
             XCTAssertNoThrow(try BrailleBookReader.requireUnchangedTable(table, recordedVersion: "3.1.0"), table)
         }
+    }
+
+    // MARK: - Computer Code
+
+    /// Web addresses and file names stand in computer code between ⠠⠬ and ⠠⠬ (5.3), whose digits and marks are its own (2.7). They read
+    /// "www.bbc.co.uk" as "+wwwddbbcddcodduk", and an export wrote the 1 of "trade123" as ⠂, a comma there. The braille is the rule
+    /// book's own (5.3.2, 5.3.4, 5.3.5, and 5.3.7), but for the last ones.
+    func testComputerCode() throws {
+        try assertReads([
+            (",+99*<%\"/\"/?:,+", "**123\\\\45"), (",+#+.%:,+", "!_%35"), (",+,C3\"/DOCS\"/TEST4TXT,+", "C:\\DOCS\\TEST.TXT"),
+            (",+PATRICK!UUSAVE4ORG4UK,+", "patrick@uusave.org.uk"), (",+,ATLAS!;TRADE*<%4CO4UK,+", "ATLAS@trade123.co.uk"),
+            (",REF] TO ,+BAUK4ORG4UK,+", "Refer to bauk.org.uk"),
+            // A line ends with ⠐, and capitals end with it.
+            (",+HTTP3//WWW4W%4ORG/PUB/,WWW/TR/WD-\" XML-LANG-[]=%%*4HTML,+", "http://www.w3.org/pub/WWW/TR/WD-xml-lang-970331.html"),
+            ("7,+A4B/C\";(D),+71 &", "(a.b/c#[d]), and"), (",+A\"(B\")\"L\"-+1,,+ IS", "a{b}|~_,, is"),
+            // As TextMouth 0.6.12 wrote it, in braille ASCII.
+            (",+HTTP://WWW4BBC4CO4UK/NEWS-2_A,,+ %E", "http://www.bbc.co.uk/news-2_a, she"),
+        ])
+        // Nothing ends it, a blank is at either edge, and ⠐⠁ is no sign.
+        for cells in [",+A/B", ",+ AB,+", ",+AB ,+", ",+A\"AB,+"].map({ Array(brailleCells($0).unicodeScalars) }) {
+            XCTAssertEqual(BritishBraille.inEBAE(cells), cells)
+        }
+        let addresses = ["ATLAS@trade123.co.uk", "http://www.w3.org/pub/WWW/TR/WD-xml-lang-970331.html", "See www.a.org/x_y?z=1&b={c}|~#[d]\\!, or (www.b.org)."]
+        let braille = [
+            ",+,ATLAS!;TRADE*<%4CO4UK,+", ",+HTTP3//WWW4W%4ORG/PUB/,WWW/TR/WD-;XML-LANG-[]=%%*4HTML,+",
+            ",SEE ,+WWW4A4ORG/X+Y5Z7*&B7\"(C\")\"L\"-\";(D)\"/#1,+ OR ,+^WWW4B4ORG>4,+",
+        ]
+        let written = try BrailleTranslator.translate(addresses, table: british, direction: .printToBraille, workingIn: work)
+        XCTAssertEqual(written, braille.map { brailleCells($0) })
+        try assertComeBack(addresses)
     }
 
     // MARK: - Other Cells

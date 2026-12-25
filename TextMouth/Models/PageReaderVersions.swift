@@ -241,8 +241,30 @@ enum PageReaderVersions {
             // 33,383 places in three novels read both ways, four in five came to
             // their own word, and none was more than 20 words from it. 1.2.0
             // shipped in 0.6.3, so every braille book is read again once more;
-            // one with none of these reads byte for byte as before.
-            return "1.3.0"
+            // one with none of these reads byte for byte as before. At "1.4.0"
+            // capitals hold over a hyphen and an apostrophe in American
+            // braille, "SELF-MADE", stammered and spelled words are read in
+            // letters, "w-will" and "s-t-o-p", initials with one capital sign
+            // in capitals, "B.B.C.", and "rock 'n' roll", "egg's", "a.m.'s",
+            // "(...)", "yes:no", and ".NET" are read right (B219), and so is
+            // a bracket in quotation marks in contracted UEB (B226), and a
+            // British time, "10:30"; a word divided at a line's end that the
+            // book doesn't have whole keeps no space (FU85). In English braille
+            // a word or number divided by a line-continuation sign is whole,
+            // and a contents page is a list without its guide dots; and in any
+            // braille a paragraph set in from the left is one, where each row
+            // was a paragraph or a heading (FU88). In UEB the letters of a
+            // passage in capitals are capitals, passages in grade 1 and of
+            // numbers, raised and lowered numbers, ".375", joined letters, and
+            // the quotation marks of two cells are read, and in American
+            // braille "George V", "beefsteak", "girlfriend", a quotation after
+            // a hyphen, a question mark after a dash, and "2 1/2" for a mixed
+            // number, which had a hyphen in it (FU99). Uncontracted British
+            // braille is read as contracted is, and British web addresses
+            // by their own computer code. 1.3.0 shipped
+            // in 0.6.11, so every braille book is read again once more; one
+            // with none of these reads byte for byte as before.
+            return "1.4.0"
         case .txt:
             // Plain text's form feeds begin pages (PG13), and its own case
             // reads again only plain text books (V07). Most hold no form
