@@ -72,12 +72,15 @@ Each file, whether copied, plain text, or converted, is made first in a scratch 
 So an export never replaces or removes a file that was already in the folder, and the folder never holds a half-written file, even after Stop or a failure.
 
 ## Export, Cancel, and Stop
-<!-- id: export-cancel-stop; keys: Exporting 3 of 40 items, progress bar, Close button, stopped export; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Views/Export/BookExportSheet.swift; status: incomplete; issues: DR23 -->
+<!-- id: export-cancel-stop; keys: Exporting 3 of 40 items, progress bar, Close button, stopped export; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Views/Export/BookExportSheet.swift -->
 
 Return presses Export (Share… while the choice is Share), and Escape presses Cancel, or Stop while the export runs, which ends the export: the files finished so far stay in the folder, and the file being made is not kept.
 VoiceOver reads Export's hint as "Exports the checked items to the folder." and Stop's as "Stops the export.
 The file being made is not kept."
-A progress bar says how far it has got, as in "Exporting 3 of 40 items…"; it counts finished files, so it does not move while one long book is converted.
+A progress bar says how far it has got, as in "Exporting 3 of 40 items…"; while one book's text is converted, it names the chapter it has reached, as in "Exporting chapter 3 of 12…".
+With several books it counts the items, and the bar still moves inside a long one.
+Nothing is announced as it goes; VoiceOver and a braille display read the progress when you move to it.
+The bar stands still while the file is written, which for braille includes its translation.
 At the end VoiceOver says how it went, as in "Exported 3 items to Documents.", and the dialog closes, unless the export was stopped or left something out: then it stays open, saying what couldn't be exported and why, and Cancel becomes Close.
 [Pictures left out of an EPUB](#pictures-in-an-epub) count too, as in "Left 2 pictures out of Moby-Dick - Text.epub: map.tif and chart.bmp."
 
