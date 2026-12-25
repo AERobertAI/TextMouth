@@ -401,10 +401,10 @@ struct ReaderLocationHeader: View {
 /// controls. An audiobook always shows the plain text area.
 ///
 /// It also answers the switching command (Option-Command-R) and the View
-/// menu's Show Text As. A switch from the formatted text takes VoiceOver into
-/// the plain text only if it was in the formatted one, so it never leaves a
-/// button for the text; when the formatted text is hidden from under it,
-/// focus goes to Play. From the plain text both leave VoiceOver to macOS.
+/// menu's Show Text As. A switch moves VoiceOver into the new text only if it
+/// was in the old one, so focus never stays on a view that has gone, and
+/// never leaves a button for the text; when the text is hidden from under
+/// it, focus goes to Play.
 ///
 /// And it answers the two commands that move focus on purpose (FR78's
 /// phase 1): Control-Tab, between the text and Play, and Go to Spoken
@@ -504,14 +504,12 @@ struct ReaderBookContent: View {
 
     /// Shows the book's text as `mode`, saying nothing: the switching key
     /// says the new text's name itself, and VoiceOver reads the menu's item.
-    /// Focus that was in the formatted text goes to the plain text, or to
-    /// Play as the text is hidden. From the plain text VoiceOver is left to
-    /// macOS, as ever: the user names each place that it is sent to, and has
-    /// named none for that. An audiobook's text stays plain, whatever is
-    /// asked.
+    /// The new text takes focus only if the old one had it, and focus that
+    /// was in a text now hidden goes to Play. An audiobook's text stays
+    /// plain, whatever is asked.
     private func show(_ mode: BookContentMode) {
         guard !viewModel.isAudioBook, mode != settingsViewModel.bookContentMode else { return }
-        let hadFocus = shownMode == .formatted && focusIsInContent
+        let hadFocus = focusIsInContent
         newTextTakesFocus = hadFocus && mode != .hidden
         settingsViewModel.bookContentMode = mode
         if hadFocus, mode == .hidden { moveFocusToControls() }
@@ -1696,6 +1694,10 @@ struct BookInfoBar: View {
         case time
     }
 
+    /// Whether Go to Page… was asked for from inside formatted text, where a
+    /// jump then takes VoiceOver back (`ReaderViewModel.returnIntoText()`).
+    @State private var pageAskedFromText = false
+
     var body: some View {
         let _ = ViewBodyCounter.record("BookInfoBar")
         VStack(spacing: 0) {
@@ -1713,7 +1715,10 @@ struct BookInfoBar: View {
                 JumpToPagePanel(
                     viewModel: viewModel,
                     focusRequests: viewModel.goToPageRequests,
-                    onJump: { expandedPanel = nil },
+                    onJump: {
+                        expandedPanel = nil
+                        if pageAskedFromText { viewModel.returnIntoText() }
+                    },
                     onCancel: { expandedPanel = nil }
                 )
                 .transition(.opacity.combined(with: .move(edge: .top)))
@@ -1731,6 +1736,8 @@ struct BookInfoBar: View {
         // Go to Page… (PG03): opens the page panel, and never closes it; a
         // request made while it is open puts the keyboard back in its field.
         .onChange(of: viewModel.goToPageRequests) { _, _ in
+            // Asked again from the open panel, it still came from the text.
+            if expandedPanel != .page { pageAskedFromText = viewModel.formattedText?.holdsListener == true }
             withAnimation(.easeInOut(duration: 0.15)) { expandedPanel = .page }
         }
         // A book that no longer has pages to move by has no page panel to
@@ -1845,6 +1852,7 @@ struct BookInfoBar: View {
     /// Mutual-exclusion expand/collapse with a small animation. Tapping
     /// the same panel that's already open collapses it.
     private func togglePanel(_ panel: ExpandedPanel) {
+        pageAskedFromText = false
         withAnimation(.easeInOut(duration: 0.15)) {
             if expandedPanel == panel {
                 expandedPanel = nil

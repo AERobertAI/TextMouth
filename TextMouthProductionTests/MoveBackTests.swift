@@ -236,21 +236,4 @@ final class MoveBackTests: XCTestCase {
             XCTAssertTrue(press(unit, in: reader).hasPrefix(start), "\(unit)")
         }
     }
-
-    /// An audiobook's chapter holds no words, so it is one sentence: from inside it, back to its start, and from there
-    /// to the start of the chapter before, not of the book's first.
-    func testPreviousInAnAudiobookGoesOneChapterBack() {
-        let reader = makeReader()
-        defer { reader.close() }
-        reader.book.format = .audio
-        reader.content = DocumentContent(
-            title: "Three Tracks",
-            author: "Tester",
-            chapters: ["One", "Two", "Three"].map { Chapter(title: $0, text: String(repeating: " ", count: 600)) }
-        )
-        put(reader, at: "2:300")
-        XCTAssertEqual((0..<4).map { _ in press(.sentence, in: reader) }, [
-            "2:0 Previous sentence", "1:0 Previous section", "0:0 Previous section", "0:0",
-        ])
-    }
 }

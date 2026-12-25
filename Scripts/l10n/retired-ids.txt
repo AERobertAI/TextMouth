@@ -50,3 +50,6 @@ iWork.slide
 iWork.falseValue
 iWork.trueValue
 daisyArchive.originalKept.import
+iWork.notes
+iWork.picture
+readerViewModel.noTextUnitsInAudiobook

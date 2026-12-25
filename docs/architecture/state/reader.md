@@ -147,7 +147,7 @@ A book's pages (PG01 to PG04): where each page of the book begins, and the reade
   A JumpFieldPanel takes the label it started at as no answer (JumpFieldOutcome.unchanged), unless goToPageLabelIsRepeated(_:) holds for it.
   The panel hands that to JumpFieldPanel.submitsUnchanged, and JumpFieldOutcome.taking(_:startedAt:submitsUnchanged:submit:) then submits the starting label.
   So Return goes to that label's next page, the only way on from one page of a label to the next without typing another first.
-  The Page unit, SkipUnit.page, reaches nextPage() and previousPage() through performSkip(unit:forward:), and unit(after:bookHasPages:) passes it over in the unit cycle of a book without pages.
+  The Page unit, SkipUnit.page, reaches nextPage() and previousPage() through performSkip(unit:forward:), and the unit cycle, which steps through navigationUnitChoices(keeping:), passes it over in a book without pages.
 
 ## Book pages: how others observe them
 <!-- id: book-pages-observers; keys: page button, Go to Page, Navigation unit, SkipUnit, Where Am I? page label, ReaderHasPagesKey; src: TextMouth/ViewModels/ReaderViewModel+Pages.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/ViewModels/ReaderViewModel+WhereAmI.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Reader/PlaybackControlsView.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/Views/Reader/BookReaderWindowView.swift, TextMouth/App/MenuCommands.swift -->
@@ -158,7 +158,8 @@ A book's pages (PG01 to PG04): where each page of the book begins, and the reade
   Its default is ShortcutAction's (Option-Command-G).
   Moving from page to page is the Page unit's, through nextPage() and previousPage(); there are no separate Next Page and Previous Page commands.
   The playback bar's three unit pickers (PlaybackControlsView: the shared Navigation unit, or the separate Forward navigation unit and Backward navigation unit) list ReaderViewModel.navigationUnitChoices(keeping:) for the unit each shows.
-  The list is every SkipUnit but Page when the book has no pages and Page is not that unit (navigationUnitChoices(bookHasPages:keeping:), static for its tests).
+  The list is both apps' own (PlaybackSkipUnitPolicy.offered): every SkipUnit but Page in a book without pages, where Page is not that unit, and but Sentence and Paragraph in an audiobook.
+  PlaybackSkipUnitPolicy.resolve never puts either of those two in force in an audiobook: the book's own gives way to the choice for all books, and that to 15 seconds.
   A unit in force stays in its list, since a picker whose selection is not among its choices shows no value, as a global default of Page leaves a book without pages with Page in force.
   Settings' four skip pickers choose the units of every book at once, and list every SkipUnit.
 

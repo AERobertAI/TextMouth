@@ -172,8 +172,8 @@ struct PlaybackControlsView: View {
             get: { viewModel.playbackSkipForwardUnit },
             set: { viewModel.setSharedPlaybackSkipUnit($0) }
         )) {
-            // Page is left out for a book without pages, unless it is the
-            // unit in force (`ReaderViewModel.navigationUnitChoices`).
+            // Only the units that can move this book, and the one in force
+            // (`ReaderViewModel.navigationUnitChoices`).
             ForEach(viewModel.navigationUnitChoices(keeping: viewModel.playbackSkipForwardUnit), id: \.self) { unit in
                 Text(unit.title).tag(unit)
             }

@@ -87,7 +87,7 @@ enum SkipUnit: String, CaseIterable, Codable {
     case paragraph = "Paragraph" // l10n: no (stored id: config.json keeps it; `title` is shown)
     /// A page of the book (PG02), as the book numbers its pages. A book
     /// without pages has none to move by, and the unit cycle passes over it
-    /// there (`ReaderViewModel.unit(after:bookHasPages:)`).
+    /// there (`PlaybackSkipUnitPolicy.offered`).
     case page = "Page" // l10n: no (stored id: config.json keeps it; `title` is shown)
     case heading = "Heading" // l10n: no (stored id: config.json keeps it; `title` is shown)
     case subheading = "Subheading" // l10n: no (stored id: config.json keeps it; `title` is shown)
@@ -164,18 +164,6 @@ enum SkipUnit: String, CaseIterable, Codable {
         }
     }
 
-    /// Advance through the same stable order shown by every navigation-unit
-    /// picker, wrapping from Bookmark back to 10 seconds.
-    var nextNavigationUnit: SkipUnit {
-        guard let index = Self.allCases.firstIndex(of: self) else {
-            return Self.allCases[0]
-        }
-        let nextIndex = Self.allCases.index(after: index)
-        return nextIndex == Self.allCases.endIndex
-            ? Self.allCases[0]
-            : Self.allCases[nextIndex]
-    }
-
     /// Return the direction-aware SF Symbol for a skip button. Keeping this
     /// mapping on the unit makes icon refresh behavior consistent everywhere.
     func iconName(forward: Bool) -> String {
@@ -230,19 +218,70 @@ enum PlaybackNavigationUnitControlMode: String, CaseIterable, Codable {
     }
 }
 
-/// Pure policy for resolving global and per-book units under each playback-bar
-/// presentation mode. Keeping this out of SwiftUI makes fallback behavior easy
-/// to verify, including malformed values from manually edited book state.
+/// The units a book's skips go by, in both apps: which it offers, the next one
+/// in the cycle, and the two in force from the global and per-book choices under
+/// each playback-bar presentation mode. Keeping this out of SwiftUI makes
+/// fallback behavior easy to verify, including malformed values from manually
+/// edited book state.
 enum PlaybackSkipUnitPolicy {
+    /// The units a book offers, in the order of every picker (`SkipUnit.allCases`).
+    ///
+    /// - Parameters:
+    ///   - isAudioBook: Whether the book is an audiobook, transcribed or not. It
+    ///     has no text to stop at (its chapters are spaces), so it offers neither
+    ///     Sentence nor Paragraph (B160).
+    ///   - hasSeveralPages: Whether the book has more than one page
+    ///     (`ReaderViewModel.hasSeveralPages`): a book of one page has no other
+    ///     to go to, and doesn't offer Page.
+    static func offered(isAudioBook: Bool, hasSeveralPages: Bool) -> [SkipUnit] {
+        SkipUnit.allCases.filter { unit in
+            switch unit {
+            case .sentence, .paragraph: return !isAudioBook
+            case .page: return hasSeveralPages
+            default: return true
+            }
+        }
+    }
+
+    /// The unit after `unit` among `offered` when adjusting up, or before it
+    /// when adjusting down, wrapping around at either end; the Mac's cycle goes
+    /// up. A unit not among `offered` steps from where it would sit in the
+    /// pickers' order, so a step always lands on an offered unit.
+    static func unit(after unit: SkipUnit, up: Bool, in offered: [SkipUnit]) -> SkipUnit {
+        guard !offered.isEmpty else { return unit }
+        if let index = offered.firstIndex(of: unit) {
+            let step = up ? 1 : -1
+            return offered[(index + step + offered.count) % offered.count]
+        }
+        // Not offered: the offered unit that follows it (or precedes it) in
+        // the pickers' order, wrapping around.
+        let order = SkipUnit.allCases
+        let position = order.firstIndex(of: unit) ?? 0
+        let candidates = up
+            ? Array(order[(position + 1)...]) + Array(order[...position])
+            : Array(order[..<position].reversed()) + Array(order[position...].reversed())
+        return candidates.first(where: offered.contains) ?? offered[0]
+    }
+
+    /// The two units in force. Of the units not in `offered`, one of the book's
+    /// own counts as none, and one chosen for all books gives way to the value
+    /// the setting begins with, 15 seconds (B160). Nothing stored changes.
     static func resolve(
         mode: PlaybackNavigationUnitControlMode,
         localForwardRawValue: String?,
         localBackwardRawValue: String?,
         globalForward: SkipUnit,
-        globalBackward: SkipUnit
+        globalBackward: SkipUnit,
+        offered: [SkipUnit] = SkipUnit.allCases
     ) -> (forward: SkipUnit, backward: SkipUnit) {
-        let localForward = localForwardRawValue.flatMap(SkipUnit.init(rawValue:))
-        let localBackward = localBackwardRawValue.flatMap(SkipUnit.init(rawValue:))
+        /// The book's own unit kept as `raw`, where it names one that is offered.
+        func own(_ raw: String?) -> SkipUnit? {
+            raw.flatMap(SkipUnit.init(rawValue:)).flatMap { offered.contains($0) ? $0 : nil }
+        }
+        let localForward = own(localForwardRawValue)
+        let localBackward = own(localBackwardRawValue)
+        let globalForward = usable(globalForward, of: SettingsPolicy.skipForwardUnit, offered: offered)
+        let globalBackward = usable(globalBackward, of: SettingsPolicy.skipBackwardUnit, offered: offered)
 
         switch mode {
         case .none:
@@ -253,6 +292,13 @@ enum PlaybackSkipUnitPolicy {
         case .separate:
             return (localForward ?? globalForward, localBackward ?? globalBackward)
         }
+    }
+
+    /// `unit`, chosen for all books in `setting`, where this book offers it;
+    /// else the value the setting begins with, a number of seconds, by which
+    /// every book can move.
+    static func usable(_ unit: SkipUnit, of setting: EnumSettingRule<SkipUnit>, offered: [SkipUnit]) -> SkipUnit {
+        offered.contains(unit) ? unit : setting.defaultValue
     }
 }
 

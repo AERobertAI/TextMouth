@@ -30,28 +30,24 @@ final class PageNavigationTests: XCTestCase {
         XCTAssertFalse(SkipUnit.page.isTimeBased)
     }
 
-    /// The cycle passes over Page in a book that has no pages.
-    func testTheCycleSkipsPageWithoutPages() {
-        XCTAssertEqual(ReaderViewModel.unit(after: .paragraph, bookHasPages: true), .page)
-        XCTAssertEqual(ReaderViewModel.unit(after: .paragraph, bookHasPages: false), .heading)
-        XCTAssertEqual(ReaderViewModel.unit(after: .page, bookHasPages: true), .heading)
-        XCTAssertEqual(ReaderViewModel.unit(after: .page, bookHasPages: false), .heading)
-        XCTAssertEqual(ReaderViewModel.unit(after: .bookmark, bookHasPages: false), .seconds10)
-    }
-
     /// The reader's own cycle gives Heading after Paragraph in a book without
-    /// pages, and Page in a book with them.
-    func testTheReaderCyclesThroughPageOnlyWithPages() throws {
-        for (withPages, expected) in [(false, SkipUnit.heading), (true, SkipUnit.page)] {
+    /// pages, and Page in a book with them. In an audiobook it gives Heading
+    /// after 60 seconds, passing over Sentence and Paragraph too (B160).
+    func testTheReaderCyclesOnlyThroughUnitsOfTheBook() throws {
+        let cases: [(pages: [PageBreak], format: BookFormat, from: SkipUnit, to: SkipUnit)] = [
+            ([], .txt, .paragraph, .heading), (Self.fivePages, .txt, .paragraph, .page),
+            ([], .txt, .bookmark, .seconds10), ([], .audio, .seconds60, .heading),
+        ]
+        for (pages, format, unit, expected) in cases {
             let settings = try makeIsolatedSettings("page-cycle")
             settings.playbackNavigationUnitControlMode = .none
-            settings.skipForwardUnit = .paragraph
-            let reader = makePagedReader(pages: withPages ? Self.fivePages : [], settings: settings)
+            settings.skipForwardUnit = unit
+            let reader = makePagedReader(pages: pages, settings: settings, format: format)
             defer { reader.close() }
 
             reader.cyclePlaybackSkipUnit(direction: .forward)
 
-            XCTAssertEqual(settings.skipForwardUnit, expected, withPages ? "with pages" : "without pages")
+            XCTAssertEqual(settings.skipForwardUnit, expected, "\(pages.count) pages, \(format), after \(unit)")
             XCTAssertEqual(reader.playbackSkipForwardUnit, expected)
         }
     }
@@ -98,15 +94,19 @@ final class PageNavigationTests: XCTestCase {
     func testAPickerLeavesPageOutForABookWithoutPages() {
         let everyUnit = SkipUnit.allCases
         let withoutPage = everyUnit.filter { $0 != .page }
+        let paged = makePagedReader(pages: Self.fivePages)
+        defer { paged.close() }
+        let plain = makePagedReader(pages: [])
+        defer { plain.close() }
 
         for selected in everyUnit {
             XCTAssertEqual(
-                ReaderViewModel.navigationUnitChoices(bookHasPages: true, keeping: selected),
+                paged.navigationUnitChoices(keeping: selected),
                 everyUnit,
                 "with pages, \(selected.rawValue) selected"
             )
             XCTAssertEqual(
-                ReaderViewModel.navigationUnitChoices(bookHasPages: false, keeping: selected),
+                plain.navigationUnitChoices(keeping: selected),
                 selected == .page ? everyUnit : withoutPage,
                 "without pages, \(selected.rawValue) selected"
             )
@@ -116,48 +116,42 @@ final class PageNavigationTests: XCTestCase {
         XCTAssertEqual(withoutPage.last, .bookmark)
     }
 
-    /// The reader asks for its own book's pages: a book with pages offers
-    /// Page, one without does not, and an audiobook, which has none, does
-    /// not either; each keeps the unit in force.
-    func testTheReaderOffersPageOnlyForABookWithPages() throws {
-        let paged = makePagedReader(pages: Self.fivePages)
-        defer { paged.close() }
-        XCTAssertTrue(paged.navigationUnitChoices(keeping: .seconds15).contains(.page))
-
-        let plain = makePagedReader(pages: [])
-        defer { plain.close() }
-        XCTAssertFalse(plain.navigationUnitChoices(keeping: .seconds15).contains(.page))
-        XCTAssertTrue(plain.navigationUnitChoices(keeping: .page).contains(.page), "the unit in force stays")
-
+    /// An audiobook offers the units that can move it: no Page, and, having
+    /// no words, neither Sentence nor Paragraph (B160).
+    func testAnAudiobookOffersOnlyTheUnitsThatMoveIt() throws {
         let audiobook = RecordingTimeFixtures.makeReader(format: .audio)
         defer { audiobook.close() }
         audiobook.content = try RecordingTimeFixtures.audioContent(.oneFile)
         XCTAssertFalse(audiobook.hasPages)
         XCTAssertEqual(
             audiobook.navigationUnitChoices(keeping: .heading),
-            SkipUnit.allCases.filter { $0 != .page }
+            [.seconds10, .seconds15, .seconds30, .seconds60, .heading, .subheading, .bookmark]
         )
     }
 
     /// The shared picker the playback bar draws lists Page for a book with
-    /// pages and not for one without, and shows a Page already in force.
+    /// pages and not for one without, and shows a Page already in force. For
+    /// an audiobook it leaves out Sentence and Paragraph, and shows the 15
+    /// seconds in force where Sentence is chosen for all books (B160).
     /// Skipped where no pop-up is drawn offscreen.
-    func testTheSharedPickerOffersPageOnlyForABookWithPages() throws {
+    func testTheSharedPickerOffersOnlyUnitsOfTheBook() throws {
         try skipUnlessMenusMayOpen()
         let everyUnit = SkipUnit.allCases.map(\.title)
         let withoutPage = SkipUnit.allCases.filter { $0 != .page }.map(\.title)
-        // (pages, the unit in force, the titles the pop-up lists, the title it shows)
-        let cases: [(pages: [PageBreak], unit: SkipUnit, titles: [String], shown: String)] = [
-            (Self.fivePages, .seconds30, everyUnit, "30 seconds"),
-            ([], .seconds30, withoutPage, "30 seconds"),
-            ([], .page, everyUnit, "Page"),
+        let withoutWords = withoutPage.filter { $0 != "Sentence" && $0 != "Paragraph" }
+        // (pages, format, the unit of all books, the titles the pop-up lists, the title it shows)
+        let cases: [(pages: [PageBreak], format: BookFormat, unit: SkipUnit, titles: [String], shown: String)] = [
+            (Self.fivePages, .txt, .seconds30, everyUnit, "30 seconds"),
+            ([], .txt, .seconds30, withoutPage, "30 seconds"),
+            ([], .txt, .page, everyUnit, "Page"),
+            ([], .audio, .sentence, withoutWords, "15 seconds"),
         ]
-        for (pages, unit, titles, shown) in cases {
+        for (pages, format, unit, titles, shown) in cases {
             let settings = try makeIsolatedSettings("page-picker")
             settings.playbackNavigationUnitControlMode = .shared
             settings.skipForwardUnit = unit
             settings.skipBackwardUnit = unit
-            let reader = makePagedReader(pages: pages, settings: settings)
+            let reader = makePagedReader(pages: pages, settings: settings, format: format)
             defer { reader.close() }
             let size = NSSize(width: 700, height: 80)
 
@@ -170,7 +164,7 @@ final class PageNavigationTests: XCTestCase {
                     clientPopUps(in: hosting).first { $0.itemTitles.contains("15 seconds") },
                     "no navigation unit pop-up was drawn"
                 )
-                XCTAssertEqual(popUp.itemTitles, titles, "\(pages.count) pages, \(unit.rawValue) in force")
+                XCTAssertEqual(popUp.itemTitles, titles, "\(pages.count) pages, \(format), \(unit.rawValue) chosen")
                 XCTAssertEqual(popUp.titleOfSelectedItem, shown)
             }
         }
@@ -210,6 +204,54 @@ final class PageNavigationTests: XCTestCase {
         PageBreak(label: "4", chapterIndex: 1, characterOffset: 0),
         PageBreak(label: "5", chapterIndex: 1, characterOffset: 50),
     ]
+
+    // MARK: - VoiceOver Goes Along (FR95)
+
+    /// The commands the user named take VoiceOver along in formatted text: a
+    /// skip by any unit, and Next and Previous Heading. One that can't move
+    /// doesn't, and neither do the jumps the user hasn't named.
+    func testTheNamedCommandsTakeVoiceOverAlong() throws {
+        let headings = [0, 40, 120].map { Heading(level: 2, text: "Part \($0)", chapterIndex: 0, characterOffset: $0) }
+        /// Whether `command`, given from offset 90 of the first chapter, has
+        /// VoiceOver land, and whether it moved speech.
+        func outcome(of command: (ReaderViewModel) -> Void, at offset: Int = 90) -> [Bool] {
+            let reader = makePagedReader(pages: Self.fivePages, chapterZeroHeadings: headings)
+            defer { reader.close() }
+            let text = FormattedTextHost(chapters: reader.content?.chapters ?? [])
+            defer { text.takeDown() }
+            text.focusIsInView = true
+            // Never within the test: only whether it waits is asked.
+            text.coordinator.landingDelay = 3_600
+            reader.formattedText = text.coordinator
+            reader.currentCharacterOffset = offset
+            command(reader)
+            let landing = text.coordinator.landing
+            text.coordinator.focusWentElsewhere()
+            return [landing != nil, pagedPlace(of: reader) != "0:\(offset)"]
+        }
+        for unit in SkipUnit.allCases where unit != .bookmark {
+            for forward in [true, false] {
+                XCTAssertEqual(outcome { $0.performSkip(unit: unit, forward: forward) }, [true, true], "\(unit) forward: \(forward)")
+            }
+        }
+        XCTAssertEqual(outcome { $0.nextHeading() }, [true, true])
+        XCTAssertEqual(outcome { $0.previousHeading() }, [true, true])
+        XCTAssertEqual(outcome(of: { $0.nextHeading() }, at: 130), [false, false], "there is no next heading")
+        XCTAssertEqual(outcome { if let first = headings.first { $0.navigateToHeading(first) } }, [false, true], "a choice in Headings")
+        XCTAssertEqual(outcome { $0.navigateToSearchResult(chapterIndex: 1, characterOffset: 5) }, [false, true], "a search result")
+
+        /// Moves by bookmark, the key's and the skip's, one bookmark ahead.
+        func withABookmark(_ command: @escaping (ReaderViewModel) -> Void) -> (ReaderViewModel) -> Void {
+            { reader in
+                reader.currentCharacterOffset = 150
+                reader.addBookmarkAtCurrentPosition()
+                reader.currentCharacterOffset = 90
+                command(reader)
+            }
+        }
+        XCTAssertEqual(outcome(of: withABookmark { $0.goToNextBookmark() }), [false, true], "Next Bookmark")
+        XCTAssertEqual(outcome(of: withABookmark { $0.performSkip(unit: .bookmark, forward: true) }), [true, true])
+    }
 
     /// The label of the page `nextPage` finds, or "none".
     private func nextLabel(_ chapter: Int, _ offset: Int) -> String {
@@ -393,39 +435,64 @@ final class PageNavigationTests: XCTestCase {
         XCTAssertEqual(pagedPlace(of: reader), "0:100")
     }
 
-    /// An audiobook has no words to find a sentence or paragraph in: a skip by either says so and moves nothing, in both
-    /// directions (B160). It once did nothing forward, silently, and went to the chapter's start backward.
-    func testASkipBySentenceOrParagraphInAnAudiobookSaysItCannot() {
-        let reader = makePagedReader(pages: [], format: .audio)
-        defer { reader.close() }
-        reader.currentChapterIndex = 1
-        reader.currentCharacterOffset = 50
-
+    /// An audiobook has no words to find a sentence or paragraph in. Where either is chosen, for all books or for this one,
+    /// its skips go by 15 seconds, and with Shift by 30, both ways and with no word of refusal, and the unit it shows is
+    /// that one (B160). The choice for all books stays, so a text book still skips by it.
+    func testAnAudiobookSkipsBySecondsWhereAUnitOfWordsIsChosen() throws {
         for unit in [SkipUnit.sentence, .paragraph] {
-            for forward in [true, false] {
-                reader.lastAnnouncement = nil
-                reader.performSkip(unit: unit, forward: forward)
-                XCTAssertEqual(reader.lastAnnouncement, ReaderViewModel.noTextUnitsInAudiobookAnnouncement)
-                XCTAssertEqual(pagedPlace(of: reader), "1:50", "\(unit) forward \(forward)")
+            for mode in PlaybackNavigationUnitControlMode.allCases {
+                let settings = try makeIsolatedSettings("audiobook-units")
+                settings.playbackNavigationUnitControlMode = mode
+                settings.skipForwardUnit = unit
+                settings.skipBackwardUnit = unit
+                settings.shiftSkipForwardUnit = unit
+                settings.shiftSkipBackwardUnit = unit
+                let reader = makePagedReader(pages: [], settings: settings, format: .audio)
+                defer { reader.close() }
+                // A minute of sound: ten spaces a second.
+                reader.content = DocumentContent(
+                    title: "One Track", author: "Tester", chapters: [Chapter(title: "One", text: String(repeating: " ", count: 600))]
+                )
+                /// Where `skip` leads from the middle, and what it says.
+                func outcome(of skip: () -> Void) -> [String?] {
+                    reader.currentCharacterOffset = 300
+                    reader.lastAnnouncement = nil
+                    reader.lastSkipTime = .distantPast
+                    skip()
+                    return [pagedPlace(of: reader), reader.lastAnnouncement]
+                }
+                for own in [nil, unit.rawValue] {
+                    reader.book.localSkipForwardUnit = own
+                    reader.book.localSkipBackwardUnit = own
+                    let name = "\(unit), \(mode), its own: \(own ?? "none")"
+                    XCTAssertEqual(reader.playbackSkipForwardUnit, .seconds15, name)
+                    XCTAssertEqual(reader.playbackSkipBackwardUnit, .seconds15, name)
+                    XCTAssertEqual(outcome { reader.skipForward() }, ["0:450", nil], name)
+                    XCTAssertEqual(outcome { reader.skipBackward() }, ["0:150", nil], name)
+                    XCTAssertEqual(outcome { reader.skipForward(useShiftUnit: true) }, ["0:599", nil], name)
+                    XCTAssertEqual(outcome { reader.skipBackward(useShiftUnit: true) }, ["0:0", nil], name)
+                }
+                XCTAssertEqual([settings.skipForwardUnit, settings.skipBackwardUnit], [unit, unit])
+                let text = makePagedReader(pages: [], settings: settings)
+                defer { text.close() }
+                XCTAssertEqual([text.playbackSkipForwardUnit, text.playbackSkipBackwardUnit], [unit, unit])
             }
         }
     }
 
-    /// A held key says it once, at the press, and not again over the book at each repeat that the skip's debounce lets
-    /// through: from the key press, through the manager's post, to the reader's words.
-    func testAHeldSkipKeyInAnAudiobookSaysItOnce() throws {
+    /// A held key says it once, at the press, that the book has no pages to skip by, and not again over the book at each
+    /// repeat that the skip's debounce lets through: from the key press, through the manager's post, to the reader's words.
+    func testAHeldSkipKeySaysOnceThatThereAreNoPages() throws {
         let settings = try makeIsolatedSettings("held-skip")
-        settings.skipForwardUnit = .sentence
+        settings.skipForwardUnit = .page
         let center = NotificationCenter()
-        let reader = makePagedReader(pages: [], settings: settings, format: .audio, notificationCenter: center)
+        let reader = makePagedReader(pages: [], settings: settings, notificationCenter: center)
         defer { reader.close() }
         let manager = KeyboardShortcutManager(
             userDefaults: makeSandboxedPreferences("held-skip-keys"), installsEventMonitor: false, notificationCenter: center
         )
         let window = makeShortcutWindow(.reader)
-        let presses: [(isRepeat: Bool, words: String?)] = [
-            (false, ReaderViewModel.noTextUnitsInAudiobookAnnouncement), (true, nil), (true, nil),
-        ]
+        let presses: [(isRepeat: Bool, words: String?)] = [(false, ReaderPageWording.noPages), (true, nil), (true, nil)]
         for (isRepeat, words) in presses {
             reader.lastAnnouncement = nil
             reader.lastSkipTime = .distantPast

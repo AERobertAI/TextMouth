@@ -213,13 +213,12 @@ package struct SheetNumberFormat: Equatable, Sendable {
         package var fractionPlaces: [Int] = []
         /// The last digit place before the point, or -1 with none.
         package var lastWholePlace = -1
-        /// What the number is divided by: 1,000 for each comma that leaves
-        /// thousands out ("0.0,," is millions).
-        package var scale = 1.0
+        /// The power of ten the number is shown times: 2 for each percent
+        /// sign, less 3 for each comma that leaves thousands out ("0.0,,"
+        /// is millions).
+        package var powerOfTen = 0
         /// Whether a comma between two whole places groups the thousands.
         package var groups = false
-        /// What the number is multiplied by: 100 for each percent sign.
-        package var percentScale = 1.0
         /// How many decimals are always written: up to the last `0` place.
         package var requiredDecimals = 0
         /// Whether text between two whole places ("000-00-0000") keeps the
@@ -249,12 +248,12 @@ package struct SheetNumberFormat: Equatable, Sendable {
             let lastPlace = places.last ?? firstPlace
             for index in pieces.indices where pieces[index] == .comma {
                 if (index > lastWholePlace && index < pointIndex && !wholePlaces.isEmpty) || index > lastPlace {
-                    scale *= 1_000
+                    powerOfTen -= 3
                 } else if index > firstPlace, index < lastWholePlace {
                     groups = true
                 }
             }
-            percentScale = pow(100, Double(pieces.filter { $0 == .percent }.count))
+            powerOfTen += 2 * pieces.filter { $0 == .percent }.count
             requiredDecimals = (fractionPlaces.lastIndex { pieces[$0] == .digit(required: true) } ?? -1) + 1
             hasInnerText = !groups && pieces.indices.contains { index in
                 index > firstPlace && index < lastWholePlace && pieces[index].isLiteral

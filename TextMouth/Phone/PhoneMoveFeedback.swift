@@ -61,6 +61,10 @@ struct PhoneMoveFeedback: Equatable {
         /// of its sentence (`PhoneReaderWording.sentence(in:from:)`); nil for
         /// an audiobook, or where only whitespace follows.
         let sentenceAtPlace: String?
+        /// Whether VoiceOver, in formatted text, goes to the new place's
+        /// paragraph and reads it (`FormattedTextCoordinator
+        /// .landsOnAnotherParagraph`): its sentence isn't announced besides.
+        var voiceOverLandsThere = false
         /// An audiobook's time in its recording at the new place; nil for a
         /// text book.
         let timeAtPlace: TimeInterval?
@@ -158,7 +162,8 @@ struct PhoneMoveFeedback: Equatable {
         if move.isPlayingAfter {
             return PhoneMoveFeedback(playValue: nil, announcements: passing + [own])
         }
-        let announced = move.source == .command ? passing + [own] : passing
+        let isReadInText = move.voiceOverLandsThere && words == move.sentenceAtPlace
+        let announced = move.source == .command && !isReadInText ? passing + [own] : passing
         return PhoneMoveFeedback(playValue: words, announcements: announced)
     }
 }

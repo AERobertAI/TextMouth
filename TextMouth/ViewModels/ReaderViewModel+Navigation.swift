@@ -30,8 +30,16 @@ extension ReaderViewModel {
             localForwardRawValue: book.localSkipForwardUnit,
             localBackwardRawValue: book.localSkipBackwardUnit,
             globalForward: settingsViewModel.skipForwardUnit,
-            globalBackward: settingsViewModel.skipBackwardUnit
+            globalBackward: settingsViewModel.skipBackwardUnit,
+            offered: usableSkipUnits
         )
+    }
+
+    /// The units that can be in force in this book: in an audiobook, which has
+    /// no words, neither Sentence nor Paragraph (B160). Page can be, even in a
+    /// book without pages, where a skip by it says that there are none.
+    private var usableSkipUnits: [SkipUnit] {
+        PlaybackSkipUnitPolicy.offered(isAudioBook: isAudioBook, hasSeveralPages: true)
     }
 
     /// Save one per-book unit for both playback directions.
@@ -61,9 +69,7 @@ extension ReaderViewModel {
         let currentUnit = direction == .forward
             ? playbackSkipForwardUnit
             : playbackSkipBackwardUnit
-        // A book without pages, or of only one page, has no Page unit to
-        // stop at (PG02).
-        let nextUnit = Self.unit(after: currentUnit, bookHasPages: hasSeveralPages)
+        let nextUnit = PlaybackSkipUnitPolicy.unit(after: currentUnit, up: true, in: navigationUnitChoices(keeping: currentUnit))
 
         switch settingsViewModel.playbackNavigationUnitControlMode {
         case .none:
@@ -131,12 +137,17 @@ extension ReaderViewModel {
     /// call inside the same main-loop tick is reliably blocked.
     /// `isRepeat` says that the key is held down (`performSkip`).
     func skipForward(useShiftUnit: Bool = false, isRepeat: Bool = false) {
-        guard acquireSkipToken() else { return }
+        guard acquireSkipToken() else {
+            formattedText?.skipPressedAgain()
+            return
+        }
         cancelWhereAmIIfActive()
         soundEffectService?.play(for: .skipForward)
         let unit = Self.selectedSkipUnit(
             primary: playbackSkipForwardUnit,
-            secondary: settingsViewModel.shiftSkipForwardUnit,
+            secondary: PlaybackSkipUnitPolicy.usable(
+                settingsViewModel.shiftSkipForwardUnit, of: SettingsPolicy.shiftSkipForwardUnit, offered: usableSkipUnits
+            ),
             useSecondary: useShiftUnit
         )
         DiagnosticLog.trace(.playback, "skipForward called, unit=\(unit.rawValue) shift=\(useShiftUnit)")
@@ -146,12 +157,17 @@ extension ReaderViewModel {
     /// Skip backward by the configured unit (or shift-unit if shift is held).
     /// Debounces rapid-fire calls. See `skipForward` for the rationale.
     func skipBackward(useShiftUnit: Bool = false, isRepeat: Bool = false) {
-        guard acquireSkipToken() else { return }
+        guard acquireSkipToken() else {
+            formattedText?.skipPressedAgain()
+            return
+        }
         cancelWhereAmIIfActive()
         soundEffectService?.play(for: .skipBackward)
         let unit = Self.selectedSkipUnit(
             primary: playbackSkipBackwardUnit,
-            secondary: settingsViewModel.shiftSkipBackwardUnit,
+            secondary: PlaybackSkipUnitPolicy.usable(
+                settingsViewModel.shiftSkipBackwardUnit, of: SettingsPolicy.shiftSkipBackwardUnit, offered: usableSkipUnits
+            ),
             useSecondary: useShiftUnit
         )
         DiagnosticLog.trace(.playback, "skipBackward called, unit=\(unit.rawValue) shift=\(useShiftUnit)")
@@ -233,18 +249,19 @@ extension ReaderViewModel {
     ///
     /// `isRepeat` is a held key's: a skip that can't be made says so at the
     /// press, and not again over the book for as long as the key is down.
-    func performSkip(unit: SkipUnit, forward: Bool, isRepeat: Bool = false) {
+    ///
+    /// VoiceOver in formatted text goes along (`takeVoiceOverAlong(from:)`),
+    /// unless `takesVoiceOver` is false.
+    func performSkip(unit: SkipUnit, forward: Bool, isRepeat: Bool = false, takesVoiceOver: Bool = true) {
         DiagnosticLog.trace(.playback, "performSkip unit=\(unit.rawValue) forward=\(forward) wpm=\(speechService.wordsPerMinute)")
         guard !(forward && cursorRestsAtEnd) else {
             DiagnosticLog.trace(.playback, "performSkip: the book rests at its end; a forward skip stays there")
             return
         }
-        // An audiobook has no words to find a sentence or a paragraph in, so
-        // the skip says that and moves nothing, never silence (B160).
-        guard !(isAudioBook && (unit == .sentence || unit == .paragraph)) else {
-            if !isRepeat { announceToVoiceOver(Self.noTextUnitsInAudiobookAnnouncement) }
-            return
-        }
+        // The press has said that the book has no other page to skip to.
+        guard !(isRepeat && unit == .page && !hasSeveralPages) else { return }
+        let placeBefore = placeInText
+        defer { if takesVoiceOver { takeVoiceOverAlong(from: placeBefore) } }
         // Taken before the skip: a structural skip jumps (`navigateTo`),
         // which itself leaves the finished state, and a replay, behind.
         let wasFinished = hasFinishedBook
@@ -328,6 +345,8 @@ extension ReaderViewModel {
     /// leaves for Go Back (B193).
     private func jump(to heading: Heading?) {
         guard let heading else { return }
+        let placeBefore = placeInText
+        defer { takeVoiceOverAlong(from: placeBefore) }
         navigatePreservingReturnPosition(
             chapterIndex: heading.chapterIndex,
             characterOffset: heading.characterOffset
@@ -347,13 +366,6 @@ extension ReaderViewModel {
         let shown = words.isEmpty ? heading.text : words.joined(separator: ", ")
         // Translators: Announcement on arriving at a heading while reading. %@ is the heading's text; where several headings begin at the same place, their texts joined with commas.
         return InterfaceText.line("readerViewModel.headingAnnouncement", "Heading: \(shown)")
-    }
-
-    /// What VoiceOver hears on a skip by sentence or paragraph in an
-    /// audiobook, which has no words to find either in.
-    nonisolated static var noTextUnitsInAudiobookAnnouncement: String {
-        // Translators: Announcement when the listener skips by sentence or by paragraph in an audiobook, which cannot be done. Nothing moves.
-        InterfaceText.line("readerViewModel.noTextUnitsInAudiobook", "Sentence and paragraph skips aren't available in audiobooks.")
     }
 
     /// What VoiceOver hears after a move to the next sentence.

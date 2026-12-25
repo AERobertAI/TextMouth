@@ -1888,11 +1888,17 @@ enum FileImportService {
     /// hidden name means a file of TextMouth's own: a scan of the library
     /// would pass the book over, and the sync wouldn't take the file for a
     /// book's.
+    ///
+    /// Foundation sees no extension in "..txt", the name New from Text gives
+    /// a text titled ".", but sees one in "....txt". So what follows the
+    /// periods is asked for here: a book format's extension is one, and
+    /// anything else is the file's name.
     private static func visibleName(of name: String) -> String {
         guard name.hasPrefix(".") else { return name }
-        let stem = (name as NSString).deletingPathExtension.drop { $0 == "." }
-        let fileExtension = (name as NSString).pathExtension
-        return (stem.isEmpty ? "book" : String(stem)) + (fileExtension.isEmpty ? "" : "." + fileExtension) // l10n: no (package file name)
+        let visible = String(name.drop { $0 == "." })
+        if visible.isEmpty { return "book" } // l10n: no (package file name)
+        let isExtensionAlone = BookFormat.format(forExtension: visible.lowercased()) != nil
+        return isExtensionAlone ? "book." + visible : visible // l10n: no (package file name)
     }
 
     /// Refuses a Kindle KFX book that is protected by what sits beside it: a

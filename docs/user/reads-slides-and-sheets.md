@@ -19,6 +19,8 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
 - Each slide is a page, labelled with its number in the deck, so Go to Page 12 is slide 12 and the page announcements say where in the deck you are.
   A deck of more slides than a book may have pages has no pages.
 - A slide's text follows its heading: paragraphs, and bullets and numbers at their levels.
+  In a PowerPoint file, a bullet or number that comes from the slide's layout or master counts as the slide's own.
+  A list has the numbers the deck gives it: Formatted Text shows them, and they are not spoken, as in every other book.
 - A table is read a row at a time, each row one paragraph of its cells joined by ", ".
 - A picture is read by its description, or else its title; one with neither, or with only its file's name, says nothing.
   The "Pictures read" setting applies to it.
@@ -44,6 +46,8 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
 - Hidden sheets, hidden rows, and hidden columns are not read, and a merged range's words are read once, where its first cell is.
 - A number is read as the sheet shows it: a price has its decimals and currency sign, a share its percent sign, and a date or time kept as a number is read as a date or time in full, with its month in words.
   The decimal point, the grouping, and the date's words are those of the interface language.
+- A number the sheet gives no format is read with every digit typed, so an account number of 16 digits is read whole, also where Excel shows "4.11111E+15".
+  Only a worked-out fraction, such as a third, is cut, to ten digits.
 - A formula is read as the value last calculated for it, and is never worked out.
 - A true or false cell is read as "true" or "false" in the interface language, whatever language the workbook was saved in.
   An OpenDocument cell whose own number format gives it other words, such as "Yes" and "No", is read with those.
@@ -61,10 +65,12 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
 - Read: documents of 2013 and later, from their own files, with no Apple app.
 - Pages: the body in order, with its Title, Subtitle, and Heading 1 to 6 as headings, each table where it stands, footnotes after the text, and floating text boxes last.
   Pages keeps no page numbers in its file, so a Pages book has no pages.
-- Keynote: a heading and a page for each slide, headed as a slide deck's are ("Slide 3: Tide Windows"), then what is on the slide, then the presenter notes after "Notes:".
+- Keynote: a heading and a page for each slide, headed as a slide deck's are ("Slide 3: Tide Windows"), then what is on the slide, then the presenter notes after "Speaker notes:".
   A slide skipped in the show is not read and keeps its number.
 - Numbers: a heading for each sheet, a smaller one for each table that shows its name, and a paragraph for each row, its cells joined by ", ", or after their columns' names, as in other spreadsheets.
   Hidden sheets, rows, and columns are left out, a formula is read as its last result, and a checkbox as "true" or "false" in the interface language.
+  Numbers, prices, and shares are read as in other spreadsheets, and a duration with its units, as in "1h 30m".
+- A picture in any of the three is read as its description, and the [Pictures read setting](describing-pictures.md#the-pictures-read-setting) applies to it.
 - A table is cut at 100,000 rows or 1,000 columns, and a table cut at the row limit ends with a sentence that says so.
 - A document is titled by its file's name, since these files name no title or author.
 - TextMouth refuses a document if it or the archive inside it holds more than 200,000 files.

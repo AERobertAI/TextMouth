@@ -428,6 +428,38 @@ final class CaseDescriptionTests: XCTestCase {
         )
     }
 
+    /// Every case of `AudioParseError`, by which TextMouth tells one refusal of an audiobook from another (B105); a
+    /// section prints as the struct it is.
+    func testCasesOfAudioParseError() {
+        let qualified = "TextMouthParsers.AudioParseError"
+        let (first, second) = (AudioSectionName(title: "Tide Tables", number: 1), AudioSectionName(title: "", number: 2))
+        let firstText = "TextMouthParsers.AudioSectionName(title: \"Tide Tables\", number: 1)"
+        let secondText = "TextMouthParsers.AudioSectionName(title: \"\", number: 2)"
+        assertText(AudioParseError.invalidDuration, "invalidDuration", qualified)
+        assertText(AudioParseError.noAudioFiles, "noAudioFiles", qualified)
+        assertText(AudioParseError.unsupportedFormat, "unsupportedFormat", qualified)
+        assertText(AudioParseError.invalidSegment, "invalidSegment", qualified)
+        assertText(
+            AudioParseError.unplayableFile(file: "Disc 2/03.mp3", problem: .cannotOpen),
+            "unplayableFile(file: \"Disc 2/03.mp3\", problem: TextMouthParsers.AudioMediaProblem.cannotOpen)", qualified
+        )
+        assertText(
+            AudioParseError.sectionStartsPastEnd(section: first, file: "a.mp3", start: 90, fileDuration: 60),
+            "sectionStartsPastEnd(section: \(firstText), file: \"a.mp3\", start: 90.0, fileDuration: 60.0)", qualified
+        )
+        assertText(
+            AudioParseError.sectionEndsPastEnd(section: second, file: "a.mp3", end: 90.5, fileDuration: 60),
+            "sectionEndsPastEnd(section: \(secondText), file: \"a.mp3\", end: 90.5, fileDuration: 60.0)", qualified
+        )
+        assertText(
+            AudioParseError.sectionStartsBeforeEarlierSection(
+                section: second, file: "a.mp3", start: 5, earlierSection: first, earlierStart: 30
+            ),
+            "sectionStartsBeforeEarlierSection(section: \(secondText), file: \"a.mp3\", start: 5.0, "
+                + "earlierSection: \(firstText), earlierStart: 30.0)", qualified
+        )
+    }
+
     /// Every case of `OwnAudioError`, with a refusal's reason labelled and quoted.
     func testCasesOfOwnAudioError() {
         assertText(OwnAudioError.notThisFormat, "notThisFormat", "TextMouthParsers.OwnAudioError")
