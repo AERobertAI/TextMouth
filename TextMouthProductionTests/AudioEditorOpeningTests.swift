@@ -204,6 +204,30 @@ final class AudioEditorOpeningTests: XCTestCase {
         XCTAssertTrue(declining.presented.isEmpty)
     }
 
+    /// Starting over an edit history that can't be read keeps the recorded
+    /// takes, which are removed from the takes' folder as no edit's.
+    func testStartingOverAnUnreadableHistoryKeepsTheRecordedTakes() async throws {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 4, for: self)
+        let rate = AudioEditorTestBook.rate
+        let take = try makeSandboxDirectory("Harbour Survey Lost History").appendingPathComponent("take.wav")
+        try AudioTestFixtures.writeIdentityRamp(to: take, frames: Int(rate), sampleRate: rate)
+        let session = try await AudioEditSession.open(bookID: fixture.book.id, in: fixture.library)
+        try await session.punchIn(replacing: AudioTimeRange(start: 1, end: 2), withTakeAt: take)
+        session.close()
+        let package = fixture.book.tmbDirectory
+        let takes = package.appendingPathComponent(AudioEditPackage.takesFolder)
+        let history = AudioEditPackage.historyURL(in: package)
+        let recorded = try FileManager.default.contentsOfDirectory(atPath: takes.path)
+        XCTAssertEqual(recorded.count, 1)
+        try Data("not a history".utf8).write(to: history)
+
+        let opened = try await AudioEditSession.open(bookID: fixture.book.id, in: fixture.library, startingOver: true)
+        opened.close()
+
+        let kept = history.deletingLastPathComponent().appendingPathComponent("takes-set-aside")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: kept.path), recorded)
+    }
+
     /// Audio that can't be opened is shown in an alert with the engine's
     /// own sentence, and nothing opens.
     func testAudioThatCantBeOpenedIsShownWithItsReason() async throws {

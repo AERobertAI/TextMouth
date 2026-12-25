@@ -238,7 +238,8 @@ enum AudioEditHistoryStore {
     /// can use any more. Returns what `change` returns.
     ///
     /// With `startingOver`, a history that cannot be used, already preserved
-    /// beside itself, is replaced by an empty one; otherwise it throws.
+    /// beside itself, is replaced by an empty one, and copies of the takes it
+    /// recorded are set aside; otherwise it throws.
     /// - Throws: `AudioEditError.missingAudio` when the package is gone;
     ///   `.historyInCloud`, `.historyFromNewerVersion`, or
     ///   `.historyUnusable` when the history cannot be read; whatever
@@ -265,6 +266,11 @@ enum AudioEditHistoryStore {
         // file, already preserved, is replaced and not read again.
         var startedOver = false
         if case .unusable = lookup { startedOver = true }
+        // The takes are the user's recordings, and the history that used
+        // them can't say which: keep them all before any is removed.
+        if startedOver {
+            try AudioEditPackage.keepTakes(AudioEditPackage.allTakes(inPackage: package), inPackage: package)
+        }
         if history != before || startedOver {
             try write(history, source: source, toPackage: package, bookFile: bookFile, loadOrigin: loadOrigin)
         }

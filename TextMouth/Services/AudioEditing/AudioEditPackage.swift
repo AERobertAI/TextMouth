@@ -101,8 +101,26 @@ enum AudioEditPackage {
         guard let copy = SavedFile.preserveUnusable(history, bytes: bytes, marker: ".set-aside-") else {
             throw CocoaError(.fileWriteUnknown)
         }
+        try keepTakes(Set(list.entries.compactMap { $0.edit.take?.file }), inPackage: package)
+        return copy.lastPathComponent
+    }
+
+    /// Every take in the package at `package`, as paths inside it: what a
+    /// history that can't be read may have used.
+    static func allTakes(inPackage package: URL) throws -> [String] {
+        let folder = package.appendingPathComponent(takesFolder, isDirectory: true)
+        guard FileManager.default.fileExists(atPath: folder.path) else { return [] }
+        return try FileManager.default.contentsOfDirectory(atPath: folder.path)
+            .filter { !$0.hasPrefix(".") }
+            .map { "\(takesFolder)/\($0)" }
+    }
+
+    /// Copies `takes`, paths inside the package at `package`, to the folder
+    /// of takes set aside, where `removeUnusedTakes` doesn't reach.
+    /// - Throws: when a copy can't be made.
+    static func keepTakes(_ takes: some Sequence<String>, inPackage package: URL) throws {
         let kept = package.appendingPathComponent("\(folderName)/takes-set-aside", isDirectory: true)
-        for take in Set(list.entries.compactMap { $0.edit.take?.file }) {
+        for take in takes {
             guard let source = url(of: take, in: package), FileManager.default.fileExists(atPath: source.path) else { continue }
             try FileManager.default.createDirectory(at: kept, withIntermediateDirectories: true)
             let destination = kept.appendingPathComponent(source.lastPathComponent)
@@ -111,7 +129,6 @@ enum AudioEditPackage {
                 try FileManager.default.copyItem(at: source, to: destination)
             }
         }
-        return copy.lastPathComponent
     }
 
     // MARK: Keeping an Original
