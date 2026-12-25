@@ -595,6 +595,23 @@ final class EPUBPackageEditorTests: XCTestCase {
         XCTAssertEqual(String(decoding: try EPUBPackageEditor.edited(Data(set.utf8), file: "content.opf", taking: typed), as: UTF8.self), set)
     }
 
+    /// A package that names an encoding of its own reads with its accented
+    /// letters, and the Mac's writer, which writes UTF-8, keeps them for
+    /// every other program.
+    func testAPackageInAnotherEncodingKeepsItsLetters() throws {
+        for declaration in ["encoding=\"ISO-8859-1\"", "encoding = 'windows-1252'", "encoding=\"us-ascii\"", "encoding=\"utf-8\"", ""] {
+            let source = Self.epub2.replacingOccurrences(of: "encoding=\"UTF-8\"", with: declaration)
+                .replacingOccurrences(of: "Salt &amp; Iron", with: "Häfen")
+            XCTAssertEqual(try metadata(of: source).title, "Häfen", declaration)
+#if os(macOS)
+            let written = try EPUBParser.updateOPFMetadata(opfXML: source, file: "content.opf", metadata: try metadata(of: source))
+            // Read as another program reads the file: by its bytes.
+            let title = try XMLDocument(data: Data(written.utf8)).nodes(forXPath: "//*[local-name()='title']").first?.stringValue
+            XCTAssertEqual(title, "Häfen", declaration)
+#endif
+        }
+    }
+
     /// The row says what a save writes: nothing while nothing has named a
     /// series, the row's once something has, and an empty one once cleared.
     func testTheRowSaysWhichSeriesASaveWrites() throws {

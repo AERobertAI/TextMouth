@@ -941,9 +941,21 @@ package enum EPUBParser {
             }
             throw EPUBParserError.unsafeFile(file: file, problem: problem)
         }
-        let document = try XMLDocument(xmlString: xml, options: [.nodeLoadExternalEntitiesNever])
+        let document = try XMLDocument(xmlString: withoutDeclaredEncoding(xml), options: [.nodeLoadExternalEntitiesNever])
         defer { takeApart(document) }
         return try body(document)
+    }
+
+    /// `xml`, a file's decoded text, without the encoding its XML
+    /// declaration names. Foundation reads the text once more in that
+    /// encoding: a package that named ISO-8859-1 read "Häfen" as "HÃ¤fen",
+    /// and the Mac's writer, which writes UTF-8 and the name it read, put
+    /// every such letter into the book's file garbled.
+    private static func withoutDeclaredEncoding(_ xml: String) -> String {
+        guard let found = xml.prefixMatch(of: /\u{FEFF}?<\?xml[^>]*?(\s+encoding\s*=\s*(?:"[^"]*"|'[^']*'))/) else { return xml }
+        var text = xml
+        text.removeSubrange(found.output.1.startIndex..<found.output.1.endIndex)
+        return text
     }
 
     /// Take `document`'s tree apart, deepest nodes first, so that releasing
