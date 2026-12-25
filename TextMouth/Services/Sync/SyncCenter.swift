@@ -1327,6 +1327,9 @@ struct SyncCenterEnvironment {
                         mayReplace: { [weak self] in await self?.mayReplaceFiles(of: id) ?? false }
                     )
                 }
+                // Asked once more: Replace Existing can have put another package in its place as the files moved in. The
+                // row must not take a file name from the old one, and the next sync brings this version to the new (B227).
+                guard host.bookByID(id).map({ host.syncPackage(of: $0).url }) == package.url else { continue }
                 host.syncDidUpdateContent(bookID: book.id, content: update.content, outcome: outcome)
                 landed.insert(key)
             } catch SyncProblem.notASyncFolder {

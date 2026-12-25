@@ -21,6 +21,11 @@ import TextMouthParsers
     var freeForLooks: Int?
     /// What a person does right after the center has looked up a book, while its next step still waits. Runs once.
     var afterLookup: (@MainActor () -> Void)?
+    /// What happens on the main thread while the package takes an update's files: a person's command that comes in then.
+    /// Called once, right after the sync has asked for the second time whether the book is free, the last thing it does
+    /// there before the files move in.
+    var asFilesMoveIn: (@MainActor () -> Void)?
+    private var looks = 0
     /// Each update the sync reported, in order.
     var updates: [StoreUpdateOutcome] = []
     /// How many books had files away each time the sync had the library look, in order.
@@ -61,6 +66,14 @@ import TextMouthParsers
     }
 
     func isBookBusyForSync(_ id: UUID) -> Bool {
+        if let command = asFilesMoveIn {
+            looks += 1
+            if looks == 2 {
+                asFilesMoveIn = nil
+                // In line ahead of the update's own way back to the main thread.
+                Task { @MainActor in command() }
+            }
+        }
         guard let left = freeForLooks else { return busy.contains(id) }
         guard left > 0 else { return true }
         freeForLooks = left - 1
@@ -532,9 +545,8 @@ final class SyncChangedContentTests: XCTestCase {
     }
 
     /// Puts the package at `new` in the place of the one of the book `id`, as the library's commit does.
-    private func commitReplacement(of id: UUID, by edition: String, at new: URL, on device: Device) throws {
-        let old = try package(of: id, on: device)
-        try FileManager.default.removeItem(at: old)
+    private func commitReplacement(of id: UUID, by edition: String, at new: URL, on device: Device, removingOld: Bool = true) throws {
+        if removingOld { try FileManager.default.removeItem(at: package(of: id, on: device)) }
         let index = try XCTUnwrap(device.host.library.books.firstIndex { $0.id == id })
         device.host.library.books[index].tmbDirectoryName = new.lastPathComponent
         device.host.library.books[index].filePath = new.appendingPathComponent(edition).path
@@ -602,6 +614,55 @@ final class SyncChangedContentTests: XCTestCase {
         XCTAssertFalse(StoreFetch.isMissingFiles(new), "the replaced file counts as missing")
         XCTAssertNil(text(of: Name.book, in: there), "the old file stayed on the other device")
         XCTAssertEqual(text(of: edition, in: there), "Another edition.")
+    }
+
+    /// Replace Existing on the iPhone just as the Mac's version moves into the old package. The row, which named the new
+    /// package by then, was given the name of the Mac's file, which that package lacks: the book could not be opened
+    /// (B227). It keeps its file, and the next sync brings the Mac's version to the new package.
+    func testAReplacementAsAnotherVersionMovesInKeepsItsFile() async throws {
+        let world = try await makeWorld(), id = world.bookID
+        try commitReplacement(of: id, by: "Mac Edition.txt", at: makeReplacement(of: id, by: "Mac Edition.txt", on: world.mac), on: world.mac)
+        await sync(world.mac)
+        let edition = "iPhone Edition.txt"
+        let new = try makeReplacement(of: id, by: edition, on: world.phone)
+        world.phone.host.asFilesMoveIn = {
+            // The old package stays where the update is at work, as one on its way to the Trash does.
+            do { try self.commitReplacement(of: id, by: edition, at: new, on: world.phone, removingOld: false) } catch { XCTFail("\(error)") }
+        }
+        world.phone.center.moment(.active)
+        await world.phone.center.waitUntilIdle()
+        XCTAssertNil(world.phone.host.asFilesMoveIn, "the replacement came as the files moved in")
+        XCTAssertNotNil(text(of: "Mac Edition.txt", in: world.phonePackage), "the update went on in the old package")
+        XCTAssertEqual(world.phone.host.bookByID(id)?.bookFileURL, new.appendingPathComponent(edition))
+
+        for _ in 0..<2 {
+            await sync(world.phone)
+            await sync(world.mac)
+        }
+        let opened = try [world.phone, world.mac].map { device in
+            try String(contentsOf: try XCTUnwrap(device.host.bookByID(id)).bookFileURL, encoding: .utf8)
+        }
+        XCTAssertEqual(opened[0], opened[1], "both devices open the same edition")
+    }
+
+    /// A book replaced while sync is off goes up once this device joins its folder again: the new package has the old
+    /// one's pointer, as `DuplicateReplacement` hands it on. Without it the other device kept the old file for good (B238).
+    func testABookReplacedWhileSyncIsOffGoesUpOnceItIsOnAgain() async throws {
+        let world = try await makeWorld(), id = world.bookID
+        world.mac.center.stop()
+        XCTAssertFalse(SyncActivity.isOn)
+        let edition = "Another Edition.txt"
+        try commitReplacement(of: id, by: edition, at: makeReplacement(of: id, by: edition, on: world.mac), on: world.mac)
+        try await world.mac.center.join(world.folder)
+        await world.mac.center.waitUntilIdle()
+        await sync(world.mac)
+        await sync(world.phone)
+        XCTAssertEqual(text(of: edition, in: world.phonePackage), "Another edition.")
+        XCTAssertNil(text(of: Name.book, in: world.phonePackage), "the old file went with it")
+        XCTAssertEqual(world.phone.host.bookByID(id)?.bookFileURL.lastPathComponent, edition)
+        let replaced = try package(of: id, on: world.mac)
+        XCTAssertNil(text(of: Name.book, in: replaced), "and never came back")
+        XCTAssertEqual(manifests(world).count, 2)
     }
 
     /// A book moved to another folder, or replaced, while others are copied before it: its turn finds nothing where the
