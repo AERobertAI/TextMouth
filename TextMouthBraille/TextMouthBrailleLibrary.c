@@ -2294,6 +2294,8 @@ mark_inside_word(const widechar *cells, int start, int i, int end, int n, const 
 			numbers->bracket = 0;
 			return CELL_WITH | OWN_DOTS;
 		}
+		/* Nor does it touch a second one, "(a + b)(2)". */
+		if (contracted && follows_letters && !open && next == mark && is_number_at(cells, i + 2, end)) return CELL_WITH | OWN_DOTS;
 		/* "gg" never touches a hyphen (8.2a), so this one closes: "(word)-word". */
 		if (contracted && follows_letters && is_before_hyphen(cells, i, end)) {
 			/* But for "x(-1)", where none is open. */
@@ -4779,6 +4781,18 @@ ueb_group_end(const widechar *cells, int i, int n) {
 	return i;
 }
 
+/* Whether a raised or lowered number begins at `cells[i]`, or after the closing quotation marks and brackets there: "“word,”⁵"
+   ⠦⠺⠕⠗⠙⠂⠴⠰⠔⠼⠑. */
+static int
+is_before_note_number(const widechar *cells, int i, int n) {
+	for (;;) {
+		widechar next = i + 1 < n ? cells[i + 1] : CELL_BLANK;
+		if (i < n && (cells[i] == CELL_356 || cells[i] == CELL_3)) i++;
+		else if (i < n && ((cells[i] == CELL_6 && next == CELL_356) || ((cells[i] == CELL_5 || cells[i] == CELL_46) && next == CELL_345))) i += 2;
+		else return i + 2 < n && cells[i] == CELL_56 && (next == CELL_35 || next == CELL_26) && is_number_at(cells, i + 2, n);
+	}
+}
+
 /*
  * Writes the cells of the sign at `cells[i]`, before `cells[n]`, to `bare` as liblouis reads them, and
  * notes in `modes` what the sign begins or ends, and in `prints` what print it and the cells it holds for have.
@@ -4815,7 +4829,7 @@ take_ueb_sign(const widechar *cells, int i, int n, ueb_modes *modes, unsigned ch
 	case CELL_25:
 	case CELL_235:
 		/* A mark before a note's number, "word,⁵" ⠺⠕⠗⠙⠂⠰⠔⠼⠑, is no "ea", "bb", "cc", or "ff". */
-		if (next != CELL_56 || (third != CELL_35 && third != CELL_26) || modes->grade != GRADE_2 || modes->number || !is_number_at(cells, i + 3, n)) return 0;
+		if (modes->grade != GRADE_2 || modes->number || !is_before_note_number(cells, i + 1, n)) return 0;
 		put_cell(bare, CELL_56);
 		put_cell(bare, cells[i]);
 		return 1;
@@ -6310,42 +6324,75 @@ put_signs(settled_print *out, const char *signs, int at) {
    of text without spaces would take each of its signs through all the others. */
 #define LONGEST_TERM 80
 
-/* Whether the bracket that `print[close]` closes holds a term of arithmetic, "(a+b)" and "(2)", and no words, "(in 1945)":
-   a digit or a sign of arithmetic, and no two letters together. */
+/* Whether the bracket that `print[close]` closes holds a term of arithmetic, "(a+b)" and "(2)", and no words or years,
+   "(in 1945)", "(p. 12)", and "(1914–1918)": a sign of arithmetic, or numbers of fewer than four digits without a blank, and
+   no two letters together. */
 static int
 closes_term(const widechar *print, int close) {
-	int is_term = 0;
+	int has_sign = 0, has_number = 0, is_reference = 0, digits = 0;
 	for (int k = close - 1; k >= 0 && k > close - LONGEST_TERM && print[k] != '('; k--) {
-		if (is_print_letter(print[k]) && is_print_letter(print[k + 1])) return 0;
-		is_term = is_term || is_print_digit(print[k]) || print[k] == '+' || print[k] == '=' || print[k] == 0xD7 || print[k] == 0xF7 || print[k] == 0x2212;
+		if (is_print_letter(print[k]) && (is_print_letter(print[k + 1]) || print[k + 1] == '.')) return 0;
+		digits = is_print_digit(print[k]) ? digits + 1 : 0;
+		has_number = has_number || digits > 0;
+		is_reference = is_reference || digits == 4 || is_print_blank(print[k]);
+		has_sign = has_sign || print[k] == '+' || print[k] == '=' || print[k] == 0xD7 || print[k] == 0xF7 || print[k] == 0x2212;
 	}
-	return is_term;
+	return has_sign || (has_number && !is_reference);
+}
+
+/* Whether the digits `print[start..end)` are no base of a power: a year, the end of a range, "12–15", or an amount of money. */
+static int
+is_year_or_amount(const widechar *print, int start, int end) {
+	widechar before = start > 0 ? print[start - 1] : ' ';
+	if (before != '.' && before != ',' && end - start == 4) return 1;
+	if ((before == '-' || before == 0x2013) && start > 1 && is_print_digit(print[start - 2])) return 1;
+	while (start > 0 && (is_print_digit(print[start - 1]) || print[start - 1] == ',' || print[start - 1] == '.')) start--;
+	return start > 0 && (print[start - 1] == '$' || print[start - 1] == 0xA3 || print[start - 1] == 0x20AC);
+}
+
+/* Whether the one letter `print[at]` is no unit or variable: the plural of a number, "the 1990s", or the numeral of "World War I" and
+   "George V", after a word with a capital. */
+static int
+ends_name_or_decade(const widechar *print, int at) {
+	int start = at - 1;
+	if (print[at] == 's') return at > 1 && is_print_digit(print[at - 1]) && is_print_digit(print[at - 2]);
+	if ((print[at] != 'I' && print[at] != 'V') || at < 3 || !is_print_blank(print[start])) return 0;
+	while (start > 0 && is_print_letter(print[start - 1])) start--;
+	return at - 1 - start > 1 && is_print_capital(print[start]);
 }
 
 /*
- * Whether the raised figures `print[i..end)` are the number of a note, "the end.³", and no index, "10³", "m²", or "¹⁴C": they
- * follow a word or a mark, or a year, or stand before a word. After one letter, a unit, another number, or a term in
- * brackets they are an index, and so is all that has a sign or a letter, "Fe³⁺".
+ * Whether the raised figures `print[i..end)` are the number of a note, "the end.³", or of several, "¹⁻³", and no index, "10³",
+ * "m²", or "¹⁴C": they follow a word or a mark, or a number that is no base (`is_year_or_amount`), or stand before a word.
+ * After one letter, a unit, another number, or a term in brackets they are an index, and so is all else that has a sign or a
+ * letter, "Fe³⁺".
  */
 static int
 is_note_number(const widechar *print, int i, int end, int count) {
 	int start = i;
 	int is_raised;
+	int was_digit = 0;
 	for (int k = i; k < end; k++) {
 		char base = level_base(print[k], &is_raised);
-		if (!is_raised || base < '0' || base > '9') return 0;
+		int is_digit = base >= '0' && base <= '9';
+		if (!is_raised || (!is_digit && !(base == '-' && was_digit && k + 1 < end))) return 0;
+		was_digit = is_digit;
 	}
 	if (i == 0 || begins_word(print[i - 1])) return !(end < count && is_print_capital(print[end]) && word_end(print, end, count) <= end + 2);
 	if (is_print_digit(print[i - 1])) {
 		while (start > 0 && is_print_digit(print[start - 1])) start--;
-		return i - start == 4 && !(start > 0 && (print[start - 1] == '.' || print[start - 1] == ','));
+		return is_year_or_amount(print, start, i);
 	}
 	if (print[i - 1] == ')' && closes_term(print, i - 1)) return 0;
 	while (start > 0 && is_print_letter(print[start - 1])) start--;
-	return i - start != 1 && !(end == i + 1 && is_listed(print, start, i, " mm cm dm km nm ft yd mi mc sec "));
+	if (i - start == 1) return ends_name_or_decade(print, start);
+	if (end > i + 1) return 1;
+	/* "in" is inches after a number alone. */
+	if (start > 1 && is_print_blank(print[start - 1]) && is_print_digit(print[start - 2]) && is_listed(print, start, i, " in ")) return 0;
+	return !is_listed(print, start, i, " mm cm dm km nm ft yd mi mc sec ") && !(i - start == 2 && print[start] == 'C' && print[start + 1] == 'O');
 }
 
-/* Puts an asterisk and the number of a note, whose raised figures are `print[i..end)`, in `out`, with the blank before it, and one
+/* Puts an asterisk and the number of a note, or two with a hyphen, whose raised figures are `print[i..end)`, in `out`, with the blank before it, and one
    before a word after it. In American braille the marks right after it come before it. Returns the index after what is settled. */
 static int
 put_note_number(int rules, const widechar *print, int i, int end, int count, settled_print *out) {
@@ -6415,7 +6462,10 @@ put_level(int rules, const widechar *print, int i, int count, settled_print *out
 		if (rules != RULES_UEB && (print[k] == 0x207D || print[k] == 0x207E || print[k] == 0x208D || print[k] == 0x208E)) continue;
 		int is_first = k == i || level_base(print[k - 1], &is_other) < '0' || level_base(print[k - 1], &is_other) > '9';
 		base = level_base(print[k], &is_other);
-		if (base >= '0' && base <= '9') {
+		if (base >= '0' && base <= '9' && rules == RULES_UEB) {
+			/* liblouis writes the letters after a digit as after any number: "contractions may not follow a number" (6.5.3). */
+			put_print(out, (widechar)base, k);
+		} else if (base >= '0' && base <= '9') {
 			widechar cell = letter_cell(base == '0' ? 'j' : (char)(base - '1' + 'a'));
 			if (is_first && rules != RULES_BRITISH) put_print(out, CELL_3456, k);
 			put_print(out, rules == RULES_BRITISH ? lowered(cell) : cell, k);
@@ -6428,7 +6478,6 @@ put_level(int rules, const widechar *print, int i, int count, settled_print *out
 	}
 	base = level_base(print[end - 1], &is_other);
 	if (rules == RULES_UEB && digits < end - i && end - i > 1) put_signs(out, ">", end - 1);
-	else if (rules == RULES_UEB && digits > 0 && end < count && print[end] >= 'a' && print[end] <= 'j') put_print(out, CELL_56, end - 1);
 	else if (rules == RULES_AMERICAN) put_signs(out, "7", end - 1);
 	else if (rules == RULES_BRITISH && base >= '0' && base <= '9') put_separation(print, end, count, out);
 	return end;

@@ -15,6 +15,7 @@ In American braille the pound sign, and the marks inside a word such as "a.m.", 
 Web addresses and file names are in each code's own computer braille, and "æ" and "œ" are two letters each.
 Raised and lowered figures, as in "m²" and "H₂O", have their signs in Unified English Braille and British braille, and are in parentheses in American braille: "H(2)O".
 A note's number stands after an asterisk in American and British braille, as their rules say.
+Print shows a note and a power alike, so TextMouth goes by what stands before it: "the end²", "1945²", and "£500²" have a note, and "m²" and "12²" a power.
 American braille writes "times", "by", and "minus" for × and −, and British braille has a sign for each sign of arithmetic, with a space before it.
 A book exported before version 0.6.13 keeps its old braille, and one before 0.6.14 has codes in place of most raised and lowered figures, so export it again to get this.
 A PEF is XML that holds the same pages as Unicode braille, for embossers; its head names the book's title, its author when the library has one, its language (English when the book names none), a unique identifier, and the date it was made.

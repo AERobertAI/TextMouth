@@ -246,7 +246,7 @@ Uncontracted British braille is read the same way, with the uncontracted America
 - Two numbers that stand together read as a time where they can be one, "10:30", and else with a space between them, "8 9 36" for a date, since the braille leaves out what stood there.
 - Web and mail addresses and file names, for which British braille has a computer code of its own, are read sign by sign: "www.bbc.co.uk", where "+wwwddbbcddcodduk" was read.
 - Raised and lowered numbers are read as such, "m²", "H₂O", and "10⁸", and so are the signs × ÷ + = and −.
-- Accented letters still read wrongly.
+- Accented letters still read wrongly, and so do a few longer formulas, such as "KMnO₄".
 - The book keeps no liblouis version, so no macOS update stops it from being read again, and an iPhone reads it as the Mac does.
 - Exports in this code are written with the British table.
 

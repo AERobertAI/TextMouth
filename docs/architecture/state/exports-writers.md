@@ -177,6 +177,7 @@ UEB's have cures of their own for "ing" and the closing single quotation mark (`
   - `put_level`, for UEB too: raised and lowered characters (B276).
     UEB has its own signs, British braille ⠬ and ⠡ with lowered digits, and American braille parentheses.
   - `put_note_number`: in American and British braille raised figures after a word or a mark are a note's number, ⠔⠔⠼⠁, and after one letter, a unit, or a number an index (`is_note_number`).
+  - A number that is a year, the end of a range, or an amount of money is no base of a power (`is_year_or_amount`), so a note follows it.
 - `add_rules` gives a table rules of our own as it loads for writing, so that the vendored tables and macOS's stay as they are.
   A table that is read has none: liblouis would take each cell for a sign, and read Welsh "llyfr" as "£ly6r".
   - Every table: a braille cell in the print is written as itself (B283).

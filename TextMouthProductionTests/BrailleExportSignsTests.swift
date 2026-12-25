@@ -277,6 +277,20 @@ final class BrailleExportSignsTests: XCTestCase {
         )
     }
 
+    /// "Contractions may not follow a number" (6.5.3): "¹The" was written with the sign of "the", and the end of "x²ing" was lost
+    /// on its way back.
+    func testLettersAfterARaisedNumberInUEB() throws {
+        try assertWrites([("¹The end", ";9#A,THE 5D"), ("x²ing", "X;9#B;ING"), ("a₁b", "A;5#A;B")], "en-ueb-g2.ctb")
+    }
+
+    /// A mark and what closes a quotation or a bracket stand before a note's number: "“So,”⁵" read "Soea", and with other marks
+    /// "Sobb", "Socc", and "Soff".
+    func testMarksBeforeANoteAreMarksInUEB() throws {
+        try assertWrites(
+            [("“So,”⁵ he", "8,SO10;9#E HE"), ("(so;)⁵ he", "\"<SO2\">;9#E HE"), ("“So:”⁵ he", "8,SO30;9#E HE"), ("“So!”⁵ He", "8,SO60;9#E ,HE")], "en-ueb-g2.ctb"
+        )
+    }
+
     /// British braille has ⠬ and ⠡ with "lower numbers without the numeral sign", and the separation sign before a mark (6.5.7 and
     /// 7.5.14; most of these are its examples), which are "ing" and "ch" in a word (B276).
     func testRaisedAndLoweredFiguresInBritishBraille() throws {
@@ -285,14 +299,15 @@ final class BrailleExportSignsTests: XCTestCase {
             [
                 ("m²", ";M+2"), ("cm³", "CM+3"), ("x⁻⁵", ";X+;-5"), ("H₂O", ";,H*2,O"), ("CO₂", ",,CO*2"), ("H₂SO₄", ";,H*2,,SO*4"), ("vitamin B₁₂", "VITAM9 ;,B*12"),
                 ("3 m²; 5mm².", "#C ;M+2,2 #E;MM+2,4"), ("10⁸", "#AJ+8"), ("xⁿ", ";X+;N"), ("aₙ", ";A*;N"), ("A₁, a²", ";,A*1,1 ;A+2"), ("Fe³⁺", ",FE+3;6"), ("(a + b)²", "7A ;6;B7+2"),
-                ("the ring, much; bring:", "! R+1 M*2 BR+3"),
+                ("the ring, much; bring:", "! R+1 M*2 BR+3"), ("a² + b²", ";A+2 ;6;B+2"), ("5 m/s²", "#E ;M_/;S+2"), ("10 persons/km²", "#AJ P]SONS_/KM+2"),
+                ("3 in²", "#C 9+2"), ("CH₄", ",,**4"), ("Ca(OH)₂", ",CA7,,OH7*2"), ("PM₁₀", ",,PM*10"), ("(child) (Bach)", "7*7 7,BA*7"),
             ], british
         )
     }
 
     /// American braille puts them "in parentheses" in their place (the manual, 14.6), and so they come back.
     func testRaisedAndLoweredFiguresInAmericanBraille() throws {
-        let samples = [("H₂O", "H(2)O"), ("CO₂", "CO(2)"), ("10²⁵", "10(25)"), ("x⁻¹", "x(-1)"), ("25 m²; 3 cm³.", "25 m(2); 3 cm(3)."), ("xⁿ and aₙ", "x(n) and a(n)")]
+        let samples = [("H₂O", "H(2)O"), ("CO₂", "CO(2)"), ("10²⁵", "10(25)"), ("x⁻¹", "x(-1)"), ("25 m²; 3 cm³.", "25 m(2); 3 cm(3)."), ("xⁿ and aₙ", "x(n) and a(n)"), ("(a + b)² = c²", "(a + b)(2) = c(2)")]
         for table in [contracted, uncontracted] {
             let braille = try BrailleTranslator.translate(samples.map(\.0), table: table, direction: .printToBraille, workingIn: work)
             XCTAssertEqual(try BrailleTranslator.translate(braille, table: table, direction: .brailleToPrint, workingIn: work), samples.map(\.1), table)
@@ -306,6 +321,15 @@ final class BrailleExportSignsTests: XCTestCase {
         try skipWithoutBritishTables()
         let samples = [("a note¹ and", "A NOTE 99#A &"), ("The end.²", ",! 5D4 99#B"), ("“So.”¹² He", "8,S40 99#AB ,HE"), ("³ The note", "99#C ,! NOTE"), ("in 1945⁴", "9 #AIDE 99#D"), ("(in 1945)³", "7IN #AIDE7 99#C")]
         for table in [contracted, british] { XCTAssertEqual(try written(samples.map(\.0), table), samples.map(\.1), table) }
+        // No year, range, decade, amount of money, or king's numeral is raised to a power, and inches are.
+        let notes = ["(1914-1918)²", "(p. 12)²", "pp. 12-15²", "the 1990s²", "World War I²", "£500²", "wait in²"]
+        for table in [contracted, british] {
+            let read = try BrailleTranslator.translate(
+                try written(notes, table).map(brailleCells), table: table, direction: .brailleToPrint, workingIn: work
+            )
+            XCTAssertEqual(read, notes.map { $0.replacingOccurrences(of: "²", with: " *2") }, table)
+        }
+        XCTAssertEqual(try written(["said¹⁻³", "3 in²", "(x-1)²"], contracted), ["SD 99#A-C", "#C 97#B7", "7;X-#A77#B7"])
         XCTAssertEqual(try written(["word⁵, and"], contracted), ["^W1 99#E &"])
         XCTAssertEqual(try written(["word⁵, and"], british), ["^W 99#E1 &"])
     }
