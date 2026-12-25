@@ -251,7 +251,9 @@ enum AudioEditPackage {
     /// of up to 24 bits, as the Record window writes, is stored as Apple
     /// Lossless, about half the size, decoding to the very same samples. A
     /// take of floating-point samples, which Apple Lossless cannot hold, or
-    /// one already compressed, is copied as it is.
+    /// one already compressed, is copied as it is. It is on the disk when this
+    /// returns, as the recorder's own file, all there was of it, goes next
+    /// (B174).
     /// - Throws: the error reading or writing the audio; nothing is left in
     ///   the package after a failure.
     static func keepTake(from source: URL, inPackage package: URL) throws -> String {
@@ -263,18 +265,17 @@ enum AudioEditPackage {
             && stored.mFormatFlags & kAudioFormatFlagIsFloat == 0
         let bits = Int(stored.mBitsPerChannel)
 
-        let name = UUID().uuidString
-        guard isIntegerPCM, [16, 20, 24].contains(bits) else {
-            let ext = source.pathExtension.isEmpty ? "caf" : source.pathExtension
-            let path = "\(takesFolder)/\(name).\(ext)"
-            try FileManager.default.copyItem(at: source, to: package.appendingPathComponent(path))
-            return path
-        }
-
-        let path = "\(takesFolder)/\(name).caf"
+        let compresses = isIntegerPCM && [16, 20, 24].contains(bits)
+        let ext = compresses || source.pathExtension.isEmpty ? "caf" : source.pathExtension
+        let path = "\(takesFolder)/\(UUID().uuidString).\(ext)"
         let destination = package.appendingPathComponent(path)
         do {
-            try compress(input, bits: bits, to: destination)
+            if compresses {
+                try compress(input, bits: bits, to: destination)
+            } else {
+                try FileManager.default.copyItem(at: source, to: destination)
+            }
+            try SavedFile.flushAllToDisk(at: destination)
         } catch {
             try? FileManager.default.removeItem(at: destination)
             throw error

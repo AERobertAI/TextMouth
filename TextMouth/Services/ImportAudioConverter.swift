@@ -1502,7 +1502,8 @@ enum ImportAudioConverter {
 
     /// Copies `source`, a file of the folder `base`, to its place among the
     /// kept originals of `package`, where `keepSources(of:from:inPackage:)`
-    /// would move it. The copy takes its name once it is whole: a kill leaves
+    /// would move it. The copy takes its name once it is whole and on the
+    /// disk, as the source is replaced next (B174): a kill leaves
     /// a hidden file beside the source at most, which the next conversion
     /// removes. A file kept there before is never touched: it is this very
     /// one, which an attempt that failed later left, or this one's name gains
@@ -1521,6 +1522,7 @@ enum ImportAudioConverter {
         let copy = temporaryURL(beside: source)
         do {
             try FileManager.default.copyItem(at: source, to: copy)
+            try SavedFile.flushAllToDisk(at: copy)
             try FileManager.default.moveItem(at: copy, to: kept)
         } catch {
             try? FileManager.default.removeItem(at: copy)
