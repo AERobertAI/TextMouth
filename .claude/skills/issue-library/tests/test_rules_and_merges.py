@@ -38,8 +38,10 @@ class RuleTests(RepositoryCase):
         status, _out, err = self.new_issue("A bug found on a branch")
         self.assertEqual(status, 1)
         self.assertIn("filing an issue is the orchestrator's, on main, and this is fix/float64-render", err)
+        self.write_tree({"dec.txt": "Use option A.\n"})
         for argv in (("assign", "B16", "other"), ("close", "B16", "--merged", "abc1234"),
-                     ("set", "B16", "priority", "P1"), ("set", "B16", "status", "open")):
+                     ("set", "B16", "priority", "P1"), ("set", "B16", "status", "open"),
+                     ("decision", "B16", "--file", str(self.root / "dec.txt"))):
             with self.subTest(argv):
                 status, _out, err = self.as_agent(*argv)
                 self.assertEqual(status, 1, err)

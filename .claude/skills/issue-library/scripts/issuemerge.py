@@ -60,10 +60,12 @@ class MergedComment:
     text: str
     commit: str = ""
     branch: str = ""
+    decision: Optional[int] = None
+    replaces: Optional[int] = None
 
-    def identity(self) -> Tuple[str, str, str, str]:
+    def identity(self) -> Tuple[str, str, str, str, Optional[int], Optional[int]]:
         """The heading fields that identify a base comment across edits to its text."""
-        return (self.date, self.author, self.commit, self.branch)
+        return (self.date, self.author, self.commit, self.branch, self.decision, self.replaces)
 
 
 @dataclass
@@ -86,7 +88,8 @@ def split(text: str) -> Optional[Parts]:
         return None
     lines = text.split("\n")
     description = lines[issue.body_line - 1:issue.comments_line - 1]
-    comments = [MergedComment(c.date, c.author, c.text, c.commit, c.branch) for c in issue.comments]
+    comments = [MergedComment(c.date, c.author, c.text, c.commit, c.branch, c.decision, c.replaces)
+                for c in issue.comments]
     return Parts(dict(issue.fields), description, comments)
 
 
@@ -169,7 +172,8 @@ def merge_comments(base: List[MergedComment], current: List[MergedComment],
     for old, mine, theirs in zip(base, current, other):
         text, count = merge_lines(as_text(old.text.split("\n")), as_text(mine.text.split("\n")),
                                   as_text(theirs.text.split("\n")), size)
-        merged.append(MergedComment(old.date, old.author, "\n".join(as_lines(text)), old.commit, old.branch))
+        merged.append(MergedComment(old.date, old.author, "\n".join(as_lines(text)),
+                                    old.commit, old.branch, old.decision, old.replaces))
         conflicts += count
     added = list(current[kept:])
     added += [comment for comment in other[kept:] if comment not in added]
@@ -182,7 +186,8 @@ def render(header: List[str], description: List[str], comments: List[MergedComme
     """An issue file's text from its merged parts, each comment written as issuelib writes one."""
     lines = header + description + [issuefile.COMMENTS_HEADING]
     for comment in comments:
-        heading = issuefile.comment_heading(comment.date, comment.author, comment.text, comment.commit, comment.branch)
+        heading = issuefile.comment_heading(comment.date, comment.author, comment.text,
+                                            comment.commit, comment.branch, comment.decision, comment.replaces)
         lines += ["", heading, "", *comment.text.split("\n")]
     return "\n".join(lines) + "\n"
 

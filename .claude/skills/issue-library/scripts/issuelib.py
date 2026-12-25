@@ -189,8 +189,21 @@ def cmd_list(store: Store, args: Any) -> int:
     return EXIT_OK
 
 
+def format_decisions(decisions: List[issuefile.DecisionEntry]) -> str:
+    """Format decisions in force first, then any replaced decisions marked as replaced."""
+    active = [d for d in decisions if d.replaced_by is None]
+    replaced = [d for d in decisions if d.replaced_by is not None]
+    lines = ["## Decisions"]
+    for d in active:
+        rep = f", replaces {d.comment.replaces}" if d.comment.replaces is not None else ""
+        lines += ["", f"Decision {d.number} ({d.comment.date}{rep}):", d.comment.text]
+    for d in replaced:
+        lines += ["", f"Decision {d.number} ({d.comment.date}): replaced by decision {d.replaced_by}."]
+    return "\n".join(lines)
+
+
 def cmd_show(store: Store, args: Any) -> int:
-    """``show ID``: the issue file as written, then the doc sections that cite it.
+    """``show ID``: the issue file with any decisions in force first, then the doc sections that cite it.
 
     For an ID with no file, the TODO's lines that name it, an alias among them.
     """
@@ -200,13 +213,21 @@ def cmd_show(store: Store, args: Any) -> int:
         return show_todo_items(store, issue_id, aliases, args)
     issue = store.load(issue_id)
     sections = store.sections_citing(issue_id)
+    decisions = issuefile.decisions_of(issue)
     if args.json:
         data = issue_object(issue)
         data["description"] = issue.description
+        data["decisions"] = [
+            {"number": d.number, "date": d.comment.date, "author": d.comment.author, "text": d.comment.text,
+             "replaces": d.comment.replaces, "replaced_by": d.replaced_by}
+            for d in decisions
+        ]
         data["comment_list"] = [
             {"date": c.date, "author": c.author, "text": c.text,
              **({"commit": c.commit} if c.commit else {}),
-             **({"branch": c.branch} if c.branch else {})}
+             **({"branch": c.branch} if c.branch else {}),
+             **({"decision": c.decision} if c.decision is not None else {}),
+             **({"replaces": c.replaces} if c.replaces is not None else {})}
             for c in issue.comments
         ]
         data["cited_by"] = [{"path": s.path, "start": s.start, "end": s.end, "heading": s.heading,
@@ -214,7 +235,13 @@ def cmd_show(store: Store, args: Any) -> int:
         print(json.dumps(data, ensure_ascii=False))
         return EXIT_OK
     print(issue.path)
-    print(store.path_of(issue_id).read_text(encoding="utf-8").rstrip("\n"))
+    raw = store.path_of(issue_id).read_text(encoding="utf-8").rstrip("\n")
+    marker = f"\n{issuefile.DESCRIPTION_HEADING}\n"
+    if decisions and marker in raw:
+        before, after = raw.split(marker, 1)
+        print(f"{before.rstrip(chr(10))}\n\n{format_decisions(decisions)}\n\n{issuefile.DESCRIPTION_HEADING}\n{after}")
+    else:
+        print(raw)
     print()
     if not sections:
         print(f"No doc section cites {issue_id}.")
@@ -375,6 +402,12 @@ def cmd_comment(store: Store, args: Any) -> int:
     """``comment ID TEXT``: add a dated comment by --as at the issue's end."""
     text = read_text_argument(args.text, args.file, "comment")
     return finish(issuestore.add_comment(store, args.id, text, args.as_name, at=args.at or ""))
+
+
+def cmd_decision(store: Store, args: Any) -> int:
+    """``decision ID --file F [--replaces N]``: record a user's decision on main."""
+    text = read_text_argument(args.text, args.file, "decision")
+    return finish(issuestore.add_decision(store, args.id, text, args.as_name, replaces=args.replaces))
 
 
 def cmd_close(store: Store, args: Any) -> int:
@@ -554,6 +587,13 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_argument("text", nargs="?", metavar="TEXT")
     sub.add_argument("--file", help="a file holding the comment (- for standard input)")
     sub.add_argument("--at", metavar="COMMIT", help="the commit the comment speaks of (default: HEAD)")
+    sub = add("decision", cmd_decision, "record a user's decision on main (replacing an earlier one with --replaces)",
+              writes=True)
+    sub.add_argument("id", metavar="ID")
+    sub.add_argument("text", nargs="?", metavar="TEXT")
+    sub.add_argument("--file", help="a file holding the decision (- for standard input)")
+    sub.add_argument("--replaces", type=int, default=None, metavar="N",
+                     help="number of the earlier decision this replaces")
     sub = add("close", cmd_close, "close an issue at its merge, or with a reason", writes=True)
     sub.add_argument("id", metavar="ID")
     sub.add_argument("--merged", metavar="HASH", help="the merge commit that closes it")

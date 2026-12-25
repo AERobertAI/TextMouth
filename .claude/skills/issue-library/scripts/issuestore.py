@@ -534,10 +534,12 @@ def assign(store: Store, issue_id: str, agent: str, as_name: str, branch: Option
     return Change(store.path_of(issue_id), _changed(issue, changes), f"{issue.path}: " + "; ".join(said))
 
 
-def _commented(issue: Issue, date: str, author: str, text: str, commit: str = "", branch: str = "") -> str:
+def _commented(issue: Issue, date: str, author: str, text: str, commit: str = "", branch: str = "",
+               decision: Optional[int] = None, replaces: Optional[int] = None) -> str:
     """``issuefile.with_comment``, with its refusal turned into Refused."""
     try:
-        return issuefile.with_comment(issue, date, author, text, commit=commit, branch=branch)
+        return issuefile.with_comment(issue, date, author, text, commit=commit, branch=branch,
+                                      decision=decision, replaces=replaces)
     except IssueFormatError as error:
         raise Refused(str(error)) from None
 
@@ -578,6 +580,28 @@ def add_comment(store: Store, issue_id: str, text: str, as_name: str, at: str = 
     lines = len(issuefile.check_comment_text(text).split("\n"))
     return Change(path, new_text,
                   f"{issue.path}: comment by {as_name} on {store.today()} added ({lines} line{'s' if lines != 1 else ''})")
+
+
+def add_decision(store: Store, issue_id: str, text: str, as_name: str, replaces: Optional[int] = None) -> Change:
+    """Record a user's decision on ``main`` (the orchestrator's), optionally replacing an earlier decision."""
+    permit(store, "recording a decision", as_name)
+    issue = _sound(store, issue_id)
+    entries = issuefile.decisions_of(issue)
+    if replaces is not None:
+        if replaces < 1:
+            raise UsageError(f"--replaces {replaces} must be a positive number")
+        target = next((d for d in entries if d.number == replaces), None)
+        if target is None:
+            raise Refused(f"decision {replaces} does not exist on {issue_id}")
+        if target.replaced_by is not None:
+            raise Refused(f"decision {replaces} is already replaced by decision {target.replaced_by}")
+    number = max((d.number for d in entries), default=0) + 1
+    new_text = _commented(issue, store.today(), as_name, text, decision=number, replaces=replaces)
+    lines = len(issuefile.check_comment_text(text).split("\n"))
+    rep_note = f", replacing {replaces}" if replaces is not None else ""
+    return Change(store.path_of(issue_id), new_text,
+                  f"{issue.path}: decision {number}{rep_note} by {as_name} on {store.today()} added "
+                  f"({lines} {plural(lines, 'line')})")
 
 
 def close(store: Store, issue_id: str, as_name: str, merged: str = "", reason: str = "",
