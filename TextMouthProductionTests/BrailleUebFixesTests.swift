@@ -253,6 +253,20 @@ final class BrailleUebFixesTests: BrailleReadingTestCase {
         ])
     }
 
+    /// The tables of other languages that take in UEB's read their own signs as before: a second letter sign made a Filipino "x²"
+    /// "xatb", and a Thai ellipsis has the three cells that begin a passage in capitals.
+    func testTheSignsOfOtherLanguagesAreLeftAlone() throws {
+        for (file, braille, expected) in [("fil-g2.ctb", "X;9#B", "x²"), ("fil-g2.ctb", "WAR;9#C", "war³"), ("th-g1.utb", "8,,,0 HE SAID", "\"\" he said")] {
+            #if os(macOS)
+            let table = "mac:" + file
+            #else
+            let table = file
+            #endif
+            guard BrailleTableCatalog.table(withID: table) != nil else { continue }
+            XCTAssertEqual(try read(braille, table).text, expected, "\(table): \(braille)")
+        }
+    }
+
     /// A decimal point before a number's first digit has the number sign before it (6.4.1): ".375" read "dis375".
     func testANumberMayBeginWithItsPoint() throws {
         try assertFixed([("#C/H \"7 #4CGE", "⅜ = .375"), ("\"<#4E\">", "(.5)"), ("-#4BE", "-.25")])

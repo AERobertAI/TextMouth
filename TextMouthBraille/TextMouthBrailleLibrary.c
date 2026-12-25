@@ -4491,7 +4491,8 @@ take_ueb_sign(const widechar *cells, int i, int n, ueb_modes *modes, unsigned ch
 	bare->at = i;
 	switch (cells[i]) {
 	case CELL_6:
-		if (is_tripled) {
+		/* Not before a closing mark or another ⠠: Thai braille's ellipsis is ⠠⠠⠠ too. */
+		if (is_tripled && cells[i + 3] != CELL_356 && !(cells[i + 3] == CELL_6 && !(i + 4 < n && cells[i + 4] == CELL_236))) {
 			modes->capitals = 1;
 			return 3;
 		}
@@ -4572,6 +4573,12 @@ take_ueb_sign(const widechar *cells, int i, int n, ueb_modes *modes, unsigned ch
 		if (i > 0 && is_one_of(cells[i - 1], "@\"^._")) return 0;
 		if (next != CELL_3456 && next != CELL_6 && !is_letter_cell(next)) return 0;
 		stop = next == CELL_3456 ? skip_ueb_number(cells, i + 1, n) : i;
+		/* liblouis has a sign "²" ⠰⠔⠼⠃ of its own, and "³", and reads them right alone. */
+		if (cells[i] == CELL_35 && stop == i + 3 && is_one_of(third, "bc")) {
+			if (i == 0 || cells[i - 1] != CELL_56) put_cell(bare, CELL_56);
+			put_cells(bare, cells, i, i + 1);
+			return 1;
+		}
 		/* Print has no raised or lowered fraction in one character: "81¾" would be another number. */
 		for (int k = i + 1; k < stop; k++)
 			if (cells[k] == CELL_34) return 0;
@@ -4584,7 +4591,7 @@ take_ueb_sign(const widechar *cells, int i, int n, ueb_modes *modes, unsigned ch
 		put_cells(bare, cells, i, i + 1);
 		for (int k = i + 1; k < stop; k++) prints[k] |= cells[i] == CELL_35 ? PRINT_RAISED : PRINT_LOWERED;
 		if (next == CELL_3456) {
-			/* A second ⠰, which prints nothing, for liblouis's own "²" ⠰⠔⠼⠆ and "³" take the first digit alone: "²⁵" read "²e". */
+			/* A second ⠰, which prints nothing, for liblouis's "²" would take the first digit of "²⁵". */
 			bare->at = i + 1;
 			put_cell(bare, CELL_56);
 		}
