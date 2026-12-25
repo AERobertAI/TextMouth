@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthParsers
 
 /// Provides the strict ordering used by library lists.
 ///
@@ -133,11 +134,15 @@ enum LibraryBookSorter {
         let idString: String
         /// Its size on disk, for File Size; 0 when it was not measured.
         let fileSize: Int
+        /// Where it stands among the series, for the Series sort; nil for a
+        /// book in none, and for every other sort, which reads none.
+        let series: SeriesPlace?
 
         /// The keys of `book`, whose size on disk is `fileSize`, its title
         /// read as `articles` says, in the articles of English and of the
-        /// book's metadata language.
-        init(_ book: Book, fileSize: Int = 0, articles: LeadingArticles = .partOfTitle) {
+        /// book's metadata language. Its series is read only for the Series
+        /// sort (`field`).
+        init(_ book: Book, fileSize: Int = 0, articles: LeadingArticles = .partOfTitle, for field: LibrarySortField? = nil) {
             title = book.title
             titleKey = articles.sortKey(of: book.title, language: book.epubLanguage)
             author = book.author
@@ -147,6 +152,40 @@ enum LibraryBookSorter {
             manualOrder = book.manualSortOrder ?? Int.max
             idString = book.id.uuidString
             self.fileSize = fileSize
+            series = field == .series ? SeriesPlace(of: book, articles: articles) : nil
+        }
+    }
+
+    /// A book's place for the Series sort (FU100): its series' name, and its
+    /// number there.
+    struct SeriesPlace {
+        /// The series' name as written.
+        let name: String
+        /// The name as sorts read it, a leading article left out as a
+        /// title's is.
+        let nameKey: String
+        /// The decimal number the book's number starts with, `1.5` of
+        /// "1.5"; nil for one that starts with none, such as "IV".
+        let number: Double?
+        /// What follows that number, or the whole of a number that starts
+        /// with none; "" when nothing does.
+        let rest: String
+
+        /// The place of `book`, or nil when it names no series. A decimal
+        /// comma counts as a point, as typed where numbers are written so.
+        init?(of book: Book, articles: LeadingArticles) {
+            guard let name = book.details[.series]?.nonBlank else { return nil }
+            self.name = name
+            nameKey = articles.sortKey(of: name, language: book.epubLanguage)
+            let written = book.details[.seriesNumber]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let leading = written.prefixMatch(of: /[0-9]+([.,][0-9]+)?/)
+            number = leading.flatMap { Double($0.output.0.replacingOccurrences(of: ",", with: ".")) }
+            rest = String(written[(leading?.range.upperBound ?? written.startIndex)...])
+        }
+
+        /// Whether the book has any number in its series.
+        var hasNumber: Bool {
+            number != nil || !rest.isEmpty
         }
     }
 
@@ -162,7 +201,7 @@ enum LibraryBookSorter {
         fileSizes: [UUID: Int] = [:],
         articles: LeadingArticles = .partOfTitle
     ) -> [Book] {
-        let keys = books.map { SortKeys($0, fileSize: fileSizes[$0.id] ?? 0, articles: articles) }
+        let keys = books.map { SortKeys($0, fileSize: fileSizes[$0.id] ?? 0, articles: articles, for: field) }
         return keys.indices
             .sorted { areInIncreasingOrder(keys[$0], keys[$1], by: field, ascending: ascending) }
             .map { books[$0] }
@@ -179,8 +218,8 @@ enum LibraryBookSorter {
         articles: LeadingArticles = .partOfTitle
     ) -> Bool {
         areInIncreasingOrder(
-            SortKeys(first, fileSize: fileSizes[first.id] ?? 0, articles: articles),
-            SortKeys(second, fileSize: fileSizes[second.id] ?? 0, articles: articles),
+            SortKeys(first, fileSize: fileSizes[first.id] ?? 0, articles: articles, for: field),
+            SortKeys(second, fileSize: fileSizes[second.id] ?? 0, articles: articles, for: field),
             by: field,
             ascending: ascending
         )
@@ -196,9 +235,13 @@ enum LibraryBookSorter {
         by field: LibrarySortField,
         ascending: Bool
     ) -> Bool {
-        let primary = comparison(first, second, by: field)
+        // The Series sort keeps the books that lack a series, or a number,
+        // last whichever way it runs.
+        let (primary, reverses) = field == .series
+            ? seriesOrder(first, second)
+            : (comparison(first, second, by: field), true)
         if primary != .orderedSame {
-            return ascending ? primary == .orderedAscending : primary == .orderedDescending
+            return ascending || !reverses ? primary == .orderedAscending : primary == .orderedDescending
         }
 
         let titleComparison = titleOrder(first, second)
@@ -224,6 +267,31 @@ enum LibraryBookSorter {
         return first.title.localizedCaseInsensitiveCompare(second.title)
     }
 
+    /// How two books compare in the Series sort (FU100), and whether Sort
+    /// Descending turns that round: by series name, then by number, which it
+    /// does; a book in a series before one in none, and a numbered book
+    /// before an unnumbered one of its series, which it does not. Books that
+    /// compare the same fall by title.
+    private static func seriesOrder(_ first: SortKeys, _ second: SortKeys) -> (ComparisonResult, reverses: Bool) {
+        guard let one = first.series, let other = second.series else {
+            return (compare(first.series == nil ? 1 : 0, second.series == nil ? 1 : 0), false)
+        }
+        // Names that differ only in a leading article stay two series.
+        var byName = one.nameKey.localizedCaseInsensitiveCompare(other.nameKey)
+        if byName == .orderedSame {
+            byName = one.name.localizedCaseInsensitiveCompare(other.name)
+        }
+        if byName != .orderedSame {
+            return (byName, true)
+        }
+        guard one.hasNumber, other.hasNumber else {
+            return (compare(one.hasNumber ? 0 : 1, other.hasNumber ? 0 : 1), false)
+        }
+        // A number that starts with no digit comes after every one that does.
+        let byNumber = compare(one.number ?? .infinity, other.number ?? .infinity)
+        return (byNumber != .orderedSame ? byNumber : one.rest.localizedStandardCompare(other.rest), true)
+    }
+
     /// How two books compare by `field` alone.
     private static func comparison(
         _ first: SortKeys,
@@ -243,6 +311,9 @@ enum LibraryBookSorter {
             return compare(first.fileSize, second.fileSize)
         case .manual:
             return compare(first.manualOrder, second.manualOrder)
+        case .series:
+            // `seriesOrder` gives the Series sort its own.
+            return .orderedSame
         }
     }
 

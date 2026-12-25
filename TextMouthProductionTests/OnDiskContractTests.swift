@@ -103,7 +103,7 @@ final class OnDiskContractTests: XCTestCase {
     func testEverySortFieldAndCategoryIsSavedUnderItsOwnName() {
         XCTAssertEqual(
             LibrarySortField.allCases.map(\.rawValue),
-            ["Title", "Author", "Date Added", "Last Opened", "File Size", "Manual Order"],
+            ["Title", "Author", "Series", "Date Added", "Last Opened", "File Size", "Manual Order"],
             Self.because("a LibrarySortField's raw value, or the cases", "an older TextMouth refuses library.json")
         )
         XCTAssertEqual(

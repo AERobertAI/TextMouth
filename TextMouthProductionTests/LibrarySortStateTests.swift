@@ -367,7 +367,58 @@ final class LibrarySortStateTests: XCTestCase {
         XCTAssertEqual(sort.subfolderAnnouncement, "All subfolders now sorted by Last Opened, descending")
     }
 
+    // MARK: - Series and Author
+
+    /// The Series sort (FU100): each series together in the order of its
+    /// numbers, read as numbers, then its unnumbered books by title; the
+    /// books in no series after every series, by title. Sort Descending
+    /// turns the series and the numbers round, and leaves what has none last.
+    func testSeriesSortKeepsEachSeriesInNumberOrder() {
+        let books = [
+            Self.seriesBook("Loose Pages", series: nil),
+            Self.seriesBook("Ninth Tide", series: "Harbor", number: "10"),
+            Self.seriesBook("Second Tide", series: "Harbor", number: "2"),
+            Self.seriesBook("Zinc Appendix", series: "harbor"),
+            Self.seriesBook("Between Tides", series: "Harbor", number: "1,5"),
+            Self.seriesBook("Alpha Notes", series: "Harbor"),
+            Self.seriesBook("First Tide", series: "Harbor", number: "1"),
+            Self.seriesBook("Coda", series: "Harbor", number: "IV"),
+            Self.seriesBook("Ember", series: "Ashfall", number: "3"),
+            Self.seriesBook("Almanac", series: " ", number: "1")
+        ]
+        let ascending = LibrarySortState(restoring: FolderSortSetting(sortField: .series, sortAscending: true))
+        XCTAssertEqual(ascending.sorted(books).map(\.title), [
+            "Ember", "First Tide", "Between Tides", "Second Tide", "Ninth Tide", "Coda",
+            "Alpha Notes", "Zinc Appendix", "Almanac", "Loose Pages"
+        ])
+        XCTAssertEqual(ascending.applying(.reverseDirection).sorted(books).map(\.title), [
+            "Coda", "Ninth Tide", "Second Tide", "Between Tides", "First Tide",
+            "Alpha Notes", "Zinc Appendix", "Ember", "Almanac", "Loose Pages"
+        ])
+    }
+
+    /// Under Author, one author's books stand by title, whichever way the
+    /// authors run (FU100).
+    func testAuthorSortKeepsAnAuthorsBooksByTitle() {
+        let books = [
+            Self.seriesBook("Weir", author: "Quill"), Self.seriesBook("Anchor", author: "Quill"),
+            Self.seriesBook("Mast", author: "Dunmore")
+        ]
+        let ascending = LibrarySortState(restoring: FolderSortSetting(sortField: .author, sortAscending: true))
+        XCTAssertEqual(ascending.sorted(books).map(\.title), ["Mast", "Anchor", "Weir"])
+        XCTAssertEqual(ascending.applying(.reverseDirection).sorted(books).map(\.title), ["Anchor", "Weir", "Mast"])
+    }
+
     // MARK: - Fixtures
+
+    /// A book with the series, number and author given.
+    private static func seriesBook(_ title: String, author: String = "Vale", series: String? = nil, number: String? = nil) -> Book {
+        var book = shelvedBook(title, in: "Shelf", manualOrder: 0)
+        book.author = author
+        book.details[.series] = series
+        book.details[.seriesNumber] = number
+        return book
+    }
 
     /// Each field's ascending order of `distinctBooks()`, by title. Every
     /// field orders the books differently, so a comparator that sorts by
@@ -375,6 +426,7 @@ final class LibrarySortStateTests: XCTestCase {
     static let ascendingTitles: [LibrarySortField: [String]] = [
         .title: ["Abacus Lessons", "Bellfounder's Year", "Cartography Notes", "Dockside Ledger"],
         .author: ["Cartography Notes", "Bellfounder's Year", "Dockside Ledger", "Abacus Lessons"],
+        .series: ["Dockside Ledger", "Bellfounder's Year", "Cartography Notes", "Abacus Lessons"],
         .dateAdded: ["Bellfounder's Year", "Dockside Ledger", "Abacus Lessons", "Cartography Notes"],
         .lastOpened: ["Cartography Notes", "Abacus Lessons", "Dockside Ledger", "Bellfounder's Year"],
         .fileSize: ["Abacus Lessons", "Cartography Notes", "Dockside Ledger", "Bellfounder's Year"],
@@ -384,18 +436,21 @@ final class LibrarySortStateTests: XCTestCase {
     /// Four books whose every sortable value differs, listed in no field's
     /// order, with the file size of each.
     static func distinctBooks() -> (books: [Book], fileSizes: [UUID: Int]) {
-        typealias Spec = (title: String, author: String, added: TimeInterval, opened: TimeInterval, size: Int, manual: Int)
+        typealias Spec = (
+            title: String, author: String, added: TimeInterval, opened: TimeInterval, size: Int, manual: Int,
+            series: String, number: String
+        )
         let specs: [Spec] = [
-            ("Cartography Notes", "Abara", 400, 10, 500, 1),
-            ("Abacus Lessons", "Okafor", 300, 20, 100, 2),
-            ("Dockside Ledger", "Mwangi", 200, 30, 700, 0),
-            ("Bellfounder's Year", "Lindqvist", 100, 40, 900, 3)
+            ("Cartography Notes", "Abara", 400, 10, 500, 1, "Brackwater", "1"),
+            ("Abacus Lessons", "Okafor", 300, 20, 100, 2, "Cinder Lane", "1"),
+            ("Dockside Ledger", "Mwangi", 200, 30, 700, 0, "Amber Road", "1"),
+            ("Bellfounder's Year", "Lindqvist", 100, 40, 900, 3, "Amber Road", "2")
         ]
         var fileSizes: [UUID: Int] = [:]
         let books = specs.map { spec -> Book in
             let id = UUID()
             fileSizes[id] = spec.size
-            return Book(
+            var book = Book(
                 id: id,
                 title: spec.title,
                 author: spec.author,
@@ -406,6 +461,9 @@ final class LibrarySortStateTests: XCTestCase {
                 lastOpened: Date(timeIntervalSince1970: spec.opened),
                 manualSortOrder: spec.manual
             )
+            book.details[.series] = spec.series
+            book.details[.seriesNumber] = spec.number
+            return book
         }
         return (books, fileSizes)
     }
