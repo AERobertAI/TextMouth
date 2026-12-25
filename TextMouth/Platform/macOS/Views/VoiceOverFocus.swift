@@ -570,8 +570,8 @@ final class VoiceOverLanding: NSObject {
     ///   of 34 (run 51637923677). Where Play has the keyboard already, as after a sheet, a keyboard that stays tells VoiceOver
     ///   nothing, and a request has nothing to break off.
     /// - **To Play as the listener `leavesText`**, whether or not Play has the keyboard. Plain Text can't have it, so there Play has it still,
-    ///   and says so even once the window has taken it, until SwiftUI's next turn. A request made then, in the turn in which Play lost
-    ///   the keyboard, left VoiceOver on the text, 12 of 12 (B249, `final-text`).
+    ///   and says so even in the turn in which the window takes it. VoiceOver was therefore asked for Play at once, and stayed on the
+    ///   text, 12 of 12 (B249, `final-text`). The same request brought it there once the text was gone, 10 of 10 (`final-switch`).
     ///
     /// A field that is typed in has the keyboard, and would have its text selected if it got it anew: it is asked for.
     private func keyboardMayLead(to target: Any, in window: NSWindow, leavesText: Bool = false) -> Bool {
