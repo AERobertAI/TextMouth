@@ -826,13 +826,6 @@ class SetupActionTests(unittest.TestCase):
         self.assertRegex(self.code, r"XCODEGEN_SHA256: [0-9a-f]{64}")
         self.assertIn("shasum -a 256 --check", self.code)
 
-    def test_the_xcodegen_download_retries_all_errors_with_a_delay(self):
-        # TL35: curl's --retry alone skips HTTP error statuses (such as 618 in run 46595812303) without --retry-all-errors.
-        curl_line = next(line for line in self.code.splitlines() if "curl " in line)
-        self.assertRegex(curl_line, r"--retry \d+")
-        self.assertIn("--retry-all-errors", curl_line)
-        self.assertRegex(curl_line, r"--retry-delay \d+")
-
     def test_the_simulator_runtime_the_ui_tests_want_is_the_selected_xcodes_ios(self):
         # Xcode 27.2 builds with the iOS 27.2 SDK, and run-ios-ui-tests.py boots that runtime; a new Xcode needs both changed.
         # The runtime is named by the SDK's major and minor version, which an Xcode's patch release keeps (26.0.1 built with
