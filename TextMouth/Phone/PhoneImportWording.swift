@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthArchives
 import TextMouthBase
 import TextMouthParsers
 
@@ -38,6 +39,7 @@ enum PhoneImportWording {
         if urls.count > 1, urls.contains(where: {
             M3UPlaylist.isPlaylist($0) || CueSheet.isCueSheet($0)
                 || $0.pathExtension.lowercased() == OwnAudioFormat.wavPack.companionExtension
+                || RARVolumeNames.isLaterVolume($0.lastPathComponent)
         }) {
             // Translators: VoiceOver announces a selection containing related files before their download. %lld is at least two.
             return InterfaceText.line("phoneImport.startingFiles", "Importing \(number: urls.count) files")

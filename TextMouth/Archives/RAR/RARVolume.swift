@@ -45,7 +45,7 @@ package struct ArchiveMemoryVolume: ArchiveVolume {
 /// when the volume is read and closed when it is released.
 package final class ArchiveFileVolume: ArchiveVolume {
     /// The file.
-    private let url: URL
+    package let url: URL
     /// The file, while it is open.
     private var handle: FileHandle?
     package let byteCount: Int64

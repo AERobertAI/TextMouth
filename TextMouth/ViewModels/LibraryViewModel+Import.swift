@@ -150,11 +150,12 @@ extension LibraryViewModel {
         // The volumes of a RAR archive opened together are one archive (FMT58).
         // A tar archive, plain or compressed, is one too (FMT61); a single
         // compressed file is imported as the book it holds.
-        for url in chosenBookSources(urls) {
+        let sources = chosenBookSources(urls)
+        for url in sources.books {
             if FileImportService.isBookPackage(url) {
                 openTMBPackage(from: url)
-            } else if ArchiveInspection.isArchive(named: url.lastPathComponent) {
-                importZipAsync(from: url, toFolder: "", origin: origin)
+            } else if Self.importsAsArchive(url) {
+                importZipAsync(from: url, toFolder: "", origin: origin, laterVolumes: sources.laterVolumes[url] ?? [])
             } else {
                 importBooks(in: url, toFolder: "", origin: origin, openAfterImport: true)
             }
@@ -163,21 +164,37 @@ extension LibraryViewModel {
 
     /// Open, drop and Add all use the same companion rules. A caption
     /// beside selected audio that cannot use it keeps the attachment advice.
-    private func chosenBookSources(_ urls: [URL]) -> [URL] {
+    private func chosenBookSources(_ urls: [URL]) -> ChosenSources {
         let sources = Self.bookSources(urls)
-        let kept = sources.unmatched.flatMap { endImport(of: $0, wholeIn: nil) }
+        let kept = sources.unmatched.flatMap { endImport(of: [$0], wholeIn: nil) }
         if let notice = TranscriptPairing.unmatchedNotice(sources.unmatched.map(\.lastPathComponent)) {
             presentAlert(notice, title: TranscriptionWording.attachCommandTitle, keeping: kept)
         }
-        return sources.books
+        return sources
     }
 
-    /// Those of `urls` that are imported as books of their own, and the
-    /// captions beside audio that no audio among them can use.
-    nonisolated static func bookSources(_ urls: [URL]) -> (books: [URL], unmatched: [URL]) {
+    /// Whether `url` goes to the archive import: an archive by its name, or a later volume of an older-named RAR set
+    /// (".r00", ".s00") chosen without its first, so that it is refused in the archive's words, which name the first.
+    nonisolated static func importsAsArchive(_ url: URL) -> Bool {
+        let name = url.lastPathComponent
+        return ArchiveInspection.isArchive(named: name)
+            || RARVolumeNames.isLaterVolume(name) && ["r", "s"].contains((name as NSString).pathExtension.lowercased().prefix(1))
+    }
+
+    /// Files chosen together, sorted by what becomes of them: those imported
+    /// as books of their own; the volumes that follow a RAR archive's first,
+    /// by that first, which is among the books; and the captions beside audio
+    /// that no audio among them can use.
+    typealias ChosenSources = (books: [URL], laterVolumes: [URL: [URL]], unmatched: [URL])
+
+    /// `urls`, sorted. A file that is part of another's book, a transcript or
+    /// a page file, is left out.
+    nonisolated static func bookSources(_ urls: [URL]) -> ChosenSources {
         let sources = TranscriptPairing.bookSources(urls)
         let books = KindlePageFile.droppingPageFilesChosenWithTheirBooks(sources.books)
-        return (RARVolumeNames.droppingLaterVolumes(books), sources.unmatched)
+        let volumes = RARVolumeNames.laterVolumes(amongFiles: books)
+        let later = Set(volumes.values.joined())
+        return (books.filter { !later.contains($0) }, volumes, sources.unmatched)
     }
 
     /// What the item `url`, chosen with Import Folder… or in the Open
@@ -382,7 +399,7 @@ extension LibraryViewModel {
                 DispatchQueue.main.sync {
                     if let listedBookID = self.listedBookID(for: source) {
                         isListed = true
-                        self.endImport(of: url, wholeIn: [listedBookID])
+                        self.endImport(of: [url], wholeIn: [listedBookID])
                         // Nothing is imported: the book opens instead, or
                         // the alert says why nothing was.
                         progress.clear()
@@ -396,13 +413,13 @@ extension LibraryViewModel {
                 guard !isListed else { return }
                 let imported = try FileImportService.importTMBPackage(source, observer: observer)
                 DispatchQueue.main.sync {
-                    let kept = self.endImport(of: url, wholeIn: imported.holdsAllOfOriginal ? [imported.book.id] : nil)
+                    let kept = self.endImport(of: [url], wholeIn: imported.holdsAllOfOriginal ? [imported.book.id] : nil)
                     self.completePackageImport(
                         imported, openAfterImport: opensReader, toFolder: folderPath, request: request, keeping: kept
                     )
                 }
             } catch {
-                DispatchQueue.main.async { self.presentImportError(error, importing: url) }
+                DispatchQueue.main.async { self.presentImportError(error, importing: [url]) }
             }
         }
     }
@@ -795,12 +812,21 @@ extension LibraryViewModel {
     /// join the end of the reading list (FR09). With
     /// `applyingAfterImportingBehavior` false, the archive is a working copy
     /// TextMouth made itself and skips "After Importing a Book" (B43).
+    ///
+    /// `laterVolumes` are the files chosen with `url` whose names follow its
+    /// own, as a RAR archive's volumes do. Those the archive was read from
+    /// share its fate. Any other is imported by itself, once the archive's
+    /// own import has ended: it is an archive of its own, or it is refused,
+    /// and then `wholeArchive`, the name of the one that came in without it,
+    /// is said (B281).
     func importZipAsync(
         from url: URL,
         toFolder folderPath: String,
         origin: ImportOrigin? = nil,
         addingToReadingList: Bool = false,
-        applyingAfterImportingBehavior: Bool = true
+        applyingAfterImportingBehavior: Bool = true,
+        laterVolumes: [URL] = [],
+        leftOutOf wholeArchive: String? = nil
     ) {
         let request = importRequest(
             from: origin,
@@ -812,6 +838,18 @@ extension LibraryViewModel {
         let queue = importOperationQueue
         // Read here, on the main actor, for the import queue.
         let chapterNames = self.chapterNames
+        // Imports each of the files given by itself, as this one was asked for, unless Cancel came in between. With
+        // `isWhole` the archive came in without them.
+        let importAlone: @MainActor @Sendable ([URL], Bool) -> Void = { [weak self] files, isWhole in
+            guard let self, !cancellation.isCancelled else { return }
+            for file in files {
+                importZipAsync(
+                    from: file, toFolder: folderPath, origin: origin, addingToReadingList: addingToReadingList,
+                    applyingAfterImportingBehavior: applyingAfterImportingBehavior,
+                    leftOutOf: isWhole ? url.lastPathComponent : nil
+                )
+            }
+        }
         enqueueImport { [weak self] in
             guard let self, self.mayStart(url.lastPathComponent) else { return }
             let didAccess = url.startAccessingSecurityScopedResource()
@@ -854,6 +892,8 @@ extension LibraryViewModel {
                     chapterNames: chapterNames
                 )
                 if case .book(let imported) = imported { self.lookForFile(withChecksum: imported.book.md5Hash) }
+                let request = request.reading(laterVolumes: collection.laterFiles)
+                let unread = RARVolumeNames.files(laterVolumes, without: collection.laterFiles)
                 DispatchQueue.main.sync {
                     switch imported {
                     case .book(let book):
@@ -861,23 +901,36 @@ extension LibraryViewModel {
                     case .batch(let result):
                         self.completeZIPImport(result, originalURL: url, folderPath: folderPath, request: request)
                     }
+                    importAlone(unread, true)
                 }
             } catch is CollectionImportDeclined {
                 // The person cancelled the archive's question: nothing is
                 // added, and nothing more is said, unless the overlay's
                 // Cancel took the question away.
                 ImportCancellation.log(url.lastPathComponent, stopped: "at its question")
-                DispatchQueue.main.async { self.endCancelledImport() }
+                let others = laterVolumes.filter(OwnArchives.standsAlone)
+                // Before this import counts as over, when the iPhone may sweep its scratch copies.
+                DispatchQueue.main.sync {
+                    self.endCancelledImport()
+                    importAlone(others, false)
+                }
             } catch is ImportCancelled {
                 // Cancelled while the RAR archive was unpacked: said as a ZIP
                 // batch cancelled while it was extracted is.
                 DispatchQueue.main.sync {
                     self.completeZIPImport(
                         ZipImportResult(books: [], failures: [], cancellation: .whileExtracting),
-                        originalURL: url, folderPath: folderPath, request: request)
+                        originalURL: url, folderPath: folderPath, request: request.reading(laterVolumes: laterVolumes))
                 }
             } catch {
-                DispatchQueue.main.async { self.presentImportError(error, importing: url) }
+                // An archive of its own among them didn't fail with this one.
+                let others = laterVolumes.filter(OwnArchives.standsAlone)
+                let failed = [url] + RARVolumeNames.files(laterVolumes, without: others)
+                let refusal = ArchiveRefusal(error, ofFileNamed: url.lastPathComponent, leftOutOf: wholeArchive)
+                DispatchQueue.main.sync {
+                    self.presentImportError(refusal ?? error, importing: failed)
+                    importAlone(others, false)
+                }
             }
         }
     }
@@ -936,7 +989,7 @@ extension LibraryViewModel {
                         self.completeSingleImportedBook(imported, originalURL: source, request: request)
                     }
                 } catch {
-                    DispatchQueue.main.async { self.presentImportError(error, importing: source) }
+                    DispatchQueue.main.async { self.presentImportError(error, importing: [source]) }
                 }
             }
         }
@@ -1071,7 +1124,7 @@ extension LibraryViewModel {
         request: ImportRequest = ImportRequest()
     ) {
         let book = imported.book
-        let kept = endImport(of: originalURL, wholeIn: imported.holdsAllOfOriginal ? [book.id] : nil)
+        let kept = endImport(of: [originalURL] + request.laterVolumes, wholeIn: imported.holdsAllOfOriginal ? [book.id] : nil)
         // VoiceOver hears the end of the import (FR10), and how the naming
         // of a talking book's chapters went (FMT63), once the book is in the
         // library: a duplicate's new copy is asked about and may be
@@ -1163,7 +1216,9 @@ extension LibraryViewModel {
         let acceptedIDs = Set(acceptedBooks.map(\.id))
         // An archive stays that holds more than came in, or no book at all.
         let foundNothing = result.foundNoNewBook && result.skippedDuplicates == 0
-        let kept = endImport(of: originalURL, wholeIn: result.keepsOriginal || foundNothing ? nil : Array(acceptedIDs))
+        let kept = endImport(
+            of: [originalURL] + request.laterVolumes, wholeIn: result.keepsOriginal || foundNothing ? nil : Array(acceptedIDs)
+        )
         // VoiceOver counts only the books that joined. Keep the original
         // result for the file reports and the decision to retain the ZIP.
         let progressResult = ZipImportResult(
@@ -1227,9 +1282,10 @@ extension LibraryViewModel {
 
     /// Tells the reader why an import failed: the library's alert says why,
     /// and a listener in another window, who does not hear it come up, hears
-    /// that it failed (FR10). `source` is the file that failed, which stays on
-    /// the iPhone if another app sent it, whatever ended its import (B274).
-    private func presentImportError(_ error: Error, importing source: URL? = nil) {
+    /// that it failed (FR10). `sources` is the file that failed, and after an
+    /// archive's its later volumes: they stay on the iPhone if another app sent
+    /// them, whatever ended the import (B274).
+    private func presentImportError(_ error: Error, importing sources: [URL] = []) {
         // An import the reader cancelled (the Cancel button killed the
         // conversion it was waiting on) is no failure, and has nothing to
         // alert.
@@ -1237,7 +1293,7 @@ extension LibraryViewModel {
             endCancelledImport()
             return
         }
-        let kept = source.map { endImport(of: $0, wholeIn: nil) } ?? []
+        let kept = sources.isEmpty ? [] : endImport(of: sources, wholeIn: nil)
         #if os(iOS)
         // The phone's alert for a failed import is titled as the spec asks.
         presentAlert(error.localizedDescription, title: ImportProgressWording.nothingImportedTitle, keeping: kept)
@@ -1381,7 +1437,8 @@ extension LibraryViewModel {
         // audio is attached to that audio's book as it is imported, and a page
         // file chosen with its Kindle book is kept in the book's package (DR13).
         // The volumes of a RAR archive chosen together are one archive (FMT58).
-        for url in chosenBookSources(urls) {
+        let sources = chosenBookSources(urls)
+        for url in sources.books {
             if FileImportService.isBookPackage(url) {
                 openTMBPackage(
                     from: url,
@@ -1391,13 +1448,14 @@ extension LibraryViewModel {
                     opensReader: !hasOpenedPackage
                 )
                 hasOpenedPackage = true
-            } else if ArchiveInspection.isArchive(named: url.lastPathComponent) {
+            } else if Self.importsAsArchive(url) {
                 importZipAsync(
                     from: url,
                     toFolder: folderPath,
                     origin: origin,
                     addingToReadingList: addingToReadingList,
-                    applyingAfterImportingBehavior: applyingAfterImportingBehavior
+                    applyingAfterImportingBehavior: applyingAfterImportingBehavior,
+                    laterVolumes: sources.laterVolumes[url] ?? []
                 )
             } else {
                 importBooks(

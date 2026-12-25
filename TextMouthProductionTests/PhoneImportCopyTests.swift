@@ -2,6 +2,7 @@ import os
 import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
 @testable import TextMouthFeeds
 @testable import TextMouthParsers
 
@@ -385,6 +386,68 @@ final class PhoneImportCopyTests: XCTestCase {
 
         guard case .failed(let name, _) = waitForOutcome(of: run) else { return XCTFail("Not failed") }
         XCTAssertEqual(name, "Gone.epub")
+    }
+
+    // MARK: - Volumes (B281)
+
+    /// The volumes of a RAR archive chosen together are copied into one folder under their own names, so the archive opens
+    /// from its first: two sets at once, one of each naming, beside another file, each in a folder of its own.
+    func testARunCopiesTheVolumesOfAnArchiveWhereItsFirstFindsThem() throws {
+        let sandbox = try makeSandboxDirectory("PhoneImportVolumes")
+        let newNames = (1...6).map { "solid_multivol.part0\($0).rar" }
+        let oldNames = ["stored_multivol_rar300.rar", "stored_multivol_rar300.r00", "stored_multivol_rar300.r01", "stored_multivol_rar300.r02"]
+        let note = sandbox.appendingPathComponent("Note.txt")
+        try Data("note".utf8).write(to: note)
+        // Chosen in no particular order, as a picker may give them.
+        let sources = try (newNames.reversed() + oldNames).map { try RARSamples.url($0) } + [note]
+        let temporary = sandbox.appendingPathComponent("tmp", isDirectory: true)
+        let run = PhoneImportCopyRun(sources: sources, temporaryDirectory: temporary, availableBytes: { _ in .max })
+
+        guard case .copied(let copies) = try XCTUnwrap(waitForOutcome(of: run)) else { return XCTFail("Not copied") }
+
+        XCTAssertEqual(Set(copies), Set(run.copies), "a volume is left out before the library can say whether it is read")
+        let (books, later, _) = LibraryViewModel.bookSources(copies)
+        XCTAssertEqual(
+            Set(books.map(\.lastPathComponent)), ["solid_multivol.part01.rar", "stored_multivol_rar300.rar", "Note.txt"],
+            "Only the first volume of each archive is a book"
+        )
+        for book in books where book.pathExtension == "rar" {
+            let read = try OwnArchives.open(at: book).laterFiles
+            XCTAssertEqual(Set(read.map(\.path)), Set(later[book, default: []].map(\.path)), book.lastPathComponent)
+            XCTAssertFalse(read.isEmpty)
+        }
+        XCTAssertEqual(Set(books.map { $0.deletingLastPathComponent().path }).count, 3, "Each archive has a folder of its own")
+    }
+
+    /// Which volumes go beside which first: two sets of one name stay apart by their folders, a gap keeps its set
+    /// together, letter case takes the first's spelling, and a volume without its first, another archive's file, or a
+    /// plain ".rar" numbered like a volume stays where it is.
+    func testVolumesAreGroupedWithTheirOwnFirst() {
+        XCTAssertEqual(
+            copyNames(["Book.part1.rar", "book.PART2.rar", "Old.RAR", "old.r00"]),
+            ["Book.part1.rar", "Book.part2.rar", "Old.RAR", "Old.R00"], "the reader keeps the case of the first's extension")
+        XCTAssertEqual(
+            PhoneImportCopyPlan.folderSharing(forItemsNamed: ["a.part2.rar", "a.part1.rar", "a.part4.rar", "b.r00", "a.epub"]),
+            [1, 1, 1, 3, 4], "part4 stays with its set, though part3 is missing; b.r00 has no first")
+        XCTAssertEqual(
+            PhoneImportCopyPlan.folderSharing(forItemsNamed: ["Volume 1.rar", "Volume 2.rar"]), [0, 1])
+        let folders = ["/Users/reader/A", "/Users/reader/B", "/Users/reader/B", "/Users/reader/A"]
+        let names = ["x.part1.rar", "x.part1.rar", "x.part2.rar", "x.part2.rar"]
+        XCTAssertEqual(
+            PhoneImportCopyPlan.folderSharing(forItemsNamed: names) { URL(fileURLWithPath: folders[$0] + "/" + names[$0]) },
+            [0, 1, 1, 0])
+        // From another folder, a volume joins the only first of its name, and none when there are two.
+        let apart = { (index: Int) -> URL? in URL(fileURLWithPath: "/Users/reader/\(index)/file") }
+        XCTAssertEqual(PhoneImportCopyPlan.folderSharing(forItemsNamed: ["y.part1.rar", "y.part2.rar"], source: apart), [0, 0])
+        XCTAssertEqual(
+            PhoneImportCopyPlan.folderSharing(forItemsNamed: ["y.part1.rar", "y.part1.rar", "y.part2.rar"], source: apart),
+            [0, 1, 2])
+    }
+
+    /// The picker offers the older naming's volumes, which have no declared type.
+    func testThePickerCanChooseOldVolumes() {
+        let extensions = Set(PhoneImportCopyPlan.olderVolumeTypes.compactMap(\.preferredFilenameExtension))
+        XCTAssertTrue(extensions.isSuperset(of: ["r00", "r99", "s00"]))
     }
 
     // MARK: - Helpers

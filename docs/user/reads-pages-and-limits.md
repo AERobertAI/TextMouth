@@ -154,7 +154,8 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 - On the iPhone, choose the book and its .apnx file together in Files.
   A book chosen alone can't reach its .apnx file, since Files lets TextMouth open only the files you pick.
 - An .apnx file chosen without its book is refused: "Unsupported file format: .apnx".
-- An .apnx file that is damaged, or whose pages all fall outside the book, is passed over, and the book reads as it does without one.
+- With an .apnx file that is damaged, or whose pages all fall outside the book, the book reads as it does without one.
+  An alert after the import names a file that couldn't be read.
 - An .apnx file counts places in one half of a book that holds both MOBI 6 and KF8: TextMouth reads the KF8 half, so an .apnx file made for the MOBI 6 half is passed over.
 - A KFX book doesn't read an .apnx file: its pages are its own print page list.
 

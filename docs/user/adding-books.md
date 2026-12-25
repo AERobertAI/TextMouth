@@ -202,7 +202,8 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - A transcript file chosen without its audio is a book of its own, a caption book (see [Caption files as books](reads-text-files.md#caption-files-as-books)).
   With tracks from the same folder, a different name brings a notice instead.
   Choose the caption alone to read it, or use Attach Transcript… to attach it.
-- If the audio's own import is skipped, as a duplicate or a refused file is, a transcript chosen with it is dropped too, silently.
+- If the audio's own import is skipped, as a duplicate or a refused file is, a transcript chosen with it is not used either.
+  Files that another app sent stay on the iPhone then (see [A file sent to the iPhone that wasn't imported](import-progress-and-errors.md#a-file-sent-to-the-iphone-that-wasnt-imported)).
 
 ## A Kindle book chosen with its .apnx file
 <!-- id: kindle-book-chosen-apnx; keys: .apnx, APNX, page numbers, page file, Kindle, Open Book, Files; src: TextMouth/Parsers/KindlePageFile.swift, TextMouth/Phone/PhoneImportCopy.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
@@ -214,6 +215,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - On the iPhone, pick both files in Files: a book picked alone can't reach its .apnx file, since Files lets TextMouth open only the files you pick.
   The case of the letters in the .apnx file's name doesn't matter (harbour.APNX with Harbour.azw3 works): TextMouth keeps it under the book's name.
 - An .apnx file chosen without its book is refused: "Unsupported file format: .apnx".
+- When an .apnx file can't be read, the book is imported without its page numbers, and an alert says so and names the file.
 
 ## Choosing a playlist or CUE sheet on the iPhone
 <!-- id: iphone-picking-playlist; keys: M3U, M3U8, PLS, XSPF, .cue, Open in; src: TextMouth/Phone/PhoneImportCopy.swift, TextMouth/Phone/PhoneImportRefusal+App.swift, TextMouth/Phone/PhoneImportWording.swift -->

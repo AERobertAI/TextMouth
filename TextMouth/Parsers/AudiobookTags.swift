@@ -62,6 +62,14 @@ package enum AudiobookTags {
         details(of: tags.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }, author: author, fileExtension: fileExtension)
     }
 
+    /// `details` as tags with names of their own, for a format that holds any
+    /// name, such as ID3's TXXX: the names audiobook programs write, and
+    /// `details(of:author:fileExtension:)` reads. A number of any form fits.
+    package static func customTags(for details: NamedDetails) -> [Tag] {
+        [("NARRATOR", details.narrator), ("SERIES", details.series), ("SERIES-PART", details.seriesNumber)] // l10n: no (the names of tags)
+            .filter { !$0.1.isEmpty }
+    }
+
     /// `name` as the lists above write it: in lowercase, without the blanks,
     /// hyphens, and underscores that programs put between its words.
     private static func plain(_ name: String) -> String {

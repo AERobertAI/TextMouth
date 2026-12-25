@@ -144,6 +144,8 @@ Not yet checked:
   - A correction file that is damaged or belongs to another recording fails the import with "The correction file NAME.wvc is damaged or belongs to another recording, so NAME.wv could not be converted."
 - Audio of more than two channels is mixed to stereo, as the other converted audio is.
 - The tags are written into the .m4a: APEv2, ID3v2, and ID3v1, as the file holds them, and the book is named by them.
+  The narrator, series, and number in the series are written too, where other audiobook apps look for them.
+  The .m4a holds only a whole number: one such as 2.5 or 1-3 stays in the library and is left out of the file.
 - A cue sheet kept in a file's APEv2 Cuesheet tag, as WavPack's and Monkey's Audio's encoders write one, gives the book its chapters, a heading for each track of the sheet's first file that begins before the audio ends.
 - A file a reader refuses fails the import with a sentence that says why:
   - "TextMouth can't read the audio file NAME because it is locked with a password." for a True Audio file with a password;
@@ -171,7 +173,8 @@ Not yet checked:
 - The converter is built from FFmpeg, and an ffmpeg installed on the Mac, Homebrew's or any other, is not used for these.
   Musepack's rare .mpp is no longer named, since Microsoft Project uses that extension too, but a Musepack file named so is still told by its bytes.
 - Each file becomes an .m4a file in the book's package, as the other converted audio does (see above): lossless audio becomes Apple Lossless, and any other audio, AAC included, becomes AAC at about its own bit rate, mixed to stereo when it has more channels.
-- The file's tags and chapters come along, and its sound stream is the one it marks as its default, else its first.
+- The file's tags come along, with the narrator, series, and a whole number in the series, and so do its chapters.
+  Its sound stream is the one it marks as its default, else its first.
   A video's picture is dropped, and so is cover art.
   A file with no sound stream is refused with "“NAME” holds no sound to import."
 - A file whose bytes are not of the format its name says is refused with this sentence: "TextMouth can't read “NAME” as WMA.
