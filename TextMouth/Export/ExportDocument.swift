@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthParsers
 
 // MARK: - The Document Every Text Writer Reads (FMT18)
 
@@ -418,10 +419,38 @@ package struct ExportList: Equatable, Sendable {
     package var depth: Int
     /// The items, in order.
     package var items: [ExportListItem]
+
+    /// Each item's number, counted on from `start` and from each item that
+    /// has a number of its own (wrapping, never trapping).
+    package var numbers: [Int] {
+        var next = start
+        return items.map { item in
+            let number = item.number ?? next
+            next = number &+ 1
+            return number
+        }
+    }
+
+    /// Takes the items of `next` as more of this list's own when it is the
+    /// next part of the same numbered list (`NumberedListParts`), and says so.
+    package mutating func join(_ next: ExportList) -> Bool {
+        // Where the part written last begins, and how long it is.
+        let part = items.lastIndex { $0.number != nil } ?? 0
+        let count = items.count - part
+        guard isOrdered, next.isOrdered, count > 0, !next.items.isEmpty,
+              NumberedListParts.goesOn(at: next.start, afterItems: count) else { return false }
+        let following = (items[part].number ?? start) &+ count
+        items += next.items
+        if next.start != following { items[part + count].number = next.start }
+        return true
+    }
 }
 
 /// One item of a list.
 package struct ExportListItem: Equatable, Sendable {
+    /// The number of an item of an ordered list that does not have the one
+    /// after the item before it; nil for every other item.
+    package var number: Int?
     /// The item's blocks, in order: its paragraphs, and any list inside it.
     package var blocks: [ExportBlock]
 

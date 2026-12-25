@@ -342,6 +342,31 @@ final class FormattedMarkdownWriterTests: XCTestCase {
         XCTAssertEqual(body(plain.page), "<ol><li>" + block(0, "First") + "</li><li>" + block(1, "Second") + "</li></ol>")
     }
 
+    /// The parts of a list whose numbers run backwards or jump are one list,
+    /// in a window too; a list that begins anew at 1 is a list of its own
+    /// (`NumberedListParts`).
+    func testAListsPartsAreOneList() throws {
+        let countdown = "3. C\n\n2) B\n\n1. A"
+        XCTAssertEqual(
+            body(try written(countdown).page),
+            "<ol><li value=\"3\">" + block(0, "C") + "</li><li value=\"2\">" + block(1, "B") + "</li><li value=\"1\">"
+                + block(2, "A") + "</li></ol>"
+        )
+        let part = body(try written(countdown, range: 3..<7).page)
+        XCTAssertTrue(part.contains("<ol><li value=\"2\">" + block(0, "B") + "</li><li value=\"1\">" + block(1, "A") + "</li></ol>"), part)
+
+        XCTAssertEqual(
+            body(try written("- X\n\n  1. A\n  2. B\n\n  9) C\n  10) D\n- Y").page),
+            "<ul><li>" + block(0, "X") + "<ol><li>" + block(1, "A") + "</li><li>" + block(2, "B") + "</li><li value=\"9\">"
+                + block(3, "C") + "</li><li>" + block(4, "D") + "</li></ol></li><li>" + block(5, "Y") + "</li></ul>"
+        )
+        XCTAssertEqual(
+            body(try written("1. A\n2. B\n\n1) C\n\n- D").page),
+            "<ol><li>" + block(0, "A") + "</li><li>" + block(1, "B") + "</li></ol><ol><li>" + block(2, "C") + "</li></ol><ul><li>"
+                + block(3, "D") + "</li></ul>"
+        )
+    }
+
     /// An item with nothing to show, which CommonMark allows (`2.` alone),
     /// is left out as its empty text is, and the item after it still says
     /// its own number: the page would otherwise number it, and every item

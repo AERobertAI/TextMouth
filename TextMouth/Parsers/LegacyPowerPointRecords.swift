@@ -13,6 +13,8 @@ package enum PPTRecordType {
     package static let slide = 0x03EE
     package static let slideAtom = 0x03EF
     package static let notes = 0x03F0
+    package static let environment = 0x03F2
+    package static let mainMaster = 0x03F8
     package static let slidePersistAtom = 0x03F3
     package static let slideShowSlideInfoAtom = 0x03F9
     package static let drawing = 0x040C
@@ -26,6 +28,7 @@ package enum PPTRecordType {
     package static let textHeaderAtom = 0x0F9F
     package static let textCharsAtom = 0x0FA0
     package static let styleTextPropAtom = 0x0FA1
+    package static let textMasterStyleAtom = 0x0FA3
     package static let textBytesAtom = 0x0FA8
     /// The records that put a field (a slide number, a date, a header, a
     /// footer) at one character of the text before them.

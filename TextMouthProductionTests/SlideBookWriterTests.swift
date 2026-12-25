@@ -92,9 +92,9 @@ final class SlideBookWriterTests: XCTestCase {
         let html = SlideBookWriter.html(of: numbered, includesPages: false)
         XCTAssertEqual(
             try body(of: html),
-            "<h1>Slide 1</h1>\n<ol data-textmouth-list=\"5.\">\n<li>Five<ol>\n<li>Under</li>\n</ol>\n</li>\n<li>Six</li>\n</ol>\n"
-                + "<ol data-textmouth-list=\"1)\">\n<li>One</li>\n<li>Two</li>\n</ol>\n"
-                + "<ol data-textmouth-list=\"9.\">\n<li>Nine</li>\n</ol>\n"
+            "<h1>Slide 1</h1>\n<ol start=\"5\">\n<li>Five<ol>\n<li>Under</li>\n</ol>\n</li>\n<li>Six</li>\n</ol>\n"
+                + "<ol>\n<li>One</li>\n<li>Two</li>\n</ol>\n"
+                + "<ol start=\"9\">\n<li>Nine</li>\n</ol>\n"
         )
         let markdown = try HTMLToMarkdownConverter.convert(html)
         for marker in ["5. Five", "6. Six", "1) One", "2) Two", "9. Nine"] {
@@ -119,16 +119,6 @@ final class SlideBookWriterTests: XCTestCase {
             return try MarkdownDocParser.parse(markdown: HTMLToMarkdownConverter.convert(html), title: "Deck").chapters.map(\.text)
         }
         XCTAssertEqual(try words(startingAt: 5), try words(startingAt: 1))
-    }
-
-    /// A web page's own `start` is not TextMouth's: its list is numbered as
-    /// before. A page that writes TextMouth's own attribute can name no number
-    /// a list can't have.
-    func testAPagesOwnStartIsNumberedAsBefore() throws {
-        for start in ["start=\"5\"", "data-textmouth-list=\"9223372036854775807.\"", "data-textmouth-list=\"-3.\"", "data-textmouth-list=\"100000000.\""] {
-            let markdown = try HTMLToMarkdownConverter.convert("<ol \(start)><li>A</li><li>B</li></ol>")
-            XCTAssertEqual(markdown.trimmingCharacters(in: .newlines), "1. A\n2. B", start)
-        }
     }
 
     /// Without pages the same words are written, and no page.

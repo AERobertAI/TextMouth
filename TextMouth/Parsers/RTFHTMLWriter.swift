@@ -82,12 +82,11 @@ package enum RTFHTMLWriter {
     private struct BlockWriter {
         /// Whether page-break spans are written.
         let writesPages: Bool
-        /// A list that is open: whether it is an `ol`, the number its next
-        /// item has when it counts on, and whether its numbers end in ")".
+        /// A list that is open: whether it is an `ol`, and the number its
+        /// next item has when it counts on.
         private struct OpenList {
             let numbered: Bool
             var next: Int
-            let usesParenthesis: Bool
 
             /// The tags that close the list and the item open in it.
             var closing: String { numbered ? "</li>\n</ol>\n" : "</li>\n</ul>\n" }
@@ -165,29 +164,11 @@ package enum RTFHTMLWriter {
                     openLists.removeLast()
                     output += open.closing
                 }
-                openList(paragraph, numbered: numbered, after: open, to: &output)
+                let start = paragraph.listNumber ?? 1
+                openLists.append(OpenList(numbered: numbered, next: start + 1))
+                output += !numbered ? "<ul>\n" : start == 1 ? "<ol>\n" : "<ol start=\"\(start)\">\n"
             }
             output += "<li>\(inline(paragraph, emphasis: true))"
-        }
-
-        /// Opens a list whose first item is `paragraph`, directly after the
-        /// list `previous` of the same depth when there is one. A numbered
-        /// list that does not start at 1, or that follows another numbered
-        /// list, says so (`listStartAttribute`): Markdown would otherwise
-        /// count on from 1, or take the two for one list, which only another
-        /// delimiter ("1)" after "1.") keeps apart.
-        private mutating func openList(_ paragraph: RTFParagraph, numbered: Bool, after previous: OpenList?, to output: inout String) {
-            let number = paragraph.listNumber ?? 1
-            let followsNumbers = numbered && previous?.numbered == true
-            let list = OpenList(numbered: numbered, next: number + 1, usesParenthesis: followsNumbers && previous?.usesParenthesis == false)
-            openLists.append(list)
-            if !numbered {
-                output += "<ul>\n"
-            } else if number == 1, !followsNumbers {
-                output += "<ol>\n"
-            } else {
-                output += "<ol \(HTMLToMarkdownConverter.listStartAttribute)=\"\(number)\(list.usesParenthesis ? ")" : ".")\">\n"
-            }
         }
 
         /// Closes every list open, and writes the pictures that stand after it.

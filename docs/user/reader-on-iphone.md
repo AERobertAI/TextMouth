@@ -194,7 +194,7 @@ Formatted text shows how the chapter is laid out as well as its paragraphs, head
 The words are the same as in Plain text, and so are the speech and the highlight that follows it.
 
 - A list is shown as a list, and a list inside a list inside it.
-  A numbered list keeps its own numbers, even in a part of a long chapter that begins partway through the list.
+  A numbered list keeps its own numbers, also one that starts past 1, counts backwards, or skips numbers, and even in a part of a long chapter that begins partway through the list.
 - A table shows its cells without the commas that [new books](reads-pages-and-limits.md#tables) speak between them.
   Its first row is the headers of its columns, which each cell below belongs to.
   A cell that takes more than one column or row covers them, and a cell with no words is empty.

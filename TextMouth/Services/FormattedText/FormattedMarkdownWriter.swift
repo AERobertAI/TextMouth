@@ -244,6 +244,9 @@ enum FormattedMarkdownWriter {
         private struct List {
             /// Whether it numbers its items.
             var isOrdered: Bool
+            /// The number its first item has, or the first of the part
+            /// being written (`NumberedListParts`).
+            var start: Int
             /// The number of its next item, written or not.
             var nextNumber: Int
             /// The number the page gives the next item written without a
@@ -293,13 +296,30 @@ enum FormattedMarkdownWriter {
                     let shown = range.clamped(to: cursor..<textEnd)
                     if !shown.isEmpty { writeText(through: shown.upperBound) }
                 case .close:
-                    end()
+                    if let start = startOfNextPart(after: index, in: events) {
+                        // The next list's items are more of this one's.
+                        lists[lists.count - 1].start = start
+                        lists[lists.count - 1].nextNumber = start
+                        index += 1
+                    } else {
+                        end()
+                    }
                 }
                 index += 1
             }
             for page in breaks.before[plan.blocks.count] ?? [] {
                 html += frame.pageBreak(page)
             }
+        }
+
+        /// The number at which the list that closes at event `index` goes on
+        /// in the list that opens straight after it, or nil where the event
+        /// closes no numbered list, or one that ends there.
+        private func startOfNextPart(after index: Int, in events: [MarkdownStructure.Event]) -> Int? {
+            guard open.last?.role == .list, let list = lists.last, list.isOrdered, index + 1 < events.count,
+                  plan.isWritten[index + 1], case .open(.list(true, let start)) = events[index + 1],
+                  NumberedListParts.goesOn(at: start, afterItems: list.nextNumber - list.start) else { return nil }
+            return start
         }
 
         /// Passes over `element`, which has nothing of the window in it: an
@@ -329,7 +349,7 @@ enum FormattedMarkdownWriter {
             case .blockQuote:
                 push("<blockquote>", "</blockquote>") // l10n: no (markup)
             case .list(let ordered, let start):
-                lists.append(List(isOrdered: ordered, nextNumber: start))
+                lists.append(List(isOrdered: ordered, start: start, nextNumber: start))
                 push(ordered ? "<ol>" : "<ul>", ordered ? "</ol>" : "</ul>", role: .list) // l10n: no (markup)
             case .listItem(let task):
                 push("<li\(itemNumber())>\(task.map(checkbox) ?? "")", "</li>") // l10n: no (markup)
@@ -379,7 +399,7 @@ enum FormattedMarkdownWriter {
         /// The attribute that numbers the item about to be written, with
         /// the space before it, or nothing: an item of a numbered list says
         /// its number only where the page would give it another, which is
-        /// where the list starts elsewhere than 1, or items before it were
+        /// where the list starts elsewhere than 1 or jumps, or items before it were
         /// left out (cut off by the window, or holding nothing to show, as
         /// an empty item does); the items after it count on from it. The
         /// item is counted.

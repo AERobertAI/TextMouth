@@ -85,14 +85,6 @@ package struct SlideParagraph: Equatable {
     /// program does (PowerPoint's `startAt`, and where a count begins
     /// again); nil when the book counts the items as they follow.
     package var number: Int?
-
-    /// Whether paragraphs at `levels` that say nothing of bullets read as a
-    /// list where bullets are the default (a body placeholder): two or more
-    /// of them, or an indented one. Only the PowerPoint 97-2003 reader asks
-    /// this; the `.pptx` reader takes the file's word (`PPTXTextInheritance`).
-    package static func looksLikeList(levels: some Collection<Int>) -> Bool {
-        levels.count > 1 || levels.contains { $0 > 0 }
-    }
 }
 
 // MARK: - Limits

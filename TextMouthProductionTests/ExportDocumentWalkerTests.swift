@@ -285,6 +285,54 @@ final class ExportDocumentWalkerTests: XCTestCase {
         XCTAssertEqual(ExportBlock.list(outer).plainText, "Fruit\nApple\nPear\nVeg\nMore veg")
     }
 
+    /// A page's numbers go through every export: a list that runs backwards
+    /// or jumps is one list with its own numbers, two lists stay two, and the
+    /// Markdown and the web page exported read as the same document again.
+    func testAPagesOwnNumbersAreExported() throws {
+        let page = #"<ol reversed><li>C</li><li>B</li><li>A</li></ol><p>-</p><ol start="4"><li>D<ol><li>d</li><li value="7">e</li></ol></li><li>E</li></ol><p>-</p><ol><li>F</li><li>G</li></ol><ol><li>H</li></ol>"#
+        let markdown = try HTMLToMarkdownConverter.convert(page)
+        let document = try walk(markdown)
+        let lists = document.blocks.compactMap { block -> ExportList? in
+            guard case .list(let list) = block else { return nil }
+            return list
+        }
+        XCTAssertEqual(lists.map(\.numbers), [[3, 2, 1], [4, 5], [1, 2], [1]])
+
+        let html = try HTMLExportWriter.page(of: document)
+        XCTAssertTrue(html.contains("<ol start=\"3\">\n<li>C</li>\n<li value=\"2\">B</li>\n<li value=\"1\">A</li>\n</ol>"), html)
+        XCTAssertTrue(html.contains("<ol start=\"4\">\n<li>D\n<ol>\n<li>d</li>\n<li value=\"7\">e</li>\n</ol>\n</li>\n<li>E</li>\n</ol>"), html)
+        XCTAssertTrue(html.contains("<li>G</li>\n</ol>\n<ol>\n<li>H</li>"), html)
+        XCTAssertEqual(try walk(HTMLToMarkdownConverter.convert(html)).blocks, document.blocks)
+
+        let exported = try MarkdownExportWriter.markdown(of: document)
+        XCTAssertTrue(exported.hasPrefix("3. C\n\n2) B\n\n1. A\n"), exported)
+        XCTAssertEqual(try walk(exported).blocks, document.blocks)
+
+        let rtf = try RTFExportWriter.rtf(of: document)
+        let marks = rtf.matches(of: #/([0-9]+)\.\\tab /#).map { String($0.1) }
+        let numbers = ["3", "2", "1", "4", "1", "7", "5", "1", "2", "1"]
+        XCTAssertEqual(marks, numbers)
+        let braille = BrailleExportBlocks.blocks(of: document).compactMap { block -> String? in
+            guard case .listItem(_, let words) = block else { return nil }
+            return String(words.prefix { $0 != "." })
+        }
+        XCTAssertEqual(braille, numbers)
+    }
+
+    /// A list of twenty thousand items that runs backwards, in twenty thousand
+    /// parts, is converted, joined, and exported in good time.
+    func testALongCountdownIsExportedInGoodTime() throws {
+        let count = 20_000
+        let exported = finishing(within: 60, "a list of \(count) items backwards") {
+            let markdown = try HTMLToMarkdownConverter.convert("<ol reversed>" + String(repeating: "<li>A</li>", count: count) + "</ol>")
+            return try MarkdownExportWriter.markdown(of: ExportDocumentWalker.document(
+                fromMarkdown: markdown, book: ExportBookDetails(title: "")))
+        }
+        let markdown = try XCTUnwrap(exported).get()
+        XCTAssertTrue(markdown.hasPrefix("20000. A\n\n19999) A\n"))
+        XCTAssertTrue(markdown.hasSuffix("\n2. A\n\n1) A\n"))
+    }
+
     /// An item's text stays in reading order around the list inside it: the
     /// item "Alpha", its list of "Xray" and "Yankee", then "Bravo" reads
     /// "Alpha", "Xray", "Yankee", "Bravo" (a reviewer's case: the paragraph

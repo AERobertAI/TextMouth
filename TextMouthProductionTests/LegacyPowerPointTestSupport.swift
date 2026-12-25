@@ -64,9 +64,29 @@ struct PPTDeckBuilder {
         /// Whether the slide's own record is written; without it only the
         /// list's texts can be read.
         var hasRecord = true
+        /// Which of `masters` the slide takes its styles from.
+        var master = 0
+    }
+
+    /// What a master says of one kind of text: for each level from the
+    /// first, whether it has a bullet, or nil for a level that does not say.
+    struct MasterStyle {
+        var type: Int
+        var levels: [Bool?]
+    }
+
+    /// One master: a main master with its text styles, or a title master,
+    /// which has none of its own and follows the main master `follows`.
+    struct Master {
+        var styles: [MasterStyle] = []
+        var follows: Int?
     }
 
     var slides: [Slide] = []
+    /// The masters, the first of which a slide follows unless it says otherwise.
+    var masters: [Master] = []
+    /// The text styles of the document's environment, which the masters leave unsaid.
+    var documentStyles: [MasterStyle] = []
     /// The number of the first slide, in the DocumentAtom.
     var firstSlideNumber = 1
     /// Whether the Current User stream is written.
@@ -124,6 +144,43 @@ struct PPTDeckBuilder {
             records += record(0x0FD8, LegacyOfficeBytes.u32(position))
         }
         return records
+    }
+
+    /// A TextMasterStyleAtom ([MS-PPT] 2.9.35): a count of levels, then each
+    /// level's paragraph and character properties. Properties are written
+    /// around the bullet flags, so that a reader must pass over each to find
+    /// the next level; a kind of text past 4 writes each level's number first.
+    static func masterStyle(_ style: MasterStyle) -> [UInt8] {
+        var data = LegacyOfficeBytes.u16(style.levels.count)
+        for (level, hasBullet) in style.levels.enumerated() {
+            if style.type >= 5 { data += LegacyOfficeBytes.u16(level) }
+            if let hasBullet {
+                // Bullet flags and character, then an alignment and two tab stops.
+                data += LegacyOfficeBytes.u32(0x0010_0881) + LegacyOfficeBytes.u16(hasBullet ? 1 : 0)
+                    + LegacyOfficeBytes.u16(0x2022) + LegacyOfficeBytes.u16(0) + LegacyOfficeBytes.u16(2)
+                    + LegacyOfficeBytes.u32(0) + LegacyOfficeBytes.u32(0)
+                // Bold, a font, a size, and a colour.
+                data += LegacyOfficeBytes.u32(0x0007_0001) + LegacyOfficeBytes.u16(1) + LegacyOfficeBytes.u16(0)
+                    + LegacyOfficeBytes.u16(32) + LegacyOfficeBytes.u32(0)
+            } else {
+                data += LegacyOfficeBytes.u32(0x0000_0800) + LegacyOfficeBytes.u16(0) + LegacyOfficeBytes.u32(0)
+            }
+        }
+        return record(0x0FA3, instance: style.type, data)
+    }
+
+    /// The identifier a slide or a title master names the master at `position` by.
+    private static func masterIdentifier(_ position: Int) -> Int { 0x8000_0000 + position }
+
+    /// The record of the master at `position`: a main master, or a title
+    /// master, which is a slide record naming its main master.
+    private static func masterRecord(_ master: Master) -> [UInt8] {
+        guard let follows = master.follows else {
+            return container(0x03F8, master.styles.flatMap { masterStyle($0) })
+        }
+        return container(PPTRecordType.slide, record(PPTRecordType.slideAtom, version: 2, LegacyOfficeBytes.joined(
+            [UInt8](repeating: 0, count: 12), LegacyOfficeBytes.u32(masterIdentifier(follows)), LegacyOfficeBytes.u32(0), [0, 0, 0, 0]
+        )))
     }
 
     /// A shape's property table: simple values, and strings kept after it.
@@ -211,7 +268,7 @@ struct PPTDeckBuilder {
     static func slideRecord(_ slide: Slide, notesIdentifier: Int) -> [UInt8] {
         // The layout (12 bytes), the master's identifier, the notes page's, then flags.
         var children = record(PPTRecordType.slideAtom, version: 2, LegacyOfficeBytes.joined(
-            [UInt8](repeating: 0, count: 12), LegacyOfficeBytes.u32(0x8000_0000), LegacyOfficeBytes.u32(notesIdentifier), [0, 0, 0, 0]
+            [UInt8](repeating: 0, count: 12), LegacyOfficeBytes.u32(masterIdentifier(slide.master)), LegacyOfficeBytes.u32(notesIdentifier), [0, 0, 0, 0]
         ))
         if slide.isHidden {
             // The timing, the sound, the effect, then the flags with bit 2 (hidden).
@@ -302,6 +359,17 @@ struct PPTDeckBuilder {
             bytes += Self.container(PPTRecordType.notes, Self.drawing(notesShapes))
         }
 
+        // The masters, and the list that names them.
+        var masterList: [UInt8] = []
+        for (position, master) in masters.enumerated() {
+            entries.append((500 + position, bytes.count))
+            bytes += Self.masterRecord(master)
+            masterList += Self.record(PPTRecordType.slidePersistAtom, LegacyOfficeBytes.joined(
+                LegacyOfficeBytes.u32(500 + position), LegacyOfficeBytes.u32(0), LegacyOfficeBytes.u32(0),
+                LegacyOfficeBytes.u32(Self.masterIdentifier(position)), LegacyOfficeBytes.u32(0)
+            ))
+        }
+
         // The document record: its atom, then the lists of slides and notes.
         var slideList: [UInt8] = []
         var notesList: [UInt8] = []
@@ -327,6 +395,8 @@ struct PPTDeckBuilder {
         layout.documentOffset = bytes.count
         entries.append((1, bytes.count))
         var documentChildren = documentAtom + Self.container(PPTRecordType.slideListWithText, instance: 0, slideList)
+        if !documentStyles.isEmpty { documentChildren += Self.container(0x03F2, documentStyles.flatMap { Self.masterStyle($0) }) }
+        if !masterList.isEmpty { documentChildren += Self.container(PPTRecordType.slideListWithText, instance: 1, masterList) }
         if !notesList.isEmpty { documentChildren += Self.container(PPTRecordType.slideListWithText, instance: 2, notesList) }
         bytes += Self.container(PPTRecordType.document, documentChildren)
 

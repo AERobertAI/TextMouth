@@ -20,6 +20,7 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
   A deck of more slides than a book may have pages has no pages.
 - A slide's text follows its heading: paragraphs, and bullets and numbers at their levels.
   In a PowerPoint file, a bullet or number that comes from the slide's layout or master counts as the slide's own.
+  In a PowerPoint 97-2003 file, a number is shown as a bullet.
   A list has the numbers the deck gives it: Formatted Text shows them, and they are not spoken, as in every other book.
 - A table is read a row at a time, each row one paragraph of its cells joined by ", ".
 - A picture is read by its description, or else its title; one with neither, or only its file's name, reads "Image, no description.", and pictures side by side share one note (see [Where a description shows](describing-pictures.md#where-a-description-shows)).

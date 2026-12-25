@@ -353,7 +353,7 @@ final class PPTXDeckReaderTests: XCTestCase {
             return pptxSlideXML(pptxShape(pptxParagraph("Berth \(number)"), placeholder: "idx=\"40\""))
         }
         let many = try makePPTXPackage(slides: slides, overrides: overrides)
-        let bare = (41...20_000).map { "<p:sp><p:nvSpPr><p:nvPr><p:ph idx=\"\($0)\"/></p:nvPr></p:nvSpPr></p:sp>" }.joined()
+        let bare = (41...20_000).map { "<p:sp><p:ph idx=\"\($0)\"/></p:sp>" }.joined()
         let wide = try makePPTXPackage(slides: [slides[0]], overrides: pptxInheritance(layout: placeholders + bare))
         let budgets: [(package: URL, limit: Int64, fits: Bool)] = [
             (many, 100_000_000, true), (many, 1_000_000, false), (wide, 2_000_000, true), (wide, 1_000_000, false),

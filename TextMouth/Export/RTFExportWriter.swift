@@ -227,9 +227,8 @@ package struct RTFExportWriter: TextExportFileWriter {
         let itemFormatting = #"\s0\sa60\li\#(itemIndent.total)"# + #"\f0\fs\#(bodySize)"#
         var lines: [String] = []
 
-        for (place, item) in list.items.enumerated() {
-            // "N." counts on from where the list starts (wrapping, never trapping, on a number from a file).
-            let mark = list.isOrdered ? "\(list.start &+ place)." : "\u{2022}"
+        for (item, number) in zip(list.items, list.numbers) {
+            let mark = list.isOrdered ? "\(number)." : "\u{2022}"
             var blocks = item.blocks[...]
 
             // The mark and a tab begin the item's first paragraph; an item

@@ -99,10 +99,10 @@ package struct XHTMLMarkup {
     /// `item` as lines: its first block, when a paragraph, on the `<li>`
     /// line; its other blocks on lines of their own; and `</li>` on the last
     /// line when nothing follows the first line, on a line of its own when
-    /// something does.
+    /// something does. An item with a number of its own says it.
     private func itemLines(_ item: ExportListItem) -> [String] {
         var blocks = item.blocks[...]
-        var opening = "<li\(blockAttributes)>"
+        var opening = "<li\(item.number.map { " value=\"\($0)\"" } ?? "")\(blockAttributes)>"
         if case .paragraph(let runs)? = blocks.first {
             opening += runsMarkup(runs)
             blocks = blocks.dropFirst()

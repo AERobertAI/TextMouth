@@ -81,14 +81,14 @@ package enum BrailleExportBlocks {
     /// unordered list out by its margins, so those items have no mark).
     private static func append(_ list: ExportList, to result: inout [BraillePrintBlock]) {
         let depth = list.depth + 1
-        for (index, item) in list.items.enumerated() {
+        for (item, number) in zip(list.items, list.numbers) {
             let before = result.count
             append(item.blocks, itemDepth: depth, to: &result)
             guard list.isOrdered else { continue }
             // The number goes before the item's first block when that is one
             // of this item's own lines of text; any other first block (a
             // heading or a list inside it) leaves the number a line alone.
-            let mark = "\(list.start + index)."
+            let mark = "\(number)."
             if result.count > before, result[before].block.isListItem(atDepth: depth) {
                 result[before] = result[before].prefixed(with: "\(mark) ")
             } else {
