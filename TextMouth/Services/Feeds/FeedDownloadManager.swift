@@ -959,7 +959,9 @@ final class FeedDownloadManager {
     /// Runs `importBook` on the import queue as storage work and, before that
     /// work ends, adds its book to the library and marks the item downloaded
     /// on the main actor, as every import adds its book. The downloads'
-    /// progress says the book is being added (FR10). `restoringKeptPackage`
+    /// progress says the book is being added (FR10). What the import could
+    /// not read of it is told once it is listed, without an alert, since
+    /// downloads come in unasked (B186). `restoringKeptPackage`
     /// says whether the import restores the item's kept package, holding
     /// what was kept for the listener (`FeedEpisodeImporter.restoresKeptPackage(_:)`).
     private func importAndCommit(
@@ -976,8 +978,11 @@ final class FeedDownloadManager {
                     do {
                         let book = try boundary.perform(.importing) { _ -> Book in
                             let imported = try importBook()
+                            let missing = imported.missingFromDownload
                             let listed = DispatchQueue.main.sync {
-                                self.commit(imported.book, for: request, restoredKeptPackage: restoringKeptPackage)
+                                let listed = self.commit(imported.book, for: request, restoredKeptPackage: restoringKeptPackage)
+                                if listed, let missing { self.library()?.tellOfImport(missing) }
+                                return listed
                             }
                             // Its item was deleted while it imported: the
                             // download ends as if stopped.
