@@ -160,13 +160,7 @@ struct LibraryWindowView: View {
                 // a time, redrawn alone as each track is converted (B06, B88)
                 ProgressObserver(progress: libraryViewModel.oggConversion) { conversion in
                     if conversion.isConverting {
-                        ProgressOverlay(
-                            title: OggConversionProgress.title,
-                            current: conversion.current,
-                            total: conversion.total,
-                            message: conversion.message,
-                            count: OggConversionProgress.count(done:of:)
-                        )
+                        Self.conversionProgressOverlay(for: conversion, in: libraryViewModel)
                     }
                 }
             }
@@ -605,12 +599,15 @@ struct ProgressOverlay: View {
     /// Cancels the operation the overlay shows, from its Cancel button or
     /// the Escape key; nil, the default, shows no Cancel button.
     var onCancel: (@MainActor () -> Void)? = nil
+    /// What VoiceOver calls the Cancel button, and says it does: the
+    /// import's words, unless the caller cancels something else.
+    var cancelLabel = Self.cancelButtonLabel
+    var cancelHint = Self.cancelButtonHint
 
-    /// What VoiceOver calls the Cancel button. Only the import overlay has
-    /// one, so the name says what it cancels; the words are the import's
-    /// (`ImportProgressWording.cancelButtonLabel`).
+    /// What VoiceOver calls the import's Cancel button, which says what it
+    /// cancels (`ImportProgressWording.cancelButtonLabel`).
     nonisolated static var cancelButtonLabel: String { ImportProgressWording.cancelButtonLabel }
-    /// What VoiceOver says the Cancel button does
+    /// What VoiceOver says the import's Cancel button does
     /// (`ImportProgressWording.cancelButtonHint`).
     nonisolated static var cancelButtonHint: String { ImportProgressWording.cancelButtonHint }
 
@@ -653,8 +650,8 @@ struct ProgressOverlay: View {
             if let onCancel {
                 Button(LibraryWindowWording.cancel, action: onCancel)
                     .keyboardShortcut(.cancelAction)
-                    .accessibilityLabel(Self.cancelButtonLabel)
-                    .accessibilityHint(Self.cancelButtonHint)
+                    .accessibilityLabel(cancelLabel)
+                    .accessibilityHint(cancelHint)
             }
         }
         .padding(32)
@@ -703,6 +700,26 @@ extension LibraryWindowView {
             details: state.details(at: now),
             spokenSummary: state.spokenStatus(at: now),
             onCancel: libraryViewModel.cancelImports
+        )
+    }
+
+    /// The overlay a Library window shows while a book's audio is converted:
+    /// how much of it is done, and Cancel, which Escape presses too and which
+    /// leaves the book as it was (FR118). Made here for the tests, as the
+    /// import's is.
+    static func conversionProgressOverlay(
+        for conversion: OggConversionProgress,
+        in libraryViewModel: LibraryViewModel
+    ) -> ProgressOverlay {
+        ProgressOverlay(
+            title: OggConversionProgress.title,
+            current: conversion.percent,
+            total: 100,
+            message: conversion.message,
+            count: { percent, _ in OggConversionProgress.percentConverted(percent) },
+            onCancel: libraryViewModel.cancelConversionUnderWay,
+            cancelLabel: LibraryWindowWording.cancel,
+            cancelHint: OggConversionWording.cancelHint
         )
     }
 }

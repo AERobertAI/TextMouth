@@ -1,0 +1,627 @@
+import SwiftUI
+import XCTest
+@testable import TextMouth
+@testable import TextMouthBase
+
+/// A Play that must wait for its book's audio to be converted starts the book
+/// once that is done (FU81), unless something said meanwhile that the listener
+/// no longer wants it, and the conversion can be cancelled (FR118).
+///
+/// Nothing here is heard or decoded: the "Opus" is a made header, and what
+/// converts it copies silent AAC (`OpusConversionTestCase`). Each conversion
+/// waits for the test to let it finish.
+@MainActor
+final class ReaderConversionWaitTests: OpusConversionTestCase {
+    /// What VoiceOver hears as Play begins to wait.
+    private static let starts = "Converting this book's audio. The book starts when that finishes."
+    /// What it hears once a book nobody waits for any more is converted.
+    private static let ready = "“Slipway” is ready to play."
+    /// What it hears once the conversion was cancelled.
+    private static let cancelled = "Conversion cancelled. “Slipway” is unchanged."
+
+    // MARK: - The Book Starts
+
+    /// Play pressed once: the reader shows Playing and says what it does,
+    /// plays nothing until the audio is converted, and then plays it from its
+    /// place, with no further word.
+    func testTheBookStartsAtItsPlaceOnceItsAudioIsReady() async throws {
+        let scene = try await makeScene("Wait Starts")
+
+        scene.reader.play()
+
+        XCTAssertTrue(scene.reader.isWaitingForConversion)
+        XCTAssertTrue(scene.reader.isCurrentlyPlaying)
+        XCTAssertFalse(scene.reader.isCurrentlyPaused)
+        XCTAssertNil(scene.reader.audioPlaybackService.loadedURL, "Something was handed to the player")
+        XCTAssertEqual(scene.reader.currentCharacterOffset, 5)
+
+        try scene.finishConversion()
+        await waitForConversion(of: scene.book, in: scene.world)
+
+        XCTAssertFalse(scene.reader.isWaitingForConversion)
+        XCTAssertEqual(scene.reader.audioPlaybackService.loadedURL?.lastPathComponent, "Slipway.m4a", "The book did not start")
+        XCTAssertEqual(scene.heard(), [Self.starts])
+        XCTAssertNil(scene.reader.errorMessage)
+        scene.reader.stop()
+    }
+
+    /// While it waits, VoiceOver hears a quarter, a half, and three quarters,
+    /// each once, and only the furthest of two passed at once.
+    func testTheMilestonesAreHeardOnce() async throws {
+        let scene = try await makeScene("Wait Milestones")
+        scene.reader.play()
+        try await scene.waitUntilConverting()
+
+        for bytes: Int64 in [100, 260, 300, 800, 900] {
+            scene.conversion.reach(bytes: bytes, of: 1_000)
+        }
+
+        XCTAssertEqual(scene.heard(), [Self.starts, "25 percent converted", "75 percent converted"])
+        scene.reader.stop()
+        try scene.finishConversion()
+        await waitForConversion(of: scene.book, in: scene.world)
+    }
+
+    /// A Play during a conversion that is under way already says how far it
+    /// is, and a book behind another says which it waits for.
+    func testPlaySaysHowFarTheConversionIsOrWhichBookIsAhead() async throws {
+        let scene = try await makeScene("Wait Behind")
+        scene.reader.play()
+        try await scene.waitUntilConverting()
+        scene.reader.pause()
+        scene.conversion.reach(bytes: 420, of: 1_000)
+        scene.reader.togglePlayPause()
+        XCTAssertEqual(
+            scene.heard().last,
+            "Converting this book's audio, 42 percent done. The book starts when that finishes."
+        )
+
+        let (second, file) = try makeBook("Breakwater.m4a", from: scene.aac, in: scene.world)
+        try Self.opus.write(to: file)
+        let behind = scene.world.openReader(for: second, nowPlaying: scene.nowPlaying)
+        await waitForReaderToLoadYielding(behind)
+        behind.play()
+        XCTAssertEqual(
+            scene.heard().last,
+            "This book's audio will be converted after that of “Slipway”. The book starts when that finishes."
+        )
+
+        // One whose turn has not come is cancelled at once, and the other goes on.
+        scene.world.library.cancelConversion(ofBook: second.id)
+        XCTAssertFalse(scene.conversion.isConverting(second.id))
+        XCTAssertFalse(behind.isCurrentlyPlaying)
+        XCTAssertTrue(scene.conversion.isConverting(scene.book.id))
+        XCTAssertEqual(try Data(contentsOf: file), Self.opus)
+        try scene.finishConversion()
+        await waitForConversion(of: scene.book, in: scene.world)
+    }
+
+    // MARK: - The Book Doesn't Start
+
+    /// Whatever pauses, stops, or closes a book that plays keeps one that
+    /// waits from starting: the conversion goes on, nothing reaches the
+    /// player, and VoiceOver hears once that the book can be played.
+    func testTheBookDoesNotStartOnceSomethingStoppedIt() async throws {
+        preserveSleepTimers()
+        let cases: [(name: String, act: @MainActor (Scene) async throws -> Void)] = [
+            ("Pause", { $0.reader.pause() }),
+            ("Play/Pause", { $0.reader.togglePlayPause() }),
+            ("Stop", { $0.reader.stop() }),
+            ("its window closes", { $0.reader.close() }),
+            // The AirPods taken out, a recording that begins, and Release
+            // Media Controls pause every book that counts as playing.
+            ("the system pauses every book", { XCTAssertEqual($0.nowPlaying.pauseEveryPlayingReader(), 1) }),
+            ("another book starts", { scene in
+                let other = try scene.world.makeSilentAudioBook(title: "Towpath", trackDurations: [0.2])
+                let reader = scene.world.openReader(for: other, nowPlaying: scene.nowPlaying)
+                await self.waitForReaderToLoadYielding(reader)
+                reader.play()
+                reader.stop()
+            }),
+            ("the sleep timer runs out", { scene in
+                scene.world.settings.sleepFadeOutDuration = 0
+                scene.reader.startSleepTimer(duration: .minutes(5))
+                scene.reader.sleepTimerService._expireForTesting()
+            }),
+        ]
+        for (name, act) in cases {
+            let scene = try await makeScene("Wait Stopped")
+            scene.reader.play()
+            XCTAssertTrue(scene.reader.isWaitingForConversion, name)
+
+            try await act(scene)
+            XCTAssertFalse(scene.reader.isWaitingForConversion, name)
+            try scene.finishConversion()
+            await waitForConversion(of: scene.book, in: scene.world)
+            let isTold = await eventually(timeout: 10) { scene.heard().contains(Self.ready) }
+
+            XCTAssertTrue(isTold, "\(name): nobody said that the book can be played")
+            XCTAssertNil(scene.reader.audioPlaybackService.loadedURL, "\(name): the book started unasked")
+            XCTAssertEqual(scene.heard().filter { $0 == Self.ready }.count, 1, name)
+            XCTAssertEqual(try Data(contentsOf: scene.file), scene.aac, name)
+        }
+    }
+
+    /// A sheet over the reader's window, a Go To field being typed in, and a
+    /// locked Mac each keep the book from talking: it is paused, and VoiceOver
+    /// hears that it can be played. A minimized window doesn't: the book was
+    /// asked for, and is heard without its window.
+    func testTheBookDoesNotStartOverASheetOrOnALockedMac() async throws {
+        var sheet = NextBookWindowStanding.onScreen, typing = sheet, locked = sheet, minimized = sheet
+        sheet.hasSheet = true
+        typing.fieldIsBeingEdited = true
+        locked.screenIsLocked = true
+        minimized.isVisible = false
+        minimized.isMiniaturized = true
+        for (name, standing, starts) in [
+            ("a sheet", sheet, false), ("typing", typing, false), ("locked", locked, false), ("minimized", minimized, true),
+        ] {
+            let scene = try await makeScene("Wait Covered")
+            scene.reader.play()
+            try await scene.waitUntilConverting()
+
+            scene.reader.windowStandingOverride = standing
+            try scene.finishConversion()
+            await waitForConversion(of: scene.book, in: scene.world)
+
+            XCTAssertEqual(scene.reader.audioPlaybackService.loadedURL != nil, starts, name)
+            XCTAssertEqual(scene.reader.isCurrentlyPaused, !starts, name)
+            XCTAssertFalse(scene.reader.isWaitingForConversion, name)
+            if !starts {
+                let isTold = await eventually(timeout: 10) { scene.heard().contains(Self.ready) }
+                XCTAssertTrue(isTold, name)
+            }
+            XCTAssertEqual(scene.heard(), starts ? [Self.starts] : [Self.starts, Self.ready], name)
+            scene.reader.stop()
+        }
+    }
+
+    /// After half a minute in which TextMouth could not run, as on a Mac that
+    /// slept, the book doesn't start by itself: the reader is paused,
+    /// VoiceOver says why, and the conversion goes on.
+    func testTheBookDoesNotStartAfterTheMacSlept() async throws {
+        let scene = try await makeScene("Wait Asleep")
+        var time = ContinuousClock.now
+        scene.conversion.now = { time }
+        scene.conversion.lookInterval = .milliseconds(20)
+        scene.reader.play()
+        try await scene.waitUntilConverting()
+
+        time = time.advanced(by: .seconds(30))
+
+        let isPaused = await eventually(timeout: 10) { scene.reader.isCurrentlyPaused }
+        XCTAssertTrue(isPaused, "The reader still waits")
+        let words = OggConversionWording.stoodStill(title: "Slipway")
+        let isTold = await eventually(timeout: 10) { scene.heard().contains(words) }
+        XCTAssertTrue(isTold)
+        try scene.finishConversion()
+        await waitForConversion(of: scene.book, in: scene.world)
+        XCTAssertNil(scene.reader.audioPlaybackService.loadedURL, "The book started unasked")
+        XCTAssertEqual(scene.heard().filter { $0 == words }.count, 1)
+    }
+
+    /// A sleep noticed only as the conversion ends keeps the book from
+    /// starting too, and VoiceOver hears one sentence, that it can be played.
+    func testASleepNoticedAtTheEndIsNotToldOfTwice() async throws {
+        let scene = try await makeScene("Wait Asleep at the End")
+        var time = ContinuousClock.now
+        scene.conversion.now = { time }
+        scene.conversion.lookInterval = .seconds(600)
+        scene.reader.play()
+        try await scene.waitUntilConverting()
+
+        time = time.advanced(by: .seconds(30))
+        try scene.finishConversion()
+        await waitForConversion(of: scene.book, in: scene.world)
+
+        let isTold = await eventually(timeout: 10) { scene.heard().contains(Self.ready) }
+        XCTAssertTrue(isTold)
+        XCTAssertEqual(scene.heard(), [Self.starts, Self.ready])
+        XCTAssertTrue(scene.reader.isCurrentlyPaused)
+        XCTAssertNil(scene.reader.audioPlaybackService.loadedURL, "The book started unasked")
+    }
+
+    /// A reader whose book waits behind another's hears its own book named.
+    func testAfterASleepTheBookThatWaitsIsNamed() async throws {
+        let scene = try await makeScene("Wait Asleep Behind")
+        var time = ContinuousClock.now
+        scene.conversion.now = { time }
+        scene.conversion.lookInterval = .milliseconds(20)
+        let ahead = try await convertAnotherBook(in: scene)
+        scene.reader.play()
+
+        time = time.advanced(by: .seconds(30))
+
+        let words = OggConversionWording.stoodStill(title: "Slipway")
+        let isTold = await eventually(timeout: 10) { scene.heard().contains(words) }
+        XCTAssertTrue(isTold, "Heard: \(scene.heard())")
+        XCTAssertTrue(scene.reader.isCurrentlyPaused)
+        try scene.finishConversion()
+        await waitForConversion(of: ahead, in: scene.world)
+        await waitForConversion(of: scene.book, in: scene.world)
+        XCTAssertNil(scene.reader.audioPlaybackService.loadedURL, "The book started unasked")
+    }
+
+    // MARK: - Cancel
+
+    /// Cancel leaves the book as it was, with no hidden file, and says so
+    /// once; the reader stops at its place, and the next Play converts the
+    /// book again and starts it.
+    func testCancelLeavesTheBookAsItWasAndTheNextPlayConvertsItAgain() async throws {
+        let scene = try await makeScene("Wait Cancel")
+        scene.reader.play()
+        try await scene.waitUntilConverting()
+
+        scene.world.library.cancelConversionUnderWay()
+
+        XCTAssertFalse(scene.reader.isWaitingForConversion)
+        XCTAssertFalse(scene.reader.isCurrentlyPlaying)
+        await waitForConversion(of: scene.book, in: scene.world)
+        let isTold = await eventually(timeout: 10) { scene.heard().contains(Self.cancelled) }
+        XCTAssertTrue(isTold)
+        XCTAssertEqual(scene.heard(), [Self.starts, Self.cancelled])
+        XCTAssertEqual(try Data(contentsOf: scene.file), Self.opus)
+        XCTAssertEqual(hiddenFiles(beside: scene.file), [])
+        XCTAssertEqual(scene.world.library.bookByID(scene.book.id)?.filePath, scene.book.filePath)
+        XCTAssertEqual(scene.reader.currentCharacterOffset, 5)
+        XCTAssertNil(scene.world.library.errorMessage)
+
+        try scene.finishConversion()
+        scene.reader.play()
+        await waitForConversion(of: scene.book, in: scene.world)
+        XCTAssertNotNil(scene.reader.audioPlaybackService.loadedURL, "The next Play did not start the book")
+        XCTAssertEqual(try Data(contentsOf: scene.file), scene.aac)
+        scene.reader.stop()
+    }
+
+    /// A Play while the cancelled conversion still clears up waits for the
+    /// next one, which starts the book. It counts from the beginning again,
+    /// and nothing says that the conversion was cancelled.
+    func testAPlayRightAfterCancelStartsTheBook() async throws {
+        let scene = try await makeScene("Wait Replay")
+        scene.reader.play()
+        try await scene.waitUntilConverting()
+        scene.conversion.reach(bytes: 420, of: 1_000)
+
+        scene.world.library.cancelConversionUnderWay()
+        scene.reader.play()
+
+        XCTAssertTrue(scene.reader.isWaitingForConversion)
+        try scene.finishConversion()
+        await waitForConversion(of: scene.book, in: scene.world)
+        XCTAssertNotNil(scene.reader.audioPlaybackService.loadedURL, "The cancelled conversion's end stopped the new Play")
+        XCTAssertEqual(scene.heard(), [Self.starts, "25 percent converted", Self.starts])
+        scene.reader.stop()
+    }
+
+    /// A book cancelled while it waits its turn, and played again, starts in
+    /// its turn: the end of the one ahead brings the cancelled conversion's
+    /// own end, which is no longer anybody's.
+    func testABookCancelledInLineAndPlayedAgainStartsInItsTurn() async throws {
+        let scene = try await makeScene("Wait Replay Behind")
+        _ = try await convertAnotherBook(in: scene)
+
+        scene.reader.play()
+        scene.world.library.cancelConversion(ofBook: scene.book.id)
+        XCTAssertFalse(scene.reader.isCurrentlyPlaying)
+        scene.reader.play()
+        try scene.finishConversion()
+        await waitForConversion(of: scene.book, in: scene.world)
+
+        XCTAssertNotNil(scene.reader.audioPlaybackService.loadedURL, "The book did not start in its turn")
+        scene.reader.stop()
+    }
+
+    /// A Cancel that comes once the book is converted, as the end of the
+    /// iPhone's system task may, doesn't say that the book is unchanged.
+    func testACancelAfterTheEndClaimsNothing() async throws {
+        let scene = try await makeScene("Wait Late Cancel")
+        try scene.finishConversion()
+        scene.reader.play()
+        await waitForConversion(of: scene.book, in: scene.world)
+
+        let isUnchanged = await scene.conversion.cancel(scene.book.id).value
+
+        XCTAssertFalse(isUnchanged)
+        XCTAssertEqual(try Data(contentsOf: scene.file), scene.aac)
+        scene.reader.stop()
+    }
+
+    /// A reader whose book left the library while it waited doesn't show
+    /// Playing for ever.
+    func testAReaderOfARemovedBookWaitsNoMore() async throws {
+        let scene = try await makeScene("Wait Removed")
+        scene.reader.play()
+        try await scene.waitUntilConverting()
+
+        scene.world.library.library.books.removeAll { $0.id == scene.book.id }
+        try scene.finishConversion()
+        await waitForConversion(of: scene.book, in: scene.world)
+
+        XCTAssertFalse(scene.reader.isWaitingForConversion)
+        XCTAssertFalse(scene.reader.isCurrentlyPlaying)
+        XCTAssertNil(scene.reader.audioPlaybackService.loadedURL)
+        XCTAssertEqual(hiddenFiles(beside: scene.file), [])
+    }
+
+    /// Cancel during the pass over the library at launch ends the pass and
+    /// leaves it for the next launch, every book as it was.
+    func testCancelEndsThePassAtLaunchUntilTheNext() async throws {
+        let (world, _) = try makeWorld("Wait Launch")
+        let (_, first) = try makeBookOfTracks(endingWith: "03.ogg", holding: Self.ogg, in: world)
+        let (_, second) = try makeBookOfTracks(endingWith: "03.ogg", holding: Self.ogg, in: world)
+        _ = try holdConversions(in: world)
+        let preferences = makeSandboxedPreferences("Wait Launch")
+        var outcome: LibraryViewModel.OggConversionOutcome?
+        world.library.convertOggBooksOnce(preferences: preferences) { outcome = $0 }
+        let begun = await eventually(timeout: 30) { world.library.oggConversion.isConverting }
+        XCTAssertTrue(begun, "The pass never began")
+
+        world.library.cancelConversionUnderWay()
+
+        let ended = await eventually(timeout: 30) { outcome != nil }
+        XCTAssertTrue(ended, "The pass never ended")
+        XCTAssertEqual(outcome, LibraryViewModel.OggConversionOutcome(converted: 0, waiting: 2))
+        XCTAssertEqual(preferences.integer(forKey: LibraryViewModel.oggAudioConvertedKey(in: preferences)), 0)
+        for tracks in [first, second] {
+            XCTAssertEqual(OggTestFixtures.names(in: tracks), ["01.wav", "02.m4a", "03.ogg", "manifest.json"])
+        }
+    }
+
+    /// The iPhone's system task follows a conversion Play asked for from
+    /// beginning to end, and its end by the system cancels the conversion and
+    /// says that iOS did it (FU81). The pass at launch has none.
+    func testTheSystemsTaskFollowsWhatPlayAskedFor() async throws {
+        let scene = try await makeScene("Wait System")
+        let system = RecordedTasks()
+        let library = scene.world.library
+        let task = PhoneConversionTask(tasking: system.tasking) { bookID in
+            library.cancelConversion(ofBook: bookID, saying: OggConversionWording.stoppedBySystem(title:))
+        }
+        scene.conversion.onAskedStep = { task.follow($0, of: library.oggConversion) }
+
+        let unasked = UUID()
+        scene.conversion.begin(bookID: unasked, title: "Towpath", tracks: 1)
+        scene.conversion.end(bookID: unasked)
+        XCTAssertEqual(system.titles, [])
+
+        scene.reader.play()
+        try await scene.waitUntilConverting()
+        XCTAssertEqual(system.titles, ["Converting Audio"])
+        system.expire?()
+
+        let words = OggConversionWording.stoppedBySystem(title: "Slipway")
+        let isTold = await eventually(timeout: 10) { scene.heard().contains(words) }
+        XCTAssertTrue(isTold)
+        XCTAssertFalse(scene.reader.isCurrentlyPlaying)
+        XCTAssertEqual(system.endings, [false])
+        XCTAssertEqual(try Data(contentsOf: scene.file), Self.opus)
+    }
+
+    // MARK: - A Failure
+
+    /// A conversion that fails stops the reader and says why once; the next
+    /// Play tries again, without reopening TextMouth.
+    func testTheNextPlayTriesAgainAfterAFailure() async throws {
+        let scene = try await makeScene("Wait Failure")
+        try scene.finishConversion()
+        let works = scene.conversion.tool.command
+        scene.conversion.tool.command = { _, _, _, _ in (URL(fileURLWithPath: "/usr/bin/false"), []) }
+
+        scene.reader.play()
+        await waitForConversion(of: scene.book, in: scene.world)
+
+        XCTAssertFalse(scene.reader.isWaitingForConversion)
+        XCTAssertFalse(scene.reader.isCurrentlyPlaying)
+        XCTAssertEqual(scene.reader.errorMessage, ReaderOggWording.conversionFailed)
+        XCTAssertEqual(scene.heard(), [Self.starts, ReaderOggWording.conversionFailed])
+        XCTAssertNil(scene.world.library.errorMessage, "The library says it too")
+
+        scene.conversion.tool.command = works
+        scene.reader.play()
+        XCTAssertNil(scene.reader.errorMessage)
+        await waitForConversion(of: scene.book, in: scene.world)
+        XCTAssertNotNil(scene.reader.audioPlaybackService.loadedURL, "The next Play did not start the book")
+        scene.reader.stop()
+    }
+
+    // MARK: - What the Screen Shows
+
+    /// The Library's overlay counts the percent and has a Cancel of its own
+    /// words, which reaches the library.
+    func testTheLibrarysOverlayHasACancel() async throws {
+        let scene = try await makeScene("Wait Overlay")
+        scene.reader.play()
+        try await scene.waitUntilConverting()
+        scene.conversion.reach(bytes: 420, of: 1_000)
+
+        let overlay = LibraryWindowView.conversionProgressOverlay(for: scene.conversion, in: scene.world.library)
+
+        XCTAssertEqual(overlay.title, "Converting Audio")
+        XCTAssertEqual(overlay.shownCount, "42 percent converted")
+        XCTAssertEqual(overlay.cancelLabel, "Cancel")
+        XCTAssertEqual(overlay.cancelHint, "Stops converting this book's audio and leaves the book as it was.")
+        try XCTUnwrap(overlay.onCancel)()
+        XCTAssertFalse(scene.conversion.isAskedFor(scene.book.id))
+        await waitForConversion(of: scene.book, in: scene.world)
+    }
+
+    /// The reader shows, above its controls, how far the conversion is, and
+    /// Cancel, both within VoiceOver's reach; the strip goes with Cancel.
+    func testTheReadersStripHasTheProgressAndCancel() async throws {
+        let scene = try await makeScene("Wait Strip")
+        scene.reader.play()
+        try await scene.waitUntilConverting()
+        scene.conversion.reach(bytes: 420, of: 1_000)
+
+        withHostedView(ReaderConversionStrip(reader: scene.reader), until: { !self.buttons(in: $0).isEmpty }) { hostingView in
+            let progress = accessibilityElements(labelled: "Converting Audio", in: hostingView)
+            XCTAssertEqual(progress.count, 1)
+            XCTAssertEqual(progress.first?.accessibilityValue() as? String, "42 percent converted")
+            let found = buttons(in: hostingView)
+            XCTAssertEqual(found.map(\.label), ["Cancel"])
+            XCTAssertEqual(found.first?.hint, OggConversionWording.cancelHint)
+
+            XCTAssertTrue(found[0].element.accessibilityPerformPress())
+
+            XCTAssertTrue(waitUntil { self.buttons(in: hostingView).isEmpty }, "The strip stayed after Cancel")
+        }
+        XCTAssertFalse(scene.conversion.isAskedFor(scene.book.id))
+        await waitForConversion(of: scene.book, in: scene.world)
+    }
+
+    /// Escape presses the strip's Cancel.
+    func testEscapeCancelsFromTheReader() async throws {
+        let scene = try await makeScene("Wait Escape")
+        scene.reader.play()
+        try await scene.waitUntilConverting()
+
+        try withHostedView(ReaderConversionStrip(reader: scene.reader), until: { $0.fittingSize.height > 0 }) { hostingView in
+            guard pressKeyEquivalent(.escape, in: hostingView) else {
+                throw XCTSkip("This macOS hands an offscreen window no key equivalents")
+            }
+            XCTAssertTrue(waitUntil { !scene.conversion.isAskedFor(scene.book.id) }, "Escape did not cancel")
+        }
+        await waitForConversion(of: scene.book, in: scene.world)
+    }
+
+    /// With a Go To panel open in the reader, Escape closes the panel and
+    /// leaves the conversion alone.
+    func testEscapeClosesAnOpenGoToPanelFirst() async throws {
+        let scene = try await makeScene("Wait Go To Panel")
+        scene.reader.play()
+        try await scene.waitUntilConverting()
+        let view = ReaderView(viewModel: scene.reader)
+            .environmentObject(SoundEffectService(player: SilentSoundEffectPlayer()))
+            .environmentObject(scene.reader.settingsViewModel)
+        /// The button that opens Go to Percent.
+        func percentButton(in root: NSView) -> AccessibleControl? {
+            buttons(in: root).first { $0.label.hasSuffix("through the book") }
+        }
+        /// Whether a Go To panel is open.
+        func isPanelOpen(in root: NSView) -> Bool {
+            buttons(in: root).contains { $0.label == JumpInputValidator.jumpTitle }
+        }
+
+        try withHostedView(view, size: NSSize(width: 900, height: 600), until: { percentButton(in: $0) != nil }) { hostingView in
+            let percent = try XCTUnwrap(percentButton(in: hostingView), "The reader drew no info bar")
+            XCTAssertTrue(percent.element.accessibilityPerformPress())
+            XCTAssertTrue(waitUntil { isPanelOpen(in: hostingView) }, "The panel never opened")
+
+            guard pressKeyEquivalent(.escape, in: hostingView) else {
+                throw XCTSkip("This macOS hands an offscreen window no key equivalents")
+            }
+
+            XCTAssertTrue(waitUntil { !isPanelOpen(in: hostingView) }, "Escape left the panel open")
+            XCTAssertTrue(scene.conversion.isAskedFor(scene.book.id), "Escape cancelled the conversion behind the panel")
+        }
+        scene.reader.stop()
+        try scene.finishConversion()
+        await waitForConversion(of: scene.book, in: scene.world)
+    }
+
+    // MARK: - The Scene
+
+    /// "Slipway", a book of one file of Opus read up to its fifth character,
+    /// open in a reader, in a library whose conversions wait for the test.
+    @MainActor
+    private struct Scene {
+        let world: IntegrationWorld
+        /// What the conversion writes.
+        let aac: Data
+        let book: Book
+        let file: URL
+        let reader: ReaderViewModel
+        /// The Now Playing coordinator of the scene's readers alone.
+        let nowPlaying: NowPlayingService
+        /// The file whose coming lets each conversion finish.
+        let gate: URL
+        /// How many announcements there were before this scene.
+        let mark = VoiceOverAnnouncer.recordedAnnouncements.count
+
+        /// The library's conversions.
+        var conversion: OggConversionProgress { world.library.oggConversion }
+
+        /// What VoiceOver heard in this scene, in order.
+        func heard() -> [String] {
+            VoiceOverAnnouncer.recordedAnnouncements.dropFirst(mark).map(\.message)
+        }
+
+        /// Lets the conversion under way, and every later one, finish.
+        func finishConversion() throws {
+            try Data().write(to: gate)
+        }
+
+        /// Waits until the book's own conversion has begun.
+        func waitUntilConverting() async throws {
+            for _ in 0..<600 where conversion.underWay?.id != book.id {
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            XCTAssertEqual(conversion.underWay?.id, book.id, "The conversion never began")
+        }
+    }
+
+    /// Makes the scene, its world labelled `label`.
+    private func makeScene(_ label: String) async throws -> Scene {
+        let (world, aac) = try makeWorld(label)
+        let gate = try holdConversions(in: world)
+        let (book, file) = try makeBook("Slipway.m4a", from: aac, in: world)
+        try Self.opus.write(to: file)
+        let nowPlaying = NowPlayingService(installsSystemIntegrations: false)
+        let reader = world.openReader(for: book, nowPlaying: nowPlaying)
+        await waitForReaderToLoadYielding(reader)
+        return Scene(world: world, aac: aac, book: book, file: file, reader: reader, nowPlaying: nowPlaying, gate: gate)
+    }
+
+    /// Puts "Breakwater" ahead of the scene's book: its conversion, which
+    /// nobody waits for, is under way when this returns.
+    private func convertAnotherBook(in scene: Scene) async throws -> Book {
+        let (book, file) = try makeBook("Breakwater.m4a", from: scene.aac, in: scene.world)
+        try Self.opus.write(to: file)
+        scene.world.library.requestOggConversion(ofBook: book.id)
+        let begun = await eventually(timeout: 30) { scene.conversion.underWay?.id == book.id }
+        XCTAssertTrue(begun, "The conversion ahead never began")
+        return book
+    }
+
+    /// Has each conversion in `world` wait, once it has written its file, for
+    /// the file this returns, about thirty seconds at most.
+    private func holdConversions(in world: IntegrationWorld) throws -> URL {
+        let gate = try makeSandboxDirectory("Conversion Gate").appendingPathComponent("Finish")
+        afterEachCopy(in: world, run: #"i=0; while [ ! -e '\#(gate.path)' ] && [ $i -lt 600 ]; do sleep 0.05; i=$((i + 1)); done"#)
+        return gate
+    }
+
+    /// The system's continued tasks, recorded in place of the iPhone's.
+    @MainActor
+    private final class RecordedTasks {
+        /// The title each task began with.
+        private(set) var titles: [String] = []
+        /// Whether each task that ended had succeeded.
+        private(set) var endings: [Bool] = []
+        /// Ends the last task begun, as the system does.
+        private(set) var expire: (@Sendable () -> Void)?
+
+        /// Begins tasks that are recorded here.
+        var tasking: PhoneExportTasking {
+            PhoneExportTasking { title, _, onExpire in
+                self.titles.append(title)
+                self.expire = onExpire
+                return Handle { self.endings.append($0) }
+            }
+        }
+
+        /// One such task, which hands its end to `ended`.
+        private final class Handle: PhoneExportTaskHandle {
+            private let ended: @MainActor @Sendable (Bool) -> Void
+            init(_ ended: @escaping @MainActor @Sendable (Bool) -> Void) { self.ended = ended }
+            func update(_ update: PhoneExportTaskMirror.Update) {}
+            func finish(success: Bool) { MainActor.assumeIsolated { ended(success) } }
+        }
+    }
+
+    /// The buttons VoiceOver can land on in the window that holds `root`.
+    private func buttons(in root: NSView) -> [AccessibleControl] {
+        accessibleControls(in: root).filter { $0.role == .button }
+    }
+}

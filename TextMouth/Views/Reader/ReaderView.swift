@@ -77,6 +77,8 @@ struct ReaderView: View {
                     .accessibilityLabel(ReaderViewWording.loading(title: viewModel.book.title))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let error = viewModel.loadErrorMessage {
+                // The conversion that such a load may need (FR118).
+                ReaderConversionStrip(reader: viewModel)
                 ReaderLoadFailureView(message: error)
             } else {
                 // The book's title, the heading being read, and its number.
@@ -89,6 +91,11 @@ struct ReaderView: View {
 
                 // The book's text: plain, formatted, or hidden (FR78).
                 ReaderBookContent(viewModel: viewModel)
+
+                // The conversion Play waits for, with Cancel, while there is
+                // one (FR118). SwiftUI gives Escape to the first control that
+                // asks for it, so an open Go To panel, above, comes first.
+                ReaderConversionStrip(reader: viewModel)
 
                 Divider()
 

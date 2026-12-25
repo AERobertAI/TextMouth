@@ -2,6 +2,7 @@ import Combine
 import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthFeeds
 @testable import TextMouthParsers
 
@@ -65,6 +66,46 @@ final class FeedDownloadTests: XCTestCase {
         ])
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: world.downloadsFolder.path), [])
         XCTAssertEqual(debugLogLines(containing: finished).count, finishedBefore + 1)
+    }
+
+    /// An episode with a stretch that can't be decoded is added, and VoiceOver
+    /// hears so once, in an import's words, without an alert (B186). The
+    /// episode is FLAC in Matroska under an MP3's name, 900 of its packets
+    /// damaged, which TextMouth's own decoder converts.
+    func testAnEpisodeDecodedInPartIsToldOfOnceWithoutAnAlert() async throws {
+        let world = try FeedTestWorld(self, label: "FeedDamagedEpisode")
+        let damaged = try Data(contentsOf: copyOfFormatSample("ffmpeg-edge/flac-900-bad-packets.mka"))
+        world.server.serve("/audio/1.mp3", FeedMediaFixtures.file(damaged, mimeType: "audio/mpeg"))
+        let feed = try await subscribe(world, enclosure: "/audio/1.mp3", type: "audio/mpeg")
+        let mark = VoiceOverAnnouncer.recordedAnnouncements.count
+        let words = "Part of “Episode One.mp3” could not be decoded and is kept as silence."
+
+        world.center.download("guid:ep-1", of: feed.id)
+        _ = try await downloadedBook(world, feed: feed, item: "guid:ep-1")
+
+        /// What VoiceOver heard of the damage.
+        func heard() -> [String] {
+            VoiceOverAnnouncer.recordedAnnouncements.dropFirst(mark).map(\.message).filter { $0.contains("decoded") }
+        }
+        await waitFor("the damage to be told of") { !heard().isEmpty }
+        XCTAssertEqual(heard(), [words])
+        XCTAssertFalse(world.library.showError)
+    }
+
+    /// What is told of a download names its book when the words don't, and
+    /// says nothing of an original, which a download leaves none of. A whole
+    /// one is not told of (B186).
+    func testWhatADownloadLacksIsWordedWithItsTitle() {
+        let book = Book(title: "Tide Tables", format: .html, filePath: "/Tide Tables.html", md5Hash: "", folderPath: "")
+        var imported = ImportedBook(book: book)
+        XCTAssertNil(imported.missingFromDownload)
+
+        imported.report.missingPictureCount = 3
+        XCTAssertEqual(imported.missingFromDownload, SentenceWording.labelled("Tide Tables", imported.report.message))
+
+        imported.report = ExtractionReport()
+        imported.notice = "Part of “Tide Tables.mp3” could not be decoded and is kept as silence."
+        XCTAssertEqual(imported.missingFromDownload, imported.notice)
     }
 
     /// A video episode downloads as an audiobook whose sound plays, and its

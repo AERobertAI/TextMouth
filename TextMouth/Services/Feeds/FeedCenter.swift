@@ -104,6 +104,9 @@ protocol FeedLibraryHost: AnyObject {
     var playbackPlaces: PlaybackPlaces { get }
     /// Lists a book a feed download published, and saves the library.
     func addFeedBook(_ book: Book)
+    /// Has VoiceOver say `sentence`, about a book that came in, once nothing
+    /// keeps it, as a book playing on the iPhone does (B148).
+    func tellOfImport(_ sentence: String)
     /// The transcript fetched with an episode was saved into its package
     /// (FMT25): the library row says "Transcribed", and an open reader shows
     /// `text`.
