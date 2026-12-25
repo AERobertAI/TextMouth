@@ -261,6 +261,8 @@ enum AudioEditHistoryStore {
     /// With `startingOver`, a history that cannot be used is replaced by an
     /// empty one, a copy of it beside it and its takes set aside in the same
     /// way; otherwise it throws.
+    /// - Parameter keepUnusable: Makes sure of the copy of a history that
+    ///   can't be used; a test makes it fail, as a full disk does.
     /// - Throws: `AudioEditError.missingAudio` when the package is gone;
     ///   `.historyInCloud`, `.historyFromNewerVersion`, or
     ///   `.historyUnusable` when the history cannot be read; whatever
@@ -272,6 +274,7 @@ enum AudioEditHistoryStore {
         startingOver: Bool = false,
         using reader: SavedFile.Reader = SavedFile.readWithoutDownloading,
         loadOrigin: (URL) throws -> BookOrigin? = BookOrigin.load(fromPackage:),
+        keepingUnusableBy keepUnusable: (URL) throws -> Void = AudioEditPackage.keepUnusableHistory(inPackage:),
         _ change: (inout AudioEditHistory) throws -> Result
     ) throws -> Result {
         lock.lock()
@@ -292,7 +295,7 @@ enum AudioEditHistoryStore {
         var unused = before.takesNamed.union(history.takesNamed).subtracting(history.takesInUse)
         if history != before || startedOver {
             do {
-                if startedOver { try AudioEditPackage.keepUnusableHistory(inPackage: package) }
+                if startedOver { try keepUnusable(package) }
                 if !knowsTakes {
                     unused = try Set(AudioEditPackage.allTakes(inPackage: package)).subtracting(history.takesInUse)
                     try AudioEditPackage.keepTakes(unused, inPackage: package)

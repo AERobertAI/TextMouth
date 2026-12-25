@@ -372,6 +372,39 @@ final class AudioEditListTests: XCTestCase {
         XCTAssertEqual(LibraryIndexQuarantine.existingCopies(of: url).count, 1, "the damaged copy stays")
     }
 
+    /// Start Over replaces a damaged history only once a copy of it stands
+    /// beside it. The read that found the damage makes one, but can't while
+    /// the disk is full: then nothing changes, and the takes stay as well.
+    func testADamagedHistoryIsNotReplacedWhileNoCopyOfItCanBeMade() throws {
+        let package = try makePackage(), url = AudioEditPackage.historyURL(in: package)
+        let take = package.appendingPathComponent(AudioEditPackage.takesFolder).appendingPathComponent("\(UUID().uuidString).caf")
+        try FileManager.default.createDirectory(at: take.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("a recording".utf8).write(to: take)
+        let damaged = Data(#"{"version":1,"files":[{"audioFile":"Ferry.m4b""#.utf8)
+        try damaged.write(to: url)
+        /// Starts the history over, as if the read had made no copy.
+        func startOver(keepingUnusableBy keep: (URL) throws -> Void) throws {
+            try AudioEditHistoryStore.update(
+                package: package, bookFile: "Ferry.m4b", startingOver: true, keepingUnusableBy: keep
+            ) { _ in
+                for copy in LibraryIndexQuarantine.existingCopies(of: url) { try FileManager.default.removeItem(at: copy) }
+            }
+        }
+
+        XCTAssertThrowsError(try startOver { _ in throw CocoaError(.fileWriteOutOfSpace) }) { error in
+            XCTAssertEqual((error as? CocoaError)?.code, .fileWriteOutOfSpace)
+        }
+        XCTAssertEqual(try Data(contentsOf: url), damaged)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: take.path))
+
+        // Once there is room, the copy is made before the history goes.
+        try startOver(keepingUnusableBy: AudioEditPackage.keepUnusableHistory(inPackage:))
+        XCTAssertEqual(try LibraryIndexQuarantine.existingCopies(of: url).map { try Data(contentsOf: $0) }, [damaged])
+        guard case .found(AudioEditHistory(), .editsFile) = AudioEditHistoryStore.read(fromPackage: package, bookFile: "Ferry.m4b") else {
+            return XCTFail("The history was not started over")
+        }
+    }
+
     /// A history a later TextMouth wrote is left exactly as it is: not read,
     /// not preserved, not replaced.
     func testAHistoryFromANewerVersionIsLeftAlone() throws {
