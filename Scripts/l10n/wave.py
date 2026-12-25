@@ -130,7 +130,7 @@ def partition(args):
 def git(root, *args):
     """Run git only in the chosen checkout, including when called from a hook."""
     result = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True,
-                            env=l10n.repo_paths._git_environment(), timeout=120)
+                            env=l10n.repo_paths.git_environment(), timeout=120)
     if result.returncode:
         raise l10n.Refused(f"git {args[0]} failed: {result.stderr or result.stdout}")
     return result.stdout
@@ -302,7 +302,7 @@ def collisions(candidate, known, code, changes):
     for term in candidate.terms:
         entry = term["translations"].get(code)
         if entry:
-            groups.setdefault(glossary._fold(entry["text"]), []).append(term["term"])
+            groups.setdefault(glossary.fold(entry["text"]), []).append(term["term"])
     order = {name: index for index, name in enumerate(changes)}
     dropped = set()
     for names in groups.values():
