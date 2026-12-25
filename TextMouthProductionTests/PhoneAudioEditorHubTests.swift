@@ -714,6 +714,8 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         private(set) var reader: [String] = []
         /// The coordinator the commands arrive at.
         private(set) var coordinator: NowPlayingService!
+        /// The reader, as the coordinator knows it.
+        private let owner = UUID()
 
         /// Commands that reach `world`'s editor, and a reader when `hasReader`.
         init(for world: World, hasReader: Bool = true) {
@@ -729,7 +731,7 @@ final class PhoneAudioEditorHubTests: XCTestCase {
                 { [weak self] in self?.reader.append(command) }
             }
             coordinator.setup(
-                ownerID: UUID(),
+                ownerID: owner,
                 onPlay: note("play"),
                 onPause: note("pause"),
                 onAudioRouteInvalidated: {},
@@ -740,6 +742,12 @@ final class PhoneAudioEditorHubTests: XCTestCase {
                 isCurrentlyPlaying: { false },
                 bluetoothMonitoring: false
             )
+        }
+
+        /// The reader's book has begun to play. The reader answers no command
+        /// with sound, so after any one the book counts as paused.
+        func bookPlays() {
+            coordinator.updateNowPlayingInfo(ownerID: owner, title: "Notices", author: "", isPlaying: true)
         }
     }
 
@@ -791,6 +799,28 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         world.hub.close()
         XCTAssertEqual(media.coordinator.acceptRemoteCommand(.play), .success)
         XCTAssertEqual(media.reader, ["toggle", "forward", "play"], "the closed editor kept the book's Play")
+    }
+
+    /// A book can play behind the open editor: a skip from its end starts it
+    /// again. Its commands are its own then: Pause stops what is heard, and
+    /// Play/Pause starts nothing over it. Once it has paused, they are the
+    /// editor's.
+    func testPauseFromTheLockScreenStopsABookThatPlaysBehindTheEditor() async throws {
+        let harness = try await openRamp(seconds: 6)
+        let world = try World(for: self)
+        let media = MediaCommands(for: world)
+        world.hub.present(harness.model)
+
+        media.bookPlays()
+        XCTAssertEqual(media.coordinator.acceptRemoteCommand(.togglePlayPause), .success)
+        XCTAssertFalse(harness.model.isPlaying, "the editor played over the book")
+        media.bookPlays()
+        XCTAssertEqual(media.coordinator.acceptRemoteCommand(.pause), .success)
+        XCTAssertEqual(media.reader, ["toggle", "pause"], "the book that plays did not hear its commands")
+
+        XCTAssertEqual(media.coordinator.acceptRemoteCommand(.togglePlayPause), .success)
+        XCTAssertEqual(media.reader, ["toggle", "pause"])
+        XCTAssertTrue(harness.model.isPlaying)
     }
 
     /// During a punch-in Play changes nothing, and Pause ends the take and

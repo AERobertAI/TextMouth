@@ -408,11 +408,12 @@ final class NowPlayingService {
 
     private var remoteCommandRegistrations: [RemoteCommandRegistration] = []
 
-    /// Asked first of each command of the system's: what carries it out in
-    /// place of every reader, or nil to leave it to them. The iPhone's audio
-    /// editor answers while it is open (`PhoneAudioEditorHub.action(for:)`,
-    /// set at launch by `PhoneAudioEditorWiring`). Not set on the Mac, whose
-    /// editor is a window beside the readers' own.
+    /// Asked first of each command of the system's while no book plays: what
+    /// carries it out in place of every reader, or nil to leave it to them.
+    /// The iPhone's audio editor answers while it is open
+    /// (`PhoneAudioEditorHub.action(for:)`, set at launch by
+    /// `PhoneAudioEditorWiring`). Not set on the Mac, whose editor is a window
+    /// beside the readers' own.
     var actionBeforeReaders: (@MainActor (RemoteMediaCommandRequest) -> (@MainActor @Sendable () -> Void)?)?
 
     #if os(iOS)
@@ -973,9 +974,11 @@ final class NowPlayingService {
     ///
     /// The iPhone's open audio editor comes before every reader
     /// (`actionBeforeReaders`), and before the book a Play opens with no
-    /// reader: that Play started a book over the editor (FU18).
+    /// reader: that Play started a book over the editor (FU18). A book that
+    /// plays behind the editor, as after a skip from its end, keeps its
+    /// commands: Pause must stop what is heard.
     private func admitRemoteCommand(_ request: RemoteMediaCommandRequest) -> RemoteCommandDispatchResult {
-        if let action = actionBeforeReaders?(request) {
+        if playingOwnerID == nil, let action = actionBeforeReaders?(request) {
             diagnostic("command taken before the readers request=\(request.rawValue)")
             scheduleRemoteCommandAction(action)
             return .success
