@@ -207,8 +207,10 @@ def check_branch(root, base, branch, code, files):
         raise l10n.Refused(f"{branch} added or removed IDs")
     active = set(before.translatable())
     mine = {key for path in files for key in l10n.keys_from_file(path)} if files else active
-    if not mine or mine - active:
-        raise l10n.Refused(f"{branch} needs active IDs, unknown or inactive: {l10n.describe(sorted(mine - active))}")
+    if not mine:
+        raise l10n.Refused(f"{branch} needs at least one active ID")
+    if mine - active:
+        raise l10n.Refused(f"{branch} has unknown or inactive IDs: {l10n.describe(sorted(mine - active))}")
     changed = {key for key, entry in after.strings.items() if entry != before.strings[key]}
     if changed - mine:
         raise l10n.Refused(f"{branch} changed unassigned IDs: {l10n.describe(sorted(changed - mine))}")

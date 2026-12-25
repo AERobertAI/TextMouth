@@ -181,6 +181,17 @@ class BranchTests(WaveCase):
         both = self.write("both.json", ["book.open", "book.close"])
         self.assertIn("missing translation", self.wave("check-branch", "--branch", "pending", "de", both, status=1))
 
+    def test_empty_and_unknown_id_files_give_distinct_refusals(self):
+        """An empty ID file says so instead of printing a blank unknown-ID list."""
+        self.translator("good", {"book.open": {"de": plain("Aufmachen")}})
+        empty = self.write("empty.json", [])
+        unknown = self.write("unknown.json", ["no.such.id"])
+        empty_message = self.wave("check-branch", "--branch", "good", "de", empty, status=1)
+        self.assertIn("at least one active ID", empty_message)
+        self.assertNotIn("unknown or inactive", empty_message)
+        unknown_message = self.wave("check-branch", "--branch", "good", "de", unknown, status=1)
+        self.assertIn('unknown or inactive IDs: "no.such.id"', unknown_message)
+
 
 @unittest.skipUnless(HAS_GIT, "requires git")
 class ReviewTests(WaveCase):
