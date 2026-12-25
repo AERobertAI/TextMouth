@@ -131,6 +131,26 @@ final class NarratedPlacesTests: XCTestCase {
         XCTAssertFalse(replaced.restsAtEnd)
     }
 
+    /// The listener's other devices get each place's new value, and none is told that a bookmark was removed, as all were
+    /// while the replacement dropped them.
+    func testTheSyncSendsTheMovedPlacesAndRemovesNone() throws {
+        let (book, copy) = try copies()
+        let existing = try reading(book, at: "follow the wake", marks: ["A bell rings", "The far shore"])
+        let replaced = try DuplicateReplacement.prepare(replacing: existing, with: copy).book
+        var before = Library(), after = Library()
+        before.books = [existing]
+        after.books = [replaced]
+
+        let sent = SyncMerge.changes(
+            from: SyncProjection.of(before, contents: [:]), to: SyncProjection.of(after, contents: [:]), atLaunch: false
+        )
+
+        for key in existing.bookmarks.map({ SyncKey.bookmark(book: existing.id, id: $0.id) }) + [.book(existing.id, .position)] {
+            XCTAssertNotNil(sent[key], "\(key) keeps a place in the old text on the other devices")
+            XCTAssertNotEqual(sent[key], .null, "\(key) is removed there")
+        }
+    }
+
     /// Places saved before TextMouth kept their words, which only the old text tells, go to the same seconds.
     func testPlacesWithoutWordsAreReadInTheOldText() throws {
         let (book, copy) = try copies()
