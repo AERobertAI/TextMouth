@@ -815065,6 +815065,318 @@
         }
       }
     },
+    "sync.status.unreadableChoices" : {
+      "comment" : "A line of the Sync status, when some book, folder, or feed holds a choice or a bookmark that a newer version of TextMouth wrote, so that it neither sends nor takes changes. Choices are settings of one book, folder, or feed, such as its voice.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لا تتم مزامنة بعض الاختيارات أو الإشارات المرجعية، لأن إصدار TextMouth هذا لا يستطيع قراءتها. حدّث TextMouth إن وُجد إصدار أحدث."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "কিছু পছন্দ বা বুকমার্ক সিঙ্ক হচ্ছে না, কারণ TextMouth-এর এই সংস্করণ সেগুলি পড়তে পারে না। নতুন সংস্করণ থাকলে TextMouth হালনাগাদ করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Einige Einstellungen oder Lesezeichen werden nicht synchronisiert, weil diese Version von TextMouth sie nicht lesen kann. Aktualisiere TextMouth, falls es eine neuere Version gibt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some choices or bookmarks aren't syncing, since this version of TextMouth can't read them. Update TextMouth if there is a newer version."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Algunas opciones o marcadores no se están sincronizando, porque esta versión de TextMouth no puede leerlos. Actualiza TextMouth si hay una versión más reciente."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "برخی انتخاب‌ها یا نشانک‌ها همگام‌سازی نمی‌شوند، چون این نسخهٔ TextMouth نمی‌تواند آن‌ها را بخواند. اگر نسخهٔ جدیدتری هست، TextMouth را به‌روزرسانی کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Certains choix ou signets ne sont pas synchronisés, car cette version de TextMouth ne peut pas les lire. Mettez TextMouth à jour s’il existe une version plus récente."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "חלק מהבחירות או הסימניות אינן מסתנכרנות, כי גרסה זו של TextMouth אינה יכולה לקרוא אותן. עדכן את TextMouth אם יש גרסה חדשה יותר."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "कुछ विकल्प या बुकमार्क सिंक नहीं हो रहे हैं, क्योंकि TextMouth का यह संस्करण उन्हें नहीं पढ़ सकता। अगर नया संस्करण हो, तो TextMouth को अपडेट करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Beberapa pilihan atau markah tidak disinkronkan, karena versi TextMouth ini tidak dapat membacanya. Perbarui TextMouth jika ada versi yang lebih baru."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Alcune scelte o alcuni segnalibri non vengono sincronizzati, perché questa versione di TextMouth non riesce a leggerli. Aggiorna TextMouth se esiste una versione più recente."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このバージョンの TextMouth では読み取れないため、一部の設定またはブックマークは同期されていません。新しいバージョンがある場合は、TextMouth をアップデートしてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 버전의 TextMouth가 읽을 수 없어서 일부 설정 또는 북마크가 동기화되지 않습니다. 더 새로운 버전이 있으면 TextMouth를 업데이트하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sommige keuzes of bladwijzers worden niet gesynchroniseerd, omdat deze versie van TextMouth ze niet kan lezen. Werk TextMouth bij als er een nieuwere versie is."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Niektóre ustawienia lub zakładki nie są synchronizowane, ponieważ ta wersja TextMouth nie potrafi ich odczytać. Zaktualizuj TextMouth, jeśli jest nowsza wersja."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Algumas escolhas ou marcadores não estão sendo sincronizados, pois esta versão do TextMouth não consegue lê-los. Atualize o TextMouth se houver uma versão mais recente."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Некоторые настройки или закладки не синхронизируются, так как эта версия TextMouth не может их прочитать. Обновите TextMouth, если есть более новая версия."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vissa val eller bokmärken synkroniseras inte, eftersom den här versionen av TextMouth inte kan läsa dem. Uppdatera TextMouth om det finns en nyare version."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ตัวเลือกหรือที่คั่นหน้าบางรายการไม่ได้ซิงค์ เพราะ TextMouth เวอร์ชันนี้อ่านไม่ได้ อัปเดต TextMouth หากมีเวอร์ชันที่ใหม่กว่า"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bazı seçimler veya yer imleri eşzamanlanmıyor, çünkü TextMouth'un bu sürümü bunları okuyamıyor. Daha yeni bir sürüm varsa TextMouth'u güncelleyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Деякі налаштування або закладки не синхронізуються, бо ця версія TextMouth не може їх прочитати. Оновіть TextMouth, якщо є новіша версія."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کچھ انتخاب یا بک مارکس سنک نہیں ہو رہے، کیونکہ TextMouth کا یہ ورژن انہیں نہیں پڑھ سکتا۔ اگر نیا ورژن موجود ہو تو TextMouth کو اپ ڈیٹ کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Một số lựa chọn hoặc dấu trang không được đồng bộ, vì phiên bản TextMouth này không đọc được chúng. Hãy cập nhật TextMouth nếu có phiên bản mới hơn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "部分选项或书签未同步，因为此版本的 TextMouth 无法读取它们。如果有更新的版本，请更新 TextMouth。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "部分選項或書籤未同步，因為此版本的 TextMouth 無法讀取它們。如果有較新的版本，請更新 TextMouth。"
+          }
+        }
+      }
+    },
+    "sync.status.unreadableReadingList" : {
+      "comment" : "A line of the Sync status, when the reading list holds an entry or a choice that a newer version of TextMouth wrote, so that the list neither sends nor takes changes.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لا تتم مزامنة قائمة القراءة، لأن إصدار TextMouth هذا لا يستطيع قراءتها كلها. حدّث TextMouth إن وُجد إصدار أحدث."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "পড়ার তালিকা সিঙ্ক হচ্ছে না, কারণ TextMouth-এর এই সংস্করণ এর সবটা পড়তে পারে না। নতুন সংস্করণ থাকলে TextMouth হালনাগাদ করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Leseliste wird nicht synchronisiert, weil diese Version von TextMouth sie nicht vollständig lesen kann. Aktualisiere TextMouth, falls es eine neuere Version gibt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The reading list isn't syncing, since this version of TextMouth can't read all of it. Update TextMouth if there is a newer version."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La lista de lectura no se está sincronizando, porque esta versión de TextMouth no puede leerla entera. Actualiza TextMouth si hay una versión más reciente."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فهرست مطالعه همگام‌سازی نمی‌شود، چون این نسخهٔ TextMouth نمی‌تواند همهٔ آن را بخواند. اگر نسخهٔ جدیدتری هست، TextMouth را به‌روزرسانی کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La liste de lecture n’est pas synchronisée, car cette version de TextMouth ne peut pas la lire en entier. Mettez TextMouth à jour s’il existe une version plus récente."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "רשימת הקריאה אינה מסתנכרנת, כי גרסה זו של TextMouth אינה יכולה לקרוא את כולה. עדכן את TextMouth אם יש גרסה חדשה יותר."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "रीडिंग लिस्ट सिंक नहीं हो रही है, क्योंकि TextMouth का यह संस्करण उसे पूरा नहीं पढ़ सकता। अगर नया संस्करण हो, तो TextMouth को अपडेट करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Daftar bacaan tidak disinkronkan, karena versi TextMouth ini tidak dapat membaca seluruhnya. Perbarui TextMouth jika ada versi yang lebih baru."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "L’elenco di lettura non viene sincronizzato, perché questa versione di TextMouth non riesce a leggerlo tutto. Aggiorna TextMouth se esiste una versione più recente."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このバージョンの TextMouth ではリーディングリストの一部を読み取れないため、リーディングリストは同期されていません。新しいバージョンがある場合は、TextMouth をアップデートしてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 버전의 TextMouth가 읽기 목록을 모두 읽을 수 없어서 읽기 목록이 동기화되지 않습니다. 더 새로운 버전이 있으면 TextMouth를 업데이트하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De leeslijst wordt niet gesynchroniseerd, omdat deze versie van TextMouth hem niet helemaal kan lezen. Werk TextMouth bij als er een nieuwere versie is."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lista czytelnicza nie jest synchronizowana, ponieważ ta wersja TextMouth nie potrafi odczytać jej w całości. Zaktualizuj TextMouth, jeśli jest nowsza wersja."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "A lista de leitura não está sendo sincronizada, pois esta versão do TextMouth não consegue ler tudo o que há nela. Atualize o TextMouth se houver uma versão mais recente."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Список для чтения не синхронизируется, так как эта версия TextMouth не может прочитать его целиком. Обновите TextMouth, если есть более новая версия."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Läslistan synkroniseras inte, eftersom den här versionen av TextMouth inte kan läsa hela den. Uppdatera TextMouth om det finns en nyare version."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "รายการอ่านไม่ได้ซิงค์ เพราะ TextMouth เวอร์ชันนี้อ่านรายการได้ไม่ครบ อัปเดต TextMouth หากมีเวอร์ชันที่ใหม่กว่า"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Okuma listesi eşzamanlanmıyor, çünkü TextMouth'un bu sürümü listenin tamamını okuyamıyor. Daha yeni bir sürüm varsa TextMouth'u güncelleyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Список читання не синхронізується, бо ця версія TextMouth не може прочитати його повністю. Оновіть TextMouth, якщо є новіша версія."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "مطالعے کی فہرست سنک نہیں ہو رہی، کیونکہ TextMouth کا یہ ورژن اسے پورا نہیں پڑھ سکتا۔ اگر نیا ورژن موجود ہو تو TextMouth کو اپ ڈیٹ کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Danh sách đọc không được đồng bộ, vì phiên bản TextMouth này không đọc được toàn bộ danh sách. Hãy cập nhật TextMouth nếu có phiên bản mới hơn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "阅读列表未同步，因为此版本的 TextMouth 无法读取其全部内容。如果有更新的版本，请更新 TextMouth。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "閱讀列表未同步，因為此版本的 TextMouth 無法讀取其全部內容。如果有較新的版本，請更新 TextMouth。"
+          }
+        }
+      }
+    },
     "sync.status.upToDate" : {
       "comment" : "The Sync status when everything is synced. %@ is the time of the last sync, written by the system, such as \"9:41 AM\".",
       "extractionState" : "manual",

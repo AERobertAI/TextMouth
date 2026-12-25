@@ -40,6 +40,8 @@ struct SyncRecordResult: Equatable, Sendable {
     /// Whether a book removed here is back from Recently Deleted (FR103): the store may hold newer values for its
     /// row, which only an apply puts there.
     var returnsBooks = false
+    /// What of the library this version can't read, so that it was not recorded (B134).
+    var unreadable = SyncUnreadableParts()
 }
 
 /// What names this device in the store.
@@ -416,7 +418,8 @@ actor SyncEngine {
         }
         try stopAfter?(.record)
         return SyncRecordResult(
-            recorded: recorded, heldRemovals: heldBooks.count, heldFeedRemovals: heldFeeds.count, returnsBooks: !returned.isEmpty
+            recorded: recorded, heldRemovals: heldBooks.count, heldFeedRemovals: heldFeeds.count, returnsBooks: !returned.isEmpty,
+            unreadable: SyncUnreadableParts(of: library, feeds: feeds)
         )
     }
 

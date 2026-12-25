@@ -213,8 +213,7 @@ private struct SyncApplier {
     private mutating func noteSharedValueUpdates(of book: Book) {
         for shared in BookSharedValues.all {
             let key = SyncKey.bookValue(book.id, name: shared.name)
-            guard let entry = entries[key], entry.value != .null,
-                  !shared.rowKeys.contains(where: { book.unreadableFields[$0] != nil }) else { continue }
+            guard let entry = entries[key], entry.value != .null, SyncBookValues.canSync(shared, in: book) else { continue }
             if let own = shared.value(book), SyncValueCoding.isSame(own, entry.value, for: key) {
                 appliedKeys.insert(key)
             } else if shared.isUsableHere(entry.value) {

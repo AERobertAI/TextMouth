@@ -588,6 +588,21 @@ final class SyncCenterTests: XCTestCase {
         XCTAssertEqual(world.center.status.heldRemovals, 0)
     }
 
+    /// The status says that a list this version can't read isn't syncing, until the list can be read (B134).
+    func testTheStatusFollowsWhatCantBeRead() async throws {
+        let world = try makeWorld()
+        world.host.library = library([SyncTestFixtures.book()])
+        world.host.library.readingList.unreadable.fields["continuation"] = .string("later")
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        XCTAssertEqual(world.center.status.unreadable, SyncUnreadableParts(readingList: true))
+
+        world.host.library.readingList.unreadable = UnreadableFields()
+        await world.center.recordNow()
+        XCTAssertEqual(world.center.status.unreadable, SyncUnreadableParts())
+    }
+
     /// A batch held back, and never confirmed, is taken back by leaving the store: joined again, it puts the books back.
     func testJoiningAgainPutsHeldBooksBack() async throws {
         let world = try makeWorld()

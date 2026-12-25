@@ -80,6 +80,11 @@ enum SyncBookValues {
         }
     }
 
+    /// The same of a shared value, which one or more fields of the row hold.
+    static func canSync(_ shared: BookSharedValue, in book: Book) -> Bool {
+        !shared.rowKeys.contains { book.unreadableFields[$0] != nil }
+    }
+
     /// The value of a book's `source` register (FR69): its web address and reload interval, or null
     /// for a book added any other way.
     private static func sourceValue(of book: Book, using encoder: JSONEncoder?) -> JSONValue {
@@ -475,8 +480,7 @@ extension SyncProjection {
                 }
             }
             // The shared values (FU25): a key only for a choice the book holds.
-            for shared in BookSharedValues.all {
-                guard !shared.rowKeys.contains(where: { book.unreadableFields[$0] != nil }) else { continue }
+            for shared in BookSharedValues.all where SyncBookValues.canSync(shared, in: book) {
                 if let value = shared.value(book) { values[.bookValue(book.id, name: shared.name)] = value }
             }
             for bookmark in book.bookmarks {
@@ -521,6 +525,35 @@ extension SyncProjection {
         result.unreadableBooks = library.unreadableBookIDs
         result.unreadableMarks = unreadableMarks
         return result
+    }
+}
+
+// MARK: - What this version can't read
+
+/// The parts of a library that hold something this TextMouth can't read, as a later version writes it. Each such part is
+/// kept as it is and syncs neither way, so that nothing of it is lost (B98), which the Sync section says (B134).
+struct SyncUnreadableParts: Equatable, Sendable {
+    /// The reading list, which stays out of the sync whole for one entry or option.
+    var readingList = false
+    /// A book, or a choice or bookmark of a book, a folder, or a feed: that one alone stays out.
+    var others = false
+}
+
+extension SyncUnreadableParts {
+    /// Looks through `library` and `feeds`, nil while the host has none to give.
+    init(of library: Library, feeds: [Feed]?) {
+        readingList = !library.readingList.unreadable.isEmpty || !SyncPlaybackValues.canSync(library.readingList.playbackScope)
+        others = !library.unreadableRows.isEmpty
+            || library.folders.contains { !SyncPlaybackValues.canSync($0.playbackScope) }
+            || (feeds ?? []).contains { feed in SyncFeedField.allCases.contains { !SyncFeedValues.canSync($0, in: feed) } }
+            || library.books.contains { !$0.isFeedItem && Self.holdsSome($0) }
+    }
+
+    /// Whether `book` holds a value or a bookmark that stays out of the sync.
+    private static func holdsSome(_ book: Book) -> Bool {
+        SyncBookValues.rowFields.contains { !SyncBookValues.canSync($0, in: book) }
+            || BookSharedValues.all.contains { !SyncBookValues.canSync($0, in: book) }
+            || book.bookmarks.contains(where: \.hasUnreadableLocation)
     }
 }
 

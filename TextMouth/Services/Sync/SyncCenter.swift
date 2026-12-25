@@ -686,6 +686,7 @@ struct SyncCenterEnvironment {
         let newlyHeld = result.heldRemovals > 0 && status.heldRemovals != result.heldRemovals
         status.heldRemovals = result.heldRemovals
         status.heldFeedRemovals = result.heldFeedRemovals
+        status.unreadable = result.unreadable
         if newlyHeld, !status.isSyncing {
             environment.announce(heldRemovalReport)
         }
