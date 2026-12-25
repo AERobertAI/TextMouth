@@ -380,7 +380,7 @@ struct StoreFetch: Sendable {
 
     /// Whether the package at `package` certainly lacks the file at `path`. One look is enough for a file that is there,
     /// as nearly all of a book's are, and it can have thousands.
-    private static func isGone(_ path: String, in package: URL) -> Bool {
+    static func isGone(_ path: String, in package: URL) -> Bool {
         let isHere = DatalessFiles.withoutDownloading { access(package.path + "/" + path, F_OK) == 0 }
         return !isHere && MaintenanceFileAccess.live.isGone(package.appendingPathComponent(path))
     }
