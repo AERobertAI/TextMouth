@@ -8,6 +8,8 @@ import XCTest
 /// sample's metadata, give the PEF sample's bytes. A BRF in each braille
 /// file code (braillecodes) is pinned by its bytes and read back by the
 /// reader in the same code.
+///
+/// Shared with the iPhone's unit bundle (project.yml).
 final class BrailleFileWriterTests: XCTestCase {
     // MARK: Helpers
 
