@@ -166,4 +166,27 @@ final class SyncStampTests: XCTestCase {
         let two = SyncEntry(key: key, value: .string("b"), stamp: stamp, byHand: false)
         XCTAssertNotEqual(one.outranks(two), two.outranks(one))
     }
+
+    /// A change of what this device had from one whose clock is days ahead comes right after that, so that no merge undoes
+    /// it: another choice, a removal, and a bookmark kept after a removal. A value that this device had not heard of still
+    /// loses to the later stamp, or wins over the earlier one.
+    func testAChangeComesAfterWhatItChangesWhateverTheClocks() {
+        let recorded = SyncStamp(wall: 90_000, counter: 0, device: "a")
+        /// The stamp, at second 90, of a change of `held` to `value`, over the store's `stored` of `wall`.
+        func stamp(_ key: SyncKey, _ value: JSONValue, over stored: JSONValue, held: JSONValue?, wall: Int64 = 900_000) -> SyncStamp {
+            SyncMerge.checkpointStamp(
+                for: key, value: value, previous: SyncTestFixtures.entry(key, stored, wall: wall, device: "b"), held: held,
+                recorded: recorded, now: date(90)
+            )
+        }
+        let after = SyncStamp(wall: 900_000, counter: 1, device: "a")
+        let title = SyncKey.book(UUID(), .title), mark = SyncKey.bookmark(book: UUID(), id: UUID())
+        let sluice = SyncValueCoding.json(SyncBookmarkValue(Bookmark(number: 1, chapterIndex: 0, characterOffset: 5, label: "Sluice", dateCreated: date(10))))
+        XCTAssertEqual(stamp(title, .string("Mill"), over: .string("The Mill"), held: .string("The Mill")), after)
+        XCTAssertEqual(stamp(mark, .null, over: sluice, held: sluice), after)
+        XCTAssertEqual(stamp(mark, sluice, over: .null, held: nil), after)
+
+        XCTAssertEqual(stamp(title, .string("Mill"), over: .string("A Mill"), held: .string("The Mill")), recorded)
+        XCTAssertEqual(stamp(title, .string("Mill"), over: .string("The Mill"), held: .string("The Mill"), wall: 30_000), recorded)
+    }
 }

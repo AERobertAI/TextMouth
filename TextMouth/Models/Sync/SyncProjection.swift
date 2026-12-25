@@ -977,6 +977,10 @@ extension SyncMerge {
 
     /// The stamp of a change that this device records. Most get the time of the record.
     ///
+    /// A change of what this device had from another whose clock is more than a day ahead, which this one's doesn't follow
+    /// (`SyncClock.observe`), comes right after that. By the time alone it would be the older of the two, and the next
+    /// merge would undo it.
+    ///
     /// A book's place is stamped with when the listener was there, not when it is recorded, which can be a day later
     /// (B109). So a place recorded late loses to where they went on since on another device.
     ///
@@ -995,14 +999,16 @@ extension SyncMerge {
     static func checkpointStamp(
         for key: SyncKey, value: JSONValue, previous: SyncEntry?, held: JSONValue?, recorded: SyncStamp, now: Date
     ) -> SyncStamp {
-        // Whether this device's library held the store's value until this change.
-        let wasHere = previous.flatMap { entry in held.map { SyncValueCoding.isSame($0, entry.value, for: key) } } ?? false
+        // Whether this device's library held the store's value until this change, or lacked what the store has as removed.
+        let wasHere = previous.map { entry in held.map { SyncValueCoding.isSame($0, entry.value, for: key) } ?? (entry.value == .null) } ?? false
         let saved = joiningStamp(for: key, value: value, device: recorded.device, now: now)
         if case .bookmark = key, let previous, let held, SyncValueCoding.isMovedAlone(value, from: held, for: key) {
             return wasHere ? previous.stamp.next(by: recorded.device) : saved
         }
-        guard case .book(_, .position) = key, value != .null else { return recorded }
-        guard saved.wall > 0 else { return recorded }
+        guard case .book(_, .position) = key, value != .null, saved.wall > 0 else {
+            guard wasHere, let previous else { return recorded }
+            return max(recorded, previous.stamp.next(by: recorded.device))
+        }
         guard let previous, previous.stamp.wall >= saved.wall else { return saved }
         if !wasHere, let date = previous.value["lastUpdated"].flatMap({ SyncValueCoding.date(from: $0) }),
            SyncClock.milliseconds(of: date) > saved.wall { return saved }
