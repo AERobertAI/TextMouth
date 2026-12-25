@@ -75,6 +75,27 @@ final class SyncRegistersTests: XCTestCase {
         XCTAssertEqual(try SyncFormats.encode(registers), data, "the same registers write the same bytes")
     }
 
+    /// The file's entries stand by their stamps, and those of one stamp by their keys' texts, whatever order they came in,
+    /// so that two devices with the same registers hold the same bytes (R110).
+    func testEntriesOfOneStampStandByTheirKeysTexts() throws {
+        let low = try XCTUnwrap(UUID(uuidString: "0AAAAAAA-0000-0000-0000-000000000001"))
+        let high = try XCTUnwrap(UUID(uuidString: "A0000000-0000-0000-0000-000000000002"))
+        let digest = String(repeating: "a", count: 64)
+        // Each key with its name in the file's order.
+        let keys: [SyncKey] = [
+            .book(low, .author), .book(low, .title), .book(high, .author), .bookValue(low, name: "brailleTable"),
+            .bookValue(low, name: "textEncoding"), .bookmark(book: low, id: high), .bookmark(book: high, id: low),
+            .feed(low, .address), .feedSeen(address: digest, item: digest), .folder(low, .name), .folder(low, .parent),
+            .readingList(book: low), .readingListOption(.continuation), .readingListOption(.skipsFinished),
+        ]
+        let entries = keys.map { entry($0, .bool(true), wall: 5) }
+        var registers = SyncRegisters()
+        registers.merge(entries.shuffled() + [entry(.readingList(book: high), .integer(1), wall: 4)])
+        let file = try SyncValueCoding.makeDecoder().decode(JSONValue.self, from: SyncFormats.encode(registers))
+        guard case .array(let list)? = file["entries"] else { return XCTFail("Expected a list of entries") }
+        XCTAssertEqual(list.compactMap { $0["key"]?.stringValue }, [SyncKey.readingList(book: high).text] + keys.map(\.text))
+    }
+
     /// A key reads back from its text, and a text that is no key reads as none.
     func testKeysHaveATextForm() throws {
         let book = try XCTUnwrap(UUID(uuidString: "AAAAAAAA-0000-0000-0000-000000000001"))

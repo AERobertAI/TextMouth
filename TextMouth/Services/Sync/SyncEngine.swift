@@ -394,7 +394,7 @@ actor SyncEngine {
             guard let presence = key.rowPresence, returned.contains(presence) else { return false }
             return key != presence || newRows.contains(presence)
         }
-        let ordered = changes.sorted { "\($0.key)" < "\($1.key)" }
+        let ordered = changes.sorted(byKey: \.key)
         let recorded = try append(ordered.map { key, value in
             // A removal is dated when the person asked for it. One that was held is asked for now, with Sync Now: what
             // another device did to the book while it waited is no later word than that.
@@ -772,7 +772,7 @@ actor SyncEngine {
         // row. Publishing the fold now would forget it in the baseline.
         let marks = application.entriesToRecord.filter { key, _ in
             key.folderID == nil || keys.contains(key)
-        }.sorted { "\($0.key)" < "\($1.key)" }
+        }.sorted(byKey: \.key)
         try append(marks.map { key, value in
             PendingChange(key: key, value: value, byHand: false, answers: latestStamp(answeredBy: key))
         }, updatingBaseline: true)

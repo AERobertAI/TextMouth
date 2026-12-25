@@ -317,6 +317,14 @@ extension SyncOwnList: Codable {
     }
 }
 
+extension Sequence {
+    /// The elements in the order of their keys' texts, each text made once: the order in which changes are sent, and in
+    /// which entries of one stamp stand in a file, so that the same changes always make the same bytes.
+    func sorted(byKey key: (Element) -> SyncKey) -> [Element] {
+        map { (text: key($0).text, element: $0) }.sorted { $0.text < $1.text }.map(\.element)
+    }
+}
+
 extension SyncKey {
     /// The text of the key that `item`, of a list in a sync file, is under: its `key`, or the item itself in a list of keys.
     fileprivate static func text(in item: JSONValue) -> String? { item["key"]?.stringValue ?? item.stringValue }
@@ -381,7 +389,7 @@ struct SyncRegisters: Codable, Equatable, Sendable {
     /// Writes the entries as a list, in stamp order so the same registers write the same bytes.
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        let list = entries.values.sorted { ($0.stamp, "\($0.key)") < ($1.stamp, "\($1.key)") }
+        let list = entries.values.sorted(byKey: \.key).sorted { $0.stamp < $1.stamp }
         try container.encode(SyncOwnList(known: list, later: laterEntries), forKey: .entries)
         try container.encode(throughSeq, forKey: .throughSeq)
     }
