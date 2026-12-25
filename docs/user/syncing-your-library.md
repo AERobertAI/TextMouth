@@ -141,7 +141,10 @@ The status line says the first of these that is true, in this order:
 
 The sentences for a folder that isn't a sync folder, another library's sync, a folder outside iCloud Drive, and a library in a cloud folder (the refusals above) are spoken in the same place when they come up while syncing.
 After the status line, in the same element for VoiceOver, come lines that apply: "Last heard from iPhone at 9:40 AM." for each other device, and "Backing up books: 612 of 750." while books are copied into the folder.
-Two name books that have something yet to go up: "Not copied to iCloud Drive yet, because a file couldn't be read or copied: …" and "Staying on this Mac for now, until the book's new file is in iCloud Drive: the reading position, bookmarks, and skipped headings of …".
+Three lines name books that have something yet to go up.
+"Not copied to iCloud Drive yet, because a file couldn't be read or copied: …" also names a book that waits because its file changed here while it was copied.
+"Not copied to iCloud Drive, because the book's file is empty: …" ends "To repair a book, import its file again."
+"Staying on this Mac for now, until the book's new file is in iCloud Drive: the reading position, bookmarks, and skipped headings of …" waits for a replaced file to upload.
 Nothing is lost meanwhile, and TextMouth tries again by itself.
 Two more say what stays out of the sync because a newer TextMouth wrote it: "The reading list isn't syncing…" and "Some choices or bookmarks aren't syncing…".
 Each goes once this version can read everything it names.
@@ -200,6 +203,8 @@ A file that you rename there comes back under its old name as well.
 If you edited a book's text on this device while it was downloading, the edit is kept and not overwritten by the version that arrives.
 If a power cut or a forced restart damages a book's file on one device, the damaged file isn't sent to the others, and the good copy comes back from iCloud Drive.
 It comes back by itself when the file was cut short, and with the next download when it is empty: the book's row then says In Cloud.
+If the copy in iCloud Drive itself is damaged, opening the book says "Its copy in iCloud Drive is damaged. If another of your devices has the book, it may still open there."
+If a file hasn't arrived there, it says "Its copy in iCloud Drive isn't complete. A file is missing, or hasn't arrived there yet."
 A stalled download says "iCloud Drive stopped sending this book's files.", and on a cellular or hotspot connection adds "If iCloud Drive can't use cellular data, connect to Wi-Fi."
 
 Your Mac copies its books into the TextMouth Sync folder in the background: text books first, smaller ones first.
