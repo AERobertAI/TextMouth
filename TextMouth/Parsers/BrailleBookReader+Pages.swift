@@ -30,12 +30,12 @@ import Foundation
 /// at each page's first cell (`places(ofCutsIn:pieces:)`). A page begins at
 /// a word, after the blank cell that joins two rows, and no contraction
 /// spans a blank cell, so the print of the cells before a page is the start
-/// of the whole print, up to the space before the page's first word. Where a
-/// piece reads otherwise, because an indicator's passage (capitals, a
-/// typeface) goes on over the page and only the piece that holds the
-/// indicator reads it, the page begins at the last place found before it,
-/// or at the block's start: never after its first word, so going to a page
-/// never skips a word of it.
+/// of the whole print, up to the space before the page's first word. A piece
+/// that begins inside one of UEB's passages, as of capitals, begins with that
+/// passage's sign, so that it reads as the whole does. Where a piece still
+/// reads otherwise, the page begins at the last place found before it, or at
+/// the block's start: never after its first word, so going to a page never
+/// skips a word of it.
 extension BrailleBookReader {
 
     // MARK: - Where Pages Begin
@@ -121,10 +121,11 @@ extension BrailleBookReader {
 
         /// The translation of `blocks` with the pages `starts`, a heading
         /// before the block each of `volumeStarts` begins at, and the words
-        /// divided at `divisions` read as one again.
+        /// divided at `divisions` read as one again. `code` is the English code
+        /// the blocks are in, nil for any other.
         package init(
             blocks: [BrailleBlock], starts: [PageStart], volumeStarts: [BrailleVolumeStart] = [],
-            divisions: [BrailleDivision] = []
+            divisions: [BrailleDivision] = [], code: EnglishBrailleCode? = nil
         ) {
             self.blocks = blocks
             self.starts = starts
@@ -145,7 +146,7 @@ extension BrailleBookReader {
                 let offsets = Self.cutOffsets(starts[first..<end].map(\.cellOffset), in: cells)
                 guard !offsets.isEmpty else { continue }
                 cuts[blockIndex] = Cuts(offsets: offsets, firstPiece: texts.count)
-                texts += Self.pieces(of: cells, cutAt: offsets).map { EmphasizedText($0) }
+                texts += Self.pieces(of: cells, cutAt: offsets, code: code).map { EmphasizedText($0) }
             }
             dividedWords = BrailleDividedWords(blocks: blocks, divisions: divisions)
             firstDividedWord = texts.count
@@ -169,16 +170,42 @@ extension BrailleBookReader {
 
         /// The braille `cells` cut at each of `offsets` (from `cutOffsets`),
         /// the blank cell before each cut left out: one more piece than
-        /// offsets, none of them empty.
-        private static func pieces(of cells: [Unicode.Scalar], cutAt offsets: [Int]) -> [String] {
+        /// offsets, none of them empty. In UEB each begins with the signs of
+        /// the passages that are open there.
+        private static func pieces(of cells: [Unicode.Scalar], cutAt offsets: [Int], code: EnglishBrailleCode?) -> [String] {
             var pieces: [String] = []
+            var open: [[Unicode.Scalar]] = []
             var start = 0
-            for offset in offsets {
-                pieces.append(String(String.UnicodeScalarView(cells[start..<(offset - 1)])))
+            // The last piece ends where a blank cell after it would be cut at.
+            for offset in offsets + [cells.count + 1] {
+                let piece = cells[start..<(offset - 1)]
+                pieces.append(String(String.UnicodeScalarView(open.joined() + piece)))
+                if code == .unified { notePassages(in: piece, open: &open) }
                 start = offset
             }
-            pieces.append(String(String.UnicodeScalarView(cells[start...])))
             return pieces
+        }
+
+        /// The signs that begin a passage in UEB: of capitals ⠠⠠⠠ (Rules of Unified English Braille 2024, §8.5), of
+        /// grade 1 ⠰⠰⠰ (§5.5), and of numbers ⠼⠼ (§6.9). The sign's cell and ⠄ end it.
+        private static let passageSigns: [[Unicode.Scalar]] = ["⠠⠠⠠", "⠰⠰⠰", "⠼⠼"].map { Array($0.unicodeScalars) }
+
+        /// Adds to `open` the signs of the passages that begin in `piece`, and takes out those that end in it. A sign
+        /// before a blank cell, as a list of signs shows it, begins none.
+        private static func notePassages(in piece: ArraySlice<Unicode.Scalar>, open: inout [[Unicode.Scalar]]) {
+            var index = piece.startIndex
+            while index < piece.endIndex {
+                let rest = piece[index...]
+                if let sign = passageSigns.first(where: { rest.starts(with: $0) }), let next = rest.dropFirst(sign.count).first, next != BrailleCells.blank {
+                    if !open.contains(sign) { open.append(sign) }
+                    index += sign.count
+                } else if let ended = open.firstIndex(where: { rest.starts(with: [$0[0], "⠄"]) }) {
+                    open.remove(at: ended)
+                    index += 2
+                } else {
+                    index += 1
+                }
+            }
         }
 
         /// The Markdown of the book from the helper's print of `texts`, in
