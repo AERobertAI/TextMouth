@@ -263,10 +263,8 @@ final class PhoneSettingsDefaultsTests: XCTestCase {
     }
 
     /// The question before Redo Text Extraction says that it replaces text
-    /// the listener changed with Edit Text, only when there is any: on the
-    /// Mac with the package, on the iPhone with the Kept Copies list.
-    /// The iPhone's ends with what
-    /// pauses the work.
+    /// the listener changed with Edit Text, only when there is any, and where
+    /// its copies are. The iPhone's ends with what pauses the work.
     func testTheRedoQuestionNamesTheTextItReplaces() {
         let start = "This re-extracts the cached text of every book, which may take a while for a large library. "
         let places = "Reading positions are kept, but character offsets may shift slightly if the text changes."
@@ -274,17 +272,17 @@ final class PhoneSettingsDefaultsTests: XCTestCase {
             + "Completed books are saved."
         let one = "The changes you made with Edit Text in 1 book are replaced by the text of the book's file. "
         let several = "The changes you made with Edit Text in 3 books are replaced by the text of the books' files. "
-        let copies = "A copy of each changed text is kept in its book's package. "
+        let copies = KeptCopyWording.keeps + " "
 
         XCTAssertEqual(StorageSettingsWording.redoMessage(editedBooks: 0, isPhone: false), start + places)
         XCTAssertEqual(StorageSettingsWording.redoMessage(editedBooks: 1, isPhone: false), start + one + copies + places)
         XCTAssertEqual(StorageSettingsWording.redoMessage(editedBooks: 3, isPhone: false), start + several + copies + places)
         XCTAssertEqual(StorageSettingsWording.redoMessage(editedBooks: 0, isPhone: true), start + places + pause)
         XCTAssertEqual(
-            StorageSettingsWording.redoMessage(editedBooks: 1, isPhone: true), start + one + KeptCopyWording.keeps + " " + places + pause
+            StorageSettingsWording.redoMessage(editedBooks: 1, isPhone: true), start + one + copies + places + pause
         )
         XCTAssertEqual(
-            StorageSettingsWording.redoMessage(editedBooks: 3, isPhone: true), start + several + KeptCopyWording.keeps + " " + places + pause
+            StorageSettingsWording.redoMessage(editedBooks: 3, isPhone: true), start + several + copies + places + pause
         )
     }
 

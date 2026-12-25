@@ -353,13 +353,13 @@ enum SyncWording {
 
     /// Announced when a sync replaced text edited on this device with Edit Text, by text edited on another
     /// device or by a choice made there that read the book again, with where the earlier text was kept:
-    /// "A change made on another device replaced the text of “Harbour Pilots”. Its earlier text was kept as
-    /// content.md.edited-20261130T120000Z, in the book's package."
-    static func replacedEditedText(bookTitle: String, keptCopy: URL) -> String {
+    /// "A change made on another device replaced the text of “Harbour Pilots”. A copy of the text was saved in
+    /// Book Information under Kept Copies."
+    static func replacedEditedText(bookTitle: String) -> String {
         SentenceWording.joined([
             // Translators: Said aloud when a sync replaced the text of a book edited on this device with Edit Text, by text edited on another of the listener's devices or by a choice made there. %@ is the book's title. A sentence saying where the earlier text was kept follows.
             InterfaceText.line("sync.editedText.replaced", "A change made on another device replaced the text of “\(bookTitle)”."),
-            BookTextEditWording.earlierTextKept(keptCopy),
+            KeptCopyWording.kept,
         ])
     }
 

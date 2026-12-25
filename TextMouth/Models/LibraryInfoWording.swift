@@ -627,11 +627,7 @@ enum TextEncodingWording {
     /// book whose content.md holds such text: an edit made with Edit Text,
     /// or a save no edit took, either kept as Replace Existing keeps it
     /// (`ImportDecisionWording.replacingKeepsTextSentence`).
-    static var keptTextNote: String {
-        if ThisDevice.isPhone { return KeptCopyWording.keeps }
-        // Translators: Text of Speak Info, Book Information's braille code and text encoding rows, and the re-read alerts. What a re-read does to text TextMouth did not write, said only for a book whose content.md holds such text: an edit made with Edit Text, or a save no edit took, either kept as Replace Existing keeps it (ImportDecisionWording.replacingKeepsTextSentence).
-        return InterfaceText.line("textEncoding.keptTextNote", "An edit of its text is kept beside the new reading, as a copy in the book's package.")
-    }
+    static var keptTextNote: String { KeptCopyWording.keeps }
     /// What a re-read does to Edit Text, said only for a book being edited:
     /// the session ends with the re-read, whose new text it never watched
     /// (`BookTextEditWording.stoppedBookReadAgain(bookTitle:)`).
@@ -752,7 +748,7 @@ enum TextEncodingWording {
     /// read again." when what it is read in could not be learnt (its file
     /// went to the cloud as it was read); when text TextMouth did not write
     /// was kept beside it as `keptCopy`, where, in Replace Existing's words
-    /// (`BookTextEditWording.earlierTextKept(_:)`); and, when Edit Text was
+    /// (`KeptCopyWording.kept`); and, when Edit Text was
     /// editing the book (`stoppedEditing`), that it has stopped, in the
     /// words Edit Text says it with
     /// (`BookTextEditWording.stoppedBookReadAgain(bookTitle:)`). One
@@ -769,8 +765,8 @@ enum TextEncodingWording {
             InterfaceText.line("textEncoding.sentences", "“\(bookTitle)” is now read as \(description).")
         // Translators: VoiceOver announcement once a book was read again. %@ is the book's title.
         } ?? InterfaceText.line("textEncoding.wasReadAgain", "“\(bookTitle)” was read again.")]
-        if let keptCopy {
-            sentences.append(BookTextEditWording.earlierTextKept(keptCopy))
+        if keptCopy != nil {
+            sentences.append(KeptCopyWording.kept)
         }
         if stoppedEditing {
             sentences.append(BookTextEditWording.stoppedBookReadAgain(bookTitle: bookTitle))

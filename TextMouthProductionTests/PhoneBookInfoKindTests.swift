@@ -70,15 +70,14 @@ final class PhoneBookInfoKindTests: XCTestCase {
 }
 
 extension PhoneBookInfoKindTests {
-    /// Only the phone points to a list. Mac users still get the filename.
+    /// Both apps name the list, and neither the package (FU104).
     func testReplacedAndRefusedTextNameAPlaceTheListenerCanReach() {
         let file = URL(fileURLWithPath: "/books/Notes.tmb/content.md.edited-1")
-        for line in [BookTextEditWording.kept(file), BookTextEditWording.earlierTextKept(file),
-                     BookTextEditWording.replaced(bookTitle: "Notes", keptCopy: file)] {
-            XCTAssertTrue(line.contains(ThisDevice.isPhone ? "Book Information under Kept Copies" : file.lastPathComponent), line)
-            XCTAssertEqual(line.contains("package"), !ThisDevice.isPhone, line)
+        for line in [BookTextEditWording.kept(file), BookTextEditWording.replaced(bookTitle: "Notes"), TextEncodingWording.keptTextNote,
+                     ImportDecisionWording.replacingKeepsTextSentence, StorageSettingsWording.redoMessage(editedBooks: 1)] {
+            XCTAssertTrue(line.contains("Book Information under \(KeptCopyWording.title)"), line)
+            XCTAssertFalse(line.contains("package"), line)
         }
-        XCTAssertEqual(TextEncodingWording.keptTextNote.contains("Kept Copies"), ThisDevice.isPhone)
         XCTAssertFalse(BookTextEditWording.kept(nil).contains("Kept Copies"))
     }
 

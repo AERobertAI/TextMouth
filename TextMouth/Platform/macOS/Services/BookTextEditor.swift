@@ -348,7 +348,7 @@ final class BookTextEditor {
         case .replaced(let keptCopy):
             guard announcedCopies[bookID, default: []].insert(keptCopy).inserted else { return }
             announcedRefusals[bookID] = nil
-            files.announce(BookTextEditWording.replaced(bookTitle: title, keptCopy: keptCopy))
+            files.announce(BookTextEditWording.replaced(bookTitle: title))
         }
     }
 

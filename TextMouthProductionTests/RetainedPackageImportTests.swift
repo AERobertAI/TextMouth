@@ -531,11 +531,10 @@ final class RetainedPackageImportTests: XCTestCase {
             try MarkdownCacheService.extractedText(for: imported.book, includesPages: true)?.bytes,
             "the book's file was not read"
         )
-        let copyName = try XCTUnwrap(copies.first).lastPathComponent
         XCTAssertEqual(
             imported.announcement,
             "The text of Hub Gears was read again from its own file. "
-                + "The text content.md held before was kept as \(copyName), in the book's package."
+                + "A copy of the text was saved in Book Information under Kept Copies."
         )
     }
 

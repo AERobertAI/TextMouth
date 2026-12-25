@@ -211,7 +211,7 @@ struct RereadJournal: Sendable {
                     DiagnosticLog.event(
                         .storage, "\(Self.logTag): \(book.title): left the current text in place, earlier text kept as \(copy.lastPathComponent)"
                     )
-                    VoiceOverAnnouncer.announce(SentenceWording.labelled(book.title, BookTextEditWording.earlierTextKept(copy)))
+                    VoiceOverAnnouncer.announce(SentenceWording.labelled(book.title, KeptCopyWording.kept))
                 }
                 finish()
                 return .whole

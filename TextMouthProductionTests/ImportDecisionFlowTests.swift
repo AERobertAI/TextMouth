@@ -1087,7 +1087,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: replaced.tmbDirectory.appendingPathComponent(kept)), edited)
         XCTAssertEqual(
             recorder.announcements.map(\.message),
-            ["Replaced “Earlier Atlas of Tides”. Its earlier text was kept as \(kept), in the book's package. "
+            ["Replaced “Earlier Atlas of Tides”. A copy of the text was saved in Book Information under Kept Copies. "
                 + "Finished importing “Atlas of Tides.txt”."]
         )
     }

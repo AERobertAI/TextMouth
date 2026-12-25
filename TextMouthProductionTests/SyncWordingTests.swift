@@ -71,12 +71,10 @@ final class SyncWordingTests: XCTestCase {
     /// What VoiceOver hears when a sync replaced text edited here, with where it was kept, and why what
     /// would rewrite a book's text waits while it takes text edited on another device (FU26).
     func testTheEditedTextSentences() {
-        let copy = URL(fileURLWithPath: "/Users/reader/Harbour Pilots.tmb/content.md.edited-20261130T120000Z")
         XCTAssertEqual(
-            SyncWording.replacedEditedText(bookTitle: "Harbour Pilots", keptCopy: copy),
+            SyncWording.replacedEditedText(bookTitle: "Harbour Pilots"),
             "A change made on another device replaced the text of “Harbour Pilots”. "
-                + (ThisDevice.isPhone ? "A copy of the text was saved in Book Information under Kept Copies."
-                    : "Its earlier text was kept as content.md.edited-20261130T120000Z, in the book's package.")
+                + "A copy of the text was saved in Book Information under Kept Copies."
         )
         XCTAssertEqual(
             SyncWording.takingEditedTextRefusal(bookTitle: "Harbour Pilots"),

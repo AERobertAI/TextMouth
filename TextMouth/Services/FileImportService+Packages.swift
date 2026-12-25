@@ -348,7 +348,7 @@ extension FileImportService {
             throw FileImportError.importFailed(BookTextEditWording.addBackNoCopyKept(bookTitle: book.title))
         }
         BookTextEditSessions.logAddBackKeptText(of: book, copy: copy)
-        return BookTextEditWording.replaced(bookTitle: book.title, keptCopy: copy)
+        return BookTextEditWording.replaced(bookTitle: book.title)
     }
 
     /// The book a retained package is reinstated as (see `reinstate`), or

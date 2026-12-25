@@ -768,8 +768,8 @@ extension LibraryViewModel: SyncLibraryHost {
         case .taken(let committed, let movedPlaces, let keptCopy):
             analysisSummaries.flush()
             applyAnalysisSummaries([ContentAnalysisSummary(committed: committed, movedPlaces: movedPlaces)])
-            if let keptCopy {
-                VoiceOverAnnouncer.announce(SyncWording.replacedEditedText(bookTitle: book.title, keptCopy: keptCopy))
+            if keptCopy != nil {
+                VoiceOverAnnouncer.announce(SyncWording.replacedEditedText(bookTitle: book.title))
             }
         case .refused:
             editedTextsRefused.insert(book.id)

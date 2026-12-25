@@ -53,3 +53,9 @@ daisyArchive.originalKept.import
 keptCopy.download
 sync.bothFiles.kept.mac
 sync.bothFiles.kept.phone
+bookTextEdit.kept.package
+bookTextEdit.earlierTextKept
+bookTextEdit.replaced.content
+textEncoding.keptTextNote
+importDecision.replacingKeepsTextSentence
+storageSettings.redoMessage.copies
