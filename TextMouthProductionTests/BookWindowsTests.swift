@@ -198,6 +198,25 @@ final class BookWindowsTests: XCTestCase {
         XCTAssertFalse(reopened.value, "The reader of a book that goes was opened again")
     }
 
+    /// An editor that has begun to record since it was asked about, as one can
+    /// while another book's edits are saved, stays open, and keeps its book.
+    func testAnEditorThatRecordsSinceItWasAskedAboutStays() async throws {
+        keepDeletionsOutOfTheTrash()
+        let editor = try await openEditor()
+        editor.answer = .discard
+        editor.whileAsked = { await $0.startPunchIn() }
+
+        _ = await editor.library.readyForRemoval([editor.book])
+        let outcome = editor.library.removeBooksAndDeleteReturningOutcome([editor.book])
+
+        XCTAssertEqual(editor.asked, ["Ferry Log"])
+        XCTAssertEqual(editor.model.closeNeed, .recording)
+        XCTAssertEqual(editor.window.closings, 0, "The recording was thrown away")
+        XCTAssertFalse(outcome.succeeded)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: editor.book.filePath))
+        await editor.model.cancelPunchIn()
+    }
+
     /// An editor with nothing to lose closes, and nothing is asked.
     func testAnEditorWithNothingToLoseClosesUnasked() async throws {
         keepDeletionsOutOfTheTrash()
@@ -285,6 +304,8 @@ private final class OpenEditor {
     let window = CountingWindow.make()
     /// The answer that a removal's question gets.
     var answer = AudioEditorUnsavedEditsAnswer.cancel
+    /// What happens in the editor before that answer comes.
+    var whileAsked: @MainActor (AudioEditorModel) async -> Void = { _ in }
     /// The books asked about, by title.
     private(set) var asked: [String] = []
     /// What the library reaches the editor through, kept for as long as this.
@@ -303,6 +324,7 @@ private final class OpenEditor {
         windows.attach(to: harness.fixture.library)
         editors.askBeforeRemoving = { [weak self] model, _ in
             self?.asked.append(model.bookTitle)
+            await self?.whileAsked(model)
             return self?.answer ?? .cancel
         }
     }

@@ -319,7 +319,8 @@ final class AudioEditorWindowController: NSObject, NSWindowDelegate {
     /// it is called, each is asked about and its answer carried out
     /// (`review(_:asking:)`), and the editors asked about close. False, after
     /// Cancel or a save that fails, keeps every book, and the editors open.
-    /// One at work, or recording, is asked nothing, and stays with its book.
+    /// One at work, or recording, is asked nothing, and stays with its book;
+    /// so does one that has begun to since it was asked about.
     func reviewBeforeRemoval(of bookIDs: Set<UUID>) -> (@MainActor () async -> Bool)? {
         let open = inTitleOrder(editors.filter { bookIDs.contains($0.key) && $0.value.needsReview }.values)
         guard !open.isEmpty else { return nil }
@@ -328,7 +329,8 @@ final class AudioEditorWindowController: NSObject, NSWindowDelegate {
             try? await Task.sleep(for: .seconds(VoiceOverAnnouncer.afterSheetDelay))
             let asked = open.filter { $0.model.closeNeed == .unsavedEdits }
             guard await review(open, asking: askBeforeRemoving) else { return false }
-            for editor in asked { closeForRemoval(editor) }
+            // Also one whose edits Discard couldn't undo: they go with the book.
+            for editor in asked where [.nothing, .unsavedEdits].contains(editor.model.closeNeed) { closeForRemoval(editor) }
             return true
         }
     }
