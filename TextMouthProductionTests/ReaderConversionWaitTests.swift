@@ -446,7 +446,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         await waitForConversion(of: scene.book, in: scene.world)
     }
 
-    /// The reader shows, over its book, how far the conversion is, and
+    /// The reader shows, above its controls, how far the conversion is, and
     /// Cancel, both within VoiceOver's reach; the strip goes with Cancel.
     func testTheReadersStripHasTheProgressAndCancel() async throws {
         let scene = try await makeScene("Wait Strip")
@@ -482,6 +482,41 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
             }
             XCTAssertTrue(waitUntil { !scene.conversion.isAskedFor(scene.book.id) }, "Escape did not cancel")
         }
+        await waitForConversion(of: scene.book, in: scene.world)
+    }
+
+    /// With a Go To panel open in the reader, Escape closes the panel and
+    /// leaves the conversion alone.
+    func testEscapeClosesAnOpenGoToPanelFirst() async throws {
+        let scene = try await makeScene("Wait Go To Panel")
+        scene.reader.play()
+        try await scene.waitUntilConverting()
+        let view = ReaderView(viewModel: scene.reader)
+            .environmentObject(SoundEffectService(player: SilentSoundEffectPlayer()))
+            .environmentObject(scene.reader.settingsViewModel)
+        /// The button that opens Go to Percent.
+        func percentButton(in root: NSView) -> AccessibleControl? {
+            buttons(in: root).first { $0.label.hasSuffix("through the book") }
+        }
+        /// Whether a Go To panel is open.
+        func isPanelOpen(in root: NSView) -> Bool {
+            buttons(in: root).contains { $0.label == JumpInputValidator.jumpTitle }
+        }
+
+        try withHostedView(view, size: NSSize(width: 900, height: 600), until: { percentButton(in: $0) != nil }) { hostingView in
+            let percent = try XCTUnwrap(percentButton(in: hostingView), "The reader drew no info bar")
+            XCTAssertTrue(percent.element.accessibilityPerformPress())
+            XCTAssertTrue(waitUntil { isPanelOpen(in: hostingView) }, "The panel never opened")
+
+            guard pressKeyEquivalent(.escape, in: hostingView) else {
+                throw XCTSkip("This macOS hands an offscreen window no key equivalents")
+            }
+
+            XCTAssertTrue(waitUntil { !isPanelOpen(in: hostingView) }, "Escape left the panel open")
+            XCTAssertTrue(scene.conversion.isAskedFor(scene.book.id), "Escape cancelled the conversion behind the panel")
+        }
+        scene.reader.stop()
+        try scene.finishConversion()
         await waitForConversion(of: scene.book, in: scene.world)
     }
 
