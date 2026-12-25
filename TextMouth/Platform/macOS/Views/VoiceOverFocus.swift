@@ -469,13 +469,16 @@ final class VoiceOverLanding: NSObject {
         end(window)
         guard Self.voiceOverRuns(), let found = target(window) else { return }
         // VoiceOver can already be in the window when the control comes.
-        var initial: VoiceOverArrival.Landing?
+        var initial: VoiceOverArrival.Landing?, asksNow = immediately
         if !immediately, Self.isFront(window), let last = lastLanding, last.window.element === window {
             // A row deleted from VoiceOver's Actions menu lives on out of the window while VoiceOver holds it, and carries the mark that the
             // next row now has. Taken for that row, it ended the arrival at once: no request, and no keyboard if VoiceOver landed elsewhere.
             initial = (last.element.element as? NSObject).map {
                 Self.window(of: $0) === window ? Self.position($0, target: found, in: window) : .other($0.hash)
             }
+            // Where nobody holds what it stood on, as the field of a bookmark's note after Save, no landing need follow either. Until it was asked
+            // at once, the listener heard nothing for 1.9 seconds, 4 of 5 (`one-list-check`).
+            asksNow = initial == nil
         }
         // What has the keyboard as the arrival begins.
         let holder = WeakElement(element: window.firstResponder)
@@ -532,7 +535,7 @@ final class VoiceOverLanding: NSObject {
         asked.remove(window)
         courses[ObjectIdentifier(window)] = Course(wait: wait, target: target, leavesText: leavesText)
         watchListener()
-        wait.begin(at: initial, patience: VoiceOverArrival.patience, immediately: immediately)
+        wait.begin(at: initial, patience: VoiceOverArrival.patience, immediately: asksNow)
     }
 
     /// Whether VoiceOver is brought to `target` in `window` by the keyboard, which it follows, and not by a request. It says the
