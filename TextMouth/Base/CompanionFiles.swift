@@ -16,11 +16,12 @@ package enum CompanionFiles {
         beside url: URL, withExtension ending: String, isThere: (URL) -> Bool = isFileHere
     ) -> URL? {
         let stem = url.deletingPathExtension()
-        // "apnx", "apnX", … "APNX": the two usual spellings are the first and the last.
-        let spellings = ending.reduce([""]) { starts, letter in
+        // "apnx", "apnX", and so on to "APNX".
+        let everySpelling = ending.reduce([""]) { starts, letter in
             starts.flatMap { [$0 + letter.lowercased(), $0 + letter.uppercased()] }
         }
-        return spellings.lazy.map { stem.appendingPathExtension($0) }.first(where: isThere)
+        // The two usual ones first: where they are found, no other spelling takes their place.
+        return ([ending, ending.uppercased()] + everySpelling).lazy.map { stem.appendingPathExtension($0) }.first(where: isThere)
     }
 
     /// Whether `url` is a file, or a link to one, that is on this device: not a folder, and not

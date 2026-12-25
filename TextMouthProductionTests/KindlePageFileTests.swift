@@ -168,6 +168,16 @@ final class KindlePageFileTests: XCTestCase {
             let found = CompanionFiles.file(beside: book, withExtension: KindlePageFile.fileExtension) { $0.lastPathComponent == name }
             XCTAssertEqual(found?.lastPathComponent, name)
         }
+        // Where a usual spelling is there too, it is the one taken, as before, and a disk that
+        // ignores case answers the first, which it has looked for all along.
+        let two = CompanionFiles.file(beside: book, withExtension: KindlePageFile.fileExtension) {
+            ["Harbour.APNX", "Harbour.aPnx"].contains($0.lastPathComponent)
+        }
+        XCTAssertEqual(two?.lastPathComponent, "Harbour.APNX")
+        let folded = CompanionFiles.file(beside: book, withExtension: KindlePageFile.fileExtension) {
+            CompanionFiles.caseFolded($0.lastPathComponent) == "harbour.apnx"
+        }
+        XCTAssertEqual(folded?.lastPathComponent, "Harbour.apnx")
         XCTAssertNil(CompanionFiles.file(beside: book, withExtension: KindlePageFile.fileExtension) { _ in false })
     }
 
