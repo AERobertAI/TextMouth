@@ -542093,13 +542093,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld bookmark is at the nearest words the recording reads, because it doesn't read its own: %2$@."
+                  "value" : "%lld bookmark is at the nearest words the recording reads, because it doesn't read its own: %@."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld bookmarks are at the nearest words the recording reads, because it doesn't read their own: %2$@."
+                  "value" : "%lld bookmarks are at the nearest words the recording reads, because it doesn't read their own: %@."
                 }
               }
             }
