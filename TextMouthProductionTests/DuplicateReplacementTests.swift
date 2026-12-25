@@ -1177,6 +1177,32 @@ final class DuplicateReplacementTests: XCTestCase {
         }
     }
 
+    /// An index rebuilt from the packages lists both copies of a book that
+    /// the listener kept with Keep Both, each with its own ID, whichever the
+    /// folder lists first. A copy of a book the library listed already stays
+    /// out, as one a crash left, and its package stays as it is.
+    func testARebuiltIndexListsBothCopiesOfABook() throws {
+        let libraryDirectory = try makeSandboxDirectory("KeptBoth")
+        let copies = try ["Atlas.tmb", "Atlas 2.tmb"].map {
+            try Self.writePackage(named: $0, id: UUID(), hash: "same", in: libraryDirectory)
+        }
+
+        var rebuilt = Library(books: [])
+        XCTAssertEqual(FileImportService.adoptOrphanedTMBPackages(library: &rebuilt, libraryDirectory: libraryDirectory), 2)
+        XCTAssertEqual(Set(rebuilt.books.map(\.id)), Set(copies.map(\.id)))
+        XCTAssertEqual(FileImportService.adoptOrphanedTMBPackages(library: &rebuilt, libraryDirectory: libraryDirectory), 0)
+
+        for listed in copies {
+            var library = Library(books: [listed])
+            XCTAssertEqual(FileImportService.adoptOrphanedTMBPackages(library: &library, libraryDirectory: libraryDirectory), 0)
+            XCTAssertEqual(library.books.map(\.id), [listed.id])
+            for copy in copies {
+                let package = libraryDirectory.appendingPathComponent(copy.tmbDirectoryName, isDirectory: true)
+                XCTAssertEqual(try BookInfo.load(from: package).metadata.bookID, copy.id)
+            }
+        }
+    }
+
     /// A package named `name` in `folder`, holding a plain-text book file
     /// and a record of the book `id`, whose content hash is `hash`.
     private static func writePackage(named name: String, id: UUID, hash: String, in folder: URL) throws -> Book {

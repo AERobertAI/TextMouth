@@ -470,7 +470,7 @@ final class LogContentPolicyTests: XCTestCase {
         "DUPLICATE_KEEP_FAILED",
         // A package left unadopted because its record names a book the library lists in another package, and one
         // found in another folder than its row named, which the row then follows.
-        "ORPHAN_ID_LISTED", "PACKAGE_FOLLOWED",
+        "ORPHAN_ID_LISTED", "ORPHAN_COPY_LISTED", "PACKAGE_FOLLOWED",
         // Search Library's background preparation (November 13, 2026): how a pass ended, with its counts
         // and seconds.
         "LIBRARY_SEARCH_PREPARATION",
