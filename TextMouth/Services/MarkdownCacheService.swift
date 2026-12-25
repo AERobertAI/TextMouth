@@ -424,11 +424,14 @@ enum MarkdownCacheService {
         let movedPlaces = snapshot.flatMap { $0.movePlaces(to: content) }
         // A run for the pages that failed records no pages as read (PG16),
         // and neither do pictures or a PDF of which a page keeps its earlier
-        // text (B56, B225).
+        // text (B56, B225). Recognition that stopped is no fault of the book's, so
+        // its run is never the second failure that ends the trying (B252).
+        let stopped = extracted.report.pdf?.recognitionStop != nil
+        let pageRunFailed = extracted.pageRunFailed || stopped
         let pageReaderVersion = PageReaderVersions.stamp(
-            for: book.format, pageRunFailed: extracted.pageRunFailed, previous: book.pageReaderVersion
+            for: book.format, pageRunFailed: pageRunFailed, previous: stopped ? nil : book.pageReaderVersion
         )
-        if extracted.pageRunFailed {
+        if pageRunFailed {
             DiagnosticLog.event(.storage, PageReaderVersions.failedRunLogLine(
                 title: book.title, problem: extracted.report.pdf?.logProblem, stamp: pageReaderVersion
             ))
@@ -631,8 +634,15 @@ enum MarkdownCacheService {
         /// How the pages were read this time.
         let report: ExtractionReport
 
-        var errorDescription: String? { report.message }
+        // Recognition that stopped is told alone: the text stands, so no page is missing from it.
+        var errorDescription: String? { report.pdf?.recognitionStop?.message ?? report.message }
         var logDescription: String { report.logMessage }
+    }
+
+    /// Whether `error`, from a reading of a book, says that text recognition
+    /// stopped (B252).
+    static func saysRecognitionStopped(_ error: any Error) -> Bool {
+        error is TextRecognitionStopped || (error as? PagesNotReadAgain)?.report.pdf?.recognitionStop != nil
     }
 
     /// Makes sure that a reading of `book` takes no page's words away. Text
@@ -650,9 +660,14 @@ enum MarkdownCacheService {
     /// new reading. Only `isRedo`, the user's own Redo
     /// Text Extraction, takes all of a book or nothing, since it says which
     /// books couldn't be read again.
+    /// Recognition that stopped says nothing of any page, so a book that has a
+    /// content.md keeps all of it, whatever this reading found (B252).
     /// - Throws: `PagesNotReadAgain`.
     private static func requireWordsStay(in book: Book, read report: ExtractionReport, isRedo: Bool) throws {
         guard let pages = report.pdf else { return }
+        if pages.recognitionStop != nil, FileManager.default.fileExists(atPath: cacheURL(for: book).path) {
+            throw PagesNotReadAgain(report: report)
+        }
         if isRedo, report.keepsEarlierPages { throw PagesNotReadAgain(report: report) }
         let unread = Set(pages.pagesWhereOCRCouldNotRun).intersection(pages.pagesWithoutText)
         guard !unread.isEmpty, let kept = DatalessFiles.withoutDownloading({ try? loadFromCache(for: book) }),

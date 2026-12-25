@@ -25,11 +25,14 @@ package enum PDFTextRecognitionError: Error, Equatable, Sendable, SelfDescribing
     case unavailable(String)
     /// OCR could not read this region; other regions may still be read.
     case failed(String)
+    /// The system took away the models OCR reads with, so every region fails
+    /// until the app is started again (`TextRecognitionStop`, B252).
+    case stopped(String)
 
     /// Why, in words that complete a sentence a reader hears.
     package var reason: String {
         switch self {
-        case .unavailable(let reason), .failed(let reason):
+        case .unavailable(let reason), .failed(let reason), .stopped(let reason):
             return reason
         }
     }
@@ -42,8 +45,67 @@ package enum PDFTextRecognitionError: Error, Equatable, Sendable, SelfDescribing
             return "unavailable(\(String(reflecting: reason)))"  // l10n: no (log text)
         case .failed(let reason):
             return "failed(\(String(reflecting: reason)))"  // l10n: no (log text)
+        case .stopped(let reason):
+            return "stopped(\(String(reflecting: reason)))"  // l10n: no (log text)
         }
     }
+
+    /// Whether `error` says recognition is stopped for as long as the app runs.
+    package static func isStop(_ error: any Error) -> Bool {
+        if case .stopped? = error as? PDFTextRecognitionError { return true }
+        return false
+    }
+}
+
+// MARK: - Recognition That Stopped (B252)
+
+/// Text recognition stopped working in this run of the app. On a nearly full
+/// disk the system empties the app's cache while it runs, the recognizer's
+/// compiled models with it, and every later page fails until the app is
+/// started again. Such a failure says nothing of the page, which is read when
+/// the app is next opened.
+package struct TextRecognitionStop: Equatable, Sendable {
+    /// Free space below which the disk is told as nearly full. The models were
+    /// seen to go with 7 to 11 GB free.
+    package static let nearlyFullBytes: Int64 = 12_000_000_000
+
+    /// Whether the disk was nearly full when recognition stopped.
+    package var diskIsNearlyFull: Bool
+
+    /// A stop with `freeBytes` free on the disk, nil when that is not known.
+    package init(freeBytes: Int64?) {
+        diskIsNearlyFull = freeBytes.map { $0 < Self.nearlyFullBytes } ?? false
+    }
+
+    /// A stop now, on the disk that holds the app's caches.
+    package static func now() -> TextRecognitionStop {
+        let values = try? URL.cachesDirectory.resourceValues(forKeys: [.volumeAvailableCapacityKey])
+        return TextRecognitionStop(freeBytes: values?.volumeAvailableCapacity.map(Int64.init))
+    }
+
+    /// What a listener is told: what stopped, what helps, and, when the disk
+    /// is nearly full, that too.
+    package var message: String {
+        // Translators: Said when the system's text recognition (OCR) stopped working while TextMouth ran, so that pictured pages can't be read until the app is started again. "TextMouth" is the app's name.
+        let stopped = InterfaceText.line("textRecognitionStop.message", "Text recognition has stopped working. Quit TextMouth and open it again.")
+        guard diskIsNearlyFull else { return stopped }
+        // Translators: Follows "Text recognition has stopped working. Quit TextMouth and open it again." when the disk (of the Mac or the iPhone) has little free space, which is what stops text recognition.
+        let full = InterfaceText.line("textRecognitionStop.diskNearlyFull", "The disk is nearly full, which can stop it again, so free some space.")
+        return SentenceWording.joined([stopped, full])
+    }
+}
+
+/// Why a book none of whose pages could be read was left as it was, or not
+/// added: text recognition stopped (B252). It is no refusal of the file.
+package struct TextRecognitionStopped: LocalizedError, LogDescribing {
+    package let stop: TextRecognitionStop
+
+    package init(_ stop: TextRecognitionStop) {
+        self.stop = stop
+    }
+
+    package var errorDescription: String? { stop.message }
+    package var logDescription: String { "text recognition stopped" } // l10n: no (debug log)
 }
 
 // MARK: - Recognizer

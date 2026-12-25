@@ -191,10 +191,13 @@ package enum PDFTextParser {
             pageTexts.append(reading.markdown)
         }
 
-        var diagnostics = PDFExtractionDiagnostics(pages: diagnoses, ocrUnavailableReason: ocr.unavailableReason)
+        var diagnostics = PDFExtractionDiagnostics(
+            pages: diagnoses, ocrUnavailableReason: ocr.unavailableReason, recognitionStop: ocr.stop
+        )
         guard pageTexts.contains(where: { !$0.isEmpty }) else {
             // Without embedded text anywhere, OCR was the only way to read
             // the PDF: say why it could not, when that is what happened.
+            if let stop = diagnostics.recognitionStop { throw TextRecognitionStopped(stop) }
             if let reason = diagnostics.firstOCRFailureReason {
                 throw PDFParserError.ocrFailed(reason)
             }
@@ -412,6 +415,8 @@ package enum PDFTextParser {
         /// Why OCR cannot run, once a page has needed it and found it
         /// unavailable; nil until then.
         private(set) var unavailableReason: String?
+        /// How recognition stopped, once it has (B252).
+        private(set) var stop: TextRecognitionStop?
         /// What the regions read so far tell of the document's script.
         private var scripts = PageScripts()
 
@@ -435,7 +440,12 @@ package enum PDFTextParser {
                 do {
                     result.lines += try recognizer.recognizeLines(in: region, of: page, scripts: &scripts)
                 } catch let error as PDFTextRecognitionError {
-                    if case .unavailable(let reason) = error { unavailableReason = reason }
+                    // Neither kind is over before the app is started again.
+                    switch error {
+                    case .unavailable(let reason): unavailableReason = reason
+                    case .stopped(let reason): (unavailableReason, stop) = (reason, .now())
+                    case .failed: break
+                    }
                     result.failure = result.failure ?? error.reason
                 } catch {
                     result.failure = result.failure ?? "text recognition failed: \(error.localizedDescription)" // l10n: no (a parser's damage reason: finishes a page's reason, inside the pages' translated warning)

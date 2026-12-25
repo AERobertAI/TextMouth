@@ -146,6 +146,8 @@ package enum PageImageReader {
         case recognitionFailed(String)
         /// Text recognition cannot run at all, for `reason`.
         case recognitionUnavailable(String)
+        /// Text recognition stopped working on this page, for `reason` (B252).
+        case recognitionStopped(String)
     }
 
     /// `book`, read page by page.
@@ -166,6 +168,7 @@ package enum PageImageReader {
         var firstRecognitionFailure: String?
         // Once text recognition proves unavailable, no later page asks it.
         var unavailableReason: String?
+        var stop: TextRecognitionStop?
         var scripts = PageScripts()
 
         try ImportPageProgress.pagesRead(0, of: total)
@@ -196,6 +199,9 @@ package enum PageImageReader {
             case .recognitionUnavailable(let reason):
                 unavailableReason = reason
                 recognition = .couldNotRun(reason)
+            case .recognitionStopped(let reason):
+                (unavailableReason, stop) = (reason, .now())
+                recognition = .couldNotRun(reason)
             }
             pages.append(PageImagePageText(title: book.title(ofPage: index), paragraphs: paragraphs))
             diagnoses.append(PDFPageDiagnosis(
@@ -204,7 +210,9 @@ package enum PageImageReader {
             try ImportPageProgress.pagesRead(number, of: total)
         }
 
-        var diagnostics = PDFExtractionDiagnostics(pages: diagnoses, ocrUnavailableReason: unavailableReason, medium: .pictures)
+        var diagnostics = PDFExtractionDiagnostics(
+            pages: diagnoses, ocrUnavailableReason: unavailableReason, medium: .pictures, recognitionStop: stop
+        )
         guard pages.contains(where: \.hasText) else {
             throw refusal(of: book, diagnostics: diagnostics, firstUnreadable: firstUnreadable,
                           firstRecognitionFailure: firstRecognitionFailure)
@@ -253,13 +261,15 @@ package enum PageImageReader {
             return .recognitionUnavailable(reason)
         } catch PDFTextRecognitionError.failed(let reason) {
             return .recognitionFailed(reason)
+        } catch PDFTextRecognitionError.stopped(let reason) {
+            return .recognitionStopped(reason)
         } catch {
             return .recognitionFailed("text recognition failed: \(error.localizedDescription)") // l10n: no (a parser's damage reason: finishes a page's reason, inside the pages' translated warning)
         }
     }
 
     /// Why a book on none of whose pages text was found imports nothing, in
-    /// the most telling words: text recognition could not run; the one
+    /// the most telling words: text recognition stopped, or could not run; the one
     /// page's own refusal, for a book of one; the pages that could not be
     /// read, when some could not; or that no text was found.
     private static func refusal(
@@ -267,7 +277,8 @@ package enum PageImageReader {
         diagnostics: PDFExtractionDiagnostics,
         firstUnreadable: PageImageError?,
         firstRecognitionFailure: String?
-    ) -> PageImageError {
+    ) -> any Error {
+        if let stop = diagnostics.recognitionStop { return TextRecognitionStopped(stop) }
         if let reason = diagnostics.ocrUnavailableReason {
             return .recognitionUnavailable(book.subject, reason: reason)
         }

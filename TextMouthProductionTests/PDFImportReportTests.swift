@@ -236,6 +236,122 @@ final class PDFImportReportTests: XCTestCase {
         XCTAssertEqual(library.bookByID(book.id)?.pageReaderVersion, PageReaderVersions.current(for: .pdf))
     }
 
+    // MARK: - Recognition That Stops (B252)
+
+    /// The system's error when a program's compiled recognition models are
+    /// gone, as it printed for a test program whose own cache was emptied.
+    private struct LostModels: Error, CustomStringConvertible {
+        var description: String {
+            "e5rtError(\"e5rt_execution_stream_operation_create_precompiled_compute_operation_with_options call failed\", 13)"
+        }
+    }
+
+    /// That failure is told apart from one of a single page, and from a page
+    /// without text.
+    func testLostModelsAreToldFromAFailedPage() {
+        XCTAssertEqual(
+            VisionTextRecognition.recognitionError(for: LostModels()), .stopped("text recognition stopped")
+        )
+        XCTAssertFalse(PDFTextRecognitionError.isStop(VisionTextRecognition.recognitionError(for: CocoaError(.fileReadUnknown))))
+    }
+
+    /// The disk is named only when it is nearly full.
+    func testTheDiskIsNamedOnlyWhenNearlyFull() {
+        XCTAssertTrue(TextRecognitionStop(freeBytes: 7_000_000_000).message.contains("nearly full"))
+        for free in [Int64(50_000_000_000), nil] {
+            XCTAssertEqual(
+                TextRecognitionStop(freeBytes: free).message,
+                "Text recognition has stopped working. Quit TextMouth and open it again."
+            )
+        }
+    }
+
+    /// A scan whose recognition stops on its second page asks about no later
+    /// one, is added with the page read, says what helps, and is read again at
+    /// the next launch, which also does so when recognition is still stopped.
+    @MainActor
+    func testAScanWhoseRecognitionStopsIsFinishedAtALaterLaunch() async throws {
+        let previous = PDFTextParser.defaultRecognizer
+        defer { PDFTextParser.defaultRecognizer = previous }
+        let stopping = Self.stopping(afterPage: 1)
+        PDFTextParser.defaultRecognizer = stopping
+        let title = Self.uniqueTitle()
+        let pdf = try PDFFixtures.makePDF(for: self, pages: 3, named: "\(title).pdf") { _, _ in }
+
+        let imported = try importWithReport(pdf)
+
+        XCTAssertEqual(stopping.requests.map(\.pageNumber), [1, 2])
+        XCTAssertEqual(imported.report.pdf?.pagesWhereOCRCouldNotRun, [2, 3])
+        let warning = try XCTUnwrap(imported.warning)
+        XCTAssertTrue(warning.hasPrefix("Text recognition has stopped working."), warning)
+        XCTAssertTrue(warning.contains("TextMouth reads those pages the next time you open it."), warning)
+        var book = imported.book
+        XCTAssertTrue(PageReaderVersions.isDueForPages(book), book.pageReaderVersion ?? "no stamp")
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let partial = try String(contentsOf: cache, encoding: .utf8)
+
+        // Still stopped at the next launch: the text stands, the book stays
+        // due, and the listener is told.
+        let library = Self.emptyLibrary()
+        library.library = Library(books: [book])
+        PDFTextParser.defaultRecognizer = Self.stopping(afterPage: 1)
+        let heard = VoiceOverAnnouncer.recordedAnnouncements.count
+        await withCheckedContinuation { continuation in
+            library.extractMissingContentCaches { continuation.resume() }
+        }
+        XCTAssertEqual(try String(contentsOf: cache, encoding: .utf8), partial)
+        XCTAssertTrue(PageReaderVersions.isDueForPages(try XCTUnwrap(library.bookByID(book.id))))
+        let message = TextRecognitionStop.now().message
+        XCTAssertEqual(
+            VoiceOverAnnouncer.recordedAnnouncements.dropFirst(heard).map(\.message).filter { $0 == message }, [message]
+        )
+
+        // Redo Text Extraction says the same, and changes nothing.
+        let redone = await library.redoAllTextExtractionReturningOutcome()
+        XCTAssertEqual(redone, LibraryViewModel.textReextractionOutcome(
+            skippedInCloud: 0, unread: [book.title], recognitionStop: .now()
+        ))
+        XCTAssertEqual(try String(contentsOf: cache, encoding: .utf8), partial)
+
+        // Read in full once recognition works again.
+        PDFTextParser.defaultRecognizer = ScriptedTextRecognizer { request in
+            [PDFFixtures.line("Page \(request.pageNumber) of the notice", at: request.region)]
+        }
+        book = try XCTUnwrap(library.bookByID(book.id))
+        _ = try XCTUnwrap(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
+        XCTAssertTrue(try String(contentsOf: cache, encoding: .utf8).contains("Page 3 of the notice"))
+        XCTAssertEqual(book.pageReaderVersion, PageReaderVersions.current(for: .pdf))
+    }
+
+    /// Recognition that stops is no fault of the book's, so it never ends the
+    /// trying, and a scan none of whose pages could be read is not added.
+    func testRecognitionThatStopsNeverEndsTheTrying() throws {
+        let previous = PDFTextParser.defaultRecognizer
+        defer { PDFTextParser.defaultRecognizer = previous }
+        let pdf = try PDFFixtures.makePDF(for: self, pages: 2, named: "\(Self.uniqueTitle()).pdf") { _, _ in }
+        PDFTextParser.defaultRecognizer = Self.stopping(afterPage: 1)
+        var book = try importWithReport(pdf).book
+        let stamp = book.pageReaderVersion
+        try FileManager.default.removeItem(at: MarkdownCacheService.cacheURL(for: book))
+        PDFTextParser.defaultRecognizer = Self.stopping(afterPage: 1)
+
+        _ = try XCTUnwrap(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
+
+        XCTAssertEqual(book.pageReaderVersion, stamp)
+        PDFTextParser.defaultRecognizer = Self.stopping(afterPage: 0)
+        XCTAssertThrowsError(try FileImportService.importFileWithReport(from: pdf)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("Quit TextMouth and open it again."), error.localizedDescription)
+        }
+    }
+
+    /// A recognizer that reads the pages up to `page`, then loses its models.
+    private static func stopping(afterPage page: Int) -> ScriptedTextRecognizer {
+        ScriptedTextRecognizer { request in
+            guard request.pageNumber <= page else { throw PDFTextRecognitionError.stopped("text recognition stopped") }
+            return [PDFFixtures.line("Page \(request.pageNumber) of the notice", at: request.region)]
+        }
+    }
+
     // MARK: - Helpers
 
     /// What OCR being unavailable leaves missing from the one-page PDF with

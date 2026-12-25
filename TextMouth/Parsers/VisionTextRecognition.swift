@@ -29,6 +29,11 @@ package enum VisionTextRecognition {
         .unsupportedComputeStage, .unsupportedComputeDevice
     ]
 
+    /// What names the failure of a request whose compiled model is gone (B252):
+    /// the system's own words, which arrive as `e5rtError` in a
+    /// `TextRecognition.CRImageReaderError`, outside `VNErrorDomain`.
+    package static let lostModelsMark = "e5rt_execution_stream_operation_create_precompiled" // l10n: no (an error's text)
+
     /// The lines of text in `image`, in reading order
     /// (`RecognizedTextLine.inReadingOrder(_:)`), with those Vision loses read
     /// again: print in another script than the Latin, lines whose letters
@@ -38,8 +43,8 @@ package enum VisionTextRecognition {
     /// - Parameter checkCancellation: Asked before each of those readings,
     ///   by a reader that stops at an import's Cancel.
     /// - Throws: `PDFTextRecognitionError.unavailable` when recognition
-    ///   cannot run in this process, or `.failed` when it failed on this
-    ///   picture (`recognitionError(for:)`); and what `checkCancellation`
+    ///   cannot run in this process, `.stopped` when it lost its models, or
+    ///   `.failed` when it failed on this picture (`recognitionError(for:)`); and what `checkCancellation`
     ///   throws.
     package static func lines(
         in image: CGImage, scripts: inout PageScripts, checkCancellation: () throws -> Void = {}
@@ -123,6 +128,9 @@ package enum VisionTextRecognition {
     /// codes are `VNErrorCode` values.
     package static func recognitionError(for error: Error) -> PDFTextRecognitionError {
         let description = "text recognition failed: \(error.localizedDescription)" // l10n: no (a parser's damage reason)
+        if String(describing: error).contains(lostModelsMark) {
+            return .stopped("text recognition stopped") // l10n: no (a parser's damage reason)
+        }
         let nsError = error as NSError
         if nsError.domain == VNErrorDomain, let code = VNErrorCode(rawValue: nsError.code),
            unavailableCodes.contains(code) {
