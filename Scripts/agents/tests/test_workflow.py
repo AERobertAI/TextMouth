@@ -201,7 +201,7 @@ class JobsTests(unittest.TestCase):
     def test_the_iphone_jobs_artifacts_have_names_of_their_own_and_the_join_reads_them_all(self):
         ios = self.job("ios")
         self.assertEqual(re.findall(r"name: (ios-[a-z-]+)-\$\{\{ matrix.shard \}\}", ios),
-                         ["ios-results", "ios-results", "ios-ui-result-bundle", "ios-unit-result-bundle"])
+                         ["ios-results", "ios-results", "ios-results", "ios-ui-result-bundle", "ios-unit-result-bundle"])
         self.assertNotRegex(ios, r"name: ios-[a-z-]+\n", "no job may upload under a name another job uses")
         collect = self.job("collect")
         self.assertIn("pattern: ios-results-*", collect)
@@ -227,16 +227,28 @@ class JobsTests(unittest.TestCase):
                 self.assertIn("if: always()", step.split("path:")[0])
                 self.assertRegex(job, r"retention-days: [1-9]\b")
 
-    def test_the_iphone_builds_upload_is_tried_again_once_and_neither_try_can_fail_the_job(self):
-        # Run 42932008427: "Failed to CreateArtifact ... ETIMEDOUT" from GitHub left the iPhone build NOT RUN.
+    def test_the_iphone_builds_upload_waits_and_retries_twice_and_no_try_can_fail_the_job(self):
+        # Run 42932008427 (ETIMEDOUT) and run 47489861131 (ENOTFOUND, TL45): wait before the second upload, and add a
+        # third after a longer wait; none may fail the job.
         ios = self.job("ios")
-        first = ios[ios.index("name: Upload the iPhone build's results\n"):ios.index("name: Upload the iPhone build's results again")]
-        again = ios[ios.index("name: Upload the iPhone build's results again"):]
+        first = ios[ios.index("name: Upload the iPhone build's results\n"):ios.index("name: Wait before retrying the iPhone build's upload")]
+        wait1 = ios[ios.index("name: Wait before retrying the iPhone build's upload"):ios.index("name: Upload the iPhone build's results again")]
+        second = ios[ios.index("name: Upload the iPhone build's results again"):ios.index("name: Wait before a third try of the iPhone build's upload")]
+        wait2 = ios[ios.index("name: Wait before a third try of the iPhone build's upload"):ios.index("name: Upload the iPhone build's results a third time")]
+        third = ios[ios.index("name: Upload the iPhone build's results a third time"):ios.index("name: Upload the interface tests' result bundle")]
         self.assertIn("id: upload", first)
-        self.assertIn("continue-on-error: true", first.split("uses:")[0])
-        self.assertIn("continue-on-error: true", again.split("uses:")[0])
-        self.assertIn("steps.upload.outcome == 'failure'", again.split("uses:")[0])
-        for attempt in (first, again):
+        self.assertIn("id: upload2", second)
+        for step in (first, wait1, second, wait2, third):
+            self.assertIn("continue-on-error: true", step)
+        for step in (wait1, second):
+            self.assertIn("steps.upload.outcome == 'failure'", step)
+        for step in (wait2, third):
+            self.assertIn("steps.upload.outcome == 'failure' && steps.upload2.outcome == 'failure'", step)
+        delay1 = int(re.search(r"sleep (\d+)", wait1).group(1))
+        delay2 = int(re.search(r"sleep (\d+)", wait2).group(1))
+        self.assertGreaterEqual(delay1, 30)
+        self.assertGreater(delay2, delay1)
+        for attempt in (first, second, third):
             self.assertIn("name: ios-results", attempt)
 
     def test_every_upload_overwrites_so_that_a_rerun_of_a_job_can_upload_again(self):
@@ -274,7 +286,7 @@ class JobsTests(unittest.TestCase):
             self.assertIn(f"build/remote/{name}", collect)
         ios = self.job("ios")
         for name in ("ios-ui-summary.txt", "ios-ui.log"):
-            self.assertEqual(ios.count(f"build/remote-ios/{name}"), 2, f"both tries of the upload carry {name}")
+            self.assertEqual(ios.count(f"build/remote-ios/{name}"), 3, f"all three tries of the upload carry {name}")
 
     def test_the_iphone_job_writes_the_request_then_builds_then_runs_the_interface_tests_after_the_build(self):
         ios = self.job("ios")
