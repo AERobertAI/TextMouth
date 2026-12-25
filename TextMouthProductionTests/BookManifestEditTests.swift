@@ -566,7 +566,7 @@ final class BookManifestEditTests: XCTestCase {
             XCTAssertEqual(taken, expected, "case \(number)")
             var book = Book(title: "Harbour Pilots", format: .audio, filePath: "/nonexistent/audio", md5Hash: "pilots")
             book.details = BookDetails(taken)
-            XCTAssertEqual(manifest.detailChanges(to: book), [:], "case \(number)")
+            XCTAssertEqual(manifest.changes(to: book), [:], "case \(number)")
         }
     }
 
@@ -577,8 +577,8 @@ final class BookManifestEditTests: XCTestCase {
         book.details[.series] = "Tide  Watch"
         book.details[.seriesNumber] = "2.0"
 
-        XCTAssertEqual(AudioManifest(series: "Tide  Watch", seriesNumber: "2.0").detailChanges(to: book), [:])
-        XCTAssertEqual(AudioManifest(seriesNumber: "3").detailChanges(to: book), [.seriesNumber: "3"])
+        XCTAssertEqual(AudioManifest(series: "Tide  Watch", seriesNumber: "2.0").changes(to: book), [:])
+        XCTAssertEqual(AudioManifest(seriesNumber: "3").changes(to: book), [.seriesNumber: "3"])
     }
 
     /// TextMouth's own write of the title, while the manifest is being
@@ -1753,6 +1753,122 @@ final class BookManifestEditTests: XCTestCase {
         XCTAssertEqual(try manifestTitle(of: book), "Night Pilots")
         XCTAssertEqual(try AudioManifest.decoded(from: Data(contentsOf: manifest)).author, "Ilse Varga")
         XCTAssertEqual(editor.sessions.owed.owed(by: book.id), [])
+    }
+
+    // MARK: - Titles From Another Device (B280)
+
+    /// The world of the tests of titles from another device: a book of two tracks titled "Harbour Pilots", whose manifest
+    /// also gives a series, and sessions of its own.
+    private func makeSyncedBook(_ name: String) throws -> (world: IntegrationWorld, book: Book, sessions: BookManifestEditSessions, manifest: URL) {
+        let world = try makeIntegrationWorld(name)
+        var book = try world.makeSilentAudioBook(
+            title: "Harbour Pilots", trackDurations: [0.2, 0.2], manifest: #"{"title": "Harbour Pilots", "series": "Tide Watch"}"#
+        )
+        world.library.updateBook(id: book.id) { $0.details[.series] = "Tide Watch" }
+        book = try row(book.id, in: world)
+        let sessions = BookManifestEditSessions(owed: ManifestOwedFields(preferences: makeSandboxedPreferences(name)))
+        return (world, book, sessions, try XCTUnwrap(AudioManifestLocation.find(in: book.bookFileURL)).url)
+    }
+
+    /// `book` with the title `title`, and the series `series`, as another device's change makes its row.
+    private func changed(_ book: Book, title: String? = nil, series: String? = nil) -> Book {
+        var row = book
+        row.title = title ?? row.title
+        if let series { row.details[.series] = series }
+        return row
+    }
+
+    /// The title and the details that a look at `book` takes from its manifest; nil when it takes nothing.
+    private func taken(by sessions: BookManifestEditSessions, from book: Book) -> [Book.MetadataField: String]? {
+        guard case .adopted(let edit) = sessions.look(at: book) else { return nil }
+        var values = edit.details
+        values[.title] = edit.title
+        values[.author] = edit.author
+        return values
+    }
+
+    /// The manifest holds the old title and series until the other device's new one comes. That is no edit, at any look, and
+    /// after a relaunch too. The other device's next title comes as well while the first one's manifest is still away.
+    func testATitleFromAnotherDeviceIsNotTakenBackByTheOlderManifest() throws {
+        let (_, book, sessions, manifest) = try makeSyncedBook("Synced Title")
+        let renamed = changed(book, title: "Night Pilots", series: "Night Watch")
+        sessions.noteSynced(book, renamed)
+        XCTAssertNil(taken(by: sessions, from: renamed), "the old title was taken back")
+        let again = changed(renamed, title: "Dawn Pilots")
+        sessions.noteSynced(renamed, again)
+        let relaunched = BookManifestEditSessions(owed: ManifestOwedFields(preferences: sessions.owed.preferences))
+        XCTAssertNil(taken(by: relaunched, from: again), "the old title was taken back after a relaunch")
+        XCTAssertEqual(try manifestTitle(of: book), "Harbour Pilots", "a look wrote the manifest, which every device would then send")
+
+        // The new file comes: nothing is passed over any more, so the old title typed there is an edit.
+        try save(#"{"title": "Dawn Pilots", "series": "Night Watch"}"#, to: manifest)
+        XCTAssertNil(taken(by: relaunched, from: again))
+        XCTAssertEqual(relaunched.owed.passed(in: book.id), [:])
+        try save(#"{"title": "Harbour Pilots", "series": "Night Watch"}"#, to: manifest)
+        XCTAssertEqual(taken(by: relaunched, from: again), [.title: "Harbour Pilots"])
+    }
+
+    /// An edit that somebody made in the manifest is still taken, though another device changed the same field or another:
+    /// one made before the change came, which no look had seen, and one made after.
+    func testAnEditOfTheManifestIsTakenBesideAnotherDevicesChange() throws {
+        let (_, book, sessions, manifest) = try makeSyncedBook("Synced Title Beside Edit")
+        try save(#"{"title": "Dusk Pilots", "series": "Tide Watch"}"#, to: manifest)
+        let renamed = changed(book, title: "Night Pilots", series: "Night Watch")
+        sessions.noteSynced(book, renamed)
+        XCTAssertEqual(taken(by: sessions, from: renamed), [.title: "Dusk Pilots"], "an edit made before the change was passed over")
+
+        // As the library's row is once it took the edit.
+        let row = changed(renamed, title: "Dusk Pilots")
+        try save(#"{"title": "Dusk Pilots", "author": "Ilse Varga", "series": "Tide Watch"}"#, to: manifest)
+        XCTAssertEqual(taken(by: sessions, from: row), [.author: "Ilse Varga"], "an edit of another field was passed over")
+    }
+
+    /// An edit of the arrangement alone takes the new order, and leaves the title that another device gave the book.
+    func testAnotherOrderOfTheTracksDoesNotBringTheOldTitleBack() throws {
+        let (_, book, sessions, manifest) = try makeSyncedBook("Synced Title New Order")
+        let renamed = changed(book, title: "Night Pilots")
+        sessions.noteSynced(book, renamed)
+        try save(#"{"title": "Harbour Pilots", "series": "Tide Watch", "tracks": ["02.wav", "01.wav"]}"#, to: manifest)
+        XCTAssertEqual(taken(by: sessions, from: renamed), [:])
+        XCTAssertEqual(book.storedBookInfo()?.contentIndex?.chapters.map(\.audioFilePath), ["02.wav", "01.wav"])
+    }
+
+    /// Files that come from another device can hold a manifest older than the row, as a book downloaded before the new title's
+    /// own file is there. The row's title stands. A series that no device ever gave the book is taken from the manifest.
+    func testAnArrivingManifestOlderThanTheRowIsPassedOver() throws {
+        let (_, book, sessions, manifest) = try makeSyncedBook("Arriving Manifest")
+        var renamed = changed(book, title: "Night Pilots")
+        try save(#"{"title": "Harbour Pilots", "series": "Tide Watch", "narrator": "Ines Okafor"}"#, to: manifest)
+        sessions.noteArrived(renamed)
+        XCTAssertEqual(taken(by: sessions, from: renamed), [.narrator: "Ines Okafor"])
+        renamed.details[.narrator] = "Ines Okafor"
+        XCTAssertNil(taken(by: sessions, from: renamed))
+        XCTAssertEqual(try manifestTitle(of: book), "Harbour Pilots")
+    }
+
+    /// The title typed here is written into the manifest again when another device's file brings back the one it replaced, so
+    /// that every device gets it. One this device never had is left as it came: it may be an edit made there.
+    func testATitleTypedHereIsWrittenOverTheOldOneThatComesBack() async throws {
+        let (world, book, sessions, manifest) = try makeSyncedBook("Typed Title Comes Back")
+        _ = await retitle(book.id, to: "Night Pilots", in: world, with: sessions)
+        let renamed = try row(book.id, in: world)
+        try save(#"{"title": "Harbour Pilots", "series": "Tide Watch"}"#, to: manifest)
+        sessions.noteArrived(renamed)
+        XCTAssertNil(taken(by: sessions, from: renamed))
+        XCTAssertEqual(try manifestTitle(of: book), "Night Pilots", "the title typed here wasn't written again")
+
+        try save(#"{"title": "Dusk Pilots", "series": "Tide Watch"}"#, to: manifest)
+        sessions.noteArrived(renamed)
+        XCTAssertNil(taken(by: sessions, from: renamed))
+        XCTAssertEqual(try manifestTitle(of: book), "Dusk Pilots", "a title this device never had was written over")
+
+        // Another device's newer title: the one typed here no longer counts.
+        let again = changed(renamed, title: "Dawn Pilots")
+        sessions.noteSynced(renamed, again)
+        try save(#"{"title": "Harbour Pilots", "series": "Tide Watch"}"#, to: manifest)
+        sessions.noteArrived(again)
+        XCTAssertNil(taken(by: sessions, from: again))
+        XCTAssertEqual(try manifestTitle(of: book), "Harbour Pilots")
     }
 
     /// A field the manifest is owed is left out of the comparison of a

@@ -429,6 +429,34 @@ final class SyncLibraryHostTests: XCTestCase {
         }
     }
 
+    /// A title that comes by sync stays though the audiobook's own manifest.json still holds the old one, as it does until the
+    /// other device's file is here, and so it does when a file with the old title comes (B280).
+    func testASyncedTitleIsNotTakenBackByTheAudiobooksManifest() async throws {
+        let world = try makeIntegrationWorld("Synced Title Host")
+        let book = try world.makeSilentAudioBook(title: "Harbour Pilots", trackDurations: [0.2], manifest: #"{"title": "Harbour Pilots"}"#)
+        let source = world.library.library
+        var merged = source
+        merged.books[try XCTUnwrap(merged.books.firstIndex { $0.id == book.id })].title = "Night Pilots"
+        let applied = await world.library.applySync(makeApplication(library: merged, keys: [.book(book.id, .title)]), from: source)
+        XCTAssertEqual(applied, [.book(book.id, .title)])
+
+        /// Looks at the manifest as the launch does, and gives the title the library then has.
+        func titleAfterALook() throws -> String? {
+            if case .adopted(let edit) = BookManifestEditSessions.shared.look(at: try XCTUnwrap(world.library.bookByID(book.id))) {
+                world.library.commitManifestEdit(edit)
+            }
+            return world.library.bookByID(book.id)?.title
+        }
+        XCTAssertEqual(try titleAfterALook(), "Night Pilots", "the old manifest took the title back")
+
+        world.library.syncDidUpdateContent(
+            bookID: book.id, content: makeNewBook("Harbour Pilots").content, outcome: StoreUpdateOutcome(changedPaths: [TextMouthPaths.transcriptFileName])
+        )
+        XCTAssertEqual(try titleAfterALook(), "Night Pilots", "a manifest that came took the title back")
+        world.library.syncDidFetch(bookID: book.id, contentPath: nil)
+        XCTAssertEqual(try titleAfterALook(), "Night Pilots", "a downloaded manifest took the title back")
+    }
+
     /// Another edition's file can have another ISBN, and each device reads
     /// that for itself. The old one goes with the old file: kept, it made the
     /// new edition a copy of any book with the old ISBN in Find Duplicate

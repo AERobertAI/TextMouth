@@ -405,8 +405,13 @@ extension LibraryViewModel: SyncLibraryHost {
 
         // 3. The fields, onto the library as the move left it.
         let merge = SyncRowMerge.make(applying: application, start: start, current: library, added: added)
+        let rowsBefore = merge.changedBookIDs.compactMap(bookByID)
         if merge.library != library { library = merge.library }
         save()
+        // The manifest of an audiobook of tracks holds the old title until its new file comes, which is no edit (B280).
+        for before in rowsBefore where BookManifestEditing.mayHaveTrackFolder(before) {
+            if let after = bookByID(before.id) { BookManifestEditSessions.shared.noteSynced(before, after) }
+        }
 
         // 4. The records of the rows the merge changed or added carry the
         // merged place, whatever place the record already held.
@@ -637,8 +642,10 @@ extension LibraryViewModel: SyncLibraryHost {
             let path = book.tmbDirectory.appendingPathComponent(contentPath).path
             if book.filePath != path { updateBook(id: bookID) { $0.filePath = path } }
         }
+        guard let fetched = bookByID(bookID) else { return }
+        if BookManifestEditing.mayHaveTrackFolder(fetched) { BookManifestEditSessions.shared.noteArrived(fetched) }
         // An edit made on another device comes before the first reading here (FU26).
-        if let fetched = bookByID(bookID) { takeTravelingEditBeforeFirstReading(of: fetched) }
+        takeTravelingEditBeforeFirstReading(of: fetched)
     }
 
     /// Fetches the book `id`, which this device has yet to fetch from its web address (FR69), for
@@ -665,6 +672,7 @@ extension LibraryViewModel: SyncLibraryHost {
         if outcome.keptBothFiles {
             VoiceOverAnnouncer.announce(SyncWording.keptBothFiles(bookTitle: book.title, usesOwnFile: outcome.usesOwnFile))
         }
+        if BookManifestEditing.mayHaveTrackFolder(book) { BookManifestEditSessions.shared.noteArrived(book) }
         let readsTextAgain = outcome.readsTextAgain(ofAudiobook: content.format.isAudio)
         guard outcome.changedContent || readsTextAgain else { return }
         let path = outcome.contentPath.map { book.tmbDirectory.appendingPathComponent($0).path }
