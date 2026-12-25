@@ -391,6 +391,9 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         system.expire?()
 
         let words = OggConversionWording.stoppedBySystem(title: "Slipway")
+        // The listener's Cancel on the lock screen ends the task this way too,
+        // so the words name nobody (FU110).
+        XCTAssertFalse(words.contains("iOS"))
         let isTold = await eventually(timeout: 10) { scene.heard().contains(words) }
         XCTAssertTrue(isTold)
         XCTAssertFalse(scene.reader.isCurrentlyPlaying)

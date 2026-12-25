@@ -87,7 +87,7 @@ package struct LostRows {
             do {
                 let found = try autoreleasepool { try readEveryScript(image) }
                 if PageScripts.othersAre(in: found) { (lines, readsEveryScript) = (found, true) }
-            } catch where !lines.isEmpty {
+            } catch where !lines.isEmpty && !PDFTextRecognitionError.isStop(error) {
                 logUnread(error)
             }
         }
@@ -105,7 +105,7 @@ package struct LostRows {
                         guard let sheet = RowSheet(layout, from: print) else { return }
                         for (row, line) in sheet.placed(try read(sheet.image)) { found[row, default: []].append(line) }
                     }
-                } catch {
+                } catch where !PDFTextRecognitionError.isStop(error) {
                     logUnread(error)
                     return false
                 }

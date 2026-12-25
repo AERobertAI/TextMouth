@@ -190,12 +190,12 @@ extension NSAlert {
 // MARK: - A Question Whose Cancel Has Both Keys
 
 extension View {
-    /// Asks `question` in an alert over this view's window. Cancel comes
+    /// Asks `question`, explained by `message`, in an alert over this view's window. Cancel comes
     /// first, and Return and Escape both press it; `answer` has no key, runs
     /// `action`, and shows that it gives something up unless `isDestructive`
     /// is false. SwiftUI's own alert gives a button one key, so there a
-    /// Cancel with Return leaves Escape nothing to press. `message` says more
-    /// under the question, and `onCancel` runs when Cancel is pressed.
+    /// Cancel with Return leaves Escape nothing to press. `onCancel` runs once
+    /// Cancel is pressed.
     func alertWithSafeKeys(
         _ question: String,
         message: String = "",
@@ -217,7 +217,7 @@ extension View {
 private struct SafeKeysAlert: ViewModifier {
     /// What the alert asks.
     let question: String
-    /// What it says under the question; empty for nothing.
+    /// What it says under the question.
     let message: String
     /// Whether it is to be asked; false again once it is answered.
     @Binding var isPresented: Bool

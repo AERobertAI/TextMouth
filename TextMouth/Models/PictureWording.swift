@@ -206,12 +206,15 @@ enum PictureWording {
     }
 
     /// What a run that reached its end says: how many pictures it
-    /// described, then how many it left for another run, when it left any;
-    /// or that there was nothing to describe.
-    static func finished(described: Int, left: Int) -> String {
+    /// described, then how many it left for another run, when it left any,
+    /// and why, when text recognition stopped (B252); or that there was
+    /// nothing to describe.
+    static func finished(described: Int, left: Int, stop: TextRecognitionStop? = nil) -> String {
         guard described > 0 || left > 0 else { return nothingToDescribe }
-        let said = self.described(count: described)
-        return left > 0 ? said + " " + leftForAnotherRun(count: left) : said
+        var said = [self.described(count: described)]
+        if left > 0 { said.append(leftForAnotherRun(count: left)) }
+        if let advice = stop?.advice { said.append(advice) }
+        return SentenceWording.joined(said)
     }
 
     /// Said when the book has no picture to describe.

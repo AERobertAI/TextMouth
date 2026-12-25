@@ -828,7 +828,12 @@ extension LibraryViewModel {
                     return
                 }
                 let notReadAgain = booksNeedingCache.filter { self.readingAgainRefusal(of: $0.id) == nil }
-                self.rebuildTextCaches(books: notReadAgain, force: false, access: access) { _ in
+                self.rebuildTextCaches(books: notReadAgain, force: false, access: access) { left in
+                    // The launch's batch tells nothing else, but a listener
+                    // has to know that only quitting helps (B252).
+                    if let stop = left.recognitionStop {
+                        VoiceOverAnnouncer.announce(stop.message)
+                    }
                     // The pass has looked at every book: a copy of an edit's
                     // old text that a quit left, for a book with nothing
                     // saved since, is no use, except one whose book's
@@ -956,7 +961,10 @@ extension LibraryViewModel {
             !book.format.isAudio && !book.tmbDirectoryName.isEmpty
         }
         rebuildTextCaches(books: booksToExtract, force: true, adoptingTableCommas: true, access: access) { left in
-            completion?(Self.textReextractionOutcome(skippedInCloud: left.inCloud, heldByEdits: left.heldByEdits, unread: left.unread))
+            completion?(Self.textReextractionOutcome(
+                skippedInCloud: left.inCloud, heldByEdits: left.heldByEdits, unread: left.unread,
+                recognitionStop: left.recognitionStop
+            ))
         }
         return true
     }
@@ -1017,9 +1025,10 @@ extension LibraryViewModel {
     /// text is unchanged: “Emma”. The debug log says why." Three are named
     /// at most, and the rest counted: the whole message is heard in one go,
     /// and a listener can't skim a long list, while the debug log has a line
-    /// for every book.
+    /// for every book. When text recognition stopped (B252), what helps with
+    /// it is said after the books.
     nonisolated static func textReextractionOutcome(
-        skippedInCloud: Int, heldByEdits: Int = 0, unread: [String] = []
+        skippedInCloud: Int, heldByEdits: Int = 0, unread: [String] = [], recognitionStop: TextRecognitionStop? = nil
     ) -> OperationOutcome {
         var sentences: [String] = []
         if skippedInCloud > 0 {
@@ -1033,6 +1042,9 @@ extension LibraryViewModel {
             let names = LibraryTransitionWording.quotedTitles(unread, shorteningLongTitles: true)
             // Translators: Part of the message after Redo Text Extraction finished: books whose files TextMouth could not read again (damaged, missing, or protected, say), which keep the text they had. %1$lld is how many books, and %2$@ their titles in quotes, such as “A”, “B”, “C”, and 2 more.
             sentences.append(InterfaceText.line("libraryViewModel.textReextractionOutcome.unread", "\(number: unread.count) books couldn't be read again, so their text is unchanged: \(names). The debug log says why."))
+        }
+        if let recognitionStop {
+            sentences.append(recognitionStop.message)
         }
         guard !sentences.isEmpty else { return .success(nil) }
         return .success(SentenceWording.joined([
@@ -1087,6 +1099,7 @@ extension LibraryViewModel {
         let skips = CloudSkips(force ? .textReextraction : .textCacheUpdate)
         let held = BookTally()
         let unread = BookTally()
+        let stopped = BookTally()
         // A whole library can arrive without caches. Apply these notes in one pass,
         // avoiding a linear search and library save for every refused row.
         let refusals = OSAllocatedUnfairLock(initialState: [UUID: TextCacheUpdate.Refusal]())
@@ -1110,6 +1123,9 @@ extension LibraryViewModel {
                     isOpenInReader: isOpenInReader
                 )
             }
+            if update.recognitionStopped {
+                stopped.record(book.id)
+            }
             if let refusal = update.refusal {
                 refusals.withLock { $0[book.id] = refusal }
             }
@@ -1123,7 +1139,8 @@ extension LibraryViewModel {
             let unreadBooks = unread.books
             let left = TextCachesLeft(
                 inCloud: skips.count, heldByEdits: held.books.count,
-                unread: force && !unreadBooks.isEmpty ? books.compactMap { unreadBooks.contains($0.id) ? $0.title : nil } : []
+                unread: force && !unreadBooks.isEmpty ? books.compactMap { unreadBooks.contains($0.id) ? $0.title : nil } : [],
+                recognitionStop: stopped.books.isEmpty ? nil : .now()
             )
             // Each worker enqueues its progress before returning, so this final
             // main-queue block follows all completed-book notifications: the
@@ -1268,7 +1285,9 @@ extension LibraryViewModel {
             }
             unread.record(book.id)
             pages?.record(failure == .missing ? .skippedMissing : .failed)
-            return leftUnread(book, after: failure, error: error, stampedBefore: stamp, settling: !force, access: access)
+            var left = leftUnread(book, after: failure, error: error, stampedBefore: stamp, settling: !force, access: access)
+            left.recognitionStopped = MarkdownCacheService.saysRecognitionStopped(error)
+            return left
         }
     }
 
@@ -1467,7 +1486,8 @@ extension LibraryViewModel {
             : nil
         return TextCacheUpdate(
             summary: ContentAnalysisSummary(committed: committed, movedPlaces: generated.movedPlaces),
-            textForOpenReader: textForOpenReader
+            textForOpenReader: textForOpenReader,
+            recognitionStopped: generated.report.pdf?.recognitionStop?.worksAgain == false
         )
     }
 
@@ -2628,6 +2648,9 @@ struct TextCacheUpdate: Sendable {
     /// refused (`Book.refusedReadingNote(stampedBefore:)`, B79); nil for
     /// every other outcome.
     var refusal: Refusal?
+    /// Whether text recognition stopped on this book (B252), which the
+    /// batch tells once it is done.
+    var recognitionStopped = false
 
     /// The package identity guards against Replace Existing retaining the book ID.
     struct Refusal: Sendable {
@@ -2652,6 +2675,9 @@ struct TextCachesLeft: Sendable {
     /// The titles of those whose files couldn't be read, or whose new text
     /// couldn't be saved (B80), in the batch's order.
     var unread: [String] = []
+    /// How text recognition stopped on one of them, or on a book written
+    /// without some of its pages (B252); nil when it didn't.
+    var recognitionStop: TextRecognitionStop?
 }
 
 // MARK: - The Launch Re-read for Pages (PG09, PG16)

@@ -5,8 +5,9 @@ import TextMouthParsers
 
 // MARK: - FR115: Reading the Text TextMouth Saved, Without the Book's File
 
-/// What a text book lacks on this device while its reader shows the text
-/// TextMouth saved from its file (FR115).
+/// What a book lacks on this device while a reader has it open: for a text
+/// book, which then reads the text TextMouth saved from its file (FR115), a
+/// file of its own, or the text of some pages.
 enum MissingBookFiles: Equatable, Sendable {
     /// Its file (its EPUB, its PDF), and nothing here could download it: sync
     /// is off, or never knew the book.
@@ -18,6 +19,12 @@ enum MissingBookFiles: Equatable, Sendable {
     /// Some of an audiobook's tracks, which couldn't be downloaded (B223):
     /// the chapters that play from them, as `chapterList(_:)` writes them.
     case chapters(String)
+    /// None: the text lacks pages that text recognition stopped before
+    /// (B252), which are read when TextMouth next starts.
+    case pageTexts
+
+    /// Whether the book's own file is on this device.
+    var ownFileIsHere: Bool { self == .part || self == .pageTexts }
 }
 
 /// Why a text book whose file couldn't be downloaded can't be read from its
@@ -47,6 +54,11 @@ enum SavedTextWording {
         if case .chapters(let numbers) = missing {
             return chaptersAway(numbers, title: title, isPhone: isPhone)
         }
+        if missing == .pageTexts {
+            // Translators: Shown in a book's reader and spoken as the book opens, before "TextMouth reads those pages the next time it starts.": the book is made of pictures of pages, and the system's text recognition (OCR) stopped working before it had read them all.
+            let unread = InterfaceText.line("savedText.pageTexts", "Some pages of this book haven't been read yet, because text recognition stopped working.")
+            return SentenceWording.joined([unread, TextRecognitionStop.readsPagesLater])
+        }
         // Translators: Shown in a book's reader and spoken as the book opens, after the sentence that says the book's file isn't on this device: TextMouth reads the text it saved when the file was here.
         let reading = InterfaceText.line("savedText.reading", "TextMouth is reading the text it saved.")
         return SentenceWording.joined([lacking(missing, title: title, isPhone: isPhone), reading])
@@ -63,8 +75,8 @@ enum SavedTextWording {
                 ? InterfaceText.line("savedText.undownloadedFile.phone", "This book's file isn't on this iPhone and couldn't be downloaded.")
                 // Translators: Shown in a book's reader and spoken as the book opens. The file is the EPUB, PDF or other file the book was added from.
                 : InterfaceText.line("savedText.undownloadedFile.mac", "This book's file isn't on this Mac and couldn't be downloaded.")
-        case .part, .chapters:
-            // An audiobook's chapters have a note of their own (`note`).
+        case .part, .chapters, .pageTexts:
+            // Chapters and pages have notes of their own (`note`).
             return ReaderCloudWording.partNotOnThisMac(title: title, isPhone: isPhone)
         }
     }
@@ -145,7 +157,7 @@ extension ReaderViewModel {
         guard let missingFiles else { return nil }
         let note = SavedTextWording.note(for: missingFiles, title: book.title)
         if case .chapters = missingFiles { return note }
-        guard missingFiles != .part, FormattedBookSource.kind(of: book.format) != nil else { return note }
+        guard !missingFiles.ownFileIsHere, FormattedBookSource.kind(of: book.format) != nil else { return note }
         return SentenceWording.joined([note, SavedTextWording.picturesNeedTheFile])
     }
 
@@ -273,7 +285,7 @@ extension ReaderViewModel {
         cloudSession.missingFilesWatch = nil
         guard let missing else { return }
         DiagnosticLog.event(.storage, "READER_SAVED_TEXT: \(book.title): missing \(missing)")
-        if missing != .file { watchForMissingFiles() }
+        if missing != .file, missing != .pageTexts { watchForMissingFiles() }
         saySavedTextNote()
     }
 

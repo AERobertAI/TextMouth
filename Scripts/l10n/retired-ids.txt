@@ -44,3 +44,8 @@ phoneRow.removalMessage.synced.one
 phoneRow.removalMessage.synced.several
 metadataEditor.artistLabel
 oggConversionProgress.count
+pdfExtractionDiagnostics.problem.readLater
+textRecognitionStop.diskNearlyFull
+iWork.slide
+iWork.falseValue
+iWork.trueValue

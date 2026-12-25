@@ -10,8 +10,8 @@ import Foundation
 /// document is.
 ///
 /// What a listener hears:
-/// - each slide that is shown is a heading of level 1: its title, or
-///   "Slide 12" when it has none. A hidden slide is left out, as the show
+/// - each slide that is shown is a heading of level 1 that says its number
+///   and its title (`SlideWording.heading(number:title:)`). A hidden slide is left out, as the show
 ///   leaves it out;
 /// - each slide is a page, labelled with its number in the deck (hidden
 ///   slides counted), so Go to Page 12 is "slide 12" as the lecturer says
@@ -56,7 +56,7 @@ package enum SlideBookWriter {
         let title = tidied(slide.title)
         var heading = RTFParagraph()
         if beginsWithPageBreak { heading.inlines.append(.pageBreak(slide.number)) }
-        heading.inlines.append(words(title.isEmpty ? SlideWording.slide(number: slide.number) : title))
+        heading.inlines.append(words(SlideWording.heading(number: slide.number, title: title)))
 
         var result: [RTFBlock] = [.heading(heading, level: 1)]
         result += slide.blocks.flatMap(blocks(of:))
