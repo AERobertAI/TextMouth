@@ -325,6 +325,8 @@ This is how the iPhone team builds and runs the app there.
     - In the sandbox, `TEXTMOUTH_UI_LARGE_ARCHIVE` gives a file name, and the question about a large archive asks about it, with no archive opened.
     - In the sandbox, `TEXTMOUTH_UI_CONVERSION` gives a book's title, and the Library shows that book's audio being converted, with nothing converted.
     - In the simulator's test sandbox, `TEXTMOUTH_UI_KEYS` names an empty temporary folder by its absolute path; each key going down leaves a file there that says whether it counted as free, and what each screen that takes shortcuts answered before and after.
+    - In the simulator's test sandbox, `TEXTMOUTH_UI_LOG` names an empty temporary folder by its absolute path, which gets a file for each line of the app's log, the seconds since 1970 in front.
+      With `TEXTMOUTH_TRACE_LOG=1` the trace lines come too.
     - In the simulator's test sandbox, `TEXTMOUTH_UI_SHEET_ESCAPES` names an empty temporary folder by its absolute path.
       The three-sheet test counts one file for each Escape action.
       Each file says which route answered, `window` or `application`.
