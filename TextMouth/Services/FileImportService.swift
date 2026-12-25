@@ -749,8 +749,8 @@ struct ZipImportResult {
     var skippedDuplicates = 0
     /// Whether one of those may not be there after all: the library's row has
     /// its checksum, and the book's files couldn't show that they are that
-    /// file, or have another one (B254). The ZIP is then neither deleted nor
-    /// offered for deletion.
+    /// file (B254); or it is a package, whose notes and places nothing has
+    /// compared. The ZIP is then neither deleted nor offered for deletion.
     var skippedUnproven = false
     /// The files the batch passed over as no book TextMouth imports, which
     /// the alert of a batch that found no book names by kind.
@@ -782,6 +782,7 @@ struct ZipImportResult {
     /// (`failureSummary`), which a listener is then not told otherwise.
     var hasSummary: Bool {
         !failures.isEmpty || !incompleteBooks.isEmpty || !notices.isEmpty || cancellation != nil
+            || (skippedUnproven && !books.isEmpty)
     }
 
     /// What the library's alert says about the batch: where it stopped, when
@@ -789,7 +790,8 @@ struct ZipImportResult {
     /// the books missing other parts; the PDFs with pages that could not be
     /// read; then what else the books' imports had to tell (`notices`). A
     /// cancelled batch, or one with books that are incomplete or lack sound,
-    /// also says the original ZIP was kept. Nil when every file imported in
+    /// also says the original ZIP was kept, and one that skipped a book which
+    /// may not be in the library says why. Nil when every file imported in
     /// full with nothing to tell and the batch ran to its end.
     var failureSummary: String? {
         var sections: [String] = []
@@ -830,7 +832,12 @@ struct ZipImportResult {
         }
         var lines = [SentenceWording.joined(sentences)] + ImportedBookNotice.lines(for: notices)
         // The original's notice is a paragraph of its own.
-        if !incompleteBooks.isEmpty || lacksSound || cancellation != nil { lines.append(Self.originalKeptSentence) }
+        if !incompleteBooks.isEmpty || lacksSound || cancellation != nil {
+            lines.append(Self.originalKeptSentence)
+        } else if skippedUnproven {
+            // Translators: Last sentence of the alert about a ZIP batch: the ZIP file was neither deleted nor offered for deletion, although the setting After Importing a Book asks for that, because a book in it was skipped as already in the library and TextMouth could not check that the library really has all of it.
+            lines.append(InterfaceText.line("zipImportResult.originalKeptUnproven", "The original file was kept, because TextMouth couldn't make sure that your library already has everything in it."))
+        }
         return lines.joined(separator: "\n")
     }
 
@@ -3113,8 +3120,9 @@ enum FileImportService {
             }
             if isKnownChecksum || isListedBook {
                 skippedDuplicates += 1
-                // The package of a listed book whose file is another one.
-                if !isKnownChecksum { skippedUnproven = true }
+                // A package can hold another file of the listed book, and
+                // places, notes and an edited text of its own.
+                if package != nil { skippedUnproven = true }
                 progress?(.importing(done: number, total: total, skippedDuplicate: true))
                 continue
             }

@@ -635,7 +635,8 @@ final class ZIPImportTests: XCTestCase {
     /// A zipped package whose book the library already lists, by its ID (as
     /// Replace Existing's old copy records its replacement's, and a feed
     /// item's package its item's) or by its checksum, is skipped as a
-    /// duplicate: no failure, and no copy of it in the library.
+    /// duplicate: no failure, and no copy of it in the library. Its notes and
+    /// places may be nowhere else, so the archive is never deleted (B254).
     func testAZippedPackageOfAListedBookIsSkippedByItsIDOrItsChecksum() throws {
         let package = try makeTextPackage(named: "Listed.tmb", title: "Gear Inches")
         removeLibraryCopiesAfterTheTest(of: package.bookID)
@@ -649,6 +650,7 @@ final class ZIPImportTests: XCTestCase {
             XCTAssertEqual(result.books, [])
             XCTAssertEqual(result.failures, [])
             XCTAssertEqual(result.skippedDuplicates, 1)
+            XCTAssertTrue(result.keepsOriginal)
         }
         XCTAssertEqual(Self.libraryCopies(of: package.bookID), [])
     }

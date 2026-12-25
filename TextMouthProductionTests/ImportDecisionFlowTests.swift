@@ -107,6 +107,10 @@ final class ImportDecisionFlowTests: XCTestCase {
 
         XCTAssertEqual(scene.model.library.books.map(\.title).sorted(), ["Atlas of Tides", "Primer of Sails"])
         XCTAssertTrue(FileManager.default.fileExists(atPath: archive.path), "the archive went")
+        XCTAssertEqual(scene.model.errorMessage, """
+            Imported 1 book.
+            The original file was kept, because TextMouth couldn't make sure that your library already has everything in it.
+            """)
     }
 
     /// While the user reads the first copy's question, a second copy

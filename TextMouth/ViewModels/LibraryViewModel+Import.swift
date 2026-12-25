@@ -1093,10 +1093,13 @@ extension LibraryViewModel {
     /// was kept and why (`ImportedBook.originalKeptNotice`). Nil when there
     /// is nothing to tell.
     private func importWarning(for imported: ImportedBook, request: ImportRequest) -> String? {
-        if let warning = imported.warning { return warning }
-        guard request.appliesAfterImportingBehavior,
-              configService.config.importDeleteBehavior != .keepOriginal else { return nil }
-        return imported.originalKeptNotice
+        imported.warning ?? (mayLetOriginalGo(request) ? imported.originalKeptNotice : nil)
+    }
+
+    /// Whether the "After Importing a Book" preference deletes the originals
+    /// of `request` or asks about them, so that one kept has to be told of.
+    private func mayLetOriginalGo(_ request: ImportRequest) -> Bool {
+        request.appliesAfterImportingBehavior && configService.config.importDeleteBehavior != .keepOriginal
     }
 
     /// Publish a batch result while retaining an archive that still contains
@@ -1139,6 +1142,7 @@ extension LibraryViewModel {
             notices: result.notices.filter { acceptedIDs.contains($0.bookID) }, lacksSound: result.lacksSound,
             incompleteBooks: result.incompleteBooks, cancellation: result.cancellation,
             skippedDuplicates: result.skippedDuplicates + (result.books.count - acceptedBooks.count),
+            skippedUnproven: result.skippedUnproven && mayLetOriginalGo(request),
             nonBookFiles: result.nonBookFiles
         )
         progressResult.notices.forEach { $0.log() }
