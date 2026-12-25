@@ -789,10 +789,42 @@ struct StoredBookRecord {
     /// The record in the package at `tmbDir`. Throws when bookInfo.json is
     /// missing or cannot be read, as `BookInfo.load(from:)` does.
     static func read(from tmbDir: URL) throws -> StoredBookRecord {
-        let info = try BookInfo.loadRecordFile(from: tmbDir)
-        return StoredBookRecord(
-            info: info,
-            keepsContentIndex: info.contentIndex != nil || BookInfo.hasContentIndexFile(in: tmbDir)
-        )
+        try holding(BookInfo.loadRecordFile(from: tmbDir), in: tmbDir)
+    }
+
+    /// `info`, the record in the package at `tmbDir`, with whether that package keeps a content index.
+    private static func holding(_ info: BookInfo, in tmbDir: URL) -> StoredBookRecord {
+        StoredBookRecord(info: info, keepsContentIndex: info.contentIndex != nil || BookInfo.hasContentIndexFile(in: tmbDir))
+    }
+
+    /// The record in the package at `tmbDir` that a save is about to write over, for every save of one (B262); nil when
+    /// there is none, or a damaged one.
+    ///
+    /// A damaged record is set aside first, since the library's row, which stands in for it, holds most of a record and not
+    /// all. Its copy has the name of a record kept beside a later save (`PackageFileNames.isKeptMetadataCopy`): it stays on
+    /// this device, goes along into a new download's package, and is listed among the book's kept copies. The same bytes
+    /// are kept once, however often a save is tried. Of one that holds nothing, as a power cut leaves it, no copy is made.
+    /// - Throws: Why a record that is there can't be read now, as one only in the cloud, one TextMouth has no permission
+    ///   for, or one on a disk that is gone. It can be whole, so nothing is to be written over it. And that a damaged one
+    ///   could not be set aside.
+    static func toReplace(in tmbDir: URL) throws -> StoredBookRecord? {
+        let file = TextMouthPaths.bookInfoPath(in: tmbDir)
+        let bytes: Data
+        do {
+            bytes = try Data(contentsOf: file)
+        } catch where BookCloudStorageService.isMissingItem(error) {
+            return nil
+        }
+        do {
+            return try holding(BookInfo.decodeRecordFile(bytes), in: tmbDir)
+        } catch {
+            guard bytes.contains(where: { $0 != 0 }) else { return nil }
+            let copy = SavedFile.preserveUnusable(
+                file, bytes: bytes, because: error.localizedDescription, logging: "BOOK_RECORD_DAMAGED", in: .storage,
+                standIn: "the library's row stands in for it", marker: PackageFileNames.keptTextCopyMarker // l10n: no (debug log text)
+            )
+            guard copy != nil else { throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: file.path]) }
+            return nil
+        }
     }
 }

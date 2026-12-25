@@ -1708,8 +1708,9 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// in the book's own package: for a copy of that package, as a
     /// data-directory move writes each staged copy's record
     /// (`DataDirectoryMigrator`). The record it replaces is read without its
-    /// content index (`StoredBookRecord`), or is nil when there is none or
-    /// it cannot be read, and the package keeps its content index file as
+    /// content index, and a damaged one is set aside
+    /// (`StoredBookRecord.toReplace(in:)`); one that is there but can't be
+    /// read now fails the save. The package keeps its content index file as
     /// it is unless `contentIndex` replaces it. `movedToLibrary` is the time
     /// Move to Library… made the book the library's own, which the record
     /// notes (`BookMetadata.movedToLibrary`, risk 4); nil keeps the note
@@ -1721,7 +1722,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         inPackageAt tmbDir: URL,
         notingMoveToLibraryAt movedToLibrary: Date? = nil
     ) throws -> Data {
-        let stored = try? StoredBookRecord.read(from: tmbDir)
+        let stored = try StoredBookRecord.toReplace(in: tmbDir)
         return try bookInfo(replacing: stored, contentIndex: contentIndex, notingMoveToLibraryAt: movedToLibrary)
             .saveRecord(to: tmbDir)
     }

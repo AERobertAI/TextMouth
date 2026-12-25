@@ -128,6 +128,87 @@ final class BookRecordFailureReportingTests: XCTestCase {
         XCTAssertFalse(center.hasUnsavedChanges)
     }
 
+    // MARK: - A Damaged Record (B262)
+
+    /// The three ways a book's record is saved: the library's save, an analysis merged into it, and the save that goes with
+    /// a move of the package. Each throws or reports what stops it.
+    private static let saves: [(name: String, run: @Sendable (Book) throws -> Void)] = [
+        ("the library's save", { book in
+            LibraryPersistenceService.saveBookInfo(for: book)
+            LibraryPersistenceService.flushPendingSave()
+        }),
+        ("an analysis", { book in
+            let index = BookContentIndex.build(fromChapters: [Chapter(title: "Chapter", text: "Damage fixture")], format: .txt)
+            _ = try LibraryPersistenceService.saveContentAnalysis(for: book, index: index, cacheFormatVersion: nil)
+        }),
+        ("a move's save", { try $0.saveBookInfoThrowing() }),
+    ]
+
+    /// The copies kept of `book`'s record, by name, with what each holds.
+    private func keptRecords(of book: Book) throws -> [String: Data] {
+        let names = try FileManager.default.contentsOfDirectory(atPath: book.tmbDirectory.path)
+            .filter { $0.hasPrefix(TextMouthPaths.bookInfoFileName) && $0 != TextMouthPaths.bookInfoFileName }
+        return try Dictionary(uniqueKeysWithValues: names.map { ($0, try Data(contentsOf: book.tmbDirectory.appendingPathComponent($0))) })
+    }
+
+    /// A damaged record is set aside before a save writes a new one, whichever save it is, once for each damage and not for
+    /// each save. The copy is one of the book's kept copies: no part of the book, and never sent to the user's other
+    /// devices. A power cut's zeros leave nothing to keep.
+    @MainActor
+    func testADamagedRecordIsSetAsideBeforeASaveReplacesIt() throws {
+        let center = cleanSharedFailureCenter()
+        for save in Self.saves {
+            let book = try makePackagedBook("Damaged Margins")
+            let record = TextMouthPaths.bookInfoPath(in: book.tmbDirectory)
+            let cutShort = try Data(contentsOf: record).prefix(60)
+            try cutShort.write(to: record)
+            for _ in 0..<3 { try save.run(book) }
+
+            XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.bookID, book.id, save.name)
+            let kept = try keptRecords(of: book)
+            XCTAssertEqual(Array(kept.values), [cutShort], save.name)
+            for name in kept.keys {
+                XCTAssertTrue(PackageFileNames.isKeptCopy(name), name)
+                XCTAssertFalse(PackageFileNames.isPackageContentName(name), name)
+                XCTAssertTrue(StoreBackup.isLeftOut(name), name)
+            }
+
+            // The same damage again is known by its bytes, and another is not.
+            for damage in [cutShort, Data("{\"metadata\": 7}".utf8), Data(), Data(count: 4_096)] {
+                try damage.write(to: record)
+                try save.run(book)
+                XCTAssertNoThrow(try BookInfo.load(from: book.tmbDirectory), save.name)
+            }
+            XCTAssertEqual(Set(try keptRecords(of: book).values), [cutShort, Data("{\"metadata\": 7}".utf8)], save.name)
+        }
+        XCTAssertFalse(center.hasUnsavedChanges)
+    }
+
+    /// A record that is there and can't be read now can be whole: no save writes over it, sets it aside, or takes it for
+    /// none. The failure is told, and Try Again saves the book once the record can be read.
+    @MainActor
+    func testARecordThatCantBeReadNowIsNeverSavedOver() throws {
+        let center = cleanSharedFailureCenter()
+        for save in Self.saves {
+            var book = try makePackagedBook("Locked Margins")
+            let record = TextMouthPaths.bookInfoPath(in: book.tmbDirectory)
+            let whole = try Data(contentsOf: record)
+            XCTAssertEqual(chmod(record.path, 0o000), 0)
+            book.readingPosition = ReadingPosition(chapterIndex: 2, characterOffset: 17)
+
+            var refusal: Error?
+            do { try save.run(book) } catch { refusal = error }
+
+            XCTAssertTrue(refusal != nil || center.outstandingFailures().map(\.key) == [.book(book.id)], "\(save.name) told of no failure")
+            XCTAssertEqual(chmod(record.path, 0o644), 0)
+            XCTAssertEqual(try Data(contentsOf: record), whole, save.name)
+            XCTAssertEqual(try keptRecords(of: book), [:], save.name)
+        }
+
+        _ = recordingAnnouncements { center.retry(.bookRecord) }
+        XCTAssertFalse(center.hasUnsavedChanges)
+    }
+
     // MARK: - Books Leaving the Library
 
     /// A book whose record could not be saved has nothing left to save once
