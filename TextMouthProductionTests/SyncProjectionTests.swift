@@ -384,6 +384,35 @@ final class SyncProjectionTests: XCTestCase {
         }
     }
 
+    /// Every value that a row keeps because this TextMouth can't read it is written back as it was: the choice of FR95
+    /// was kept so and never written. It is still there once the row has taken the later place of its record, as another
+    /// Mac sharing the library writes one. The record names none of these values, and no choice was made.
+    func testEveryValueThatCannotBeReadIsWrittenBack() throws {
+        let encoder = JSONEncoder(), decoder = JSONDecoder()
+        var row = Fixtures.book()
+        row.readingPosition = ReadingPosition(chapterIndex: 0, characterOffset: 5)
+        let stored = try decoder.decode([String: JSONValue].self, from: encoder.encode(row))
+        let future = JSONValue.array([.object(["later": .integer(1)])])
+        var kept: Set<String> = []
+        for name in Book.knownKeyNames {
+            var changed = stored
+            changed[name] = future
+            // Some fields fail the row, such as its title, and some are only repaired, such as its counts.
+            guard var read = try? decoder.decode(Book.self, from: encoder.encode(changed)), read.unreadableFields[name] != nil else { continue }
+            kept.insert(name)
+            XCTAssertEqual(try decoder.decode([String: JSONValue].self, from: encoder.encode(read))[name], future, name)
+
+            var record = read.makeBookInfo()
+            record.state.readingPosition?.characterOffset = 90
+            record.state.readingPosition?.lastUpdated.addTimeInterval(3_600)
+            XCTAssertTrue(read.takeStandingReadingState(of: record), name)
+            XCTAssertEqual(read.readingPosition?.characterOffset, 90, name)
+            XCTAssertEqual(try decoder.decode([String: JSONValue].self, from: encoder.encode(read))[name], future, "\(name), at a later place")
+        }
+        let ofTheReadingState: Set = ["localWPM", "localPitch", "skippedHeadings", "waitingSkippedHeadings", "formattedTextScope"]
+        XCTAssertTrue(kept.isSuperset(of: ofTheReadingState.union(["details", "handEdits", "webSource"])), "kept: \(kept.sorted())")
+    }
+
     /// The newer reader's hand-edit flags must survive an older
     /// reader marking a different field, in their original order.
     func testUnknownHandEditedNamesSurviveAnotherEdit() throws {
