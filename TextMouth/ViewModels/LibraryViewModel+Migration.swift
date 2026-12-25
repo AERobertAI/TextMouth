@@ -307,9 +307,15 @@ extension LibraryViewModel {
     /// Only a file found missing counts as missing (FR02). A check that met
     /// a dataless folder, or a package that is itself in the cloud, decides
     /// nothing: the book keeps its row as it is, and is counted in `skips`.
+    ///
+    /// A file that is here is unlocked where an older TextMouth left it locked
+    /// (`unlockFile(of:)`). A package can hold other locked files, which no row
+    /// names, such as an audiobook's tracks. They can be thousands, so those
+    /// are looked at in the background (`unlockPackages(of:)`).
     private func repairStaleFilePaths(access: MaintenanceFileAccess, skips: CloudSkips) -> Bool {
         var books = library.books
         var changed = false
+        var booksOfManyFiles: [Book] = []
         for i in books.indices {
             let book = books[i]
             guard !book.tmbDirectoryName.isEmpty else { continue }
@@ -322,7 +328,12 @@ extension LibraryViewModel {
                 }
                 return found
             }
-            guard presence(of: book.bookFileURL) == .absent else { continue }
+            let found = presence(of: book.bookFileURL)
+            if found == .present {
+                Self.unlockFile(of: book)
+                if [.audio, .daisy, .rtfd, .braille].contains(book.format) { booksOfManyFiles.append(book) }
+            }
+            guard found == .absent else { continue }
             var row = book
             row.nameFile(in: book.tmbDirectory)
             guard row.filePath != book.filePath else { continue }
@@ -335,8 +346,38 @@ extension LibraryViewModel {
             books[i] = row
             changed = true
         }
+        if !booksOfManyFiles.isEmpty {
+            Task.detached(priority: .utility) { [booksOfManyFiles] in Self.unlockPackages(of: booksOfManyFiles) }
+        }
         if changed { library.books = books }
         return changed
+    }
+
+    /// Unlocks the file of `book`, or its folder, in its package (FU97).
+    /// TextMouth 0.6.10 and earlier copied a file locked in the Finder with its
+    /// lock, and such a copy can't be changed, replaced, or deleted. Nothing
+    /// else about the file changes, and one that isn't locked costs one look.
+    nonisolated static func unlockFile(of book: Book) {
+        let file = book.bookFileURL
+        guard SavedFile.isLocked(file), isOwn(file, of: book) else { return }
+        SavedFile.unlock(file)
+    }
+
+    /// Unlocks every such file in the packages of `books` (FU97).
+    nonisolated static func unlockPackages(of books: [Book]) {
+        DatalessFiles.withoutDownloading {
+            for book in books where isOwn(book.tmbDirectory, of: book) { SavedFile.unlockAll(in: book.tmbDirectory) }
+        }
+    }
+
+    /// Whether `url` is the package of `book` in the library, or lies in it,
+    /// with no symbolic link there nor on the way from the library's folder:
+    /// behind one could be the listener's own file, which stays locked.
+    private nonisolated static func isOwn(_ url: URL, of book: Book) -> Bool {
+        let library = TextMouthPaths.libraryDir.standardizedFileURL
+        let package = book.tmbDirectory.standardizedFileURL.path, path = url.standardizedFileURL.path
+        guard package.hasPrefix(library.path + "/"), path == package || path.hasPrefix(package + "/") else { return false }
+        return url.resolvingSymlinksInPath().path == library.resolvingSymlinksInPath().path + path.dropFirst(library.path.count)
     }
 
     /// Moves the books recorded without a package into packages

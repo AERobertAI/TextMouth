@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The startup repair in a cloud library (FR02): it runs with dataless files
 /// left in the cloud, and nothing is moved, rewritten, adopted, separated,
@@ -284,6 +285,80 @@ final class CloudMaintenanceRepairTests: CloudMaintenanceTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: original.path))
         XCTAssertFalse(model.showError, "an alert was shown")
         XCTAssertEqual(logLineCount(skipLine(.startupRepair, count: 1)), skipLinesBefore + 1)
+    }
+
+    // MARK: - Locked Files
+
+    /// A book that an older TextMouth imported from a file locked in the
+    /// Finder is unlocked at launch (FU97), with its bytes and its date as they
+    /// were, so the sync doesn't take it for changed.
+    @MainActor
+    func testALockedBookIsUnlockedAtLaunch() throws {
+        let book = try makePackagedBook()
+        let file = book.bookFileURL
+        let bytes = contents(of: file), date = StoreFetch.modified(file)
+        try lock(file)
+        let model = makeModel(with: [book])
+
+        model.migrateOldBooksIfNeeded(access: cloud.access)
+
+        XCTAssertFalse(SavedFile.isLocked(file))
+        XCTAssertEqual(contents(of: file), bytes)
+        XCTAssertEqual(StoreFetch.modified(file), date)
+        XCTAssertEqual(model.bookByID(book.id), book)
+    }
+
+    /// Only a file in the book's own package is unlocked, never one of the
+    /// listener's that the package or the row leads to (FU97).
+    func testAListenersOwnFileStaysLocked() throws {
+        let outside = try makeSandboxDirectory("locked-original")
+        let original = outside.appendingPathComponent("source.md")
+        try Data("# Mine".utf8).write(to: original)
+        try lock(original)
+
+        // The row names a file outside its package.
+        var astray = try makePackagedBook(title: "Astray")
+        astray.filePath = original.path
+        // The package holds a link to one.
+        let linked = try makePackagedBook(title: "Linked File")
+        try FileManager.default.removeItem(at: linked.bookFileURL)
+        try FileManager.default.createSymbolicLink(at: linked.bookFileURL, withDestinationURL: original)
+        // The package is itself a link to the folder that holds one.
+        var elsewhere = try makePackagedBook(title: "Linked Package")
+        elsewhere.tmbDirectoryName = "Linked-\(UUID().uuidString).tmb"
+        try FileManager.default.createSymbolicLink(atPath: elsewhere.tmbDirectory.path, withDestinationPath: outside.path)
+        elsewhere.filePath = elsewhere.tmbDirectory.appendingPathComponent("source.md").path
+
+        for book in [astray, linked, elsewhere] {
+            LibraryViewModel.unlockFile(of: book)
+            LibraryViewModel.unlockPackages(of: [book])
+            XCTAssertTrue(SavedFile.isLocked(original), book.title)
+        }
+    }
+
+    /// The tracks of an audiobook are unlocked too, which no row names (FU97).
+    func testLockedTracksAreUnlockedInTheirPackage() throws {
+        var book = try makePackagedBook()
+        let tracks = book.tmbDirectory.appendingPathComponent("audio/Side A", isDirectory: true)
+        try FileManager.default.createDirectory(at: tracks, withIntermediateDirectories: true)
+        let track = tracks.appendingPathComponent("01.mp3")
+        try Data("sound".utf8).write(to: track)
+        book.format = .audio
+        book.filePath = book.tmbDirectory.appendingPathComponent("audio").path
+        try lock(track)
+        try lock(tracks)
+
+        LibraryViewModel.unlockPackages(of: [book])
+
+        XCTAssertFalse(SavedFile.isLocked(tracks))
+        XCTAssertFalse(SavedFile.isLocked(track))
+    }
+
+    /// Locks `item` as the Finder's Get Info does, until the test ends.
+    private func lock(_ item: URL) throws {
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: item.path)
+        addTeardownBlock { SavedFile.unlock(item) }
+        XCTAssertTrue(SavedFile.isLocked(item))
     }
 
     // MARK: - Downloads Off
