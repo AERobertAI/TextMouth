@@ -650,12 +650,16 @@ final class SyncChangedContentTests: XCTestCase {
         XCTAssertEqual(manifests(world).count, 1)
         XCTAssertTrue(world.phone.host.updates.isEmpty)
 
-        // The book has something new as well, whose copy leaves out the files that are there by name.
-        try whole.prefix(9).write(to: copy)
-        try write("{\"segments\":[]}", as: Name.transcript, in: world.macPackage)
-        let (changed, _) = try restartMac(of: world)
-        await sync(changed)
-        XCTAssertEqual(try Data(contentsOf: copy), whole, "not looked for in a book that changed")
+        // The backup passes an open book by, and its copy of one with something new leaves out the files there by name.
+        for isOpen in [true, false] {
+            try whole.prefix(9).write(to: copy)
+            try write("{\"segments\":[]}", as: Name.transcript, in: world.macPackage)
+            let (mac, folder) = try restartMac(of: world)
+            mac.host.busy = isOpen ? [world.bookID] : []
+            folder.setArrivesWhenRead(true)
+            await sync(mac)
+            XCTAssertEqual(try Data(contentsOf: copy), whole, "not looked for in \(isOpen ? "an open book" : "a book that changed")")
+        }
     }
 
     /// The name of the copy that the sync folder has of the file of the book whose package is `package`.

@@ -1137,10 +1137,8 @@ struct SyncCenterEnvironment {
                         await self.noteBackupDone(next.bookID)
                     }
                 }
-                if await self.takeLookForDamage() {
+                if let packages = await self.packagesToLookAtForDamage() {
                     var couldEnd = true
-                    // The books that had something new too: their copies left out each file whose name is in the folder.
-                    let packages = scan.unchanged.merging(scanned.map { ($0.bookID, $0.package) }) { package, _ in package }
                     for (bookID, package) in packages {
                         do {
                             try Task.checkCancellation()
@@ -1190,11 +1188,16 @@ struct SyncCenterEnvironment {
         awaitingUpload[id] = waiting
     }
 
-    /// Whether to look for damaged copies now. The backups after this one then don't, unless they are to (`damageLookDue`).
-    private func takeLookForDamage() -> Bool {
-        guard let due = damageLookDue, environment.now() >= due else { return false }
+    /// The packages of the books to look for damaged copies of now, or nil when no look is due (`damageLookDue`). Every book
+    /// that the backup copies is among them: one that is open too, whose own files a look only reads, and one with something
+    /// new, whose copy leaves out each file that the sync folder has by name.
+    private func packagesToLookAtForDamage() -> [(bookID: UUID, package: URL)]? {
+        guard let host, let due = damageLookDue, environment.now() >= due else { return nil }
         damageLookDue = nil
-        return true
+        return host.library.libraryBooks.filter { !$0.staysOffSyncBackup }.compactMap { book in
+            let package = host.syncPackage(of: book)
+            return package.isPackage ? (book.id, package.url) : nil
+        }
     }
 
     /// Notes a look for damaged copies that ended, or that met one it couldn't read or replace: the next is then due after a
@@ -1234,13 +1237,11 @@ struct SyncCenterEnvironment {
     }
 
     /// What the backup's scan found: the books to back up, the books whose package holds another version
-    /// than the one recorded, which take that version (`StoreBackupLook.holdsAnotherVersion`), the packages of
-    /// the books with nothing new, and the books never copied whose files hold nothing
-    /// (`StoreBackup.isEmptiedBook`), which stay off the backup (B174).
+    /// than the one recorded, which take that version (`StoreBackupLook.holdsAnotherVersion`), and the books
+    /// never copied whose files hold nothing (`StoreBackup.isEmptiedBook`), which stay off the backup (B174).
     private struct BackupScan {
         var candidates: [BackupCandidate] = []
         var otherVersions: [SyncContentUpdate] = []
-        var unchanged: [UUID: URL] = [:]
         var emptied: Set<UUID> = []
     }
 
@@ -1283,7 +1284,6 @@ struct SyncCenterEnvironment {
                         rowIsAudio: row.changesKind ? row.book.format.isAudio : nil
                     ) {
                     case .unchanged:
-                        rest.unchanged[row.bookID] = row.package
                         continue
                     case .holdsAnotherVersion:
                         if let content = contents[row.bookID] {
