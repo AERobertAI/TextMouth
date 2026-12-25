@@ -200,10 +200,11 @@ final class VoiceOverFocusTriggerView: NSView {
 ///   keyboard where it follows no request, or would say the control twice (`keyboardMayLead(to:in:)`). A missing landing allows one retry.
 /// - **A marked control comes into a window VoiceOver is already in** (a book that has loaded, the row after a deleted
 ///   one): VoiceOver is asked at once, since no landing of its own will follow.
-/// - **A sheet closes** whose control asked for it (`returnsVoiceOverOnClose`: Headings and the Sleep Timer). The
-///   element VoiceOver stood on when the sheet began is remembered, and if VoiceOver comes back elsewhere it is asked
-///   to go there; if that element has gone, to the window's marked control. After any other sheet nothing is
-///   asked, as before.
+/// - **A sheet closes** whose control asked for it (`returnsVoiceOverOnClose`: Headings, the Sleep Timer, Bookmarks and
+///   Search in Book). The element VoiceOver stood on when the sheet began is remembered, and if VoiceOver comes back elsewhere,
+///   as macOS brings it beside a text, which can't have the keyboard, it is asked to go there; if that element has gone, to the
+///   window's marked control. After any other sheet nothing is asked, nor when a bookmark or a search result closed it
+///   (`listenerChose(inSheetOver:)`).
 ///
 /// A key or mouse press in the window ends its arrival: VoiceOver is then the listener's.
 @MainActor
@@ -659,6 +660,12 @@ final class VoiceOverLanding: NSObject {
     func voiceOverReturns(afterSheet sheet: NSWindow) {
         returningSheets.add(sheet)
         if let beneath = sheet.sheetParent { windowsToReturnTo.add(beneath) }
+    }
+
+    /// The sheet over `window` closes because the listener chose a place of the book in it, such as a bookmark: VoiceOver isn't seen
+    /// back to where it stood, and comes where macOS brings it. A request then could cut off what is said of the new place.
+    func listenerChose(inSheetOver window: NSWindow) {
+        windowsToReturnTo.remove(window)
     }
 
     /// A sheet begins over `window`: the element VoiceOver stands on there is where it should return, or the one it was still on

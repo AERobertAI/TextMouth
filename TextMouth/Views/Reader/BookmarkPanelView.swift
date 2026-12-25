@@ -256,7 +256,9 @@ struct BookmarkPanelView: View {
             items: rows,
             id: \.bookmark.id,
             rowHeight: 60,
-            landing: LongListLanding(row: requestedBookmark, request: focusRequest.serial, takesKeyboard: true),
+            landing: LongListLanding(
+                row: requestedBookmark, request: focusRequest.serial, takesKeyboard: true, returnsVoiceOverOnClose: true
+            ),
             rotorName: Self.title,
             rotorLabel: { $0.bookmarkAccessibilityLabel },
             describe: { row in
@@ -383,6 +385,7 @@ struct BookmarkPanelView: View {
         switch command {
         case .goTo:
             viewModel.navigateToBookmark(bookmark)
+            viewModel.placeWasChosenInSheet()
             dismiss()
         case .editNote:
             noteText = bookmark.label
@@ -936,7 +939,9 @@ private struct RequestedVoiceOverFocus: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .modifier(InitialVoiceOverFocusModifier(isTarget: isTarget, takesKeyboard: takesKeyboard))
+            .modifier(InitialVoiceOverFocusModifier(
+                isTarget: isTarget, returnsVoiceOverOnClose: true, takesKeyboard: takesKeyboard
+            ))
             .id(isTarget ? request.serial : 0)
     }
 }

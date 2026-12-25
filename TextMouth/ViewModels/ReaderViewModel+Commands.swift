@@ -29,6 +29,15 @@ extension ReaderViewModel {
         formattedText.goToSpokenPassage()
     }
 
+    /// The Mac's Bookmarks or Search in Book closes because the listener
+    /// chose a place in it: VoiceOver comes where macOS brings it, and isn't
+    /// seen back to where it stood, as after Escape (FU102).
+    func placeWasChosenInSheet() {
+        #if os(macOS)
+        if let hostWindow { VoiceOverLanding.shared.listenerChose(inSheetOver: hostWindow) }
+        #endif
+    }
+
     /// Play from VoiceOver's place (FR78): plays from the paragraph
     /// VoiceOver is on in this reader's formatted text, when the book is
     /// paused and the person has the setting on
