@@ -387,13 +387,13 @@ extension LibraryViewModel {
         }
     }
 
-    /// Looks, in the background, at every book's file for a password, so the
-    /// launch's passes and the list find the answers kept (they are saved
-    /// in this Mac's caches, so a later launch looks only at files that
-    /// changed), and then redraws the list if a row begins or stops saying
-    /// "Locked" (FR41).
-    func lookForProtectedBooks() {
-        let books = library.books
+    /// Looks, in the background, at the file of each of `books`, or of every
+    /// book, for a password, so the launch's passes and the list find the
+    /// answers kept (they are saved in this Mac's caches, so a later launch
+    /// looks only at files that changed), and then redraws the list if a row
+    /// begins or stops saying "Locked" (FR41).
+    func lookForProtectedBooks(among books: [Book]? = nil) {
+        let books = books ?? library.books
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let shown = books.map(\.isLockedForDisplay)
             for book in books { _ = book.protectionScheme }

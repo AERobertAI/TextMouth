@@ -109,3 +109,4 @@ A ZIP, RAR, 7z, or tar archive of books or tracks (a collection) is made ready b
 - A ZIP-based book and a Word document are written from the plain bytes in memory, and so is a RAR or 7z comic: a .cbr or .cb7 becomes a plain ZIP under the same name; a PDF is written with empty passwords, which keeps its outline and labels.
 - The row then takes the new file's checksum, its metadata reader's version is cleared (so the next refresh reads the real title and author), and the password kept for the old file is forgotten.
 - With library sync the plain file travels as the book's next version, and the other device opens it without a password once it has it.
+  `syncDidUpdateContent` looks at the file again there, so the row stops saying "Locked".

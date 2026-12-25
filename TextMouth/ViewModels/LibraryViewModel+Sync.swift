@@ -666,6 +666,8 @@ extension LibraryViewModel: SyncLibraryHost {
             }
             if readsTextAgain { row.cacheFormatVersion = nil }
         }
+        // The other device may have taken the book's password off (FU09): its row stops saying "Locked".
+        if outcome.changedContent, let updated = bookByID(bookID) { lookForProtectedBooks(among: [updated]) }
     }
 
     /// Brings the book of `update` to a shared value another device chose for it (FU25).

@@ -343,6 +343,29 @@ final class ProtectedBookReaderTests: XCTestCase {
         XCTAssertFalse(UnlockedSources.isUnlocked(book.bookFileURL), "the plain form is still held")
     }
 
+    /// A book whose password came off on another device arrives as a plain
+    /// file, and its row in the Library stops saying "Locked".
+    func testARowStopsSayingLockedWhenAnotherDeviceTookThePasswordOff() throws {
+        try prepare(hasPackage: true)
+        let file = book.tmbDirectory.appendingPathComponent("Sluice Notes.pdf")
+        try FileManager.default.moveItem(at: book.bookFileURL, to: file)
+        book.filePath = file.path
+        let library = makeLibrary()
+        library.lookForProtectedBooks()
+        XCTAssertTrue(waitUntil(timeout: 10) { self.book.isLockedForDisplay })
+
+        let document = try XCTUnwrap(PDFDocument(url: file))
+        XCTAssertTrue(document.unlock(withPassword: "secret"))
+        let plain = folder.appendingPathComponent("Plain.pdf")
+        XCTAssertTrue(document.write(to: plain, withOptions: [.userPasswordOption: "", .ownerPasswordOption: ""]))
+        try Data(contentsOf: plain).write(to: file, options: .atomic)
+        var content = SyncContent(manifest: "manifest", of: book)
+        content.md5Hash = try FileImportService.importHash(of: file)
+        let outcome = StoreUpdateOutcome(contentPath: file.lastPathComponent, changedPaths: [file.lastPathComponent], changedContent: true)
+        library.syncDidUpdateContent(bookID: book.id, content: content, outcome: outcome)
+        XCTAssertTrue(waitUntil(timeout: 10) { !self.book.isLockedForDisplay }, "the row still says Locked")
+    }
+
     /// A book that another window unlocked stays unlocked in this one after
     /// that window closes.
     func testASecondWindowHoldsTheUnlockedBookToo() throws {
