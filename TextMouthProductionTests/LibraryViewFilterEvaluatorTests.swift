@@ -778,6 +778,31 @@ final class LibraryViewFilterEvaluatorTests: XCTestCase {
 
     // MARK: - Helpers
 
+    /// "Series contains" and "narrator contains" (FU100) match the book's
+    /// own line, ignoring case; a book without one matches neither, and
+    /// meets "does not contain".
+    func testSeriesAndNarratorConditionsMatchTheBooksLines() {
+        func book(_ title: String, series: String?, narrator: String?) -> Book {
+            var book = Book(title: title, format: .m4b, filePath: "/nonexistent/\(title)", md5Hash: title)
+            book.details[.series] = series
+            book.details[.narrator] = narrator
+            return book
+        }
+        let books = [
+            book("Ferry", series: "Harbor Tales", narrator: "Ines Vale"),
+            book("Mast", series: nil, narrator: nil),
+            book("Vale of Harbor", series: "", narrator: "Ott")
+        ]
+        func listed(_ test: LibraryViewCondition.Test, not: Bool = false) -> [String] {
+            let filter = LibraryViewFilter(lists: [.books], conditions: [LibraryViewCondition(test: test, isNegated: not)])
+            return LibraryViewFilterEvaluator.items(of: filter, in: books, context: LibraryViewFilterContext()) { $0 }.map(\.title)
+        }
+        XCTAssertEqual(listed(.seriesContains("HARBOR")), ["Ferry"])
+        XCTAssertEqual(listed(.seriesContains("harbor"), not: true), ["Mast", "Vale of Harbor"])
+        XCTAssertEqual(listed(.narratorContains("vale")), ["Ferry"])
+        XCTAssertEqual(listed(.narratorContains("vale"), not: true), ["Mast", "Vale of Harbor"])
+    }
+
     /// Asserts that a filter listing every kind of row, with the one
     /// condition `test`, lists the books, episodes, and articles titled
     /// `items` and the feeds titled `feeds`, and, negated, every other one;
