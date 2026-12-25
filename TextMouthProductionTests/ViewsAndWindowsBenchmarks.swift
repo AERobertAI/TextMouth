@@ -28,7 +28,7 @@ final class ViewsAndWindowsBenchmarks: XCTestCase {
     private static let listViews = ["LibraryView.list", "LibraryBookListRow", "BookRow"]
     /// The views whose body evaluations the sheet measurements count.
     private static let sheetViews = [
-        "HeadingNavigatorView", "HeadingNavigatorRow", "BookVoicePickerView", "BookmarkPanelView", "SleepTimerView",
+        "HeadingNavigatorView", "HeadingRow", "BookVoicePickerView", "BookmarkPanelView", "SleepTimerView",
     ]
 
     // MARK: - VoiceOver Focus (PERF33)
