@@ -159,8 +159,8 @@ The last train names every class and area the change touches.
 **Reads the whole result before changing anything.**
 It fixes every failure in one round, reviews that round's diff, and asks once.
 The train's "Verdict" is PASSED only when every part passed.
-The parts are the Mac suite, whose own verdict is the "Mac suite verdict" line, the iPhone tests when the run was asked for them (below), and the Swift warnings.
-A train that ran nothing is NOT RUN, and one with no iPhone tests and no Swift warnings keeps the Mac suite's verdict, plain FAILED or PASSED.
+The parts are the Mac suite, whose own verdict is the "Mac suite verdict" line, the iPhone tests when the run was asked for them (below), an iPhone build that did not run, and the Swift warnings.
+A train that ran nothing is NOT RUN, and one with no iPhone tests, no missing iPhone build, and no Swift warnings keeps the Mac suite's verdict, plain FAILED or PASSED.
 Otherwise a failing verdict names the parts that failed, as "FAILED (Mac suite and Swift warnings)", or "FAILED (Swift warnings unknown)" when the Mac suite passed but its run left no log to read.
 Any Swift warning in the Mac run's log fails the train, as it fails `make check`, by the same rule (`Scripts/agents/swift_warnings.py`): the summary lists each one, and the result those in the files your branch changes.
 The iPhone jobs' logs are not read, since `make check` reads the warnings of the Mac app's builds only.
@@ -175,7 +175,7 @@ The agent's part is the same: one request, one background `wait-for-result.py`.
 What differs is the result.
 Its file in `build/orchestrator/train/results/` carries a line "Run on GitHub" with the run's link, and the log is in the train's folder as `run.log` (the whole `xcodebuild` output) beside `run-summary.txt` (what `summarize` reads).
 The train does not run the iOS census on this Mac: the run builds the iPhone app and its UI tests for the iOS Simulator on GitHub instead.
-Your result lists "iOS errors in files your branch changes" from that build, with the errors themselves (a failed iPhone build is information; it does not change the train's verdict on the tests).
+Your result lists "iOS errors in files your branch changes" from that build, with the errors themselves (a failed iPhone build is information; an iPhone build that did not run fails the train as "FAILED (iPhone build not run)").
 When the run was asked for the iPhone tests, they are a part of the train's verdict, as "FAILED (iPhone tests)" or "FAILED (Mac suite and iPhone tests)".
 The board post says "yours: 0 Mac failures, 1 iPhone failure, 0 compile errors" for a run with iPhone tests, counting the iPhone failures in the classes you asked for.
 When an iPhone job reported nothing, it adds how many of your iPhone classes did not run, or that some may not have (TL92): no failure is then no pass.
