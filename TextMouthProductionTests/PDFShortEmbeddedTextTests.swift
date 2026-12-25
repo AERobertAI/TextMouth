@@ -197,6 +197,15 @@ final class PDFShortEmbeddedTextTests: XCTestCase {
         XCTAssertEqual(extraction.report.pdf?.pages, [page(1, .recognized, .recognizedText)])
     }
 
+    /// What a scan's first page tells of its script is known when the next
+    /// is read, and a second PDF is read without it (B224).
+    func testAScansScriptIsKnownFromItsFirstPage() throws {
+        let url = try PDFFixtures.makePDF(for: self, pages: 3) { _, _ in }
+        let recognizer = ScriptLearningRecognizer()
+        for _ in 1...2 { _ = try PDFTextParser.extract(from: url, recognizer: recognizer) }
+        XCTAssertEqual(recognizer.knewTheScript, [false, true, true, false, true, true])
+    }
+
     // MARK: - When OCR Cannot Run
 
     /// Without OCR, embedded text is kept and the report says, page by

@@ -411,6 +411,8 @@ package enum PDFTextParser {
         /// Why OCR cannot run, once a page has needed it and found it
         /// unavailable; nil until then.
         private(set) var unavailableReason: String?
+        /// What the regions read so far tell of the document's script.
+        private var scripts = PageScripts()
 
         init(recognizer: (any PDFPageTextRecognizer)?) {
             self.recognizer = recognizer
@@ -430,7 +432,7 @@ package enum PDFTextParser {
                     break
                 }
                 do {
-                    result.lines += try recognizer.recognizeLines(in: region, of: page)
+                    result.lines += try recognizer.recognizeLines(in: region, of: page, scripts: &scripts)
                 } catch let error as PDFTextRecognitionError {
                     if case .unavailable(let reason) = error { unavailableReason = reason }
                     result.failure = result.failure ?? error.reason

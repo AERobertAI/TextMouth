@@ -57,6 +57,17 @@ package protocol PDFPageTextRecognizer: Sendable {
     /// - Throws: `PDFTextRecognitionError.unavailable` when OCR cannot run
     ///   at all, or `.failed` when this region could not be read.
     func recognizeLines(in region: CGRect, of page: PDFPage) throws -> [PDFRecognizedLine]
+
+    /// `recognizeLines(in:of:)` for the next region of a document whose
+    /// regions before it told what `scripts` holds (B224), and with this one
+    /// tell more. A recognizer to which every script is alike needs none of it.
+    func recognizeLines(in region: CGRect, of page: PDFPage, scripts: inout PageScripts) throws -> [PDFRecognizedLine]
+}
+
+extension PDFPageTextRecognizer {
+    package func recognizeLines(in region: CGRect, of page: PDFPage, scripts: inout PageScripts) throws -> [PDFRecognizedLine] {
+        try recognizeLines(in: region, of: page)
+    }
 }
 
 /// Recognizes text with the Vision framework's accurate text recognizer
@@ -65,12 +76,17 @@ package protocol PDFPageTextRecognizer: Sendable {
 /// and places each line found back on the page.
 package struct VisionPDFTextRecognizer: PDFPageTextRecognizer {
     package func recognizeLines(in region: CGRect, of page: PDFPage) throws -> [PDFRecognizedLine] {
+        var scripts = PageScripts()
+        return try recognizeLines(in: region, of: page, scripts: &scripts)
+    }
+
+    package func recognizeLines(in region: CGRect, of page: PDFPage, scripts: inout PageScripts) throws -> [PDFRecognizedLine] {
         guard let cgPage = page.pageRef, let rendering = PDFRegionRendering(page: cgPage, region: region) else {
             throw PDFTextRecognitionError.failed("the page could not be drawn for text recognition") // l10n: no (a parser's damage reason)
         }
         // The lines come in reading order; each box is mapped from the
         // picture's fractions back to the page's default user space.
-        return try VisionTextRecognition.lines(in: rendering.image).map { line in
+        return try VisionTextRecognition.lines(in: rendering.image, scripts: &scripts).map { line in
             PDFRecognizedLine(text: line.text, bounds: rendering.pageRect(forNormalizedRect: line.normalizedBounds))
         }
     }

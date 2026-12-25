@@ -122,6 +122,74 @@ final class PDFTextRecognizerTests: XCTestCase {
         )
     }
 
+    // MARK: - The Script of a Book
+
+    /// The pages a book has shown decide how the next is read: a sentence in
+    /// another script makes it a book in that one, and a page of English a
+    /// book in the Latin alphabet, whose drawings are no print. A foreign word
+    /// or a letter seen in a drawing decides nothing, and neither do letters
+    /// of the Latin alphabet Vision wasn't sure of.
+    func testABooksScriptIsLearntFromItsPages() {
+        /// What the pages `texts`, each one line, read as surely as `confidence` says, tell.
+        func told(by texts: [String], confidence: Float = 1) -> PageScripts {
+            var scripts = PageScripts()
+            for text in texts { scripts.learn(from: [RecognizedTextLine(text: text, normalizedBounds: .zero, confidence: confidence)]) }
+            return scripts
+        }
+        let english = String(repeating: "The ferry left at ten past six, before the café had opened. ", count: 5)
+        let russian = "Паром отошёл в десять минут седьмого, кафе ещё не открылось."
+        for (texts, confidence, areOthers, areLatin) in [
+            ([], 1, false, false), ([english], 1, false, true), ([english], 0.5, false, false), ([russian], 0.5, true, false),
+            (["Chapter 1", russian], 1, true, false), ([english, russian], 1, false, false), ([english, "サメ"], 1, false, true),
+            (["THE END", "サメ"], 1, false, false),
+        ] as [([String], Float, Bool, Bool)] {
+            let scripts = told(by: texts, confidence: confidence)
+            XCTAssertEqual(scripts.areOthers, areOthers, "\(texts), \(confidence)")
+            XCTAssertEqual(scripts.areLatin, areLatin, "\(texts), \(confidence)")
+        }
+    }
+
+    /// Print in another script has several letters. The same few over and
+    /// over are a drawing's, and accented, phonetic and full-width Latin
+    /// letters are Latin.
+    func testLettersSeenInADrawingAreNoOtherScript() {
+        for (text, confidence, isOne) in [
+            ("Паром", 1, true), ("ありがとう", 1, true), ("شكرا", 1, true), ("Паром", 0.5, false), ("渡し船は六時十分に出た", 0.3, true),
+            ("田田田田出田日田", 1, false), ("田田田田出用日中五由", 0.3, false), ("サメ", 1, false), ("Œuvre ʃɛʀ ＦＥＲＲＹ ﬁn", 1, false), ("1942 — ½", 1, false),
+        ] as [(String, Float, Bool)] {
+            XCTAssertEqual(
+                PageScripts.othersAre(in: [RecognizedTextLine(text: text, normalizedBounds: .zero, confidence: confidence)]), isOne, "\(text), \(confidence)"
+            )
+        }
+    }
+
+    /// A page in a script other than the Latin is read, whichever it is, and
+    /// an English page stays as it was (B224).
+    func testVisionReadsPagesInOtherScripts() throws {
+        for lines in [
+            ["غادرت العبّارة في السادسة وعشر دقائق،", "قبل أن يفتح المقهى أبوابه.", "عدّت نورا أحد عشر راكبًا وعنزة واحدة."],
+            ["渡し船は六時十分に出た。", "喫茶店の雨戸はまだ閉まっていた。", "乗客は十一人とヤギが一匹いた。"],
+            ["여객선은 여섯 시 십 분에 떠났다.", "카페는 아직 문을 열지 않았다.", "승객 열한 명과 염소 한 마리가 있었다."],
+            ["Паром отошёл в десять минут седьмого,", "кафе ещё не открыло ставни.", "Нора насчитала одиннадцать пассажиров."],
+            ["The ferry left at ten past six,", "before the cafe had opened its shutters.", "Nora counted eleven passengers."],
+        ] {
+            let page = try DrawnPage(width: 1_000, height: 500)
+            page.write(lines, x: 80, baseline: 120, size: 40, pitch: 1.8)
+            let read: [RecognizedTextLine]
+            do {
+                read = try VisionTextRecognition.lines(in: page.picture())
+            } catch PDFTextRecognitionError.unavailable(let reason) {
+                throw XCTSkip("Vision text recognition is unavailable in this test host: \(reason)")
+            }
+            XCTAssertEqual(read.count, lines.count, "\(read.map(\.text))")
+            for (found, line) in zip(read, lines) {
+                var left = Array(found.text)
+                let shared = line.count { letter in left.firstIndex(of: letter).map { left.remove(at: $0) } != nil }
+                XCTAssertGreaterThan(Double(shared), 0.85 * Double(line.count), "\(found.text) for \(line)")
+            }
+        }
+    }
+
     // MARK: - Vision
 
     /// Words that exist only as pixels in a picture are read, in order, and

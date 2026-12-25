@@ -148,12 +148,14 @@ final class LostRowsTests: XCTestCase {
     }
 
     /// The parts of a Chinese or Japanese line are one line without a space
-    /// between them, those of any other with one, whatever their order.
+    /// between them, those of any other with one, whatever their order. Those
+    /// of an Arabic line are joined from the right.
     func testPartsAreJoinedAsTheirScriptWritesThem() {
         for (first, second, whole) in [
             ("nine and the gates shut,", "be quick", "nine and the gates shut, be quick"),
             ("他终于明白了，", "原来是这样。", "他终于明白了，原来是这样。"),
             ("他终于明白了", "at last", "他终于明白了 at last"),
+            ("وعشر دقائق", "غادرت العبّارة في السادسة", "غادرت العبّارة في السادسة وعشر دقائق"),
         ] {
             let parts = [(second, 0.5), (first, 0.1)].map { text, x in
                 RecognizedTextLine(text: text, normalizedBounds: CGRect(x: x, y: 0.4, width: 0.4, height: 0.1), confidence: Float(x))
@@ -221,6 +223,118 @@ final class LostRowsTests: XCTestCase {
             XCTAssertEqual(error as? ImportCancelled, ImportCancelled())
         }
         XCTAssertEqual(readings, 1)
+    }
+
+    // MARK: - Print in Another Script
+
+    /// Four lines of Japanese, as a recognizer for every script might read a
+    /// page of `notice`'s size.
+    private let japanese = ["渡し船は六時十分に出た。喫茶店の雨戸は", "まだ閉まっていた。ノラが数えると乗客は", "十一人、それに郵便屋のヤギがいた。", "昼ごろに風が変わり、船長は頼んだ。"]
+
+    /// The texts read in the end of `picture`, from the top, when the reading
+    /// that passes over other scripts finds `latin` at first and nothing in
+    /// the rows it lost, and the one for every script `page` on the page and
+    /// `row` in each row; and how often the page was read for every script.
+    private func readings(
+        of picture: CGImage, latin: [RecognizedTextLine], everyScript page: [RecognizedTextLine], inARow row: String = "",
+        confidence: Float = 1, evenWithLittleText: Bool = true
+    ) throws -> (texts: [String], pages: Int) {
+        var isFirst = true, pages = 0
+        let lines = try LostRows.lines(in: picture, readBy: { _ in
+            defer { isFirst = false }
+            return isFirst ? latin : []
+        }, orForEveryScriptBy: { image in
+            guard image !== picture else {
+                pages += 1
+                return page
+            }
+            let rows = try XCTUnwrap(PagePrint(on: image)).rows.count
+            return try reading(of: image, as: Array(repeating: row, count: rows), confidence: confidence)
+        }, evenWithLittleText: evenWithLittleText)
+        return (RecognizedTextLine.inReadingOrder(lines).map(\.text), pages)
+    }
+
+    /// A page in another script, passed over or read as nonsense, is read for
+    /// every script, and comes out in it whole (B224). One of whose lines the
+    /// recognizer was sure is read once.
+    func testAPageInAnotherScriptIsReadInIt() throws {
+        let picture = try DrawnPage.ofNotice(pitch: 1.2)
+        let whole = try reading(of: picture, as: japanese)
+        for latin in [[], try reading(of: picture, as: ["LUL (17Á", "] ]= -", "FA#U~", "E."], confidence: 0.3)] {
+            let read = try readings(of: picture, latin: latin, everyScript: whole)
+            XCTAssertEqual(read.texts, japanese)
+            XCTAssertEqual(read.pages, 1)
+        }
+        let english = try readings(of: picture, latin: try reading(of: picture, as: notice), everyScript: whole)
+        XCTAssertEqual(english.texts, notice)
+        XCTAssertEqual(english.pages, 0, "a page read whole needs no look for other scripts")
+    }
+
+    /// One line in another script on an English page is read where it stands,
+    /// and the lines around it stay as they were. A line no script makes
+    /// anything of stays out, and so does a drawing's.
+    func testALineInAnotherScriptIsReadOnAnEnglishPage() throws {
+        let picture = try DrawnPage.ofNotice(pitch: 1.2)
+        let whole = try reading(of: picture, as: notice), around = whole.filter { $0.text != notice[2] }
+        XCTAssertEqual(
+            try readings(of: picture, latin: around, everyScript: [], inARow: japanese[1]).texts, [notice[0], notice[1], japanese[1], notice[3]]
+        )
+        for (nothing, confidence) in [("", 1), (japanese[1], 0.5), (String(repeating: "田", count: 20), 1), (notice[2], 1)] as [(String, Float)] {
+            XCTAssertEqual(
+                try readings(of: picture, latin: around, everyScript: [], inARow: nothing, confidence: confidence).texts,
+                around.map(\.text), nothing
+            )
+        }
+    }
+
+    /// A page with a word or two may hold many more in another script, or a
+    /// drawing. It is looked at once more, unless its book is known to be in
+    /// the Latin alphabet, and letters seen in the windows of a house don't
+    /// take the place of the words.
+    func testAPageWithAWordOrTwoKeepsThemUnlessThereIsPrint() throws {
+        let page = try DrawnPage(width: 900, height: 400)
+        let sign = page.write("LOST KEYS", x: 60, baseline: 150, size: 60)
+        let picture = try page.picture()
+        let windows = [0.1, 0.3, 0.5].map { x in
+            RecognizedTextLine(text: "田田田日", normalizedBounds: CGRect(x: x, y: 0.1, width: 0.1, height: 0.1))
+        }
+        let speech = [RecognizedTextLine(text: "船はもう出ましたか", normalizedBounds: CGRect(x: 0.1, y: 0.6, width: 0.4, height: 0.1))]
+        for (found, inALongBook, texts, pages) in [
+            (windows, false, [sign.text], 1), (speech, false, ["船はもう出ましたか"], 1), (speech, true, [sign.text], 0)
+        ] {
+            let read = try readings(of: picture, latin: [sign], everyScript: found, evenWithLittleText: !inALongBook)
+            XCTAssertEqual(read.texts, texts)
+            XCTAssertEqual(read.pages, pages)
+        }
+    }
+
+    /// Rows found across the upright lines of a Japanese page, each with a
+    /// character of every line, are left out, though every one is read right.
+    func testRowsAcrossUprightLinesAreLeftOut() throws {
+        let page = try DrawnPage(width: 900, height: 600)
+        for column in 0..<8 {
+            for row in 0..<10 { page.write("HEMNTULA".map(String.init)[(column + row) % 8], x: 80 + 90 * CGFloat(column), baseline: 80 + 50 * CGFloat(row), size: 40) }
+        }
+        let picture = try page.picture()
+        XCTAssertGreaterThan(LostRows(of: try XCTUnwrap(PagePrint(on: picture)), readAs: []).numbers.count, 5, "no rows are found across the lines")
+
+        XCTAssertEqual(try readings(of: picture, latin: [], everyScript: [], inARow: "な暖ギれご数し船").texts, [])
+    }
+
+    /// When the reading for every script fails, a page keeps what was read of
+    /// it, and one of which nothing was read says so instead of being empty.
+    func testAFailedReadingForEveryScriptIsToldOnlyOfAnUnreadPage() throws {
+        let picture = try DrawnPage.ofNotice(pitch: 1.2)
+        let first = [try reading(of: picture, as: notice)[0]]
+        func read(_ latin: [RecognizedTextLine]) throws -> [RecognizedTextLine] {
+            var isFirst = true
+            return try LostRows.lines(in: picture, readBy: { _ in
+                defer { isFirst = false }
+                return isFirst ? latin : []
+            }, orForEveryScriptBy: { _ in throw PDFTextRecognitionError.failed("the model gave up") })
+        }
+        XCTAssertEqual(try read(first), first)
+        XCTAssertThrowsError(try read([])) { XCTAssertEqual(($0 as? PDFTextRecognitionError)?.reason, "the model gave up") }
     }
 
     // MARK: - What a Second Reading Is Worth

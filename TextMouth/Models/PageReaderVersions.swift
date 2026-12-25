@@ -286,7 +286,10 @@ enum PageReaderVersions {
             // every such book is read again once. A scanned PDF gains the lines
             // too when its text is extracted again, but PDF keeps its version:
             // raising it would read every PDF of a library again, most of which
-            // have no page to recognize.
+            // have no page to recognize. Print in another script than the
+            // Latin is read since B224, which raised neither version: a book in
+            // one was refused as having no text, an English one reads as it
+            // did, and Redo Text Extraction gives a foreign line it quotes.
             return "1.1.0"
         case .slides:
             // A slide deck (FMT33, FMT36) has its pages from its first
