@@ -573,7 +573,7 @@ final class EPUBPackageEditorTests: XCTestCase {
     }
 
     /// A cleared series leaves the package with none; a series nothing has
-    /// spoken of, and a set the book belongs to, stay as they were.
+    /// spoken of stays as it was.
     func testAClearedSeriesIsTakenOutAndAnUnknownOneStays() throws {
         for shape in Self.seriesShapes {
             var typed = try metadata(of: shape.source)
@@ -586,13 +586,173 @@ final class EPUBPackageEditorTests: XCTestCase {
             XCTAssertEqual(try metadata(of: kept).details.series, "", shape.name)
             XCTAssertFalse(kept.contains("Old Tales"), shape.name)
         }
-        let set = Self.holding(Self.epub3, """
-            <meta property="belongs-to-collection" id="box">The Box</meta>
+    }
+
+    /// The package `source` after each writer has given it `series`, by the
+    /// writer's name: the one that keeps the bytes, and on the Mac its own
+    /// too. Each is checked to read back as `reads`, and to need no change
+    /// when saved again.
+    private func saved(
+        _ series: EPUBSeries, in source: String, reads: NamedDetails, line: UInt = #line
+    ) throws -> [(writer: String, package: String)] {
+        var typed = try metadata(of: source)
+        typed.seriesToWrite = series
+        var results = [("keeping bytes", String(
+            decoding: try EPUBPackageEditor.edited(Data(source.utf8), file: "content.opf", taking: typed), as: UTF8.self
+        ))]
+#if os(macOS)
+        results.append(("rebuilding", try EPUBParser.updateOPFMetadata(opfXML: source, file: "content.opf", metadata: typed)))
+#endif
+        for (writer, package) in results {
+            XCTAssertEqual(try metadata(of: package).details, reads, writer, line: line)
+            let left = try EPUBParser.readingXML(package, file: "content.opf") {
+                EPUBParser.seriesEdits(for: series, in: XMLElementIndex($0))
+            }
+            XCTAssertEqual(left, [], "\(writer), saved again", line: line)
+        }
+        return results
+    }
+
+    /// Everything a reader could take for the series goes when it is
+    /// cleared, a set too, with all that refines it, a `link` as well: what
+    /// refines nothing is no valid EPUB. What refines something else stays.
+    func testAClearedSeriesTakesASetAndWhatRefinesItWithIt() throws {
+        let source = Self.holding(Self.epub3, """
+            <meta property="belongs-to-collection" id="box">Old Box</meta>
             <meta refines="#box" property="collection-type">set</meta>
+            <link refines="#box" rel="record" href="box.xml" media-type="application/xml"/>
+            <meta property="belongs-to-collection" id="old">Old Tales</meta>
+            <meta refines="#old" property="collection-type" id="kind">series</meta>
+            <meta refines="#old" property="belongs-to-collection" id="all">Old World</meta>
+            <link refines="#all" rel="dcterms:source" href="https://example.org/old"/>
+            <link rel="record" href="book.xml" media-type="application/marc"/>
         """)
-        var typed = try metadata(of: set)
-        typed.seriesToWrite = EPUBSeries(name: "", number: "")
-        XCTAssertEqual(String(decoding: try EPUBPackageEditor.edited(Data(set.utf8), file: "content.opf", taking: typed), as: UTF8.self), set)
+        for (writer, package) in try saved(EPUBSeries(name: "", number: ""), in: source, reads: NamedDetails()) {
+            XCTAssertFalse(package.contains("Old "), writer)
+            XCTAssertEqual(count("<link", in: package), 1, writer)
+            XCTAssertTrue(package.contains("href=\"book.xml\""), writer)
+            XCTAssertTrue(package.contains("Lindqvist, Oskar"), writer)
+        }
+    }
+
+    /// Another series in place of the old one doesn't keep what was said of
+    /// the old: how its name sorts, its identifier, and the collection it
+    /// belongs to. The same series with another number keeps all of it.
+    func testARenamedSeriesLosesWhatWasSaidOfTheOldOne() throws {
+        let source = Self.holding(Self.epub3, """
+            <meta property="belongs-to-collection" id="c9">The Old Tales</meta>
+            <meta refines="#c9" property="collection-type">series</meta>
+            <meta refines="#c9" property="group-position">7</meta>
+            <meta refines="#c9" property="file-as">Old Tales, The</meta>
+            <meta refines="#c9" property="dcterms:identifier">issn:0000-0000</meta>
+            <meta refines="#c9" property="belongs-to-collection">Old World</meta>
+        """)
+        let renamed = NamedDetails(series: "Harbour Tales", number: "2")
+        for (writer, package) in try saved(EPUBSeries(name: "Harbour Tales", number: "2"), in: source, reads: renamed) {
+            for gone in ["Old", "file-as\">Old", "issn:"] { XCTAssertFalse(package.contains(gone), "\(writer): \(gone)") }
+            XCTAssertEqual(count("refines=\"#c9\"", in: package), 2, writer)
+        }
+        let numbered = NamedDetails(series: "The Old Tales", number: "8")
+        for (writer, package) in try saved(EPUBSeries(name: "The Old Tales", number: "8"), in: source, reads: numbered) {
+            XCTAssertEqual(count("refines=\"#c9\"", in: package), 5, writer)
+        }
+    }
+
+    /// calibre's meta elements keep everything but the value that changed:
+    /// their other attributes, the order, and the quotes, of which the ones
+    /// around the value are written as references in it.
+    func testCalibresMetaKeepsItsOtherAttributes() throws {
+        let source = Self.holding(Self.epub2, """
+            <meta id='s' content='Old Tales' name='calibre:series' scheme="x"/>
+            <meta content="7.0" name="calibre:series_index" id="n"/>
+        """)
+        let results = try saved(EPUBSeries(name: "Harbour's \"Tales\"", number: "2"), in: source,
+                                reads: NamedDetails(series: "Harbour's \"Tales\"", number: "2"))
+        XCTAssertEqual(results.first?.package, source
+            .replacingOccurrences(of: "'Old Tales'", with: "'Harbour&apos;s \"Tales\"'")
+            .replacingOccurrences(of: "7.0", with: "2"))
+        for (writer, package) in results {
+            for kept in ["id=\"n\"", "scheme=\"x\""] { XCTAssertTrue(package.contains(kept), "\(writer): \(kept)") }
+        }
+    }
+
+    /// calibre's meta without a value, or with an empty one, is given one,
+    /// and doesn't keep a collection of no type from being the series.
+    func testCalibresEmptyMetaIsFilledIn() throws {
+        for empty in ["<meta name=\"calibre:series\"/>", "<meta name=\"calibre:series\" content=\"\"/>"] {
+            let source = Self.holding(Self.epub3, "    \(empty)\n    <meta property=\"belongs-to-collection\" id=\"c\">Old Tales</meta>")
+            let wanted = NamedDetails(series: "Harbour Tales", number: "2")
+            for (writer, package) in try saved(EPUBSeries(name: "Harbour Tales", number: "2"), in: source, reads: wanted) {
+                XCTAssertEqual(count("belongs-to-collection", in: package), 1, "\(writer): \(empty)")
+                XCTAssertEqual(count("\"calibre:series\"", in: package), 1, "\(writer): \(empty)")
+            }
+        }
+    }
+
+    /// A collection of no type that names the series calibre's meta names is
+    /// that series, and is renamed with it; one that names another stays.
+    func testACollectionOfNoTypeBesideCalibresMeta() throws {
+        for (collection, left) in [("Old Tales", 1), ("Quay Library", 2)] {
+            let source = Self.holding(Self.epub3, """
+                <meta name="calibre:series" content="Old Tales"/>
+                <meta property="belongs-to-collection">\(collection)</meta>
+            """)
+            let wanted = NamedDetails(series: "Harbour Tales")
+            for (writer, package) in try saved(EPUBSeries(name: "Harbour Tales", number: ""), in: source, reads: wanted) {
+                XCTAssertEqual(count("belongs-to-collection", in: package), left, "\(writer): \(collection)")
+                XCTAssertFalse(package.contains("Old Tales"), "\(writer): \(collection)")
+            }
+        }
+    }
+
+    /// Changing the series leaves a set the book belongs to as it is.
+    func testASetStaysBesideAnotherSeries() throws {
+        let source = Self.holding(Self.epub3, """
+            <meta property="belongs-to-collection" id="series">The Box</meta>
+            <meta refines="#series" property="collection-type">set</meta>
+        """)
+        let wanted = NamedDetails(series: "Harbour Tales", number: "2")
+        for (writer, package) in try saved(EPUBSeries(name: "Harbour Tales", number: "2"), in: source, reads: wanted) {
+            XCTAssertTrue(package.contains("id=\"series\">The Box<"), writer)
+            XCTAssertTrue(package.contains("refines=\"#series\" property=\"collection-type\">set<"), writer)
+        }
+    }
+
+    /// A number with a decimal comma, which the Series sort reads as a
+    /// number, is written with the point both forms ask for; one that is no
+    /// number is written nowhere, and one of several parts only where EPUB 3
+    /// allows it.
+    func testTheNumbersAPackageCanHold() throws {
+        for (typed, position, index) in [("1,5", "1.5", "1.5"), ("2.0", "2", "2"), ("1.2.3", "1.2.3", nil), ("1-3", nil, nil), ("IV", nil, nil)]
+            as [(String, String?, String?)] {
+            let results = try saved(EPUBSeries(name: "Harbour Tales", number: typed), in: Self.epub3,
+                                    reads: NamedDetails(series: "Harbour Tales", number: position))
+            for (writer, package) in results {
+                XCTAssertEqual(position.map { count("\"group-position\">\($0)<", in: package) } ?? 0, count("group-position", in: package), "\(writer): \(typed)")
+                XCTAssertEqual(count("calibre:series_index", in: package), index == nil ? 0 : 1, "\(writer): \(typed)")
+                XCTAssertEqual(index.map { count("content=\"\($0)\"", in: package) } ?? 0, index == nil ? 0 : 1, "\(writer): \(typed)")
+            }
+        }
+    }
+
+    /// The series goes into a package whose elements have a prefix, whose
+    /// lines end as Windows ends them, whose metadata is one line, that has a
+    /// document type, or that is written in another encoding.
+    func testTheSeriesInEveryShapeOfPackage() throws {
+        let wanted = NamedDetails(series: "Häfen", number: "2")
+        let series = EPUBSeries(name: "Häfen", number: "2")
+        let cleared = EPUBSeries(name: "", number: "")
+        for shape in PackageShapes.all {
+            for (_, package) in try saved(series, in: shape.source, reads: wanted) {
+                _ = try saved(cleared, in: package, reads: NamedDetails())
+            }
+        }
+        let latin1 = try XCTUnwrap(Self.epub2.replacingOccurrences(of: "UTF-8", with: "ISO-8859-1").data(using: .isoLatin1))
+        var typed = try metadata(of: Self.epub2)
+        typed.seriesToWrite = series
+        let result = try EPUBPackageEditor.edited(latin1, file: "content.opf", taking: typed)
+        XCTAssertNotNil(String(data: result, encoding: .ascii), "every other character as a reference")
+        XCTAssertEqual(try metadata(of: EPUBParser.decodedText(result)).details, wanted)
     }
 
     /// A package that names an encoding of its own reads with its accented

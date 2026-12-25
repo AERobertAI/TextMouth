@@ -17,18 +17,24 @@ package struct EPUBSeries: Equatable, Sendable {
     }
 }
 
-/// One change to the meta elements of a package, which are named by their
-/// place among all of them, in document order, as the package is before any
-/// change.
+/// An element of a package, named by its place among all those of its name, in
+/// document order, as the package is before any change.
+struct ElementPlace: Hashable {
+    let name: String
+    let ordinal: Int
+
+    /// The `meta` element at `ordinal`.
+    static func meta(_ ordinal: Int) -> ElementPlace { ElementPlace(name: "meta", ordinal: ordinal) }
+}
+
+/// One change to a package that gives it a series or takes it out.
 enum SeriesEdit: Equatable {
-    /// Gives a meta element this text.
-    case setText(meta: Int, String)
-    /// Gives the `content` of calibre's meta element this value.
-    case setContent(meta: Int, name: String, value: String)
-    /// Gives a meta element that has no ID this one, so others can refine it.
-    case identify(meta: Int, id: String)
-    /// Takes a meta element out.
-    case remove(meta: Int)
+    /// Gives an element this text.
+    case setText(ElementPlace, String)
+    /// Gives an element this attribute, in place of its own of that name.
+    case setAttribute(ElementPlace, MetaAttribute)
+    /// Takes an element out.
+    case remove(ElementPlace)
     /// Adds a meta element with these attributes, in order, and this text,
     /// or none, at the end of the metadata.
     case add(attributes: [MetaAttribute], text: String?)
@@ -64,6 +70,32 @@ extension EPUBParser {
         }
     }
 
+    /// The elements that refine one of `ids`, and those that refine them,
+    /// without those that give one of `ids` itself one of `properties`.
+    private static func refiners(
+        of ids: [String], keeping properties: Set<String> = [], in index: XMLElementIndex
+    ) -> Set<ElementPlace> {
+        // EPUB 3.3, 5.3.6: only a `meta` and a `link` refine.
+        var refining: [String: [(place: ElementPlace, element: XMLElement)]] = [:]
+        for name in ["meta", "link"] {
+            for (ordinal, element) in index.elements(named: name).enumerated() {
+                guard let refined = refinedID(of: element) else { continue }
+                refining[refined, default: []].append((ElementPlace(name: name, ordinal: ordinal), element))
+            }
+        }
+        var found: Set<ElementPlace> = []
+        var open = ids
+        while let id = open.popLast() {
+            // Each ID is looked at once, so a ring of refinements ends.
+            for (place, element) in refining.removeValue(forKey: id) ?? [] {
+                if ids.contains(id), properties.contains(element.attribute(forName: "property")?.stringValue ?? "") { continue }
+                found.insert(place)
+                if let own = element.attribute(forName: "id")?.stringValue { open.append(own) }
+            }
+        }
+        return found
+    }
+
     /// The changes that make the package `index` lists name `series`: none
     /// when reading it already gives that name and number (FU100).
     ///
@@ -72,9 +104,14 @@ extension EPUBParser {
     /// 3.3, D.3), or one of no type that TextMouth reads as the series, and
     /// calibre's two meta elements, which EPUB 2 readers understand and an
     /// EPUB 3 package may also hold (EPUB 3.3, 5.9.3). A package without a
-    /// series gets calibre's, and, when it is EPUB 3, a collection too. A
-    /// cleared series takes all of these out; a collection of another type,
-    /// such as a `set`, is left as it is.
+    /// series gets calibre's, and, when it is EPUB 3, a collection too. What
+    /// was said of a series that another takes the place of, such as its
+    /// identifier, goes; a collection of another type, such as a `set`,
+    /// stays.
+    ///
+    /// A cleared series takes out every collection of the book's and
+    /// calibre's elements, since TextMouth reads any of them as the series
+    /// when no other is there.
     ///
     /// A number that `group-position` can't hold, such as "IV", is written
     /// nowhere, and calibre's index takes only a single decimal number.
@@ -82,7 +119,7 @@ extension EPUBParser {
         let read = namedDetails(in: index)
         let wanted = NamedDetails(series: series.name, number: series.number)
         let number = series.number == nil && wanted.series == read.series ? read.seriesNumber : wanted.seriesNumber
-        let position = number.wholeMatch(of: /[0-9]+(\.[0-9]+)*/) != nil ? number : ""
+        let position = NamedDetails.groupPosition(number) ?? ""
         // The package is right as it is, as far as it can be.
         if wanted.series == read.series, number == read.seriesNumber || position == read.seriesNumber { return [] }
 
@@ -100,24 +137,8 @@ extension EPUBParser {
         let collections = seriesCollections(in: index)
 
         if wanted.series.isEmpty {
-            let gone = collections.filter { $0.type == nil || $0.type == "series" }
-            var removed = Set(gone.map(\.meta) + names + indexes)
-            // What refines a removed collection goes with it, and what
-            // refines that.
-            var ids = Set(gone.map(\.id).filter { !$0.isEmpty })
-            var found = true
-            while found {
-                found = false
-                for place in metas.indices where !removed.contains(place) {
-                    guard let target = value("refines", of: metas[place]), ids.contains(String(target.drop { $0 == "#" })) else {
-                        continue
-                    }
-                    removed.insert(place)
-                    if let id = value("id", of: metas[place]) { ids.insert(id) }
-                    found = true
-                }
-            }
-            return removed.sorted().map { .remove(meta: $0) }
+            let gone = Set((collections.map(\.meta) + names + indexes).map(ElementPlace.meta))
+            return gone.union(refiners(of: collections.map(\.id), in: index)).map { .remove($0) }
         }
 
         var edits: [SeriesEdit] = []
@@ -130,25 +151,29 @@ extension EPUBParser {
             let used = index.ids
             return (1...).lazy.map { $0 == 1 ? "series" : "series-\($0)" }.first { !used.contains($0) } ?? "series"
         }
+        /// The name of `collection`, as it is read.
+        func name(of collection: XMLElement) -> String {
+            NamedDetails(series: collection.stringValue).series
+        }
 
-        // EPUB 3's collection: the one typed `series`, else, with no calibre
-        // meta to be read before it, the one of no type.
+        // EPUB 3's collection: the one typed `series`, else the one of no
+        // type that is read as the series, or names the one calibre's does.
+        let custom = names.first.flatMap { value("content", of: metas[$0])?.nonBlank }
         let target = collections.first { $0.type == "series" }
-            ?? (names.isEmpty ? collections.first { $0.type == nil } : nil)
+            ?? collections.first { $0.type == nil && (custom == nil || name(of: $0.element) == read.series) }
         if let target {
-            if NamedDetails(series: target.element.stringValue).series != wanted.series {
-                edits.append(.setText(meta: target.meta, wanted.series))
-            }
             let id = target.id.isEmpty ? freshID() : target.id
-            if target.id.isEmpty { edits.append(.identify(meta: target.meta, id: id)) }
-            if target.type == nil { edits.append(refinement("collection-type", of: id, "series")) }
-            let positions = places {
-                value("property", of: $0) == "group-position" && value("refines", of: $0) == "#\(id)"
+            if name(of: target.element) != wanted.series {
+                edits.append(.setText(.meta(target.meta), wanted.series))
+                edits += refiners(of: [id], keeping: ["collection-type", "group-position"], in: index).map { .remove($0) }
             }
+            if target.id.isEmpty { edits.append(.setAttribute(.meta(target.meta), MetaAttribute(name: "id", value: id))) }
+            if target.type == nil { edits.append(refinement("collection-type", of: id, "series")) }
+            let positions = places { value("property", of: $0) == "group-position" && refinedID(of: $0) == id }
             if position.isEmpty {
-                edits += positions.map { .remove(meta: $0) }
+                edits += positions.map { .remove(.meta($0)) }
             } else if let first = positions.first {
-                if metas[first].stringValue != position { edits.append(.setText(meta: first, position)) }
+                if metas[first].stringValue != position { edits.append(.setText(.meta(first), position)) }
             } else {
                 edits.append(refinement("group-position", of: id, position))
             }
@@ -165,18 +190,15 @@ extension EPUBParser {
         /// `places`, hold `content`; none when `content` is empty.
         func calibre(_ name: String, at places: [Int], hold content: String) {
             guard !content.isEmpty else {
-                edits += places.map { .remove(meta: $0) }
+                edits += places.map { .remove(.meta($0)) }
                 return
             }
+            let held = MetaAttribute(name: "content", value: content)
             if let first = places.first {
-                if value("content", of: metas[first]) != content {
-                    edits.append(.setContent(meta: first, name: name, value: content))
-                }
-                edits += places.dropFirst().map { .remove(meta: $0) }
+                if value("content", of: metas[first]) != content { edits.append(.setAttribute(.meta(first), held)) }
+                edits += places.dropFirst().map { .remove(.meta($0)) }
             } else {
-                edits.append(.add(attributes: [
-                    MetaAttribute(name: "name", value: name), MetaAttribute(name: "content", value: content)
-                ], text: nil))
+                edits.append(.add(attributes: [MetaAttribute(name: "name", value: name), held], text: nil))
             }
         }
         calibre(calibreSeries, at: names, hold: wanted.series)
@@ -187,9 +209,8 @@ extension EPUBParser {
     /// Whether the package `index` lists reads as holding `series`, as far as
     /// it can hold it: what a save checks before it keeps what it wrote.
     static func packageNames(_ series: EPUBSeries, in index: XMLElementIndex) -> Bool {
-        let wanted = NamedDetails(series: series.name)
-        return seriesEdits(for: series, in: index).isEmpty
-            && (wanted.series.isEmpty || namedDetails(in: index).series == wanted.series)
+        seriesEdits(for: series, in: index).isEmpty
+            && namedDetails(in: index).series == NamedDetails(series: series.name).series
     }
 
 #if os(macOS)
@@ -197,33 +218,33 @@ extension EPUBParser {
     /// `metadata`.
     static func apply(_ edits: [SeriesEdit], to doc: XMLDocument, metadata: XMLElement?) {
         // The places are those of the document as it was.
-        let metas = XMLElementIndex(doc).elements(named: "meta")
+        let index = XMLElementIndex(doc)
+        /// The element at `place`.
+        func element(at place: ElementPlace) -> XMLElement? {
+            let named = index.elements(named: place.name)
+            return named.indices.contains(place.ordinal) ? named[place.ordinal] : nil
+        }
+        /// Gives `element` `attribute`, in place of its own of that name.
+        func set(_ attribute: MetaAttribute, of element: XMLElement?) {
+            guard let node = XMLNode.attribute(withName: attribute.name, stringValue: attribute.value) as? XMLNode else { return }
+            element?.removeAttribute(forName: attribute.name)
+            element?.addAttribute(node)
+        }
         // A new element is named as the metadata element is.
         let prefix = metadata?.name?.split(separator: ":").dropLast().first.map { "\($0):" } ?? ""
-        /// An attribute node, to be added to an element.
-        func attribute(_ name: String, _ value: String) -> XMLNode? {
-            XMLNode.attribute(withName: name, stringValue: value) as? XMLNode
-        }
         for edit in edits {
             switch edit {
-            case .setText(let place, let text) where metas.indices.contains(place):
-                metas[place].stringValue = text
-            case .setContent(let place, _, let value) where metas.indices.contains(place):
-                metas[place].removeAttribute(forName: "content")
-                if let node = attribute("content", value) { metas[place].addAttribute(node) }
-            case .identify(let place, let id) where metas.indices.contains(place):
-                if let node = attribute("id", id) { metas[place].addAttribute(node) }
-            case .remove(let place) where metas.indices.contains(place):
-                metas[place].detach()
+            case .setText(let place, let text):
+                element(at: place)?.stringValue = text
+            case .setAttribute(let place, let attribute):
+                set(attribute, of: element(at: place))
+            case .remove(let place):
+                element(at: place)?.detach()
             case .add(let attributes, let text):
-                let element = XMLElement(name: prefix + "meta")
-                for one in attributes {
-                    if let node = attribute(one.name, one.value) { element.addAttribute(node) }
-                }
-                if let text { element.stringValue = text }
-                metadata?.addChild(element)
-            case .setText, .setContent, .identify, .remove:
-                break
+                let new = XMLElement(name: prefix + "meta")
+                for attribute in attributes { set(attribute, of: new) }
+                if let text { new.stringValue = text }
+                metadata?.addChild(new)
             }
         }
     }

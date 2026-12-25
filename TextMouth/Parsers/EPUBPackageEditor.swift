@@ -51,9 +51,9 @@ struct PackageMarkup {
         /// `startTagEnd..<contentEnd`. An empty-element tag has none, and
         /// this is `startTagEnd`.
         var contentEnd: Int
-        /// The namespaces it declares, by prefix (the empty prefix for
-        /// `xmlns="…"`), with each address as written.
-        let namespaces: [String: String]
+        /// Its attributes, in order, each with the offsets of its value,
+        /// between the quotes.
+        let attributes: [(name: String, value: Range<Int>)]
 
         /// Its name without a prefix, as the tree reader's `localName`.
         var localName: String {
@@ -129,8 +129,12 @@ struct PackageMarkup {
         var scope: [String: String] = [:]
         var current: Int? = index
         while let here = current {
-            // An inner declaration is met first and is kept.
-            scope.merge(elements[here].namespaces) { inner, _ in inner }
+            for (name, value) in elements[here].attributes where name == "xmlns" || name.hasPrefix("xmlns:") {
+                // An inner declaration is met first and is kept.
+                let prefix = String(name.dropFirst(6))
+                guard scope[prefix] == nil else { continue }
+                scope[prefix] = String(decoding: bytes[value], as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            }
             current = elements[here].parent
         }
         return scope
@@ -217,7 +221,7 @@ struct PackageMarkup {
     private mutating func openElement(at tagStart: Int, open: inout [Int]) throws -> Int {
         let nameEnd = endOfName(from: tagStart + 1)
         guard nameEnd > tagStart + 1 else { throw Self.notWellFormed }
-        var namespaces: [String: String] = [:]
+        var attributes: [(name: String, value: Range<Int>)] = []
         var index = nameEnd
         while true {
             index = skippingSpace(from: index)
@@ -232,13 +236,7 @@ struct PackageMarkup {
                   let close = bytes[(quote + 1)...].firstIndex(of: bytes[quote]) else {
                 throw Self.notWellFormed
             }
-            // Only namespace declarations are kept: a new element is named
-            // with the prefix the document already gives Dublin Core.
-            let name = String(decoding: bytes[index..<attributeEnd], as: UTF8.self)
-            if name == "xmlns" || name.hasPrefix("xmlns:") {
-                let address = String(decoding: bytes[(quote + 1)..<close], as: UTF8.self)
-                namespaces[String(name.dropFirst(6))] = address.trimmingCharacters(in: .whitespacesAndNewlines)
-            }
+            attributes.append((String(decoding: bytes[index..<attributeEnd], as: UTF8.self), (quote + 1)..<close))
             index = close + 1
         }
         let isEmptyTag = bytes[index] == Ascii.slash
@@ -252,7 +250,7 @@ struct PackageMarkup {
             startTagEnd: tagEnd,
             isEmptyTag: isEmptyTag,
             contentEnd: tagEnd,
-            namespaces: namespaces
+            attributes: attributes
         ))
         if !isEmptyTag { open.append(elements.count - 1) }
         return tagEnd
@@ -446,6 +444,18 @@ package enum EPUBPackageEditor {
             return bytes
         }
 
+        /// `value` as an attribute's value between two of `quote`.
+        func value(_ value: String, between quote: UInt8) -> [UInt8] {
+            let reference = Array((quote == PackageMarkup.Ascii.quote ? "&quot;" : "&apos;").utf8)
+            return content(value).flatMap { $0 == quote ? reference : [$0] }
+        }
+
+        /// `attribute` for a start tag, with the space before it.
+        func attribute(_ attribute: MetaAttribute) -> [UInt8] {
+            let quote = PackageMarkup.Ascii.quote
+            return Array(" \(attribute.name)=\"".utf8) + value(attribute.value, between: quote) + [quote]
+        }
+
         /// Whether XML 1.0 allows `scalar` in a document (its `Char`
         /// production): tab, line feed, carriage return, and everything from
         /// the space up except the two noncharacters U+FFFE and U+FFFF.
@@ -502,58 +512,48 @@ package enum EPUBPackageEditor {
         // Those of `series`, already written out.
         var addedMetas: [[UInt8]] = []
 
+        /// The element at `place`.
+        func element(at place: ElementPlace) throws -> PackageMarkup.Element {
+            let named = markup.elements(named: place.name)
+            guard named.indices.contains(place.ordinal) else {
+                throw EPUBParserError.writeFailed("The package document's elements could not be located") // l10n: no (a parser's damage reason)
+            }
+            return named[place.ordinal].element
+        }
+
         for change in changes {
             guard let ordinal = change.ordinal else {
                 added.append(change)
                 continue
             }
-            let named = markup.elements(named: change.name)
-            guard named.indices.contains(ordinal) else {
-                throw EPUBParserError.writeFailed("The package document's elements could not be located") // l10n: no (a parser's damage reason)
-            }
-            if let splice = contentSplice(writing.content(change.value), into: named[ordinal].element) {
-                splices.append(splice)
-            }
+            let element = try element(at: ElementPlace(name: change.name, ordinal: ordinal))
+            if let splice = contentSplice(writing.content(change.value), into: element) { splices.append(splice) }
             written.append(change)
         }
 
-        let metas = markup.elements(named: "meta")
         let metadata = markup.elements(named: "metadata").first
         for edit in series {
-            if case .add(let attributes, let text) = edit {
-                if let metadata {
-                    // A new meta element is named as the metadata element is.
-                    let prefix = metadata.element.qualifiedName.split(separator: Ascii.colon).dropLast().first
-                    let qualified = prefix.map { Array($0) + [Ascii.colon] } ?? []
-                    addedMetas.append(metaElement(qualified + Array("meta".utf8), attributes, text: text, writing: writing))
+            switch edit {
+            case .setText(let place, let text):
+                if let splice = contentSplice(writing.content(text), into: try element(at: place)) { splices.append(splice) }
+            case .setAttribute(let place, let attribute):
+                let element = try element(at: place)
+                if let (_, old) = element.attributes.first(where: { $0.name == attribute.name }) {
+                    let value = writing.value(attribute.value, between: markup.bytes[old.upperBound])
+                    splices.append(Splice(range: old, replacement: value))
+                } else {
+                    let end = element.startTagEnd - (element.isEmptyTag ? 2 : 1)
+                    splices.append(Splice(range: end..<end, replacement: writing.attribute(attribute)))
                 }
-                continue
-            }
-            let place: Int
-            switch edit {
-            case .setText(let meta, _), .setContent(let meta, _, _), .identify(let meta, _), .remove(let meta): place = meta
-            case .add: continue
-            }
-            guard metas.indices.contains(place) else {
-                throw EPUBParserError.writeFailed("The package document's elements could not be located") // l10n: no (a parser's damage reason)
-            }
-            let element = metas[place].element
-            switch edit {
-            case .setText(_, let text):
-                if let splice = contentSplice(writing.content(text), into: element) { splices.append(splice) }
-            case .setContent(_, let name, let value):
-                let attributes = [MetaAttribute(name: "name", value: name), MetaAttribute(name: "content", value: value)]
-                splices.append(Splice(
-                    range: element.start..<end(of: element, in: markup),
-                    replacement: metaElement(element.qualifiedName, attributes, text: nil, writing: writing)
-                ))
-            case .identify(_, let id):
-                let at = element.startTagEnd - (element.isEmptyTag ? 2 : 1)
-                splices.append(Splice(range: at..<at, replacement: Array(" id=\"\(id)\"".utf8)))
-            case .remove:
-                splices.append(Splice(range: lineRange(of: element, in: markup), replacement: []))
-            case .add:
-                break
+            case .remove(let place):
+                splices.append(Splice(range: lineRange(of: try element(at: place), in: markup), replacement: []))
+            case .add(let attributes, let text):
+                guard let metadata else { continue }
+                // A new meta element is named as the metadata element is.
+                let prefix = metadata.element.qualifiedName.split(separator: Ascii.colon).dropLast().first
+                let qualified = (prefix.map { Array($0) + [Ascii.colon] } ?? []) + Array("meta".utf8)
+                let tag = [Ascii.less] + qualified + attributes.flatMap(writing.attribute)
+                addedMetas.append(tag + (text.map { [Ascii.greater] + writing.content($0) + endTag(qualified) } ?? [Ascii.slash, Ascii.greater]))
             }
         }
 
@@ -591,22 +591,6 @@ package enum EPUBPackageEditor {
         // and everything before it kept.
         let replacement = [PackageMarkup.Ascii.greater] + content + endTag(element.qualifiedName)
         return Splice(range: (element.startTagEnd - 2)..<element.startTagEnd, replacement: replacement)
-    }
-
-    /// A whole element named `qualifiedName`, with `attributes` and, when
-    /// given, `text`.
-    private static func metaElement(
-        _ qualifiedName: [UInt8], _ attributes: [MetaAttribute], text: String?, writing: TextWriting
-    ) -> [UInt8] {
-        typealias Ascii = PackageMarkup.Ascii
-        var bytes = [Ascii.less] + qualifiedName
-        for attribute in attributes {
-            let value = writing.content(attribute.value).split(separator: Ascii.quote, omittingEmptySubsequences: false)
-                .joined(separator: Array("&quot;".utf8))
-            bytes += Array(" \(attribute.name)=\"".utf8) + Array(value) + [Ascii.quote]
-        }
-        guard let text else { return bytes + [Ascii.slash, Ascii.greater] }
-        return bytes + [Ascii.greater] + writing.content(text) + endTag(qualifiedName)
     }
 
     /// The offset just past `element`'s end tag, or its one tag.

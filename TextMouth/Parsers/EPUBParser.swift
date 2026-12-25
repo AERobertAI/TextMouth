@@ -884,12 +884,17 @@ package enum EPUBParser {
         var values: [String: [String]] = [:]
         // `//*[local-name()='meta'][@refines][@property='…']`
         for meta in index.elements(named: "meta") where meta.attribute(forName: "property")?.stringValue == property {
-            guard let refines = meta.attribute(forName: "refines")?.stringValue, let value = meta.stringValue else {
-                continue
-            }
-            values[refines.hasPrefix("#") ? String(refines.dropFirst()) : refines, default: []].append(value)
+            guard let refined = refinedID(of: meta), let value = meta.stringValue else { continue }
+            values[refined, default: []].append(value)
         }
         return values
+    }
+
+    /// The ID of the element that `element`, a `meta` or a `link`, refines;
+    /// nil when it speaks of the book itself.
+    static func refinedID(of element: XMLElement) -> String? {
+        guard let refines = element.attribute(forName: "refines")?.stringValue else { return nil }
+        return refines.hasPrefix("#") ? String(refines.dropFirst()) : refines
     }
 
     /// The package's metadata element, which holds every Dublin Core

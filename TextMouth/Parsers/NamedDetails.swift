@@ -70,6 +70,15 @@ package struct NamedDetails: Codable, Equatable, Sendable {
         return String(parts[0])
     }
 
+    /// `number` as EPUB 3's `group-position` holds one (EPUB 3.3, D.3.7):
+    /// whole numbers with points between them, such as "2", "1.5" and
+    /// "1.2.3". A decimal comma is written as a point, as the Series sort
+    /// reads it; nil for a number it can't hold, such as "IV" or "1-3".
+    package static func groupPosition(_ number: String) -> String? {
+        let pointed = number.wholeMatch(of: /([0-9]+),([0-9]+)/).map { "\($0.1).\($0.2)" } ?? number
+        return pointed.wholeMatch(of: /[0-9]+(\.[0-9]+)*/) == nil ? nil : shortNumber(pointed)
+    }
+
     /// `text` with every run of blanks and line breaks made one space, and
     /// none at its ends: a value in an XML file may be broken over lines.
     static func oneLine(_ text: String) -> String {
