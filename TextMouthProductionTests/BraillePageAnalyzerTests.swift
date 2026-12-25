@@ -886,7 +886,30 @@ final class BraillePageAnalyzerTests: XCTestCase {
         XCTAssertEqual(text(",MON\"D  \"\"\"\"\"\""), [paragraph(",MON\"D")])
         XCTAssertEqual(text(",X IS \"\"\" O'CLOCK4 ,COME"), [paragraph(",X IS \"\"\" O'CLOCK4 ,COME")])
         XCTAssertEqual(text("\"\"\""), [paragraph("\"\"\"")])
-        XCTAssertEqual(text("AWAKE \"\"\"  AWOKE", nil), [paragraph("AWAKE \"\"\" AWOKE")])
+        // *British Braille* (2004) has no guide dots either.
+        for code in [EnglishBrailleCode.british, nil] {
+            XCTAssertEqual(text("AWAKE \"\"\"  AWOKE", code), [paragraph("AWAKE \"\"\" AWOKE")])
+        }
+        // A word after dots is no page number, and ends no entry: the paragraph goes on.
+        let blank = [row(2, ",! KEY ( ! LAMP ROOM IS \"\"\" ="), row(0, "! BOYS4")]
+        XCTAssertEqual(
+            BraillePageAnalyzer.structure(of: [blank], formatted: true, code: .unified).blocks, [paragraph(",! KEY ( ! LAMP ROOM IS = ! BOYS4")]
+        )
+    }
+
+    /// A row with guide dots is no heading, centered or in cell 5 or 7, after a blank row either: it is an entry, or a row of a
+    /// table. Such a heading kept the dots, each read as "\5/".
+    func testARowWithGuideDotsIsNoHeading() {
+        let rows = [
+            (entryRow(4, ",MAT]IALS", "#A#C"), ",MAT]IALS #A#C"), (entryRow(4, "AWAKE", "AWOKE"), "AWAKE AWOKE"), (entryRow(6, "AWAKE", "AWOKE"), "AWAKE AWOKE"),
+            (row(10, "AWAKE  \"\"\"\"\"\"  AWOKE"), "AWAKE AWOKE"),
+        ]
+        for (row, text) in rows {
+            let page = [cells(",A LI/3"), "", row, "", rightAligned("#A")]
+            let blocks = BraillePageAnalyzer.structure(of: [page], formatted: true, code: .unified).blocks
+            XCTAssertEqual(blocks.map(\.text), [cells(",A LI/3"), cells(text)])
+            for case .heading in blocks { XCTFail("\(text) is a heading") }
+        }
     }
 
     // MARK: Paragraphs set in from the left
@@ -989,6 +1012,20 @@ final class BraillePageAnalyzerTests: XCTestCase {
             formattedStructure([row(0, ",S X 2GAN4"), ""] + heading + [row(2, ",NOBODY ANSW]$4")]).blocks,
             [paragraph(",S X 2GAN4"), .heading(level: 2, text: cells(setInText)), paragraph(",NOBODY ANSW]$4")]
         )
+        // Three rows in cell 5 are a heading still where a blank row ends them and no sentence does.
+        let title = String(setInText.dropLast())
+        XCTAssertEqual(
+            formattedStructure([row(0, ",S X 2GAN4"), ""] + setIn(title, first: 4, margin: 4) + ["", row(2, ",NOBODY ANSW]$4")]).blocks,
+            [paragraph(",S X 2GAN4"), .heading(level: 2, text: cells(title)), paragraph(",NOBODY ANSW]$4")]
+        )
+        // Two rows with text right below them, and rows one cell in, which is no margin of a layout.
+        let two = ["! LETT] WAS LEFT TO ! BOYS1 :O KEPT X", "9 ! BOX UNDER ! /AIRS"]
+        XCTAssertEqual(
+            formattedStructure([row(0, ",S X 2GAN4"), ""] + two.map { row(2, $0) } + [row(0, ",NOBODY ANSW]$4")]).blocks,
+            [paragraph(",S X 2GAN4"), paragraph(two[0]), paragraph(two[1] + " ,NOBODY ANSW]$4")]
+        )
+        let inCellTwo = setIn(setInText, first: 1, margin: 1)
+        XCTAssertEqual(formattedStructure([row(0, ",S X 2GAN4"), ""] + inCellTwo + ["", rightAligned("#A")]).blocks.count, 1 + inCellTwo.count)
         /// The text of each block of a page with `rows` between blank rows.
         func texts(_ rows: [String]) -> [String] {
             formattedStructure([row(0, ",S X 2GAN4"), ""] + rows + ["", rightAligned("#A")]).blocks.map(\.text)

@@ -1378,11 +1378,11 @@ package enum BraillePageAnalyzer {
     }
 
     /// Whether `row` is centered: at least 3 blank cells on each side, the
-    /// two sides differing by at most 1.
+    /// two sides differing by at most 1, and no guide dots, which no heading has.
     private static func isCentered(_ row: Row, width: Int) -> Bool {
         let left = row.indent
         let right = width - row.indent - row.content.count
-        return left >= minGap && right >= minGap && abs(left - right) <= 1
+        return left >= minGap && right >= minGap && abs(left - right) <= 1 && row.guideDots.isEmpty
     }
 
     /// Whether `row` has columns: two blank cells in a row inside it, or a
@@ -1896,8 +1896,9 @@ package enum BraillePageAnalyzer {
                         continue
                     }
                     // 4. A cell-5 (level 2) or cell-7 (level 3) heading, which
-                    // takes the following rows of its indent.
-                    if isCellFiveOrSeven(row), !row.endsEntry {
+                    // takes the following rows of its indent. A row with guide
+                    // dots is an entry, or one of a table.
+                    if isCellFiveOrSeven(row), row.guideDots.isEmpty {
                         closeOpenBlock()
                         noteRow(onPage: page, atCell: 0)
                         open = OpenBlock(headingLevel: row.indent == cellFiveIndent ? 2 : 3, indent: row.indent,
