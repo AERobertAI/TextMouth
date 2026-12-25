@@ -813,6 +813,27 @@ final class ReadingListReaderTests: XCTestCase {
         XCTAssertFalse(world.library.readingList.contains(first.id), "stayed after the last hold was released")
     }
 
+    /// Quitting with a finished book's window open takes the book off the list, as closing the window would, and leaves the
+    /// others (B217). The quit is told on a center of the test's own, so that nothing else hears it.
+    func testQuittingTakesTheFinishedBooksStillHeldOffTheList() throws {
+        let world = try makeIntegrationWorld("ReadingListRemovesAtQuit")
+        let first = try makeAudioBook("First Crossing", in: world)
+        let second = try makeAudioBook("Second Crossing", in: world)
+        list([first, second], in: world, removesFinished: true)
+        world.library.observeFinishedBooks()
+        let center = NotificationCenter()
+        world.library.observeQuitting(on: center)
+        world.library.holdFinishedBookOnReadingList(first.id)
+        ReadingStatsService.shared.markBookFinished(bookID: first.id, title: first.title)
+        spinMainRunLoop(for: 0.3)
+        XCTAssertEqual(world.library.readingList.bookIDs, [first.id, second.id], "left while its window was open")
+
+        center.post(name: NSApplication.willTerminateNotification, object: nil)
+
+        XCTAssertEqual(world.library.readingList.bookIDs, [second.id])
+        XCTAssertTrue(world.library.finishedBooksAwaitingRelease.isEmpty)
+    }
+
     /// A finished book taken off the list while a reader still holds it, and
     /// put back by the listener, stays as that reader lets go of it (B216).
     func testAFinishedBookPutBackOnTheListStaysOnIt() throws {

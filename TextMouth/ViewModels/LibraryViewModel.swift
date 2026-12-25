@@ -708,6 +708,10 @@ final class LibraryViewModel: ObservableObject {
         removeStaleAudioEditCachesInBackground()
         // A book finished leaves the reading list when it says to.
         observeFinishedBooks()
+#if os(macOS)
+        // Those a window still rests on leave it at quit (B217).
+        observeQuitting()
+#endif
         // The reading list's books are kept on this Mac in a cloud library.
         observeReadingListKeeping()
         // The import overlay follows the import queue (FR10).
