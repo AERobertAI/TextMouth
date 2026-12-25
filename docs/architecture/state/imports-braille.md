@@ -113,7 +113,7 @@ BraillePageAnalyzer.printLabel(of:) reads a page number's cells through SevenBit
 The version: Book.brailleTableVersion, kept the same three ways, is the liblouis version the book's table was read with on the platform that read it (BrailleTableCatalog.versionToRecord(forTable:), from liblouisVersionRead(forTable:)).
 - A table read from this Mac's folder, a "mac:" value or a bare one only VoiceOver has, records the Mac's version (the OpenSourceVersion of the property list beside the Mac's tables).
 - Any other table the iPhone reads records BrailleTableCatalog.bundledLiblouisVersion, a "mac:" value the iPhone reads with its own table included.
-- Nil for a table both apps carry (tablesOfEveryPack), for a bundled table on the Mac, when the Mac's tables name none, and for a contracted British table, whoever's it is (isContractedBritish), since its books are read with [EBAE's table](braille-reading-passes.md#contracted-british-braille).
+- Nil for a table both apps carry (tablesOfEveryPack), for a bundled table on the Mac, when the Mac's tables name none, and for a British table, whoever's it is (BrailleTable.ebaeTableID), since its books are read with [EBAE's table](braille-reading-passes.md#contracted-british-braille).
 
 A rebuild reads through BrailleBookReader.requireUnchangedTable(_:recordedVersion:), which BookParser.parse and MarkdownCacheService.extractCache reach through markdown(of:table:recordedVersion:).
 It compares the recorded version with the one this platform reads the table with now, and throws Failure.changedTable when they differ, or when the Mac's names none; the old content.md stays.
