@@ -382,6 +382,22 @@ final class SpeechExportDialogTests: XCTestCase {
         XCTAssertEqual(model.progressText, "Exporting…")
         XCTAssertNil(model.progressFraction)
 
+        // One book's text conversion says the chapter it has reached, and the
+        // bar counts its chapters as part of the file under way (DR23).
+        model.showProgress(BookExportProgress(done: 0, total: 2, chapter: BookExportChapter(done: 1, total: 4)))
+        XCTAssertEqual(model.progressText, "Exporting chapter 2 of 4…")
+        XCTAssertEqual(model.progressFraction, 0.0625)
+        model.showProgress(BookExportProgress(done: 0, total: 2, chapter: BookExportChapter(done: 4, total: 4)))
+        XCTAssertEqual(model.progressText, "Exporting chapter 4 of 4…")
+        XCTAssertEqual(model.progressFraction, 0.25)
+        model.showProgress(BookExportProgress(done: 1, total: 2))
+        XCTAssertEqual(model.progressText, "Exporting 1 of 2 items…")
+        XCTAssertEqual(model.progressFraction, 0.5)
+        XCTAssertEqual(
+            PhoneExportTaskMirror.fraction(done: 0, total: 2, speech: nil, chapter: BookExportChapter(done: 1, total: 2)),
+            0.125
+        )
+
         gate.open()
         _ = try await end(of: run)
 

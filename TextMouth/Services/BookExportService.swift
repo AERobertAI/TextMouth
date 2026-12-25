@@ -1250,6 +1250,9 @@ enum BookExportService {
     /// hears how many files are done after each one, out of how many. Runs
     /// on the caller's thread: call it off the main thread.
     ///
+    /// `chapters` hears, inside a text conversion of several chapters, how far
+    /// through them the file under way is (DR23), on the walk's own thread.
+    ///
     /// `speech` is what a speech conversion (FMT43) runs with: the
     /// synthesizer, the voice lookup, the power assertion, the disk checks,
     /// and the folder its spoken chapters are kept in, and where its progress
@@ -1282,6 +1285,7 @@ enum BookExportService {
         access: MaintenanceFileAccess = .live,
         cancellation: BookExportCancellation? = nil,
         progress: (@Sendable (_ done: Int, _ total: Int) -> Void)? = nil,
+        chapters: (@Sendable (BookExportProgress) -> Void)? = nil,
         speech: SpeechExportContext = .live,
         delivery: BookExportDelivery = .standard,
         memoryGuard: BookExportMemoryGuard? = nil,
@@ -1312,6 +1316,13 @@ enum BookExportService {
                 delivery: delivery,
                 memoryGuard: memoryGuard,
                 deepChapters: questioner?.decider(for: planned.book, filesAfter: textFilesAfter[number]),
+                chapterReached: chapters.map { report in
+                    { done, total in
+                        report(BookExportProgress(
+                            done: number, total: files.count, chapter: BookExportChapter(done: done, total: total)
+                        ))
+                    }
+                },
                 into: &outcome
             )
             // A Stop pressed during this file ended it, and the export too.
@@ -1356,6 +1367,7 @@ enum BookExportService {
         delivery: BookExportDelivery,
         memoryGuard: BookExportMemoryGuard?,
         deepChapters: ExportDeepChapterDecider?,
+        chapterReached: ExportChapterReport?,
         into outcome: inout BookExportOutcome
     ) {
         let source = planned.file.source.url
@@ -1405,7 +1417,8 @@ enum BookExportService {
                     delivery: delivery,
                     memoryGuard: memoryGuard,
                     textBytes: planned.file.byteCount,
-                    deepChapters: deepChapters
+                    deepChapters: deepChapters,
+                    chapterReached: chapterReached
                 )
                 missingPictures = pictures?.missing
             }
@@ -1475,7 +1488,8 @@ enum BookExportService {
         delivery: BookExportDelivery,
         memoryGuard: BookExportMemoryGuard?,
         textBytes: Int64,
-        deepChapters: ExportDeepChapterDecider?
+        deepChapters: ExportDeepChapterDecider?,
+        chapterReached: ExportChapterReport?
     ) throws {
         // A chapter list is made from the book's audio and its record, never
         // from the audio's bytes, which are not read whole.
@@ -1512,7 +1526,8 @@ enum BookExportService {
                 options: text.walkOptions,
                 pictures: pictures?.picture(at:),
                 deepChapters: deepChapters,
-                cancellation: cancellation
+                cancellation: cancellation,
+                chapterReached: chapterReached
             )
             try writeThroughScratchFile(to: target, cancellation: cancellation, delivery: delivery) { scratch in
                 try text.write(document, to: scratch, cancellation: cancellation)
