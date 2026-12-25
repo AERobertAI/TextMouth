@@ -320,5 +320,187 @@ class StatusTests(MacListCase):
         self.assertIn("Mail refused for last: it has a part that needs a Mac, which only the next run gets.", said)
 
 
+class AddWaitTests(MacListCase):
+    """Adding one or more files with --wait as places free up."""
+
+    def write_parts_file(self, filename, *entries):
+        """Writes a PARTS.json file in the test folder and returns its path."""
+        path = self.folder / filename
+        path.write_text(json.dumps({"list": list(entries)}))
+        return path
+
+    def seed_list(self, names, with_run=True):
+        """Creates a list folder with `names` as practice parts and an optional active run record."""
+        self.results.mkdir(exist_ok=True)
+        github_run.write_list(self.results, github_run.request_key(self.repo, self.head, {"list": [practice(name) for name in names]}))
+        if with_run:
+            github_run.write_record(self.results / github_run.PENDING_FILE, RUN)
+
+    def finish_part(self, name):
+        """Writes a PASSED result for `name` into the results folder so it frees a place."""
+        folder = self.results / "run-1" / name / f"part-{name}.1.1.1.1"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "part.json").write_text(json.dumps({"name": name, "verdict": "PASSED", "minutes": 2, "job": 1, "after": []}))
+
+    def run_add(self, *words, sleep=None):
+        """Runs `mac-list.py add` with an optional stand-in `sleep`; returns (status, output)."""
+        before_sleep = mac_list.SLEEP
+        if sleep is not None:
+            mac_list.SLEEP = sleep
+        try:
+            return self.do("add", *words)
+        finally:
+            mac_list.SLEEP = before_sleep
+
+    def list_names(self):
+        """The part names currently recorded in the list folder, in order."""
+        return [entry["name"] for entry in github_run.read_list(self.results)["request"]["list"]]
+
+    def test_wait_adds_several_files_in_order_as_a_full_list_frees_one_place_at_a_time(self):
+        initial = [f"a{number:02}" for number in range(1, 21)]
+        self.seed_list(initial)
+        files = [self.write_parts_file(f"f{number}.json", practice(f"b{number:02}")) for number in (1, 2, 3)]
+        slept, to_finish = [], iter(initial[:3])
+
+        def fake_sleep(seconds):
+            """Records the wait and finishes one part so a single place opens."""
+            slept.append(seconds)
+            self.finish_part(next(to_finish))
+
+        with github_run.sender_at_work(self.results):
+            status, said = self.run_add("--wait", *files, self.results, sleep=fake_sleep)
+        self.assertEqual(status, 0, said)
+        self.assertEqual(slept, [60, 60, 60])
+        self.assertEqual(self.list_names(), [*initial, "b01", "b02", "b03"])
+        for name in ("b01", "b02", "b03"):
+            self.assertIn(f"Added: {name}.", said)
+
+    def test_wait_with_before_places_files_in_order_before_a_waiting_part(self):
+        self.seed_list(["a01", "a02", "a03", "a04"])
+        f1 = self.write_parts_file("f1.json", practice("b01"))
+        f2 = self.write_parts_file("f2.json", practice("b02"))
+        self.patch_github(
+            jobs_of=lambda run: [job(1)],
+            artifacts_of=lambda run: [{"name": "mark-claim-a01.1.1.1.1", "created_at": stamp(10)}],
+        )
+        with github_run.sender_at_work(self.results):
+            status, said = self.run_add("--wait", f1, f2, self.results, "--before", "a03", sleep=lambda s: None)
+        self.assertEqual(status, 0, said)
+        self.assertEqual(self.list_names(), ["a01", "a02", "b01", "b02", "a03", "a04"])
+        self.assertIn("Added: b01 before a03.", said)
+        self.assertIn("Added: b02 before a03.", said)
+
+    def test_wait_falls_back_to_front_of_waiting_parts_after_own_when_before_starts_or_ends(self):
+        initial = [f"a{number:02}" for number in range(1, 21)]
+        self.seed_list(initial)
+        files = [self.write_parts_file(f"f{number}.json", practice(f"b{number:02}")) for number in (1, 2, 3)]
+        state = {"jobs": [job(1)], "artifacts": [{"name": "mark-claim-a01.1.1.1.1", "created_at": stamp(10)}]}
+        self.patch_github(jobs_of=lambda run: state["jobs"], artifacts_of=lambda run: state["artifacts"])
+        slept = []
+
+        def fake_sleep(seconds):
+            """Advances the run one step per sleep so a02 starts, then ends, then no other part waits."""
+            slept.append(seconds)
+            if len(slept) == 1:
+                # a01 finishes (1 place free) and Mac 1 starts a02: b01 should go before a03.
+                self.finish_part("a01")
+                state["artifacts"] = [
+                    {"name": "mark-done-a01.1.1.1.1", "created_at": stamp(12)},
+                    {"name": "mark-claim-a02.1.1.1.2", "created_at": stamp(13)},
+                ]
+            elif len(slept) == 2:
+                # a02 finishes (1 place free) while b01 still waits: b02 should go after b01, before a03.
+                self.finish_part("a02")
+                state["artifacts"] = [
+                    {"name": "mark-done-a01.1.1.1.1", "created_at": stamp(12)},
+                    {"name": "mark-done-a02.1.1.1.2", "created_at": stamp(15)},
+                ]
+            elif len(slept) == 3:
+                # All remaining original parts finish and b01 finishes, b02 is at work: no other part waits, so b03 goes at the end.
+                for name in [*initial[2:], "b01"]:
+                    self.finish_part(name)
+                state["artifacts"] = [{"name": "mark-claim-b02.1.1.1.3", "created_at": stamp(20)}]
+
+        with github_run.sender_at_work(self.results):
+            status, said = self.run_add("--wait", *files, self.results, "--before", "a02", sleep=fake_sleep)
+        self.assertEqual(status, 0, said)
+        self.assertEqual(slept, [60, 60, 60])
+        names = self.list_names()
+        self.assertEqual(names[:5], ["a01", "a02", "b01", "b02", "a03"])
+        self.assertEqual(names[-1], "b03")
+        self.assertIn("a02 has started; placing before a03", said)
+        self.assertIn("a02 has ended; placing before a03", said)
+        self.assertIn("a02 has ended; placing at the end (no other part waits)", said)
+
+    def test_wait_ends_with_status_1_when_sender_stops_leaving_earlier_files_added(self):
+        initial = [f"a{number:02}" for number in range(1, 21)]
+        self.seed_list(initial)
+        files = [self.write_parts_file(f"f{number}.json", practice(f"b{number:02}")) for number in (1, 2, 3)]
+        # No sender at all: stops immediately with status 1 and adds nothing.
+        status, said = self.run_add("--wait", *files, self.results, sleep=lambda s: self.fail("should not sleep"))
+        self.assertEqual(status, 1, said)
+        self.assertIn("no sender is at work", said)
+        for path in files:
+            self.assertIn(str(path), said)
+        self.assertEqual(self.list_names(), initial)
+
+        # Sender stops while waiting for the second file: first stays added, second and third are named as not added.
+        sender = github_run.sender_at_work(self.results)
+        sender.__enter__()
+        slept = []
+
+        def fake_sleep(seconds):
+            """Frees a place for f1 on the first sleep, then ends the sender on the second."""
+            slept.append(seconds)
+            if len(slept) == 1:
+                self.finish_part("a01")
+            else:
+                sender.__exit__(None, None, None)
+
+        try:
+            status, said = self.run_add("--wait", *files, self.results, sleep=fake_sleep)
+        finally:
+            if len(slept) < 2:
+                sender.__exit__(None, None, None)
+        self.assertEqual(status, 1, said)
+        self.assertEqual(self.list_names(), [*initial, "b01"])
+        self.assertIn("no sender is at work", said)
+        self.assertIn(f"not added: {files[1]}, {files[2]}", said)
+
+    def test_wait_ends_with_status_1_when_part_name_is_taken_or_version_is_refused(self):
+        # Name taken (even when the list is full after f1 fills the 20th place): fails at once without sleeping.
+        initial = [f"a{number:02}" for number in range(1, 20)]
+        self.seed_list(initial)
+        f1 = self.write_parts_file("f1.json", practice("b01"))
+        dup = self.write_parts_file("dup.json", practice("a01"))
+        f3 = self.write_parts_file("f3.json", practice("b03"))
+        with github_run.sender_at_work(self.results):
+            status, said = self.run_add("--wait", f1, dup, f3, self.results, sleep=lambda s: self.fail("should not wait on duplicate name"))
+        self.assertEqual(status, 1, said)
+        self.assertEqual(self.list_names(), [*initial, "b01"])
+        self.assertIn("same name", said)
+        self.assertIn(f"not added: {dup}, {f3}", said)
+
+        # Refused version (private path): f1 stays added, bad version and later file are reported as not added.
+        self.results = self.folder / "results-version"
+        self.seed_list(["a01", "a02"])
+        private = self.commit("build/secret.txt")
+        bad_ver = self.write_parts_file("bad_ver.json", {**practice("b02"), "version": private})
+        with github_run.sender_at_work(self.results):
+            status, said = self.run_add("--wait", f1, bad_ver, f3, self.results, sleep=lambda s: self.fail("should not sleep"))
+        self.assertEqual(status, 1, said)
+        self.assertEqual(self.list_names(), ["a01", "a02", "b01"])
+        self.assertIn("private paths", said)
+        self.assertIn(f"not added: {bad_ver}, {f3}", said)
+
+    def test_without_wait_multiple_files_are_refused(self):
+        self.seed_list(["a01"])
+        f1 = self.write_parts_file("f1.json", practice("b01"))
+        f2 = self.write_parts_file("f2.json", practice("b02"))
+        with self.assertRaises(SystemExit) as caught:
+            self.run_add(f1, f2, self.results)
+        self.assertEqual(caught.exception.code, 2)
+
+
 if __name__ == "__main__":
     unittest.main()
