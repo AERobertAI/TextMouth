@@ -98,6 +98,7 @@ Replace Existing makes the new copy the same book as the existing one, under the
   A skipped heading stays skipped where the recording has a heading of the same words.
 - VoiceOver names the places that could only be put near, as in "2 bookmarks are at the nearest words the recording reads, because it doesn't read their own: Bookmark 2 and Bookmark 5."
   For your place it says "Your reading position is at the nearest words the recording reads, because it doesn't read the ones where you were."
+  A heading you chose to skip that the recording doesn't have is named: "Can't be skipped in the recording, because it has no such heading: …."
 - When TextMouth can't work out where the places are, it replaces nothing: "TextMouth couldn't work out where the new copy's recording reads the places saved in your library's copy, so it left both copies as they are."
 - The other way round, a text that replaces a recording keeps neither your place nor your bookmarks, and the question says so.
 

@@ -937,16 +937,22 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         // TextMouth's policy for a list interrupted by other text: every
         // list starts again from its start value afterwards. (Word would
         // continue the list's count; DOCXEdgeCaseTests pins this policy.)
-        if !isListParagraph && paragraph.previousWasList {
+        // Pictures alone, as a screenshot between the steps of a guide, are no
+        // such text.
+        if !isListParagraph && paragraph.previousWasList && !PictureMarkdown.isPicturesAlone(text) {
             listCounter.restartAll()
+            paragraph.previousWasList = false
+        } else if isListParagraph {
+            paragraph.previousWasList = true
         }
-        paragraph.previousWasList = isListParagraph
 
         // Check if this paragraph is a heading
         if let headingLevel = paragraphHeadingLevel {
             let prefix = String(repeating: "#", count: headingLevel)
+            let (label, pictures) = PictureMarkdown.partingUndescribed(fromHeading: text)
             paragraph.openListItems.removeAll()
-            markdown += "\n\(prefix) \(text)\n\n"
+            if !label.isEmpty { markdown += "\n\(prefix) \(label)\n\n" }
+            for picture in pictures { markdown += "\n\(picture)\n" }
         }
         // Check if this paragraph is a list item (via numPr or list style)
         else if let numId = paragraph.listNumId {
@@ -1251,21 +1257,25 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// Adds a picture that stands in the line, read as `words`, where it
     /// stands: written as a web page's picture is (`PictureMarkdown.image`),
     /// so that the Pictures setting applies to it. A page that has begun is
-    /// marked before it, and the words around it are kept apart from its own.
+    /// marked before it, and the words around it are kept apart from its own;
+    /// the note at one without a description brings its own spaces
+    /// (`PictureMarkdown.notingUndescribed`), and makes no document of a file
+    /// that holds nothing else.
     private func appendPicture(_ words: String) {
         paragraph.dropsLeadingWhitespace = false
+        let isDescribed = !PictureMarkdown.isUnsaid(words)
         // Whether a word is right before it, asked before a page's marker, which may bring the space, stands between.
         let touchesWord = (paragraph.isInHyperlink ? paragraph.linkLine : paragraph.line).endsWithoutSpace
         let hasSpace = !paragraph.isInHyperlink && pageTracker?.isPending == true && placePendingPage()
-        if touchesWord && !hasSpace { appendStyled(" ", []) }
+        if touchesWord && !hasSpace && isDescribed { appendStyled(" ", []) }
         // A link's label is trimmed, so the space before a picture that begins one is written before the link.
         if paragraph.isInHyperlink && paragraph.linkTouchesWord && paragraph.linkLine.isBlank {
             paragraph.line.append(" ", style: [])
         }
-        appendFixed(PictureMarkdown.image(words, source: ""))
-        paragraph.followsPicture = true
+        appendFixed(PictureMarkdown.image(of: words))
+        paragraph.followsPicture = isDescribed
         paragraph.hasContent = true
-        producedText = true
+        if isDescribed { producedText = true }
     }
 
     /// Takes in one element inside the drawing being read: what says where it
@@ -1292,11 +1302,11 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         if drawing.isFloating {
             let inCell = !tables.isEmpty || capture != nil
             let boxes = words.map { words -> FinishedBox in
-                let image = PictureMarkdown.image(words, source: "")
+                let image = PictureMarkdown.image(of: words)
                 return FinishedBox(markdown: inCell ? "" : "\n\(image)\n", texts: inCell ? [image] : nil)
             }
             paragraph.pendingBoxes.insert(contentsOf: boxes, at: min(drawing.firstBox, paragraph.pendingBoxes.count))
-            producedText = true
+            if !words.allSatisfy(PictureMarkdown.isUnsaid(_:)) { producedText = true }
         } else {
             for words in words { cutRun(.picture(words)) }
         }
@@ -1690,8 +1700,9 @@ extension DOCXToMarkdownConverter {
 /// (`w:pict` and `w:object`, VML), and what it says it shows.
 ///
 /// A drawing is read by its description, or else its title
-/// (`PictureMarkdown.words`): one with neither, marked as decoration, or
-/// hidden, is silent. A shape with words of its own is read by them and not by
+/// (`PictureMarkdown.words`). A picture, a chart, or a diagram with neither
+/// says that it has none (FR62); any other shape with neither, and one that is
+/// marked as decoration or hidden, is silent. A shape with words of its own is read by them and not by
 /// its description, as in OpenDocument text and a slide deck.
 struct DOCXDrawing {
     /// What one shape of the drawing, or the drawing as a whole, says of itself.
@@ -1700,10 +1711,15 @@ struct DOCXDrawing {
         var title = ""
         var isSilenced = false
         var holdsWords = false
+        /// The file of the picture it shows, by its name in the document, or
+        /// empty when nothing names it; nil for a shape that shows none.
+        var picture: String?
+        /// Whether it is a line drawn across the page, whatever draws it.
+        var isRule = false
 
         /// What the shape is read as, empty for nothing.
         var words: String {
-            isSilenced ? "" : PictureMarkdown.words(description: description, title: title)
+            isSilenced ? "" : PictureMarkdown.words(description: description, title: title, picture: isRule ? nil : picture)
         }
     }
 
@@ -1761,14 +1777,22 @@ struct DOCXDrawing {
     /// three above it, which holds the extension list it may stand in.
     mutating func readDrawingML(_ name: String, attributes: [String: String], extensionOf: String?) {
         if Self.drawingMLGroups.contains(name) { isGroup = true }
-        if Self.drawingMLShapes.contains(name) { shapes.append(Shape()) }
+        if Self.drawingMLShapes.contains(name) { shapes.append(Shape(picture: name == "pic" ? "" : nil)) }
         switch name {
         case "anchor":
             isFloating = true
         case "docPr":
             whole = Self.shape(attributes, description: "descr")
         case "cNvPr" where !shapes.isEmpty:
+            let picture = shapes[shapes.count - 1].picture
             shapes[shapes.count - 1] = Self.shape(attributes, description: "descr")
+            shapes[shapes.count - 1].picture = picture
+        case "blip" where shapes.last?.picture == "":
+            shapes[shapes.count - 1].picture = attributes["r:embed"] ?? attributes["r:link"] ?? ""
+        case "chart", "relIds":
+            // A chart or a diagram is drawn from data of its own.
+            if shapes.isEmpty { shapes.append(Shape()) }
+            shapes[shapes.count - 1].picture = ""
         case "decorative" where DOCXOnOff.isOn(attributes["val"]):
             if extensionOf == "docPr" {
                 whole.isSilenced = true
@@ -1782,11 +1806,16 @@ struct DOCXDrawing {
 
     /// Takes in the VML element `name`.
     mutating func readVML(_ name: String, attributes: [String: String]) {
+        if name == "imagedata", !shapes.isEmpty {
+            shapes[shapes.count - 1].picture = attributes["r:id"] ?? attributes["src"] ?? ""
+        }
         guard Self.vmlShapes.contains(name) else { return }
         let style = (attributes["style"] ?? "").replacingOccurrences(of: " ", with: "")
         if style.contains("position:absolute") && shapes.isEmpty { isFloating = true }
         var shape = Self.shape(attributes, description: "alt")
         shape.isSilenced = style.contains("visibility:hidden")
+        shape.isRule = ["t", "true", "1"].contains(attributes["o:hr"] ?? "")
+        if name == "image" { shape.picture = attributes["src"] ?? "" }
         shapes.append(shape)
     }
 

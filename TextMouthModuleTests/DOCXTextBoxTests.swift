@@ -43,16 +43,16 @@ final class DOCXTextBoxTests: XCTestCase {
         XCTAssertEqual(chapter.pictures.map(\.source), [.author])
     }
 
-    /// A picture with no description, a title alone, the note Office adds, a
-    /// decorative one, and a hidden one: what is silent leaves the text as it
-    /// is without the picture, letter for letter.
-    func testWhatIsNotDescribedLeavesTheTextAsItWas() throws {
+    /// A decorative picture, a hidden one, a line across the page, and a shape
+    /// that shows no picture and has no description: what is silent leaves the
+    /// text as it is without it, letter for letter.
+    func testWhatIsSilentLeavesTheTextAsItWas() throws {
         let plain = try docxMarkdown(body: docxParagraph(docxRun("One ") + docxRun("two.")))
         let decorative = "<a:extLst><a:ext><adec:decorative val=\"1\"/></a:ext></a:extLst>"
         let silent = [
-            drawing(""),
-            drawing("descr=\"  \""),
-            drawing("descr=\"Description automatically generated\""),
+            drawing("", extensions: decorative),
+            "<w:r><w:drawing><wp:inline><wp:docPr id=\"1\" name=\"Arrow 1\"/></wp:inline></w:drawing></w:r>",
+            "<w:r><w:pict><v:rect o:hr=\"t\"><v:imagedata r:id=\"rId5\"/></v:rect></w:pict></w:r>",
             drawing("descr=\"A line\"", pictureAttributes: "descr=\"A line\"", extensions: decorative),
             drawing("descr=\"A line\" hidden=\"1\""),
             "<w:r><w:rPr><w:vanish/></w:rPr><w:drawing><wp:inline><wp:docPr id=\"1\" descr=\"Unseen\"/></wp:inline></w:drawing></w:r>",
@@ -60,6 +60,41 @@ final class DOCXTextBoxTests: XCTestCase {
         for picture in silent {
             XCTAssertEqual(try docxMarkdown(body: docxParagraph(docxRun("One ") + picture + docxRun("two."))), plain, picture)
         }
+    }
+
+    /// A picture with no description, or with nothing but the note Office adds
+    /// or its file's name, is a picture without one, known by its file where
+    /// one is named: a photograph, a chart, and an older form's. A decoration's
+    /// mark on the drawing silences the picture in it too.
+    func testAPictureWithNoDescriptionIsOneStill() throws {
+        let blip = "<w:r><w:drawing><wp:inline><wp:docPr id=\"1\" name=\"Picture 1\"/><a:graphic><a:graphicData><pic:pic>"
+            + "<pic:nvPicPr><pic:cNvPr id=\"0\" name=\"a.png\"/></pic:nvPicPr><pic:blipFill><a:blip r:embed=\"rId7\"/></pic:blipFill>"
+            + "</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"
+        let chart = "<w:r><w:drawing><wp:inline><wp:docPr id=\"1\" name=\"Chart 1\"/><a:graphic><a:graphicData>"
+            + "<c:chart r:id=\"rId8\"/></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"
+        let older = "<w:r><w:pict><v:shape id=\"s\"><v:imagedata r:id=\"rId9\" o:title=\"\"/></v:shape></w:pict></w:r>"
+        for (picture, file) in [
+            (drawing(""), ""), (drawing("descr=\"  \""), ""), (drawing("descr=\"Description automatically generated\""), ""),
+            (drawing("descr=\"harbor.png\""), ""), (blip, "rId7"), (chart, ""), (older, "rId9"),
+        ] {
+            let markdown = try docxMarkdown(body: docxParagraph(docxRun("One ") + picture + docxRun("two.")))
+            XCTAssertTrue(markdown.contains("One ![](<\(file)>)two\\."), markdown)
+        }
+    }
+
+    /// A page that holds nothing but a picture without a description is a page
+    /// with something to read, so it is counted (FU117).
+    func testAPageOfOnePictureWithoutADescriptionIsCounted() throws {
+        let markdown = try docxMarkdown(
+            body: docxParagraph(docxRun("One.")) + docxParagraph("<w:r><w:br w:type=\"page\"/></w:r>" + drawing(""))
+                + docxParagraph("<w:r><w:br w:type=\"page\"/></w:r>" + docxRun("Three.")),
+            includesPages: true
+        )
+        let noted = PictureMarkdown.notingUndescribed(markdown) { _ in "Image, no description." }.markdown
+        let chapter = try MarkdownDocParser.parseChapter(markdown: noted, title: "", includeNavigationHeadings: true)
+        XCTAssertEqual(chapter.text, "One.\n\nImage, no description.\n\nThree.", noted)
+        XCTAssertEqual(chapter.pages.map(\.label), ["1", "2", "3"], noted)
+        XCTAssertEqual(chapter.pages.map(\.characterOffset), [0, 6, 30], noted)
     }
 
     /// A page that begins at a picture in the middle of a paragraph begins with
@@ -333,17 +368,58 @@ final class DOCXTextBoxTests: XCTestCase {
         XCTAssertEqual(reading, "A C\n\nB")
     }
 
+    /// The numbering of a document whose list 1 is numbered.
+    private let numbering = """
+        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+        <w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+        <w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/></w:lvl></w:abstractNum>
+        <w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>
+        """
+
+    /// An item of list 1 that holds the runs `content`.
+    private func item(_ content: String) -> String {
+        "<w:p><w:pPr><w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"1\"/></w:numPr></w:pPr>\(content)</w:p>"
+    }
+
+    /// A paragraph of pictures alone, as a screenshot between the steps of a
+    /// guide, doesn't start the numbers again, with a description or without,
+    /// nor when a page begins at it. Words beside the picture do.
+    func testAPictureBetweenItemsKeepsTheNumbers() throws {
+        let page = "<w:r><w:lastRenderedPageBreak/></w:r>"
+        for (paragraph, next) in [
+            (drawing(""), "\n\n2. Press"), (drawing("descr=\"A window\""), "\n\n2. Press"), (page + drawing(""), "\n\n2. Press"),
+            (drawing("") + docxRun(" It opens."), "\n1. Press"),
+        ] {
+            let markdown = try docxMarkdown(
+                body: item(docxRun("Open")) + docxParagraph(paragraph) + item(docxRun("Press")), numbering: numbering, includesPages: true
+            )
+            XCTAssertTrue(markdown.contains("1. Open\n"), markdown)
+            XCTAssertTrue(markdown.contains(next), markdown)
+        }
+    }
+
+    /// A heading's label is its words, wherever in it a picture without a
+    /// description stands: the note comes after the heading, and a heading of
+    /// such a picture alone is none. A description is part of the label.
+    func testAPictureInAHeadingIsNoWordOfItsLabel() throws {
+        func heading(_ content: String) -> String { "<w:p><w:pPr><w:outlineLvl w:val=\"0\"/></w:pPr>\(content)</w:p>" }
+        let note = "Image, no description."
+        for (content, label, text) in [
+            (drawing("") + docxRun(" Moorings"), "Moorings", "Moorings\n\n\(note)\n\nWords."),
+            (docxRun("Moor") + drawing("") + docxRun("ings") + drawing(""), "Moorings", "Moorings\n\n2 images\n\nWords."),
+            (drawing(""), "", "\(note)\n\nWords."),
+            (drawing("descr=\"A pier\"") + docxRun(" Moorings"), "A pier Moorings", "A pier Moorings\n\nWords."),
+        ] {
+            let markdown = try docxMarkdown(body: heading(content) + docxParagraph(docxRun("Words.")), includesPages: true)
+            let noted = PictureMarkdown.notingUndescribed(markdown) { $0 == 1 ? note : "\($0) images" }.markdown
+            let chapter = try MarkdownDocParser.parseChapter(markdown: noted, title: "", includeNavigationHeadings: true)
+            XCTAssertEqual(chapter.headings.map(\.text), label.isEmpty ? [] : [label], noted)
+            XCTAssertEqual(chapter.text, text, noted)
+        }
+    }
+
     /// A box in a list item does not end the numbering of the list.
     func testABoxInAListItemKeepsTheListWhole() throws {
-        let numbering = """
-            <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-            <w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-            <w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/></w:lvl></w:abstractNum>
-            <w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>
-            """
-        func item(_ content: String) -> String {
-            "<w:p><w:pPr><w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"1\"/></w:numPr></w:pPr>\(content)</w:p>"
-        }
         let body = item(docxRun("One")) + item(docxRun("Two") + textBoxAlternate("Side")) + item(docxRun("Three"))
         let markdown = try docxMarkdown(body: body, numbering: numbering)
         XCTAssertEqual(compact(markdown), "1. One\n2. Two\n\nSide\n\n3. Three")

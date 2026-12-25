@@ -6,6 +6,15 @@ import Foundation
 /// from speech.
 package enum MarkdownMarkerWriter {
 
+    /// Whether `markdown`, a book's stored text, has a numbered list from
+    /// before FU113, when each began at 1: a line that opens with "1. ", in a
+    /// quotation or another list's item too. A paragraph's own "1." is escaped.
+    package static func hasNumberedList(in markdown: String) -> Bool {
+        markdown.utf8.split(separator: UInt8(ascii: "\n")).contains { line in
+            line.drop { " \t>-".utf8.contains($0) }.starts(with: "1. ".utf8)
+        }
+    }
+
     /// Where the next output lands in the Markdown being built.
     package enum LinePosition: Equatable {
         /// After visible content on the current line.

@@ -18,12 +18,21 @@ import Foundation
 /// the user changes the words in Edit Text, they no longer match the check,
 /// and the reader takes the description for the user's own
 /// (`readSource(ofText:)`), which is read as the author's is.
+///
+/// A note that a picture has no description (FR62) carries the marker too:
+///
+///     ![Image\, no description\.](<fig2.png>)<!-- picture: none 0000000000000001 71defd2e -->
+///
+/// Its digits name no picture: they are how many the note stands for. A
+/// TextMouth from before these notes takes such words for the author's.
 package struct MarkdownPictureMarker: Equatable, Sendable {
     /// Who wrote the words before the marker when TextMouth wrote them:
-    /// `machine` or `edited`, never `author`, whose words carry no marker.
+    /// `machine`, `edited`, or `undescribed`, never `author`, whose words
+    /// carry no marker.
     package let source: PictureDescriptionSource
     /// The first `digestLength` digits of the picture's SHA-256, which name
-    /// its description in the record.
+    /// its description in the record; at a note that there is none, how many
+    /// pictures it stands for, in decimal digits.
     package let digest: String
     /// The check of the words TextMouth wrote before the marker
     /// (`check(of:)`).
@@ -56,6 +65,20 @@ package struct MarkdownPictureMarker: Equatable, Sendable {
         self.source = source
         self.digest = digest
         self.textCheck = textCheck
+    }
+
+    /// The marker of the note `text`, which says that `count` pictures have
+    /// no description.
+    package static func undescribed(count: Int, text: String) -> MarkdownPictureMarker {
+        let digits = String(max(0, count))
+        let digest = String(repeating: "0", count: max(0, digestLength - digits.count)) + digits
+        return MarkdownPictureMarker(source: .undescribed, digest: digest, textCheck: check(of: text))
+    }
+
+    /// How many pictures without a description the words before the marker
+    /// stand for; 0 for a description.
+    package var undescribedCount: Int {
+        source == .undescribed ? Int(digest) ?? 0 : 0
     }
 
     /// The marker as it is written in content.md.
@@ -141,5 +164,14 @@ package struct PictureLine: Equatable, Hashable, Sendable {
     /// The words' place, in UTF-16 offsets of the chapter's reading text.
     package var range: Range<Int> {
         characterOffset..<(characterOffset + length)
+    }
+}
+
+package extension Sequence<PictureLine> {
+    /// The places of the notes that a picture has no description (FR62), in
+    /// order. They are TextMouth's own words and none of the book's: another
+    /// reading of it has none, or has them in another language.
+    var noteRanges: [Range<Int>] {
+        filter { $0.source == .undescribed }.map(\.range)
     }
 }

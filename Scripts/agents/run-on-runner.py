@@ -24,9 +24,11 @@ full suite (run_suite.py --remote) asks for "no_warnings" on a build from the ca
 A request sent by hand may carry "update_goldens": true (with "no_skips": true, and the class DocumentGoldenTests), which
 records the document goldens on the runner and prints them into run.log (runner_goldens.py extracts them on the Mac).
 A request sent by hand may carry "type_select_probe": true, which lets LibraryTypeSelectProbeTests run (it skips
-otherwise, since it costs about 72 seconds and its findings are settled). One may also ask for the VoiceOver probe
-(runner_voiceover_probe.py, which names its request key), which the first shard runs before its tests, whatever classes
-the request names: it asks whether VoiceOver starts, moves, and speaks on the runner, and it is no verdict on the tests.
+otherwise, since it costs about 72 seconds and its findings are settled), or "large_benchmarks": true, which lets the
+benchmarks run that no suite waits for (SpeechDirectChunkingTests' measure the synthesizer). One may also ask for the
+VoiceOver probe (runner_voiceover_probe.py, which names its request key), which the first shard runs before its tests,
+whatever classes the request names: it asks whether VoiceOver starts, moves, and speaks on the runner, and it is no
+verdict on the tests.
 And one may ask for a size trial (runner_size_trial.py, which names its key too): the job then builds and measures apps,
 and runs no test.
 
@@ -128,8 +130,9 @@ def time_scale_problem(request):
 def runner_environment(request):
     """The environment the test command runs in: this process's own, plus TEST_RUNNER_TEXTMOUTH_TEST_TIME_SCALE (the
     runner's time scale), and, for a request that asks for strict performance baselines,
-    TEST_RUNNER_TEXTMOUTH_PERFORMANCE_STRICT=1, or, for one that asks for the type-select probe,
-    TEST_RUNNER_TEXTMOUTH_TYPE_SELECT_PROBE=1. xcodebuild hands each to the test host without its TEST_RUNNER_ prefix
+    TEST_RUNNER_TEXTMOUTH_PERFORMANCE_STRICT=1, for one that asks for the type-select probe,
+    TEST_RUNNER_TEXTMOUTH_TYPE_SELECT_PROBE=1, or, for one that asks for the large benchmarks,
+    TEST_RUNNER_TEXTMOUTH_LARGE_BENCHMARKS=1. xcodebuild hands each to the test host without its TEST_RUNNER_ prefix
     (as `make test PERFORMANCE_STRICT=1` does for the gate on the Mac)."""
     environment = dict(os.environ)
     # main() refuses a request whose scale is no good before it gets here; the default stands in if one gets through.
@@ -139,6 +142,8 @@ def runner_environment(request):
         environment["TEST_RUNNER_TEXTMOUTH_PERFORMANCE_STRICT"] = "1"
     if request.get("type_select_probe"):
         environment["TEST_RUNNER_TEXTMOUTH_TYPE_SELECT_PROBE"] = "1"
+    if request.get("large_benchmarks"):
+        environment["TEST_RUNNER_TEXTMOUTH_LARGE_BENCHMARKS"] = "1"
     if request.get("update_goldens") is True:
         # DocumentGoldenTests records instead of comparing; main() then prints the goldens into the log (runner_goldens.py).
         environment["TEST_RUNNER_TEXTMOUTH_UPDATE_GOLDENS"] = "1"

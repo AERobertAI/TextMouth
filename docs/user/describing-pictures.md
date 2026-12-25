@@ -47,13 +47,17 @@ In any other language, and on a device with no model, the description is plain f
 The computer may be wrong about what a picture shows, so a computer's description is always spoken after "Image, described by the computer:".
 
 ## The Pictures read setting
-<!-- id: describe-pictures-setting; keys: pictureReading, Pictures read, Description instructions, Playback tab, 500 characters, Settings; src: TextMouth/Views/Settings/PictureSettingsSection.swift, TextMouth/Models/PictureReading.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift -->
+<!-- id: describe-pictures-setting; keys: pictureReading, Pictures read, Picture Description sound, High tone, Description instructions, Playback tab, 500 characters, Settings; src: TextMouth/Views/Settings/PictureSettingsSection.swift, TextMouth/Models/PictureReading.swift, TextMouth/Services/SoundEffectService.swift, TextMouth/Services/Pictures/PictureNote.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift -->
 
-The Playback tab of Settings (Pictures on the iPhone's Settings page) has two controls.
+The Playback tab of Settings (Pictures on the iPhone's Settings page) has three controls.
 
 - Pictures read: "Descriptions, including the computer's" (the start), "Author's descriptions only", or "Not at all".
   It changes what is spoken and what a spoken export says, nothing else: the text, search, braille, and your place stay the same.
+  The first choice also speaks TextMouth's note for a picture without a description ("Image, no description.", or "3 images, no descriptions." when pictures stand side by side).
   A description you changed counts as the author's.
+- Picture Description: a short sound, High tone at first, that plays before each spoken description, the author's, the computer's, or yours, in the reader and in a spoken export.
+  Choose it beside Pictures read, or choose None to turn it off; it follows the Sound Effects switch and volume.
+  It is silent for a picture without a description, for a picture glued into a word (such as a drop capital), and whenever Pictures read silences the description.
 - Description instructions: a line of your own words for the language model, such as which details matter to you.
   It holds 500 characters, says "Characters: 120 of 500" as you type, and announces when it is full.
   Reset removes it.
@@ -61,12 +65,19 @@ The Playback tab of Settings (Pictures on the iPhone's Settings page) has two co
   In languages other than English no model sentence is written, so it does nothing there.
 
 ## Where a description shows
-<!-- id: describe-pictures-where; keys: braille, export, search, text view, Image no description; src: TextMouth/Models/PictureReading.swift, TextMouth/Services/Pictures/PictureLineFilter.swift, TextMouth/Services/SpeechExport/SpeechExportText.swift -->
+<!-- id: describe-pictures-where; keys: braille, export, search, text view, Image no description, Pictures row, Book Information, ornaments; src: TextMouth/Models/PictureReading.swift, TextMouth/Services/Pictures/PictureLineFilter.swift, TextMouth/Services/SpeechExport/SpeechExportText.swift, TextMouth/Services/Pictures/BookPictureCount.swift, TextMouth/Views/Library/BookPictureCountRow.swift, TextMouth/Parsers/PictureMarkdown.swift -->
 
 A description is part of the book's text: speech, the text view, search, braille, and exports all carry it with its mark, "Image, described by the computer:", in words.
 Exports have no switch for it.
 In an exported EPUB that keeps the picture, they are the picture's alternative text (see [Pictures in an EPUB](exporting-books.md#pictures-in-an-epub)).
 An author's description has no mark.
+
+A picture with no description, or whose description is only its file's name, reads "Image, no description."; pictures side by side share one note, as in "3 images, no descriptions.".
+One marked decorative, or a file shown three times or more in the book, is silent.
+The note shows in the text view, search, braille, and text exports, and is spoken under "Descriptions, including the computer's".
+Book Information has a Pictures row on both the Mac and the iPhone, as in "Pictures: 12, 3 without a description" or "12, none without a description", leaving out decoration and ornaments.
+KFX books, rich text folders (.rtfd), SVG pictures in EPUBs, and charts in Apple's iWork documents stay silent for undescribed pictures, and spreadsheets read no pictures at all.
+A FictionBook already in the library stays silent until Redo Text Extraction, and an ornament in a flat OpenDocument file (.fodt, .fodp) is noted every time.
 
 ## Editing a description
 <!-- id: describe-pictures-edit; keys: Edit Text, edited description, picture marker; src: TextMouth/Parsers/MarkdownPictureMarker.swift, TextMouth/Services/Pictures/PictureDescriptionStore.swift -->

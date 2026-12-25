@@ -221,7 +221,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   Writing a page takes 0.3 ms in a chapter of 200,000 characters and 1.6 ms in one of 3.4 million, on a Mac.
   `FormattedTextFollowPolicy.breaks(of:inChapter:writtenIn:ofLength:)` keeps the next page's number off this one.
 - `showPart` serves Previous page and Next page, which are the part buttons with other words, and goes on into the nearest chapter that shows anything (`neighbor`).
-  Unlike Next part, it asks for no focus: where VoiceOver should go is the user's to say.
+  Both put focus on the page's first paragraph, as the user chose; Previous part puts it on the last.
 - `scopeChanged()` shows the new amount around the paragraph focus is on, or around the spoken place, and moves no focus.
 - `contentChanged()` shows a book's new pages when it was read again (`shownPages`), by the rules speech turns pages by.
 - [A book's own document](formatted-text-own.md#one-page-of-a-document) is loaded whole for each page, and the script hides what is not on it.
@@ -246,13 +246,15 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 - The coordinator lives as long as the view shows, so a switch to plain text ends the web view and its process; a new web process starts at each switch.
 
 ## Focus and VoiceOver
-<!-- id: formatted-text-focus; keys: focusIsInView, focusBlock, ReaderControlsFocus, PhoneFormattedFocusWatcher, FORMATTED_FOCUS, blockAtPoint, double tap, Control-Tab; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouthProductionTests/FormattedTextCommandsTests.swift; status: incomplete; issues: FU56 -->
+<!-- id: formatted-text-focus; keys: focusIsInView, focusBlock, ReaderControlsFocus, PhoneFormattedFocusWatcher, FORMATTED_FOCUS, commandMoved, double tap, Control-Tab; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouthProductionTests/FormattedTextCommandsTests.swift; status: incomplete; issues: FU56 -->
 
 - A focus message names a block only from a page that is ready (`noteFocus`): until then the view may still show the page a load replaces, whose blocks number another text, and Play from VoiceOver's place and Control-Tab would go to a paragraph the person never visited.
   Two old-page messages are still taken: "activate", in the short window before WebKit commits the new page (dropped while the structure is read), and "part", which moves the new chapter's window; gating "part" would drop a quick second Next part.
-- The coordinator moves focus only for a command of the person's: `focusLastOrSpokenBlock` (Control-Tab into the page, falling back to `focusSpokenBlock`), `goToSpokenPassage`, and Previous part and Next part.
+- The coordinator moves focus only for a command of the person's: `focusLastOrSpokenBlock` (Control-Tab into the page, falling back to `focusSpokenBlock`), `goToSpokenPassage`, `commandMoved(to:)`, and Previous part and Next part.
   With Move VoiceOver on, it also moves focus to the block speech reaches.
   A focused block is a block with `tabindex` that the script's `focusBlock` focuses; on the Mac, VoiceOver's cursor follows keyboard focus while VoiceOver Utility's "Synchronize keyboard focus and VoiceOver cursor" is on, as it is by default.
+- `commandMoved(to:)` hears of a skip or a heading jump (`takeVoiceOverAlong`), and `landingDelay` after the last one shows the place and focuses it, if `holdsListener` still finds VoiceOver in the text.
+  On the Mac VoiceOver's own keys can leave the keyboard in the page, so an element of the book's window that VoiceOver landed on outside the page counts too (`FormattedTextView.voiceOverIsOutside` says why no other window's does).
 - On the Mac, "in the view" is the window's first responder being the web view or a view inside it (`FormattedTextView.holdsFocus`).
   `BookContentMode.move(focusIsInContent:)` decides Control-Tab: to Play from the page, into the page or the plain text from anywhere else, and a spoken "Book content is hidden." with no text.
 - `ReaderControlsFocus.place` gives the keyboard up first (AppKit's makeFirstResponder with no view), then focuses Play: SwiftUI draws Play, and a web view left as first responder would count as holding focus and never follow again.
@@ -269,7 +271,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 - A focus asked for while a page loads waits in `focusWhenReady`, with the view outside the text that held the keyboard when it was asked (B57).
   When the page settles, `pendingFocusStands` gives it only if the window is still the key window and no other view took the keyboard in between; a keyboard that went from a view to no view moved nowhere, since the text a switch replaced gives it up as it goes.
   `FormattedTextView.keyboardHolder(outside:)` and `windowIsActive` answer on the Mac.
-  Control-Tab to the controls (`ReaderBookContent.moveFocusToControls`) drops it by `focusWentElsewhere()`, and so does each landing of VoiceOver outside the text on the iPhone (`PhoneFormattedFocusWatcher`), which has no keyboard holder to ask.
+  Control-Tab to the controls (`ReaderBookContent.moveFocusToControls`) drops it by `focusWentElsewhere()`, and so does VoiceOver's landing outside the text on the iPhone, which has no keyboard holder, but for the system's own as the old page goes or a sheet closes (`voiceOverLandedOutside()`).
   `owesFocus` counts a waiting focus as focus in the text, so Control-Tab pressed twice during a load goes in and out.
 - On the Mac, the keyboard check cannot see a move between SwiftUI controls that share a hosting view.
 - Each iPhone reader has its own view and coordinator (`.id` of the reader), so a book that takes the screen's place never gets the last book's page.

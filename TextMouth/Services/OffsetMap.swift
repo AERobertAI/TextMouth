@@ -20,6 +20,12 @@ struct OffsetMap: Equatable {
     /// To recover source position: sourcePos = targetPos + delta
     let points: [(targetPos: Int, cumulativeDelta: Int)]
 
+    /// Whether a place in the source text where something was inserted maps
+    /// to the start of what was inserted, rather than to the end: true for
+    /// the marks before pictures' descriptions (`PictureNoteMark`), so that
+    /// speech started at a description starts with its mark.
+    var mapsBeforeInsertions = false
+
     /// An identity map — no offset changes.
     static let identity = OffsetMap(points: [])
 
@@ -41,11 +47,11 @@ struct OffsetMap: Equatable {
         // Source-side breakpoints can move backward when mixed insertions
         // and deletions occur, so this path intentionally remains linear
         // to preserve the "last target-sorted point whose source position
-        // is <= sourceOffset" semantics.
+        // is <= sourceOffset" semantics (< with `mapsBeforeInsertions`).
         var delta = 0
         for point in points {
             let sourceAtPoint = point.targetPos + point.cumulativeDelta
-            if sourceAtPoint <= sourceOffset {
+            if sourceAtPoint < sourceOffset || (sourceAtPoint == sourceOffset && !mapsBeforeInsertions) {
                 delta = point.cumulativeDelta
             } else {
                 break
@@ -74,7 +80,8 @@ struct OffsetMap: Equatable {
     // MARK: - Equatable (synthesized for tuples)
 
     static func == (lhs: OffsetMap, rhs: OffsetMap) -> Bool {
-        guard lhs.points.count == rhs.points.count else { return false }
+        guard lhs.points.count == rhs.points.count,
+              lhs.mapsBeforeInsertions == rhs.mapsBeforeInsertions else { return false }
         for (l, r) in zip(lhs.points, rhs.points) {
             if l.targetPos != r.targetPos || l.cumulativeDelta != r.cumulativeDelta {
                 return false

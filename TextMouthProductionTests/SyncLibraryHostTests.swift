@@ -405,24 +405,26 @@ final class SyncLibraryHostTests: XCTestCase {
         XCTAssertEqual(row.format, book.format)
     }
 
-    /// Two devices changed the book's file at once (B161): the listener hears it once, both where this device's file stays
-    /// the book, which changes nothing of the row, and where the other's takes its place, which the row then opens. An
-    /// ordinary update says nothing.
+    /// Two devices changed the book's file at once (B161): the listener hears it once, and whose file is in use, both where
+    /// this device's stays the book, which changes nothing of the row, and where the other's takes its place, which the row
+    /// then opens. An ordinary update says nothing.
     func testBothFilesKeptIsSaidOnce() throws {
         let model = LibraryViewModel(initializeServices: false)
         let book = try makePlaceholder("Tides"), content = makeNewBook("Tides").content
         let own = book.bookFileURL.lastPathComponent, others = "Tides.txt"
         XCTAssertNotEqual(own, others)
         model.library = Library(books: [book])
-        let said = SyncWording.keptBothFiles(bookTitle: "Tides")
-        for (outcome, count, opened) in [
-            (StoreUpdateOutcome(contentPath: own, keptLocalChanges: true, keptBothFiles: true), 1, own),
-            (StoreUpdateOutcome(contentPath: others, changedPaths: [others], changedContent: true, keptBothFiles: true), 1, others),
-            (StoreUpdateOutcome(contentPath: others, changedPaths: [others], changedContent: true), 0, others),
+        let ownIsUsed = SyncWording.keptBothFiles(bookTitle: "Tides", usesOwnFile: true)
+        let othersIsUsed = SyncWording.keptBothFiles(bookTitle: "Tides", usesOwnFile: false)
+        for (outcome, words, opened) in [
+            (StoreUpdateOutcome(contentPath: own, keptLocalChanges: true, keptBothFiles: true, usesOwnFile: true), [ownIsUsed], own),
+            (StoreUpdateOutcome(contentPath: others, changedPaths: [others], changedContent: true, keptBothFiles: true), [othersIsUsed], others),
+            (StoreUpdateOutcome(contentPath: others, changedPaths: [others], changedContent: true), [], others),
         ] {
             let before = VoiceOverAnnouncer.recordedAnnouncements.count
             model.syncDidUpdateContent(bookID: book.id, content: content, outcome: outcome)
-            XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.dropFirst(before).filter { $0.message == said }.count, count)
+            let said = VoiceOverAnnouncer.recordedAnnouncements.dropFirst(before).map(\.message)
+            XCTAssertEqual(said.filter { [ownIsUsed, othersIsUsed].contains($0) }, words)
             XCTAssertEqual(model.bookByID(book.id)?.filePath, book.tmbDirectory.appendingPathComponent(opened).path)
         }
     }

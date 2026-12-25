@@ -117,6 +117,11 @@ Both settings read where the keyboard is, since the page knows no more of VoiceO
 That is where VoiceOver is only while "Synchronize keyboard focus and VoiceOver cursor", in VoiceOver Utility's Navigation settings, is on, as it is by default.
 With it off and VoiceOver moved away by its own keys, Move VoiceOver may pull it back, and Play / Pause may play from a paragraph VoiceOver has left.
 
+Whatever the settings, some of your own commands take VoiceOver along while it is in the text, playing or paused:
+- Skip Forward and Skip Backward by any unit, and Next and Previous Heading, take it to the paragraph they move the speech to, half a second after your last press, so several quick presses move it once.
+- Go to Page… asked for from the text returns there after Jump, to the page's first paragraph.
+- Go Back, Next and Previous Bookmark, and a choice in a list don't take it along, and neither does a skip button you press with VoiceOver.
+
 A chapter of more than 200,000 characters shows one part at a time, whole paragraphs where it can, and every part of it can be reached.
 A part that does not begin the chapter starts with a Previous part button, and one that does not end it ends with a Next part button.
 Return presses the one the keyboard is on, and so does VO-Space, which always works; Space alone is Play / Pause, as in the rest of the reader.
@@ -202,7 +207,7 @@ The Playback menu holds Play / Pause, Skip Forward and Skip Backward, Cycle Forw
 Full Summary, then, while the window's book holds the media controls (see [Release Media Controls](reader-media-and-sleep-timer.md#release-media-controls)), Release Media Controls, and last Copy Reading Position (Shift-Command-P) and [Search in Book](reader-search.md#search-in-book) (Command-F).
 
 ## Skip by sentence, by paragraph, and by seconds
-<!-- id: reader-skip-sentence-paragraph; keys: Sentence, Paragraph, navigation unit, previous sentence, full stop, abbreviation, seconds, word count; status: incomplete; issues: B160; src: TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/Base/SentenceMarks.swift, TextMouth/Parsers/WordTally.swift -->
+<!-- id: reader-skip-sentence-paragraph; keys: Sentence, Paragraph, navigation unit, previous sentence, full stop, abbreviation, seconds, word count; src: TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Base/SentenceMarks.swift, TextMouth/Parsers/WordTally.swift -->
 
 With Sentence or Paragraph as the navigation unit, Skip Forward goes to the start of the next one, and Skip Backward to the start of the one being read, or from its start to the one before.
 A playing book reads on from where a move lands, so for two seconds Skip Backward counts from there: pressed again it goes one further back, and right after Skip Forward it goes to the one before.
@@ -214,8 +219,8 @@ A skip out of the section says the heading there, or "Next section" or "Previous
   A period before a space does, even after "Mr.".
 - A blank line ends one too, as after a heading, a list's item, or a verse; a line break alone doesn't.
 - Thai marks no sentence's end, so each paragraph counts as one sentence there.
-- On the Mac, the pickers still offer both units for an audiobook, which has no words to go by (B160).
-  Skipping by either says "Sentence and paragraph skips aren't available in audiobooks." and moves nothing.
+- An audiobook has no words to go by, so its navigation unit pickers leave out Sentence and Paragraph.
+  If you chose either for all books in Settings, an audiobook skips by 15 seconds instead, or by 30 with Shift, and your choice stays for the other books.
 - A number of seconds passes about the words the voice reads in that time, at the book's speed.
   Chinese, Japanese, Thai, Lao, Khmer, and Burmese write no spaces between words, so TextMouth reckons theirs from the average length of a word, for reading times too.
 

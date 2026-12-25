@@ -125,6 +125,7 @@ Positions and bookmarks stay as they were, since they count time.
 Apply is refused, saying why, when the book is being transcribed,
 - when the transcript changed after the sheet showed it, as when another Mac transcribed the book again,
 - when the book's audio changed after it was transcribed,
+- when the transcript kept before an earlier cleanup is only in iCloud, or can't be read,
 - when the book's text is only in iCloud,
 - or when the text holds changes that TextMouth can't keep a copy of before it replaces them.
 

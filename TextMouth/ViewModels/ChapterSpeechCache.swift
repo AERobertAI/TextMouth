@@ -6,8 +6,8 @@ import TextMouthParsers
 
 /// Everything one chapter's speech is prepared from, as values: the
 /// chapter's text, the sections of it that are skipped, the pictures'
-/// words the Pictures setting leaves unspoken, how runs of a repeated
-/// symbol are read, the punctuation pause level, and the substitution rules.
+/// words the Pictures setting leaves unspoken and those a sound comes
+/// before, how runs of a repeated symbol are read, the punctuation pause level, and the substitution rules.
 ///
 /// Preparing speech reads nothing else, so speech prepared from equal inputs
 /// is the same speech, and a reader uses what it prepared again for as long
@@ -30,6 +30,10 @@ struct ChapterSpeechInputs: Equatable, Sendable {
     /// ranges of the text (`PictureLineFilter.silentRanges`): none while
     /// every description is read.
     let silentPictureRanges: [Range<Int>]
+    /// Where the pictures' words begin that a short sound comes before, as
+    /// UTF-16 offsets of the text (`PictureNoteMark.places`): none while the
+    /// sound is off.
+    let notedPicturePlaces: [Int]
     /// How runs of a repeated symbol are read.
     let repeatedSymbolRule: RepeatedSymbolRule
     /// The punctuation pause level, 0 for none.
@@ -40,7 +44,8 @@ struct ChapterSpeechInputs: Equatable, Sendable {
     /// The inputs of chapter `chapterIndex`, whose text is `text` and whose
     /// headings are `chapterHeadings`, in a book whose skipped headings are
     /// `bookSkippedHeadingIDs`. `pictures` are the chapter's pictures, of
-    /// which `pictureReading` says whose words are spoken.
+    /// which `pictureReading` says whose words are spoken, and
+    /// `notesPictures` whether a short sound comes before them.
     init(
         chapterIndex: Int,
         text: String,
@@ -48,6 +53,7 @@ struct ChapterSpeechInputs: Equatable, Sendable {
         bookSkippedHeadingIDs: Set<String>,
         pictures: [PictureLine] = [],
         pictureReading: PictureReading = .all,
+        notesPictures: Bool = false,
         repeatedSymbolRule: RepeatedSymbolRule,
         punctuationPauseLevel: Double,
         substitutions: SubstitutionPass
@@ -58,6 +64,7 @@ struct ChapterSpeechInputs: Equatable, Sendable {
         self.headings = skipped.isEmpty ? [] : chapterHeadings
         self.skippedHeadingIDs = skipped
         self.silentPictureRanges = PictureLineFilter.silentRanges(of: pictures, under: pictureReading)
+        self.notedPicturePlaces = notesPictures ? PictureNoteMark.places(of: pictures, in: text, under: pictureReading) : []
         self.repeatedSymbolRule = repeatedSymbolRule
         self.punctuationPauseLevel = punctuationPauseLevel
         self.substitutions = substitutions
@@ -73,8 +80,9 @@ struct ChapterSpeechInputs: Equatable, Sendable {
 
     /// The chapter's speech: skipped sections and unspoken pictures' words
     /// removed, runs of a repeated symbol rewritten, punctuation pauses
-    /// added, then the substitution rules applied, with the map through
-    /// every stage.
+    /// added, the substitution rules applied, then a mark put before each
+    /// description that a sound comes before, with the map through every
+    /// stage.
     ///
     /// Repeated symbols are rewritten before the pauses are added: the pause
     /// marks are periods and commas, which would lengthen runs of those
@@ -95,11 +103,16 @@ struct ChapterSpeechInputs: Equatable, Sendable {
         let (filteredText, filterMap) = SkippedSectionFilter.removing(excluded, from: text)
         let (symbolText, symbolMap) = repeatedSymbolRule.apply(to: filteredText)
         let (pausedText, pauseMap) = ReaderViewModel.applyPunctuationPauses(symbolText, level: punctuationPauseLevel)
-        let transformation = substitutions.transform(pausedText)
+        let substituted = substitutions.transform(pausedText)
+        let earlierStages = ComposedOffsetMap(stages: [filterMap, symbolMap, pauseMap])
+        let marks = notedPicturePlaces
+            .filter { place in !excluded.contains { $0.contains(place) } }
+            .map { substituted.toModifiedOffset(earlierStages.toModified($0)) }
+        let transformation = PictureNoteMark.marking(substituted, at: marks)
         return ReaderViewModel.ChapterSpeech(
             inputs: self,
             transformation: transformation,
-            offsetMap: ComposedOffsetMap(stages: [filterMap, symbolMap, pauseMap] + transformation.offsetMap.stages)
+            offsetMap: ComposedOffsetMap(stages: earlierStages.stages + transformation.offsetMap.stages)
         )
     }
 
@@ -113,6 +126,7 @@ struct ChapterSpeechInputs: Equatable, Sendable {
             && lhs.repeatedSymbolRule == rhs.repeatedSymbolRule
             && lhs.skippedHeadingIDs == rhs.skippedHeadingIDs
             && lhs.silentPictureRanges == rhs.silentPictureRanges
+            && lhs.notedPicturePlaces == rhs.notedPicturePlaces
             && lhs.headings == rhs.headings
             && lhs.substitutions == rhs.substitutions
             && haveSameBytes(lhs.text, rhs.text)

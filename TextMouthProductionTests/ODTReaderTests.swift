@@ -315,15 +315,18 @@ final class ODTReaderTests: XCTestCase {
 
     /// A picture, formula, chart, or shape is read as its description
     /// (`svg:desc`, or else `svg:title`) in a paragraph after the one that
-    /// holds its anchor, so the sentence stays whole; one with neither is
-    /// silent, and so is one anchored in hidden text. The description of a
-    /// frame anchored to the page is a paragraph of its own.
+    /// holds its anchor, so the sentence stays whole. A picture or an object
+    /// with neither is there without a description, known by its file (FR62);
+    /// a shape with neither, a picture its author calls decoration, and one
+    /// anchored in hidden text are silent. The description of a frame anchored
+    /// to the page is a paragraph of its own.
     func testPicturesAreReadAsTheirDescriptions() throws {
         let lines = try odfLines(
             """
             <text:p>One <draw:frame><draw:image/><svg:title>T1</svg:title><svg:desc>Described</svg:desc></draw:frame> two.</text:p>\
             <text:p>Three <draw:frame><draw:image/><svg:title>Only title</svg:title></draw:frame> four.</text:p>\
-            <text:p>Five <draw:frame><draw:image/></draw:frame> six.</text:p>\
+            <text:p>Five <draw:frame><draw:image xlink:href="Pictures/a.png"/></draw:frame> six.</text:p>\
+            <text:p>Rule <draw:frame draw:decorative="true"><draw:image/></draw:frame> <draw:custom-shape/> end.</text:p>\
             <text:p>Seven <draw:custom-shape><svg:desc>A shape</svg:desc></draw:custom-shape> eight.</text:p>\
             <text:p>Nine <draw:frame><draw:object/><svg:desc>A formula</svg:desc></draw:frame> ten.</text:p>\
             <text:p>Hid <text:span text:style-name="Gone"><draw:frame><svg:desc>Hidden picture</svg:desc></draw:frame></text:span> end.</text:p>\
@@ -333,6 +336,7 @@ final class ODTReaderTests: XCTestCase {
         )
         XCTAssertEqual(lines, [
             "<p>One two.</p>", odfPicture("Described"), "<p>Three four.</p>", odfPicture("Only title"), "<p>Five six.</p>",
+            "<p><img src=\"Pictures/a.png\"></p>", "<p>Rule end.</p>",
             "<p>Seven eight.</p>", odfPicture("A shape"), "<p>Nine ten.</p>", odfPicture("A formula"), "<p>Hid end.</p>",
             odfPicture("Anchored to the page"),
         ])
@@ -1027,7 +1031,8 @@ final class ODTReaderTests: XCTestCase {
 
     /// A heading only in a table or in a note does not turn off the guess at
     /// headings; a script, an embedded object, and a table's title and
-    /// description (also in a text box) are not read.
+    /// description (also in a text box) are not read. The object is passed on
+    /// as a picture without a description (FR62).
     func testHeadingsInTablesAndNotesScriptsObjectsAndTableTitles() throws {
         let lines = try odfLines(
             """
@@ -1051,7 +1056,7 @@ final class ODTReaderTests: XCTestCase {
             "<h1>Large words</h1>",
             "<p>Body words here are many enough to be the body size.</p>",
             "<p>More body words to outweigh the large one entirely.</p>",
-            "<p>Ref</p>", "<p>Words end.</p>", "<table>", "<tr><td><p>cell</p></td></tr>", "</table>",
+            "<p>Ref</p>", "<p>Words end.</p>", "<p><img src=\"\"></p>", "<table>", "<tr><td><p>cell</p></td></tr>", "</table>",
             "<h1>In a note</h1>",
         ])
     }

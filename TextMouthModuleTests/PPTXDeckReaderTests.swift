@@ -432,11 +432,11 @@ final class PPTXDeckReaderTests: XCTestCase {
 
     // MARK: - Shapes
 
-    /// A picture is read by its alternative text; one without any, a
-    /// decorative one, and a hidden one say nothing. A shape with words is
-    /// read by them and not by its alternative text; one without, by it. A
-    /// picture with a title only is read by the title, and one whose
-    /// description Office wrote from its file's name says nothing, whatever
+    /// A picture is read by its alternative text; a decorative one and a
+    /// hidden one say nothing. A shape with words is read by them and not by
+    /// its alternative text; one without, by it. A picture with a title only is
+    /// read by the title. One without any, or whose description Office wrote
+    /// from its file's name, is there without a description (FR62), whatever
     /// automatic name it has.
     func testAlternativeTextIsReadForWordlessShapes() throws {
         let decorative = "<p:pic><p:nvPicPr><p:cNvPr id=\"4\" name=\"P\" descr=\"Swirl\"><a:extLst><a:ext uri=\"{X}\">"
@@ -451,9 +451,46 @@ final class PPTXDeckReaderTests: XCTestCase {
             + pptxShape(pptxParagraph("Words win"), attributes: " descr=\"Not read\"")
             + pptxShape("<a:p><a:endParaRPr/></a:p>", attributes: " descr=\"An arrow to berth nine\"")
         XCTAssertEqual(try blocks(ofSlideHolding: shapes), [
-            .picture(description: "A tug beside the quay"), .picture(description: "The north mole"), slideParagraph("Words win"),
-            .picture(description: "An arrow to berth nine"),
+            .picture(description: "A tug beside the quay"), .undescribedPicture(in: ""), .picture(description: "The north mole"),
+            .undescribedPicture(in: ""), slideParagraph("Words win"), .picture(description: "An arrow to berth nine"),
         ])
+    }
+
+    /// A picture without a description is known by the part that holds its
+    /// file, which two slides name by relationships of their own; one linked
+    /// from outside has no part. What is said of a group holds for the pictures
+    /// in it, the still picture of a film is no picture of its own, and an empty
+    /// shape is none.
+    func testAPictureWithoutADescriptionIsKnownByItsFile() throws {
+        /// A picture of relationship `id`, with `recording` among its properties.
+        func picture(_ id: String, attribute: String = "embed", recording: String = "") -> String {
+            "<p:pic><p:nvPicPr><p:cNvPr id=\"3\" name=\"Picture 3\"/><p:cNvPicPr/><p:nvPr>\(recording)</p:nvPr></p:nvPicPr>"
+                + "<p:blipFill><a:blip r:\(attribute)=\"\(id)\"/></p:blipFill>"
+                + "<p:spPr><a:blipFill><a:blip r:embed=\"rId8\"/></a:blipFill></p:spPr></p:pic>"
+        }
+        /// A group of `shapes`, with `properties` in its `p:cNvPr`.
+        func group(_ shapes: String, attributes: String = "", properties: String = "") -> String {
+            "<p:grpSp><p:nvGrpSpPr><p:cNvPr id=\"9\" name=\"G\"\(attributes)>\(properties)</p:cNvPr><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>"
+                + "<p:grpSpPr/>\(shapes)</p:grpSp>"
+        }
+        let decorative = "<a:extLst><a:ext uri=\"{X}\"><adec:decorative "
+            + "xmlns:adec=\"http://schemas.microsoft.com/office/drawing/2017/decorative\" val=\"1\"/></a:ext></a:extLst>"
+        let first = pptxTitle("One") + picture("rId2") + picture("rId5", attribute: "link") + group(picture("rId2"))
+            + group(picture("rId2"), attributes: " descr=\"Two quays\"") + group(picture("rId2"), properties: decorative)
+            + picture("rId2", recording: "<a:videoFile r:link=\"rId6\"/>") + pptxShape("<a:p><a:endParaRPr/></a:p>")
+        let relationships = [
+            (id: "rId2", kind: "image", target: "../media/image1.png"), (id: "rId7", kind: "image", target: "../media/image1.png"),
+            (id: "rId8", kind: "image", target: "../media/frame.png"),
+        ]
+        let read = try XCTUnwrap(deck(
+            slides: [pptxSlideXML(first), pptxSlideXML(pptxTitle("Two") + picture("rId7"))],
+            overrides: [
+                "ppt/slides/_rels/slide1.xml.rels": pptxRelationshipsXML(relationships),
+                "ppt/slides/_rels/slide2.xml.rels": pptxRelationshipsXML(relationships),
+            ]
+        ))
+        let mole = SlideBlock.undescribedPicture(in: "ppt/media/image1.png")
+        XCTAssertEqual(read.slides.map(\.blocks), [[mole, .undescribedPicture(in: ""), mole, .picture(description: "Two quays")], [mole]])
     }
 
     /// A group's shapes are read in the group's place, after its own
@@ -498,6 +535,8 @@ final class PPTXDeckReaderTests: XCTestCase {
     /// author gave it alternative text; the titles of its axes are not read.
     /// The title is words the slide shows, so the Pictures setting can't silence
     /// it (B257), and a description that only names a file doesn't replace it.
+    /// One without a title, or whose part is missing, is a picture without a
+    /// description (FR62), unless it is decoration.
     func testAChartIsReadByItsTitle() throws {
         /// A frame holding the chart of relationship `id`, with `attributes` on its `p:cNvPr`.
         func chartFrame(_ id: String, attributes: String = "") -> String {
@@ -531,7 +570,7 @@ final class PPTXDeckReaderTests: XCTestCase {
         XCTAssertEqual(read.slides, [
             Slide(number: 1, title: "Depths", blocks: [
                 slideParagraph("Berth depths by quay"), .picture(description: "The author's own words"),
-                slideParagraph("Berth depths by quay"),
+                slideParagraph("Berth depths by quay"), .undescribedPicture(in: "ppt/charts/missing.xml"),
             ]),
         ])
     }

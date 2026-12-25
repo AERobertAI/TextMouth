@@ -68,14 +68,13 @@ One file's chapter marks are not on the clock as marked: the content index keeps
 Mending it needs the parser to keep mark starts and chaptered books analyzed again.
 With SettingsViewModel.includeSpeedWithTimes on, namedListeningSpeed (a ReaderTimeWording.ListeningSpeed) names the speed beside the status row's time left and total, Where Am I?'s time left and total, and Copy Reading Position's time left.
 It also names it beside the Headings sheet's durations (ReaderTimeWording.shown(_:speed:) and spoken(_:speed:)), and an audiobook at 1x names none.
-The Search in Book sheet (BookSearchView) lists at most BookSearchEngine.resultLimit, 500, matches, and keeps up to 250 result rows alive in a VStack, as short lists of headings and bookmarks do, so VoiceOver's cursor is not sent back up a long list.
-A kept row costs about half a millisecond and a tenth of a megabyte to draw.
-Find Duplicate Books' list (DuplicateGroupList) keeps every row of the page it shows the same way, and shows a scan's groups in pages of whole groups listing at most 40 books (DuplicateGroupPages).
+The Search in Book sheet (BookSearchView) lists at most BookSearchEngine.resultLimit, 500, matches, in a LongList, as the Headings and Bookmarks sheets do ([why](voiceover-landing.md#the-one-list-of-headings-bookmarks-and-search-in-book)).
+Find Duplicate Books' list (DuplicateGroupList) keeps every row of the page it shows alive in a VStack, and shows a scan's groups in pages of whole groups listing at most 40 books (DuplicateGroupPages).
 Each book's native checkbox costs 4 to 8 ms and a quarter of a megabyte to draw, so an author scan of a 700-book library (688 books in 116 groups) took 4 to 5.4 seconds and 184 MB to show at once, and its first page 0.23 seconds and 10 MB (measured in a Debug build by an opt-in benchmark).
 The library sees the cursor through LibraryViewModel: the live position about once a second (updateLiveReadingPosition, into live reading positions).
 A durable checkpoint (persistReadingPosition) comes every 30 seconds of active playback (PlaybackCheckpointPolicy) and whenever the reader pauses, stops, closes, finishes a chapter, or navigates.
 
-Headings, Bookmarks and Search in Book show hundreds of rows in a list of their own on the Mac: see [Lists with very many rows](voiceover-landing.md#lists-with-very-many-rows).
+Headings, Bookmarks and Search in Book have a list of their own on the Mac: see [The one list of Headings, Bookmarks and Search in Book](voiceover-landing.md#the-one-list-of-headings-bookmarks-and-search-in-book).
 
 ## A reader's copy of its book
 <!-- id: reader-copy-book; keys: Book copy, library row, LibraryFields, metadata edit, stale update, text encoding, Book Information; src: TextMouth/ViewModels/LibraryBookUpdates.swift, TextMouth/ViewModels/ReaderViewModel+LibraryUpdates.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift, TextMouth/Models/Book.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Models/TextEncodingRecord.swift -->
@@ -147,7 +146,7 @@ A book's pages (PG01 to PG04): where each page of the book begins, and the reade
   A JumpFieldPanel takes the label it started at as no answer (JumpFieldOutcome.unchanged), unless goToPageLabelIsRepeated(_:) holds for it.
   The panel hands that to JumpFieldPanel.submitsUnchanged, and JumpFieldOutcome.taking(_:startedAt:submitsUnchanged:submit:) then submits the starting label.
   So Return goes to that label's next page, the only way on from one page of a label to the next without typing another first.
-  The Page unit, SkipUnit.page, reaches nextPage() and previousPage() through performSkip(unit:forward:), and unit(after:bookHasPages:) passes it over in the unit cycle of a book without pages.
+  The Page unit, SkipUnit.page, reaches nextPage() and previousPage() through performSkip(unit:forward:), and the unit cycle, which steps through navigationUnitChoices(keeping:), passes it over in a book without pages.
 
 ## Book pages: how others observe them
 <!-- id: book-pages-observers; keys: page button, Go to Page, Navigation unit, SkipUnit, Where Am I? page label, ReaderHasPagesKey; src: TextMouth/ViewModels/ReaderViewModel+Pages.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/ViewModels/ReaderViewModel+WhereAmI.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Reader/PlaybackControlsView.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/Views/Reader/BookReaderWindowView.swift, TextMouth/App/MenuCommands.swift -->
@@ -158,7 +157,8 @@ A book's pages (PG01 to PG04): where each page of the book begins, and the reade
   Its default is ShortcutAction's (Option-Command-G).
   Moving from page to page is the Page unit's, through nextPage() and previousPage(); there are no separate Next Page and Previous Page commands.
   The playback bar's three unit pickers (PlaybackControlsView: the shared Navigation unit, or the separate Forward navigation unit and Backward navigation unit) list ReaderViewModel.navigationUnitChoices(keeping:) for the unit each shows.
-  The list is every SkipUnit but Page when the book has no pages and Page is not that unit (navigationUnitChoices(bookHasPages:keeping:), static for its tests).
+  The list is both apps' own (PlaybackSkipUnitPolicy.offered): every SkipUnit but Page in a book without pages, where Page is not that unit, and but Sentence and Paragraph in an audiobook.
+  PlaybackSkipUnitPolicy.resolve never puts either of those two in force in an audiobook: the book's own gives way to the choice for all books, and that to 15 seconds.
   A unit in force stays in its list, since a picker whose selection is not among its choices shows no value, as a global default of Page leaves a book without pages with Page in force.
   Settings' four skip pickers choose the units of every book at once, and list every SkipUnit.
 

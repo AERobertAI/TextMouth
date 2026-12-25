@@ -80,6 +80,15 @@ When it keeps the earlier text beside it, as content.md.edited- followed by the 
 A folder is there only while a re-read runs or after one was cut off.
 One that can't be read at a launch stays for the next.
 
+### Conversion Journals
+<!-- id: conversion-journals; keys: audio conversion, interrupted, power cut, AudioConversionJournal; src: TextMouth/Services/AudioConversionJournal.swift, TextMouth/Base/MachineLocalPaths.swift -->
+
+Conversion Journals: which converted files TextMouth is about to put into a book's package, kept while a book's audio is converted.
+If TextMouth or the Mac stops in the middle, the next launch settles the book from it: while the book's record names the original, the converted file is removed and the book keeps its original; if the record names the converted file, the original moves to the kept originals.
+A file that TextMouth can't be sure of stays where it is.
+On a Mac the note is locked while the conversion goes on, so a second TextMouth leaves it alone.
+A note that a launch had to leave is settled before that book's next conversion.
+
 ### Kept Books.json
 <!-- id: kept-books-json; keys: Keep on This Mac, Download Now, cloud, local choice; src: TextMouth/Models/CloudStorageContract.swift, TextMouth/Services/KeptBooks.swift -->
 

@@ -66,6 +66,13 @@ package struct RTFParagraph: Equatable {
         return text
     }
 
+    /// Whether the paragraph holds pictures and nothing else that is read. One
+    /// between two items of a list, as a screenshot between the steps of a
+    /// guide, doesn't end the list.
+    package var isPicturesAlone: Bool {
+        hasWords && plainText.allSatisfy(\.isWhitespace)
+    }
+
     /// Whether the paragraph holds a character other than white space, or a
     /// picture that is read.
     package var hasWords: Bool {

@@ -97417,6 +97417,474 @@
         }
       }
     },
+    "bookInfo.pictures.noneWithoutDescription" : {
+      "comment" : "Second part of the Pictures row's value in Book Information, after the number of the book's pictures and a comma, when each has a description: \"12, none without a description\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لا صورة بلا وصف"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বর্ণনা ছাড়া একটিও নেই"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "keines ohne Beschreibung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "none without a description"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ninguna sin descripción"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "هیچ‌کدام بدون توصیف نیست"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "aucune sans description"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "אין תמונות ללא תיאור"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "बिना वर्णन का कोई नहीं"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "tidak ada yang tanpa deskripsi"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "nessuna senza descrizione"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "説明のないものはなし"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "설명 없는 이미지 없음"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "geen zonder beschrijving"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "żaden bez opisu"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "nenhuma sem descrição"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "без описания нет"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ingen utan beskrivning"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไม่มีรูปที่ขาดคำบรรยาย"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "betimlemesiz yok"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "без опису немає"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بغیر تفصیل کوئی نہیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "không có hình nào thiếu mô tả"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "全部都有描述"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "全部都有描述"
+          }
+        }
+      }
+    },
+    "bookInfo.pictures.withoutDescription" : {
+      "comment" : "Second part of the Pictures row's value in Book Information, after the number of the book's pictures and a comma. %@ is how many of them have no description: \"12, 3 without a description\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ بلا وصف"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@টি বর্ণনা ছাড়া"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ ohne Beschreibung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ without a description"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ sin descripción"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ بدون توصیف"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ sans description"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ ללא תיאור"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ बिना वर्णन के"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ tanpa deskripsi"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ senza descrizione"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@は説明なし"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@개는 설명 없음"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ zonder beschrijving"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ bez opisu"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ sem descrição"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ без описания"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ utan beskrivning"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ รูปไม่มีคำบรรยาย"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ betimlemesiz"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ без опису"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ بغیر تفصیل"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ không có mô tả"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@张无描述"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@張沒有描述"
+          }
+        }
+      }
+    },
+    "bookInfo.picturesRow" : {
+      "comment" : "Name of a row in Book Information that says how many pictures the book has, and how many of them have no description, as in \"Pictures: 12, 3 without a description\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "الصور"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ছবি"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bilder"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pictures"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Imágenes"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تصاویر"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Images"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "תמונות"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "चित्र"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gambar"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Immagini"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "画像"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이미지"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Afbeeldingen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Obrazy"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Imagens"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Изображения"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bilder"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "รูปภาพ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Resimler"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Зображення"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تصاویر"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hình ảnh"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "图片"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "圖片"
+          }
+        }
+      }
+    },
     "bookManifestEdit.appPanelMessage" : {
       "comment" : "Message of the panel in which the user chooses an app to edit a book's manifest.json with. %@ is the book's title.",
       "extractionState" : "manual",
@@ -110161,162 +110629,6 @@
         }
       }
     },
-    "bookTextEdit.earlierTextKept" : {
-      "comment" : "Sentence saying where a backup of a book's earlier text was kept. %@ is a file name such as content.md.edited-20261024T123012Z, which stays as written.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "حُفظ نصه السابق باسم %@ في حزمة الكتاب."
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "এর আগের টেক্সট বইয়ের প্যাকেজে %@ নামে রাখা হয়েছে।"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Sein früherer Text wurde als %@ im Paket des Buchs aufbewahrt."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Its earlier text was kept as %@, in the book's package."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Su texto anterior se conservó como %@, en el paquete del libro."
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "متن قبلی آن با نام %@ در بسته‌ی کتاب نگه داشته شد."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Son texte précédent a été conservé sous le nom %@, dans le paquet du livre."
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "הטקסט הקודם שלו נשמר בשם %@, בחבילת הספר."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "उसका पहले का टेक्स्ट पुस्तक के पैकेज में %@ के रूप में रखा गया।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Teks sebelumnya disimpan sebagai %@, di paket buku."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Il testo precedente è stato conservato come %@, nel pacchetto del libro."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "以前のテキストは、ブックのパッケージ内に%@として保存されました。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "이전 텍스트는 책의 패키지에 %@(으)로 보관되었습니다."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "De eerdere tekst is bewaard als %@, in het pakket van het boek."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Jej wcześniejszy tekst zachowano jako %@ w pakiecie książki."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "O texto anterior foi guardado como %@, no pacote do livro."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Прежний текст сохранён как %@ в пакете книги."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Dess tidigare text sparades som %@ i bokens paket."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ข้อความก่อนหน้าถูกเก็บไว้ในแพ็กเกจของหนังสือเป็น %@"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Önceki metni, kitabın paketinde %@ adıyla saklandı."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Попередній текст збережено як %@ у пакеті книги."
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "اس کا پچھلا متن کتاب کے پیکیج میں %@ کے طور پر رکھا گیا۔"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Văn bản trước đó được giữ lại dưới tên %@, trong gói của sách."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "其先前的文本已保留为图书包中的 %@。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "先前的文字已保留為 %@，位於書籍的套件中。"
-          }
-        }
-      }
-    },
     "bookTextEdit.editTitle" : {
       "comment" : "Menu command that opens a book's text, as a Markdown file, in the Mac's default app for Markdown files.",
       "extractionState" : "manual",
@@ -113749,162 +114061,6 @@
         }
       }
     },
-    "bookTextEdit.kept.package" : {
-      "comment" : "Sentence saying where a backup of the user's edited text was kept. %@ is a file name such as content.md.edited-20261004T123012Z, which stays as written.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "حُفظ نصك المحرَّر أيضًا باسم %@ في حزمة الكتاب."
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "আপনার সম্পাদিত টেক্সট বইয়ের প্যাকেজে %@ নামেও রাখা হয়েছে।"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Dein bearbeiteter Text wurde außerdem als %@ im Paket des Buchs aufbewahrt."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your edited text was also kept as %@, in the book's package."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Tu texto editado también se conservó como %@, en el paquete del libro."
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "متن ویرایش‌شده شما همچنین با نام %@ در بسته‌ی کتاب نگه داشته شد."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Votre texte modifié a aussi été conservé sous le nom %@, dans le paquet du livre."
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "הטקסט הערוך שלך נשמר גם בשם %@, בחבילת הספר."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "आपका संपादित टेक्स्ट भी पुस्तक के पैकेज में %@ के रूप में रखा गया।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Teks hasil edit Anda juga disimpan sebagai %@, di paket buku."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Il tuo testo modificato è stato conservato anche come %@, nel pacchetto del libro."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "編集したテキストは、ブックのパッケージ内に%@としても保存されました。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "편집한 텍스트도 책의 패키지에 %@(으)로 보관되었습니다."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Je bewerkte tekst is ook bewaard als %@, in het pakket van het boek."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Edytowany tekst został też zachowany jako %@ w pakiecie książki."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Seu texto editado também foi guardado como %@, no pacote do livro."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Ваш изменённый текст также сохранён как %@ в пакете книги."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Din redigerade text sparades också som %@ i bokens paket."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ข้อความที่คุณแก้ไขยังถูกเก็บไว้ในแพ็กเกจของหนังสือเป็น %@ ด้วย"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Düzenlediğiniz metin ayrıca kitabın paketinde %@ adıyla saklandı."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Ваш відредагований текст також збережено як %@ у пакеті книги."
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "آپ کا ترمیم شدہ متن کتاب کے پیکیج میں %@ کے طور پر بھی رکھا گیا۔"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Văn bản đã sửa của bạn cũng được giữ lại dưới tên %@, trong gói của sách."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "你编辑后的文本也已保留为图书包中的 %@。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "你編輯過的文字也已保留為 %@，位於書籍的套件中。"
-          }
-        }
-      }
-    },
     "bookTextEdit.keptOnReRead.changed" : {
       "comment" : "First sentence of the message when an automatic rebuild left a book's edited text alone. %@ is the book's title.",
       "extractionState" : "manual",
@@ -117177,162 +117333,6 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "%@ 的文字已從其自己的檔案再次讀取。"
-          }
-        }
-      }
-    },
-    "bookTextEdit.replaced.content" : {
-      "comment" : "Second sentence of that message. content.md is the file name of the book's text and stays as written; %@ is the backup's file name such as content.md.edited-20261004T123012Z, which stays as written.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "حُفظ النص الذي كان في content.md باسم %@ في حزمة الكتاب."
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "content.md-এ আগে থাকা টেক্সট বইয়ের প্যাকেজে %@ নামে রাখা হয়েছে।"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Der Text, den content.md zuvor enthielt, wurde als %@ im Paket des Buchs aufbewahrt."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The text content.md held before was kept as %@, in the book's package."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "El texto que content.md tenía antes se conservó como %@, en el paquete del libro."
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "متنی که content.md پیش از این داشت با نام %@ در بسته‌ی کتاب نگه داشته شد."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Le texte que contenait content.md a été conservé sous le nom %@, dans le paquet du livre."
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "הטקסט ש-content.md הכיל קודם נשמר בשם %@, בחבילת הספר."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "content.md में पहले जो टेक्स्ट था, वह पुस्तक के पैकेज में %@ के रूप में रखा गया।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Teks content.md sebelumnya disimpan sebagai %@, di paket buku."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Il testo che content.md conteneva prima è stato conservato come %@, nel pacchetto del libro."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "以前の content.md のテキストは、ブックのパッケージ内に%@として保存されました。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "이전에 있던 content.md 텍스트는 책의 패키지에 %@(으)로 보관되었습니다."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "De tekst die content.md eerder bevatte, is bewaard als %@, in het pakket van het boek."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Wcześniejszy tekst pliku content.md zachowano jako %@ w pakiecie książki."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "O texto que content.md tinha antes foi guardado como %@, no pacote do livro."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Прежний текст content.md сохранён как %@ в пакете книги."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Texten som content.md innehöll sparades som %@ i bokens paket."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ข้อความ content.md เดิมถูกเก็บไว้ในแพ็กเกจของหนังสือเป็น %@"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Önceden content.md içinde bulunan metin, kitabın paketinde %@ adıyla saklandı."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Текст, який раніше містив content.md, збережено як %@ у пакеті книги."
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "content.md میں جو متن پہلے تھا وہ کتاب کے پیکیج میں %@ کے طور پر رکھا گیا۔"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Văn bản mà content.md có trước đó được giữ lại dưới tên %@, trong gói của sách."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "此前的 content.md 文本已保留为图书包中的 %@。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "先前 content.md 中的文字已保留為 %@，位於書籍的套件中。"
           }
         }
       }
@@ -345157,162 +345157,6 @@
         }
       }
     },
-    "importDecision.replacingKeepsTextSentence" : {
-      "comment" : "Part of the question asked about a duplicate book that is read from text: what Replace Existing keeps of the library's copy. \"The existing copy\" is the library's copy.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "يحتفظ الاستبدال بموضع قراءة النسخة الموجودة وإشاراتها المرجعية، منقولة إلى كلماتها في النص الجديد حيث يتم العثور عليها، وبإعداداتها ومجلدها ومكانها في قائمة القراءة. ويُحتفظ بتعديل نصها كنسخة بجوار النص الجديد، ولا يُطبَّق."
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "প্রতিস্থাপন করলে বিদ্যমান কপির পড়ার অবস্থান ও বুকমার্ক রাখা হয়, নতুন টেক্সটে যেখানে পাওয়া যায় সেই শব্দে সরিয়ে, এবং এর সেটিংস, ফোল্ডার ও পড়ার তালিকায় এর জায়গাও। এর টেক্সটের সম্পাদনা নতুন টেক্সটের পাশে একটি কপি হিসেবে রাখা হয়, প্রয়োগ করা হয় না।"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Beim Ersetzen bleiben die Leseposition und die Lesezeichen der vorhandenen Kopie erhalten, verschoben zu ihren Wörtern im neuen Text, soweit gefunden, ebenso ihre Einstellungen, ihr Ordner und ihr Platz auf der Leseliste. Eine Bearbeitung ihres Textes bleibt als Kopie neben dem neuen Text erhalten und wird nicht angewendet."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Replacing keeps the existing copy's reading position and bookmarks, moved to their words in the new text where found, and its settings, folder, and place on the reading list. An edit of its text is kept as a copy beside the new text, not applied."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Al reemplazar, se conservan la posición de lectura y los marcadores de la copia existente, movidos a sus palabras en el texto nuevo donde se encuentren, además de sus ajustes, su carpeta y su lugar en la lista de lectura. Una edición de su texto se conserva como copia junto al texto nuevo, sin aplicarse."
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "جایگزینی موقعیت مطالعه و نشانک‌های نسخه‌ی موجود را نگه می‌دارد و در صورت یافتن، آن‌ها را به کلمه‌هایشان در متن جدید منتقل می‌کند؛ تنظیمات، پوشه و جایگاه آن در فهرست مطالعه نیز نگه داشته می‌شود. ویرایش متن آن به‌صورت نسخه‌ای کنار متن جدید نگه داشته می‌شود و اعمال نمی‌شود."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Le remplacement conserve la position de lecture et les signets de la copie existante, déplacés vers leurs mots dans le nouveau texte lorsqu’ils sont retrouvés, ainsi que ses réglages, son dossier et sa place dans la liste de lecture. Une modification de son texte est conservée comme copie à côté du nouveau texte, sans être appliquée."
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ההחלפה שומרת את מיקום הקריאה והסימניות של העותק הקיים, שמועברים למילים שלהם בטקסט החדש כשהן נמצאות, ואת ההגדרות, התיקייה והמקום שלו ברשימת הקריאה. עריכה של הטקסט שלו נשמרת כעותק לצד הטקסט החדש, ולא מוחלת."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "बदलने पर मौजूदा प्रति की पठन स्थिति और बुकमार्क रखे जाते हैं, जो मिलने पर नए टेक्स्ट में उनके शब्दों पर ले जाए जाते हैं, और उसकी सेटिंग, फ़ोल्डर और रीडिंग लिस्ट में उसकी जगह भी रखी जाती है। उसके टेक्स्ट का संपादन नए टेक्स्ट के बगल में एक प्रति के रूप में रखा जाता है, लागू नहीं किया जाता।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Penggantian mempertahankan posisi baca dan markah salinan yang ada, dipindahkan ke kata yang sama di teks baru bila ditemukan, serta pengaturan, folder, dan posisinya di Daftar Bacaan. Hasil edit teksnya disimpan sebagai salinan di samping teks baru, tanpa diterapkan."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "La sostituzione conserva la posizione di lettura e i segnalibri della copia esistente, spostati sulle loro parole nel nuovo testo dove vengono trovate, e le sue impostazioni, la cartella e la posizione nell’elenco di lettura. Una modifica del suo testo viene conservata come copia accanto al nuovo testo, non applicata."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "置き換えても、既存のコピーの読み上げ位置とブックマーク（新しいテキストで見つかった場合は、その語の位置に移動されます）、設定、フォルダ、リーディングリストでの位置は保持されます。テキストの編集内容は、適用されず、新しいテキストの横にコピーとして保持されます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "대체하면 기존 사본의 읽기 위치와 북마크(새 텍스트에서 해당 단어를 찾으면 그 위치로 옮김), 설정, 폴더, 읽기 목록 위치가 유지됩니다. 텍스트 편집 내용은 적용되지 않고 새 텍스트 옆에 사본으로 보관됩니다."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Bij vervangen blijven de leespositie en bladwijzers van de bestaande kopie behouden, verplaatst naar hun woorden in de nieuwe tekst waar ze worden gevonden, evenals de instellingen, de map en de plaats op de leeslijst. Een wijziging van de tekst wordt bewaard als kopie naast de nieuwe tekst en niet toegepast."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Zastąpienie zachowuje pozycję czytania i zakładki istniejącej kopii, przeniesione do ich słów w nowym tekście, jeśli je znaleziono, a także jej ustawienia, folder i miejsce na liście czytelniczej. Edycja jej tekstu jest zachowana jako kopia obok nowego tekstu i nie jest stosowana."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Substituir mantém a posição de leitura e os marcadores da cópia existente, movidos para as palavras deles no novo texto onde forem encontradas, e também os ajustes, a pasta e o lugar dela na lista de leitura. Uma edição do texto dela é mantida como uma cópia ao lado do novo texto, sem ser aplicada."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "При замене сохраняются позиция чтения и закладки существующей копии, перенесённые к их словам в новом тексте, если те найдены, а также её настройки, папка и место в списке для чтения. Правка её текста сохраняется как копия рядом с новым текстом и не применяется."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Vid ersättning behålls den befintliga kopians läsposition och bokmärken, flyttade till sina ord i den nya texten där de hittas, samt dess inställningar, mapp och plats i läslistan. En redigering av dess text sparas som en kopia vid sidan av den nya texten och tillämpas inte."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "การแทนที่จะเก็บตำแหน่งการอ่านและที่คั่นหน้าของสำเนาที่มีอยู่ โดยย้ายไปยังคำเดียวกันในข้อความใหม่หากพบ รวมถึงการตั้งค่า โฟลเดอร์ และตำแหน่งในรายการอ่าน การแก้ไขข้อความจะเก็บไว้เป็นสำเนาข้างข้อความใหม่ ไม่ถูกนำไปใช้"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Değiştirmek, mevcut kopyanın okuma konumunu ve yer imlerini (bulunabildikleri yerde yeni metindeki kelimelerine taşınarak), ayrıca ayarlarını, klasörünü ve Okuma Listesindeki yerini korur. Metninde yapılmış bir düzenleme uygulanmaz; yeni metnin yanında bir kopya olarak saklanır."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Заміна зберігає позицію читання та закладки наявної копії, переміщені до своїх слів у новому тексті, де їх знайдено, а також її налаштування, папку й місце у списку читання. Редагування її тексту зберігається як копія поряд із новим текстом і не застосовується."
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "تبدیل کرنے سے موجودہ کاپی کی مطالعے کی پوزیشن اور بک مارکس، جو نئے متن میں اپنے الفاظ پر منتقل کیے جاتے ہیں جہاں وہ ملیں، اور اس کی ترتیبات، فولڈر اور مطالعے کی فہرست میں جگہ برقرار رہتی ہیں۔ اس کے متن کی ترمیم نئے متن کے پاس ایک کاپی کے طور پر رکھی جاتی ہے، لاگو نہیں کی جاتی۔"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Việc thay thế giữ lại vị trí đọc và dấu trang của bản hiện có, được chuyển đến đúng từ của chúng trong văn bản mới nếu tìm thấy, cùng cài đặt, thư mục và vị trí trong danh sách đọc của nó. Một chỉnh sửa văn bản của nó được giữ thành một bản sao bên cạnh văn bản mới, không được áp dụng."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "替换会保留现有副本的阅读位置和书签（在新文本中找到对应字词时会移到该处）、设置、文件夹以及在阅读列表中的位置。对其文本所做的编辑会作为副本存储在新文本旁边，而不会应用。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "取代時會保留現有副本的閱讀位置與書籤（在新文字中找得到的字詞處會移過去），以及其設定、檔案夾，和在閱讀列表中的位置。對其文字所做的編輯會保留為新文字旁的副本，不會套用。"
-          }
-        }
-      }
-    },
     "importDecision.replacingWithNarrationSentence" : {
       "comment" : "Part of the question asked about a duplicate where the library's copy is read aloud from text and the new copy is an audiobook of the same words, recorded by the book's publisher: what Replace Existing keeps of the library's copy. \"The existing copy\" is the library's copy.",
       "extractionState" : "manual",
@@ -373621,158 +373465,818 @@
         }
       }
     },
-    "keptCopy.download" : {
-      "comment" : "An earlier file saved when downloading the book.",
+    "keptCopy.file.named" : {
+      "comment" : "Row in Kept Copies: an earlier file of the book. %@ is the name it had, such as alice.epub.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ملف سابق من تنزيل"
+            "value" : "الملف السابق “%@”"
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ডাউনলোডের আগের ফাইল"
+            "value" : "আগের ফাইল “%@”"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Frühere Datei aus einem Download"
+            "value" : "Frühere Datei „%@“"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Earlier file from a download"
+            "value" : "Earlier file “%@”"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Archivo anterior de una descarga"
+            "value" : "Archivo anterior “%@”"
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "فایل قبلی از یک بارگیری"
+            "value" : "فایل قبلی «%@»"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Fichier antérieur d’un téléchargement"
+            "value" : "Fichier antérieur « %@ »"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "קובץ קודם מהורדה"
+            "value" : "קובץ קודם “%@”"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "डाउनलोड की पिछली फ़ाइल"
+            "value" : "पिछली फ़ाइल “%@”"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "File sebelumnya dari unduhan"
+            "value" : "File sebelumnya “%@”"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "File precedente di un download"
+            "value" : "File precedente “%@”"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ダウンロード前のファイル"
+            "value" : "以前のファイル「%@」"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "다운로드 전의 파일"
+            "value" : "이전 파일 “%@”"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Eerder bestand uit een download"
+            "value" : "Eerder bestand ‘%@’"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Wcześniejszy plik z pobierania"
+            "value" : "Wcześniejszy plik „%@”"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Arquivo anterior de um download"
+            "value" : "Arquivo anterior “%@”"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Прежний файл из загрузки"
+            "value" : "Прежний файл «%@»"
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tidigare fil från en hämtning"
+            "value" : "Tidigare fil ”%@”"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ไฟล์เดิมจากการดาวน์โหลด"
+            "value" : "ไฟล์เดิม “%@”"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "İndirmeden önceki dosya"
+            "value" : "Önceki dosya “%@”"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Попередній файл із завантаження"
+            "value" : "Попередній файл «%@»"
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ڈاؤن لوڈ سے پہلے کی فائل"
+            "value" : "پچھلی فائل “%@”"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tệp trước đó từ một lần tải về"
+            "value" : "Tệp trước đó “%@”"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "下载前的文件"
+            "value" : "之前的文件“%@”"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "下載前的檔案"
+            "value" : "之前的檔案「%@」"
+          }
+        }
+      }
+    },
+    "keptCopy.file.unnamed" : {
+      "comment" : "Row in Kept Copies: an earlier file of the book, kept by an older version of the app, which didn't note what it was called.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ملف سابق، الاسم غير معروف"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আগের ফাইল, নাম জানা নেই"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Frühere Datei, Name nicht bekannt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Earlier file, name not known"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Archivo anterior, nombre desconocido"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فایل قبلی، نام نامشخص"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Fichier antérieur, nom inconnu"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "קובץ קודם, השם אינו ידוע"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "पिछली फ़ाइल, नाम पता नहीं"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "File sebelumnya, nama tidak diketahui"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "File precedente, nome sconosciuto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "以前のファイル、名前は不明"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이전 파일, 이름 알 수 없음"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Eerder bestand, naam niet bekend"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wcześniejszy plik, nazwa nieznana"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Arquivo anterior, nome desconhecido"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Прежний файл, имя неизвестно"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tidigare fil, namnet är inte känt"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไฟล์เดิม ไม่ทราบชื่อ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Önceki dosya, adı bilinmiyor"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Попередній файл, назва невідома"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "پچھلی فائل، نام معلوم نہیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tệp trước đó, không rõ tên"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "之前的文件，名称未知"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "之前的檔案，名稱不明"
+          }
+        }
+      }
+    },
+    "keptCopy.files" : {
+      "comment" : "Row in Kept Copies: earlier files of one book that were replaced together, such as an audiobook's tracks. %1$lld is how many, always more than one, and %2$@ the first one's file name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld ملفات سابقة، أولها “%@”"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld ملفًا سابقًا، أولها “%@”"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld ملف سابق، أولها “%@”"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld ملف سابق، أولها “%@”"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld ملفان سابقان، أولهما “%@”"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld ملفات سابقة، أولها “%@”"
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lldটি আগের ফাইল, প্রথমটি “%@”"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lldটি আগের ফাইল, প্রথমটি “%@”"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld frühere Datei, die erste ist „%@“"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld frühere Dateien, die erste ist „%@“"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld earlier file, the first is “%@”"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld earlier files, the first is “%@”"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de archivos anteriores, el primero es “%@”"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld archivo anterior, el primero es “%@”"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld archivos anteriores, el primero es “%@”"
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld فایل قبلی، اولی «%@» است"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld فایل قبلی، اولی «%@» است"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de fichiers antérieurs, le premier est « %@ »"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld fichier antérieur, le premier est « %@ »"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld fichiers antérieurs, le premier est « %@ »"
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "קובץ קודם %lld, הראשון הוא “%@”"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld קבצים קודמים, הראשון הוא “%@”"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld קבצים קודמים, הראשון הוא “%@”"
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld पिछली फ़ाइल, पहली “%@” है"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld पिछली फ़ाइलें, पहली “%@” है"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld file sebelumnya, yang pertama “%@”"
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld di file precedenti, il primo è “%@”"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld file precedente, il primo è “%@”"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld file precedenti, il primo è “%@”"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "以前のファイル%lld個、最初は「%@」"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "이전 파일 %lld개, 첫 번째는 “%@”"
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld eerder bestand, het eerste is ‘%@’"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld eerdere bestanden, het eerste is ‘%@’"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld wcześniejsze pliki, pierwszy to „%@”"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld wcześniejszych plików, pierwszy to „%@”"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld wcześniejszy plik, pierwszy to „%@”"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld wcześniejszego pliku, pierwszy to „%@”"
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de arquivos anteriores, o primeiro é “%@”"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld arquivo anterior, o primeiro é “%@”"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld arquivos anteriores, o primeiro é “%@”"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld прежних файла, первый — «%@»"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld прежних файлов, первый — «%@»"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld прежний файл, первый — «%@»"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld прежнего файла, первый — «%@»"
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld tidigare fil, den första är ”%@”"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld tidigare filer, den första är ”%@”"
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ไฟล์เดิม %lld ไฟล์ ไฟล์แรกคือ “%@”"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld önceki dosya, ilki “%@”"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld önceki dosya, ilki “%@”"
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld попередні файли, перший — «%@»"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld попередніх файлів, перший — «%@»"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld попередній файл, перший — «%@»"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld попереднього файлу, перший — «%@»"
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld پچھلی فائل، پہلی “%@” ہے"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld پچھلی فائلیں، پہلی “%@” ہے"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld tệp trước đó, tệp đầu tiên là “%@”"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld个之前的文件，第一个是“%@”"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld個之前的檔案，第一個是「%@」"
+                }
+              }
+            }
           }
         }
       }
@@ -374558,7 +375062,7 @@
       }
     },
     "keptCopy.replacing" : {
-      "comment" : "What Replace Existing keeps on iPhone. A sentence about edits follows.",
+      "comment" : "Part of the question asked about a duplicate book that is read from text: what Replace Existing keeps of the library's copy. \"The existing copy\" is the library's copy. A sentence about edits follows.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -374714,7 +375218,7 @@
       }
     },
     "keptCopy.title" : {
-      "comment" : "Row and list title in Book Information on iPhone. These are earlier versions retained on this device.",
+      "comment" : "Row and list title in Book Information. These are earlier versions retained on this device.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -600997,6 +601501,510 @@
         }
       }
     },
+    "picture.noDescriptions" : {
+      "comment" : "Spoken and shown in a book's text where two or more pictures without a description follow each other. The number is how many.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld صور، بلا أوصاف."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld صورة، بلا أوصاف."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "صورة واحدة (%lld)، بلا وصف."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld صورة، بلا أوصاف."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "صورتان (%lld)، بلا وصف."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld صورة، بلا أوصاف."
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lldটি ছবি, কোনো বর্ণনা নেই।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lldটি ছবি, কোনো বর্ণনা নেই।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld Bild, keine Beschreibung."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld Bilder, keine Beschreibungen."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld image, no description."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld images, no descriptions."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld imágenes, sin descripciones."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld imagen, sin descripción."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld imágenes, sin descripciones."
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld تصویر، بدون توصیف."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld تصویر، بدون توصیف."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld images, sans description."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld image, sans description."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld images, sans description."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "תמונה %lld, ללא תיאור."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld תמונות, ללא תיאור."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld תמונות, ללא תיאור."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld चित्र, कोई वर्णन नहीं।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld चित्र, कोई वर्णन नहीं।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld gambar, tanpa deskripsi."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld immagini, nessuna descrizione."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld immagine, nessuna descrizione."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld immagini, nessuna descrizione."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "画像%lld点、説明なし。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "이미지 %lld개, 설명 없음."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld afbeelding, geen beschrijving."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld afbeeldingen, geen beschrijvingen."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld obrazy, brak opisów."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld obrazów, brak opisów."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld obraz, brak opisu."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld obrazu, brak opisów."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld imagens, sem descrição."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld imagem, sem descrição."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld imagens, sem descrição."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld изображения, описаний нет."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld изображений, описаний нет."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld изображение, описания нет."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld изображения, описаний нет."
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld bild, ingen beskrivning."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld bilder, inga beskrivningar."
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "รูปภาพ %lld รูป ไม่มีคำบรรยาย"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld resim, betimleme yok."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld resim, betimleme yok."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld зображення, описів немає."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld зображень, описів немає."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld зображення, опису немає."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld зображення, описів немає."
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld تصویر، کوئی تفصیل نہیں۔"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld تصاویر، کوئی تفصیل نہیں۔"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld hình ảnh, không có mô tả."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld张图片，无描述。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld張圖片，沒有描述。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "picture.qrCode" : {
       "comment" : "Part of a picture's description that gives what a QR code in the picture holds. %@ is its content, often a web address, which stays as written.",
       "extractionState" : "manual",
@@ -650913,162 +651921,6 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "下一句"
-          }
-        }
-      }
-    },
-    "readerViewModel.noTextUnitsInAudiobook" : {
-      "comment" : "Announcement when the listener skips by sentence or by paragraph in an audiobook, which cannot be done. Nothing moves.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "التخطي حسب الجملة أو الفقرة غير متاح في الكتاب الصوتي."
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "অডিওবুকে বাক্য বা অনুচ্ছেদ ধরে এগিয়ে বা পিছিয়ে যাওয়া যায় না।"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "In Hörbüchern kann nicht satz- oder absatzweise gesprungen werden."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sentence and paragraph skips aren't available in audiobooks."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "En los audiolibros no se puede saltar por oraciones ni por párrafos."
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "در کتاب صوتی نمی‌توان جمله‌به‌جمله یا پاراگراف‌به‌پاراگراف جابه‌جا شد."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Les sauts par phrase et par paragraphe ne sont pas disponibles dans les livres audio."
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "אי אפשר לדלג לפי משפטים או פסקאות בספר שמע."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ऑडियोबुक में वाक्य और अनुच्छेद के अनुसार आगे या पीछे जाना उपलब्ध नहीं है।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Lompat per kalimat atau paragraf tidak tersedia di buku audio."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Negli audiolibri non si può saltare per frasi né per paragrafi."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "オーディオブックでは文や段落ごとのスキップはできません。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "오디오북에서는 문장이나 문단 단위로 건너뛸 수 없습니다."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "In luisterboeken kun je niet per zin of alinea springen."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "W audiobookach nie można przeskakiwać o zdania ani akapity."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Não é possível pular por frase nem por parágrafo em audiolivros."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "В аудиокнигах переход по предложениям и абзацам недоступен."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Det går inte att hoppa mellan meningar eller stycken i en ljudbok."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "หนังสือเสียงข้ามทีละประโยคหรือย่อหน้าไม่ได้"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Sesli kitaplarda cümle veya paragraf atlanamaz."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "В аудіокнигах перехід реченнями та абзацами недоступний."
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "آڈیو بک میں جملے یا پیراگراف کے حساب سے آگے پیچھے جانا دستیاب نہیں۔"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Sách nói không hỗ trợ tua theo câu hoặc đoạn văn."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "有声书无法按句子或段落跳转。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "有聲書無法依句子或段落跳轉。"
           }
         }
       }
@@ -753445,6 +754297,162 @@
         }
       }
     },
+    "soundEffectsSettings.eventHint.picture" : {
+      "comment" : "VoiceOver hint of the pop-up button, in Settings, Pictures, that chooses the sound for the Picture Description event: when the sound plays.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يُشغَّل عند بدء وصف صورة."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "কোনো ছবির বর্ণনা শুরু হলে বাজে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wird wiedergegeben, wenn die Beschreibung eines Bildes beginnt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plays when a picture's description starts"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Suena cuando empieza la descripción de una imagen"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "وقتی توصیف یک تصویر شروع می‌شود پخش می‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se joue quand la description d’une image commence."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מתנגן כשמתחיל תיאור של תמונה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ध्वनि तब बजती है जब किसी चित्र का वर्णन शुरू होता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Diputar saat deskripsi gambar dimulai."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Si attiva quando inizia la descrizione di un’immagine."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "画像の説明が始まると鳴ります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이미지 설명이 시작될 때 재생됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wordt afgespeeld wanneer de beschrijving van een afbeelding begint."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Odtwarza się na początku opisu obrazu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Toca quando a descrição de uma imagem começa."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Звучит, когда начинается описание изображения."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Spelas upp när beskrivningen av en bild börjar."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เล่นเมื่อคำบรรยายรูปภาพเริ่มขึ้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bir resmin betimlemesi başladığında çalar."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Відтворюється, коли починається опис зображення."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "جب کسی تصویر کی تفصیل شروع ہوتی ہے تو چلتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Phát khi phần mô tả một hình ảnh bắt đầu."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "在图片描述开始时播放。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "在圖片描述開始時播放。"
+          }
+        }
+      }
+    },
     "soundEffectsSettings.eventHint.play" : {
       "comment" : "VoiceOver hint of the pop-up button that chooses the sound for the Play event: when the sound plays.",
       "extractionState" : "manual",
@@ -755469,6 +756477,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "音量"
+          }
+        }
+      }
+    },
+    "soundEvent.title.pictureDescription" : {
+      "comment" : "Name of the event whose sound is chosen in Settings, Pictures: speech comes to the description of a picture in a book.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "وصف الصورة"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ছবির বর্ণনা"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bildbeschreibung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Picture Description"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Descripción de imagen"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "توصیف تصویر"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Description d’image"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "תיאור תמונה"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "चित्र का वर्णन"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deskripsi Gambar"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Descrizione di immagine"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "画像の説明"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이미지 설명"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Afbeeldingsbeschrijving"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opis obrazu"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Descrição de Imagem"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Описание изображения"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bildbeskrivning"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "คำบรรยายรูปภาพ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Resim Betimlemesi"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Опис зображення"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تصویر کی تفصیل"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mô tả hình ảnh"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "图片描述"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "圖片描述"
           }
         }
       }
@@ -793333,162 +794497,6 @@
         }
       }
     },
-    "storageSettings.redoMessage.copies" : {
-      "comment" : "Sentence of the Mac's Redo Text Extraction question, after the one saying that the user's own changes to books' text are replaced. A book's package is the folder in which TextMouth keeps the book.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "تُحفظ نسخة من كل نص غيّرته في حزمة كتابه."
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "আপনার বদলানো প্রতিটি টেক্সটের একটি কপি তার বইয়ের প্যাকেজে রাখা হয়।"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Eine Kopie jedes geänderten Texts bleibt im Paket seines Buchs erhalten."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A copy of each changed text is kept in its book's package."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Se conserva una copia de cada texto que cambiaste en el paquete de su libro."
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "از هر متنی که تغییر داده‌اید یک نسخه در بسته‌ی همان کتاب نگه داشته می‌شود."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Une copie de chaque texte modifié est conservée dans le paquet de son livre."
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "עותק של כל טקסט ששינית נשמר בחבילת הספר שלו."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "आपके बदले हुए हर टेक्स्ट की एक कॉपी उसकी पुस्तक के पैकेज में रखी जाती है।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Salinan setiap teks yang Anda ubah disimpan di paket bukunya."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Una copia di ogni testo modificato viene conservata nel pacchetto del suo libro."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "変更した各テキストのコピーは、そのブックのパッケージ内に残されます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "변경한 각 텍스트의 사본은 해당 책의 패키지에 보관됩니다."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Van elke tekst die je hebt gewijzigd, blijft een kopie bewaard in het pakket van het boek."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Kopia każdego zmienionego tekstu zostaje zachowana w pakiecie jego książki."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Uma cópia de cada texto alterado é mantida no pacote do respectivo livro."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Копия каждого изменённого текста сохраняется в пакете его книги."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "En kopia av varje ändrad text behålls i dess boks paket."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "สำเนาของข้อความที่คุณเปลี่ยนแต่ละรายการจะถูกเก็บไว้ในแพ็กเกจของหนังสือเล่มนั้น"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Değiştirdiğiniz her metnin bir kopyası, kendi kitabının paketinde saklanır."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Копія кожного зміненого тексту зберігається в пакеті його книги."
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "آپ کے تبدیل کیے ہوئے ہر متن کی ایک کاپی اس کی کتاب کے پیکیج میں رکھی جاتی ہے۔"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Một bản sao của mỗi văn bản bạn đã đổi được giữ lại trong gói của sách đó."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "每份更改过的文本都会在其图书包中保留一个副本。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "每份更改過的文字都會在其書籍的套件中保留一份副本。"
-          }
-        }
-      }
-    },
     "storageSettings.redoMessage.edited" : {
       "comment" : "Sentence of the Redo Text Extraction question, said when the user changed the text of some books. Edit Text is the name of the command they used; write it as that command is written in your language. %lld is how many books. A sentence follows that says whether the changes can be had back.",
       "extractionState" : "manual",
@@ -811957,314 +812965,314 @@
         }
       }
     },
-    "sync.bothFiles.kept.mac" : {
-      "comment" : "Said aloud on the Mac when a sync finds that two of the listener's devices each changed a book's file before either had the other's change. One file is the book now, and the other was kept. %@ is the book's title. The book's package is the folder that holds its files. storeCopy is the start of a file name and stays as written.",
+    "sync.bothFiles.otherInUse" : {
+      "comment" : "Said aloud when a sync finds that two of the listener's devices each changed a book's file before either had the other's change. The other device's file is the book now, and the one that the device that says this had was kept beside it. %@ is the book's title. Book Information and Kept Copies are screen names.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "تغيّر “%@” على جهازين في الوقت نفسه. حُفظ الملف غير المستخدم في حزمة الكتاب. يبدأ اسمه بـ storeCopy."
+            "value" : "تغيّر “%@” على جهازين في الوقت نفسه. الملف الوارد من الجهاز الآخر هو المستخدم الآن. الملف الذي كان هنا موجود في «معلومات الكتاب» ضمن «النسخ المحفوظة»."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” একই সময়ে দুটি ডিভাইসে বদলানো হয়েছে। যে ফাইলটি ব্যবহার হচ্ছে না, সেটি বইয়ের প্যাকেজে রাখা হয়েছে। এর নাম storeCopy দিয়ে শুরু হয়।"
+            "value" : "“%@” একই সময়ে দুটি ডিভাইসে বদলানো হয়েছে। এখন অন্য ডিভাইসের ফাইলটি ব্যবহার হচ্ছে। এখানে যে ফাইলটি ছিল, সেটি “বইয়ের তথ্য”-এর “রাখা কপিগুলো” অংশে আছে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "„%@“ wurde auf zwei Geräten gleichzeitig geändert. Die nicht verwendete Datei wurde im Paket des Buchs aufbewahrt. Ihr Name beginnt mit storeCopy."
+            "value" : "„%@“ wurde auf zwei Geräten gleichzeitig geändert. Jetzt wird die Datei des anderen Geräts verwendet. Die Datei, die hier war, ist in den Buchinformationen unter „Aufbewahrte Kopien“."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“%@” was changed on two devices at once. The file not in use was kept in the book's package. Its name begins with storeCopy."
+            "value" : "“%@” was changed on two devices at once. The other device's file is in use now. The one that was here is in Book Information, under Kept Copies."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” se cambió en dos dispositivos a la vez. El archivo que no se usa se conservó en el paquete del libro. Su nombre empieza por storeCopy."
+            "value" : "“%@” se cambió en dos dispositivos a la vez. Ahora se usa el archivo del otro dispositivo. El que había aquí está en Información del libro, en Copias guardadas."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "«%@» هم‌زمان در دو دستگاه تغییر کرد. فایلی که استفاده نمی‌شود در بسته‌ی کتاب نگه داشته شد. نام آن با storeCopy شروع می‌شود."
+            "value" : "«%@» هم‌زمان در دو دستگاه تغییر کرد. اکنون فایل دستگاه دیگر استفاده می‌شود. فایلی که اینجا بود در «اطلاعات کتاب»، بخش «نسخه‌های نگه‌داشته‌شده» است."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "« %@ » a été modifié sur deux appareils en même temps. Le fichier non utilisé a été conservé dans le paquet du livre. Son nom commence par storeCopy."
+            "value" : "« %@ » a été modifié sur deux appareils en même temps. Le fichier de l’autre appareil est maintenant utilisé. Celui qui était ici se trouve dans « Informations sur le livre », sous « Copies conservées »."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” השתנה בשני מכשירים בו-זמנית. הקובץ שאינו בשימוש נשמר בחבילת הספר. שמו מתחיל ב-storeCopy."
+            "value" : "“%@” השתנה בשני מכשירים בו-זמנית. כעת נמצא בשימוש הקובץ מהמכשיר האחר. הקובץ שהיה כאן נמצא ב״פרטי הספר״ תחת ״עותקים שנשמרו״."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” को एक ही समय में दो डिवाइस पर बदला गया। जो फ़ाइल इस्तेमाल में नहीं है, वह पुस्तक के पैकेज में रखी गई। उसका नाम storeCopy से शुरू होता है।"
+            "value" : "“%@” को एक ही समय में दो डिवाइस पर बदला गया। अब दूसरे डिवाइस की फ़ाइल इस्तेमाल में है। जो फ़ाइल यहाँ थी, वह “पुस्तक की जानकारी” में “रखी गई प्रतियाँ” के तहत है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” diubah di dua perangkat secara bersamaan. File yang tidak digunakan disimpan di paket buku. Namanya diawali dengan storeCopy."
+            "value" : "“%@” diubah di dua perangkat secara bersamaan. File dari perangkat lain kini digunakan. File yang tadinya ada di sini ada di Informasi Buku, di bagian Salinan Tersimpan."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” è stato modificato su due dispositivi contemporaneamente. Il file non in uso è stato conservato nel pacchetto del libro. Il suo nome inizia con storeCopy."
+            "value" : "“%@” è stato modificato su due dispositivi contemporaneamente. Ora è in uso il file dell’altro dispositivo. Quello che era qui si trova in Informazioni sul libro, sotto Copie conservate."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "「%@」は2台のデバイスで同時に変更されました。使用されていないファイルは、ブックのパッケージ内に保存されました。名前はstoreCopyで始まります。"
+            "value" : "「%@」は2台のデバイスで同時に変更されました。現在は、もう一方のデバイスのファイルが使用されています。ここにあったファイルは、「ブック情報」の「保存したコピー」にあります。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@”이(가) 두 기기에서 동시에 변경되었습니다. 사용하지 않는 파일은 책의 패키지에 보관되었습니다. 파일 이름은 storeCopy로 시작합니다."
+            "value" : "“%@”이(가) 두 기기에서 동시에 변경되었습니다. 이제 다른 기기의 파일을 사용합니다. 여기에 있던 파일은 ‘책 정보’의 ‘보관된 사본’에 있습니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” is op twee apparaten tegelijk gewijzigd. Het bestand dat niet wordt gebruikt, is bewaard in het pakket van het boek. De naam begint met storeCopy."
+            "value" : "“%@” is op twee apparaten tegelijk gewijzigd. Het bestand van het andere apparaat wordt nu gebruikt. Het bestand dat hier stond, staat in Boekinformatie onder ‘Bewaarde kopieën’."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Książka „%@” została zmieniona na dwóch urządzeniach jednocześnie. Nieużywany plik zachowano w pakiecie książki. Jego nazwa zaczyna się od storeCopy."
+            "value" : "Książka „%@” została zmieniona na dwóch urządzeniach jednocześnie. Teraz używany jest plik z drugiego urządzenia. Ten, który był tutaj, jest w sekcji „Zachowane kopie” na ekranie „Informacje o książce”."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” foi alterado em dois dispositivos ao mesmo tempo. O arquivo que não está em uso foi guardado no pacote do livro. O nome dele começa com storeCopy."
+            "value" : "“%@” foi alterado em dois dispositivos ao mesmo tempo. O arquivo do outro dispositivo está em uso agora. O que estava aqui está em Informações do livro, em Cópias guardadas."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Книга «%@» изменена на двух устройствах одновременно. Неиспользуемый файл сохранён в пакете книги. Его имя начинается с storeCopy."
+            "value" : "Книга «%@» изменена на двух устройствах одновременно. Теперь используется файл с другого устройства. Файл, который был здесь, находится на экране «Сведения о книге» в разделе «Сохранённые копии»."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "”%@” ändrades på två enheter samtidigt. Filen som inte används sparades i bokens paket. Dess namn börjar med storeCopy."
+            "value" : "”%@” ändrades på två enheter samtidigt. Den andra enhetens fil används nu. Den som fanns här finns i Bokinformation under Sparade kopior."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” ถูกเปลี่ยนแปลงบนอุปกรณ์สองเครื่องพร้อมกัน ไฟล์ที่ไม่ได้ใช้ถูกเก็บไว้ในแพ็กเกจของหนังสือ โดยชื่อไฟล์ขึ้นต้นด้วย storeCopy"
+            "value" : "“%@” ถูกเปลี่ยนแปลงบนอุปกรณ์สองเครื่องพร้อมกัน ขณะนี้ใช้ไฟล์จากอุปกรณ์อีกเครื่อง ไฟล์ที่เคยอยู่ในเครื่องนี้อยู่ในข้อมูลหนังสือใต้หัวข้อสำเนาที่เก็บไว้"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” kitabı aynı anda iki aygıtta değiştirildi. Kullanılmayan dosya kitabın paketinde saklandı. Adı storeCopy ile başlıyor."
+            "value" : "“%@” kitabı aynı anda iki aygıtta değiştirildi. Artık diğer aygıtın dosyası kullanılıyor. Burada bulunan dosya, Kitap Bilgileri ekranında Saklanan Kopyalar bölümünde."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Книгу «%@» змінено на двох пристроях одночасно. Файл, який не використовується, збережено в пакеті книги. Його назва починається зі storeCopy."
+            "value" : "Книгу «%@» змінено на двох пристроях одночасно. Тепер використовується файл з іншого пристрою. Файл, який був тут, розташований на екрані «Інформація про книгу» в розділі «Збережені копії»."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” کو ایک ہی وقت میں دو آلات پر تبدیل کیا گیا۔ جو فائل استعمال میں نہیں ہے اسے کتاب کے پیکیج میں رکھا گیا۔ اس کا نام storeCopy سے شروع ہوتا ہے۔"
+            "value" : "“%@” کو ایک ہی وقت میں دو آلات پر تبدیل کیا گیا۔ اب دوسرے آلے کی فائل استعمال میں ہے۔ جو فائل یہاں تھی وہ ”کتاب کی معلومات“ میں ”محفوظ کاپیاں“ کے تحت ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” đã được thay đổi trên hai thiết bị cùng lúc. Tệp không được sử dụng được giữ lại trong gói của sách. Tên tệp bắt đầu bằng storeCopy."
+            "value" : "“%@” đã được thay đổi trên hai thiết bị cùng lúc. Tệp của thiết bị kia hiện đang được sử dụng. Tệp từng ở đây nằm trong Thông tin sách, ở mục Bản sao đã giữ."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@”在两台设备上同时被更改。未使用的文件已保留在图书包中，其名称以 storeCopy 开头。"
+            "value" : "“%@”在两台设备上同时被更改。现在使用的是另一台设备上的文件。原来在此设备上的文件位于“图书信息”的“保留的副本”中。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "「%@」在兩部裝置上同時被變更。未使用的檔案已保留在書籍的套件中，其名稱以 storeCopy 開頭。"
+            "value" : "「%@」在兩部裝置上同時被變更。現在使用的是另一部裝置上的檔案。原本在此裝置上的檔案位於「書籍資訊」的「保留的副本」中。"
           }
         }
       }
     },
-    "sync.bothFiles.kept.phone" : {
-      "comment" : "Said aloud on the iPhone when a sync finds that two of the listener's devices each changed a book's file before either had the other's change. One file is the book now, and the other was kept. %@ is the book's title. Book Information and Kept Copies are screen names.",
+    "sync.bothFiles.ownInUse" : {
+      "comment" : "Said aloud when a sync finds that two of the listener's devices each changed a book's file before either had the other's change. The file of the device that says this is the book now, and the other device's was kept beside it. %@ is the book's title. Book Information and Kept Copies are screen names.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "تغيّر “%@” على جهازين في الوقت نفسه. الملف غير المستخدم موجود في «معلومات الكتاب» ضمن «النسخ المحفوظة»."
+            "value" : "تغيّر “%@” على جهازين في الوقت نفسه. الملف الموجود على هذا الجهاز هو المستخدم. الملف الآخر موجود في «معلومات الكتاب» ضمن «النسخ المحفوظة»."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” একই সময়ে দুটি ডিভাইসে বদলানো হয়েছে। যে ফাইলটি ব্যবহার হচ্ছে না, সেটি “বইয়ের তথ্য”-এর “রাখা কপিগুলো” অংশে আছে।"
+            "value" : "“%@” একই সময়ে দুটি ডিভাইসে বদলানো হয়েছে। এই ডিভাইসের ফাইলটি ব্যবহার হচ্ছে। অন্যটি “বইয়ের তথ্য”-এর “রাখা কপিগুলো” অংশে আছে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "„%@“ wurde auf zwei Geräten gleichzeitig geändert. Die nicht verwendete Datei ist in den Buchinformationen unter „Aufbewahrte Kopien“."
+            "value" : "„%@“ wurde auf zwei Geräten gleichzeitig geändert. Die Datei von diesem Gerät wird verwendet. Die andere ist in den Buchinformationen unter „Aufbewahrte Kopien“."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“%@” was changed on two devices at once. The file not in use is in Book Information, under Kept Copies."
+            "value" : "“%@” was changed on two devices at once. The file from this device is in use. The other one is in Book Information, under Kept Copies."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” se cambió en dos dispositivos a la vez. El archivo que no se usa está en Información del libro, en Copias guardadas."
+            "value" : "“%@” se cambió en dos dispositivos a la vez. El archivo de este dispositivo está en uso. El otro está en Información del libro, en Copias guardadas."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "«%@» هم‌زمان در دو دستگاه تغییر کرد. فایلی که استفاده نمی‌شود در «اطلاعات کتاب»، بخش «نسخه‌های نگه‌داشته‌شده» است."
+            "value" : "«%@» هم‌زمان در دو دستگاه تغییر کرد. فایل این دستگاه در حال استفاده است. فایل دیگر در «اطلاعات کتاب»، بخش «نسخه‌های نگه‌داشته‌شده» است."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "« %@ » a été modifié sur deux appareils en même temps. Le fichier non utilisé se trouve dans « Informations sur le livre », sous « Copies conservées »."
+            "value" : "« %@ » a été modifié sur deux appareils en même temps. Le fichier de cet appareil est utilisé. L’autre se trouve dans « Informations sur le livre », sous « Copies conservées »."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” השתנה בשני מכשירים בו-זמנית. הקובץ שאינו בשימוש נמצא ב״פרטי הספר״ תחת ״עותקים שנשמרו״."
+            "value" : "“%@” השתנה בשני מכשירים בו-זמנית. הקובץ מהמכשיר הזה נמצא בשימוש. הקובץ האחר נמצא ב״פרטי הספר״ תחת ״עותקים שנשמרו״."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” को एक ही समय में दो डिवाइस पर बदला गया। जो फ़ाइल इस्तेमाल में नहीं है, वह “पुस्तक की जानकारी” में “रखी गई प्रतियाँ” के तहत है।"
+            "value" : "“%@” को एक ही समय में दो डिवाइस पर बदला गया। इस डिवाइस की फ़ाइल इस्तेमाल में है। दूसरी फ़ाइल “पुस्तक की जानकारी” में “रखी गई प्रतियाँ” के तहत है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” diubah di dua perangkat secara bersamaan. File yang tidak digunakan ada di Informasi Buku, di bagian Salinan Tersimpan."
+            "value" : "“%@” diubah di dua perangkat secara bersamaan. File dari perangkat ini sedang digunakan. File lainnya ada di Informasi Buku, di bagian Salinan Tersimpan."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” è stato modificato su due dispositivi contemporaneamente. Il file non in uso si trova in Informazioni sul libro, sotto Copie conservate."
+            "value" : "“%@” è stato modificato su due dispositivi contemporaneamente. È in uso il file di questo dispositivo. L’altro si trova in Informazioni sul libro, sotto Copie conservate."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "「%@」は2台のデバイスで同時に変更されました。使用されていないファイルは、「ブック情報」の「保存したコピー」にあります。"
+            "value" : "「%@」は2台のデバイスで同時に変更されました。このデバイスのファイルが使用されています。もう一方のファイルは、「ブック情報」の「保存したコピー」にあります。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@”이(가) 두 기기에서 동시에 변경되었습니다. 사용하지 않는 파일은 ‘책 정보’의 ‘보관된 사본’에 있습니다."
+            "value" : "“%@”이(가) 두 기기에서 동시에 변경되었습니다. 이 기기의 파일을 사용 중입니다. 다른 파일은 ‘책 정보’의 ‘보관된 사본’에 있습니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” is op twee apparaten tegelijk gewijzigd. Het bestand dat niet wordt gebruikt, staat in Boekinformatie onder ‘Bewaarde kopieën’."
+            "value" : "“%@” is op twee apparaten tegelijk gewijzigd. Het bestand van dit apparaat wordt gebruikt. Het andere staat in Boekinformatie onder ‘Bewaarde kopieën’."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Książka „%@” została zmieniona na dwóch urządzeniach jednocześnie. Nieużywany plik jest w sekcji „Zachowane kopie” na ekranie „Informacje o książce”."
+            "value" : "Książka „%@” została zmieniona na dwóch urządzeniach jednocześnie. Używany jest plik z tego urządzenia. Drugi jest w sekcji „Zachowane kopie” na ekranie „Informacje o książce”."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” foi alterado em dois dispositivos ao mesmo tempo. O arquivo que não está em uso está em Informações do livro, em Cópias guardadas."
+            "value" : "“%@” foi alterado em dois dispositivos ao mesmo tempo. O arquivo deste dispositivo está em uso. O outro está em Informações do livro, em Cópias guardadas."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Книга «%@» изменена на двух устройствах одновременно. Неиспользуемый файл находится на экране «Сведения о книге» в разделе «Сохранённые копии»."
+            "value" : "Книга «%@» изменена на двух устройствах одновременно. Используется файл с этого устройства. Другой файл находится на экране «Сведения о книге» в разделе «Сохранённые копии»."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "”%@” ändrades på två enheter samtidigt. Filen som inte används finns i Bokinformation under Sparade kopior."
+            "value" : "”%@” ändrades på två enheter samtidigt. Filen från den här enheten används. Den andra finns i Bokinformation under Sparade kopior."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” ถูกเปลี่ยนแปลงบนอุปกรณ์สองเครื่องพร้อมกัน ไฟล์ที่ไม่ได้ใช้อยู่ในข้อมูลหนังสือใต้หัวข้อสำเนาที่เก็บไว้"
+            "value" : "“%@” ถูกเปลี่ยนแปลงบนอุปกรณ์สองเครื่องพร้อมกัน กำลังใช้ไฟล์จากอุปกรณ์เครื่องนี้ อีกไฟล์อยู่ในข้อมูลหนังสือใต้หัวข้อสำเนาที่เก็บไว้"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” kitabı aynı anda iki aygıtta değiştirildi. Kullanılmayan dosya, Kitap Bilgileri ekranında Saklanan Kopyalar bölümünde."
+            "value" : "“%@” kitabı aynı anda iki aygıtta değiştirildi. Bu aygıttaki dosya kullanılıyor. Diğeri, Kitap Bilgileri ekranında Saklanan Kopyalar bölümünde."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Книгу «%@» змінено на двох пристроях одночасно. Файл, який не використовується, розташований на екрані «Інформація про книгу» в розділі «Збережені копії»."
+            "value" : "Книгу «%@» змінено на двох пристроях одночасно. Використовується файл із цього пристрою. Інший розташований на екрані «Інформація про книгу» в розділі «Збережені копії»."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” کو ایک ہی وقت میں دو آلات پر تبدیل کیا گیا۔ جو فائل استعمال میں نہیں ہے وہ ”کتاب کی معلومات“ میں ”محفوظ کاپیاں“ کے تحت ہے۔"
+            "value" : "“%@” کو ایک ہی وقت میں دو آلات پر تبدیل کیا گیا۔ اس آلے کی فائل استعمال میں ہے۔ دوسری فائل ”کتاب کی معلومات“ میں ”محفوظ کاپیاں“ کے تحت ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” đã được thay đổi trên hai thiết bị cùng lúc. Tệp không được sử dụng nằm trong Thông tin sách, ở mục Bản sao đã giữ."
+            "value" : "“%@” đã được thay đổi trên hai thiết bị cùng lúc. Tệp từ thiết bị này đang được sử dụng. Tệp còn lại nằm trong Thông tin sách, ở mục Bản sao đã giữ."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@”在两台设备上同时被更改。未使用的文件位于“图书信息”的“保留的副本”中。"
+            "value" : "“%@”在两台设备上同时被更改。正在使用此设备上的文件。另一个文件位于“图书信息”的“保留的副本”中。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "「%@」在兩部裝置上同時被變更。未使用的檔案位於「書籍資訊」的「保留的副本」中。"
+            "value" : "「%@」在兩部裝置上同時被變更。正在使用此裝置上的檔案。另一個檔案位於「書籍資訊」的「保留的副本」中。"
           }
         }
       }
@@ -828513,162 +829521,6 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "下載書籍後才會得知"
-          }
-        }
-      }
-    },
-    "textEncoding.keptTextNote" : {
-      "comment" : "Text of Speak Info, Book Information's braille code and text encoding rows, and the re-read alerts. What a re-read does to text TextMouth did not write, said only for a book whose content.md holds such text: an edit made with Edit Text, or a save no edit took, either kept as Replace Existing keeps it (ImportDecisionWording.replacingKeepsTextSentence).",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "يُحفظ تحرير نصه بجوار القراءة الجديدة، كنسخة في حزمة الكتاب."
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "এর টেক্সটে করা সম্পাদনা নতুন করে পড়া টেক্সটের পাশে, বইয়ের প্যাকেজে একটি কপি হিসেবে রাখা হয়।"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Eine Bearbeitung seines Texts bleibt neben dem neu eingelesenen Text erhalten, als Kopie im Paket des Buchs."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "An edit of its text is kept beside the new reading, as a copy in the book's package."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Una edición de su texto se conserva junto a la nueva lectura, como una copia en el paquete del libro."
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ویرایش متن آن، به‌صورت یک نسخه در بسته‌ی کتاب، کنار متن جدید نگه داشته می‌شود."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Une modification de son texte est conservée à côté du nouveau texte, sous forme de copie dans le paquet du livre."
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "עריכה של הטקסט שלו נשמרת לצד הקריאה החדשה, כעותק בחבילת הספר."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "उसके टेक्स्ट का संपादन नई रीडिंग के बगल में, पुस्तक के पैकेज में एक कॉपी के रूप में रखा जाता है।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Hasil edit teksnya disimpan di samping pembacaan baru, sebagai salinan di paket buku."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Una modifica del suo testo viene conservata accanto alla nuova lettura, come copia nel pacchetto del libro."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "テキストの編集内容は、新しい読み込み結果とは別に、ブックのパッケージ内にコピーとして残されます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "텍스트를 편집한 내용은 새로 읽은 결과 옆에 책 패키지 안의 사본으로 보관됩니다."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Een bewerking van de tekst blijft bewaard naast de nieuwe versie, als kopie in het pakket van het boek."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Edytowany tekst zostaje zachowany obok nowego odczytu jako kopia w pakiecie książki."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Uma edição do texto é mantida ao lado da nova leitura, como uma cópia no pacote do livro."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Правка текста сохраняется как копия в пакете книги, рядом с результатом повторного чтения."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "En redigering av dess text behålls vid sidan av den nya läsningen, som en kopia i bokens paket."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ข้อความที่แก้ไขไว้จะถูกเก็บเป็นสำเนาในแพ็กเกจของหนังสือ คู่กับข้อความที่อ่านได้ใหม่"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Metinde yapılan bir düzenleme, kitabın paketinde bir kopya olarak yeniden okunan metnin yanında saklanır."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Ваші зміни в тексті зберігаються як копія в пакеті книги, поряд із заново прочитаним текстом."
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "اس کے متن کی ترمیم نئی ریڈنگ کے ساتھ، کتاب کے پیکیج میں ایک کاپی کے طور پر رکھی جاتی ہے۔"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Bản sửa văn bản của sách được giữ bên cạnh kết quả đọc lại, dưới dạng một bản sao trong gói của sách."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "对其文本所做的编辑，会作为副本保留在图书包中新的阅读内容旁。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "對其文字所做的編輯，會以副本形式保留在書籍的套件中，與新的讀取結果並存。"
           }
         }
       }

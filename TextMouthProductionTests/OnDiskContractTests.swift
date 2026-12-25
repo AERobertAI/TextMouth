@@ -712,6 +712,21 @@ final class OnDiskContractTests: XCTestCase {
         )
     }
 
+    /// The note at pictures without a description (FR62), as content.md holds
+    /// it: how many pictures it stands for, and the check that tells the words
+    /// from an edit.
+    func testTheNoteAtPicturesWithoutADescription() {
+        let why = Self.because("the note at a picture without a description", "an older text's notes are read as the author's words")
+        for (count, words, marker) in [
+            (1, "Image, no description.", "<!-- picture: none 0000000000000001 71defd2e -->"),
+            (2, "2 images, no descriptions.", "<!-- picture: none 0000000000000002 c0c7fd44 -->"),
+        ] {
+            XCTAssertEqual(PictureWording.noDescription(ofPictures: count), words, why)
+            XCTAssertEqual(MarkdownPictureMarker.undescribed(count: count, text: words).markdown, marker, why)
+            XCTAssertEqual(MarkdownPictureMarker.decode(marker)?.undescribedCount, count, why)
+        }
+    }
+
     /// Each page reader's version: the formats with pages, and that no
     /// other format has one.
     func testThePageReaderVersions() {
@@ -751,7 +766,8 @@ final class OnDiskContractTests: XCTestCase {
         // DAISY 3 (B194, B201, B207), and for the line breaks and the numbers
         // of sentences of DAISY 2.02 (B201). Since December 24, 2026 a picture
         // above its caption leaves its row whole (B195): each of the four went
-        // one version on, for books whose text has a row that ends at one.
+        // one version on, for books whose text has a row that ends at one, or
+        // a picture that doesn't say that it has no description (FR62, FU116).
         XCTAssertEqual(
             versions,
             Dictionary(uniqueKeysWithValues: withPages.map { name -> (String, String) in
@@ -1086,6 +1102,12 @@ final class OnDiskContractTests: XCTestCase {
         let sayingKeys = try Self.object(from: SyncFormats.encode(saying))
         XCTAssertEqual(Set(sayingKeys.keys), ["formatVersion", "bookID", "files", "madeFrom"])
         XCTAssertEqual(sayingKeys["madeFrom"] as? [String], ["beginning"])
+        // 0.6.12 and earlier pass over this one, which only a version has that was made without another's file (FU104).
+        var without = saying
+        without.madeWithout = ["l"]
+        XCTAssertEqual(
+            Set(try Self.object(from: SyncFormats.encode(without)).keys), ["formatVersion", "bookID", "files", "madeFrom", "madeWithout"]
+        )
         // 0.6.11 and earlier pass over this one, which only a version with several files of the book's own has (B237).
         saying.opens = "a"
         XCTAssertEqual(Set(try Self.object(from: SyncFormats.encode(saying)).keys), ["formatVersion", "bookID", "files", "madeFrom", "opens"])
@@ -1105,6 +1127,9 @@ final class OnDiskContractTests: XCTestCase {
             Set(try Self.object(from: SyncFormats.encode(made)).keys),
             ["formatVersion", "storeID", "bookID", "manifest", "uploaded", "files", "madeFrom", "madeHere", "notesDeletions"]
         )
+        var setAside = pointer
+        setAside.madeWithout = ["l"]
+        XCTAssertEqual(Set(try Self.object(from: SyncFormats.encode(setAside)).keys).subtracting(pointerKeys.keys), ["madeWithout"])
         // Only while a step is under way that a stop can leave half done. 0.6.11 and earlier pass over them (B236).
         var underWay = pointer
         underWay.recording = StorePointer.Recording(manifest: "n", isReplaced: true)

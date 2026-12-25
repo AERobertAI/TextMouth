@@ -177,12 +177,29 @@ extension StorePointer {
 
     /// This pointer's files, as a manifest lists them.
     var contents: StoreManifest {
-        StoreManifest(formatVersion: SyncFormats.currentVersion, bookID: bookID, files: files.map(\.manifestEntry), madeFrom: madeFrom)
+        StoreManifest(
+            formatVersion: SyncFormats.currentVersion, bookID: bookID, files: files.map(\.manifestEntry), madeFrom: madeFrom,
+            madeWithout: madeWithout
+        )
     }
 
     /// What a version made from the one this pointer names was made from (`StoreManifest.madeFrom`).
     var versionsSoFar: [String] {
         Array(([manifest] + (madeFrom ?? [])).prefix(StoreManifest.mostVersionsNamed))
+    }
+
+    /// Those of `versions`, which a version is made from, that its book's file was made without; nil for none.
+    func madeWithout(among versions: [String]) -> [String]? {
+        let named = madeWithout?.filter(versions.contains) ?? []
+        return named.isEmpty ? nil : named
+    }
+
+    /// What `madeWithout` becomes as this device takes `version`, called `name`, but goes on with its own file of the book:
+    /// that one, and each before it that this device never had, beside those it was made without already.
+    func versionsSetAside(taking version: StoreManifest, named name: String) -> [String] {
+        let seen = Set(versionsSoFar), before = version.madeFrom ?? []
+        let unseen = before.firstIndex(where: seen.contains).map { before[..<$0] } ?? []
+        return Array(([name] + unseen + (madeWithout ?? [])).prefix(StoreManifest.mostVersionsNamed))
     }
 
     /// The name that opens the book, whose files are all here, where its row's, `source`, doesn't. TextMouth was stopped
@@ -247,6 +264,14 @@ extension StoreManifest {
         guard let others = pointer.madeFrom else { return reachesBeginning ? madeFrom.filter { $0 != Self.beginning } : nil }
         guard let shared = others.first(where: { $0 == name || madeFrom.contains($0) }) else { return reachesBeginning ? [] : nil }
         return shared == Self.beginning ? [] : [shared]
+    }
+
+    /// The newest version, from `version` back, that this one's own file of the book was made with: `version` itself, unless
+    /// that is one of `madeWithout`. Nil where the list ends before.
+    func newestSeen(from version: String) -> String? {
+        let setAside = Set(madeWithout ?? [])
+        guard setAside.contains(version) else { return version }
+        return madeFrom?.drop { $0 != version }.first { !setAside.contains($0) }
     }
 
     /// The first of the book's own files, by path.
@@ -321,7 +346,7 @@ struct StoreFetch: Sendable {
         StorePointer(
             formatVersion: SyncFormats.currentVersion, storeID: storeID, bookID: manifest.bookID,
             manifest: manifestName, uploaded: manifestName,
-            files: manifest.files.map { $0.pointerEntry(here: false) }, madeFrom: manifest.madeFrom
+            files: manifest.files.map { $0.pointerEntry(here: false) }, madeFrom: manifest.madeFrom, madeWithout: manifest.madeWithout
         )
     }
 
@@ -546,17 +571,22 @@ struct StoreFetch: Sendable {
     /// Existing carries it and Remove Download leaves it. Never overwrite
     /// a different copy or proceed after a failed copy, even on a retry.
     /// Of a file that holds nothing there is nothing to keep (B174).
-    func keep(_ url: URL, digest: String, in package: URL) throws {
+    /// - Parameter note: what the file was called and which version it was of, for Kept Copies (FU104).
+    func keep(_ url: URL, digest: String, as note: KeptCopyNote, in package: URL) throws {
         guard try !StoreBackup.isRemnant(url) else { return }
         let name = PackageFileNames.keptDownloadPrefix + digest
         let copy = package.appendingPathComponent(name)
-        if !FileManager.default.fileExists(atPath: copy.path) {
+        if FileManager.default.fileExists(atPath: copy.path) {
+            // One that an older TextMouth kept, or a file system lost the name of: these are the same bytes.
+            if KeptCopyNote(on: copy) == nil { note.write(on: copy) }
+        } else {
             // Publish a complete copy only. A stop during a copy to the
             // final name could leave a partial file blocking every retry.
             let temporary = staging.appendingPathComponent(UUID().uuidString)
             defer { try? FileManager.default.removeItem(at: temporary) }
             try FileManager.default.copyItem(at: url, to: temporary)
             guard try FileDigest.sha256(of: temporary) == digest else { throw UpdateDeferred() }
+            note.write(on: temporary)
             // The file it was made from goes next, and a power cut must not leave this name over no bytes (B174).
             try SavedFile.flushAllToDisk(at: temporary)
             // copyItem preserves the old download's date. This name has
@@ -600,7 +630,7 @@ struct StoreFetch: Sendable {
             let staged = try await stage(file, from: bookFolder)
             defer { try? FileManager.default.removeItem(at: staged) }
             try Self.requirePackage(package, holding: pointer)
-            try keep(staged, digest: file.sha256, in: package)
+            try keep(staged, digest: file.sha256, as: KeptCopyNote(path: file.path, version: pointer.manifest), in: package)
         }
 
         // The pointer lists every file of the manifest before the first is fetched, each `onThisDevice: false` until it
@@ -628,6 +658,9 @@ struct StoreFetch: Sendable {
         pointer.files += unlisted
         // A placeholder made from a row alone doesn't know these yet.
         pointer.madeFrom = manifest.madeFrom
+        // A track changed here stays in use while the missing ones come, so the next version still says what it was made
+        // without (FU104).
+        if try pointer.madeWithout == nil || !Self.holdsOwnBookFile(pointer, in: package) { pointer.madeWithout = manifest.madeWithout }
         pointer.unheld = incoming.unheld
         pointer.formatVersion = SyncFormats.currentVersion
         // From here the package holds this version's files. Taken for the one recorded before a stop (`afterStop`), they
@@ -659,7 +692,8 @@ struct StoreFetch: Sendable {
                 state = try self.destination(destination, for: file, replacing: previous, in: bookFolder, listed: &listed)
                 if try isDoubtful(), try StoreBackup.isRemnant(destination, of: staged) { state = .install }
                 if case .keepBeforeInstalling(let digest) = state {
-                    try keep(destination, digest: digest, in: package)
+                    // Nothing tells which version that was. It isn't the one arriving, whose files can be kept too.
+                    try keep(destination, digest: digest, as: KeptCopyNote(path: file.path, version: "before " + pointer.manifest), in: package) // l10n: no (no person reads it)
                 }
                 if state.needsDownload { try Self.moveIn(staged, to: file.path, in: package) }
             } else {

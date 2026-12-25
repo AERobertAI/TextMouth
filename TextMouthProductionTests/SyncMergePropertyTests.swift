@@ -538,7 +538,7 @@ extension SyncMergePropertyTests {
     }
 
     /// The Mac's clock is ten days ahead, which the iPhone's doesn't follow. What the iPhone makes of a book's file that
-    /// the Mac recorded stands on both, and so does its removal of a book the Mac added.
+    /// the Mac recorded stands on both, and so does its removal of a book the Mac added, whose newer file it hasn't got yet.
     func testAFileAndARemovalStandAfterADeviceWhoseClockIsFarAhead() async throws {
         let root = try makeSandboxDirectory("sync-clock-far-ahead"), day: TimeInterval = 24 * 60 * 60
         let changed = SyncTestFixtures.book(), gone = SyncTestFixtures.book()
@@ -546,6 +546,8 @@ extension SyncMergePropertyTests {
         var phone = try SyncHistory.Device(2, root: root, library: Library(), time: day)
         try await mac.record()
         for row in [changed, gone] { try await mac.engine.recordContent(SyncTestFixtures.content(of: row), for: row.id) }
+        try await phone.receive(mac.entries, time: day)
+        try await mac.engine.recordContent(SyncTestFixtures.content(of: gone, manifest: "m2"), for: gone.id)
         try await phone.receive(mac.entries, time: day)
 
         let scan = await phone.engine.beginBackup()

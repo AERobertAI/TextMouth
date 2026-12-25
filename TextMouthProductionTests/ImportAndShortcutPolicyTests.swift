@@ -230,14 +230,6 @@ final class ImportAndShortcutPolicyTests: XCTestCase {
         )
     }
 
-    /// Keyboard cycling follows the picker order and wraps continuously.
-    func testNavigationUnitCyclingUsesPickerOrderAndWraps() {
-        for (current, next) in zip(SkipUnit.allCases, SkipUnit.allCases.dropFirst()) {
-            XCTAssertEqual(current.nextNavigationUnit, next)
-        }
-        XCTAssertEqual(SkipUnit.bookmark.nextNavigationUnit, .seconds10)
-    }
-
     /// Adding F/B defaults in an upgrade must never steal a binding that the
     /// user already assigned to an older action: the record of the user's
     /// edits (FR12) keeps F on Where Am I?, and a whole map saved before the

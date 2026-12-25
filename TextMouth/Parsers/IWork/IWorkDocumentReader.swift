@@ -106,8 +106,12 @@ package enum IWorkDocumentReader {
                 }
                 let (kind, blocks) = try reader.read(expecting: expected)
                 // Slides without a word are still headings; a document that
-                // gave nothing at all has no text.
-                guard !blocks.isEmpty else { throw FileImportError.noTextToRead }
+                // gave nothing but pictures without descriptions has no text.
+                let hasWords = blocks.contains { block in
+                    if case .picture(let words) = block { return !PictureMarkdown.isUnsaid(words) }
+                    return true
+                }
+                guard hasWords else { throw FileImportError.noTextToRead }
                 return .blocks(kind, blocks)
             case .legacy(let previewPDF):
                 guard let previewPDF, !previewPDF.isEmpty else { throw IWorkDamage.malformed }

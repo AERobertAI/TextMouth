@@ -1193,6 +1193,7 @@ final class ConfigSyncTests: XCTestCase {
         let sounds: [SoundEvent: String] = [
             .play: "Glass", .pause: "None", .skipForward: "Funk",
             .skipBackward: "Bottle", .whereAmIStart: "Hero", .whereAmIEnd: "Purr",
+            .pictureDescription: "None",
         ]
         return [
             // Voice.

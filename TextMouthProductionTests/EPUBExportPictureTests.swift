@@ -99,6 +99,24 @@ extension EPUBExportWriterTests {
         XCTAssertFalse(try package(of: with).contains("image"), "nothing of the package names a picture")
     }
 
+    /// The note that a picture has no description is no alternative text: the
+    /// picture is exported without any, as its author left it (FR62), so a
+    /// reading of the exported book makes its own note. Words a listener wrote
+    /// over the note are.
+    func testTheNoteThatAPictureHasNoDescriptionIsNoAlternativeText() throws {
+        let noted = PictureMarkdown.notingUndescribed("# One\n\nWords ![](<a.png>) here.", words: PictureWording.noDescription(ofPictures:)).markdown
+        let shelf = PictureShelf(["a.png": ExportPictureFixtures.png])
+        for (markdown, words) in [
+            (noted, ""), (noted.replacingOccurrences(of: MarkdownLiteral.escaped(PictureWording.noDescription), with: "A red buoy"), "A red buoy"),
+        ] {
+            let page = try bodyLines("OEBPS/chapter-1.xhtml", in: export(markdown, pictures: shelf.finder)).joined()
+            XCTAssertTrue(page.contains("<p>Words <img src=\"images/picture-1.png\" alt=\"\(words)\""), page)
+        }
+        // Without its picture, the note is words like any others.
+        let page = try bodyLines("OEBPS/chapter-1.xhtml", in: export(noted)).joined()
+        XCTAssertTrue(page.contains("<p>Words \(PictureWording.noDescription) here.</p>"), page)
+    }
+
     // MARK: - What the Package Says of Them
 
     /// A book whose every picture has alternative text says that its text is enough, that it has alternative text, and

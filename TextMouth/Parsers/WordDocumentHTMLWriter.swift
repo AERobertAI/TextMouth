@@ -66,6 +66,9 @@ package struct WordHTMLWriter {
     /// What the floating shapes anchored in the paragraph being written are
     /// read as: written right after it, as a text box's words are.
     private var floatingWords: [String] = []
+    /// Where the last anchor stands whose shape is no picture without a
+    /// description: it has one, or it is a text box, whose words are read.
+    private var toldAnchor: Int?
     /// About what they take when they are written.
     private var floatingSize = 0
     /// Whether the last thing written to the paragraph was a picture.
@@ -153,6 +156,10 @@ package struct WordHTMLWriter {
     /// each is an `ol` (true) or a `ul`. The last item of each is still open,
     /// since a deeper list nests in it.
     private var openLists: [(level: Int, ordered: Bool)] = []
+    /// The pictures alone in their paragraphs since the last item, as HTML.
+    /// They are part of that item when another follows, so that the numbers go
+    /// on after them, and otherwise stand after the list.
+    private var picturesAfterItem = ""
 
     // Tables.
     private var tableIsOpen = false
@@ -273,16 +280,22 @@ package struct WordHTMLWriter {
             // A picture in the line, unless the character's place holds other data.
             let format = characters.format(at: position) ?? WordCharacterFormat()
             if let location = format.pictureLocation, !format.isData, !format.isObject, !isHidden(at: position) {
-                let words = pictures.inlineWords(at: location)
+                var words = pictures.inlineWords(at: location)
                 // A drawing in the line is stored twice (a SHAPE field): as the
-                // anchor of its shape and, right after, as a picture of it.
-                while let last = floatingWords.last, words.contains(last) { floatingWords.removeLast() }
+                // anchor of its shape and, right after, as a picture of it, which
+                // has no need to say that it has no description.
+                if !fields.isEmpty, toldAnchor == position - 1 { words.removeAll(where: PictureMarkdown.isUnsaid(_:)) }
+                while let last = floatingWords.last,
+                      words.contains(last) || (PictureMarkdown.isUnsaid(last) && words.contains(where: PictureMarkdown.isUnsaid(_:))) {
+                    floatingWords.removeLast()
+                }
                 for words in words { try addPicture(words, at: position) }
             }
         case 0x08:
             // The anchor of a floating shape.
             if !isHidden(at: position) {
                 let words = pictures.floatingWords(at: position)
+                if !words.contains(where: PictureMarkdown.isUnsaid(_:)) { toldAnchor = position }
                 floatingWords += words
                 floatingSize += words.reduce(0) { $0 + PictureMarkdown.element($1).utf8.count }
                 try checkOutputSize(with: floatingSize)
@@ -364,7 +377,9 @@ package struct WordHTMLWriter {
     }
 
     /// Writes a picture read as `words` where it stands in the paragraph,
-    /// with the pages that wait begun before it, as before a word.
+    /// with the pages that wait begun before it, as before a word. The note at
+    /// one without a description brings its own spaces
+    /// (`PictureMarkdown.notingUndescribed`).
     private mutating func addPicture(_ words: String, at position: Int) throws {
         if !askedPageBreakBefore {
             askedPageBreakBefore = true
@@ -373,7 +388,7 @@ package struct WordHTMLWriter {
         closeEmphasis()
         if paragraphHasText {
             // One space between the words before and the description.
-            if pendingWhitespace.isEmpty && !previousWasSpace { pendingWhitespace = " " }
+            if pendingWhitespace.isEmpty && !previousWasSpace && !PictureMarkdown.isUnsaid(words) { pendingWhitespace = " " }
             paragraph += pendingWhitespace
         }
         pendingWhitespace = ""
@@ -386,7 +401,7 @@ package struct WordHTMLWriter {
         paragraphHasText = true
         paragraphLength += 1
         previousWasSpace = false
-        followsPicture = true
+        followsPicture = !PictureMarkdown.isUnsaid(words)
         try checkOutputSize(with: paragraph.utf8.count)
     }
 
@@ -394,7 +409,7 @@ package struct WordHTMLWriter {
     /// ended, each a paragraph of its own.
     private mutating func writeFloatingWords() {
         for words in floatingWords {
-            write("<p>" + PictureMarkdown.element(words) + "</p>\n")
+            writePictures("<p>" + PictureMarkdown.element(words) + "</p>\n")
         }
         floatingWords = []
         floatingSize = 0
@@ -574,8 +589,10 @@ package struct WordHTMLWriter {
         let markFormat = characters.format(at: position) ?? WordCharacterFormat()
         let markIsDeleted = markFormat.isDeleted
         let marker: WordListNumbering.Marker = isRowEnd ? .none : paragraphMarker(of: format, hasText: hasText, markIsDeleted: markIsDeleted)
+        // A paragraph of pictures alone ends no list. Only written characters have a size.
+        let isPicturesAlone = hasText && marker == .none && census.sizes.isEmpty
         // Ordinary text ends the count of the lists that it ends (a Word 6 or Word 95 document's simple lists).
-        if hasText, !isRowEnd, marker == .none { lists.plainTextEndsCounts() }
+        if hasText, !isRowEnd, marker == .none, !isPicturesAlone { lists.plainTextEndsCounts() }
         let level = listLevel
         // What a number written as words says: a level's number, or the words
         // of a level that has none.
@@ -627,7 +644,9 @@ package struct WordHTMLWriter {
                 write("<td>")
                 cellIsOpen = true
             }
-            if hasText || standsAlone {
+            if isPicturesAlone {
+                writePictures("<p>" + shown + "</p>\n")
+            } else if hasText || standsAlone {
                 if let ordered = itemKind, hasText { writeItem(content, level: level, ordered: ordered) } else { write("<p>" + shown + "</p>\n") }
             }
             writeFloatingWords()
@@ -638,6 +657,8 @@ package struct WordHTMLWriter {
             closeTable()
             if standsAlone {
                 write("<p>" + shown + "</p>\n")
+            } else if isPicturesAlone, headingLevel(of: format) == nil {
+                writePictures("<p>" + shown + "</p>\n")
             } else if hasText {
                 if let level = headingLevel(of: format) {
                     if inMainStory { hasRealHeading = true }
@@ -724,9 +745,23 @@ package struct WordHTMLWriter {
         outputSize += block.utf8.count
     }
 
-    /// Closes every list that is open.
+    /// Writes `paragraph`, which holds pictures alone: at once, or while a list
+    /// is open when it is known what follows.
+    private mutating func writePictures(_ paragraph: String) {
+        if openLists.isEmpty { append(block: paragraph) } else { picturesAfterItem += paragraph }
+    }
+
+    /// Writes the pictures that waited for what follows their item.
+    private mutating func writeWaitingPictures() {
+        guard !picturesAfterItem.isEmpty else { return }
+        append(block: picturesAfterItem)
+        picturesAfterItem = ""
+    }
+
+    /// Closes every list that is open, and writes the pictures that stand after it.
     private mutating func closeLists() {
         while !openLists.isEmpty { closeInnermostList() }
+        writeWaitingPictures()
     }
 
     /// Closes the innermost open list, and the item it ends with.
@@ -743,6 +778,7 @@ package struct WordHTMLWriter {
     /// list that begins at level 3 is a list at that level, and its next
     /// items are its own.
     private mutating func writeItem(_ content: String, level: Int, ordered: Bool) {
+        writeWaitingPictures()
         while let innermost = openLists.last, innermost.level > level { closeInnermostList() }
         if let innermost = openLists.last, innermost.level == level {
             if innermost.ordered == ordered {

@@ -175,6 +175,8 @@ final class PhoneFormattedFocusWatcher {
             VoiceOverLanding.shared.arrive(at: .view { [weak webView] in webView }, immediately: true)
         }
         text.voiceOverRuns = { UIAccessibility.isVoiceOverRunning }
+        // The AirPods skip with the iPhone locked, too.
+        text.voiceOverIsElsewhere = { UIApplication.shared.applicationState != .active }
         text.doubleTapSeconds = FormattedTextFollowPolicy.doubleTapSeconds
         text.pageTookFocus = { [weak self] in self?.pageTookFocus() }
         // In the background the system suspends the page's process and may
@@ -223,9 +225,9 @@ final class PhoneFormattedFocusWatcher {
             viewIsCovered: Self.isCovered(webView)
         )
         let change = presence.land(landing)
-        // VoiceOver went to another control: a focus still waiting for a
-        // loading page must not bring it back (B57).
-        if landing == .outside { text.focusWentElsewhere() }
+        // A listener who went to another control isn't brought back by a
+        // focus still waiting for a loading page (B57).
+        if landing == .outside { text.voiceOverLandedOutside() }
         if case .inText(let point) = landing {
             // From the screen to the web view, then to the page, which is
             // scaled by the scroll view's zoom (1, since the page fixes its

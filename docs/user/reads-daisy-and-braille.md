@@ -49,7 +49,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - When this Mac's tables name no version now, it says the table "may have changed since the book was read with liblouis 3.34.0" instead.
 - A book that recorded no version is never refused for this.
 - Each device keeps the version of the liblouis it read the book with, and is held to it.
-  A table both apps carry, the four English ones, keeps none, and neither does contracted British braille, which is read with one of them (below).
+  A table both apps carry, the four English ones, keeps none, and neither does British braille, which is read with one of them (below).
   A book read on an iPhone with another table keeps liblouis 3.39.0, the version inside the app.
   When the iPhone reads such a book again and its recorded version is another, as one a Mac read with VoiceOver's 3.34.0 is, it keeps the book's text as it was.
   It says "The braille table “mac:fr-bfu-g2.ctb” on this iPhone is liblouis 3.39.0, not liblouis 3.34.0 as when the book was read, so TextMouth keeps the book's text as it was."
@@ -156,9 +156,13 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
   A verse whose lines run over and end in no punctuation reads as a list.
 - A word divided at a line's end is one word again when the book has the whole word elsewhere, or a close relative of it, as "astonished" is of "astonishment".
   A compound that the book has elsewhere with its hyphen keeps the hyphen, as "self-control" does.
-- When the book has the word both ways, or neither way, it stays as the lines have it, with its hyphen and a space, as in "pumper- nickel", and a search for the whole word misses it there.
+- In a long book that divides many words, a word whose two halves are both no words of the book is one word again too, as "pumpernickel" is.
+- Any other word keeps its hyphen and loses the space, as in "after-noon": in a short book, or when the book has the word both ways or one of its halves as a word.
+  A search for the whole word misses it there.
+- A hyphen that stands for the end of a later word keeps its space, as in "two- or three-day trips".
 - A number divided at a line's end is one number again, as in "1960-62".
-- A web address divided after its own hyphen keeps the hyphen and loses only the space.
+- A web address divided after its own hyphen keeps the hyphen and loses only the space, and one divided by the line-continuation sign of English braille is whole again.
+- A contents page is a list, without the row of dots between each title and its page number.
 
 ### Braille emphasis
 <!-- id: braille-emphasis; keys: typeform, italic, bold, UEB, EBAE, emphasis end sign, TextMouthBraille; src: TextMouth/Parsers/BrailleEmphasis.swift, TextMouth/Services/BrailleTranslator.swift, TextMouthBraille/main.c; status: incomplete; issues: DR10 -->
@@ -208,6 +212,7 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
 - A Roman numeral of one letter after "Chapter", "Part", "Book", "Act", "Scene", "Section", or "Volume" is a numeral: "Chapter V", where the table read "Chapter Very".
 - A contraction before an apostrophe is read as its word: "friend's", "children's", and "must've", where the table read "fr's", "chn's", and "mst've".
   So are endings in capitals: "KING'S", where it read "KING'So".
+- A letter beside an apostrophe is read as the letter: "get t' it", "capt'n", and "this'n", where the table read "get that' it", "capt'not", and "th'not".
 - A quotation mark or a bracket that closes after a dash is read as the mark: "But I--" in quotation marks, which ended in "was".
 - Single quotation marks are read as apostrophes, where the table read the opening one as a backtick.
 - The signs for "before" and "beside" at the start of a longer word are read as "bef" and "bes", as in "befuddled" and "besieged", where the table read "beforeuddled" and "besideieged".
@@ -225,7 +230,8 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
 - A word in brackets is the word: "(it)" and "(his)", where the table read "(x)".
 - Marks inside brackets and quotation marks after a dash are read as marks: "(What a thing!)", where the table read "thingff)".
 - A colon before a slash is a colon: "http://", where the table read "httpcc//".
-- Uncontracted Unified English Braille, and words written in grade 1, are read as liblouis reads them.
+- "ed" and "for" together inside a word are read as those letters: "Bedford", where the table read a circle, "B○d".
+- Uncontracted Unified English Braille, and words written in grade 1, have the fixes for passages in capitals, raised and lowered numbers, and joined letters such as "œ" alone.
 
 ### Contracted British braille
 <!-- id: contracted-british-braille; keys: British Braille, en_GB.tbl, U.K., EBAE table, 10 30, dates, macOS update; src: TextMouth/Parsers/BritishBraille.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Parsers/BrailleTableCatalog.swift -->
@@ -233,8 +239,10 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
 A book whose Braille Code is "English braille as used in the U.K., contracted (Grade 2)" is read with the table for English Braille, American Edition, once the numbers, capitals, and italics that the two codes write differently have been put in that code's signs.
 Read so, 99.9 words in 100 of three novels that liblouis had put into braille came back right, and about 95 in 100 of the Braille Authority of the United Kingdom's own books.
 With the British table itself it was 82 for both.
+Uncontracted British braille is read the same way, with the uncontracted American table.
 
-- Two numbers that stand together read with a space between them, "10 30" for 10:30 and "8 9 36" for a date, since the braille leaves out what stood there.
+- Two numbers that stand together read as a time where they can be one, "10:30", and else with a space between them, "8 9 36" for a date, since the braille leaves out what stood there.
+- Web and mail addresses and file names, for which British braille has a computer code of its own, are read sign by sign: "www.bbc.co.uk", where "+wwwddbbcddcodduk" was read.
 - Some words still read wrongly: a few such as "hereafter", and accented letters.
 - The book keeps no liblouis version, so no macOS update stops it from being read again, and an iPhone reads it as the Mac does.
 - Exports in this code are written with the British table.

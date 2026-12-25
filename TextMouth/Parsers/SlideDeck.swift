@@ -43,8 +43,21 @@ package enum SlideBlock: Equatable {
     /// an empty string; a cell merged into another is left out.
     case table(rows: [[String]])
     /// A picture, chart, or drawn shape that holds no words of its own, by
-    /// the description its author gave it (its alternative text).
+    /// the description its author gave it (its alternative text), or, for a
+    /// picture without one, by what `PictureMarkdown.words` says of it then.
     case picture(description: String)
+
+    /// The picture that the deck keeps in `file` and gives no description
+    /// (FR62); an empty name when nothing tells which file it is.
+    package static func undescribedPicture(in file: String) -> SlideBlock {
+        .picture(description: PictureMarkdown.words(description: nil, picture: file))
+    }
+
+    /// Whether this is a picture without a description.
+    package var isUndescribedPicture: Bool {
+        if case .picture(let description) = self { return PictureMarkdown.isUnsaid(description) }
+        return false
+    }
 }
 
 /// A paragraph of a slide's text. Its words are plain: a slide's bold and

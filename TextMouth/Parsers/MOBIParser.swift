@@ -74,7 +74,7 @@ package enum MOBIParser {
             return try KFXParser.prepareBook(
                 bytes: [UInt8](file),
                 fallbackTitle: fallbackTitle ?? url.deletingPathExtension().lastPathComponent,
-                includesPages: false, near: url
+                includesPages: false, notesPictures: includesPages, near: url
             )
         }
         // The page file is read only for a book whose pages are written.
@@ -82,7 +82,7 @@ package enum MOBIParser {
         return try preparedBook(
             sections: book.sections, metadata: book.metadata,
             fallbackTitle: fallbackTitle ?? url.deletingPathExtension().lastPathComponent,
-            includesPages: includesPages && book.includesPages)
+            includesPages: includesPages && book.includesPages, notesPictures: includesPages)
     }
 
     /// Makes a book of the HTML `sections` a Kindle book was cut into: each
@@ -95,10 +95,12 @@ package enum MOBIParser {
     ///     `fallbackTitle`, an author it lacks the unknown author.
     ///   - includesPages: Whether the pages a section names are written as
     ///     page markers; a MOBI book names none.
+    ///   - notesPictures: Whether its pictures without a description get their
+    ///     notes, whatever its pages.
     /// - Throws: `FileImportError.noTextToRead` for a book with no words.
     package static func preparedBook(
         sections: [MOBIBook.Section], metadata: MOBIBook.Metadata, fallbackTitle: String,
-        includesPages: Bool = false
+        includesPages: Bool = false, notesPictures: Bool = true
     ) throws -> PreparedBook {
         var chapters: [EPUBParser.PreparedChapter] = []
         let bookTitle = metadata.title.isEmpty ? fallbackTitle : metadata.title
@@ -116,7 +118,7 @@ package enum MOBIParser {
             try ImportCancellation.throwIfCancelled()
             if let chapter = try preparedChapter(
                 of: group, number: group[0].documentNumber ?? chapters.count + 1, bookTitle: bookTitle,
-                includesPages: includesPages) {
+                includesPages: includesPages, notesPictures: notesPictures) {
                 chapters.append(chapter)
             }
         }
@@ -191,7 +193,7 @@ package enum MOBIParser {
     /// that hold text (MOBI 6), which titles a chapter nothing else titles (or
     /// `bookTitle`, for a section that asks for it).
     private static func preparedChapter(
-        of group: [MOBIBook.Section], number: Int, bookTitle: String, includesPages: Bool
+        of group: [MOBIBook.Section], number: Int, bookTitle: String, includesPages: Bool, notesPictures: Bool
     ) throws -> EPUBParser.PreparedChapter? {
         let section = group[0]
         // Each section's HTML in Markdown, its contents entries kept as
@@ -200,7 +202,7 @@ package enum MOBIParser {
         for piece in group {
             let converted = try HTMLToMarkdownConverter.convert(
                 piece.html, stripDuplicateNavigation: piece.stripsDuplicateNavigation,
-                headingTargets: piece.headingTargets, pages: piece.pages, includesPages: includesPages
+                headingTargets: piece.headingTargets, pages: piece.pages, includesPages: includesPages, notesPictures: notesPictures
             )
             if markdown.isEmpty {
                 markdown = converted

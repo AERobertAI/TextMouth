@@ -15,8 +15,9 @@ import TextMouthParsers
 /// What it never does unasked: move VoiceOver. While focus is in the view it
 /// neither scrolls nor loads; it gives the view focus only when a command of
 /// the person's asks (`focusSpokenBlock()`, `focusLastOrSpokenBlock()`,
-/// `goToSpokenPassage()`, Previous part and Next part), and it has no live
-/// region and no timer. The one exception is the person's own choice, Move
+/// `goToSpokenPassage()`, Previous part and Next part, and a skip or a jump
+/// made from inside the text, `commandMoved(to:)`), and it has no live
+/// region. The one exception is the person's own choice, Move
 /// VoiceOver to the spoken paragraph: with it on, VoiceOver, while it is in
 /// the view, goes with the book to each new paragraph
 /// (`FormattedTextFollowPolicy.movesVoiceOver`).
@@ -163,13 +164,28 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// until its page is ready and again when it is, to tell whether the
     /// person moved elsewhere in between (B57). The Mac's view answers; the
     /// iPhone, which has no keyboard focus, tells of VoiceOver's moves
-    /// instead (`focusWentElsewhere()`).
+    /// instead (`voiceOverLandedOutside()`).
     var keyboardHolderElsewhere: () -> ObjectIdentifier? = { nil }
 
     /// Whether the view's window is the one the person works in: a focus put
     /// off until a page is ready is not given in a window they have left
     /// (B57). The Mac's view answers.
     var windowIsActive: () -> Bool = { true }
+
+    /// Whether VoiceOver has gone elsewhere though `focusIsInView` answers
+    /// yes: on the Mac to a control, by its own keys, which can leave the
+    /// keyboard in the text; on the iPhone out of the app. A skip pressed
+    /// there never brings it back into the text. The platform's view answers.
+    var voiceOverIsElsewhere: () -> Bool = { false }
+
+    /// Whether the listener is in the text, or on the way into it: a skip or
+    /// a jump then takes VoiceOver along (`commandMoved(to:)`).
+    var holdsListener: Bool {
+        windowIsActive() && !voiceOverIsElsewhere() && (focusIsInView() || owesFocus)
+    }
+
+    /// How long after the latest command VoiceOver lands, which a test sets.
+    var landingDelay = FormattedTextFollowPolicy.landingDelay
 
     /// Whether VoiceOver runs, where its press of a paragraph comes as a
     /// plain click (the iPhone); false where the page tells a press from a
@@ -378,8 +394,19 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// then), with the view that held the keyboard elsewhere when it was
     /// asked; nil when none is owed. The newest request replaces an older
     /// one, and it is dropped when focus moves elsewhere before the page is
-    /// ready (`focusWentElsewhere()`, `settled()`).
-    private var focusWhenReady: (target: FocusTarget, keyboardHolder: ObjectIdentifier?)?
+    /// ready (`focusWentElsewhere()`, `settled()`). `systemLanding` is the one
+    /// landing outside the text that doesn't say so.
+    private var focusWhenReady: (target: FocusTarget, keyboardHolder: ObjectIdentifier?, systemLanding: SystemLanding?)?
+
+    /// Where the iPhone may put VoiceOver outside the text by itself while a
+    /// focus waits: no move of the listener's (`voiceOverLandedOutside()`).
+    private enum SystemLanding {
+        /// The page VoiceOver is in gives way, and its paragraph goes with it.
+        case asThePageGoes
+        /// A sheet has closed. Left alone, VoiceOver lands on Back about 1.5
+        /// seconds later (`PhoneFocusRegistry.returnPatience`).
+        case asASheetCloses
+    }
 
     /// Whether a focus waits for the page to be ready: the person asked for
     /// focus in the text, so a command that asks where focus is counts it as
@@ -388,8 +415,12 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     var owesFocus: Bool { focusWhenReady != nil }
 
     /// Whether the follow rules are passed over for one step, because a
-    /// command of the person's own moves the view (`goToSpokenPassage()`).
+    /// command of the person's own moves the view (`showSpokenPlace()`).
     private var commandMovesView = false
+
+    /// VoiceOver's landing after a skip or a jump, while it waits for the
+    /// presses to end (`commandMoved(to:)`).
+    private(set) var landing: Task<Void, Never>?
 
     /// The block last clicked once, and when: a second click on it soon
     /// after makes a double tap (`doubleTapSeconds`).
@@ -531,27 +562,108 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// Go to Spoken Passage: brings the view to the place speech is at,
     /// whatever has focus and however lately the person scrolled, since the
     /// command is their own, and puts keyboard focus on the block there.
-    func goToSpokenPassage() {
+    ///
+    /// `place` is where a jump has just put speech, when the reader's next
+    /// refresh is still to tell it. `asASheetCloses` says that the listener
+    /// comes back from a sheet, or a panel, that they left the text for.
+    func goToSpokenPassage(at place: ReaderSpokenPlace? = nil, asASheetCloses: Bool = false) {
+        if let place { self.place = place }
+        showSpokenPlace()
+        focus(.spoken, asASheetCloses: asASheetCloses)
+    }
+
+    /// Shows the text at the place speech is at, whatever has focus.
+    private func showSpokenPlace() {
         commandMovesView = true
         follow()
         commandMovesView = false
+    }
+
+    /// The listener's own command, a skip or a jump, moved speech to `place`
+    /// (FR95). If they are in the text, it shows that place and VoiceOver goes
+    /// to the paragraph there, playing or paused. Both happen together once no
+    /// other press has come for `landingDelay`, so that VoiceOver is never on
+    /// a page that has gone meanwhile, and quick presses make one landing.
+    /// Speech that moves by itself never comes here.
+    func commandMoved(to place: ReaderSpokenPlace) {
+        guard holdsListener else { return }
+        self.place = place
+        landWhenQuiet()
+    }
+
+    /// A skip key was pressed again too soon to skip
+    /// (`ReaderViewModel.skipDebounceWindow`): a landing that waits, waits on.
+    func skipPressedAgain() {
+        if landing != nil { landWhenQuiet() }
+    }
+
+    /// Whether a landing waits that takes VoiceOver to another paragraph,
+    /// whose words it then reads.
+    var landsOnAnotherParagraph: Bool {
+        guard landing != nil, let place else { return false }
+        let isShown = isReady && shown?.chapterIndex == place.chapterIndex && shown?.window.contains(place.offset) == true
+        return !isShown || focusedBlock != spokenBlock
+    }
+
+    /// Lands `landingDelay` from now, in place of any landing that waits.
+    private func landWhenQuiet() {
+        endLanding()
+        landing = Task { [weak self, landingDelay] in
+            try? await Task.sleep(for: .seconds(landingDelay))
+            guard !Task.isCancelled else { return }
+            self?.land()
+        }
+    }
+
+    /// Forgets a landing that waits.
+    private func endLanding() {
+        landing?.cancel()
+        landing = nil
+    }
+
+    /// The presses have ended. A listener who has left the text is not
+    /// fetched back, and VoiceOver that is on the paragraph already stays.
+    private func land() {
+        landing = nil
+        guard holdsListener else { return }
+        showSpokenPlace()
+        if isReady, let spokenBlock, focusedBlock == spokenBlock { return }
         focusSpokenBlock()
     }
 
     /// Focus went somewhere else than the text, by a command of the app's
-    /// (Control-Tab to the controls) or by a move of VoiceOver's the
-    /// platform's view saw: a focus still waiting for its page is dropped,
-    /// so the page's readiness never pulls focus back (B57).
+    /// (Control-Tab to the controls) or by a move of the listener's
+    /// (`voiceOverLandedOutside()`): a focus still waiting for its page, or for
+    /// the end of the presses, is dropped, so that nothing pulls focus back (B57).
     func focusWentElsewhere() {
         focusWhenReady = nil
+        endLanding()
+    }
+
+    /// VoiceOver landed outside the text (the iPhone): the listener went
+    /// elsewhere, unless the landing is the system's own, the first since the
+    /// old page's document gave way, or since a sheet closed. That one drops
+    /// nothing, or a skip into another page would leave VoiceOver there.
+    func voiceOverLandedOutside() {
+        let oldPageHasGone = !isReady && navigation != nil && !awaitsLoad
+        switch focusWhenReady?.systemLanding {
+        case .asThePageGoes? where oldPageHasGone, .asASheetCloses?:
+            focusWhenReady?.systemLanding = nil
+        default:
+            focusWentElsewhere()
+        }
     }
 
     /// Gives the view keyboard focus, on `target`'s block where the page
     /// shown has it; asked while a page loads, it waits for the page, in
-    /// place of any focus that waited already.
-    private func focus(_ target: FocusTarget) {
+    /// place of any focus that waited already, and of a skip's landing: the
+    /// latest command decides.
+    private func focus(_ target: FocusTarget, asASheetCloses: Bool = false) {
+        endLanding()
         guard isReady || problem != nil else {
-            focusWhenReady = (target, keyboardHolderElsewhere())
+            focusWhenReady = (
+                target, keyboardHolderElsewhere(), asASheetCloses ? .asASheetCloses : focusIsInView() ? .asThePageGoes : nil
+            )
             return
         }
         focusWhenReady = nil
@@ -672,7 +784,8 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         // The view goes with VoiceOver only as speech itself moves: a
         // refresh that brings the same place again (a paused book's) leaves
         // a person who reads elsewhere, in another part, where they are.
-        let speechMoved = place != followedPlace
+        // While presses go on it waits for their end (`commandMoved(to:)`).
+        let speechMoved = place != followedPlace && landing == nil
         followedPlace = place
         let mayMove = commandMovesView || FormattedTextFollowPolicy.mayMove(
             focusIsInView: focusIsInView,
@@ -751,13 +864,13 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// focus. The view is never given the keyboard here: VoiceOver that is
     /// outside the view is never brought in. A page that is not ready
     /// remembers nothing, so its first step once it is ready counts as
-    /// speech coming to the block.
+    /// speech coming to the block; nor does one while a landing waits.
     private func moveVoiceOver(
         to spokenBlock: Int?,
         following: FormattedTextFollowPolicy.Following,
         focusIsInView: Bool
     ) {
-        guard isReady else { return }
+        guard isReady, landing == nil else { return }
         let moves = FormattedTextFollowPolicy.movesVoiceOver(
             to: spokenBlock, from: lastSpokenBlock, settingIsOn: following.movesVoiceOver, focusIsInView: focusIsInView
         )
@@ -834,8 +947,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     ///
     /// Previous page and Next page, one page at a time (FR95), do the same
     /// with the book's pages, and go on into the chapter before or after.
-    /// They move no focus: where VoiceOver goes by itself in the new page is
-    /// still to be heard, and where it should go is the user's to say.
+    /// Both put focus on the page's first paragraph, as the user chose.
     ///
     /// The view then holds the part as it holds the person's own scroll:
     /// while focus stays in it, and for a few seconds without
@@ -856,7 +968,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         } else {
             return
         }
-        if pages == nil { focus(direction == .next ? .first : .last) }
+        focus(direction == .next || pages != nil ? .first : .last)
     }
 
     /// The nearest chapter before or after chapter `index` that shows

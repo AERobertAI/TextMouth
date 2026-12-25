@@ -45,6 +45,8 @@ final class ReaderBookContentTests: XCTestCase {
             Chapter(title: "Two", text: "Second chapter."),
         ])
         reader.isLoading = false
+        // As the app does once a book has loaded: until then the plain text shows no words.
+        reader.refreshPlaybackUI()
         return reader
     }
 
@@ -208,6 +210,20 @@ final class ReaderBookContentTests: XCTestCase {
         return (reader, hosted.window, hosted.hostingView)
     }
 
+    /// The element of the plain text's words in `view`, on which VoiceOver lands, once SwiftUI has made it; without it, the test says
+    /// what is there instead.
+    private func plainTextWords(in view: NSView) throws -> NSObject {
+        var words: NSObject?
+        _ = wait(in: view) {
+            // SwiftUI makes its elements at a client's question.
+            _ = clientElements(in: view)
+            words = appElement(under: view) { $0.accessibilityRole?() == .staticText }
+            return words != nil
+        }
+        let there = clientElements(in: view).map(\.role).joined(separator: ", ")
+        return try XCTUnwrap(words, "The text has no element. A client finds: \(there)")
+    }
+
     /// How many times the keyboard was to lead VoiceOver to Play since `hostWithPlay(_:)`.
     private var led = 0
 
@@ -250,7 +266,7 @@ final class ReaderBookContentTests: XCTestCase {
                 defer { takeDown(hosted.window) }
                 VoiceOverLanding.shared.markedElementAppeared(in: hosted.window, windowRemembers: true)
                 let play = try XCTUnwrap(VoiceOverLanding.markedElement(in: hosted.window) as? NSObject)
-                let words = try XCTUnwrap(appElement(under: hosted.view) { $0.accessibilityRole?() == .staticText }, "The text has no element")
+                let words = try plainTextWords(in: hosted.view)
                 VoiceOverLanding.shared.voiceOverLanded(on: play)
                 if isInTheText { VoiceOverLanding.shared.voiceOverLanded(on: words) }
                 led = 0
@@ -263,6 +279,35 @@ final class ReaderBookContentTests: XCTestCase {
                     XCTAssertEqual(text.owesFocus || text.focusIsInView(), isInTheText, what)
                 }
             }
+        }
+    }
+
+    /// A skip takes VoiceOver along only while it is in the formatted text (FR95): not from a control that its own keys took it to, with the
+    /// keyboard still in the text. As VoiceOver lands in the page, AppKit names another element of the app: a title-bar button, mostly of the
+    /// Library's window, or a window's whole content. None of them says that VoiceOver has left the page.
+    func testVoiceOverOnAControlIsNotInTheFormattedText() throws {
+        try TestMachine.skipUnlessGitHubRunner("It makes a real reader, which hosted tests cannot yet be sure is silent (B53)")
+        let hosted = try hostWithPlay(.formatted)
+        defer { takeDown(hosted.window) }
+        XCTAssertTrue(wait(in: hosted.view) { hosted.reader.formattedText?.webView.window != nil }, "The text is not in the window")
+        let text = try XCTUnwrap(hosted.reader.formattedText)
+        text.windowIsActive = { true }
+        let play = try XCTUnwrap(VoiceOverLanding.markedElement(in: hosted.window) as? NSObject)
+        // The Library's window, which the app makes before a book's.
+        let library = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled, .closable], backing: .buffered, defer: true)
+        library.isReleasedWhenClosed = false
+        defer { library.close() }
+        let libraryClose = try XCTUnwrap(library.standardWindowButton(.closeButton)?.cell)
+        XCTAssertTrue(hosted.window.makeFirstResponder(text.webView))
+
+        for (element, isInText, what) in [
+            (text.webView, true, "the page"), (play, false, "Play"), (libraryClose, true, "the Library's close button"), (play, false, "Play again"),
+            (hosted.view, true, "the content that holds the page"), (play, false, "Play, a third time"),
+            (try XCTUnwrap(library.contentView), true, "the Library's content"),
+        ] as [(NSObject, Bool, String)] {
+            VoiceOverLanding.shared.voiceOverLanded(on: element)
+            XCTAssertTrue(text.focusIsInView(), "the keyboard is in the text all along")
+            XCTAssertEqual(text.holdsListener, isInText, what)
         }
     }
 

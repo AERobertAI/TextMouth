@@ -64,6 +64,8 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
   Opening it, Reload from Web, and the scheduled reload fetch it without the validators of the copy that is gone, and only as the kind of file it was (`Book.wasNeverFetchedHere`).
   A package that may be elsewhere is left alone: in another folder of the library, on its way, or in a library in a cloud folder.
   A download can't ask, so it fails for a doubtful page, with `BookCloudError.webAddress`.
+  A page whose title and digest are neither the recorded ones is asked about first (`doubt(about:replacing:)`, FU111), and on the Mac the answer that changes nothing (Keep My Copy, or Cancel when the copy is gone) has both Return and Escape (`alertWithSafeKeys`).
+  Where sync was never set up, a book with an address and no package is fetched by hand too (`isBroughtByItsAddress(_:)`), staying on that device until sync is switched on, when each device keeps its own text without saying so.
 - Reload from Web is also in the Library's and the reader's Book menus, a Library row's menu and VoiceOver actions on the Mac, and the iPhone's Book Actions, offered by one rule (`Book.offersWebReload`: a web address, and no feed's item).
   A menu asks nothing, so a doubtful copy is given up and the listener hears why.
 - Scheduled reloads: Book Information's Reload pop-up (`WebReloadChoice`) offers only when asked, every hour, 6, 12, or 24 hours, or weekly, stored as `WebSource.reloadHours`.

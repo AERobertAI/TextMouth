@@ -2255,44 +2255,74 @@ final class SpeechDirectChunkingTests: XCTestCase {
         ])
     }
 
-    /// How soon a voice makes its first sound, by the length of the text it
-    /// is handed: in English, which `directModeFirstChunkSize` was measured
-    /// in, and in Chinese, Japanese, and Thai, where as many units hold more
-    /// words (B164). For each, one voice of Apple's own kind and one Eloquence
-    /// voice, which reads slowest. Written to memory and never heard, on
-    /// GitHub only, where nobody's speech waits for it. It judges no time.
-    func testBenchmarkTheFirstSoundInScriptsWithoutSpaces() async throws {
-        try TestMachine.skipUnlessGitHubRunner("This test has voices write speech some seventy times")
-        let samples = [
-            ("en-US", "The ferry waited at the slip. "), ("zh-CN", "老周推船下水。他没有回答。"),
-            ("ja-JP", "彼は駅へ行きました。それから帰りました。"), ("th-TH", "ฉันรักประเทศไทย ฝนตกหนักมาก "),
-        ]
-        var times: [String: [Double]] = [:]
-        for (language, sample) in samples {
-            let long = String(repeating: sample, count: 5_000 / sample.utf16.count + 1)
-            let voices = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == language }.map(\.identifier)
-            let isEloquence = { (voice: String) in voice.contains("eloquence") }
-            for voice in [voices.first { !isEloquence($0) }, voices.first(where: isEloquence)].compactMap({ $0 }) {
-                // Warmed first, so that no length pays for loading the voice.
-                _ = await Self.millisecondsToTheFirstSound(of: sample, voice: voice)
-                for length in [300, SpeechService.directModeFirstChunkSize, SpeechService.directModeChunkSize] {
-                    let text = String(long[..<long.index(atUTF16Offset: length)])
-                    for _ in 0..<3 {
-                        guard let time = await Self.millisecondsToTheFirstSound(of: text, voice: voice) else { continue }
-                        times["\(voice) \(language) \(length)", default: []].append(time)
-                    }
-                }
-            }
+    /// How soon voices make their first sound in English, which
+    /// `directModeFirstChunkSize` was measured in (`benchmarkTheFirstSound`).
+    func testBenchmarkTheFirstSoundInEnglish() async throws {
+        try await benchmarkTheFirstSound(in: "en-US", of: "The ferry waited at the slip. ")
+    }
+
+    /// The same in Chinese, where as many units hold more words (B164).
+    func testBenchmarkTheFirstSoundInChinese() async throws {
+        try await benchmarkTheFirstSound(in: "zh-CN", of: "老周推船下水。他没有回答。")
+    }
+
+    /// The same in Japanese (B164).
+    func testBenchmarkTheFirstSoundInJapanese() async throws {
+        try await benchmarkTheFirstSound(in: "ja-JP", of: "彼は駅へ行きました。それから帰りました。")
+    }
+
+    /// The same in Thai (B164).
+    func testBenchmarkTheFirstSoundInThai() async throws {
+        try await benchmarkTheFirstSound(in: "th-TH", of: "ฉันรักประเทศไทย ฝนตกหนักมาก ")
+    }
+
+    /// Prints how soon a voice of `language` makes its first sound, by the
+    /// length of the text it is handed, made of `sample`: one voice of Apple's
+    /// own kind and one Eloquence voice, which reads slowest. Written to
+    /// memory and never heard, on GitHub only, where nobody's speech waits for
+    /// it. It judges no time.
+    ///
+    /// It runs only when a request asks for the large benchmarks. Apple's
+    /// speech frees a stopped synthesizer on Swift's shared threads, of which
+    /// GitHub's Macs have three. After sixteen writes in fifteen seconds all
+    /// three stood still there, waiting for other processes of Apple's
+    /// (December 25, 2026), and no asynchronous test in the same host can go
+    /// on after that.
+    /// So each language is a test of its own, each voice is reported as soon
+    /// as it is measured, and one that stays silent once isn't asked again.
+    private func benchmarkTheFirstSound(in language: String, of sample: String) async throws {
+        guard largeBenchmarksRequested else {
+            throw XCTSkip("Uses the synthesizer; set TEST_RUNNER_TEXTMOUTH_LARGE_BENCHMARKS=1")
         }
-        reportBenchmark("B164 first sound", ["millisecondsByVoiceAndLength": times])
-        XCTAssertFalse(times.isEmpty, "no voice wrote anything")
+        try TestMachine.skipUnlessGitHubRunner("This test has voices write speech some fourteen times")
+        let voices = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == language }.map(\.identifier)
+        guard !voices.isEmpty else { throw XCTSkip("This Mac has no voice for \(language)") }
+        let isEloquence = { (voice: String) in voice.contains("eloquence") }
+        let long = String(repeating: sample, count: SpeechService.directModeChunkSize / sample.utf16.count + 1)
+        let lengths = [300, SpeechService.directModeFirstChunkSize, SpeechService.directModeChunkSize]
+        var measured = false
+        for voice in [voices.first { !isEloquence($0) }, voices.first(where: isEloquence)].compactMap({ $0 }) {
+            var times: [String: [Double]] = [:]
+            // Warmed first, so that no length pays for loading the voice.
+            guard await Self.millisecondsToTheFirstSound(of: sample, voice: voice) != nil else { continue }
+            for length in lengths + lengths {
+                let text = String(long[..<long.index(atUTF16Offset: length)])
+                guard let time = await Self.millisecondsToTheFirstSound(of: text, voice: voice) else { break }
+                times["\(length)", default: []].append(time)
+                measured = true
+            }
+            reportBenchmark("B164 first sound of \(voice)", ["millisecondsByLength": times])
+        }
+        XCTAssertTrue(measured, "no voice wrote anything")
     }
 
     /// How long the voice takes to its first buffer with sound for `text`,
     /// written to memory and stopped there; nil when none came in 20 seconds.
+    ///
+    /// The write waits on a thread of its own: neither the main one, which the
+    /// synthesizer's buffers come on, nor one of the few that Swift shares.
     private nonisolated static func millisecondsToTheFirstSound(of text: String, voice: String) async -> Double? {
-        // Off the main thread, which the synthesizer's buffers come on.
-        await Task.detached {
+        await OffMainWork.run {
             let synthesizer = SystemSpeechBufferSynthesizer(
                 stallLimits: .init(firstBufferFloor: 20, firstBufferPerUnit: 0, betweenBuffers: 20)
             )
@@ -2305,7 +2335,7 @@ final class SpeechDirectChunkingTests: XCTestCase {
                 throw CancellationError()
             }
             return milliseconds
-        }.value
+        }
     }
 
     // MARK: - The old chunking

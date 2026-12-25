@@ -211,15 +211,13 @@ enum DuplicateReplacement {
     }
 
     /// What VoiceOver hears once the new copy took the place of the book
-    /// titled `title` and the old copy's text was kept beside the new text
-    /// as `copy`, naming the copy as Edit Text names the copies it keeps
-    /// (`BookTextEditWording.earlierTextKept(_:)`, which a re-read in another
-    /// encoding says too), so the user knows where the earlier text is.
-    static func keptTextAnnouncement(title: String, copy: URL) -> String {
+    /// titled `title` and the old copy's text was kept beside the new text,
+    /// with where it is, as a re-read in another encoding says it too.
+    static func keptTextAnnouncement(title: String) -> String {
         SentenceWording.joined([
             // Translators: First sentence of the announcement after Replace Existing put the new copy in place of a book and kept the old copy's text beside the new text. %@ is the book's title. A sentence about where the earlier text is kept follows.
             InterfaceText.line("duplicateReplacement.keptTextAnnouncement", "Replaced “\(title)”."),
-            BookTextEditWording.earlierTextKept(copy),
+            KeptCopyWording.kept,
         ])
     }
 
@@ -1669,14 +1667,19 @@ extension Book {
     /// end, the units of its skips forward and back, and how much of its
     /// formatted text shows at once. Skipped headings
     /// are places, which move with the text (`setSkippedHeadings(_:)`).
+    ///
+    /// They are set through `readingState`, which leaves alone a setting that
+    /// `other`'s row holds and this TextMouth can't read.
     fileprivate mutating func takeOwnSettings(of other: Book) {
-        localVoiceID = other.localVoiceID
-        localWPM = other.localWPM
-        localPitch = other.localPitch
-        localEndOfBookBehavior = other.localEndOfBookBehavior
-        localSkipForwardUnit = other.localSkipForwardUnit
-        localSkipBackwardUnit = other.localSkipBackwardUnit
-        formattedTextScope = other.formattedTextScope
+        var state = readingState
+        state.localVoiceID = other.localVoiceID
+        state.localWPM = other.localWPM
+        state.localPitch = other.localPitch
+        state.localEndOfBookBehavior = other.localEndOfBookBehavior
+        state.localSkipForwardUnit = other.localSkipForwardUnit
+        state.localSkipBackwardUnit = other.localSkipBackwardUnit
+        state.formattedTextScope = other.formattedTextScope
+        readingState = state
         // How often the book reloads from the web is the listener's setting too: a new copy
         // of the same address, added again and chosen to replace it, keeps it (FU24).
         if webSource != nil, let hours = other.webSource?.reloadHours {

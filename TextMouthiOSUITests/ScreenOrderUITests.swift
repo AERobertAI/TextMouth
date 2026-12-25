@@ -179,12 +179,15 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             "Braille code", "Braille file characters", "Guess the braille code of new books",
             // The Spreadsheets section, after Pages and before Pictures (FR58).
             "Say column names before cells",
+            // Which descriptions are read, and the sound before each (FR64).
+            "Pictures read", "Picture Description sound", "Preview Picture Description sound",
             // Transcription's language row and the Mac's offer switch, after Pictures (FU54, DR27).
             "Transcription language", "Offer to transcribe after importing an audiobook",
             "Confirm before removing a book",
             "Reading Statistics",
             "Version", "Share Logs…",
         ], in: elements)
+        XCTAssertEqual(elements.first { $0.label == "Picture Description sound" }?.value, "High tone", Self.describe(elements))
         // Storage's counts are individual facts. Its original audio day
         // control must expose its unit on the same element as its label.
         assertOrder([

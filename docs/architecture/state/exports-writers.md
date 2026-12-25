@@ -158,10 +158,11 @@ A walk with `keepsPictures` gives each picture that its `ExportPictureFinder` ha
     The PEF escapes its head's text with an escaped(_:) of its own (see [Known duplication](../known-duplication.md)).
 
 ### American and British braille, mended
-<!-- id: braille-mended-cells; keys: mend_cells, print_rules, letter sign, pound sign, EBAE export, British export, B169; src: TextMouthBraille/TextMouthBrailleLibrary.c, TextMouthProductionTests/BrailleExportSignsTests.swift -->
+<!-- id: braille-mended-cells; keys: mend_cells, mend_addresses, print_rules, letter sign, pound sign, EBAE export, British export, B169; src: TextMouthBraille/TextMouthBrailleLibrary.c, TextMouthProductionTests/BrailleExportSignsTests.swift -->
 
 liblouis breaks some rules of American (EBAE) and British braille, so the helper puts its cells right after it has written them (`mend_cells`, B169).
-`print_rules` tells the two codes' tables by what they write for a short text; every other table, UEB's too, stays as liblouis writes it.
+`print_rules` tells the two codes' tables by what they write for a short text.
+UEB's have cures of their own for "ing" and the closing single quotation mark (`mend_ueb_cells`), and every other table stays as liblouis writes it.
 
 - The letter sign, after which the word is spelled out: letters right after a number have it, since "5a" came out as "51".
   An ending such as "4th" has none (`is_ending`), nor in British braille the s of "1930s" or a capital.
@@ -169,7 +170,8 @@ liblouis breaks some rules of American (EBAE) and British braille, so the helper
 - The pound sign in American braille: liblouis writes the number sign for it.
 - The marks . , ; : ! ? inside a word in American braille: each has its own cell, as in "a.m." and "p.12", where liblouis writes those of computer braille or a decimal point.
   A mark that begins a word, after a dash, a hyphen or a slash too, stays as liblouis writes it: its own cell would read as "dis" there.
-  A web address keeps computer braille.
+- A web address or a file name keeps EBAE's computer braille, without the marks beside it, and has British computer code in British braille, whose digits and marks are its own (`mend_addresses`).
+- What print must be before liblouis has it is put right first (`settle_print`): ellipses, fractions, dashes, "æ" and "œ", and which ’ is an apostrophe (`settle_quotes`).
 
 ### Braille layout and options
 <!-- id: braille-layout-options; keys: BrailleLayout, BraillePageFormat, cells per line, BrailleLineEnd, BrailleFileCode, replacedTable, BrailleTablePicker; src: TextMouth/Services/BrailleLayout.swift, TextMouth/Services/BrailleDocumentWriter.swift, TextMouth/Views/Export/BrailleExportOptionsView.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Views/Export/BookExportSheet.swift -->

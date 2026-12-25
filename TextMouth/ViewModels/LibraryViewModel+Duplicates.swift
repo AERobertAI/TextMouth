@@ -838,7 +838,7 @@ extension LibraryViewModel {
             return givingUpCopy(.failure(error.localizedDescription))
         }
         removeReplacedPackage(of: current)
-        return .success(preparation.keptText.map(BookTextEditWording.earlierTextKept))
+        return .success(preparation.keptText.map { _ in KeptCopyWording.kept })
     }
 
     // MARK: Making the New Copy Ready
@@ -943,10 +943,10 @@ extension LibraryViewModel {
             return .failure(Self.replaceFailureContext, error)
         }
         removeReplacedPackage(of: existing)
-        if let keptText = preparation.keptText {
+        if preparation.keptText != nil {
             // Where the old copy's text went is said aloud, as every other
             // path that keeps such a copy says it.
-            tellOfImport(DuplicateReplacement.keptTextAnnouncement(title: existing.title, copy: keptText))
+            tellOfImport(DuplicateReplacement.keptTextAnnouncement(title: existing.title))
         }
         if let putNear = preparation.putNear.sentence {
             // Nothing at such a place says that it isn't the one marked.

@@ -47,7 +47,8 @@ package enum HTMLReadingBoundary: Equatable {
 ///   of its kind does. The converter leaves out, from a heading's label, the
 ///   page-break elements whose text is no more than their page's number,
 ///   which it leaves out of the body text too (PG05, ST02).
-/// - An image contributes its alt text, read like any other text.
+/// - An image contributes its alt text, read like any other text, unless that
+///   is only the name of the picture's file (`alternativeText(of:)`).
 /// - In the flowing layout each run of ASCII whitespace in text is read as
 ///   one space (`collapsingWhitespace`), and a space never follows
 ///   whitespace already read. Text inside an element that preserves
@@ -113,6 +114,35 @@ package struct HTMLReadingText {
     }
 
     // MARK: - Shared Readings
+
+    /// What the author says of `image`, an `img` element: its alternative
+    /// text, with whitespace collapsed, or else the label or title that a
+    /// screen reader reads in its place. White space alone for a picture the
+    /// author calls decoration: one whose alternative text is empty, whose
+    /// role says so, that is hidden from screen readers by itself or by what
+    /// holds it, as a page's icons are, or that is at most a pixel wide or
+    /// high, as a spacer or a tracker is. Nil for a picture
+    /// without a description, as one is whose alternative text is only its
+    /// file's name (FU116).
+    package static func alternativeText(of image: Element) -> String? {
+        /// The attribute `name`, without white space around it.
+        func attribute(_ name: String, of element: Element? = nil) -> String {
+            ((try? (element ?? image).attr(name)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        /// `words`, but nil for the name of the picture's file.
+        func described(_ words: String) -> String? {
+            PictureMarkdown.isPictureFileName(words.trimmingCharacters(in: .whitespaces), at: attribute("src")) ? nil : words
+        }
+        let words = collapsingWhitespace((try? image.attr("alt")) ?? "")
+        if !words.allSatisfy(\.isWhitespace) {
+            if let words = described(words) { return words }
+        } else if image.hasAttr("alt") || ["presentation", "none"].contains(attribute("role").lowercased())
+            || sequence(first: image, next: { $0.parent() }).contains(where: { attribute("aria-hidden", of: $0).lowercased() == "true" })
+            || ["width", "height"].contains(where: { ["0", "1", "0px", "1px"].contains(attribute($0).lowercased()) }) {
+            return words
+        }
+        return HTMLToMarkdownConverter.attributeText(of: image).map(collapsingWhitespace).flatMap(described)
+    }
 
     /// Each run of HTML's ASCII whitespace (tab, line feed, form feed,
     /// carriage return, and space) as a single space. Every other character,
@@ -235,7 +265,7 @@ package struct HTMLReadingText {
         case "br":
             breakLine()
         case "img":
-            appendFlowing(Self.collapsingWhitespace((try? element.attr("alt")) ?? ""))
+            appendFlowing(Self.alternativeText(of: element) ?? "")
         default:
             appendElement(element, tag: tag)
         }

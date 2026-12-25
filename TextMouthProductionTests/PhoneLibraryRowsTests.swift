@@ -380,12 +380,13 @@ final class PhoneLibraryRowsTests: XCTestCase {
 
     /// XCUIVoiceOverService cannot turn a rotor. Alongside the entry
     /// tests, catch a detached modifier or a list missing its scroll ID.
-    /// Headings and Bookmarks know a row by their `ForEach`: with an `.id`
-    /// on the row, a list makes every row as it opens (B221).
+    /// The Library, Headings and Bookmarks know a row by their `ForEach`:
+    /// with an `.id` on the row, a list makes every row as it opens (B221,
+    /// FU103). `PhoneLongListTests` sees such a row scrolled to from far off.
     func testPhoneRotorsAreAttachedToTheListsWithTheirScrollTargets() throws {
         let views = AppSourceFile.folder.appendingPathComponent("Platform/iOS/Views")
         let lists = [
-            ("Library/PhoneLibraryView", "LibraryRotors.phone(rows", ".id(PhoneLibraryFocus.row(row.id))", "proxy.scrollTo"),
+            ("Library/PhoneLibraryView", "LibraryRotors.phone(rows", "PhoneLibraryRowSections(sections: rows.sections", "proxy.scrollTo"),
             ("Reader/PhoneHeadingsSheet", "ListRotor.headings(rows", "ForEach(rows, id: \\.focus)", "proxy: proxy"),
             ("Reader/PhoneBookmarksSheet", "ListRotor.bookmarks(model.rows", "ForEach(model.rows, id: \\.focus)", "proxy: proxy"),
             ("Reader/PhoneSearchSheet", "ListRotor.searchResults(model.results", "ForEach(model.results)", "proxy: proxy"),
@@ -396,6 +397,10 @@ final class PhoneLibraryRowsTests: XCTestCase {
             let line = source.split(separator: "\n").first { $0.contains(".modifier(" + modifier) }
             XCTAssertTrue(line?.contains(scroll) == true, "\(path) lost its rotor or scroll proxy")
         }
+        // The Library's `ForEach` stands in a view of its own, and knows a row by what its rotors scroll to.
+        let sections = try String(contentsOf: views.appendingPathComponent("Library/PhoneLibraryRowViews.swift"), encoding: .utf8)
+        XCTAssertTrue(sections.contains("ForEach(section.rows, id: \\.focusID)"), "The Library's rows lost their identity")
+        XCTAssertTrue(sections.contains("var focusID: PhoneLibraryFocus { .row(id) }"), "The rotors scroll to another identity")
     }
 
     /// Turning Folders must not build Books. The list can change between

@@ -366,7 +366,7 @@ extension LibraryViewModel {
             // after its own sentence (`reloadInPlace`).
             if choice.reloadedFile != nil {
                 var clauses: [String] = []
-                if let keptCopy { clauses.append(BookTextEditWording.earlierTextKept(keptCopy)) }
+                if keptCopy != nil { clauses.append(KeptCopyWording.kept) }
                 if wasEditing { clauses.append(BookTextEditWording.stoppedBookReadAgain(bookTitle: book.title)) }
                 return .success(clauses.isEmpty ? nil : SentenceWording.joined(clauses))
             }
@@ -375,9 +375,9 @@ extension LibraryViewModel {
             )
             if !quietly {
                 VoiceOverAnnouncer.announce(announcement)
-            } else if let keptCopy {
+            } else if keptCopy != nil {
                 // Nobody asked for it here, but text edited here was replaced: the listener hears where it was kept.
-                VoiceOverAnnouncer.announce(SyncWording.replacedEditedText(bookTitle: book.title, keptCopy: keptCopy))
+                VoiceOverAnnouncer.announce(SyncWording.replacedEditedText(bookTitle: book.title))
             }
             return .success(announcement)
         }

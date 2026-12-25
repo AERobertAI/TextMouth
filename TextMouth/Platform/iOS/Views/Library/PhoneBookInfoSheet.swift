@@ -75,6 +75,7 @@ struct PhoneEditableBookInfoSheet: View {
             // What each re-read row shown needs, read off the main actor, so
             // the sheet never waits on a large file.
             .task { await reread.load() }
+            .countingPictures(of: book, isReadingAgain: reread.isReadingAgain)
             // A swipe down does not close the sheet while the book is read again.
             .interactiveDismissDisabled(reread.isReadingAgain)
     }
@@ -481,7 +482,7 @@ private struct PhoneBookDetailsFields: View {
 
 /// The read-only rows every book has: Format, Added, Last Opened, and Word
 /// Count, each one element; then the rows only some books have, in the Mac's
-/// order: the re-read rows (Braille Code, Braille File Characters, Text
+/// order: Pictures, the re-read rows (Braille Code, Braille File Characters, Text
 /// Encoding), the web rows, and Kept on all devices.
 private struct PhoneBookInfoFacts: View {
     let book: Book
@@ -489,6 +490,8 @@ private struct PhoneBookInfoFacts: View {
     let library: LibraryViewModel
     /// The book's re-read rows, which the sheet owns.
     @ObservedObject var reread: BookInfoRereadModel
+    /// How many pictures the book has, once they are counted (FR62).
+    @Environment(\.bookPictureCount) private var pictureCount
 
     var body: some View {
         PhoneInfoDetails(book: book, library: library, readingAgain: reread.isReadingAgain) {
@@ -510,6 +513,7 @@ private struct PhoneBookInfoFacts: View {
             if let words = book.totalWordCount {
                 PhoneBookInfoRow(PhoneLibraryVocabulary.wordCountRow, value: words.interfaceFormatted())
             }
+            PhoneBookInfoRow(PictureWording.countRow, value: pictureCount ?? "")
         }
         // A braille book's Braille Code and Braille File Characters, and a
         // text book's Text Encoding, which read the book again with another

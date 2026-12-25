@@ -53,8 +53,11 @@ enum PageReaderVersions {
     /// table is not read again for it (`cellPictureReaders`). DAISY's "1.0.2"
     /// brings it too. At "1.0.5" a picture above its caption no longer ends
     /// its row after the comma (B195), as at HTML's "1.0.7", MOBI's "1.1.4",
-    /// and DAISY's "1.0.3". Only a book whose stored text has such a row is
-    /// read again for it (`changeToldByText(of:)`).
+    /// and DAISY's "1.0.3". Those versions also say of a picture that it has no
+    /// description (FR62), one described by its file's name alone too (FU116).
+    /// They come with a numbered list's own numbers (FU113) too. Only a book
+    /// whose stored text has such a row, such a picture, or a numbered list is
+    /// read again for them (`changeToldByText(of:)`).
     ///
     /// A picture without a description that stands in a heading keeps its place
     /// below it since B195, which raised no version: no words change, and no
@@ -131,9 +134,9 @@ enum PageReaderVersions {
             // written as the end of a wrapped line. That reads as a space, so
             // only a Chinese or Japanese document, whose lines would run
             // together (B159), was read again for it. At "1.5.0" a picture is
-            // read as its description (DR35), and a table style's symbol font
-            // is read as its signs (DR20), so every .docx book is read again
-            // once more.
+            // read as its description (DR35), or says that it has none (FR62),
+            // and a table style's symbol font is read as its signs (DR20), so
+            // every .docx book is read again once more.
             return "1.5.0"
         case .rtf, .rtfd:
             // TextMouth's own reader reads rich text (FMT47) instead of
@@ -145,7 +148,8 @@ enum PageReaderVersions {
             // (the reading text leaves every list's number out), footnotes
             // and endnotes are read after the text, and a shape's text box
             // right after the paragraph that holds it. At "1.3.0" a picture or
-            // shape is read as its description (DR35).
+            // shape is read as its description (DR35), and a picture without
+            // one says so (FR62).
             return "1.3.0"
         case .doc:
             // Word 97-2003 is read by TextMouth's own reader (FMT47) from
@@ -162,7 +166,8 @@ enum PageReaderVersions {
             // text, tracked deletions, numbering and notes by the same
             // policy, and Far East and Cyrillic text in the code page their
             // fonts name, so every .doc book is read again once more. At
-            // "1.4.0" a Word 97 picture is read as its description (DR35).
+            // "1.4.0" a Word 97 picture is read as its description (DR35), or
+            // says that it has none (FR62).
             return "1.4.0"
         case .odt:
             // OpenDocument text (FMT27) is read by TextMouth's own reader from
@@ -170,8 +175,9 @@ enum PageReaderVersions {
             // breaks, master pages, and soft page breaks, hidden text left
             // out, and notes after the text, so every such book is read again
             // once. At "1.2.0" a picture's description is marked as one, so
-            // that the Pictures setting applies to it (B257), and every such
-            // book is read again once more.
+            // that the Pictures setting applies to it (B257), and a picture
+            // without one says so (FR62), so every such book is read again once
+            // more.
             return "1.2.0"
         case .wordml:
             // Word 2003 XML (FMT53) is read by TextMouth's own reader from
@@ -183,8 +189,8 @@ enum PageReaderVersions {
             // typed in a symbol font are read through the tables by font
             // that the Word 97 reader uses, so every such book is read again
             // once more. At "1.4.0" a picture is read as its description
-            // (DR35), and a table style's symbol font is read as its signs
-            // (DR20).
+            // (DR35), or says that it has none (FR62), and a table style's
+            // symbol font is read as its signs (DR20).
             return "1.4.0"
         case .braille:
             // Braille gained its pages later, each braille page of a BRF or
@@ -235,8 +241,30 @@ enum PageReaderVersions {
             // 33,383 places in three novels read both ways, four in five came to
             // their own word, and none was more than 20 words from it. 1.2.0
             // shipped in 0.6.3, so every braille book is read again once more;
-            // one with none of these reads byte for byte as before.
-            return "1.3.0"
+            // one with none of these reads byte for byte as before. At "1.4.0"
+            // capitals hold over a hyphen and an apostrophe in American
+            // braille, "SELF-MADE", stammered and spelled words are read in
+            // letters, "w-will" and "s-t-o-p", initials with one capital sign
+            // in capitals, "B.B.C.", and "rock 'n' roll", "egg's", "a.m.'s",
+            // "(...)", "yes:no", and ".NET" are read right (B219), and so is
+            // a bracket in quotation marks in contracted UEB (B226), and a
+            // British time, "10:30"; a word divided at a line's end that the
+            // book doesn't have whole keeps no space (FU85). In English braille
+            // a word or number divided by a line-continuation sign is whole,
+            // and a contents page is a list without its guide dots; and in any
+            // braille a paragraph set in from the left is one, where each row
+            // was a paragraph or a heading (FU88). In UEB the letters of a
+            // passage in capitals are capitals, passages in grade 1 and of
+            // numbers, raised and lowered numbers, ".375", joined letters, and
+            // the quotation marks of two cells are read, and in American
+            // braille "George V", "beefsteak", "girlfriend", a quotation after
+            // a hyphen, a question mark after a dash, and "2 1/2" for a mixed
+            // number, which had a hyphen in it (FU99). Uncontracted British
+            // braille is read as contracted is, and British web addresses
+            // by their own computer code. 1.3.0 shipped
+            // in 0.6.11, so every braille book is read again once more; one
+            // with none of these reads byte for byte as before.
+            return "1.4.0"
         case .txt:
             // Plain text's form feeds begin pages (PG13), and its own case
             // reads again only plain text books (V07). Most hold no form
@@ -292,9 +320,10 @@ enum PageReaderVersions {
             // its caption leaves its row whole (B195). At
             // "1.1.4" too a page from a page file after a space written as a
             // reference (`&nbsp;`) begins at its own word, and the second of
-            // two pages in one run without spaces is kept (B82). Since "1.1.2"
-            // only a book with a page file, or with tables read with commas,
-            // reads otherwise, so others are only stamped (`changeToldByText(of:)`).
+            // two pages in one run without spaces is kept (B82), and a picture
+            // without a description says so (FR62). Since "1.1.2" a book without
+            // a page file, and without tables read with commas, is asked by its
+            // text whether it reads otherwise (`changeToldByText(of:)`).
             return "1.1.4"
         case .kfx:
             // A KFX book (FMT52) has pages when it carries a print page
@@ -325,20 +354,23 @@ enum PageReaderVersions {
             // (FR63, `SlideWording.heading(number:title:)`), and a deck that
             // begins at another number is numbered from it, so every such
             // book is read again once. A picture's description is marked as
-            // one there too, so that the Pictures setting applies (B257). A PowerPoint
+            // one there too, so that the Pictures setting applies (B257), and a
+            // picture without one says so (FR62). A PowerPoint
             // paragraph's bullet or number is its file's too (FU17).
             return "1.1.0"
         case .iworkKeynote:
             // A Keynote presentation's pages are its slides, from its first
             // reading. At "1.1.0" it is written as every slide deck is, its
             // notes after "Speaker notes:" (FU16), its headings saying their
-            // slides' numbers, and its pictures marked as pictures (B258).
+            // slides' numbers, and its pictures marked as pictures (B258), or
+            // as ones without a description (FR62).
             return "1.1.0"
         case .iworkPages, .iworkNumbers:
             // Neither app's file keeps pages, so these write no page
             // markers; a version is how their books are read again when what
             // the reader makes of them changes. At "1.1.0" a picture is
-            // marked as one, so that the Pictures setting applies (B258), and
+            // marked as one, so that the Pictures setting applies (B258), or as
+            // one without a description (FR62), and
             // a Numbers number, currency, or percentage is written as the
             // other spreadsheet readers write it (FU16). Nothing in a stored
             // text tells whether either would change it, so each is read once.
@@ -353,61 +385,56 @@ enum PageReaderVersions {
         }
     }
 
-    /// The page readers since whose `before` versions only the pictures in
-    /// table cells changed: one alone in its cell is kept (B171), and one above
-    /// its caption leaves its row whole (B195). Only the text of a table read
-    /// with commas (B26) differs, so a book that records no such table is not
-    /// read again: the older version is as good for it as the newer one
-    /// (`reader(named:format:tables:)`). A Kindle book's page file counts too,
-    /// so its rule is in `changeToldByText(of:)`.
-    private static let cellPictureReaders: [BookFormat: (before: [String], now: String)] = [
-        .epub: (["1.0.3", "1.0.4"], "1.0.5"), .html: (["1.0.5", "1.0.6"], "1.0.7"),
-        .daisy: (["1.0.2"], "1.0.3"),
+    /// The page readers that only keep a picture alone in its table cell
+    /// (B171), each with the version before it. Only the text of a table read
+    /// with commas (B26) differs, so for a book that records no such table the
+    /// older version is as good as the newer one
+    /// (`reader(named:format:tables:)`).
+    private static let cellPictureReaders: [BookFormat: (before: String, now: String)] = [
+        .epub: ("1.0.3", "1.0.4"), .html: ("1.0.5", "1.0.6"), .mobi: ("1.1.2", "1.1.3"),
     ]
 
-    /// The page readers whose one change a stored text tells of, each with the
-    /// version before it and the change's mark in the text. A text without it
-    /// has the words the newer reader would give it, so its book is not read
+    /// The page readers whose changes a stored text tells of, each with the
+    /// version before it. A text without their marks (`textChanges(_:)`) has
+    /// the words the newer reader would give it, so its book is not read
     /// again: only its stamp is raised
     /// (`LibraryViewModel.pageUpgradeCheck(of:access:)`).
-    /// - These leave a row whole at a picture above its caption (B195): a row
-    ///   ends at one.
-    private static let toldByText: [BookFormat: (before: String, now: String, mark: @Sendable (String) -> Bool)] = [
-        .epub: ("1.0.4", "1.0.5", TableRowMarkdown.hasRowEndingAtPicture(in:)),
-        .html: ("1.0.6", "1.0.7", TableRowMarkdown.hasRowEndingAtPicture(in:)),
-        .mobi: ("1.1.3", "1.1.4", TableRowMarkdown.hasRowEndingAtPicture(in:)),
-        .daisy: ("1.0.2", "1.0.3", TableRowMarkdown.hasRowEndingAtPicture(in:)),
+    private static let toldByText: [BookFormat: (before: String, now: String)] = [
+        .epub: ("1.0.4", "1.0.5"), .html: ("1.0.6", "1.0.7"), .mobi: ("1.1.3", "1.1.4"), .daisy: ("1.0.2", "1.0.3"),
     ]
 
-    /// The published Kindle page readers whose books read the same now, but
-    /// for a page file's pages (B82) and for pictures in tables read with
-    /// commas (B171, B195). "1.1.0" is not one: since then a KF8 book without
-    /// a page file can read otherwise too (B73), and nothing tells which.
-    private static let kindleReadersOfPageFiles: Set<String> = ["1.1.2", "1.1.3"]
+    /// Whether the readers of `toldByText` would give `markdown`, a stored
+    /// text, other words or numbers than it has:
+    /// - a picture without words, or with its file's name for a description,
+    ///   gets a note unless it is decoration (FR62, FU116);
+    /// - a row is whole at a picture above its caption (B195);
+    /// - a numbered list, which was always numbered from 1, may begin
+    ///   elsewhere in the book (FU113), which only the book's file tells.
+    @Sendable private static func textChanges(_ markdown: String) -> Bool {
+        PictureMarkdown.mayLackNotes(markdown) || TableRowMarkdown.hasRowEndingAtPicture(in: markdown)
+            || MarkdownMarkerWriter.hasNumberedList(in: markdown)
+    }
 
     /// Whether the page reader of now would give a stored text other words,
     /// asked of the text itself, for a `book` that is behind it in such a
     /// change alone (`toldByText`); nil for any other book, which is read
-    /// again. A Kindle book is one of those when its package holds a page
-    /// file; without one, and without tables read with commas, its text is
-    /// what the reader of now would write.
+    /// again. A Kindle book is one of those when its package holds a page file.
     static func changeToldByText(of book: Book) -> (@Sendable (String) -> Bool)? {
-        if book.format == .mobi, let stamp = book.pageReaderVersion, kindleReadersOfPageFiles.contains(stamp) {
-            if KindlePageFile.companion(of: book.bookFileURL) != nil { return nil }
-            if book.tableReading != .commas { return { _ in false } }
-        }
-        guard let reader = toldByText[book.format], book.pageReaderVersion == reader.before,
-              current(for: book.format) == reader.now else { return nil }
-        return reader.mark
+        guard let reader = toldByText[book.format], let stamp = book.pageReaderVersion,
+              self.reader(named: stamp, format: book.format, tables: book.tableReading) == reader.before,
+              !stamp.contains(noteSeparator), current(for: book.format) == reader.now else { return nil }
+        // Where a page file's pages begin has changed too (B82), and no text tells.
+        if book.format == .mobi, KindlePageFile.companion(of: book.bookFileURL) != nil { return nil }
+        return textChanges
     }
 
     /// The page reader that `stamp` names, without the note of a failure, for
     /// a book of `format` that records `tables` as its table reading
-    /// (`Book.tableReading`): the newest one of `cellPictureReaders` when the
-    /// stamp names one before it and the book has no tables read with commas.
+    /// (`Book.tableReading`): the one of `cellPictureReaders` when the
+    /// stamp names the one before it and the book has no tables read with commas.
     private static func reader(named stamp: String, format: BookFormat, tables: TableReading?) -> String {
         let version = String(stamp.prefix { $0 != noteSeparator })
-        guard tables != .commas, let reader = cellPictureReaders[format], reader.before.contains(version) else { return version }
+        guard tables != .commas, let reader = cellPictureReaders[format], reader.before == version else { return version }
         return reader.now
     }
 

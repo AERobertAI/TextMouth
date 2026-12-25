@@ -227,6 +227,43 @@ class ChangeTests(IssueCase):
         self.assertEqual(status, 1)
         self.assertIn("Issues/B16.md:6: field status given twice", err)
 
+    def test_decision_writes_a_decision_comment_and_show_prints_decisions_before_description(self) -> None:
+        self.write_tree({"d1.txt": "Use option A.\n", "d2.txt": "Use option B instead.\n"})
+        status, out, err = self.as_orchestrator("decision", "B16", "--file", str(self.root / "d1.txt"))
+        self.assertEqual(status, 0, err)
+        self.assertIn("decision 1 by orchestrator on 2026-11-16 added", out)
+        self.assertIn("### 2026-11-16, decision 1, orchestrator, 1 line\n\nUse option A.\n", self.read("Issues/B16.md"))
+        # Replace decision 1 with decision 2 on a later date.
+        with self.on("2026-11-18"):
+            status, out, err = self.as_orchestrator("decision", "B16", "--file", str(self.root / "d2.txt"), "--replaces", "1")
+        self.assertEqual(status, 0, err)
+        self.assertIn("decision 2, replacing 1", out)
+        self.assertIn("### 2026-11-18, decision 2 (replaces 1), orchestrator, 1 line\n\nUse option B instead.\n",
+                      self.read("Issues/B16.md"))
+        self.assertEqual(self.run_cli("check")[:2], (0, ""))
+        # show prints active decisions before ## Description, and names replaced ones as replaced.
+        status, shown, err = self.run_cli("show", "B16")
+        self.assertEqual(status, 0, err)
+        self.assertLess(shown.index("## Decisions"), shown.index("## Description"))
+        self.assertIn("Decision 2 (2026-11-18, replaces 1):\nUse option B instead.", shown)
+        self.assertIn("Decision 1 (2026-11-16): replaced by decision 2.", shown)
+        # Replacing a missing or already-replaced decision is refused.
+        self.assertEqual(self.as_orchestrator("decision", "B16", "--file", str(self.root / "d2.txt"), "--replaces", "9")[0], 1)
+        self.assertEqual(self.as_orchestrator("decision", "B16", "--file", str(self.root / "d2.txt"), "--replaces", "1")[0], 1)
+
+    def test_legacy_user_decided_comment_counts_as_a_decision_and_can_be_replaced(self) -> None:
+        legacy = B16 + "\n### 2026-11-16, orchestrator, 1 line\n\n**The user decided on November 16, 2026:** keep the button.\n"
+        self.write_tree({"Issues/B16.md": legacy, "d2.txt": "Hide the button on iPhone.\n"})
+        shown = self.run_cli("show", "B16")[1]
+        self.assertLess(shown.index("## Decisions"), shown.index("## Description"))
+        self.assertIn("Decision 1 (2026-11-16):\n**The user decided on November 16, 2026:** keep the button.", shown)
+        with self.on("2026-11-19"):
+            status, _out, err = self.as_orchestrator("decision", "B16", "--file", str(self.root / "d2.txt"), "--replaces", "1")
+        self.assertEqual(status, 0, err)
+        shown = self.run_cli("show", "B16")[1]
+        self.assertIn("Decision 2 (2026-11-19, replaces 1):\nHide the button on iPhone.", shown)
+        self.assertIn("Decision 1 (2026-11-16): replaced by decision 2.", shown)
+
 
 class ReadingTests(IssueCase):
     """list, show, search, and summary."""

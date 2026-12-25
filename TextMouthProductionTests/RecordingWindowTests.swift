@@ -665,10 +665,11 @@ final class RecordingWindowTests: XCTestCase {
             window.styleMask.insert(.closable)
             controller.present(harness.model, in: window)
             defer { window.delegate = nil }
+            let shortcuts = quietShortcuts("recording-escape")
             for (place, holder) in [("in the title", title), ("out of it", nil)] as [(String, NSView?)] {
                 questions = []
                 window.makeFirstResponder(holder)
-                _ = try pressKeyAsInASheet(.escape, in: hosting)
+                _ = try pressKeyAsInASheet(.escape, in: hosting, passing: shortcuts)
                 XCTAssertEqual(questions, [CloseQuestion(need: .stopOrDiscard)], "the keyboard \(place)")
             }
             XCTAssertEqual(harness.model.closeNeed, .stopOrDiscard)

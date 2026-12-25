@@ -76,7 +76,9 @@ package struct WordPictures: Sendable {
             start += 1 + nameLength
         }
         var shapes = ShapeCollector(bytes: data)
-        shapes.readShapes(start..<max(start, offset + length))
+        let content = start..<max(start, offset + length)
+        shapes.embeddedFile = shapes.embeddedFile(in: content)
+        shapes.readShapes(content)
         let words = PictureMarkdown.unrepeated(shapes.inOrder)
         inline[offset] = words
         return words
@@ -95,19 +97,27 @@ private struct ShapeCollector {
     var words: [Int: [String]] = [:]
     /// What the shapes read are read as, in order.
     var inOrder: [String] = []
+    /// The name of the picture's file, for a picture in the line, which holds
+    /// that file itself; nil for the drawings of the document, whose files are
+    /// in a list of the whole document.
+    var embeddedFile: String?
 
     /// The record types: the group of drawings, one drawing, a group of
     /// shapes, a shape, the shape's identifier, its properties (and the two
     /// further tables of them), and the mark of a shape with text of its own.
     private enum Kind {
         static let drawingGroup = 0xF000, drawing = 0xF002, shapeGroup = 0xF003, shape = 0xF004
-        static let identifier = 0xF00A, textbox = 0xF00D
+        static let identifier = 0xF00A, textbox = 0xF00D, file = 0xF007
         static let properties: Set<Int> = [0xF00B, 0xF121, 0xF122]
     }
-    /// The properties read: the description, and the group of yes-or-no
-    /// properties that says whether a shape is hidden.
+    /// The properties read: the description, the picture's number in the
+    /// document's list of files, and the group of yes-or-no properties that
+    /// says whether a shape is hidden, or is a line drawn across the page.
     private static let descriptionProperty = 0x381
-    private static let visibilityProperty = 0x3BF
+    private static let fileProperty = 0x104
+    private static let flagsProperty = 0x3BF
+    /// The kind of shape that is a picture's frame (`msosptPictureFrame`).
+    private static let pictureFrame = 75
     /// The properties before the description that hold an array (`IMsoArray`):
     /// a freeform's points and what goes with them, a fill's colors, a line's dashes.
     private static let arrayProperties: Set<Int> = [0x145, 0x146, 0x151, 0x152, 0x155, 0x156, 0x157, 0x197, 0x1CF]
@@ -175,22 +185,46 @@ private struct ShapeCollector {
         }
     }
 
+    /// The name of the picture file that the records in `range` hold
+    /// (`OfficeArtFBSE`): the digest the file gives it, in hexadecimal digits;
+    /// empty when there is none.
+    func embeddedFile(in range: Range<Int>) -> String {
+        guard let file = records(in: range).first(where: { $0.kind == Kind.file }) else { return "" }
+        let digest = (0..<16).compactMap { try? bytes.u8(file.content.lowerBound + 2 + $0) }
+        guard digest.count == 16, digest.contains(where: { $0 != 0 }) else { return "" }
+        return digest.map { String($0, radix: 16) }.joined(separator: "-")
+    }
+
     /// The identifier of the shape `record`.
     private func identifier(of record: Record) -> Int? {
         records(in: record.content).first { $0.kind == Kind.identifier }.flatMap { try? bytes.u32($0.content.lowerBound) }
     }
 
+    /// What the properties of one shape say.
+    private struct Properties {
+        var description = ""
+        /// The number of the picture's file, in the document's list.
+        var file: Int?
+        var isHidden = false
+        /// Whether it is a line drawn across the page, whatever draws it.
+        var isRule = false
+    }
+
     /// Reads one shape: its description, unless it is hidden, or has text of
-    /// its own, which is read instead.
+    /// its own, which is read instead. A picture without one says so (FR62).
     private mutating func readShape(_ record: Record) {
         let parts = records(in: record.content)
         guard !parts.contains(where: { $0.kind == Kind.textbox }) else { return }
-        var description = ""
-        var isHidden = false
+        var shape = Properties()
         for part in parts where Kind.properties.contains(part.kind) {
-            readProperties(part.content, count: instance(before: part.content), description: &description, isHidden: &isHidden)
+            readProperties(part.content, count: instance(before: part.content), into: &shape)
         }
-        let said = isHidden ? "" : PictureMarkdown.words(description: description)
+        // The identifier's record has the kind of shape for its instance.
+        let isPicture = parts.contains { $0.kind == Kind.identifier && instance(before: $0.content) == Self.pictureFrame }
+        let file = embeddedFile ?? shape.file.map { "blip\($0)" } ?? ""
+        let said = shape.isHidden ? "" : PictureMarkdown.words(
+            description: shape.description, picture: isPicture && !shape.isRule ? file : nil
+        )
         guard !said.isEmpty else { return }
         inOrder.append(said)
         if let identifier = identifier(of: record) { words[identifier] = [said] }
@@ -205,7 +239,7 @@ private struct ShapeCollector {
     /// Reads a property table: `count` entries of an identifier and a value,
     /// then the data of the complex ones (the identifier's top bit; the value
     /// is then the data's length) in the same order.
-    private func readProperties(_ range: Range<Int>, count: Int, description: inout String, isHidden: inout Bool) {
+    private func readProperties(_ range: Range<Int>, count: Int, into shape: inout Properties) {
         var complex = range.lowerBound + count * 6
         guard complex <= range.upperBound else { return }
         for index in 0..<count {
@@ -216,13 +250,17 @@ private struct ShapeCollector {
                 let length = value + (Self.arrayProperties.contains(property) ? uncountedHeader(at: complex, length: value) : 0)
                 guard length <= range.upperBound - complex else { return }
                 if property == Self.descriptionProperty {
-                    description = text(complex..<complex + length)
+                    shape.description = text(complex..<complex + length)
                 }
                 complex += length
-            } else if property == Self.visibilityProperty, value & 0x0002_0000 != 0 {
-                // The bit "hidden" counts only when its "use" bit is set: Word
-                // writes this property in a further table too, for other bits.
-                isHidden = value & 0x0000_0002 != 0
+            } else if property == Self.fileProperty {
+                shape.file = value
+            } else if property == Self.flagsProperty {
+                // The bits "hidden" and "horizontal rule" count only when their
+                // "use" bits are set: Word writes this property in a further
+                // table too, for other bits.
+                if value & 0x0002_0000 != 0 { shape.isHidden = value & 0x0000_0002 != 0 }
+                if value & 0x0800_0000 != 0 { shape.isRule = value & 0x0000_0800 != 0 }
             }
         }
     }

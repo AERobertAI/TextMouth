@@ -188,15 +188,18 @@ final class WordMLReaderTests: XCTestCase {
     }
 
     /// A picture's description is read: in the line where it stands, and a
-    /// floating one after its paragraph; one without a description, or hidden,
-    /// leaves the text as it was (DR35).
+    /// floating one after its paragraph; a shape without a description, or
+    /// hidden, leaves the text as it was (DR35). A picture without one is
+    /// there, known by its file (FR62).
     func testAPicturesDescriptionIsRead() throws {
         let picture = { (shape: String) in "<w:r><w:pict><v:shape \(shape)/></w:pict></w:r>" }
         let body = "<w:p><w:r><w:t>Before</w:t></w:r>\(picture("alt=\"A red boat.\""))<w:r><w:t>after.</w:t></w:r></w:p>"
             + "<w:p><w:r><w:t>The crew </w:t></w:r>\(picture("style=\"position:absolute\" alt=\"A crew\""))<w:r><w:t>sailed.</w:t></w:r></w:p>"
             + "<w:p><w:r><w:t>No </w:t></w:r>\(picture(""))\(picture("alt=\"Unseen\" style=\"visibility:hidden\""))<w:r><w:t>words.</w:t></w:r></w:p>"
+            + "<w:p><w:r><w:t>A </w:t></w:r><w:r><w:pict><v:shape><v:imagedata src=\"wordml://01.png\"/></v:shape></w:pict></w:r></w:p>"
         XCTAssertEqual(try bodyLines(of: document(body: body)), [
             "<p>Before <img alt=\"A red boat.\"> after.</p>", "<p>The crew sailed.</p>", "<p><img alt=\"A crew\"></p>", "<p>No words.</p>",
+            "<p>A <img src=\"wordml://01.png\"></p>",
         ])
     }
 

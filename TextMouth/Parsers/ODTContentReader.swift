@@ -66,8 +66,15 @@ package final class ODTContentReader: ODTXMLReader {
         /// Whether it holds a text box or paragraphs of its own: those are
         /// read, and its description, which often repeats them, is not.
         var holdsWords = false
+        /// The file of the picture it shows, or empty for a chart, a formula,
+        /// or another object; nil for one that shows none, or that the author
+        /// calls decoration.
+        var picture: String?
+        var isDecoration = false
     }
     private var anchored: [Anchored] = []
+    /// The elements that say that a frame shows a picture or an object.
+    private static let pictureElements: Set<String> = ["draw:image", "draw:object", "draw:object-ole"]
     /// The `svg:title` or `svg:desc` being read, and its text so far.
     private var describing: (name: String, text: String)?
 
@@ -184,6 +191,9 @@ package final class ODTContentReader: ODTXMLReader {
 
     /// What starting the element `name` does.
     private func start(_ name: String, _ attributes: [String: String]) throws {
+        if Self.pictureElements.contains(name), let last = anchored.indices.last, anchored[last].picture == nil {
+            anchored[last].picture = attributes["xlink:href"] ?? ""
+        }
         // What is skipped altogether: not text, or text that is not read.
         if ODTContentReader.isSkipped(name, attributes) {
             // Hidden text left out of a paragraph is noted: a paragraph that
@@ -197,7 +207,10 @@ package final class ODTContentReader: ODTXMLReader {
                 writer.markHiddenText()
                 return skipSubtree()
             }
-            anchored.append(Anchored(flow: writer.flow, paragraphCount: writer.flow.paragraphs.count))
+            anchored.append(Anchored(
+                flow: writer.flow, paragraphCount: writer.flow.paragraphs.count,
+                isDecoration: attributes["draw:decorative"] == "true" || attributes["loext:decorative"] == "true"
+            ))
             // A text box belongs to the frame that holds it.
             if name == "draw:text-box", anchored.count >= 2 { anchored[anchored.count - 2].holdsWords = true }
         }
@@ -268,10 +281,14 @@ package final class ODTContentReader: ODTXMLReader {
     /// A picture, formula, chart, or shape is read as its description
     /// (`svg:desc`, or else `svg:title`): a paragraph after the one holding
     /// its anchor, marked as a picture, so that the Pictures setting applies
-    /// (B257) and it never makes a heading. One with neither is silent, and
-    /// so is one that holds words of its own (a text box).
+    /// (B257) and it never makes a heading. A picture or an object with
+    /// neither says so (FR62), unless the author calls it decoration; any other
+    /// shape with neither is silent, and so is one that holds words of its own
+    /// (a text box).
     private func readDescription(_ shape: Anchored) throws {
-        let words = PictureMarkdown.words(description: shape.description, title: shape.title)
+        let words = PictureMarkdown.words(
+            description: shape.description, title: shape.title, picture: shape.isDecoration ? nil : shape.picture
+        )
         guard !words.isEmpty, !shape.holdsWords else { return }
         writer.beginParagraph(kind: .body, run: OfficeRun())
         try writer.addPicture(words)

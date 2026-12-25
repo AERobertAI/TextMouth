@@ -59,13 +59,15 @@ The classes of the area `formatted` that phase 2 added or grew:
   `PhoneSessionTests` checks that with no formatted text on screen the two-finger double tap plays or pauses as before.
 
 ## Tests of one page at a time
-<!-- id: formatted-text-tests-pages; keys: FR95, FormattedTextPagesVoiceOverUITests, FORMATTED_MEASURE, formatted-size, formatted-page-turn, formatted-next-page, markdown-corpus, TEXTMOUTH_UI_FORMATTED_WINDOW; src: TextMouthProductionTests/FormattedMarkdownWriterTests.swift, TextMouthProductionTests/FormattedTextFollowTests.swift, TextMouthProductionTests/FormattedTextFollowingTests.swift, TextMouthProductionTests/FormattedTextOwnMarkupTests.swift, TextMouthiOSUITests/FormattedTextPagesVoiceOverUITests.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift, TextMouthiOSUITests/ReaderUITests.swift -->
+<!-- id: formatted-text-tests-pages; keys: FR95, FormattedTextPagesVoiceOverUITests, FORMATTED_MEASURE, formatted-size, formatted-page-turn, formatted-moves, markdown-corpus, TEXTMOUTH_UI_FORMATTED_WINDOW; src: TextMouthProductionTests/FormattedMarkdownWriterTests.swift, TextMouthProductionTests/FormattedTextFollowTests.swift, TextMouthProductionTests/FormattedTextFollowingTests.swift, TextMouthProductionTests/FormattedTextOwnMarkupTests.swift, TextMouthiOSUITests/FormattedTextPagesVoiceOverUITests.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift, TextMouthiOSUITests/ReaderUITests.swift -->
 
 - `FormattedMarkdownWriterTests.testThePagesOfEveryDocumentTogetherHoldItsReadingText` cuts every document of `TestData/markdown-corpus/` but the three longest into its pages, and into made-up ones, and holds that together they show its reading text once.
 - `FormattedTextOwnMarkupTests` holds the same for a book's own document in a real web view, and that lists keep their numbers and links find their page.
-- `FormattedTextFollowTests` holds the rules, and `FormattedTextFollowingTests` the coordinator's: turns, the next chapter, a changed choice, and a book read again.
+- `FormattedTextFollowTests` holds the rules, and `FormattedTextFollowingTests` the coordinator's: turns, the next chapter, a changed choice, a book read again, and where a skip lands.
+  `PageNavigationTests` and `GoToPageTests` hold which commands take VoiceOver along, and `ReaderBookContentTests` that VoiceOver on a control isn't in the text.
 - `ReaderUITests` chooses Page on the iPhone and turns one; no test opens the Mac's Show Text By in a real menu bar.
-- `FormattedTextPagesVoiceOverUITests` turns VoiceOver on, so it runs only when sent by hand: whether VoiceOver stays put as speech turns pages, and where it goes by itself after Next page.
+- `FormattedTextPagesVoiceOverUITests` turns VoiceOver on, so it runs only when sent by hand: whether VoiceOver stays put as speech turns pages, and whether it goes along with skips, Go to Page, Next page, and Previous page.
+  The Mac has no such test.
 - What a whole book in one page would cost is measured by two tests:
   - `FormattedTextMeasurementTests` (`FORMATTED_MEASURE`, above), in time and memory;
   - `FormattedTextVoiceOverUITests` (`VOPROBE formatted-size`), in VoiceOver's moves through 20,000, 200,000, and 1,000,000 characters.

@@ -223,7 +223,7 @@ final class PhoneReaderModel {
 
     /// The units `reader`'s book offers.
     func offeredUnits(of reader: ReaderViewModel) -> [SkipUnit] {
-        PhoneNavigationUnits.offered(isAudioBook: reader.isAudioBook, hasSeveralPages: reader.hasSeveralPages)
+        PlaybackSkipUnitPolicy.offered(isAudioBook: reader.isAudioBook, hasSeveralPages: reader.hasSeveralPages)
     }
 
     /// The state of `reader` now, from its real cursor and its services'
@@ -329,7 +329,8 @@ final class PhoneReaderModel {
         }
         let before = (reader.currentChapterIndex, reader.currentCharacterOffset)
         let collected = collect {
-            reader.performSkip(unit: unit, forward: forward)
+            // Next and Previous Bookmark leave VoiceOver where it is, as on the Mac; a skip by bookmark takes it along.
+            reader.performSkip(unit: unit, forward: forward, takesVoiceOver: isSkip || unit != .bookmark)
         }
         let after = (reader.currentChapterIndex, reader.currentCharacterOffset)
         // A first move engages the book on screen; the book listened to
@@ -347,6 +348,7 @@ final class PhoneReaderModel {
             isAudioBook: reader.isAudioBook,
             collected: collected,
             sentenceAtPlace: reader.isAudioBook ? nil : sentenceAtPlace(of: reader),
+            voiceOverLandsThere: reader.formattedText?.landsOnAnotherParagraph == true,
             timeAtPlace: reader.isAudioBook
                 ? reader.placeClock?.time(chapterIndex: after.0, characterOffset: after.1)
                 : nil
@@ -442,7 +444,7 @@ final class PhoneReaderModel {
     /// "Navigation unit: Sentence" isn't also posted.
     func adjustUnit(up: Bool) {
         guard let reader else { return }
-        choose(PhoneNavigationUnits.unit(after: steps(of: reader).forward, up: up, in: offeredUnits(of: reader)))
+        choose(PlaybackSkipUnitPolicy.unit(after: steps(of: reader).forward, up: up, in: offeredUnits(of: reader)))
     }
 
     /// The original control sets both directions. Its directional choices

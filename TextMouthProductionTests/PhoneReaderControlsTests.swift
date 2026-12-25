@@ -592,7 +592,7 @@ final class PhoneReaderControlsTests: XCTestCase {
         let labels = PhoneReaderControl.allCases.map { describe($0, in: state()).label }
         XCTAssertFalse(labels.contains(ShortcutAction.previousHeading.title), "\(labels)")
         XCTAssertFalse(labels.contains(ShortcutAction.nextHeading.title), "\(labels)")
-        XCTAssertTrue(PhoneNavigationUnits.offered(isAudioBook: false, hasSeveralPages: false).contains(.heading))
+        XCTAssertTrue(PlaybackSkipUnitPolicy.offered(isAudioBook: false, hasSeveralPages: false).contains(.heading))
     }
 
     /// Add bookmark becomes Remove bookmark near a bookmark.

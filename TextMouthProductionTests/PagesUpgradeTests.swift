@@ -42,7 +42,7 @@ final class PagesUpgradeTests: XCTestCase {
     /// reader since FMT53, with hidden row marks and symbols by font, and pictures by their descriptions and table styles' symbol fonts, since) at 1.4.0, OpenDocument
     /// text (.odt) at 1.2.0 (pictures' descriptions marked, B257), Kindle books (.mobi, .azw3) at 1.1.4 (a page file's pages preserve words, B73, and
     /// begin at theirs in Chinese, Japanese, and Thai too, B81, and pictures in table cells, B171 and B195),
-    /// DAISY at 1.0.3 (empty pages numbered through all of a book's files, the same pictures too, and DAISY 3's pictures, links, and text by their words, and its producer's notes, B194, B201, and B207, and DAISY 2.02's line breaks and numbers of sentences), braille at 1.3.0 (divided words, DR07, lists, DR08, EBAE's numbers, B147, and British books, B155; before it page numbers read where each layout puts them, B25, running heads, Roman change lines, Chapter rows that run into text, and stray long lines),
+    /// DAISY at 1.0.3 (empty pages numbered through all of a book's files, the same pictures too, and DAISY 3's pictures, links, and text by their words, and its producer's notes, B194, B201, and B207, and DAISY 2.02's line breaks and numbers of sentences), braille at 1.4.0 (more divided words, lines continued by a sign, contents pages, passages set in, and more of UEB's and EBAE's signs, FU85, FU88, FU99, B219, and B226; at 1.3.0 divided words, DR07, lists, DR08, EBAE's numbers, B147, and British books, B155; before it page numbers read where each layout puts them, B25, running heads, Roman change lines, Chapter rows that run into text, and stray long lines),
     /// pictures of pages and comic book archives at 1.1.0 (lines whose letters touch, B56, and a comic's words in the
     /// story's order, DR14), slide decks and Keynote presentations at 1.1.0 (the slide's number before its title, FR63, and a deck's pictures marked, B257),
     /// and the rest at 1.0.0.
@@ -56,7 +56,7 @@ final class PagesUpgradeTests: XCTestCase {
         case .docx: return "1.5.0"
         case .odt: return "1.2.0"
         case .mobi: return "1.1.4"
-        case .braille: return "1.3.0"
+        case .braille: return "1.4.0"
         case .daisy: return "1.0.3"
         case .picture, .comic, .slides, .spreadsheet, .iworkKeynote, .iworkPages, .iworkNumbers: return "1.1.0"
         default: return "1.0.0"
@@ -122,7 +122,7 @@ final class PagesUpgradeTests: XCTestCase {
         // which 0.6.10 still wrote, is behind it and is read again once more.
         let braille = Book(title: "Outdated", format: .braille, filePath: "/tmp/outdated.brf", md5Hash: "m", folderPath: "")
         XCTAssertTrue(PageReaderVersions.isOutdated(braille), "no page reader recorded")
-        for (stored, outdated) in [("1.0.0", true), ("1.1.0", true), ("1.1.1", true), ("1.1.2", true), ("1.2.0", true), ("1.3.0", false), ("1.4.0", false)] {
+        for (stored, outdated) in [("1.0.0", true), ("1.1.0", true), ("1.1.1", true), ("1.1.2", true), ("1.2.0", true), ("1.3.0", true), ("1.4.0", false), ("1.5.0", false)] {
             var book = braille
             book.pageReaderVersion = stored
             XCTAssertEqual(PageReaderVersions.isOutdated(book), outdated, "stored \"\(stored)\" of a braille book")
@@ -689,9 +689,10 @@ final class PagesUpgradeTests: XCTestCase {
     /// An OpenDocument text and a slide deck from before their pictures were
     /// marked (B257) are read again at the next launch. The words, and so every
     /// place and page, are what they were, but for a description that is only the
-    /// name of a picture's file, which is gone: a position within a description,
-    /// a bookmark after the file's name, and a skipped heading stay on their
-    /// words. A text the user edited stays as it is.
+    /// name of a picture's file, in whose place a note says that the picture has
+    /// none (FR62): a position within a description, a bookmark after the file's
+    /// name, and a skipped heading stay on their words. A text the user edited
+    /// stays as it is.
     func testBooksWhosePicturesAreMarkedNowKeepTheirPlaces() async throws {
         func picture(_ words: String) -> String { "<draw:frame><draw:image/><svg:desc>\(words)</svg:desc></draw:frame>" }
         let document = "<text:h text:outline-level=\"1\">The Quay</text:h><text:p>Low water.\(picture("A crane over the quay"))</text:p>"
@@ -735,11 +736,12 @@ final class PagesUpgradeTests: XCTestCase {
                 if isEdited {
                     XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), fixture.bytes, what)
                 } else {
+                    let note = PictureWording.noDescription + "\n\n"
                     XCTAssertEqual(
                         content.chapters.map(\.text),
-                        fixture.oldText.chapters.map { $0.text.replacingOccurrences(of: "mole.png\n\n", with: "") }, what
+                        fixture.oldText.chapters.map { $0.text.replacingOccurrences(of: "mole.png\n\n", with: note) }, what
                     )
-                    XCTAssertEqual(content.chapters.flatMap(\.pictures).count, 1, what)
+                    XCTAssertEqual(content.chapters.flatMap(\.pictures).count, 2, what)
                     XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: format), what)
                 }
             }

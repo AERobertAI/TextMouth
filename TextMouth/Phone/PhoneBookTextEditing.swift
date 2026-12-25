@@ -443,10 +443,10 @@ final class PhoneBookTextEditing {
             edits[bookID]?.refusedDigest = nil
         case .refused(_, let digest, _):
             edits[bookID]?.refusedDigest = digest
-        case .replaced(let keptCopy):
+        case .replaced:
             // content.md holds the rebuilt text now: nothing of the editor's is there to put back.
             edits[bookID]?.refusedDigest = nil
-            announce(BookTextEditWording.replaced(bookTitle: edit.library?.bookByID(bookID)?.title ?? edit.title, keptCopy: keptCopy))
+            announce(BookTextEditWording.replaced(bookTitle: edit.library?.bookByID(bookID)?.title ?? edit.title))
         case .missing:
             if edit.library?.bookByID(bookID) == nil {
                 edit.sessions.end(bookID)

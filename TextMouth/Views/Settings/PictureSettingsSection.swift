@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// The Pictures settings' controls, the same on the Mac and the iPhone: the
-/// Pictures read choice (`PictureReading`), the Description instructions
+/// Pictures read choice (`PictureReading`), the sound before a description
+/// (`SoundEventRow`), the Description instructions
 /// field with how much of its room is used and its Reset to Default button
 /// (`PictureInstructions`), and a note on when the instructions are used.
 ///
@@ -36,6 +37,8 @@ struct PictureSettingsRows: View {
         ChoicePicker(Wording.readingLabel, selection: $settings.pictureReading, choices: Self.pictureReadingChoices)
             .accessibilityLabel(Wording.readingLabel)
             .accessibilityHint(Wording.readingHint)
+
+        SoundEventRow(event: .pictureDescription)
 
         TextField(Wording.instructionsLabel, text: $draft, axis: .vertical)
             .lineLimit(2...5)

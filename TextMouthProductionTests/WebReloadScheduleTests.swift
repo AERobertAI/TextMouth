@@ -414,8 +414,8 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         var outcome: WebReloadOutcome?
         let heard = await spoken { outcome = await model.reloadFromWeb(bookID: book.id, network: network, origin: .scheduled) }
 
-        let copy = try theKeptCopy(of: book, in: model)
-        XCTAssertEqual(outcome, .updated(updatedKeeping(copy)))
+        _ = try theKeptCopy(of: book, in: model)
+        XCTAssertEqual(outcome, .updated(Self.updatedKeepingACopy))
         XCTAssertEqual(heard, [], "TextMouth's own reload spoke")
     }
 
@@ -427,8 +427,8 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
 
         let heard = await spoken { await model.reloadFromWebSayingOutcome(bookID: book.id, network: network) }
 
-        let copy = try theKeptCopy(of: book, in: model)
-        XCTAssertEqual(heard, ["Checking the address…", updatedKeeping(copy)])
+        _ = try theKeptCopy(of: book, in: model)
+        XCTAssertEqual(heard, ["Checking the address…", Self.updatedKeepingACopy])
     }
 
     /// A library with the page of "/harbour", its text edited since; a
@@ -453,11 +453,9 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
     }
 
     /// What a reload of `libraryWithAnEditedPage` says: that the book was
-    /// updated, and that `copy` holds the edit.
-    private func updatedKeeping(_ copy: URL) -> String {
-        "“The Morning Ferry - Harbour Gazette” was updated from the web. "
-            + "Its earlier text was kept as \(copy.lastPathComponent), in the book's package."
-    }
+    /// updated, and where the edit is.
+    private static let updatedKeepingACopy = "“The Morning Ferry - Harbour Gazette” was updated from the web. "
+        + "A copy of the text was saved in Book Information under Kept Copies."
 
     // MARK: - The Reload Pop-Up
 

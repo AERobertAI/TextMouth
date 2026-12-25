@@ -107,7 +107,8 @@ final class SheetEscapeTests: XCTestCase {
     // MARK: - A Sheet Whose Cancel Does More Than Close
 
     /// In New from Text, Escape in the text or in the title asks before it gives the text up, as Cancel does (Q30), and closes a
-    /// sheet without text through Cancel.
+    /// sheet without text through Cancel. Each next Escape comes the moment the last question has closed, as from a key held down: it
+    /// asked nothing then, and neither did any Cancel after it. The last, with the keyboard in no field, is a press of Cancel itself.
     func testEscapeInNewFromTextAsksBeforeTheTextGoes() throws {
         let screen = NewFromTextModel(folderPath: "")
         screen.text = "A line to keep."
@@ -116,7 +117,7 @@ final class SheetEscapeTests: XCTestCase {
         try withSheetOnScreen(TextInputView(model: screen, onAdd: {}, onCancel: { cancels.record("Cancel") })) { sheet, content, stage in
             let title = try XCTUnwrap(editableTextFields(in: content).first, "New from Text has no title field")
             let text = try XCTUnwrap(descendants(of: content, as: NSTextView.self).first { $0.isEditable && !$0.isFieldEditor })
-            for (name, field) in [("the text", text), ("the title", title)] as [(String, NSView)] {
+            for (name, field) in [("the text", text), ("the title", title), ("no field", nil)] as [(String, NSView?)] {
                 XCTAssertTrue(sheet.makeFirstResponder(field), "\(name) took no keyboard")
                 try press(.escape, in: sheet)
 
@@ -250,10 +251,77 @@ final class SheetEscapeTests: XCTestCase {
                 let place = "field \(index + 1) of \(name)"
                 let before = presses?.calls.count ?? 0
                 XCTAssertTrue(window.makeFirstResponder(field) && isEditing(field, in: window), "The keyboard isn't in \(place)")
-                XCTAssertTrue(try pressKeyAsInASheet(.escape, in: hosting), "Escape in \(place) came to the window")
+                XCTAssertTrue(try pressKeyAsInASheet(.escape, in: hosting, passing: shortcuts), "Escape in \(place) came to the window")
                 // Long enough for a second press.
                 settleHostedView(hosting)
                 if let presses { XCTAssertEqual(presses.calls.count - before, 1, "presses of Cancel, from \(place)") }
+            }
+        }
+    }
+
+    // MARK: - As the Field Takes the Keyboard
+
+    /// SwiftUI hears which field has the keyboard only as its views are laid out. Escape can come before that: a sheet's field that waits
+    /// for VoiceOver takes the keyboard with the first key (B104), and a key can wait while the app is busy. It presses the sheet's own
+    /// Cancel, once, and the sheet stands. The sheet had closed itself.
+    func testEscapeAsTheFieldTakesTheKeyboardPressesTheSheetsOwnCancel() throws {
+        let presses = CallLog<String>()
+        try withSheetOnScreen(TwoFields(cancel: { presses.record("Cancel") })) { sheet, content, stage in
+            XCTAssertTrue(waitUntil { self.editableTextFields(in: content).count == 2 }, "The fields never came")
+            let field = try XCTUnwrap(editableTextFields(in: content).first)
+            let ways: [(String, () throws -> Void)] = [
+                ("the first key while the field waits for VoiceOver", {
+                    VoiceOverLanding.shared.markedElementAppeared(in: sheet, takesKeyboard: { sheet.makeFirstResponder(field) })
+                    try self.press(.escape, in: sheet)
+                }),
+                ("a key right behind the keyboard", {
+                    XCTAssertTrue(sheet.makeFirstResponder(field))
+                    try self.press(.escape, in: sheet)
+                }),
+                ("a key waiting behind Tab, from the other field", {
+                    XCTAssertTrue(sheet.makeFirstResponder(field))
+                    self.settleHostedView(content)
+                    try self.pressTogether([.tab, .escape], in: sheet)
+                }),
+            ]
+            for round in 1...5 {
+                for (way, pressEscape) in ways {
+                    XCTAssertTrue(sheet.makeFirstResponder(nil))
+                    settleHostedView(content)
+                    let before = presses.calls.count
+                    try pressEscape()
+                    settleHostedView(content)
+                    XCTAssertTrue(sheet.firstResponder is NSTextView, "No field has the keyboard, round \(round): \(way)")
+                    XCTAssertEqual(presses.calls.count - before, 1, "presses of Cancel, round \(round): \(way)")
+                    guard stage.stands else { return XCTFail("Escape closed the sheet, round \(round): \(way)") }
+                }
+            }
+        }
+    }
+
+    /// The same with no window shown. What else than the app's shortcuts gives SwiftUI its turn before the key is printed
+    /// (`ESCAPE_AT_ONCE`), not asserted: it is macOS's own, and tells what to change should another macOS fail here.
+    func testEscapeAtOnceIsTheViewsOwnBehindTheAppsShortcuts() throws {
+        let ways: [(name: String, before: (NSView) -> Void, shortcuts: KeyboardShortcutManager?)] = [
+            ("the app's shortcuts", { _ in }, shortcuts),
+            ("nothing", { _ in }, nil),
+            ("a layout", { $0.layoutSubtreeIfNeeded() }, nil),
+            ("a flush", { _ in CATransaction.flush() }, nil),
+            ("10 milliseconds", { _ in RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }, nil),
+        ]
+        for way in ways {
+            let presses = CallLog<String>()
+            let fields = TwoFields(cancel: { presses.record("Cancel") })
+            try withHostedView(fields, until: { self.editableTextFields(in: $0).count == 2 }) { hosting in
+                settleHostedView(hosting)
+                XCTAssertEqual(hosting.window?.makeFirstResponder(editableTextFields(in: hosting).first), true)
+                way.before(hosting)
+                let stands = try pressKeyAsInASheet(.escape, in: hosting, passing: way.shortcuts)
+                settleHostedView(hosting)
+                print("ESCAPE_AT_ONCE before_the_key=\(way.name) sheet_stands=\(stands) cancel_presses=\(presses.calls.count)")
+                guard way.shortcuts != nil else { return }
+                XCTAssertTrue(stands, "Escape came to the window")
+                XCTAssertEqual(presses.calls.count, 1, "presses of Cancel")
             }
         }
     }
@@ -349,15 +417,30 @@ final class SheetEscapeTests: XCTestCase {
     /// Presses `key` in `window` as TextMouth gets it from the keyboard: its shortcuts are asked first, as their monitor does, and
     /// what they leave the application hands on. To a window that isn't key, which the application might pass over, it goes directly.
     private func press(_ key: KeyEquivalent, in window: NSWindow) throws {
-        let event = try queuedKeyDown(key, in: window)
+        handOn(try queuedKeyDown(key, in: window), to: window)
+    }
+
+    /// Presses `keys` so fast that they wait in the application's queue together, and takes them out as its own loop does.
+    private func pressTogether(_ keys: [KeyEquivalent], in window: NSWindow) throws {
+        for key in keys { NSApp.postEvent(try XCTUnwrap(keyDown(key, in: window)), atStart: false) }
+        var left = keys.count
+        while left > 0 {
+            let next = NSApp.nextEvent(matching: .any, until: Date().addingTimeInterval(1), inMode: .default, dequeue: true)
+            let event = try XCTUnwrap(next, "\(left) keys never came out of the queue")
+            guard event.type == .keyDown else { NSApp.sendEvent(event); continue }
+            left -= 1
+            handOn(event, to: window)
+        }
+    }
+
+    /// Hands a key-down to the shortcuts, and what they leave to `window`.
+    private func handOn(_ event: NSEvent, to window: NSWindow) {
         guard !shortcuts.handleKeyEvent(event, before: nil, in: window) else { return }
         if window.isKeyWindow { NSApp.sendEvent(event) } else { window.sendEvent(event) }
     }
 
     /// The shortcuts, with the keys they have by default, which nobody hears.
-    private lazy var shortcuts = KeyboardShortcutManager(
-        userDefaults: makeSandboxedPreferences("sheet-escape"), installsEventMonitor: false, notificationCenter: NotificationCenter()
-    )
+    private lazy var shortcuts = quietShortcuts("sheet-escape")
 }
 
 /// Whether a test's sheet stands, and how often something closed it other than the test.
@@ -382,6 +465,22 @@ private final class SheetStage: ObservableObject {
             self.closings += 1
             if self.goesWhenClosed { self.stands = false }
         })
+    }
+}
+
+/// A sheet with two fields and a Cancel that does no more than tell of it.
+private struct TwoFields: View {
+    /// What Cancel does.
+    let cancel: () -> Void
+
+    var body: some View {
+        VStack {
+            TextField("First", text: .constant("Words"))
+            TextField("Second", text: .constant(""))
+            Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
+        }
+        .frame(width: 300, height: 140)
+        .escapeInFieldsPressesCancel()
     }
 }
 

@@ -62,7 +62,7 @@ The agent:
 2. Reads its inbox (`bbs inbox <slug> --unread`) before every commit, train request, and report.
    It posts a `commit` notice after each commit (`--topic "$(git log -1 --format='%h %s')"`), a `finding` with `--file <path>` for a problem in files it does not own (never fixing it), and a `question` when a decision touches another agent's work.
    It ends with `done: <branch>` and `bbs release <slug> --all`; posts are short, and the board's topic limit is 200 characters.
-   In `Issues/` it changes only the issue assigned to it: comments, and the status in-progress or blocked (`issuelib comment ID TEXT --as <slug>`).
+   In `Issues/` it may comment on any existing issue (`issuelib comment ID TEXT --as <slug>`), and set its own in-progress or blocked.
 3. Tests through the build train and never builds on its own: it commits, runs `make typecheck-tests REF=<commit>`, and queues `python3 -I Scripts/agents/build-train.py request --agent <slug> --branch <branch> --classes <A,B> --areas <x,y>`, naming everything its change could break.
    A new screen needs an interface test that opens and leaves it: one without closed by itself.
    It waits with one background `python3 -I Scripts/agents/wait-for-result.py --agent <slug>`.

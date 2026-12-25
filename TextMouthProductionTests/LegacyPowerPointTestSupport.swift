@@ -42,8 +42,8 @@ struct PPTDeckBuilder {
         case textbox(Text, placeholder: Int? = nil, isHidden: Bool = false)
         /// A picture with a description, or a plain shape with one.
         case described(String?, isPicture: Bool = true)
-        /// A group of shapes.
-        case group([Shape])
+        /// A group of shapes, with the group's own description.
+        case group([Shape], description: String? = nil)
         /// A table: a group marked as one, with a text shape for each cell
         /// placed by `left` and `top`, written in the order given, after
         /// `borderLines` shapes that have a place and no text box, as the
@@ -227,8 +227,11 @@ struct PPTDeckBuilder {
                 strings: description.map { [(0x0381, $0)] } ?? [], type: PPTRecordType.shapeProperties
             )
             return container(PPTRecordType.shapeContainer, shapeRecord(type: 75) + table)
-        case .group(let shapes):
-            let own = container(PPTRecordType.shapeContainer, record(0xF009, version: 1, [UInt8](repeating: 0, count: 16)) + shapeRecord(type: 0))
+        case .group(let shapes, let description):
+            let words = description.map { properties(simple: [], strings: [(0x0381, $0)], type: PPTRecordType.shapeProperties) } ?? []
+            let own = container(
+                PPTRecordType.shapeContainer, record(0xF009, version: 1, [UInt8](repeating: 0, count: 16)) + shapeRecord(type: 0) + words
+            )
             return container(PPTRecordType.groupContainer, own + shapes.flatMap { shapeRecords($0) })
         case .table(let cells, let borderLines):
             // The group's own shape says it is a table, in its third property set.
