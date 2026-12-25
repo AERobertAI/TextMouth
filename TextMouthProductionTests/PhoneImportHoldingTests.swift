@@ -68,15 +68,6 @@ final class PhoneImportHoldingTests: XCTestCase {
         )
     }
 
-    /// An Inbox file is removed only once it has been there for the grace,
-    /// so a file just arriving is never taken from under its call.
-    func testInboxFilesAreSweptAfterTheirGrace() {
-        let now = Date(timeIntervalSinceReferenceDate: 10_000)
-        XCTAssertFalse(PhoneImportHolding.sweepsInboxFile(addedAt: now.addingTimeInterval(-1), at: now))
-        XCTAssertTrue(PhoneImportHolding.sweepsInboxFile(addedAt: now.addingTimeInterval(-PhoneImportHolding.inboxGrace), at: now))
-        XCTAssertTrue(PhoneImportHolding.sweepsInboxFile(addedAt: nil, at: now))
-    }
-
     // MARK: - The Record
 
     /// The record survives a write and a read, as it must across a kill.

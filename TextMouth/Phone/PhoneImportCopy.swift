@@ -522,8 +522,8 @@ final class PhoneImportCopyRun {
     private var stallWatch: PhoneImportStallWatch?
     /// Why the run is ending early, set before the coordinator is cancelled.
     private var endingReason: Outcome?
-    /// The copies made so far, in order.
-    private var copies: [URL] = []
+    /// The copies made so far, in the order of `sources`.
+    private(set) var copies: [URL] = []
     /// The items, once planned.
     private var items: [PhoneImportCopyItem] = []
     /// The scratch folder of each item, once planned (`PhoneImportCopyPlan.copyPlaces(forItemsNamed:)`).

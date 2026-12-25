@@ -78,11 +78,21 @@ private struct PhoneLibraryErrorAlert: ViewModifier {
     @ObservedObject var library: LibraryViewModel
 
     func body(content: Content) -> some View {
+        // Files another app sent that stay here, though not in the library (B274).
+        let files = library.errorFiles
         content
             .alert(library.errorTitle ?? PhoneAppWording.errorTitle, isPresented: $library.showError) {
-                Button(PhoneAppWording.errorDismiss, role: .cancel) {}
+                if files.isEmpty {
+                    Button(PhoneAppWording.errorDismiss, role: .cancel) {}
+                } else {
+                    Button(LibraryIndexRecoveryText.tryAgainTitle) { PhoneImportCopier.shared.tryAgain(files) }
+                    Button(RecentlyDeletedWording.remove, role: .destructive) { PhoneImportCopier.shared.removeSentFiles(files) }
+                    Button(PhoneImportWording.keep, role: .cancel) {}
+                }
             } message: {
-                Text(library.errorMessage ?? PhoneAppWording.unknownError)
+                Text(PhoneImportWording.alertMessage(
+                    library.errorMessage ?? PhoneAppWording.unknownError, keeping: files.map(\.lastPathComponent)
+                ))
             }
     }
 }

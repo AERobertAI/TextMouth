@@ -38,11 +38,6 @@ struct PhoneImportHolding: Equatable {
     /// a copy still waits to be read. A few seconds is far longer than that.
     static let quietPeriod: TimeInterval = 5
 
-    /// How long a file must have been in `Documents/Inbox` before a sweep
-    /// removes it, so that a file the system has just put there, for a call
-    /// that hasn't reached the app yet, is never taken from under it.
-    static let inboxGrace: TimeInterval = 60
-
     /// The files another app sent while the library couldn't take them yet,
     /// oldest first.
     private(set) var heldFiles: [URL] = []
@@ -78,7 +73,7 @@ struct PhoneImportHolding: Equatable {
         lastHandOff = date
     }
 
-    /// Whether the scratch copies and the Inbox may be swept at `date`: only
+    /// Whether the scratch copies may be swept at `date`: only
     /// when the library imports nothing, no question waits, nothing is being
     /// copied, nothing is held, and the last hand-off is `quietPeriod` old.
     func sweepDecision(isImporting: Bool, hasQuestion: Bool, isCopying: Bool, at date: Date) -> SweepDecision {
@@ -86,15 +81,6 @@ struct PhoneImportHolding: Equatable {
         guard let lastHandOff else { return .now }
         let quiet = date.timeIntervalSince(lastHandOff)
         return quiet >= Self.quietPeriod ? .now : .after(Self.quietPeriod - quiet)
-    }
-
-    /// Whether a sweep at `date` removes an Inbox file put there at `added`:
-    /// once it has been there for `inboxGrace`. A file whose time isn't
-    /// known is removed, as the sweep's moment already means nothing waits
-    /// for it.
-    static func sweepsInboxFile(addedAt added: Date?, at date: Date) -> Bool {
-        guard let added else { return true }
-        return date.timeIntervalSince(added) >= inboxGrace
     }
 }
 
@@ -121,6 +107,11 @@ struct PhoneImportRecord: Codable, Equatable {
         var copyPath: String?
         /// Absent in older records and for unfinished imports.
         var finished: FinishedArchive?
+        /// The name, in the Inbox, of the file another app sent; absent for
+        /// one that was picked (B274).
+        var sentFile: String?
+        /// True once the library had all that the sent file holds.
+        var cameIn: Bool?
     }
 
     /// The record's file name, in its folder.
@@ -164,6 +155,29 @@ struct PhoneImportRecord: Codable, Equatable {
         try? record.save(to: file)
     }
 
+    /// Notes in the record at `file` that the library has all that the scratch
+    /// copy `copy` holds, whose sent file goes once the import is over.
+    static func noteCameIn(_ copy: URL, in file: URL) {
+        guard var record = load(from: file),
+              let index = record.entries.firstIndex(where: { $0.copyPath == copy.path }) else { return }
+        record.entries[index].cameIn = true
+        try? record.save(to: file)
+    }
+
+    /// The names of the sent files that a close left in the Inbox though the
+    /// library, whose books came from `importedPaths`, has all they hold.
+    func sentFilesInLibrary(importedPaths: Set<String>) -> [String] {
+        entries.filter { $0.cameIn == true && $0.copyPath.map(importedPaths.contains) == true }.compactMap(\.sentFile)
+    }
+
+    /// Takes out the items a close stopped whose sent file `isHere`, by its
+    /// name: they are offered again, where the others can only be added again.
+    mutating func takeStoppedSentFiles(importedPaths: Set<String>, isHere: (String) -> Bool) -> [Entry] {
+        let taken = stopped(importedPaths: importedPaths).filter { $0.sentFile.map(isHere) == true }
+        entries.removeAll(where: taken.contains)
+        return taken
+    }
+
     /// Leaves out what a close stopped once the listener has added it again
     /// themselves: "Add it again" would ask for what they just did. Known by
     /// its name, since the copy is another. What an archive brought in is
@@ -193,11 +207,15 @@ struct PhoneImportRecord: Codable, Equatable {
     /// being those books' `sourceFilePath`s. A completed archive has
     /// its own report even when the books name their individual files.
     func stoppedNames(importedPaths: Set<String>) -> [String] {
+        stopped(importedPaths: importedPaths).map(\.name)
+    }
+
+    /// The entries `stoppedNames(importedPaths:)` names.
+    private func stopped(importedPaths: Set<String>) -> [Entry] {
         entries.filter { entry in
-            guard entry.finished == nil else { return false }
+            guard entry.finished == nil, entry.cameIn != true else { return false }
             guard let copyPath = entry.copyPath else { return true }
             return !importedPaths.contains(copyPath)
         }
-        .map(\.name)
     }
 }

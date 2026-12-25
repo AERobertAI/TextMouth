@@ -165,6 +165,7 @@ extension LibraryViewModel {
     /// beside selected audio that cannot use it keeps the attachment advice.
     private func chosenBookSources(_ urls: [URL]) -> [URL] {
         let sources = TranscriptPairing.bookSources(urls)
+        sources.unmatched.forEach { endImport(of: $0, cameIn: false) }
         if let notice = TranscriptPairing.unmatchedNotice(sources.unmatched.map(\.lastPathComponent)) {
             presentAlert(notice, title: TranscriptionWording.attachCommandTitle)
         }
@@ -373,6 +374,7 @@ extension LibraryViewModel {
                 DispatchQueue.main.sync {
                     if let listedBookID = self.listedBookID(for: source) {
                         isListed = true
+                        self.endImport(of: url, cameIn: true)
                         // Nothing is imported: the book opens instead, or
                         // the alert says why nothing was.
                         progress.clear()
@@ -389,9 +391,10 @@ extension LibraryViewModel {
                     self.completePackageImport(
                         imported, openAfterImport: opensReader, toFolder: folderPath, request: request
                     )
+                    self.endImport(of: url, cameIn: true)
                 }
             } catch {
-                DispatchQueue.main.async { self.presentImportError(error) }
+                DispatchQueue.main.async { self.presentImportError(error, importing: url) }
             }
         }
     }
@@ -851,7 +854,10 @@ extension LibraryViewModel {
                 // added, and nothing more is said, unless the overlay's
                 // Cancel took the question away.
                 ImportCancellation.log(url.lastPathComponent, stopped: "at its question")
-                DispatchQueue.main.async { self.endCancelledImport() }
+                DispatchQueue.main.async {
+                    self.endImport(of: url, cameIn: false)
+                    self.endCancelledImport()
+                }
             } catch is ImportCancelled {
                 // Cancelled while the RAR archive was unpacked: said as a ZIP
                 // batch cancelled while it was extracted is.
@@ -861,7 +867,7 @@ extension LibraryViewModel {
                         originalURL: url, folderPath: folderPath, request: request)
                 }
             } catch {
-                DispatchQueue.main.async { self.presentImportError(error) }
+                DispatchQueue.main.async { self.presentImportError(error, importing: url) }
             }
         }
     }
@@ -920,7 +926,7 @@ extension LibraryViewModel {
                         self.completeSingleImportedBook(imported, originalURL: source, request: request)
                     }
                 } catch {
-                    DispatchQueue.main.async { self.presentImportError(error) }
+                    DispatchQueue.main.async { self.presentImportError(error, importing: source) }
                 }
             }
         }
@@ -1055,6 +1061,8 @@ extension LibraryViewModel {
         request: ImportRequest = ImportRequest()
     ) {
         let book = imported.book
+        // A book with parts missing says that its original was kept.
+        endImport(of: originalURL, cameIn: !imported.keepsOriginal)
         // VoiceOver hears the end of the import (FR10), and how the naming
         // of a talking book's chapters went (FMT63), once the book is in the
         // library: a duplicate's new copy is asked about and may be
@@ -1149,6 +1157,9 @@ extension LibraryViewModel {
             nonBookFiles: result.nonBookFiles
         )
         progressResult.notices.forEach { $0.log() }
+        // An archive stays that holds more than came in, or no book at all.
+        let foundNothing = progressResult.foundNoNewBook && progressResult.skippedDuplicates == 0
+        let kept = endImport(of: originalURL, cameIn: !result.keepsOriginal && !foundNothing)
         var end = importProgress.endHoldingAnnouncement(.batch(progressResult))
         // Count only accepted books in the alert too. A matching book
         // can arrive between the archive's snapshot and insertion.
@@ -1157,12 +1168,14 @@ extension LibraryViewModel {
             // library, so the title says what the batch left out.
             presentAlert(
                 failureSummary,
-                title: ImportProgressWording.zipAlertTitle(for: result, addedBooks: acceptedBooks.count)
+                title: ImportProgressWording.zipAlertTitle(for: result, addedBooks: acceptedBooks.count),
+                keeping: kept
             )
         } else if progressResult.foundNoNewBook {
             presentAlert(
                 ImportProgressWording.nothingImported(from: originalURL.lastPathComponent, result: progressResult),
-                title: ImportProgressWording.nothingImportedTitle
+                title: ImportProgressWording.nothingImportedTitle,
+                keeping: kept
             )
         }
         if !result.keepsOriginal, !result.tookOnlyPartOfABook,
@@ -1199,8 +1212,10 @@ extension LibraryViewModel {
 
     /// Tells the reader why an import failed: the library's alert says why,
     /// and a listener in another window, who does not hear it come up, hears
-    /// that it failed (FR10).
-    private func presentImportError(_ error: Error) {
+    /// that it failed (FR10). `source` is the file that failed, which stays on
+    /// the iPhone if another app sent it, whatever ended its import (B274).
+    private func presentImportError(_ error: Error, importing source: URL? = nil) {
+        let kept = source.map { endImport(of: $0, cameIn: false) } ?? []
         // An import the reader cancelled (the Cancel button killed the
         // conversion it was waiting on) is no failure, and has nothing to
         // alert.
@@ -1210,9 +1225,9 @@ extension LibraryViewModel {
         }
         #if os(iOS)
         // The phone's alert for a failed import is titled as the spec asks.
-        presentAlert(error.localizedDescription, title: ImportProgressWording.nothingImportedTitle)
+        presentAlert(error.localizedDescription, title: ImportProgressWording.nothingImportedTitle, keeping: kept)
         #else
-        presentAlert(error.localizedDescription)
+        presentAlert(error.localizedDescription, keeping: kept)
         #endif
         tellEnd(importProgress.endHoldingAnnouncement(.failure))
     }

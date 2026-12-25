@@ -5,6 +5,7 @@ Part of [TextMouth's documentation](../../README.md).
 
 Of this tab, the iPhone's Settings has Sync, Removal Behavior, and a Storage section, after Removal Behavior.
 That section has Library Statistics, Library Maintenance, and Audio Editing.
+[Files Not Imported](import-progress-and-errors.md#a-file-sent-to-the-iphone-that-wasnt-imported) follows the statistics when a file sent to the iPhone could not be imported.
 Share Logs…, in its About section, stands for the Logs group (see [Library logs](library-logs.md#choosing-where-the-logs-go)).
 Its library stays in the app's own folder, which the Files app doesn't show.
 Storage Directory and Import Behavior are not built for it yet, except the switch for originals of converted audio (see Import Behavior, below).

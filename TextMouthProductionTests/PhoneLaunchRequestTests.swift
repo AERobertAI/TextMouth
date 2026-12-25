@@ -91,6 +91,20 @@ final class PhoneLaunchRequestTests: XCTestCase {
         XCTAssertTrue(debug.contains("PhoneLaunchRequest.holdsSearches(ProcessInfo.processInfo.environment)"))
     }
 
+    /// Only a launch that asked for a sandbox takes another folder for its Inbox, whose files it removes, and only in the
+    /// iPhone's debug build (B274).
+    func testOnlyASandboxedLaunchHasAnInboxOfItsOwn() throws {
+        let key = "TEXTMOUTH_UI_INBOX"
+        XCTAssertEqual(PhoneLaunchRequest.inbox(["TEXTMOUTH_UI_TEST": "1", key: "/tmp/sent"])?.path, "/tmp/sent")
+        XCTAssertNil(PhoneLaunchRequest.inbox([key: "/tmp/sent"]), "no sandbox")
+        for value in ["", "sent"] {
+            XCTAssertNil(PhoneLaunchRequest.inbox(["TEXTMOUTH_UI_TEST": "1", key: value]), value)
+        }
+        let copier = try Self.source("Platform/iOS/Services/PhoneImportCopier.swift")
+        let folder = try Self.text(from: "private static var inboxFolder: URL? {", upTo: "#endif", in: copier)
+        XCTAssertTrue(folder.contains("#if DEBUG\n        if let folder = PhoneLaunchRequest.inbox("))
+    }
+
     /// The formatted text's page is made longer only for a launch that asked for a sandbox and gave a length (FR95), and
     /// only by the iPhone's debug build.
     func testOnlyASandboxedLaunchShowsALongerFormattedPage() throws {

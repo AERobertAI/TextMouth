@@ -58,6 +58,9 @@ import TextMouthBase
 /// With `heldSearchVariable`, Search Library's searches go on until they are stopped, so that a UI test has the time to
 /// stop one (FR123).
 ///
+/// With `inboxVariable`, the folder named stands for the app's Inbox, where iOS puts what another app sends, so that a UI
+/// test sees what becomes of a file whose import fails (B274).
+///
 /// From a Mac's shell, `xcrun simctl launch` passes each variable with the
 /// prefix `SIMCTL_CHILD_`, as in `SIMCTL_CHILD_TEXTMOUTH_UI_TEST=1`.
 enum PhoneLaunchRequest {
@@ -141,6 +144,15 @@ enum PhoneLaunchRequest {
     /// Whether `environment` asks for searches that go on, in a sandbox alone.
     static func holdsSearches(_ environment: [String: String]) -> Bool {
         runsInSandbox(environment) && environment[heldSearchVariable] == "1"
+    }
+
+    /// An absolute path: the folder that stands for the app's Inbox (B274).
+    static let inboxVariable = "TEXTMOUTH_UI_INBOX"
+
+    /// The folder `environment` gives in place of the Inbox, in a sandbox alone. TextMouth removes files from it.
+    static func inbox(_ environment: [String: String]) -> URL? {
+        guard let path = sandboxText(inboxVariable, environment), path.hasPrefix("/") else { return nil }
+        return URL(fileURLWithPath: path, isDirectory: true)
     }
 
     /// A whole number: the most of a chapter the formatted text shows at once, in place of a listener's 200,000 characters,

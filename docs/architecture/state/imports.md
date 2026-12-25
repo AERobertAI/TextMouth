@@ -157,6 +157,23 @@ An entry in `PhoneImport/importing.json` can hold `finished` with counts for `im
 If a folder question outlives the process, startup can report that result and exclude completed copies from the request to add missing files again.
 Older records omit the field.
 
+## Files sent to the iPhone
+<!-- id: phone-sent-files; keys: Inbox, AirDrop, B274, importEnded, errorFiles, sentFile, cameIn; src: TextMouth/Phone/PhoneSentFiles.swift, TextMouth/Phone/PhoneImportHolding.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
+
+iOS puts a file sent by another app in `Documents/Inbox`, and only its scratch copy is imported.
+`PhoneSentFiles` decides when the file itself can go.
+
+- `LibraryViewModel.importEnded` hears how the import of each source ended, and whether the library has all it holds.
+  A book with parts missing and an archive with `ZipImportResult.keepsOriginal` count as not whole, since their alerts say that the original was kept.
+- Once nothing imports and no question waits, `settle()` names the files that can be removed.
+  A file no import told of, such as a playlist's track, goes only if every import of the files sent with it was whole.
+- Everything else in the Inbox stays and is published as `PhoneImportCopier.keptFiles` for Settings.
+  There is no other list, so no file can be there unseen.
+- `presentAlert(_:title:keeping:)` hands the files to the library's alert as `errorFiles`, which gives it Try Again, Remove and Keep.
+- `importing.json` keeps `sentFile`, the name in the Inbox, and `cameIn`.
+  At the next launch a file goes only if its import was whole and the library lists its book.
+  One whose import was stopped is offered in the alert.
+
 ## Packages and originals
 <!-- id: packages-originals; keys: tmb, package import, reinstate, original file, Trash, ID collision, add back, B141; src: TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Models/RemovedFromLibraryMarker.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/Parsers/PackageFileNames.swift, TextMouth/Services/LegacyBookMigration.swift -->
 
