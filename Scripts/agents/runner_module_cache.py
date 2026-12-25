@@ -65,6 +65,11 @@ CACHE_FOLDERS = ("ModuleCache.noindex", "SDKStatCaches.noindex",
 MODULEMAP_IN_DEVELOPER_DIR = "Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/clang/include/module.modulemap"
 # The words of Clang's error for a module built before a file changed. A log holding it failed for the cache, not for the code.
 STALE_MARKER = "has been modified since the module file"
+# Clang's other wording for a stale precompiled module (e.g. signature mismatch after a toolchain or header change):
+# "fatal error: module file '.../Darwin-....pcm' is out of date and needs to be rebuilt: ...". Since TL08 a located
+# fatal error counts as an error of its file unless cache_failure recognizes it (TL74).
+OUT_OF_DATE_MODULE = re.compile(r"(?:module file|\.pcm)[^\n]*is out of date and needs to be rebuilt")
+OUT_OF_DATE_MARKER = "module file ... is out of date and needs to be rebuilt"
 # The other failure of a restored cache: a precompiled module the build database still claims is not on disk (hand runs
 # 44025566537 and 44039539045, train 1117-1219, and a race in TextMouthBrailleLibrary.c in train 1117-0527), which Clang
 # words "fatal error: module file '.../_Builtin_stddef-....pcm' not found". "No such module 'X'" (a real import error) and
@@ -231,11 +236,14 @@ def is_stale_module_error(text):
 
 def cache_failure(text):
     """The words naming how a restored module cache failed the build whose log (or error line) is `text`: STALE_MARKER for
-    a module built before a file changed, MISSING_MARKER for a precompiled module that is not there, MISSING_SCAN_MARKER for
-    a dependency scan that is not there, or None when the text holds none of them (a real compile error). The one test of a
-    log that the iPhone build's retry and summary share (run-on-runner.py still looks only for the stale kind)."""
+    a module built before a file changed, OUT_OF_DATE_MARKER for one Clang says is out of date and needs to be rebuilt,
+    MISSING_MARKER for a precompiled module that is not there, MISSING_SCAN_MARKER for a dependency scan that is not there,
+    or None when the text holds none of them (a real compile error). The one test of a log that the iPhone build's retry
+    and summary share (run-on-runner.py still looks only for the stale kind)."""
     if is_stale_module_error(text):
         return STALE_MARKER
+    if OUT_OF_DATE_MODULE.search(text):
+        return OUT_OF_DATE_MARKER
     if MISSING_MODULE.search(text):
         return MISSING_MARKER
     return MISSING_SCAN_MARKER if MISSING_SCAN.search(text) else None
