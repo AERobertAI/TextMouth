@@ -17,7 +17,7 @@ final class PictureNoteTests: XCTestCase {
     /// The sound the tests mix in.
     private static let sound = PictureNoteSound(name: BundledSound.highTone.rawValue, volume: 0.5)
     /// The sample rate the fakes write at.
-    private static let sampleRate = 22_050.0
+    private nonisolated static let sampleRate = 22_050.0
 
     /// A chapter with a picture its author described, in a sentence, then one
     /// the computer described, then one with nothing to say of it.
@@ -434,8 +434,9 @@ private final class SilentSpeechWriter: SpeechBufferWriting, @unchecked Sendable
         onFinish: @escaping @Sendable () -> Void,
         onCancel: @escaping @Sendable () -> Void
     ) {
-        written.withLock { $0.append(utterance.speechString) }
-        let frames = AVAudioFrameCount(utterance.speechString.utf16.count * Self.framesPerUnit)
+        let words = utterance.speechString
+        written.withLock { $0.append(words) }
+        let frames = AVAudioFrameCount(words.utf16.count * Self.framesPerUnit)
         guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1),
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: max(1, frames)) else { return onCancel() }
         buffer.frameLength = frames
