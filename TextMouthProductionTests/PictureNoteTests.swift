@@ -188,6 +188,18 @@ final class PictureNoteTests: XCTestCase {
 
     // MARK: - Direct Speech
 
+    /// Two pictures inside a stretch that a substitution rewrote can have
+    /// their places in the speech out of order, or one place: each place has
+    /// one mark, and the speech is whole.
+    func testMarksMayComeOutOfOrder() {
+        let speech = TextTransformation(modifiedText: "A pier.", offsetMaps: [])
+        for offsets in [[5, 2], [2, 5, 5], [2, 2, 5]] {
+            let marked = PictureNoteMark.marking(speech, at: offsets)
+            XCTAssertEqual(marked.modifiedText, "A \(Self.mark)pie\(Self.mark)r.", "\(offsets)")
+            XCTAssertEqual((0...9).map(marked.offsetMap.toOriginal), [0, 1, 2, 2, 3, 4, 5, 5, 6, 7], "\(offsets)")
+        }
+    }
+
     /// The sound is asked for as each description's utterance starts, and at
     /// no other's start; a start in the middle of a description asks for none.
     func testDirectSpeechPlaysTheSoundAsADescriptionStarts() throws {

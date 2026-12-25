@@ -66,8 +66,13 @@ enum PictureNoteMark {
     /// its text in order, as one more stage of its map. A place where a mark
     /// went in maps to the mark, so that speech started at a description
     /// starts with its sound.
+    ///
+    /// The offsets may come in any order, and more than one at a place, once
+    /// they have followed the text through a substitution that rewrote what
+    /// stood around two pictures: each place has one mark.
     static func marking(_ speech: TextTransformation, at offsets: [Int]) -> TextTransformation {
         guard !offsets.isEmpty else { return speech }
+        let offsets = Set(offsets).sorted()
         let text = speech.modifiedText
         var marked = ""
         var copied = text.startIndex
