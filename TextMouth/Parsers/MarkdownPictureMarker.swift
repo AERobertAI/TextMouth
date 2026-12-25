@@ -166,3 +166,12 @@ package struct PictureLine: Equatable, Hashable, Sendable {
         characterOffset..<(characterOffset + length)
     }
 }
+
+package extension Sequence<PictureLine> {
+    /// The places of the notes that a picture has no description (FR62), in
+    /// order. They are TextMouth's own words and none of the book's: another
+    /// reading of it has none, or has them in another language.
+    var noteRanges: [Range<Int>] {
+        filter { $0.source == .undescribed }.map(\.range)
+    }
+}

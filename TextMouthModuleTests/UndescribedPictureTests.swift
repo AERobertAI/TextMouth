@@ -216,6 +216,25 @@ final class UndescribedPictureTests: XCTestCase {
         XCTAssertEqual(chapter.headings.map(\.text), ["Moorings"])
     }
 
+    /// A contents entry that names the picture above a heading makes no second
+    /// row beside that heading's, as when the picture was silent. An entry for
+    /// a picture with no heading right below has its own, as has one above a
+    /// described picture.
+    func testANoteDoesNotPartAContentsEntryFromItsHeading() throws {
+        let entry = MarkdownHeadingAnnotation(level: 1, text: "Tides, from the contents").markdown
+        let chart = MarkdownHeadingAnnotation(level: 1, text: "Chart").markdown
+        for (markdown, rows) in [
+            ("\(entry)\n\n![](<a.png>)\n\n# Tides\n\nWords.", ["Tides"]),
+            ("Before.\n\n\(entry)\n\n![](<a.png>)\n\n![](<b.png>)\n\n# Tides\n\n![](<c.png>)", ["Tides"]),
+            ("\(chart)\n\n![](<a.png>)\n\nWords.\n\n# Tides", ["Chart", "Tides"]),
+            ("\(chart)\n\n![](<a.png>)\n\n\(entry)\n\n![](<b.png>)\n\n# Tides", ["Chart", "Tides"]),
+            ("\(entry)\n\n![Pier](<a.png>)\n\n# Tides", ["Tides, from the contents", "Tides"]),
+        ] {
+            let chapter = try MarkdownDocParser.parseChapter(markdown: noted(markdown), title: "", includeNavigationHeadings: true)
+            XCTAssertEqual(chapter.headings.map(\.text), rows, markdown)
+        }
+    }
+
     // MARK: - An Office Document's Pictures
 
     /// What an office reader makes of a picture without words: nothing for a

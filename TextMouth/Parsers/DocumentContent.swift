@@ -231,10 +231,10 @@ package struct Chapter {
     /// picture has no description (FR62) is TextMouth's own, and doesn't count.
     package var holdsText: Bool {
         var start = text.startIndex
-        for note in pictures where note.source == .undescribed {
-            let end = max(start, text.index(atUTF16Offset: note.range.lowerBound))
+        for note in pictures.noteRanges {
+            let end = max(start, text.index(atUTF16Offset: note.lowerBound))
             if text[start..<end].contains(where: { !$0.isWhitespace }) { return true }
-            start = max(end, text.index(atUTF16Offset: note.range.upperBound))
+            start = max(end, text.index(atUTF16Offset: note.upperBound))
         }
         return text[start...].contains { !$0.isWhitespace }
     }
