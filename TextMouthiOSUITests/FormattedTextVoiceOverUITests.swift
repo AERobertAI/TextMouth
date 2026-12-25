@@ -263,9 +263,9 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
 
     /// The time VoiceOver takes in one page of `characters` characters, which the app is asked to show whole: a listener's
     /// app shows 200,000 at most (`FormattedTextFollowPolicy.maximumWindowLength`). Writes the seconds from the press of
-    /// Show text as until the page's words are there, and those of `timedMoves` moves from paragraph to paragraph, as one
-    /// `VOPROBE formatted-size` line. The book stays paused. It asserts only that VoiceOver got through the moves: the
-    /// numbers are for reading, each size beside the shortest.
+    /// Show text as until the test finds the page's words, XCTest's own reading of the page among them, and those of
+    /// `timedMoves` moves from paragraph to paragraph, as one `VOPROBE formatted-size` line. The book stays paused. It
+    /// asserts only that VoiceOver got through the moves: the numbers are for reading, each size beside the shortest.
     private func timeVoiceOver(inAPageOf characters: Int) throws {
         guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
         let (service, record) = try voiceOver(place: "formatted-size")
@@ -305,19 +305,15 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
         try timeVoiceOver(inAPageOf: 20_000)
     }
 
-    /// VoiceOver's time in a page of about 1 MB.
-    func testVoiceOversTimeInAPageOfOneMegabyte() throws {
+    /// VoiceOver's time in the longest page the app shows today.
+    func testVoiceOversTimeInTheLongestPageShownToday() throws {
+        try timeVoiceOver(inAPageOf: 200_000)
+    }
+
+    /// VoiceOver's time in a page of about 1 MB, a long book whole. A longer one would time XCTest and not VoiceOver: to
+    /// find an element it reads every paragraph of the page, 9,000 of them here.
+    func testVoiceOversTimeInALongBooksPage() throws {
         try timeVoiceOver(inAPageOf: 1_000_000)
-    }
-
-    /// VoiceOver's time in a page of about 5 MB.
-    func testVoiceOversTimeInAPageOfFiveMegabytes() throws {
-        try timeVoiceOver(inAPageOf: 5_000_000)
-    }
-
-    /// VoiceOver's time in a page of about 10 MB.
-    func testVoiceOversTimeInAPageOfTenMegabytes() throws {
-        try timeVoiceOver(inAPageOf: 10_000_000)
     }
 
     // MARK: - The Paragraph Marked at a Pause (B58)

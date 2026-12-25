@@ -10,10 +10,10 @@ import XCTest
 /// 10,000,000 characters, the time to write and to load a page, the round
 /// trip of a highlight update, the Swift side's time for the ranges, and the
 /// memory of the web content process. 3,400,000 is the size of the largest
-/// chapter in the user's library, and one, five, and ten million are whole
-/// books in one page (FR95); the time VoiceOver takes in those is measured on
-/// the iPhone (`FormattedTextVoiceOverUITests`), since a runner's Mac shows no
-/// web page's tree.
+/// chapter in the user's library, and ten million is more than a whole book in
+/// one page needs (FR95); the time VoiceOver takes in a long page is measured
+/// on the iPhone (`FormattedTextVoiceOverUITests`), since a runner's Mac shows
+/// no web page's tree.
 ///
 /// It runs on GitHub only, so no page of millions of characters loads on the
 /// development Mac. It prints one `FORMATTED_MEASURE` line a size and
@@ -22,7 +22,7 @@ import XCTest
 @MainActor
 final class FormattedTextMeasurementTests: XCTestCase {
     /// The sizes measured, in characters.
-    private static let sizes = [20_000, 200_000, 1_000_000, 3_400_000, 5_000_000, 10_000_000]
+    private static let sizes = [20_000, 200_000, 1_000_000, 3_400_000, 10_000_000]
 
     /// A chapter of about `characters` characters: paragraphs of six
     /// sentences, a heading every twenty paragraphs.

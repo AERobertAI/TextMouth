@@ -6,9 +6,10 @@ import XCTest
 ///
 /// TextMouth asks VoiceOver for nothing when a page turns, so what a test hears is what VoiceOver does by itself. Every turn
 /// is one try, written as a `VOPROBE formatted-page-turn` or `VOPROBE formatted-next-page` line, with VoiceOver's place
-/// before it and after it. Sixty tries without a failure rule out what happens once in twenty times
-/// (`docs/developer/testing-voiceover.md`, "A run that settles its question"): by estimate two launches of the first test
-/// and three of the second, over which the summary lines' counts are added up.
+/// before it and after it. Sixty tries without a failure rule out what happens once in twenty times, and thirty what happens
+/// once in ten (`docs/developer/testing-voiceover.md`, "A run that settles its question"). One launch has no time for so
+/// many, so each test is run in three launches and the summary lines' counts are added up; a launch with fewer than a third
+/// of its tries fails.
 final class FormattedTextPagesVoiceOverUITests: TextMouthUITestCase {
     /// How many pages the book has: more than a test turns.
     static let pageCount = 90
@@ -17,8 +18,12 @@ final class FormattedTextPagesVoiceOverUITests: TextMouthUITestCase {
     /// first.
     static let text = (1...pageCount).map { "Leaf \($0) is one short page of this book." }.joined(separator: "\n\n\u{0C}") + "\n"
 
-    /// How long each test turns pages, in seconds: the rest of the probe's budget is for the launch and the last reading.
-    static let turningSeconds: TimeInterval = 150
+    /// The most tries one launch makes, if its time allows: with three launches, more than either test needs.
+    static let mostTries = 30
+
+    /// The seconds of the probe's budget (`VoiceOverProbeRecord.secondsLeft`) that are kept from the tries for the last
+    /// reading of VoiceOver's place.
+    static let lastReadingSeconds: TimeInterval = 15
 
     /// The page whose words `words` hold, or nil.
     static func leaf(in words: String?) -> Int? {
@@ -26,10 +31,11 @@ final class FormattedTextPagesVoiceOverUITests: TextMouthUITestCase {
         return Int(words[start.upperBound...].prefix { $0.isNumber })
     }
 
-    /// The page the formatted text shows, by its first words; nil while none is there.
+    /// The page the formatted text shows, by its first words; nil while none is there. Read by one snapshot, since the page
+    /// may turn at any moment and asking a paragraph that has just gone for its label fails the test.
     private func leafShown(in app: XCUIApplication) -> Int? {
         let words = app.webViews.firstMatch.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Leaf ")).firstMatch
-        return words.exists ? Self.leaf(in: words.label) : nil
+        return Self.leaf(in: Self.snapshot(of: words)?.label)
     }
 
     /// Opens the book with its formatted text shown one page at a time.
@@ -69,8 +75,7 @@ final class FormattedTextPagesVoiceOverUITests: TextMouthUITestCase {
         var turns = 0
         var shown = leafShown(in: app)
         var saidAtATurn: [String] = []
-        let end = Date().addingTimeInterval(Self.turningSeconds)
-        while Date() < end {
+        while turns < Self.mostTries, record.secondsLeft > Self.lastReadingSeconds {
             RunLoop.current.run(until: Date().addingTimeInterval(0.5))
             let words = record.speech("currentSpeech with page \(shown ?? 0) shown") { try service.currentSpeech() }
             if let words, !own.contains(words) { saidAtATurn.append("page \(shown ?? 0): \(words)") }
@@ -82,7 +87,7 @@ final class FormattedTextPagesVoiceOverUITests: TextMouthUITestCase {
         let after = place(of: service, record: record)
         record.note("\(turns) turns by the speech: before them VoiceOver was on \(before), after them on \(after ?? "nothing")")
         XCTAssertTrue(app.buttons["Pause"].exists, "The book stopped playing, so fewer pages turned:\n\(app.debugDescription)")
-        XCTAssertGreaterThanOrEqual(turns, 10, "Too few pages turned to tell anything")
+        XCTAssertGreaterThanOrEqual(turns, 20, "Too few pages turned: three launches need sixty")
         XCTAssertEqual(saidAtATurn, [], "VoiceOver spoke by itself as pages turned")
         XCTAssertEqual(after, before, "VoiceOver left its button as pages turned")
     }
@@ -98,8 +103,7 @@ final class FormattedTextPagesVoiceOverUITests: TextMouthUITestCase {
 
         var places: [String: Int] = [:]
         var page = 1
-        let end = Date().addingTimeInterval(Self.turningSeconds)
-        while Date() < end {
+        while page <= Self.mostTries, record.secondsLeft > Self.lastReadingSeconds {
             try pressUnderVoiceOver(
                 app.webViews.firstMatch.buttons["Next page"], called: "Next page",
                 until: { self.leafShown(in: app) == page + 1 }, service: service, record: record
@@ -114,6 +118,6 @@ final class FormattedTextPagesVoiceOverUITests: TextMouthUITestCase {
         }
         let summary = places.sorted { $0.value > $1.value }.map { "\($0.value) times on \($0.key)" }.joined(separator: "; ")
         record.note("after \(page - 1) presses of Next page VoiceOver was \(summary)")
-        XCTAssertGreaterThan(page, 10, "Too few pages turned to tell anything")
+        XCTAssertGreaterThan(page, 10, "Too few pages turned: three launches need thirty")
     }
 }
