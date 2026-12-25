@@ -153,6 +153,7 @@ struct BookmarkPanelView: View {
                 .focused($addButtonFocused)
                 .modifier(InitialVoiceOverFocusModifier(
                     isTarget: focusRequest.target == .addButton,
+                    returnsVoiceOverOnClose: true,
                     request: focusRequest.serial,
                     takesKeyboard: { if mode == .list { addButtonFocused = true } }
                 ))
@@ -192,7 +193,9 @@ struct BookmarkPanelView: View {
         LongList(
             items: rows,
             id: \.bookmark.id,
-            landing: LongListLanding(row: requestedBookmark, request: focusRequest.serial, takesKeyboard: true),
+            landing: LongListLanding(
+                row: requestedBookmark, request: focusRequest.serial, takesKeyboard: true, returnsVoiceOverOnClose: true
+            ),
             rotorName: Self.title,
             rotorLabel: { $0.bookmarkAccessibilityLabel },
             describe: { row in
