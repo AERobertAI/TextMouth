@@ -32,6 +32,14 @@ struct FormattedTextArea: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // The question a pressed web link asks (FR78's phase 4).
         .formattedTextLinkQuestion(of: coordinator)
+        // View > Show Text By (FR95): VoiceOver reads the menu's item, so
+        // nothing more is said.
+        .onReceive(NotificationCenter.default.publisher(for: .showBookContentBy)) { notification in
+            guard viewModel.acceptsCommand(notification),
+                  let name = notification.userInfo?[FormattedTextScope.userInfoKey] as? String,
+                  let scope = FormattedTextScope(rawValue: name) else { return }
+            viewModel.showFormattedText(by: scope)
+        }
         .onAppear {
             coordinator.follow(viewModel)
             if takesFocus { coordinator.focusSpokenBlock() }
@@ -102,7 +110,8 @@ struct FormattedTextView: NSViewRepresentable {
     /// Whether a Return pressed while `responder` has the keyboard is the
     /// formatted text's: `responder` is a formatted text's web view, or one
     /// of WebKit's views inside it, and the page's focus is on Previous part,
-    /// Next part, or a web link, which WebKit presses with Return
+    /// Next part (or Previous page, Next page), or a web link, which WebKit
+    /// presses with Return
     /// (`FormattedTextCoordinator.pageTakesReturn`). The app's key monitor
     /// then leaves Return to the page (`KeyboardShortcutManager`), though
     /// Open Selected Book has it in every other place.

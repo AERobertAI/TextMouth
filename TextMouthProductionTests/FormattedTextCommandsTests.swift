@@ -464,6 +464,25 @@ final class FormattedTextCommandsTests: XCTestCase {
         XCTAssertEqual(settings.bookContentMode, .formatted, "the menu wrote the choice itself")
         XCTAssertEqual(BookContentMode(rawValue: chosen.first ?? ""), .hidden)
     }
+
+    /// The View menu's Show Text By lists Chapter and Page, checks the one the
+    /// key reader's book has, and posts a choice for that reader (FR95).
+    func testShowTextByReadsTheReadersChoiceAndPostsAChange() {
+        XCTAssertEqual(BookContentWording.showTextByMenu, "Show Text By")
+        XCTAssertEqual(FormattedTextScope.allCases.map(BookContentWording.name(of:)), ["Chapter", "Page"])
+        let center = NotificationCenter()
+        var chosen: [String] = []
+        // Posted, and so heard, on the main thread, within the choice.
+        let subscription = center.publisher(for: .showBookContentBy).sink { notification in
+            chosen.append(notification.userInfo?[FormattedTextScope.userInfoKey] as? String ?? "none")
+        }
+        defer { subscription.cancel() }
+        let choice = ViewCommands.scopeChoice(.chapter, center: center)
+        XCTAssertEqual(choice.wrappedValue, .chapter)
+        choice.wrappedValue = .page
+        XCTAssertEqual(chosen, ["page"])
+        XCTAssertEqual(choice.wrappedValue, .chapter, "the menu wrote the choice itself")
+    }
 }
 
 /// A view that takes the keyboard, as a control and the web view do.
