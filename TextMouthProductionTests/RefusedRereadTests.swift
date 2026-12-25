@@ -340,45 +340,55 @@ final class RefusedRereadTests: XCTestCase {
 
     // MARK: - An Audiobook Whose Analysis Fails (B105)
 
-    /// An audiobook the analyzer refuses is analyzed at one launch and no
-    /// other, with one line in the log, until its file is another or the
-    /// memory is another TextMouth's; one whose file can't be read is tried
-    /// at every launch.
+    /// An audiobook the analyzer refuses at three launches in a row, one
+    /// refusal having perhaps come of a passing trouble, is left alone from
+    /// then on, with one line in the log for each refusal, until its file is
+    /// another.
     @MainActor
-    func testAnAudiobookThatFailsIsAnalyzedOnceForItsFile() async throws {
+    func testAnAudiobookThatFailsAtThreeLaunchesIsLeftAlone() async throws {
         let damaged = try makeBook("Damaged Audio", format: .audio, file: Self.garbage, text: nil)
         LibraryPersistenceService.save(Library(books: [damaged]))
-        func lines() -> Int {
-            debugLogLines(containing: "AUDIO_ANALYSIS_FAILED: \(damaged.title): not analyzed again").count
+        func lines(_ next: String) -> Int {
+            debugLogLines(containing: "AUDIO_ANALYSIS_FAILED: \(damaged.title): \(next)").count
         }
 
-        _ = try await launch()
-        XCTAssertEqual(lines(), 1)
+        for launches in 1...AudioAnalysisFailures.launchesBeforeItStands {
+            XCTAssertFalse(AudioAnalysisFailures.stillStands(for: damaged))
+            _ = try await launch()
+            XCTAssertEqual(lines(""), launches, "launch \(launches) did not try")
+        }
+        XCTAssertEqual(lines("not analyzed again"), 1)
         XCTAssertTrue(AudioAnalysisFailures.stillStands(for: damaged))
         _ = try await launch()
-        XCTAssertEqual(lines(), 1, "a later launch analyzed it again")
+        XCTAssertEqual(lines(""), AudioAnalysisFailures.launchesBeforeItStands, "a later launch analyzed it again")
 
         try (Self.garbage + [0]).write(to: damaged.bookFileURL)
         XCTAssertFalse(AudioAnalysisFailures.stillStands(for: damaged))
-        _ = try await launch()
-        XCTAssertEqual(lines(), 2)
-
-        AudioAnalysisFailures.note(AudioParseError.noAudioFiles, of: damaged, access: .live, in: damaged.tmbDirectory)
-        XCTAssertTrue(AudioAnalysisFailures.stillStands(for: damaged, in: damaged.tmbDirectory))
-        let memory = damaged.tmbDirectory.appendingPathComponent("\(damaged.id.uuidString).json")
-        try Data(String(contentsOf: memory, encoding: .utf8).replacingOccurrences(of: "index ", with: "older ").utf8).write(to: memory)
-        XCTAssertFalse(AudioAnalysisFailures.stillStands(for: damaged, in: damaged.tmbDirectory), "another TextMouth's failure stands")
     }
 
-    /// A failure that is not the analyzer's verdict may pass, so it is not
-    /// remembered.
+    /// Only the analyzer's own refusal, the same each time, comes to stand:
+    /// not another error, not a refusal that another came between, not one of
+    /// a file that can't be read, and not another TextMouth's.
     func testAnAudioFailureThatMayPassIsNotRemembered() throws {
         let book = try makeBook("Busy Disk", format: .audio, file: Self.garbage, text: nil)
-        AudioAnalysisFailures.note(CocoaError(.fileReadUnknown), of: book, access: .live, in: book.tmbDirectory)
-        XCTAssertFalse(AudioAnalysisFailures.stillStands(for: book, in: book.tmbDirectory))
-        XCTAssertEqual(
-            debugLogLines(containing: "AUDIO_ANALYSIS_FAILED: \(book.title): analyzed again at the next launch").count, 1
-        )
+        let folder = book.tmbDirectory
+        /// Notes `error` at as many launches as it takes, and says whether it stands.
+        func stands(_ error: any Error, launches: Int = AudioAnalysisFailures.launchesBeforeItStands, access: MaintenanceFileAccess = .live) -> Bool {
+            for _ in 0..<launches { AudioAnalysisFailures.note(error, of: book, access: access, in: folder) }
+            return AudioAnalysisFailures.stillStands(for: book, in: folder)
+        }
+        let unplayable = AudioParseError.unplayableFile(file: book.bookFileURL.lastPathComponent, problem: .cannotOpen)
+        let unreadable = MaintenanceFileAccess(isDataless: { _ in false }, refusesRead: { _ in true })
+
+        XCTAssertFalse(stands(CocoaError(.fileReadUnknown)))
+        XCTAssertFalse(stands(unplayable, access: unreadable))
+        XCTAssertFalse(stands(AudioParseError.noAudioFiles, launches: 1))
+        XCTAssertFalse(stands(unplayable, launches: AudioAnalysisFailures.launchesBeforeItStands - 1))
+        XCTAssertTrue(stands(unplayable, launches: 1))
+
+        let memory = folder.appendingPathComponent("\(book.id.uuidString).json")
+        try Data(String(contentsOf: memory, encoding: .utf8).replacingOccurrences(of: "index ", with: "older ").utf8).write(to: memory)
+        XCTAssertFalse(AudioAnalysisFailures.stillStands(for: book, in: folder), "another TextMouth's failure stands")
     }
 
     // MARK: - A Page Not Read Again (B56)

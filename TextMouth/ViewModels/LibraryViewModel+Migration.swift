@@ -570,8 +570,8 @@ extension LibraryViewModel {
         do {
             try access.requireOnThisMac(book, reading: .all)
             guard access.presence(of: book.bookFileURL) == .present else { return nil }
-            // An audiobook the analyzer refused is left until it or TextMouth
-            // changes (B105).
+            // An audiobook the analyzer refuses launch after launch is left
+            // until it, TextMouth, or the system changes (B105).
             guard !book.format.isAudio || !AudioAnalysisFailures.stillStands(for: book) else { return nil }
             return try access.read(book.bookFileURL) {
                 guard try needsContentAnalysis(book) || recordHoldsOtherWordCount(than: book) else { return nil }

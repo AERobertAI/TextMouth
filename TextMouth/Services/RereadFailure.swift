@@ -94,39 +94,54 @@ extension Book {
 
 /// What this device remembers of an audiobook it could not analyze, so that
 /// each launch doesn't try it again: the analysis fails on the same files
-/// until they, or TextMouth, change. Opening the book always tries. The
-/// memory is this device's own, in its Caches folder, since another device's
-/// decoders may read what these can't.
+/// until they, or TextMouth, or the system change. Opening the book always
+/// tries. The memory is this device's own, in its Caches folder, since
+/// another device's decoders may read what these can't.
 ///
-/// Only what the analyzer says of the files is remembered
-/// (`AudioParseError`), and for a file it can't play only after that file has
-/// been read to its end, since a disk that fails can look like damage. Every
-/// other failure may pass by itself and is tried at the next launch.
+/// Only what the analyzer says of the files counts (`AudioParseError`). Even
+/// that can come of a passing trouble, which AVFoundation words as damage: no
+/// memory left, a decoder that is busy, a file replaced or taken to the cloud
+/// meanwhile. So a failure stands only once `launchesBeforeItStands` launches
+/// in a row met the same one, and the file it names was read to its end.
 enum AudioAnalysisFailures {
+    /// How many launches in a row must fail in the same way.
+    static let launchesBeforeItStands = 3
+
     /// What a failure was, and what it was a failure of.
     private struct Memory: Codable, Equatable {
-        /// The TextMouth and index that analyzed (`ReadingTextCache.currentProducer`).
+        /// What analyzed (`AudioAnalysisFailures.analyzer`).
         var analyzer: String
         /// The digest of the files' names, sizes, and dates.
         var files: String
         /// The analyzer's words, for the log and for anyone reading the file.
         var cause: String
+        /// How many launches in a row met it.
+        var launches: Int
     }
 
     /// The tag of the debug log's line.
     private static let tag = "AUDIO_ANALYSIS_FAILED"
 
-    /// Whether `book`'s last analysis on this device failed, and its files
-    /// and TextMouth are as they were then.
+    /// This TextMouth, its index, and the system, whose decoders it uses.
+    private static let analyzer = "\(ReadingTextCache.currentProducer); \(ProcessInfo.processInfo.operatingSystemVersionString)" // l10n: no (a stored stamp)
+
+    /// Whether `book`'s analysis on this device failed often enough to be
+    /// left alone, and all it was a failure of is as it was then.
     static func stillStands(for book: Book, in folder: URL = MachineLocalPaths.audioAnalysisFailures) -> Bool {
-        guard let data = try? Data(contentsOf: memory(of: book, in: folder)),
-              let kept = try? JSONDecoder().decode(Memory.self, from: data),
-              kept.analyzer == ReadingTextCache.currentProducer else { return false }
-        return kept.files == signature(of: book)
+        (kept(of: book, in: folder)?.launches ?? 0) >= launchesBeforeItStands
     }
 
-    /// Notes that `book`'s analysis threw `error`, with one line in the debug
-    /// log saying why and what comes next.
+    /// What is remembered of `book`, while its files, TextMouth, and the
+    /// system are as they were then.
+    private static func kept(of book: Book, in folder: URL) -> Memory? {
+        guard let data = try? Data(contentsOf: memory(of: book, in: folder)),
+              let kept = try? JSONDecoder().decode(Memory.self, from: data),
+              kept.analyzer == analyzer, kept.files == signature(of: book) else { return nil }
+        return kept
+    }
+
+    /// Notes that `book`'s analysis, at this launch, threw `error`, with one
+    /// line in the debug log saying why and what comes next.
     static func note(
         _ error: any Error, of book: Book, access: MaintenanceFileAccess,
         in folder: URL = MachineLocalPaths.audioAnalysisFailures
@@ -136,18 +151,20 @@ enum AudioAnalysisFailures {
         let failure = error as NSError
         let parsing = error as? AudioParseError
         let cause = parsing.map { String(describing: $0) } ?? "error \(failure.code) in \(failure.domain)" // l10n: no (debug log text)
-        var remembered = false
-        if let parsing, fileNamed(by: parsing, of: book).map({ (try? access.hasher.digestOfFile($0)) != nil }) ?? true,
-           let files = signature(of: book) {
-            let kept = Memory(analyzer: ReadingTextCache.currentProducer, files: files, cause: cause)
-            do {
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                try JSONEncoder().encode(kept).write(to: memory(of: book, in: folder), options: .atomic)
-                remembered = true
-            } catch {}
+        if let parsing, let files = signature(of: book) {
+            let earlier = kept(of: book, in: folder).map { $0.cause == cause ? $0.launches : 0 } ?? 0
+            var now = Memory(analyzer: analyzer, files: files, cause: cause, launches: earlier + 1)
+            // A disk that fails can look like damage.
+            if now.launches >= launchesBeforeItStands, let file = fileNamed(by: parsing, of: book),
+               (try? access.hasher.digestOfFile(file)) == nil {
+                now.launches = earlier
+            }
+            // A memory that can't be written costs only another analysis.
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try? JSONEncoder().encode(now).write(to: memory(of: book, in: folder), options: .atomic)
         }
-        let next = remembered
-            ? "not analyzed again until its files or TextMouth change" // l10n: no (debug log text)
+        let next = stillStands(for: book, in: folder)
+            ? "not analyzed again until its files, TextMouth, or the system change" // l10n: no (debug log text)
             : "analyzed again at the next launch" // l10n: no (debug log text)
         DiagnosticLog.event(.storage, "\(tag): \(book.title): \(next): \(cause)")
     }

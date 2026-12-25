@@ -140,9 +140,10 @@ package enum MachineLocalPaths {
         caches.appendingPathComponent("Transcript Audio Checks", isDirectory: true)
     }
 
-    /// Why the analysis of an audiobook failed, with what its files and
-    /// TextMouth were then (`AudioAnalysisFailures`, B105): the launch leaves
-    /// such a book alone until one of them changes.
+    /// Why the analysis of an audiobook failed, how often, and what its files,
+    /// TextMouth, and the system were then (`AudioAnalysisFailures`, B105):
+    /// after some failures in a row, the launch leaves such a book alone until
+    /// one of them changes.
     package static var audioAnalysisFailures: URL {
         caches.appendingPathComponent("Audio Analysis Failures", isDirectory: true)
     }
