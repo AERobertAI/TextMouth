@@ -15,7 +15,8 @@ import TextMouthBase
 /// - its book's policy says its time is up (`AudioOriginalPolicy.isDue`);
 /// - the book's audio holds exactly the applied edits, so no undone edit and
 ///   no edit not yet rendered needs the original to be made
-///   (`AudioEditList.canForgetOriginal`);
+///   (`AudioEditList.canForgetOriginal`), and is here, the very file the
+///   history means (B260);
 /// - the book is not open in a reader, and its audio is not being edited or
 ///   rendered (`AudioEditActivity`), checked under the history store's lock,
 ///   which a render takes only after its use has begun.
@@ -155,6 +156,11 @@ enum AudioOriginalSweep {
                 result.inUse += 1
                 continue
             }
+            // Without its audio the original is all there is of the book, and
+            // another file in its place, as when a sync has brought the
+            // history alone, may hold none of the edits. A later sweep looks
+            // again.
+            guard let found = AudioEditPackage.checksum(of: list.audioFile, in: package.url), list.continues(from: found) else { continue }
             do {
                 try removeOriginal(original, from: package.url)
                 var swept = list

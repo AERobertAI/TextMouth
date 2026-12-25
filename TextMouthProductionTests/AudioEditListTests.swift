@@ -3,6 +3,19 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
 
+extension AudioEditList {
+    /// Notes, at `date`, a save of the edits `entryIDs` as begun, in place,
+    /// and finished, the file then having the checksum `checksum`; and says
+    /// whether the list knows how many of its edits that file holds.
+    @discardableResult
+    mutating func markRendered(entryIDs: [UUID], at date: Date, checksum: String = UUID().uuidString) -> Bool {
+        beginSave(putting: AudioEditedFile(path: audioFile, checksum: checksum), holding: entryIDs, over: file.checksum ?? "before", at: date)
+        settle(on: checksum)
+        finishSave()
+        return renderedCursor != nil
+    }
+}
+
 /// The audio edit list, the version control of a book's audio (FR04): edits
 /// recorded in order and undone and redone by a cursor, a new edit after an
 /// undo discarding the undone tail; what the book's audio holds as last
@@ -182,6 +195,127 @@ final class AudioEditListTests: XCTestCase {
         XCTAssertNil(list.renderedCursor)
     }
 
+    // MARK: - An Unfinished Save (B260)
+
+    /// While a save isn't finished, the checksum of the file in place says
+    /// which edits it holds: those of the edited file, those of the one
+    /// before, or, for any other, nobody knows which. The original stays
+    /// meanwhile, and so do the takes that either file could need.
+    func testTheFileInPlaceSaysHowFarASaveCame() {
+        let punchIn = AudioEdit.replace(
+            AudioTimeRange(start: 1, end: 2), with: AudioEditTake(file: "takes/one.caf", range: AudioTimeRange(start: 0, end: 1))
+        )
+        var list = AudioEditList(audioFile: "Ferry.m4a")
+        let first = list.record(punchIn, at: moment(1), madeOn: "before")
+        list.beginSave(putting: AudioEditedFile(path: "Ferry.m4a", checksum: "after"), holding: [first.id], over: "before", at: moment(2))
+        XCTAssertFalse(list.isRendered, "nothing has moved yet")
+        XCTAssertEqual(list.renderedCursor, 0)
+
+        list.settle(on: "after")
+        XCTAssertTrue(list.holdsAppliedEdits)
+        XCTAssertFalse(list.isRendered, "the book's record doesn't know it yet")
+        XCTAssertEqual(list.recordedCursor, 0)
+        XCTAssertEqual(list.lastRenderedAt, moment(2))
+        XCTAssertEqual(list.takesInUse, ["takes/one.caf"], "the file before may come back")
+
+        list.settle(on: "another")
+        XCTAssertNil(list.renderedCursor)
+        XCTAssertFalse(list.continues(from: "another"))
+        list.settle(on: nil)
+        XCTAssertFalse(list.continues(from: "before"), "a file nobody could read is taken for neither")
+
+        list.settle(on: "before")
+        XCTAssertFalse(list.isRendered)
+        XCTAssertTrue(list.continues(from: "before"))
+        list.finishSave()
+        XCTAssertNotNil(list.unfinishedSave, "with the file before in place, nothing is finished")
+
+        list.settle(on: "after")
+        list.finishSave()
+        XCTAssertNil(list.unfinishedSave)
+        XCTAssertTrue(list.isRendered)
+        XCTAssertEqual(list.takesInUse, [])
+        XCTAssertFalse(list.continues(from: "before"), "the edit would be made twice")
+    }
+
+    /// An original stays while a save isn't finished, even with every edit
+    /// undone that the file in place seems to hold.
+    func testAnUnfinishedSaveKeepsTheOriginal() {
+        var list = AudioEditList(audioFile: "Ferry.m4a", original: AudioOriginal(file: "original-take.caf", lastEditedAt: Self.start))
+        let cut = list.record(.cut(AudioTimeRange(start: 1, end: 2)), at: moment(1))
+        list.beginSave(putting: AudioEditedFile(path: "Ferry.m4a", checksum: "after"), holding: [cut.id], over: "before", at: moment(2))
+        list.settle(on: "before")
+        list.undo(at: moment(3))
+
+        XCTAssertTrue(list.isRendered, "the file before holds no edit")
+        XCTAssertFalse(list.forgetOriginal(at: moment(4)), "the edited file may yet arrive")
+        list.withdrawSave()
+        XCTAssertTrue(list.forgetOriginal(at: moment(5)))
+    }
+
+    /// Edits discarded during an unfinished save leave neither of its files
+    /// holding exactly what the list has.
+    func testDiscardedEditsAreForgottenOfBothFiles() {
+        var list = AudioEditList(audioFile: "Ferry.m4a", original: AudioOriginal(file: "original-take.caf", lastEditedAt: Self.start))
+        let cut = list.record(.cut(AudioTimeRange(start: 1, end: 2)), at: moment(1))
+        list.beginSave(putting: AudioEditedFile(path: "Ferry.m4a", checksum: "after"), holding: [cut.id], over: "before", at: moment(2))
+        list.settle(on: "before")
+        list.undo(at: moment(3))
+        list.record(.cut(AudioTimeRange(start: 5, end: 6)), at: moment(4))
+
+        list.settle(on: "after")
+        XCTAssertNil(list.renderedCursor, "the file holds the cut that was discarded")
+        list.settle(on: "before")
+        XCTAssertEqual(list.renderedCursor, 0)
+    }
+
+    /// A save under a new name is found by both names, each telling of its
+    /// own file, whichever the book's record gives.
+    func testASaveUnderANewNameIsFoundByBothNames() throws {
+        var list = AudioEditList(audioFile: "audio/2.flac")
+        let cut = list.record(.cut(AudioTimeRange(start: 1, end: 2)), at: moment(1), madeOn: "before")
+        list.beginSave(putting: AudioEditedFile(path: "audio/2.m4a", checksum: "after"), holding: [cut.id], over: "before", at: moment(2))
+        var history = AudioEditHistory(files: [AudioEditList(audioFile: "audio/1.wav"), list])
+
+        let old = try XCTUnwrap(history.list(for: "audio/2.flac")), new = try XCTUnwrap(history.list(for: "audio/2.m4a"))
+        XCTAssertEqual([old.renderedCursor, new.renderedCursor], [0, 1])
+        XCTAssertEqual([old.replacedFile, new.replacedFile], [nil, "audio/2.flac"])
+        XCTAssertNil(history.list(for: "audio/3.wav"))
+
+        var finished = new
+        finished.finishSave()
+        history.setList(finished)
+        XCTAssertEqual(history.files.map(\.audioFile), ["audio/1.wav", "audio/2.m4a"], "one list, in its place")
+        XCTAssertNil(history.list(for: "audio/2.flac"))
+    }
+
+    /// A history with an unfinished save is written in a layout that an
+    /// earlier TextMouth leaves alone, and once it is finished in the one it
+    /// reads; both read back exactly. A list of an earlier TextMouth, which
+    /// names no checksum, reads as before.
+    func testAnUnfinishedSaveIsWrittenInALayoutOfItsOwn() throws {
+        let package = try makePackage()
+        var list = AudioEditList(audioFile: "Ferry.m4b")
+        let cut = list.record(.cut(AudioTimeRange(start: 1, end: 2)), at: moment(1), madeOn: "before")
+        list.beginSave(putting: AudioEditedFile(path: "Ferry.m4b", checksum: "after"), holding: [cut.id], over: "before", at: moment(2))
+        var history = AudioEditHistory(files: [list])
+        XCTAssertEqual(history.version, 2)
+        try AudioEditHistoryStore.write(history, source: .noRecord, toPackage: package, bookFile: "Ferry.m4b")
+        XCTAssertEqual(AudioEditHistoryStore.read(fromPackage: package, bookFile: "Ferry.m4b"), .found(history, .editsFile))
+
+        list.settle(on: "after")
+        list.finishSave()
+        history.setList(list)
+        XCTAssertEqual(history.version, 1)
+        try AudioEditHistoryStore.write(history, source: .editsFile, toPackage: package, bookFile: "Ferry.m4b")
+        XCTAssertEqual(AudioEditHistoryStore.read(fromPackage: package, bookFile: "Ferry.m4b"), .found(history, .editsFile))
+
+        let older = #"{"audioFile":"Ferry.m4b","entries":[],"cursor":0,"renderedCursor":0}"#
+        let read = try JSONDecoder().decode(AudioEditList.self, from: Data(older.utf8))
+        XCTAssertEqual(read, AudioEditList(audioFile: "Ferry.m4b"))
+        XCTAssertTrue(read.continues(from: "any file"))
+    }
+
     // MARK: - Without the Original
 
     /// Once the original is gone, the edits start from the rendered audio:
@@ -248,6 +382,11 @@ final class AudioEditListTests: XCTestCase {
         XCTAssertThrowsError(try JSONDecoder().decode(AudioEditList.self, from: Data(json.utf8)))
         let rendered = #"{"audioFile":"Ferry.m4a","entries":[],"cursor":0,"renderedCursor":5}"#
         XCTAssertThrowsError(try JSONDecoder().decode(AudioEditList.self, from: Data(rendered.utf8)))
+        let unfinished = #"""
+            {"audioFile":"Ferry.m4a","entries":[],"cursor":0,"renderedCursor":0,
+             "unfinishedSave":{"before":{"path":"Ferry.m4a"},"after":{"path":"Ferry.m4a","renderedCursor":1}}}
+            """#
+        XCTAssertThrowsError(try JSONDecoder().decode(AudioEditList.self, from: Data(unfinished.utf8)))
     }
 
     // MARK: - Takes
@@ -430,14 +569,14 @@ final class AudioEditListTests: XCTestCase {
         let package = try makePackage()
         let url = AudioEditPackage.historyURL(in: package)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let newer = Data(#"{"version":2,"lanes":[]}"#.utf8)
+        let newer = Data(#"{"version":3,"lanes":[]}"#.utf8)
         try newer.write(to: url)
 
-        XCTAssertEqual(AudioEditHistoryStore.read(fromPackage: package, bookFile: "Ferry.m4b"), .unsupportedVersion(2))
+        XCTAssertEqual(AudioEditHistoryStore.read(fromPackage: package, bookFile: "Ferry.m4b"), .unsupportedVersion(3))
         XCTAssertThrowsError(try AudioEditHistoryStore.update(package: package, bookFile: "Ferry.m4b") { history in
             history.policyOverride = .keep
         }) { error in
-            XCTAssertEqual(error as? AudioEditError, .historyFromNewerVersion(2))
+            XCTAssertEqual(error as? AudioEditError, .historyFromNewerVersion(3))
         }
         XCTAssertEqual(try Data(contentsOf: url), newer)
         XCTAssertTrue(LibraryIndexQuarantine.existingCopies(of: url).isEmpty)

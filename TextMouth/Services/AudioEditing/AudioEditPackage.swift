@@ -87,6 +87,15 @@ enum AudioEditPackage {
         return isInsidePackage(relative) ? relative : nil
     }
 
+    /// The SHA-256 of the audio file at `path` inside the package at
+    /// `package`, by which an edit list knows it (`AudioEditedFile.checksum`);
+    /// nil when there is no such file, or it can't be read here: one only in
+    /// the cloud is left there.
+    static func checksum(of path: String, in package: URL) -> String? {
+        guard let file = url(of: path, in: package) else { return nil }
+        return try? DatalessFiles.withoutDownloading { try FileDigest.sha256(of: file) }
+    }
+
     // MARK: Setting Edits Aside
 
     /// Keeps what starting `list` over would lose (B208), before the list is

@@ -271,6 +271,43 @@ final class AudioEditPlacesTests: XCTestCase {
         XCTAssertEqual(offsets(of: try XCTUnwrap(fixture.library.bookByID(fixture.book.id))), [80])
     }
 
+    /// A save that TextMouth's end cut short is finished by the next window,
+    /// which moves the bookmarks with the sound; when the library had them
+    /// moved already, and only the note of the save was left, they stay
+    /// (B260).
+    func testAStoppedSaveMovesTheBookmarksOnce() async throws {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 10, for: self), library = fixture.library, book = fixture.book
+        let layout = try BookContentAnalysisService.load(book: book).index
+        LibraryPersistenceService.saveBookInfo(for: book, contentIndex: layout)
+        LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
+        let first = try await EditorHarness.open(fixture, for: self)
+        place(in: first, bookmarksAt: [8], positionAt: 9)
+        first.model.select(AudioTimeRange(start: 4, end: 6))
+        await first.model.cut()
+        first.model.windowClosed()
+        // The edited file is in place, and the library hears nothing of it.
+        _ = try await AudioEditBookRender.run(AudioEditBookRender.Request(
+            package: fixture.package, bookFile: book.fileInPackage, audioFile: book.fileInPackage, globalPolicy: .keep,
+            metadata: AudioRenderMetadata(title: book.title, author: nil), scratch: try AudioEditScratch.folder(for: book.id),
+            makeProcessor: library.audioEditProcessorFactory(), ffmpeg: nil, mayReplace: { true }
+        ))
+        let note = try Data(contentsOf: AudioEditPackage.historyURL(in: fixture.package))
+        XCTAssertEqual(offsets(of: try XCTUnwrap(library.bookByID(book.id))), [80])
+
+        for stop in ["before the library was written", "before the note was taken away"] {
+            try note.write(to: AudioEditPackage.historyURL(in: fixture.package))
+            let next = try await EditorHarness.open(fixture, for: self)
+            next.model.windowClosed()
+
+            let row = try XCTUnwrap(library.bookByID(book.id))
+            XCTAssertEqual(offsets(of: row), [60], stop)
+            XCTAssertEqual(row.readingPosition?.characterOffset, 70, stop)
+            XCTAssertEqual(try XCTUnwrap(row.audioDuration), 8, accuracy: 0.01, stop)
+            XCTAssertNil(next.model.session.list.unfinishedSave, stop)
+            XCTAssertFalse(next.model.session.hasUnsavedEdits, stop)
+        }
+    }
+
     /// In a book of two tracks, saving a cut in the second moves only the
     /// second track's bookmark.
     func testOnlyTheEditedTracksBookmarksMove() async throws {

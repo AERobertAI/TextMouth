@@ -19,12 +19,19 @@ import TextMouthParsers
 ///    (`AudioRenderFormat.inPlace`).
 /// 3. The rendered file is read back: it must open as audio and last as
 ///    long as the edits say, to within a few milliseconds.
-/// 4. It takes the place of the book's file in one step: an atomic replace
-///    under the same name, or, for a format of another extension, a move to
-///    the new name, the old file staying until the book's record names the
-///    new one (the caller removes it).
-/// 5. Under the lock again: the list notes the edits the file now holds,
-///    and follows a renamed file.
+/// 4. Under the lock again: the list notes the save, naming the file in place
+///    and the rendered one by their checksums, with the edits each holds
+///    (B260). Then the rendered one takes the place of the book's file in one
+///    step: an atomic replace under the same name, or, for a format of another
+///    extension, a move to the new name, the old file staying until the book's
+///    record names the new one (the caller removes it).
+/// 5. The caller, once the book's record describes the file, notes that the
+///    save is finished (`AudioEditHistoryStore.finishSave`).
+///
+/// A stop between 4 and 5 leaves the note, and whoever looks at the list next
+/// is told what the file that is in place holds. So an edit is never made
+/// twice in the only copy of a recording. A render of a list whose save is
+/// only to be finished gives the file as it is.
 enum AudioEditBookRender {
     /// What to render.
     struct Request: Sendable {
@@ -65,9 +72,12 @@ enum AudioEditBookRender {
         let replacedFile: String?
         /// How long the audio lasts now, in seconds.
         let duration: TimeInterval
-        /// Whether anything was rendered: false when the file already held
-        /// every applied edit.
+        /// Whether the book has a file its record doesn't describe yet: false
+        /// when it already held every applied edit, and that save is finished.
         let rendered: Bool
+        /// Whether that file is an earlier save's, which was stopped before it
+        /// was finished (B260): how much of the record it wrote isn't known.
+        var isLeftUnfinished = false
         /// How many edits the file holds now: none when every edit was
         /// undone and the original audio was rendered back, which the
         /// podcast chapters kept beside it fit again.
@@ -80,7 +90,9 @@ enum AudioEditBookRender {
 
     /// Renders `request` at `now`, telling `progress` how far it is.
     /// - Throws: the history store's errors; `AudioEditError.originalNeeded`
-    ///   when the edits wait for an original that is gone; the timeline's,
+    ///   when the edits wait for an original that is gone; `.editDoesNotFit`
+    ///   when they are to be made in the book's file and another one is in its
+    ///   place, as when a sync has brought only half of a save; the timeline's,
     ///   composition's, and renderer's errors; `.bookIsOpen`; or
     ///   `CancellationError`. Nothing the book plays is changed by a failure.
     static func run(
@@ -93,11 +105,26 @@ enum AudioEditBookRender {
             throw AudioEditError.fileOutsidePackage
         }
 
+        // The book's file as it is, stamped before anything is read from it: a
+        // sync can put another in its place at any moment, and what was
+        // measured, or read, of this one is then true of no file.
+        let atStart = FileStamp(of: bookFileURL)
+        let current = try await AudioEditBase.load(bookFileURL, name: request.audioFile)
+        guard let stamp = atStart, let checksum = AudioEditPackage.checksum(of: request.audioFile, in: package) else {
+            throw AudioEditError.unreadableAudio
+        }
+        let requireUnchanged: @Sendable () throws -> Void = {
+            guard FileStamp(of: bookFileURL) == stamp else { throw AudioEditError.fileChanged }
+        }
+        let isSaved: (AudioEditList) -> Bool = { $0.holdsAppliedEdits && $0.continues(from: checksum) }
+
         // 1. The list as it is now, with an original kept first when it is
         // the file's first render and the policy keeps one.
         let list = try AudioEditHistoryStore.update(package: package, bookFile: request.bookFile) { history in
             var list = history.listOrNew(for: request.audioFile)
-            guard !list.isRendered else { return list }
+            guard !isSaved(list) else { return list }
+            // Without an original the edits go on from this very file.
+            guard list.original != nil || list.continues(from: checksum) else { throw AudioEditError.anotherFile }
             // The setting in force at this save goes with the book, so every device the book travels to
             // keeps its originals as long as this one does (FU29).
             history.policyAtLastEdit = request.globalPolicy
@@ -112,23 +139,26 @@ enum AudioEditBookRender {
                     return list
                 }
                 if history.effectivePolicy(global: request.globalPolicy) != .delete {
-                    list.keepOriginal(try AudioEditPackage.keepOriginal(
-                        ofAudioFile: request.audioFile,
-                        inPackage: package,
-                        at: now
-                    ))
+                    let original = try AudioEditPackage.keepOriginal(ofAudioFile: request.audioFile, inPackage: package, at: now)
+                    do {
+                        try requireUnchanged()
+                    } catch {
+                        try? FileManager.default.removeItem(at: package.appendingPathComponent(original.file))
+                        throw error
+                    }
+                    list.keepOriginal(original)
                     history.setList(list)
                 }
             }
             return list
         }
-        guard !list.isRendered else {
-            let current = try await AudioEditBase.load(bookFileURL, name: request.audioFile)
+        guard !isSaved(list) else {
             return Result(
                 audioFile: request.audioFile,
-                replacedFile: nil,
+                replacedFile: list.replacedFile,
                 duration: Double(current.frames) / current.sampleRate,
-                rendered: false,
+                rendered: list.isSavedOnlyInFile,
+                isLeftUnfinished: list.isSavedOnlyInFile,
                 appliedEditCount: list.appliedEntries.count
             )
         }
@@ -138,14 +168,13 @@ enum AudioEditBookRender {
         // the book's file.
         let baseFile = list.original?.file ?? request.audioFile
         guard let baseURL = AudioEditPackage.url(of: baseFile, in: package) else { throw AudioEditError.fileOutsidePackage }
-        let base = try await AudioEditBase.load(baseURL, name: baseFile)
+        let base = baseFile == request.audioFile ? current : try await AudioEditBase.load(baseURL, name: baseFile)
         let sources = AudioEditComposition.Sources(base: base, package: package, scratch: request.scratch)
         let processor = request.makeProcessor(sources)
         var timeline = base.timeline
         for entry in list.entriesOverBase {
             try await timeline.apply(entry.edit, processor: processor)
         }
-        let current = baseFile == request.audioFile ? base : try await AudioEditBase.load(bookFileURL, name: request.audioFile)
         let format = AudioRenderFormat.inPlace(
             forFileNamed: bookFileURL.lastPathComponent,
             stored: current.format,
@@ -155,7 +184,7 @@ enum AudioEditBookRender {
         let newName = format.fileName(replacing: bookFileURL.lastPathComponent)
         let destination = newName == bookFileURL.lastPathComponent
             ? bookFileURL
-            : freeURL(named: newName, in: folder)
+            : unnamedRender(of: list, as: format, in: package) ?? freeURL(named: newName, in: folder)
         let staged = stagedFile(beside: bookFileURL, extension: format.fileExtension)
         defer { try? FileManager.default.removeItem(at: staged) }
         let outcome = try await AudioEditRenderer.render(
@@ -182,33 +211,30 @@ enum AudioEditBookRender {
             )
         }
 
-        // 4. In the book file's place, once it is on the disk (B174).
-        guard request.mayReplace() else { throw AudioEditError.bookIsOpen }
-        do {
-            try SavedFile.flushAllToDisk(at: staged)
-            if destination == bookFileURL {
-                _ = try FileManager.default.replaceItemAt(bookFileURL, withItemAt: staged)
-            } else {
-                try FileManager.default.moveItem(at: staged, to: destination)
-            }
-        } catch {
-            let failure = error as NSError
-            throw AudioEditError.renderFailed("\(failure.domain) \(failure.code)")
-        }
+        // 4. In the book file's place, noted first (B260), once it is on the
+        // disk (B174).
         let newPath = AudioEditPackage.path(of: destination, in: package) ?? request.audioFile
-
-        // 5. The list notes what the file holds now.
-        try AudioEditHistoryStore.update(package: package, bookFile: request.bookFile) { history in
-            var list = history.listOrNew(for: request.audioFile)
-            list.markRendered(entryIDs: renderedIDs, at: now)
-            if newPath != request.audioFile {
-                list.renameFile(to: newPath)
+        let rendered = AudioEditedFile(path: newPath, checksum: try FileDigest.sha256(of: staged))
+        try AudioEditHistoryStore.replaceAudio(of: request.audioFile, inPackage: package, bookFile: request.bookFile) { list in
+            try requireUnchanged()
+            list.beginSave(putting: rendered, holding: renderedIDs, over: checksum, at: now)
+        } by: {
+            guard request.mayReplace() else { throw AudioEditError.bookIsOpen }
+            do {
+                try SavedFile.flushAllToDisk(at: staged)
+                if FileManager.default.fileExists(atPath: destination.path) {
+                    _ = try FileManager.default.replaceItemAt(destination, withItemAt: staged)
+                } else {
+                    try FileManager.default.moveItem(at: staged, to: destination)
+                }
+            } catch {
+                let failure = error as NSError
+                throw AudioEditError.renderFailed("\(failure.domain) \(failure.code)")
             }
-            history.setList(list)
         }
         return Result(
             audioFile: newPath,
-            replacedFile: newPath == request.audioFile ? nil : request.audioFile,
+            replacedFile: newPath == request.audioFile ? list.replacedFile : request.audioFile,
             duration: writtenSeconds,
             rendered: true,
             appliedEditCount: renderedIDs.count,
@@ -278,6 +304,18 @@ enum AudioEditBookRender {
     /// and still be taken: 20 milliseconds, more than AAC's padding at the
     /// lowest rate audiobooks use, and far less than any edit.
     static let lengthTolerance: TimeInterval = 0.02
+
+    /// The file in `format` that a save of `list`, stopped before the book's
+    /// record named it, left in the package at `package`: the next render
+    /// takes its place, so that it doesn't stay beside the book for good, or
+    /// in a book of several tracks as one more. Nil when there is none, or
+    /// another file has its name.
+    private static func unnamedRender(of list: AudioEditList, as format: AudioRenderFormat, in package: URL) -> URL? {
+        guard let left = list.unfinishedSave?.after, left.path != list.audioFile,
+              (left.path as NSString).pathExtension == format.fileExtension,
+              AudioEditPackage.checksum(of: left.path, in: package) == left.checksum else { return nil }
+        return AudioEditPackage.url(of: left.path, in: package)
+    }
 
     /// `name` in `folder`, or, when a file has that name already, the first
     /// of "<stem> 2.<ext>", "<stem> 3.<ext>", … that is free.
