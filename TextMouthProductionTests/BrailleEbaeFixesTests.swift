@@ -883,4 +883,12 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         let print = try BrailleTranslator.translate(eightDots, table: contracted, direction: .brailleToPrint, workingIn: work)
         XCTAssertEqual(print.first?.text, "4,ejj \\278/\\12378/")
     }
+
+    /// A dash after a number, and a letter from a to j after it, which liblouis took for more of the number: "1883–a letter".
+    func testADashAfterANumber() throws {
+        try assertFixed([
+            ("9 #AHHC--A LR", "in 1883 -- a letter"), ("#AHHC--HE CAME", "1883 -- he came"), ("8#F3CJ--BUS0", "\"6:30 -- bus\""),
+        ])
+        try assertUnchanged([("#AHHC--! LR", "1883 -- the letter"), ("#AHHC--#AHHD", "1883 -- 1884")])
+    }
 }

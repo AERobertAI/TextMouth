@@ -1836,6 +1836,12 @@ put_number(const widechar *cells, int i, int end, int contracted, cell_list *out
 	   VII.28.e), would be lost too. */
 	if (i + 1 < end && ((cells[i] == CELL_46 && cells[i + 1] == CELL_56) || (cells[i] == CELL_34 && cells[i + 1] == CELL_3456)))
 		put_cell(out, cells[i++] | OWN_DOTS);
+	/* A gap, with the blank that goes with it, before a dash and a letter from a to j, which liblouis takes for more of the
+	   number: "1883--a letter" read "1883–a letter". */
+	if (i + 2 < end && cells[i] == CELL_36 && cells[i + 1] == CELL_36 && is_digit_at(cells, i + 2, end)) {
+		put_cell(out, OWN_DOTS);
+		put_cell(out, CELL_BLANK);
+	}
 	return i;
 }
 
