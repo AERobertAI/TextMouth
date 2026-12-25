@@ -450,20 +450,13 @@ enum BookManifestFile {
 // MARK: - The Details a Manifest Changes (FU100)
 
 extension AudioManifest {
-    /// The series, number and narrator this manifest gives otherwise than
-    /// `book`'s row has them; a row without one has an empty one. A key the
-    /// manifest leaves out changes nothing, but a number counts in its own
-    /// series only, so another series given without one empties it.
+    /// The series, number and narrator this manifest changes in `book`'s row
+    /// (`details(over:)`), each as it is then, "" for none. The row's are
+    /// read as the manifest's are, so one typed as "2.0", which the
+    /// manifest was given as typed, is no change.
     func detailChanges(to book: Book) -> Book.MetadataValues {
-        let given = givenDetails
-        var values: Book.MetadataValues = [:]
-        values[.series] = given.series
-        values[.seriesNumber] = given.seriesNumber
-        values[.narrator] = given.narrator
-        if let series = given.series, series != book.details[.series] ?? "", given.seriesNumber == nil {
-            values[.seriesNumber] = ""
-        }
-        return values.filter { $0.value != book.details[$0.key] ?? "" }
+        let row = Book.MetadataField.values(in: AudioManifest().details(over: book.namedDetails))
+        return Book.MetadataField.values(in: details(over: book.namedDetails)).filter { $0.value != row[$0.key] }
     }
 }
 

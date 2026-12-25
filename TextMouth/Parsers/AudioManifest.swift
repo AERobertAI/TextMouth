@@ -19,8 +19,8 @@ package struct AudioManifest: Codable {
     /// The series the book belongs to (FU100); empty says it has none, and
     /// nil leaves the book's as it is.
     package var series: String?
-    /// The book's number in the series, as text such as "2" or "2.5"; empty
-    /// and nil as `series` has them.
+    /// The book's number in the series, such as "2" or "2.5", as text
+    /// however the file writes it; empty and nil as `series` has them.
     package var seriesNumber: String?
     /// Who reads the book aloud; empty and nil as `series` has them.
     package var narrator: String?
@@ -92,22 +92,19 @@ package struct AudioManifest: Codable {
         author?.nonBlank
     }
 
-    /// The series, its number and the narrator the manifest gives, each on
-    /// one line as every file's are read (`NamedDetails`); nil for one whose
-    /// key is absent. A number is told whether or not the manifest names a
-    /// series, since the book may have one already.
-    package var givenDetails: (series: String?, seriesNumber: String?, narrator: String?) {
-        (series.map(NamedDetails.oneLine),
-         seriesNumber.map { NamedDetails.shortNumber(NamedDetails.oneLine($0)) },
-         narrator.map(NamedDetails.oneLine))
-    }
-
-    /// The details an import takes: the manifest's, each empty or absent one
-    /// taken from `tags`, the series and its number together.
-    package func details(filling tags: NamedDetails) -> NamedDetails {
-        let given = givenDetails
-        return NamedDetails(series: given.series, number: given.seriesNumber, narrators: given.narrator.map { [$0] } ?? [])
-            .filling(from: tags)
+    /// `known`, the details a book's row or its tracks' tags have, as this
+    /// manifest changes them (FU100), read as every file's are
+    /// (`NamedDetails`): the one rule for an import and for an edit taken
+    /// later, so the two never disagree. A key the manifest leaves out
+    /// changes nothing, and an empty one says the book has none. A number
+    /// counts in its own series only, so another series given without one
+    /// empties it, and one given for a book of no series isn't taken.
+    package func details(over known: NamedDetails) -> NamedDetails {
+        let before = NamedDetails.oneLine(known.series)
+        let named = series.map(NamedDetails.oneLine) ?? before
+        return NamedDetails(
+            series: named, number: seriesNumber ?? (named == before ? known.seriesNumber : nil), narrators: [narrator ?? known.narrator]
+        )
     }
 
     /// The pauses a manifest may give, in milliseconds: none at all, up to
@@ -162,7 +159,9 @@ extension AudioManifest {
         title = try container.decodeIfPresent(String.self, forKey: .title)
         author = try container.decodeIfPresent(String.self, forKey: .author)
         series = try? container.decodeIfPresent(String.self, forKey: .series)
-        seriesNumber = try? container.decodeIfPresent(String.self, forKey: .seriesNumber)
+        // A person may write the number as one, without quotation marks.
+        seriesNumber = (try? container.decodeIfPresent(String.self, forKey: .seriesNumber))
+            ?? (try? container.decodeIfPresent(Double.self, forKey: .seriesNumber)).map(AudioManifestProblem.number)
         narrator = try? container.decodeIfPresent(String.self, forKey: .narrator)
         chapters = try container.decodeIfPresent([String: String].self, forKey: .chapters)
         order = try container.decodeIfPresent([String].self, forKey: .order)

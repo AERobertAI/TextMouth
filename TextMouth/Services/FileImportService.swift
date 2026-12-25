@@ -3956,7 +3956,7 @@ enum FileImportService {
                 id: bookID,
                 title: title,
                 author: author,
-                details: manifestGiven?.details(filling: tagged) ?? tagged,
+                details: manifestGiven?.details(over: tagged) ?? tagged,
                 audioDirectory: audioDirectory,
                 md5Hash: hash,
                 folderPath: folderPath,

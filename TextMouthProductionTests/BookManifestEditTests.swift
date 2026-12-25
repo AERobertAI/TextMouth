@@ -544,18 +544,41 @@ final class BookManifestEditTests: XCTestCase {
         XCTAssertNil(manifest.narrator)
     }
 
-    /// An import takes the manifest's details before the tracks' tags, the
+    /// An import takes the manifest's details over the tracks' tags, the
     /// series and its number together, and keeps what the tags name where
-    /// the manifest names nothing.
-    func testAnImportTakesTheManifestsDetailsBeforeTheTags() {
+    /// the manifest has no key; and a look at the manifest of the book it
+    /// makes finds nothing to take.
+    func testAnImportTakesTheManifestsDetailsOverTheTagsAndTheNextLookNothing() {
         let tags = NamedDetails(series: "Tagged", number: "4", narrators: ["Tag Voice"])
+        let cases: [(AudioManifest, NamedDetails)] = [
+            (AudioManifest(), tags),
+            (AudioManifest(series: "Tide Watch"), NamedDetails(series: "Tide Watch", narrators: ["Tag Voice"])),
+            (AudioManifest(series: " Tagged "), tags),
+            (AudioManifest(narrator: "Ines Okafor"), NamedDetails(series: "Tagged", number: "4", narrators: ["Ines Okafor"])),
+            (AudioManifest(narrator: ""), NamedDetails(series: "Tagged", number: "4")),
+            (AudioManifest(series: ""), NamedDetails(narrators: ["Tag Voice"])),
+            (AudioManifest(seriesNumber: "5"), NamedDetails(series: "Tagged", number: "5", narrators: ["Tag Voice"])),
+            (AudioManifest(seriesNumber: ""), NamedDetails(series: "Tagged", narrators: ["Tag Voice"])),
+            (AudioManifest(series: "", seriesNumber: "5"), NamedDetails(narrators: ["Tag Voice"]))
+        ]
+        for (number, (manifest, expected)) in cases.enumerated() {
+            let taken = manifest.details(over: tags)
+            XCTAssertEqual(taken, expected, "case \(number)")
+            var book = Book(title: "Harbour Pilots", format: .audio, filePath: "/nonexistent/audio", md5Hash: "pilots")
+            book.details = BookDetails(taken)
+            XCTAssertEqual(manifest.detailChanges(to: book), [:], "case \(number)")
+        }
+    }
 
-        XCTAssertEqual(AudioManifest(series: "Tide Watch").details(filling: tags), NamedDetails(series: "Tide Watch", narrators: ["Tag Voice"]))
-        XCTAssertEqual(
-            AudioManifest(narrator: "Ines Okafor").details(filling: tags),
-            NamedDetails(series: "Tagged", number: "4", narrators: ["Ines Okafor"])
-        )
-        XCTAssertEqual(AudioManifest().details(filling: tags), tags)
+    /// Details typed with more than a file's reading keeps, such as "2.0" or
+    /// two spaces, are not taken back from the manifest they were written to.
+    func testDetailsTypedInAnotherSpellingAreNoChange() {
+        var book = Book(title: "Harbour Pilots", format: .audio, filePath: "/nonexistent/audio", md5Hash: "pilots")
+        book.details[.series] = "Tide  Watch"
+        book.details[.seriesNumber] = "2.0"
+
+        XCTAssertEqual(AudioManifest(series: "Tide  Watch", seriesNumber: "2.0").detailChanges(to: book), [:])
+        XCTAssertEqual(AudioManifest(seriesNumber: "3").detailChanges(to: book), [.seriesNumber: "3"])
     }
 
     /// TextMouth's own write of the title, while the manifest is being

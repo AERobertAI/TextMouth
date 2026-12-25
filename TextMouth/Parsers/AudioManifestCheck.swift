@@ -269,6 +269,7 @@ package enum AudioManifestCheck {
     /// What a value must be, as a problem says it.
     private enum Expected: String {
         case text = "text in quotation marks"
+        case textOrNumber = "a number, or text in quotation marks"
         case fileName = "a file's name in quotation marks"
         case milliseconds = "a number of milliseconds"
         case list = "a list, in square brackets"
@@ -279,6 +280,7 @@ package enum AudioManifestCheck {
         func admits(_ value: Any) -> Bool {
             switch self {
             case .text, .fileName: return value is String
+            case .textOrNumber: return value is String || AudioManifestCheck.isNumber(value)
             case .milliseconds: return AudioManifestCheck.isNumber(value)
             case .list: return value is [Any]
             case .object: return value is [String: Any]
@@ -303,8 +305,10 @@ package enum AudioManifestCheck {
             guard let value = present(object[key.rawValue]) else { continue }
             let name = key.rawValue
             switch key {
-            case .title, .author, .series, .seriesNumber, .narrator:
+            case .title, .author, .series, .narrator:
                 try require(value, .text, at: name)
+            case .seriesNumber:
+                try require(value, .textOrNumber, at: name)
             case .pauseBetweenTracksMs:
                 try requirePause(value, at: name)
             case .tracks, .segments:
