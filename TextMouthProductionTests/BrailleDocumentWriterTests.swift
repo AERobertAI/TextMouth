@@ -8,6 +8,8 @@ import XCTest
 /// written as pages, a BRF, and a PEF, compared with the samples' own
 /// braille but for liblouis's two named differences. Every call must leave
 /// its working folder empty.
+///
+/// Shared with the iPhone's unit bundle (project.yml): there the library translates in the app's own process.
 final class BrailleDocumentWriterTests: XCTestCase {
     /// The folder the helper's hidden files are made in; every call must
     /// leave it empty.
