@@ -451,15 +451,21 @@ final class KindlePageFileTests: XCTestCase {
         XCTAssertEqual(MOBIMarkup.anchors(for: [3, 6], in: last, atWordStarts: true).map(\.position), [3, 3])
     }
 
-    /// A space written as a reference only cuts the word it lies in (B82): the dictionary finds the same words in the
-    /// phrase after it as after a reference to a sign, which is no space.
+    /// A space written as a reference only cuts the word it lies in (B82): the dictionary, which looks at more than
+    /// one phrase, finds the same words after it as after a reference to a sign, which is no space.
     func testASpaceReferenceLeavesTheWordsAfterItAlone() {
-        let phrase = "harbour第二页从这里开始，他终于明白了"
-        let texts = ["&#160;", "&#161;"].map { Array("<p>naïve\($0)\(phrase)</p>".utf8) }
-        let start = "<p>naïve&#160;".utf8.count
-        for offset in start..<(start + phrase.utf8.count) {
-            let places = texts.map { MOBIMarkup.anchors(for: [offset], in: $0, atWordStarts: true).map(\.position) }
-            XCTAssertEqual(places.first, places.last?.map { max($0, start) }, "byte \(offset - start) of the phrase")
+        let phrases = ["harbour第二页从这里开始，", "第二页从这里开始，他终于明白了。", "我用iPhone读", "昨日、友達とコンピューターを使いました。",
+                       "ภาษาไทยเขียนติดกัน อาหารอร่อยมาก"]
+        for before in phrases + ["naïve", "3.14 "] {
+            for phrase in phrases {
+                let texts = ["&#160;", "&#161;"].map { Array("<p>\(before)\($0)\(phrase) \(before)</p>".utf8) }
+                let start = "<p>\(before)&#160;".utf8.count
+                let offsets = Array(start..<(start + phrase.utf8.count))
+                let places = texts.map { text in
+                    offsets.flatMap { MOBIMarkup.anchors(for: [$0], in: text, atWordStarts: true).map(\.position) }
+                }
+                XCTAssertEqual(places.first, places.last?.map { max($0, start) }, "\(phrase) after \(before)")
+            }
         }
     }
 
