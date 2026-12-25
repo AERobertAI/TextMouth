@@ -178418,7 +178418,7 @@
       }
     },
     "daisyArchive.notImported" : {
-      "comment" : "Two sentences about an archive that holds other files than the DAISY book that was imported from it. %@ is one or more names of files or folders in curly quotes, listed as a sentence lists them. After importing one book, they follow the sentence that the original file was kept; in the alert about a ZIP batch, the name of the book's folder or file and a colon come first.",
+      "comment" : "Two sentences about an archive that holds other files than the DAISY book or audiobook that was imported from it. %@ is one or more names of files or folders in curly quotes, listed as a sentence lists them. After importing one book, they follow the sentence that the original file was kept; in the alert about a ZIP batch, the name of the book's folder or file and a colon come first.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -178881,6 +178881,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "已保留原始檔案：TextMouth 只從封存檔「%2$@」輸入了 DAISY 書籍「%1$@」。"
+          }
+        }
+      }
+    },
+    "daisyArchive.originalKept.tracks" : {
+      "comment" : "Notice after the audio tracks in an archive were imported as one audiobook, so the original file was kept: the archive also holds another book, or a transcript that wasn't attached to the audiobook. %1$@ is the audiobook's title and %2$@ the archive's file name. A sentence about the other books or the transcript follows.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تم الاحتفاظ بالملف الأصلي: استورد TextMouth الكتاب الصوتي “%1$@” فقط من الأرشيف “%2$@”."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "মূল ফাইলটি রাখা হয়েছে: TextMouth “%2$@” আর্কাইভ থেকে শুধু অডিওবুক “%1$@” আমদানি করেছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Originaldatei wurde behalten: TextMouth hat nur das Hörbuch „%1$@“ aus dem Archiv „%2$@“ importiert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The original file was kept: TextMouth imported only the audiobook “%@” from the archive “%@”."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se conservó el archivo original: TextMouth importó solo el audiolibro “%1$@” del archivo comprimido “%2$@”."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فایل اصلی نگه داشته شد: TextMouth فقط کتاب صوتی «%1$@» را از آرشیو «%2$@» وارد کرد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le fichier d’origine a été conservé : TextMouth n’a importé que le livre audio « %1$@ » de l’archive « %2$@ »."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "קובץ המקור נשמר: TextMouth ייבא רק את ספר השמע “%1$@” מהארכיון “%2$@”."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "मूल फ़ाइल रखी गई: TextMouth ने आर्काइव “%2$@” से केवल ऑडियोबुक “%1$@” आयात की।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "File asli dipertahankan: TextMouth hanya mengimpor buku audio “%1$@” dari arsip “%2$@”."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il file originale è stato conservato: TextMouth ha importato solo l’audiolibro “%1$@” dall’archivio “%2$@”."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "元のファイルは保持されました。TextMouth は、アーカイブ「%2$@」からオーディオブック「%1$@」だけを読み込みました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "원본 파일이 유지되었습니다. TextMouth는 압축 파일 “%2$@”에서 오디오북 “%1$@”만 가져왔습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het originele bestand is bewaard: TextMouth heeft alleen het luisterboek “%1$@” uit het archief “%2$@” geïmporteerd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Oryginalny plik został zachowany: TextMouth zaimportował tylko audiobook „%1$@” z archiwum „%2$@”."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O arquivo original foi mantido: o TextMouth importou apenas o audiolivro “%1$@” do arquivo compactado “%2$@”."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Исходный файл сохранён: TextMouth импортировал из архива «%2$@» только аудиокнигу «%1$@»."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Originalfilen behölls: TextMouth importerade bara ljudboken ”%1$@” från arkivet ”%2$@”."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เก็บไฟล์ต้นฉบับไว้: TextMouth นำเข้าเฉพาะหนังสือเสียง “%1$@” จากไฟล์เก็บถาวร “%2$@”"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Orijinal dosya saklandı: TextMouth “%2$@” arşivinden yalnızca “%1$@” sesli kitabını içe aktardı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Оригінальний файл збережено: TextMouth імпортував з архіву «%2$@» лише аудіокнигу «%1$@»."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اصل فائل رکھی گئی: TextMouth نے آرکائیو “%2$@” سے صرف آڈیو بک “%1$@” درآمد کی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tệp gốc đã được giữ lại: TextMouth chỉ nhập sách nói “%1$@” từ tệp lưu trữ “%2$@”."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "原始文件已保留：TextMouth 只从归档“%2$@”中导入了有声书“%1$@”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已保留原始檔案：TextMouth 只從封存檔「%2$@」輸入了有聲書「%1$@」。"
           }
         }
       }
@@ -553341,6 +553497,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "每次輸入後，系統會詢問你是否要將原始檔案移到垃圾桶。"
+          }
+        }
+      }
+    },
+    "originalFileDeletion.changedSinceImport" : {
+      "comment" : "Why the original file of an imported book was not deleted or moved to the Trash. The sentence follows one such as \"The original file “Notes.epub” could not be deleted:\". \"It\" is that file.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تغيّر الملف بعد أن بدأ TextMouth استيراده."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth এটি আমদানি শুরু করার পর ফাইলটি বদলেছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sie hat sich geändert, nachdem TextMouth mit dem Import begonnen hatte."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It changed after TextMouth began to import it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Cambió después de que TextMouth empezara a importarlo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "این فایل پس از آنکه TextMouth وارد کردن آن را آغاز کرد، تغییر کرده است."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il a changé après que TextMouth a commencé à l’importer."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הקובץ השתנה אחרי ש-TextMouth התחיל לייבא אותו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth द्वारा आयात शुरू किए जाने के बाद यह फ़ाइल बदल गई।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "File ini berubah setelah TextMouth mulai mengimpornya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "È cambiato dopo che TextMouth ha iniziato a importarlo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth が読み込みを始めたあとに、ファイルが変更されました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 가져오기를 시작한 후 파일이 변경되었습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het is gewijzigd nadat TextMouth met importeren was begonnen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zmienił się po tym, jak TextMouth zaczął go importować."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ele mudou depois que o TextMouth começou a importá-lo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Он изменился после того, как TextMouth начал его импортировать."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Den ändrades efter att TextMouth började importera den."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไฟล์นี้เปลี่ยนไปหลังจาก TextMouth เริ่มนำเข้า"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dosya, TextMouth onu içe aktarmaya başladıktan sonra değişti."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Він змінився після того, як TextMouth почав його імпортувати."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth کے درآمد شروع کرنے کے بعد یہ فائل بدل گئی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tệp đã thay đổi sau khi TextMouth bắt đầu nhập."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "在 TextMouth 开始导入后，该文件发生了更改。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "在 TextMouth 開始輸入後，該檔案已有更動。"
           }
         }
       }

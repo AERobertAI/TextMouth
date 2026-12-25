@@ -14,6 +14,7 @@ A new arrival replaces the preceding one in that place.
   If it reaches the control, leave it there.
   If it lands elsewhere, ask it to move once.
   If VoiceOver was already in the window when the control appeared, act on its known position at once.
+  On the Mac, ask at once too if what it stood on has gone, as the field of a bookmark's note has after Save (B240).
   With no landing, the usual limit is 1.5 seconds.
 - On the iPhone, returns to reader controls and list rows and moves to a replacement row wait at most 350 milliseconds.
   The Library asks for its bar buttons as the sheet closes if VoiceOver is elsewhere.

@@ -137,7 +137,7 @@ A Mac takes an added part when it has ended the one it is at, so put it in front
 - The sender mails them: it pushes a commit with the longer list on top of the run's own commit, addressed to that run.
   `[skip ci]` in its message keeps GitHub from starting a run for it, which would cancel the one that goes on.
 - Each job fetches `TestBuild` before it chooses a part, which needs no permission, since the repository is public.
-  A letter that it can't fetch or use changes nothing, and the next part's result says why.
+  A letter that it can't fetch or use changes nothing; the next part's result says why, and the sender's log and `status` name the refused parts.
 - A letter only adds: a part keeps its name, its content and its version for the whole run, so jobs that read it at different times agree.
 - A run keeps the number and the kind of machines it began with, so a short list that is to grow needs `list_jobs`.
   A part that needs a Mac waits for the next run if this one has only practice parts, and so is on Linux.
@@ -147,7 +147,7 @@ A Mac takes an added part when it has ended the one it is at, so put it in front
   Add that one with the copy of `mac-list.py` in a checkout of its version.
 - Parts that come too late for the run are in the next ordinary one.
   If no sender is at work, `add` says so: send the same list again with the same folder.
-- A list has 20 parts at most, the added ones included.
+- A list may hold at most 20 unfinished parts at once: finished parts free their places for added ones, though each job still has 28 rounds in one run.
 
 The mail takes no turn in the line of the senders, since the running list has it.
 It is pushed without `--force`, so it can't replace another push.
