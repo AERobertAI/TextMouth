@@ -940,6 +940,12 @@ final class TextRereads {
         bookIDs.remove(bookID)
     }
 
+    /// What stops each scan being read again beside its text, by its book
+    /// (`LibraryViewModel.readScanAgain(_:access:)`, FU98). Nothing waits for
+    /// such a reading, a quit no more than an edit: it writes nothing until it
+    /// is whole, and only then is its book marked.
+    var scansBeingRead: [UUID: ImportCancellation] = [:]
+
     /// How many re-reads have begun, so a reader of a book's text can tell
     /// whether one began, and maybe ended, while it read (`BookTextEditor`).
     private(set) var begun = 0

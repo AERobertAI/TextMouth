@@ -1721,7 +1721,7 @@ extension LibraryViewModel {
     /// an edit with `recordingEdit`
     /// (`BookTextEditSessions.settleKeptText(of:pageReaderVersion:recordingEdit:access:)`),
     /// or nil when nothing was committed.
-    nonisolated private static func settledText(
+    nonisolated static func settledText(
         of book: Book,
         pageReaderVersion: String??,
         recordingEdit: Bool = false,

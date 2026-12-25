@@ -553,7 +553,7 @@ enum MarkdownCacheService {
     /// from another file. One only in the cloud is left there.
     private static func earlierRecognizedText(of book: Book, readFrom source: FileFingerprint?) -> PresentText? {
         let access = BookTextEditSessions.shared.access
-        guard [.pdf, .picture, .comic].contains(book.format), !BookTextEditSessions.holdsTakenEdit(book, access: access) else { return nil }
+        guard HeldTextReading.formats.contains(book.format), !BookTextEditSessions.holdsTakenEdit(book, access: access) else { return nil }
         if let recorded = BookTextEditSessions.recordedTextCacheFingerprint(of: book, access: access),
            recorded.source.digest != source?.digest { return nil }
         return presentText(of: book)
@@ -581,6 +581,25 @@ enum MarkdownCacheService {
     /// some have less text than before, so the listener says what becomes of `reading`.
     struct PagesCameBackWithLess: Error {
         let reading: HeldTextReading
+    }
+
+    /// Reads the scan `book` again beside its text, writing nothing: what it
+    /// may then be given (`TextSource.reading`), and how the pages were read.
+    /// A page without a better reading keeps its text in `betterPages`, as in
+    /// a reading TextMouth starts by itself.
+    /// - Throws: why the book is to stay as it is: `PagesNotReadAgain` also
+    ///   where recognition stopped, `HeldTextReading.Outdated` when content.md
+    ///   isn't a reading of the file as it is, and `ImportCancelled` when the
+    ///   reading was stopped.
+    static func newReading(of book: Book) throws -> (reading: HeldTextReading, report: ExtractionReport) {
+        let source = FileFingerprint(of: book.bookFileURL, hasher: .md5)
+        guard let earlier = earlierRecognizedText(of: book, readFrom: source) else { throw HeldTextReading.Outdated() }
+        let extracted = try extractCache(for: book, includesPages: true, keeping: earlier.markdown)
+        let report = extracted.report
+        guard report.pdf?.recognitionStop?.worksAgain != false else { throw PagesNotReadAgain(report: report) }
+        try requireWordsStay(in: book, read: report, keeping: earlier.markdown, isRedo: false)
+        guard let reading = heldReading(of: book, extracted, beside: earlier, source: source) else { throw HeldTextReading.Outdated() }
+        return (reading, report)
     }
 
     /// What `extracted`, a reading of the scan `book` whose file was `source`,

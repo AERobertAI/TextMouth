@@ -324,6 +324,21 @@ package enum PDFTextParser {
         return PageReading(markdown: recognition.lines.map(\.text).joined(separator: "\n"), diagnosis: diagnosis)
     }
 
+    /// Whether the PDF at `url` is a scan: at least half of its pages, of up
+    /// to two dozen looked at from its first to its last, have no text of
+    /// their own, so that text recognition reads them (FU98). Recognizes
+    /// nothing. Nil when the PDF can't be opened.
+    package static func isScan(at url: URL) -> Bool? {
+        guard let document = UnlockedSources.openPDF(at: url), !document.isLocked, document.pageCount > 0 else { return nil }
+        let looked = Array(stride(from: 0, to: document.pageCount, by: (document.pageCount + 23) / 24))
+        let scanned = looked.count { index in
+            autoreleasepool {
+                document.page(at: index).map { embeddedLines(of: $0, detectsHeadings: false).isEmpty } ?? false
+            }
+        }
+        return scanned * 2 >= looked.count
+    }
+
     /// The page's embedded text as the lines the paragraph joiner reads,
     /// with headings detected from font sizes when `detectsHeadings`. Empty
     /// when the page's text is nothing but white space. Any other text is

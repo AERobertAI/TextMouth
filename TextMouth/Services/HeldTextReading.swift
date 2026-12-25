@@ -21,6 +21,9 @@ struct HeldTextReading: Codable, Equatable, Sendable {
         case whole
     }
 
+    /// The formats whose pages text recognition reads.
+    static let formats: Set<BookFormat> = [.pdf, .picture, .comic]
+
     /// Why a reading was not written: since it was made, the book has another file or another text.
     struct Outdated: Error, LogDescribing {
         var logDescription: String { "its file or its text has changed since it was read" } // l10n: no (debug log)
@@ -94,7 +97,15 @@ enum HeldTextReadings {
     }
 }
 
-// MARK: - The Question
+// MARK: - The Questions
+
+/// What a reader asks as it opens a scan.
+enum ScanQuestion: Equatable, Sendable {
+    /// An older reading made its text: whether to read its pages again (FU98).
+    case readAgain
+    /// Its pages were read again, and some came back with less text (B225).
+    case lessText(PoorerPagesQuestion)
+}
 
 /// What the listener is asked when a scan was read again and some of its pages
 /// came back with less text: to take the new text, only its better pages, or
