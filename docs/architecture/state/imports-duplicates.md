@@ -205,7 +205,7 @@ Then removeReplacedPackage(of:) removes the old package (DuplicateReplacement.re
 The rename comes first since a deletion can stop partway and a half-deleted package under its own name would be a broken book.
 What cannot be deleted stays hidden, and the next import into that folder removes it (ImportStaging.removeAbandoned(in:)).
 The replacement stands whatever happens then: a package that cannot be removed stays in its folder, and the library's alert says so (DuplicateReplacement.oldCopyLeftMessage).
-When the old text was kept, VoiceOver says where, after the answer's own words (DuplicateReplacement.keptTextAnnouncement(title:copy:), whose second sentence is BookTextEditWording.earlierTextKept(_:), which a re-read in another encoding says too).
+When the old text was kept, VoiceOver says where, after the answer's own words (`DuplicateReplacement.keptTextAnnouncement(title:)`, whose second sentence is `KeptCopyWording.kept`, which a re-read in another encoding says too).
 The new row then finishes as a kept book does (finishKeeping(_:from:of:offeringTranscription:)): a book already on the reading list keeps its place there, and an audiobook is offered for transcription only when its transcript was not kept.
 A refusal, or a failure before the commit ("Could not replace duplicate" and the reason, or TextNotKept's or IndexNotSaved's sentence), is an OperationOutcome.failure: the question stays open and the library's copy is as it was.
 

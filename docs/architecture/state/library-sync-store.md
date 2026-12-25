@@ -210,43 +210,8 @@ Taking it (`SyncCenter.updateContents`, `StoreFetch.update`, `StoreUpdatePlan.ma
 
 A row always has the checksum of the file it holds, also where another book has the same (`Book.takeFiles(of:)`, B218), or Find Duplicate Books would take it for a copy of the old file.
 
-When two devices record versions before either sees the other's, the registers keep the later one whole (`SyncRegisters.merge`), and [the earlier one's book file is kept](#a-file-changed-on-two-devices-at-once).
+When two devices record versions before either sees the other's, the registers keep the later one whole (`SyncRegisters.merge`), and [the earlier one's book file is kept](library-sync-devices.md#a-file-changed-on-two-devices-at-once).
 `.holdsAnotherVersion` asks for an update before backup when an older TextMouth may have taken another device's record without its files.
-
-### A file changed on two devices at once
-<!-- id: library-sync-both-files-kept; keys: B161, madeFrom, madeHere, StoreManifest.fork, withoutRivals, keptBothFiles, conflict, Kept Copies; src: TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Models/Sync/SyncWording.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouthProductionTests/SyncBothFilesKeptTests.swift -->
-
-A content register says which version is newest, not what it was made from, so the versions say it themselves (B161).
-A manifest's `madeFrom` names the versions before it, the newest first, at most 100, and `beginning` after the book's first.
-The pointer keeps the list of the version it names, and `madeHere` where this device made that version.
-
-`StoreManifest.fork(named:from:)` finds that the incoming version and the one held here were made at the same time:
-- the incoming one doesn't name the held one, and
-- its list reaches back past it: both name an earlier version, or the list goes to `beginning`.
-
-`StoreUpdatePlan.make` then keeps each of the book's own files that would go, as a kept download, unless the version both were made from had it: that one was replaced knowingly.
-Where that version is damaged or not in the folder, each file that goes is kept.
-Every device that holds such a file keeps it.
-Of a file that Remove Download freed, only the device that made the version (`madeHere`) fetches a copy, since no device may have the file any more.
-
-A change not uploaded yet needs no list, since the pointer already tells it from the version held.
-The file here stays the book, the incoming one becomes the kept download, and the next backup sends the file here to every device.
-Under two names the package would hold two books, so `withoutRivals` leaves the incoming file out and the row keeps its own.
-
-Uploaded or not, what only this device's version changed stays, too (FU20).
-`StorePointer.countingAsUnsent(since:wonBy:)` compares three lists: the version both were made from, the one here, and the later one.
-A file the later version left as it was, and this one changed, added or deleted, counts as a change yet to go up, so the next version has both devices' work.
-A file both changed goes to the later version, and the other is kept as above.
-Without the version both were made from, the later one wins whole.
-Where both versions still share a track of an audiobook, each side's new tracks join as before.
-
-`StoreUpdateOutcome.keptBothFiles` has `syncDidUpdateContent` announce once where the other file is (`SyncWording.keptBothFiles`).
-What [a pointer of an older TextMouth leaves unclear](#a-book-whose-own-file-has-such-a-name) is kept without that announcement, since there may have been only one change.
-After a [stop](#a-stop-between-two-steps) before the last pointer write, the update that goes on from there announces it.
-The copy is a whole file on that device, so nothing in the sync folder has to stay for it, and deleting it frees its space.
-
-TextMouth 0.6.10 and earlier pass over both keys, and leave them out of what they write.
-So a version from them is taken as an ordinary one, and a file it displaces is kept only where the change here wasn't uploaded yet.
 
 ### A stop between two steps
 <!-- id: library-sync-after-a-stop; keys: B236, crash, quit, noteRecording; src: TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift -->

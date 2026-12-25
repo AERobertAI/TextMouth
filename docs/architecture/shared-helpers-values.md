@@ -166,10 +166,10 @@ TextEncodingWording (Models/LibraryInfoWording.swift, beside LibraryInfoWording)
 TextEncodingChoiceTests pins the words.
 
 ## Text TextMouth did not write
-<!-- id: text-textmouth-did-not-write; keys: kept copy, edited by user, backup; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/Services/TranscriptInstallation.swift, TextMouth/Models/BookTextEditWording.swift -->
+<!-- id: text-textmouth-did-not-write; keys: kept copy, edited by user, backup, KeptCopyWording; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/Services/TranscriptInstallation.swift, TextMouth/Phone/PhoneKeptCopy.swift -->
 
 - DuplicateReplacement.holdsUnwrittenText(_:of:hasher:) (Services/DuplicateReplacement.swift): the rule for text TextMouth did not write, which is kept beside the text that replaces it (by Replace Existing and by a re-read in another encoding);
-- BookTextEditWording.earlierTextKept(_:): the sentence that says where it was kept, "Its earlier text was kept as content.md.edited-…, in the book's package.";
+- `KeptCopyWording.kept` and `KeptCopyWording.keeps` (Phone/PhoneKeptCopy.swift): the sentences that say where a replaced or refused text was saved, and beforehand that edited text will be saved under Kept Copies;
 - and PackageFileBeforeInstall (Services/TranscriptInstallation.swift): the helper that puts back a file a failed step replaced, its bytes and its dates (a transcript's install and a re-read).
 
 ## Cloud, recording, editor, and settings wording
