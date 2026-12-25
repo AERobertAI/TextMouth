@@ -523,8 +523,6 @@ final class VoiceOverLanding: NSObject {
                     // Formatted Text or to Go to Percent's field. Play leaves it there. Nothing else moved it in 348 openings.
                     if self.remembering.contains(window), holder.element !== window.firstResponder { return self.end(window) }
                     self.keyboardLeads.add(window)
-                    // VoiceOver follows out of the text it was in: Control-Tab before it has landed goes back in.
-                    self.landedInside[ObjectIdentifier(window)] = nil
                     return self.bringKeyboard(to: found, in: window)
                 }
                 if isSecond { self.noteMisses(of: target, in: window) }
@@ -769,9 +767,11 @@ final class VoiceOverLanding: NSObject {
     ///
     /// It is known from VoiceOver's last landing in the window, and noted then: SwiftUI replaces a text whose book begins to play,
     /// under a VoiceOver that stays there without another landing. A landing elsewhere, such as in the menu that a command is
-    /// chosen from, or in a sheet, changes nothing.
+    /// chosen from, or in a sheet, changes nothing. On its way out of a text to Play it is in none, so that Control-Tab pressed again
+    /// goes back in. If it never comes to Play, it is still in the text.
     func isInside(_ identifier: String, in window: NSWindow) -> Bool {
-        Self.voiceOverRuns() && landedInside[ObjectIdentifier(window)]?.contains(identifier) == true
+        let key = ObjectIdentifier(window)
+        return Self.voiceOverRuns() && courses[key]?.leavesText != true && landedInside[key]?.contains(identifier) == true
     }
 
     /// Presses the element VoiceOver is on, as VO-Space does: for a key meant for the button in hand (B229). On one that

@@ -323,9 +323,9 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertFalse(isInTheArea(), "The window has closed")
     }
 
-    /// Out of the plain text, VoiceOver counts as gone from it once the keyboard has moved to Play, before it lands there: Control-Tab pressed in
-    /// between goes back in, as from Formatted Text (B249).
-    func testVoiceOverIsOutOfTheTextOnceTheKeyboardHasLeft() {
+    /// On the way from the plain text to Play, VoiceOver counts as out of the text, also once the keyboard has moved and before it lands: Control-Tab
+    /// pressed in between goes back in, as from Formatted Text. If VoiceOver never comes to Play, the next Control-Tab tries again (B249).
+    func testVoiceOverIsOutOfTheTextWhileItIsOnItsWayToPlay() {
         let place = placeLedToPlay()
         defer { place.window.close() }
         let area = NSScrollView(frame: NSRect(x: 0, y: 0, width: 100, height: 50))
@@ -335,10 +335,13 @@ final class VoiceOverLandingTests: XCTestCase {
         VoiceOverLanding.shared.voiceOverLanded(on: area)
         keyboardMoves = []
         VoiceOverLanding.shared.moveToMarkedElement(in: place.window, leavesText: true)
-        XCTAssertTrue(VoiceOverLanding.shared.isInside("area", in: place.window), "The keyboard has yet to move")
+        XCTAssertFalse(VoiceOverLanding.shared.isInside("area", in: place.window), "The keyboard has yet to move")
         letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.2)
         XCTAssertEqual(keyboardMoves, [place.marked], "The keyboard did not go to Play")
         XCTAssertFalse(VoiceOverLanding.shared.isInside("area", in: place.window), "Control-Tab would go to Play once more")
+        letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.2)
+        XCTAssertEqual(moves, [place.marked], "VoiceOver was not asked once it had not followed the keyboard")
+        XCTAssertTrue(VoiceOverLanding.shared.isInside("area", in: place.window), "VoiceOver stayed, and Control-Tab would not lead to Play")
     }
 
     /// The plain text is asked for once, and VoiceOver's way to another control ends with it. Nothing is asked for without VoiceOver, or when a
