@@ -4,7 +4,7 @@
 Part of [TextMouth's documentation](../../README.md).
 
 ## Picture descriptions
-<!-- id: picture-description-tests; keys: FR42, pictures area, PictureTestSupport, DrawnPictures, PictureVisionSmokeTests, scripted evidence; src: Scripts/test/areas.conf, TextMouthProductionTests/PictureTestSupport.swift, TextMouthProductionTests/PictureDescriberTests.swift, TextMouthProductionTests/PictureVisionSmokeTests.swift, TextMouthModuleTests/PictureEvidenceTests.swift, TextMouthProductionTests/PictureSentenceTests.swift, TextMouthProductionTests/PictureMarkerTests.swift, TextMouthProductionTests/PictureReadingTests.swift, TextMouthProductionTests/PictureDescriptionRecordTests.swift -->
+<!-- id: picture-description-tests; keys: FR42, FR62, FR64, pictures area, PictureTestSupport, DrawnPictures, PictureNoteTests, UndescribedPictureTests; src: Scripts/test/areas.conf, TextMouthProductionTests/PictureTestSupport.swift, TextMouthProductionTests/PictureDescriberTests.swift, TextMouthProductionTests/PictureVisionSmokeTests.swift, TextMouthModuleTests/PictureEvidenceTests.swift, TextMouthProductionTests/PictureSentenceTests.swift, TextMouthProductionTests/PictureMarkerTests.swift, TextMouthProductionTests/PictureReadingTests.swift, TextMouthProductionTests/PictureDescriptionRecordTests.swift, TextMouthModuleTests/UndescribedPictureTests.swift, TextMouthProductionTests/BookPictureCountTests.swift, TextMouthProductionTests/PictureNoteTests.swift, TextMouthProductionTests/PictureNoteSpeechTests.swift, TextMouthProductionTests/DTBookPictureTests.swift, TextMouthProductionTests/TableCellPictureRereadTests.swift -->
 
 The feature is described in [Picture descriptions](../architecture/state/picture-descriptions.md).
 
@@ -16,6 +16,10 @@ The feature is described in [Picture descriptions](../architecture/state/picture
 - `PictureMarkerTests`: the marker after a described picture, its check, and how `Chapter.pictures` and the parser read it.
 - `PictureDescriptionRecordTests`: descriptions.json and `PictureDescriptionStore`, damage included.
 - `PictureReadingTests`: the Pictures read setting and what speech leaves out of the reading text.
+- `UndescribedPictureTests`: undescribed picture notes, decoration, ornaments, adjacent grouping, and file-name descriptions (FR62, FU116).
+- `BookPictureCountTests`: Book Information's Pictures row count and when it is omitted (FR62).
+- `PictureNoteTests` and `PictureNoteSpeechTests`: the sound before a description in direct speech, rendered speech, spoken export, and against a real voice's first word (FR64).
+- `DTBookPictureTests` and `TableCellPictureRereadTests`: DAISY 3 pictures and re-reading books for table-cell and undescribed pictures.
 - `PictureDescriberTests`: a run end to end with scripted evidence, the 1,000-picture limit, progress, edits made during a run, and the refusals.
 - `PictureVisionSmokeTests` runs the real Vision reader on pictures drawn by code (`DrawnPictures` in `PictureTestSupport`): a chart, a table, and a QR code.
   It asserts shapes, never exact labels, since Vision's results change with each OS.

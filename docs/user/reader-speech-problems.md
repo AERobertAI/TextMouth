@@ -147,10 +147,11 @@ If nothing was playing, it says so: "TextMouth quit on DATE AND TIME: its memory
 Your place was saved."
 
 ## Sound effects
-<!-- id: reader-sound-effects; keys: pause sound, skip sound, Sounds settings, Preview, silent mode, AirPods, iPhone; src: TextMouth/Services/SoundEffectService.swift, TextMouth/Views/Settings/SoundEffectsSettingsView.swift, TextMouth/Platform/iOS/Services/PhoneAudioSession.swift, TextMouth/Phone/PhoneReaderModel.swift -->
+<!-- id: reader-sound-effects; keys: pause sound, skip sound, Picture Description, Sounds settings, Preview, silent mode, AirPods, iPhone; src: TextMouth/Services/SoundEffectService.swift, TextMouth/Views/Settings/SoundEffectsSettingsView.swift, TextMouth/Views/Settings/PictureSettingsSection.swift, TextMouth/Platform/iOS/Services/PhoneAudioSession.swift, TextMouth/Phone/PhoneReaderModel.swift -->
 
-A short sound marks Play, Pause, a skip in either direction, and the start and the end of Where Am I?.
-In Settings, the Mac's Sounds tab, or Sounds under Reading on the iPhone, turns them on or off, sets their volume, and chooses the sound for each, with a Preview button after it.
+A short sound marks Play, Pause, a skip in either direction, the start and the end of Where Am I?, and the start of a picture's description.
+In Settings, the Mac's Sounds tab, or Sounds under Reading on the iPhone, turns them on or off, sets their volume, and chooses the sound for each playback event, with a Preview button after it.
+The Picture Description sound is chosen beside [Pictures read](describing-pictures.md#the-pictures-read-setting).
 The iPhone also plays a sound as you choose it.
 TextMouth has twelve sounds of its own, which the Mac lists after those of macOS.
 Sound effects never hold up the window: a sound the system can't start is skipped.
