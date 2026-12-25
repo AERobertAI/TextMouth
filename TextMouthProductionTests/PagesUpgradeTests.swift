@@ -58,7 +58,7 @@ final class PagesUpgradeTests: XCTestCase {
         case .mobi: return "1.1.4"
         case .braille: return "1.4.0"
         case .daisy: return "1.0.3"
-        case .picture, .comic, .slides, .spreadsheet, .iworkKeynote, .iworkPages, .iworkNumbers: return "1.1.0"
+        case .pdf, .picture, .comic, .slides, .spreadsheet, .iworkKeynote, .iworkPages, .iworkNumbers: return "1.1.0"
         default: return "1.0.0"
         }
     }
@@ -96,10 +96,11 @@ final class PagesUpgradeTests: XCTestCase {
     /// A book is outdated when its format has a page reader and the book
     /// recorded none or an older one; never for a format without pages.
     func testABookIsOutdatedOnlyWhenItsFormatHasANewerPageReader() {
-        // A PDF's page reader is 1.0.0, as it was when every format gained pages.
+        // A PDF's page reader is 1.1.0, which reads a book of 1.0.0 again only
+        // when its listener says so (FU98).
         let pdf = Book(title: "Outdated", format: .pdf, filePath: "/tmp/outdated.pdf", md5Hash: "m", folderPath: "")
         XCTAssertTrue(PageReaderVersions.isOutdated(pdf), "no page reader recorded")
-        for (stored, outdated) in [("0.9.0", true), ("1", false), ("1.0.0", false), ("1.2.0", false), ("", true)] {
+        for (stored, outdated) in [("0.9.0", true), ("1.0.0", false), ("1.1.0", false), ("1.2.0", false), ("", true)] {
             var book = pdf
             book.pageReaderVersion = stored
             XCTAssertEqual(PageReaderVersions.isOutdated(book), outdated, "stored \"\(stored)\"")
@@ -137,17 +138,16 @@ final class PagesUpgradeTests: XCTestCase {
     /// stamps the first note, then the second, and a run that reads the
     /// pages stamps the version alone.
     func testAFailureNoteIsReadWithItsVersion() {
-        // PDF stands for any format still at page reader 1.0.0 (this test
-        // used .odt before OpenDocument text went to its own reader at 1.1.0);
-        // the rule is the same for every format with pages.
+        // KFX stands for any format still at page reader 1.0.0; the rule is
+        // the same for every format with pages.
         for (stored, outdated) in [
             ("1.0.0+failed-once", true), ("1.0.0+failed", false), ("9.0.0+failed-once", false), ("0.9.0+failed", true),
         ] {
-            XCTAssertEqual(PageReaderVersions.isOutdated(format: .pdf, stored: stored, tables: nil), outdated, "stored \"\(stored)\"")
+            XCTAssertEqual(PageReaderVersions.isOutdated(format: .kfx, stored: stored, tables: nil), outdated, "stored \"\(stored)\"")
         }
-        XCTAssertEqual(PageReaderVersions.stamp(for: .pdf, pageRunFailed: true, previous: nil), "1.0.0+failed-once")
-        XCTAssertEqual(PageReaderVersions.stamp(for: .pdf, pageRunFailed: true, previous: "1.0.0+failed-once"), "1.0.0+failed")
-        XCTAssertEqual(PageReaderVersions.stamp(for: .pdf, pageRunFailed: false, previous: "1.0.0+failed-once"), "1.0.0")
+        XCTAssertEqual(PageReaderVersions.stamp(for: .kfx, pageRunFailed: true, previous: nil), "1.0.0+failed-once")
+        XCTAssertEqual(PageReaderVersions.stamp(for: .kfx, pageRunFailed: true, previous: "1.0.0+failed-once"), "1.0.0+failed")
+        XCTAssertEqual(PageReaderVersions.stamp(for: .kfx, pageRunFailed: false, previous: "1.0.0+failed-once"), "1.0.0")
         XCTAssertNil(PageReaderVersions.stamp(for: .markdown, pageRunFailed: true, previous: nil))
         XCTAssertTrue(PageReaderVersions.notesFailure("1.0.0+failed"))
         XCTAssertFalse(PageReaderVersions.notesFailure("1.0.0"))
