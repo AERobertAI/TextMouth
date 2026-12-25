@@ -478,7 +478,7 @@ final class RTFReaderTests: XCTestCase {
         let paged = try heard("One.\\par\\page" + picture("Second page sign") + "\\par\\page Three.\\par", includesPages: true)
         XCTAssertEqual(paged.pages.map(\.label), ["2", "3"])
         let text = paged.text as NSString
-        XCTAssertTrue(text.substring(from: paged.pages[0].characterOffset).hasPrefix("Second page sign"))
+        XCTAssertTrue(text.substring(from: try XCTUnwrap(paged.pages.first).characterOffset).hasPrefix("Second page sign"))
     }
 
     /// A picture in a table's cell and in a footnote is read too.
