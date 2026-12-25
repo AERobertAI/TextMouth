@@ -508,6 +508,30 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
         XCTAssertFalse(isNoted(book))
     }
 
+    /// A book moved to another folder after its converted file took its name
+    /// took both files along, so the note stays. The next conversion settles
+    /// it first, without a launch between, and has the plain name (FU107).
+    func testAFileThatAStopLeftGoesBeforeTheNextConversion() async throws {
+        let (world, _) = try makeWorld("MPEG-4 Moved Late")
+        let (book, file) = try makeElegy(in: world)
+        let hidden = try writeConverted(from: file)
+        var journal = AudioConversionJournal.begin(for: book.id, [hidden], in: file.deletingLastPathComponent())
+        _ = try ImportAudioConverter.givingFinalName(hidden)
+        await world.library.moveBook(book, toFolder: world.folder.path + "/Harbour").value
+        journal?.finishIfDone(in: file.deletingLastPathComponent())
+        journal = nil
+        XCTAssertTrue(isNoted(book), "Nothing knows of the converted file any more")
+
+        let result = await convert(book, in: world)
+
+        XCTAssertEqual(result, .converted(tracks: 1))
+        let row = try XCTUnwrap(world.library.bookByID(book.id))
+        XCTAssertEqual(row.bookFileURL.lastPathComponent, "Elegy.m4a")
+        let names = try FileManager.default.contentsOfDirectory(atPath: row.tmbDirectory.path)
+        XCTAssertEqual(names.filter { $0.hasPrefix("Elegy") }, ["Elegy.m4a"])
+        XCTAssertFalse(isNoted(book))
+    }
+
     /// A book of one file whose record named the converted one before the
     /// library was saved goes back to the file the library names (FU107).
     func testAConvertedFileThatAStopLeftGoesAtTheNextLaunch() async throws {

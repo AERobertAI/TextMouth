@@ -419,6 +419,7 @@ extension LibraryViewModel {
         // first (FR46), so no file going is read or written.
         await booksBeingFreed.waitUntilFreed([bookID])
         guard let book = bookByID(bookID), book.format.isAudio, !book.tmbDirectoryName.isEmpty else { return .noOggAudio }
+        settleStoppedConversions(ofBook: bookID, access: access)
         let started = Date()
         let search = await OffMainWork.run { Self.oggFiles(of: book, holding: mustConvert, access: access) }
         guard let search else { return await wait(.inCloud, for: book) }

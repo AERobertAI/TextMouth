@@ -88,9 +88,11 @@ struct AudioConversionJournal: Sendable {
 
     /// Removes the note once no source is left beside its converted file in
     /// `base`: the book plays the converted files and the sources are gone,
-    /// or the other way round. Until then the next launch needs it.
+    /// or the other way round. Until then the next launch needs it, and also
+    /// when `base` is gone: a book moved meanwhile took both files along.
     func finishIfDone(in base: URL) {
-        if pairs(in: base).isEmpty { try? FileManager.default.removeItem(at: url) }
+        guard FileManager.default.fileExists(atPath: base.path), pairs(in: base).isEmpty else { return }
+        try? FileManager.default.removeItem(at: url)
     }
 
     /// Every note in `folder` that no conversion under way holds; none when
@@ -215,8 +217,11 @@ extension LibraryViewModel {
     /// as at nearly every launch, it only lists one folder of this device's
     /// own. A note of a book this library doesn't hold waits for the library
     /// that does.
-    func settleStoppedConversions(access: MaintenanceFileAccess = .live) {
-        for journal in AudioConversionJournal.leftovers() {
+    /// - Parameter bookID: The one book to settle, before it is converted
+    ///   again: what a launch had to leave, as while its files were in the
+    ///   cloud, would else stay for good beside what is converted now.
+    func settleStoppedConversions(ofBook bookID: UUID? = nil, access: MaintenanceFileAccess = .live) {
+        for journal in AudioConversionJournal.leftovers() where bookID == nil || journal.record.bookID == bookID {
             guard let row = bookByID(journal.record.bookID) else { continue }
             let boundary = StorageBoundary.shared
             do {
