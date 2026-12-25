@@ -5552,6 +5552,55 @@ letter_sign(int rules, const widechar *print, int count, const translation *t, p
 	return (letter == 'a' || is_print_capital(letter)) && begins_quotation(print, word.i) ? -1 : 0;
 }
 
+/* Writes the word `print[start..end)`, which has a sign of one cell, to `out` in letters, with the contractions they have. */
+static void
+put_spelled_word(const widechar *print, int start, int end, cell_list *out) {
+	static const char *const spelled[][2] = {
+			{" you ", "y\\"}, {" out ", "\\t"}, {" this ", "?is"}, {" that ", "?at"}, {" which ", ":i*"}, {" shall ", "%all"}, {" child ", "*ild"},
+			{" still ", "/ill"}, {" just ", "ju/"}, {" rather ", "ra!r"}, {" very ", "v]y"}, {" every ", "\"ey"}, {" knowledge ", "\"kl$ge"},
+	};
+	for (size_t k = 0; k < sizeof spelled / sizeof spelled[0]; k++) {
+		if (is_listed(print, start, end, spelled[k][0])) {
+			put_letters(out, spelled[k][1]);
+			return;
+		}
+	}
+	for (int k = start; k < end; k++) put_cell(out, letter_cell((char)(print[k] | 0x20)));
+}
+
+/*
+ * Writes `word` to `out` with letters in place of a word sign that stands after an apostrophe, "d'you" ⠙⠄⠽⠳ and
+ * "cur'us", or before one, "do'" and "you's": "One-cell whole-word contractions may be used when followed by the apostrophe
+ * only in the familiar word combinations", "it's" and its like, and "should not be used after the apostrophe, nor in rare or
+ * colloquial forms" (Rule XI.36.b). British braille has them before 'd, 'll, 're, 's, 't, and 've (8.2.3). Returns 0, with
+ * nothing written, for any other word, and for "o'clock", whose short form ⠕⠄⠉ is no word sign.
+ */
+static int
+put_word_beside_apostrophe(int rules, const widechar *print, int count, const translation *t, print_piece word, cell_list *out) {
+	static const char familiar[] = " can's child's it's people's so's still's that's will's can't that'd that'll it'd it'll you'd you'll you're you've ";
+	int first = word.i;
+	int last = word.next;
+	int sign = word.start;
+	/* The words before the first apostrophe and after the last one. */
+	while (first < word.next && !is_apostrophe(print[first])) first++;
+	while (last > word.i && !is_apostrophe(print[last - 1])) last--;
+	while (sign < word.end && t->chars[sign] == CELL_6) sign++;
+	if (first - word.i > 1 && sign < word.end && is_upper_sign(t->chars[sign]) &&
+			(first == word.next ? sign + 1 == word.end && first < count && print[first] == '\'' : sign + 1 < word.end && t->chars[sign + 1] == CELL_3)) {
+		if (first < word.next && (rules == RULES_BRITISH ? is_listed(print, first + 1, word.next, " d ll re s t ve ") : is_listed(print, word.i, word.next, familiar)))
+			return 0;
+		put_cells(out, t->chars, word.start, sign);
+		put_spelled_word(print, word.i, first, out);
+		put_cells(out, t->chars, sign + 1, word.end);
+		return 1;
+	}
+	sign = word.end - 1;
+	if (last == word.i || word.next - last < 2 || is_listed(print, word.i, word.next, " o'clock ") || sign <= word.start || !is_letter_cell(t->chars[sign]) || t->chars[sign - 1] != CELL_3) return 0;
+	put_cells(out, t->chars, word.start, sign);
+	put_spelled_word(print, last, word.next, out);
+	return 1;
+}
+
 /*
  * Writes the cells of `word` to `out`, put right where it follows a number
  * (`put_signed_word`) and in `capitals`, which it moves on to its own.
@@ -5566,7 +5615,8 @@ put_word(int rules, const widechar *print, int count, const translation *t, prin
 		find_capitals(rules, print, count, word, capitals);
 		sign = letter_sign(rules, print, count, t, word, capitals);
 		if (sign < 0 && word.start < word.end && t->chars[word.start] == CELL_56) word.start++;
-		put_capitals(print, t, word, capitals, sign > 0, out);
+		if ((capitals->start <= word.i && word.i < capitals->end) || !put_word_beside_apostrophe(rules, print, count, t, word, out))
+			put_capitals(print, t, word, capitals, sign > 0, out);
 		if (rules == RULES_AMERICAN && word.next == capitals->end && is_compound_hyphen(print, word.next, count) && next < count &&
 				is_print_letter(print[next]) && !is_print_capital(print[next]) && holds_capitals(out, capitals)) {
 			put_cell(out, CELL_6);

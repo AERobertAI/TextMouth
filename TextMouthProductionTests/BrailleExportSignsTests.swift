@@ -342,6 +342,21 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertWrites([("the ’45", "! #'DE"), ("1890’s", "#AHIJ'S"), ("1890's", "#AHIJ'S"), ("the ’90s", "! #'IJS")], british)
     }
 
+    /// "One-cell whole-word contractions may be used when followed by the apostrophe only in the familiar word combinations" and "should not
+    /// be used after the apostrophe" (Rule XI.36.b, and the manual's list of words; British 8.2.3): "do'" came back as "d'".
+    func testAWordSignBesideAnApostropheIsSpelledOut() throws {
+        let samples = [
+            ("d'you know", "D'Y\\ \"K"), ("D’you", ",D'Y\\"), ("the do' was", "! DO' 0"), ("cur'us", "CUR'US"),
+            ("it's", "X'S"), ("you'll", "Y'LL"), ("can't", "C'T"), ("the child's", "! *'S"), ("‘Can you do’ so", ",8,C Y D0' S"),
+            ("this'n", "?IS'N"), ("out'n", "\\T'N"), ("more'n", "MORE'N"), ("you'm", "Y\\'M"),
+        ]
+        try assertWrites(samples, contracted)
+        try assertWrites([("which'll", ":I*'LL"), ("You's", ",Y\\'S"), ("it'd've", "IT'D'VE")], contracted)
+        try skipWithoutBritishTables()
+        try assertWrites(samples, british)
+        try assertWrites([("this'll", "?'LL"), ("which'll", ":'LL")], british)
+    }
+
     /// "The letter sign is required when a single letter which means a letter is followed by an apostrophe "s"" (Rule
     /// II.12.a(4), whose own examples the first two are; the manual, 12.1d(2), the third; British 4.1.2). liblouis left it out
     /// after a typed apostrophe, so that contracted "P'S" read back as "PEOPLE'S" (B219).
