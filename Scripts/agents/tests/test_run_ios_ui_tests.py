@@ -690,6 +690,15 @@ class TheVerdictOfTwoBundlesTests(unittest.TestCase):
         passed, reasons = self.judge(log)
         self.assertFalse(passed)
         self.assertIn("0 unit tests (TextMouthiOSTests) results came back, and the classes asked for hold 3", reasons)
+        self.assertIn("runner failure: all 3 unit tests (TextMouthiOSTests) went unrun", reasons)
+
+    def test_unrun_unit_tests_with_coresimulator_exception_report_runner_failure_and_exception_line(self):
+        # TL68 (run 49049002238): xcodebuild died in CoreSimulator before any unit test ran, while interface tests passed.
+        exc_line = "Uncaught Exception: Invalid parameter not satisfying: devicePair"
+        log = exc_line + "\n" + "".join(line for line in self.PASSING.splitlines(True) if "TextMouthiOSTests" not in line)
+        passed, reasons = self.judge(log, status=-6)
+        self.assertFalse(passed)
+        self.assertIn(f"runner failure: all 3 unit tests (TextMouthiOSTests) went unrun: {exc_line}", reasons)
 
     def test_a_bundle_that_was_not_asked_for_is_not_missed(self):
         only_ui = "".join(line for line in self.PASSING.splitlines(True) if "TextMouthiOSTests" not in line)
@@ -1663,6 +1672,53 @@ class SettingUpTheSimulatorTests(unittest.TestCase):
         failure, _, _ = self.run_setup(devices={}, create=("", 1))
         self.assertIsInstance(failure, uitests.SimulatorFailure)
         self.assertIn("could not make an iPhone 17", str(failure))
+
+    def test_device_pairs_are_unpaired_with_a_timeout_before_booting(self):
+        # TL68: remove simulator device pairs before the first xcodebuild, with a time limit on each simctl call.
+        calls = []
+
+        def fake_simctl(*args, timeout=0, tolerate_timeout=False):
+            calls.append((args, timeout, tolerate_timeout))
+            if args == ("list", "pairs", "-j"):
+                return mock.Mock(stdout=json.dumps({"pairs": {"PAIR-B": {}, "PAIR-A": {}}}), stderr="", returncode=0)
+            return mock.Mock(stdout="ok", stderr="", returncode=0)
+
+        def fake_json(*args):
+            return {"runtimes": [self.RUNTIME]} if args[0] == "runtimes" else {
+                "devices": {self.RUNTIME["identifier"]: [{"name": "iPhone 17", "udid": "OLDUDID", "isAvailable": True}]}}
+
+        log = io.StringIO()
+        with mock.patch.object(uitests, "simctl", fake_simctl), mock.patch.object(uitests, "simctl_json", fake_json):
+            udid, _ = uitests.ready_simulator(log)
+        self.assertEqual(udid, "OLDUDID")
+        pair_calls = [(a, t, tol) for a, t, tol in calls if a[:2] == ("list", "pairs") or a[0] == "unpair"]
+        self.assertEqual(pair_calls, [
+            (("list", "pairs", "-j"), uitests.PAIR_SIMCTL_SECONDS, True),
+            (("unpair", "PAIR-A"), uitests.PAIR_SIMCTL_SECONDS, True),
+            (("unpair", "PAIR-B"), uitests.PAIR_SIMCTL_SECONDS, True),
+        ])
+        names = [a[0] for a, _, _ in calls]
+        self.assertLess(names.index("unpair"), names.index("bootstatus"))
+        self.assertIn("UNPAIR_PAIRS removed 2 of 2 device pair(s)", log.getvalue())
+
+    def test_unpair_failure_is_logged_and_setup_goes_on(self):
+        # TL68: if listing or unpairing pairs fails or times out, log it and still boot the simulator.
+        def fake_simctl(*args, timeout=0, tolerate_timeout=False):
+            if args == ("list", "pairs", "-j"):
+                return mock.Mock(stdout=json.dumps({"pairs": {"PAIR-1": {}, "PAIR-2": {}}}), stderr="", returncode=0)
+            if args == ("unpair", "PAIR-1"):
+                return mock.Mock(stdout="", stderr="simctl unpair did not finish in 30 seconds", returncode=124)
+            return mock.Mock(stdout="ok", stderr="", returncode=0)
+
+        def fake_json(*args):
+            return {"runtimes": [self.RUNTIME]} if args[0] == "runtimes" else {
+                "devices": {self.RUNTIME["identifier"]: [{"name": "iPhone 17", "udid": "OLDUDID", "isAvailable": True}]}}
+
+        log = io.StringIO()
+        with mock.patch.object(uitests, "simctl", fake_simctl), mock.patch.object(uitests, "simctl_json", fake_json):
+            udid, _ = uitests.ready_simulator(log)
+        self.assertEqual(udid, "OLDUDID")
+        self.assertIn("UNPAIR_PAIRS removed 1 of 2 device pair(s)", log.getvalue())
 
     def test_no_ios_runtime_is_a_failure(self):
         failure, _, _ = self.run_setup(runtimes=[])
