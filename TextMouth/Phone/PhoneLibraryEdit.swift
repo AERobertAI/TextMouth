@@ -282,20 +282,27 @@ extension LibraryViewModel {
         return current
     }
 
+    /// Why `book` stays while it is transcribed or exported, or nil: its
+    /// removal would throw that work away. `cloud` says where its files are,
+    /// for the iPhone, where a download under way keeps it too.
+    func workRefusal(of book: Book, cloud: (UUID) -> BookCloudState? = { _ in nil }) -> String? {
+        PhoneLibraryEdit.fileRefusal(
+            for: [book], moving: false, transcribing: TranscribedBooks.shared.transcribingBookID,
+            exporting: BookExportModel.booksBeingExported, cloud: cloud
+        )
+    }
+
     /// Recheck every entry point before closing a reader. In particular
     /// a refused export must not stop a book playing behind Settings.
     /// - Parameter shared: The packages of several books (`sharedPackages()`),
-    ///   which stay on the Mac too, where nothing else is asked here.
+    ///   which stay on the Mac too, where little else is asked here.
     func packageRemovalRefusal(_ book: Book, shared: Set<String>) -> String? {
         guard !book.isFeedItem else { return nil }
         if shared.contains(RecentlyDeleted.Recovery.key(book)) {
             return "\(book.title): \(RemovalText.filesAreShared)"
         }
-        guard recentlyDeleted != nil else { return nil }
-        if let reason = PhoneLibraryEdit.fileRefusal(
-            for: [book], moving: false, transcribing: TranscribedBooks.shared.transcribingBookID,
-            exporting: BookExportModel.booksBeingExported, cloud: { BookCloudStates.shared.state(of: $0) }
-        ) { return reason }
+        guard recentlyDeleted != nil else { return workRefusal(of: book) }
+        if let reason = workRefusal(of: book, cloud: { BookCloudStates.shared.state(of: $0) }) { return reason }
         if let reason = textEncodingChangeRefusal(of: book) { return reason }
         if audioEditActivity.isBeingEdited(book.id) || textEditSessions.isEditing(book.id)
             || BookManifestEditSessions.shared.isEditing(book.id) || booksBeingFreed.contains(book.id) {

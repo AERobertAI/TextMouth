@@ -111,7 +111,7 @@ struct PhoneFolderOperations {
             moveToLibrary: { await $0.move(toFolder: $1, in: library) },
             removeFolderMovingContents: { await library.removeFolderMovingContentsReturningOutcome($0, toPath: $1) },
             removeFolderAndEverything: { folder in
-                await library.readyForRemoval(library.library.booksInFolderTree(folder.fullPath))
+                guard await library.readyForRemoval(library.library.booksInFolderTree(folder.fullPath)) else { return }
                 library.removeFolderAndEverything(folder)
             }
         )

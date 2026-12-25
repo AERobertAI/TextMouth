@@ -233,8 +233,8 @@ extension LibraryFeedsPresenter {
     /// has closed (REV13 item 1), naming what the packages kept for
     /// removed downloads held, as the question did (REV14 feeds 9); a
     /// feed that stays, as when one of its downloads is being transcribed,
-    /// or open in a Mac's reader, says why in an alert, which VoiceOver
-    /// reads as it appears (REV14 feeds 6).
+    /// says why in an alert, which VoiceOver reads as it appears (REV14
+    /// feeds 6).
     /// - Returns: The deletion, which tests await; nil once the feed's
     ///   record is gone.
     @discardableResult
@@ -250,7 +250,7 @@ extension LibraryFeedsPresenter {
             feedInfo = nil
         }
         return Task {
-            await context.library.readyForRemoval(Array(context.library.feedItemRows(of: feedID).downloaded.values))
+            guard await context.library.readyForRemoval(Array(context.library.feedItemRows(of: feedID).downloaded.values)) else { return }
             do throws(FeedDeleteError) {
                 guard let outcome = try await center.deleteFeed(feedID) else { return }
                 say(FeedWording.deletedFeed(outcome, noun: noun, keptParts: partsKept), afterAlert: true, in: context)
@@ -271,9 +271,9 @@ extension LibraryFeedsPresenter {
 
     /// Runs `action` for one of a feed's items, from its row or its book's
     /// row, saying what it did from the window it was chosen in. A refusal,
-    /// such as Delete Download while the book is transcribed, exported, or
-    /// open in a Mac's reader, shows in an alert in the engine's words, which
-    /// VoiceOver reads as it appears (`refuse(message:)`, REV14 feeds 6).
+    /// such as Delete Download while the book is transcribed or exported,
+    /// shows in an alert in the engine's words, which VoiceOver reads as it
+    /// appears (`refuse(message:)`, REV14 feeds 6).
     func perform(_ action: FeedItemAction, in context: FeedCommandContext) {
         let center = context.center
         guard let record = center.store.record(of: action.feedID), let item = record.item(action.itemID) else { return }

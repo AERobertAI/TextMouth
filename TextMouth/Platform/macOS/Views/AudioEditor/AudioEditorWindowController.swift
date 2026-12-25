@@ -26,6 +26,12 @@ final class AudioEditorWindowController: NSObject, NSWindowDelegate {
         let model: AudioEditorModel
         /// What the main Edit menu's Undo and Redo reach in its window.
         let undoManager: AudioEditorUndoManager
+
+        /// Whether something of the editor's is still to be kept, or asked
+        /// about, before it closes with TextMouth or with its book.
+        @MainActor var needsReview: Bool {
+            model.closeNeed == .unsavedEdits || model.session.isKeepingMarkers
+        }
     }
 
     /// The window receiving keys, which the main Edit menu's commands act
@@ -198,10 +204,10 @@ final class AudioEditorWindowController: NSObject, NSWindowDelegate {
     // MARK: Quitting
 
     /// Asks about an editor's unsaved edits as TextMouth quits: an alert over
-    /// every window, its editor's window brought forward first (`askAsQuitting`),
+    /// every window, its editor's window brought forward first (`askOverEveryWindow`),
     /// unless a test answers for it.
-    var askBeforeQuitting: @MainActor (AudioEditorModel, NSWindow) async -> AudioEditorUnsavedEditsAnswer = { model, window in
-        AudioEditorWindowController.askAsQuitting(about: model, in: window)
+    var askBeforeQuitting: @MainActor (AudioEditorModel, NSWindow) async -> AudioEditorUnsavedEditsAnswer = { model, _ in
+        AudioEditorWindowController.askOverEveryWindow(about: model, explanation: AudioEditorWording.quitExplanation)
     }
 
     /// The questions asked as TextMouth quits, while they are asked and
@@ -236,9 +242,7 @@ final class AudioEditorWindowController: NSObject, NSWindowDelegate {
             return false
         }
         guard quitReview == nil else { return true }
-        let open = editors.values.sortedStably {
-            $0.model.bookTitle.localizedStandardCompare($1.model.bookTitle) == .orderedAscending
-        }
+        let open = inTitleOrder(editors.values)
         if let busy = open.first(where: { $0.model.closeNeed == .working || $0.model.closeNeed == .recording }) {
             Self.raise(busy.window)
             let book = busy.model.bookTitle
@@ -247,12 +251,10 @@ final class AudioEditorWindowController: NSObject, NSWindowDelegate {
                 : AudioEditorWording.quitWhileWorking(book: book))
             return true
         }
-        guard open.contains(where: { $0.model.closeNeed == .unsavedEdits || $0.model.session.isKeepingMarkers }) else {
-            return false
-        }
+        guard open.contains(where: { $0.needsReview }) else { return false }
         quitReview = Task { [weak self] in
             guard let self else { return }
-            let goesOn = await review(open)
+            let goesOn = await review(open, asking: askBeforeQuitting)
             quitReview = nil
             guard goesOn else { return }
             // `quit()` only schedules the request (`QuitRequest.ask()`), which
@@ -264,14 +266,21 @@ final class AudioEditorWindowController: NSObject, NSWindowDelegate {
         return true
     }
 
-    /// Asks about each of the `open` editors that has unsaved edits when its
-    /// turn comes, its window brought forward, carrying out each answer
-    /// before the next question; then waits for every editor's markers to
-    /// be kept. Returns whether quitting goes on.
-    private func review(_ open: [Editor]) async -> Bool {
+    /// `open` in the order of their books' titles.
+    private func inTitleOrder(_ open: some Sequence<Editor>) -> [Editor] {
+        open.sortedStably { $0.model.bookTitle.localizedStandardCompare($1.model.bookTitle) == .orderedAscending }
+    }
+
+    /// Asks, with `ask`, about each of the `open` editors that has unsaved
+    /// edits when its turn comes, its window brought forward, carrying out
+    /// each answer before the next question; then waits for every editor's
+    /// markers to be kept. Returns whether the quit, or the removal, goes on.
+    private func review(
+        _ open: [Editor], asking ask: @MainActor (AudioEditorModel, NSWindow) async -> AudioEditorUnsavedEditsAnswer
+    ) async -> Bool {
         for editor in open where editor.model.closeNeed == .unsavedEdits {
             Self.raise(editor.window)
-            let answer = await askBeforeQuitting(editor.model, editor.window)
+            let answer = await ask(editor.model, editor.window)
             guard await editor.model.carryOut(answer) else { return false }
         }
         for editor in open {
@@ -280,13 +289,13 @@ final class AudioEditorWindowController: NSObject, NSWindowDelegate {
         return true
     }
 
-    /// The app's question about `model`'s unsaved edits as TextMouth quits:
-    /// an alert over every window, so it can be asked whatever sheet the
-    /// editor shows, once TextMouth is in front.
-    private static func askAsQuitting(about model: AudioEditorModel, in window: NSWindow) -> AudioEditorUnsavedEditsAnswer {
+    /// The app's question about `model`'s unsaved edits as TextMouth quits,
+    /// or as the book is removed, explained by `explanation`: an alert over
+    /// every window, so it can be asked whatever sheet the editor shows, once
+    /// TextMouth is in front.
+    private static func askOverEveryWindow(about model: AudioEditorModel, explanation: String) -> AudioEditorUnsavedEditsAnswer {
         NSApp.activate()
-        let alert = unsavedEditsQuestion(about: model, explanation: AudioEditorWording.quitExplanation)
-        return AudioEditorUnsavedEditsAnswer(alert.runModal())
+        return AudioEditorUnsavedEditsAnswer(unsavedEditsQuestion(about: model, explanation: explanation).runModal())
     }
 
     /// Brings `window` forward, when it is on screen or in the Dock, so the
@@ -295,6 +304,47 @@ final class AudioEditorWindowController: NSObject, NSWindowDelegate {
     private static func raise(_ window: NSWindow) {
         guard window.isVisible || window.isMiniaturized else { return }
         window.makeKeyAndOrderFront(nil)
+    }
+
+    // MARK: Removing the Book
+
+    /// Asks about an editor's unsaved edits as its book is removed, as
+    /// `askBeforeQuitting` does as TextMouth quits.
+    var askBeforeRemoving: @MainActor (AudioEditorModel, NSWindow) async -> AudioEditorUnsavedEditsAnswer = { model, _ in
+        AudioEditorWindowController.askOverEveryWindow(about: model, explanation: AudioEditorWording.removalExplanation)
+    }
+
+    /// What asks about the unsaved edits of the books `bookIDs`, which the
+    /// listener is removing (B273), or nil when their editors hold none. Once
+    /// it is called, each is asked about and its answer carried out
+    /// (`review(_:asking:)`), and the editors asked about close. False, after
+    /// Cancel or a save that fails, keeps every book, and the editors open.
+    /// One at work, or recording, is asked nothing, and stays with its book.
+    func reviewBeforeRemoval(of bookIDs: Set<UUID>) -> (@MainActor () async -> Bool)? {
+        let open = inTitleOrder(editors.filter { bookIDs.contains($0.key) && $0.value.needsReview }.values)
+        guard !open.isEmpty else { return nil }
+        return { [self] in
+            // The removal's own question closes first.
+            try? await Task.sleep(for: .seconds(VoiceOverAnnouncer.afterSheetDelay))
+            let asked = open.filter { $0.model.closeNeed == .unsavedEdits }
+            guard await review(open, asking: askBeforeRemoving) else { return false }
+            for editor in asked { closeForRemoval(editor) }
+            return true
+        }
+    }
+
+    /// Closes the editor of the book `bookID`, which is being removed, if it
+    /// is open and nothing in it would be lost: no work is under way, nothing
+    /// is recorded, and no edits have come that nobody was asked about.
+    func closeEditor(of bookID: UUID) {
+        guard let editor = editors[bookID], editor.model.closeNeed == .nothing else { return }
+        closeForRemoval(editor)
+    }
+
+    /// Closes the window of `editor`, whose book goes: no reader opens again.
+    private func closeForRemoval(_ editor: Editor) {
+        editor.model.reopensReaderOnClose = false
+        editor.window.closeWithSheets()
     }
 }
 

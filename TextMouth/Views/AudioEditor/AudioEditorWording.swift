@@ -1458,6 +1458,13 @@ enum AudioEditorWording {
         InterfaceText.line("audioEditor.quitExplanation", "TextMouth is quitting and the book's audio doesn't hold these edits yet. Discard undoes them; next time you edit this book, Redo brings them back until you make another edit. Cancel keeps TextMouth open.")
     }
 
+    /// What the question about unsaved edits explains as the editor's book
+    /// is removed (B273).
+    static var removalExplanation: String {
+        // Translators: Explains the question about the audio editor's unsaved edits asked as their book is removed from the library: what Cancel does.
+        InterfaceText.line("audioEditor.removalExplanation", "You are removing this book, and its audio doesn't hold these edits yet. Cancel keeps the book.")
+    }
+
     /// Said, in the editor of `book`, when TextMouth can't quit while its
     /// work is under way.
     static func quitWhileWorking(book: String) -> String {

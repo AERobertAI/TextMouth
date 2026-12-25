@@ -187,29 +187,45 @@ final class RemovalStopsConversionTests: OpusConversionTestCase {
 
     // MARK: - The Question
 
-    /// The question says in one sentence that the conversion stops, and which
-    /// book stops playing. A reader that only waits for its book's conversion
-    /// isn't said to play.
-    func testTheQuestionSaysWhatStops() {
+    /// The question says in one sentence which book stops playing, that open
+    /// ones close, in a reader or the audio editor, and that conversions stop.
+    /// A reader that only waits for its book's conversion isn't said to play.
+    func testTheQuestionSaysWhatStopsAndCloses() {
         let library = LibraryViewModel(initializeServices: false)
         let books = ["Slipway", "Towpath", "Breakwater"].map { Book(title: $0, format: .audio, filePath: "", md5Hash: $0) }
         library.library = Library(books: books)
-        /// The question's end while `converting` are converted and `playing` plays.
-        func end(removing count: Int, converting: Int, playing: Int?) -> String {
+        /// The question's end while the first `converting` books are converted,
+        /// those at `open` are open, and the one at `playing` plays.
+        func end(removing count: Int, converting: Int, open: [Int] = [], playing: Int?) -> String {
             for book in books.prefix(converting) { library.oggConversion.enqueue(bookID: book.id) { .cancelled } }
             defer { for book in books { _ = library.oggConversion.cancel(book.id) } }
+            library.openBookIDs = Set((open + [playing].compactMap { $0 }).map { books[$0].id })
             library.playingBookID = { playing.map { books[$0].id } }
             return String(library.deletionMessage("It goes.", deleting: books.prefix(count)).dropFirst("It goes.".count))
         }
 
         XCTAssertEqual(end(removing: 1, converting: 0, playing: nil), "")
         XCTAssertEqual(end(removing: 1, converting: 1, playing: nil), " The conversion of its audio stops.")
-        XCTAssertEqual(end(removing: 1, converting: 1, playing: 0), " The conversion of its audio stops.")
+        XCTAssertEqual(end(removing: 1, converting: 0, playing: 0), " “Slipway” stops playing and closes.")
+        XCTAssertEqual(end(removing: 1, converting: 0, open: [0], playing: 1), " “Slipway”, which is open, closes.")
+        XCTAssertEqual(
+            end(removing: 1, converting: 1, playing: 0), " “Slipway”, which is open, closes; the conversion of its audio stops."
+        )
         XCTAssertEqual(end(removing: 3, converting: 1, playing: nil), " The conversion of the audio of 1 book stops.")
         XCTAssertEqual(
             end(removing: 3, converting: 2, playing: 2),
             " “Breakwater” stops playing and closes; the conversion of the audio of 2 books stops."
         )
+        XCTAssertEqual(end(removing: 3, converting: 0, open: [0], playing: nil), " 1 open book closes.")
+        XCTAssertEqual(end(removing: 2, converting: 0, open: [0, 1, 2], playing: nil), " 2 open books close.")
+        XCTAssertEqual(
+            end(removing: 3, converting: 1, open: [0, 1], playing: 2),
+            " “Breakwater” stops playing and closes; 2 other open books close; the conversion of the audio of 1 book stops."
+        )
+
+        library.audioEditActivity.beginUse(of: books[0].id)
+        defer { library.audioEditActivity.endUse(of: books[0].id) }
+        XCTAssertEqual(end(removing: 1, converting: 0, playing: nil), " “Slipway”, which is open, closes.")
     }
 
     // MARK: - Support

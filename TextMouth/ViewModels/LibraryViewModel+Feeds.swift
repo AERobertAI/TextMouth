@@ -271,8 +271,8 @@ extension LibraryViewModel: FeedLibraryHost {
 
     /// The books in use now, which the feed engine's rules leave for their
     /// next pass (REV11 F1): the books `feedBookUses` lists, which the
-    /// listener's own deletions refuse, or on the iPhone close when they
-    /// are only open (`readyFeedBooksForDeletion`), and the books being
+    /// listener's own deletions refuse, or close when they are only open
+    /// (`readyFeedBooksForDeletion`), and the books being
     /// edited with Edit Text (`textEditSessions`), which they delete:
     /// an editing session ends only when TextMouth quits, so a deletion
     /// refused for it would stay refused until then. A rule that waits
@@ -302,10 +302,10 @@ extension LibraryViewModel: FeedLibraryHost {
 
     /// Readies the downloads `books` for a deletion (B184). A transcription
     /// or an export of any of them refuses it first, with every reader left
-    /// open. Then the listener's own deletion closes their readers through
-    /// `readerCloser`, which does nothing on the Mac, so a book open there
-    /// still refuses; so does one for a deletion another device made
-    /// (`fromSync`), which stops nothing the listener hears.
+    /// open. Then the listener's own deletion closes their readers
+    /// (`readerCloser`, B273 on the Mac). A deletion another device made
+    /// (`fromSync`) closes none, since it stops nothing the listener hears,
+    /// so an open book refuses it.
     /// - Returns: The refusal for the first book still in use, or nil.
     func readyFeedBooksForDeletion(_ books: [Book], fromSync: Bool) -> FeedDownloadInUseError? {
         /// The refusal for the first of `books` in use in one of the ways `uses` lists.

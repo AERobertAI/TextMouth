@@ -814,6 +814,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.openBookIDs = [id]
         var toldToClose: [UUID] = []
         let closes = LockedValue(false)
+        scene.model.closesReaders = true
         scene.model.readerCloser = { [weak model = scene.model] bookID in
             toldToClose.append(bookID)
             guard closes.value else { return }
@@ -845,6 +846,31 @@ final class ImportDecisionFlowTests: XCTestCase {
         XCTAssertEqual(replaced.readingPosition?.characterOffset, 15, "the place saved as the reader closed was lost")
     }
 
+    /// On the Mac the window of an open book is the listener's to close: the
+    /// answer is refused, though a removal would close it (B273), and the
+    /// hint doesn't say that the book stops playing.
+    func testReplaceLeavesTheMacsWindowOpen() throws {
+        let scene = try makeScene()
+        let atlas = try existingBookAndCopy("Atlas of Tides", in: scene)
+        scene.model.library = Library(books: [atlas.existing])
+        useAfterImportingBehavior(.keepOriginal)
+        scene.model.importFiles(urls: [atlas.copy], toFolder: scene.folder.path)
+        drainImports(of: scene.model)
+        let id = atlas.existing.id
+        scene.model.openBookIDs = [id]
+        scene.model.playingBookID = { id }
+        scene.model.readerCloser = { _ in XCTFail("the window was closed") }
+
+        let answer = scene.model.answerCurrentImportDecision(.replaceExisting)
+
+        XCTAssertEqual(
+            answer.failureMessage, DuplicateReplacement.Refusal.inUse(.openInReader, title: atlas.existing.title).sentence
+        )
+        XCTAssertEqual(scene.model.library.books, [atlas.existing])
+        let hints = try XCTUnwrap(PhoneImportQuestion.toShow(in: scene.model)).choices.map(\.words.hint)
+        XCTAssertTrue(hints.contains(ImportDecisionChoiceWording.replaceExisting.hint), "\(hints)")
+    }
+
     /// On the iPhone the hint of Replace Existing says that the library's
     /// copy stops playing, while it plays (B192). No other choice says so.
     func testReplaceExistingsHintSaysThatTheOldCopyStopsPlaying() throws {
@@ -854,6 +880,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         useAfterImportingBehavior(.keepOriginal)
         scene.model.importFiles(urls: [atlas.copy], toFolder: scene.folder.path)
         drainImports(of: scene.model)
+        scene.model.closesReaders = true
         /// The hints of the question's choices while the book `playing` plays.
         func hints(playing: UUID?) throws -> [String] {
             scene.model.playingBookID = { playing }

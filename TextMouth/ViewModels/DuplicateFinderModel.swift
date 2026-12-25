@@ -13,8 +13,8 @@ final class DuplicateFinderModel: ObservableObject {
     /// A removal waiting for confirmation: the books it captured when it was
     /// requested, the groups it leaves without a book, the words of the
     /// question, and whether sync was on, which takes the books from the
-    /// other devices too. The message names a book of theirs that plays,
-    /// which stops on the iPhone (`LibraryViewModel.deletionMessage(_:deleting:)`).
+    /// other devices too. The message says what of theirs stops and closes
+    /// (`LibraryViewModel.deletionMessage(_:deleting:)`).
     struct PendingRemoval {
         let bookIDs: Set<UUID>
         let emptied: [DuplicateGroup]

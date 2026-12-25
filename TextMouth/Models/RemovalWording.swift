@@ -47,6 +47,23 @@ enum RemovalText {
         InterfaceText.line("removal.playingCloses", "“\(title)” stops playing and closes")
     }
 
+    /// The clause for the one book or episode removed, titled `title`, when
+    /// it is open and doesn't play.
+    static func openCloses(title: String) -> String {
+        // Translators: Clause of the last sentence of the question before a book or podcast episode is removed, while it is open, in a reader or the audio editor, and doesn't play: removing it closes it. The sentence may go on after a semicolon. %@ is its title.
+        InterfaceText.line("removal.openCloses", "“\(title)”, which is open, closes")
+    }
+
+    /// The clause for `count` open books when several are removed;
+    /// `besidesPlaying` when the clause for the one that plays comes first.
+    static func openBooksClose(_ count: Int, besidesPlaying: Bool) -> String {
+        besidesPlaying
+            // Translators: Clause of the last sentence of the question before several books are removed, after a clause that says that one of them stops playing and closes, and a semicolon: how many of the others are open, and close. The sentence may go on after a semicolon. %lld is a count.
+            ? InterfaceText.line("removal.otherOpenBooksClose", "\(number: count) other open books close")
+            // Translators: Clause of the last sentence of the question before several books are removed: how many of them are open, and close. The sentence may go on after a semicolon. %lld is a count.
+            : InterfaceText.line("removal.openBooksClose", "\(number: count) open books close")
+    }
+
     /// The clause for the conversion of `count` books' audio, or, when only
     /// one book is removed, `ofOneBook`, of that one's.
     static func conversionsStop(_ count: Int, ofOneBook: Bool) -> String {

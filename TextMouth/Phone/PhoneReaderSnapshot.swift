@@ -63,7 +63,7 @@ struct PhoneReaderSnapshot: Equatable, Sendable {
         bookID = reader.book.id
         title = reader.book.title
         isPlaying = reader.isPlaybackActivelyAdvancing
-        isHeard = isPlaying || reader.whereAmIWillPlayBook
+        isHeard = reader.isHeard
         isLoading = reader.isLoading
         errorAlert = reader.errorAlert
         hasSpeechRefusalReport = reader.speechRefusalAlert.report != nil

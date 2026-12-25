@@ -59,20 +59,23 @@ extension LibraryViewModel {
             // The confirmation captured these books when it opened. Act on
             // the current row, so a book moved meanwhile is marked where its
             // package is now; a book no longer listed needs nothing.
-            guard let book = bookByID(requested.id) else { continue }
-            if let refusal = removalRefusalWhileMoving(book) {
+            guard let current = bookByID(requested.id) else { continue }
+            if let refusal = removalRefusalWhileMoving(current) ?? workRefusal(of: current) {
                 refused.append(refusal)
                 continue
             }
             // A feed item stays in its feed while its file is here, and
             // retiring its package would delete its record, with its place
             // and bookmarks (FR11, branch A2): Delete Download removes it.
-            guard !book.isFeedItem else {
-                refused.append("\(book.title): \(FeedItemPackageError.staysInItsFeed.localizedDescription)")
+            guard !current.isFeedItem else {
+                refused.append("\(current.title): \(FeedItemPackageError.staysInItsFeed.localizedDescription)")
                 continue
             }
+            readerCloser(current.id)
+            // The reader saved its place in the row as it closed.
+            guard let book = bookByID(current.id) else { continue }
             do {
-                try requireNoConversion(of: book)
+                try requireNothingWrites(into: book)
                 let retirement = try SyncCenter.shared.removing(book.id, from: self) {
                     try LibraryPersistenceService.retirePackage(of: book)
                 }

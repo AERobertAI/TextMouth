@@ -153,9 +153,9 @@ final class PhoneFeedDeletionTests: XCTestCase {
 
     // MARK: - The Questions
 
-    /// Each question before a deletion of the episode that plays says last that it stops, and says nothing of it while
-    /// nothing plays, or another book does.
-    func testEachQuestionSaysThatThePlayingEpisodeStops() async throws {
+    /// Each question before a deletion of the open episode says last that it closes, or, while it plays, that it stops
+    /// playing too. Another book's playing is not said.
+    func testEachQuestionSaysThatTheOpenEpisodeStopsAndCloses() async throws {
         let episode = try await OpenEpisode(self, label: "PhoneDeletionQuestions")
         let library = episode.world.library
         /// What each question says now: those of Delete Episode…, Delete Feed…, Edit Mode's Remove, and Command-Delete.
@@ -170,12 +170,15 @@ final class PhoneFeedDeletionTests: XCTestCase {
             ]
         }
 
-        library.playingBookID = { nil }
-        let silent = try questions()
+        library.openBookIDs = []
+        let closed = try questions()
+        episode.open()
+        let open = closed.map { "\($0) “\(episode.book.title)”, which is open, closes." }
+        XCTAssertEqual(try questions(), open)
         library.playingBookID = { UUID() }
-        XCTAssertEqual(try questions(), silent, "another book's playing was said")
+        XCTAssertEqual(try questions(), open, "another book's playing was said")
         library.playingBookID = { episode.book.id }
-        XCTAssertEqual(try questions(), silent.map { "\($0) “\(episode.book.title)” stops playing and closes." })
+        XCTAssertEqual(try questions(), closed.map { "\($0) “\(episode.book.title)” stops playing and closes." })
     }
 
     // MARK: - Delete Downloads After Playing (B206)

@@ -409,6 +409,31 @@ final class PlaybackUITests: TextMouthUITestCase {
         try pressPause(in: app)
     }
 
+    // MARK: - Removing the Book That Plays
+
+    /// The question before the removal of the book that plays behind the Library says last that it stops and closes
+    /// (B273). Cancel keeps it; Remove takes away its row, and the row that goes back to it.
+    func testRemovingTheBookThatPlaysSaysThatItStops() throws {
+        try requireSound("Pressing Play")
+        let app = try launchIntoTheReader()
+        try pressPlay(in: app)
+        tap(app.navigationBars.buttons.element(boundBy: 0), until: app.buttons["Library view"], in: app, what: "Back")
+        let row = button(beginning: "\(Self.bookTitle), by \(Self.bookAuthor)", in: app)
+        let question = app.alerts["Remove Book?"]
+        for answer in ["Cancel", "Remove"] {
+            XCTAssertTrue(row.appears(within: Self.patience), "No row for the book before \(answer):\n\(app.debugDescription)")
+            row.press(forDuration: 1.5)
+            tap(app.buttons["Remove from Library"], until: question, in: app, what: "Remove from Library")
+            let words = question.staticTexts.allElementsBoundByIndex.map(\.label)
+            XCTAssertTrue(words.contains { $0.hasSuffix(" “\(Self.bookTitle)” stops playing and closes.") }, "\(words)")
+            keepScreenshot(of: app, named: "Library, removing the book that plays, before \(answer)")
+            question.buttons[answer].tap()
+            XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience), "\(answer) left the question open")
+        }
+        let whatNamesIt = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", Self.bookTitle)).firstMatch
+        XCTAssertTrue(whatNamesIt.waitForNonExistence(timeout: Self.patience), "The book is still there:\n\(app.debugDescription)")
+    }
+
     // MARK: - Helpers
 
     /// Waits for the time left to fall below `first`, and fails when it stands still for 15 seconds. The value changes

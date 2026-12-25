@@ -138,7 +138,7 @@ extension LibraryViewModel {
     /// Both the folder loop and all single and multiple removals use this
     /// boundary. The phone keeps packages, including cloud placeholders.
     func takePackage(_ book: Book, pending: inout [UUID]) throws {
-        try requireNoConversion(of: book)
+        try requireNothingWrites(into: book)
         guard let bin = recentlyDeleted else {
             // Even a missing phone model must never fall back to unlink.
             guard !ThisDevice.isPhone else { throw CocoaError(.fileWriteUnknown) }
