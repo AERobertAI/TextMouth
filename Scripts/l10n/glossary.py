@@ -300,67 +300,51 @@ class Glossary:
 
     # ---- what a text holds ----
 
-    def mask_names(self, text, language=None):
-        """`text` with each do-not-translate name (and any ending `language` attaches) replaced by a space, so that a
-        term is never found inside one. A name whose letters the text doesn't hold can't match a whole word (the pattern
-        is case-sensitive), so it is passed over unread; a language's own forms may change a name's last letters
-        ("iPhonie"), so with a language every name's pattern is run."""
-        rule = catalog.name_rule(language)
-        key = text if rule is None else (text, rule)
-        if key in self._masked:
-            return self._masked[key]
+    def mask_names(self, text):
+        """`text` with each do-not-translate name replaced by a space, so that a term is never found inside one."""
+        if text in self._masked:
+            return self._masked[text]
         masked = text
-        if rule is None:
-            for name in self.names:
-                masked = _sub_whole_word(name, " ", masked)
-        else:
-            for name in self.names:
-                masked = _word_pattern(name, language=language).sub(" ", masked)
-        self._masked[key] = masked
+        for name in self.names:
+            masked = _sub_whole_word(name, " ", masked)
+        self._masked[text] = masked
         return masked
 
-    def _meta_for(self, english, language=None):
+    def _meta_for(self, english):
         """Cached (masked, masked_cf, title_case, whole_label_cf) for `english` so `term_in` computes them once."""
-        rule = catalog.name_rule(language)
-        key = english if rule is None else (english, rule)
-        meta = self._masked_meta.get(key)
+        meta = self._masked_meta.get(english)
         if meta is None:
-            masked = self.mask_names(english, language)
+            masked = self.mask_names(english)
             meta = (masked, masked.casefold(), is_title_case(masked), _LABEL_END.sub("", masked.strip()).casefold())
-            self._masked_meta[key] = meta
+            self._masked_meta[english] = meta
         return meta
 
-    def term_in(self, term, english, language=None):
+    def term_in(self, term, english):
         """Whether `term` (a glossary entry) is found in `english`: as a word of its own, in any case, with an optional
-        plural `s`, outside the do-not-translate names (with any ending `language` attaches); and, for an `ordinary`
-        term, only as a whole label or in a title-case phrase (see the module's note)."""
-        text, text_cf, title_case, whole_label_cf = self._meta_for(english, language)
+        plural `s`, outside the do-not-translate names; and, for an `ordinary` term, only as a whole label or in a
+        title-case phrase (see the module's note)."""
+        text, text_cf, title_case, whole_label_cf = self._meta_for(english)
         label = term["term"]
         if not term.get("ordinary"):
             return _has_whole_word_icase(label, text, text_cf)
         return whole_label_cf == label.casefold() or (title_case and _has_whole_word(label, text))
 
-    def names_in(self, text, language=None):
-        """The do-not-translate names `text` holds (with any ending `language` attaches), in the glossary's order (case
-        matters: "VoiceOver" is not "voiceover")."""
-        rule = catalog.name_rule(language)
-        if rule is None:
-            found = self._names.get(text)
-            if found is None:
-                found = [name for name in self.names if _has_whole_word(name, text)]
-                self._names[text] = found
-            return list(found)
-        return [name for name in self.names if _word_pattern(name, language=language).search(text)]
+    def names_in(self, text):
+        """The do-not-translate names `text` holds, in the glossary's order (case matters: "VoiceOver" is not "voiceover")."""
+        found = self._names.get(text)
+        if found is None:
+            found = [name for name in self.names if _has_whole_word(name, text)]
+            self._names[text] = found
+        return list(found)
 
     def missing_names(self, english, translation, language=None):
         """The names the English holds that `translation` (in `language`, when given) lacks."""
         return [name for name in self.names_in(english) if not _name_in_translation(name, translation, language)]
 
-    def nothing_to_translate(self, english, language=None):
-        """Whether `english` has nothing to put in another language: only do-not-translate names (with any ending
-        `language` attaches), placeholders, digits, and punctuation or symbols remain once those are taken out. Such a
-        text may stay as the English."""
-        rest = self.mask_names(english, language)
+    def nothing_to_translate(self, english):
+        """Whether `english` has nothing to put in another language: only do-not-translate names, placeholders, digits,
+        and punctuation or symbols remain once those are taken out. Such a text may stay as the English."""
+        rest = self.mask_names(english)
         for placeholder in catalog.placeholders(rest):
             rest = rest.replace(placeholder.raw, " ")
         return not any(character.isalpha() for character in rest)
