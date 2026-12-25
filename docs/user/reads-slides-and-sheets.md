@@ -11,7 +11,10 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
 
 - Read: PowerPoint presentations, shows, and templates (.pptx, .ppsx, .potx, and the macro-enabled .pptm, .ppsm, .potm), OpenDocument presentations (.odp, .otp, and flat .fodp), and PowerPoint 97-2003 presentations (.ppt, .pps, .pot).
   No macro ever runs.
-- Each slide that is shown is a heading of level 1, its title, or "Slide 12" when it has none.
+- Each slide that is shown is a heading of level 1 with its number and title, "Slide 12: Tide Windows", or "Slide 12" when it has no title.
+  A title that begins with the slide's number itself, such as "12 - Tide Windows", is read as it stands.
+  "Slide" is in the language TextMouth has when it reads the file.
+- The numbers are those PowerPoint shows, also in a deck that begins at another number than 1; an OpenDocument deck always counts from 1.
 - A hidden slide is not read, and keeps its number.
 - Each slide is a page, labelled with its number in the deck, so Go to Page 12 is slide 12 and the page announcements say where in the deck you are.
   A deck of more slides than a book may have pages has no pages.
@@ -40,6 +43,8 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
 - A number is read as the sheet shows it: a price has its decimals and currency sign, a share its percent sign, and a date or time kept as a number is read as a date or time in full, with its month in words.
   The decimal point, the grouping, and the date's words are those of the interface language.
 - A formula is read as the value last calculated for it, and is never worked out.
+- A true or false cell is read as "true" or "false" in the interface language, whatever language the workbook was saved in.
+  An OpenDocument cell whose own number format gives it other words, such as "Yes" and "No", is read with those.
 - Delimited text keeps each cell as written: nothing is read as a number or a date.
   The delimiter (comma, semicolon, tab, or pipe) is found in the file, whatever its name, and a first line `sep=;` names it without being read aloud.
 - The limits for one workbook: 10,000 rows for a sheet, 1,000 cells for a row, 1,000 sheets, and 32,767 characters for a cell.
@@ -54,10 +59,10 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
 - Read: documents of 2013 and later, from their own files, with no Apple app.
 - Pages: the body in order, with its Title, Subtitle, and Heading 1 to 6 as headings, each table where it stands, footnotes after the text, and floating text boxes last.
   Pages keeps no page numbers in its file, so a Pages book has no pages.
-- Keynote: a heading and a page for each slide, its title or "Slide 3", then what is on the slide, then the presenter notes after "Notes:".
+- Keynote: a heading and a page for each slide, headed as a slide deck's are ("Slide 3: Tide Windows"), then what is on the slide, then the presenter notes after "Notes:".
   A slide skipped in the show is not read and keeps its number.
 - Numbers: a heading for each sheet, a smaller one for each table that shows its name, and a paragraph for each row, its cells joined by ", ", or after their columns' names, as in other spreadsheets.
-  Hidden sheets, rows, and columns are left out, and a formula is read as its last result.
+  Hidden sheets, rows, and columns are left out, a formula is read as its last result, and a checkbox as "true" or "false" in the interface language.
 - A table is cut at 100,000 rows or 1,000 columns, and a table cut at the row limit ends with a sentence that says so.
 - A document is titled by its file's name, since these files name no title or author.
 - TextMouth refuses a document if it or the archive inside it holds more than 200,000 files.

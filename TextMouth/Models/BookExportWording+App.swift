@@ -483,6 +483,21 @@ extension BookExportWording {
             : InterfaceText.line("bookExport.progress.exporting", "Exporting…")
     }
 
+    /// The progress of one book's text conversion (DR23): "Exporting chapter 3
+    /// of 12…", naming the chapter being read into the file.
+    static func chapterProgress(number: Int, of total: Int) -> String {
+        // Chapter numbers name places in the book, so they are written without grouping.
+        // Translators: The progress of an export of one book's text, naming the chapter it has reached. %1$@ is the chapter's number and %2$@ the number of chapters, both written without digit grouping.
+        InterfaceText.line("bookExport.progress.chapter", "Exporting chapter \(String(number)) of \(String(total))…")
+    }
+
+    /// The progress of one book's text conversion once its chapters are read
+    /// (DR23), which a long book's pictures or braille can take a while.
+    static var writingFile: String {
+        // Translators: The progress of an export of one book's text after "Exporting chapter 12 of 12…": all chapters are read, and the exported file is being written.
+        InterfaceText.line("bookExport.progress.writingFile", "Writing the file…")
+    }
+
     /// Why Export refuses the folder chosen: it is TextMouth's own data
     /// directory, or inside it.
     static var destinationInLibrary: String {

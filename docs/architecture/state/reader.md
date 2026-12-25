@@ -221,7 +221,7 @@ Getting a book from the cloud: a reader's download, in a library in a cloud loca
 A text book whose file isn't on this device can be read from its content.md (FR115); an audiobook can't.
 What the person hears is in [A text book without its file](../../user/syncing-your-library.md#a-text-book-without-its-file).
 
-- Owner: `ReaderViewModel.missingFiles`, a `MissingBookFiles`: what the text shown was read without, nil while the book's files are here.
+- Owner: `ReaderViewModel.missingFiles`, a `MissingBookFiles`: what the text shown was read without, nil while the book's files are here and its pages read (`.pageTexts`, B252).
 - Who may write it: `noteMissingFiles(_:)`, after every load and when the files arrive.
   When an opening's download fails, `openSavedText(insteadOf:)` reads content.md through `readContent` with `fromSavedText` and `BookContentAnalysisService.loadSavedText(of:)`.
   That load rebuilds nothing, whatever the text's version and fingerprints say, since the files that are here could write a text with holes over the whole one, and it saves no index.

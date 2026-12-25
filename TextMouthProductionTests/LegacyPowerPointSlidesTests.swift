@@ -117,7 +117,7 @@ final class LegacyPowerPointSlidesTests: XCTestCase {
 
         let content = try openedContent(of: imported.book)
         XCTAssertEqual(headingLines(of: content), [
-            "1: Reading the tide table", "1: What the table says", "1: Heights this week — 潮位",
+            "1: Slide 1: Reading the tide table", "1: Slide 2: What the table says", "1: Slide 4: Heights this week — 潮位",
         ], "a hidden slide is no heading")
         let text = allText(of: content)
         // What is read, in the order it is read.

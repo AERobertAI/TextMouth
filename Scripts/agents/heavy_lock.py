@@ -33,13 +33,9 @@ counts for nothing once its process ends or its deadline passes. The
 first-in-line mark still goes ahead of every ticket.
 
 The lock folder is still the one thing that decides who holds the lock.
-Copies from before TL75, in worktrees made earlier, judge an owner by its
-process ID alone and take JSON tickets (*.json, named by the wall clock); they
-see neither the flock nor the new tickets. So this copy judges their owner
-records and tickets, and every first-in-line mark, by process ID and start
-time (_legacy_alive), and their tickets go ahead of its own. Once no such copy
-runs, _legacy_ticket, the JSON half of line(), and _owner_alive's look at
-owner.json alone can go; the mark still needs _legacy_alive.
+Every worktree now runs TL75's kernel-locked `owner.lock` and `*.ticket`
+files, so the pre-TL75 transition code has been removed (TL80); the
+first-in-line mark still uses `_legacy_alive` (PID and start time).
 
 `python3 -I -B heavy_lock.py status` prints the holder, the mark, and the line,
 and changes nothing.
@@ -80,7 +76,8 @@ FIRST = ROOT / "build" / "orchestrator" / "heavy-lock-first.json"
 POLL_SECONDS = 10
 # The clock of every deadline and the pause between looks; tests replace both. CLOCK_MONOTONIC: every process reads it
 # alike and no wall-clock step moves it; and it counts the Mac's sleep, as this lock's waits always have and as the
-# first-in-line mark's `until` does (on the wall clock, which copies from before TL75 read).
+# first-in-line mark's `until` does. Splitting clocks (CLOCK_MONOTONIC here vs CLOCK_UPTIME_RAW in github_run.py) is a
+# guess/convention chosen to match main's earlier behavior and the mark's wall-clock expiry, not a measured rule (TL80).
 CLOCK = functools.partial(time.clock_gettime, time.CLOCK_MONOTONIC)
 SLEEP = time.sleep
 # The folder of waiting callers' tickets, beside the lock (so a test that points
@@ -90,11 +87,11 @@ LINE_NAME = "heavy-lock-line"
 # lock leaves it None), so a caller can say more than "the lock stayed busy".
 REFUSAL = None
 ORDINALS = ["next", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"]
-# How much later than an old-style record's last write its process may seem to have started and still count as its
+# How much later than a first-in-line mark's last write its process may seem to have started and still count as its
 # writer (_legacy_alive). Both times are read on the wall clock, which a correction can move back between the start and
-# the write, and a live old holder judged gone would make two holders. A minute: beyond such corrections (a guess), and
-# far below the time process IDs take to come round (about 21 minutes at 4,660 a minute, measured on this Mac while
-# agents built, December 17, 2026), so a reused ID is still told apart.
+# the write. A minute: a guess (TL80), chosen to sit beyond typical NTP adjustments and far below the time process IDs
+# take to come round (about 21 minutes at 4,660 a minute, measured on this Mac while agents built, December 17, 2026),
+# so a reused ID is still told apart.
 WRITER_START_MARGIN_SECONDS = 60
 
 
@@ -104,8 +101,8 @@ def _line_dir():
 
 
 def process_runs(pid):
-    """Whether the process `pid` is running (a process that exists but is not ours to signal runs): what a ticket
-    (_legacy_ticket) and typecheck.py's in-use mark of a work folder ask of the process that made them."""
+    """Whether the process `pid` is running (a process that exists but is not ours to signal runs): what
+    `_legacy_alive` (for the first-in-line mark) and typecheck.py's in-use mark of a work folder ask."""
     try:
         os.kill(int(pid), 0)
     except (ProcessLookupError, ValueError, TypeError):
@@ -115,42 +112,10 @@ def process_runs(pid):
     return True
 
 
-def _legacy_ticket(path):
-    """Read a pre-TL75 JSON ticket, including one still being filled in."""
-    try:
-        pid = int(path.stem.split("-")[1])
-    except (ValueError, IndexError):
-        return None
-    try:
-        if not _legacy_alive(pid, path):
-            return None
-        record = json.loads(path.read_text())
-        if time.time() > float(record["deadline"]):
-            return None
-    except FileNotFoundError:
-        return None
-    except (ValueError, KeyError, TypeError):
-        # Older scripts create the file before writing its record.
-        return {"name": "?", "pid": pid}
-    return {"name": "?", **record, "pid": pid}
-
-
 def line(before=None, clean=True):
     """The live waiters ahead of the ticket `before` (every one when it is None), as (path, record) pairs in the order
-    they go: the tickets of copies from before TL75 first, then this copy's, oldest first. `clean` removes the tickets
-    of waiters that ended or ran out of time on the way; status passes False and changes nothing.
-
-    The old tickets go first because their wall-clock numbers cannot be compared with the new ones; the old copies
-    look only at *.json, so they never wait for this copy's waiters in return."""
-    live = []
-    for path in sorted(_line_dir().glob("*.json")):
-        record = _legacy_ticket(path)
-        if record is not None:
-            live.append((path, record))
-        elif clean:
-            path.unlink(missing_ok=True)
-    live.extend(lock_tickets.line(_line_dir(), CLOCK(), before, clean))
-    return live
+    they go, oldest first. `clean` removes expired or dead tickets; status passes False and changes nothing."""
+    return list(lock_tickets.line(_line_dir(), CLOCK(), before, clean))
 
 
 @contextlib.contextmanager
@@ -208,17 +173,12 @@ def _legacy_alive(pid, path):
 
 
 def _owner_alive(lock):
-    """Probe a new holder's kernel lock, falling back to PID and start time for old copies."""
+    """Whether the lock folder's holder still holds its kernel flock on `owner.lock`."""
     try:
         with (lock / OWNER_LOCK).open() as handle:
             return lock_tickets.locked(handle)
     except FileNotFoundError:
-        pass  # Older scripts write only owner.json.
-    try:
-        record = json.loads((lock / "owner.json").read_text())
-        return _legacy_alive(int(record["pid"]), lock)
-    except (FileNotFoundError, ValueError, KeyError, TypeError):
-        # An incomplete directory must still be observed twice before takeover.
+        # An incomplete directory (before owner.lock is renamed in) must still be observed twice before takeover.
         return False
 
 
@@ -295,6 +255,21 @@ def disk_is_enough():
     return not resource_guard.disk_short(resource_guard.readings(), resource_guard.start_limits())
 
 
+def default_make_room(enough):
+    """Frees unused type-check work folders (Scripts/ios/typecheck.py:free_work_folders) when a lock holder that
+    passed no `make_room` callback waits for disk (TL73). Returns True when anything was removed."""
+    ios_dir = str(Path(__file__).resolve().parent.parent / "ios")
+    if ios_dir not in sys.path:
+        sys.path.insert(0, ios_dir)
+    import typecheck  # noqa: E402
+    return bool(typecheck.free_work_folders(
+        "", enough, lambda text: print(f"heavy-work lock: {text}", file=sys.stderr, flush=True)))
+
+
+# Default `make_room` used by `_wait_for_resources` when a caller passes none (TL73); tests patch this to None.
+DEFAULT_MAKE_ROOM = default_make_room
+
+
 def _wait_for_resources(name, deadline, make_room=None):
     """With the lock already taken, waits until the Mac has the free disk and memory a heavy job
     needs (resource_guard's start lines); True when it has them.
@@ -302,13 +277,15 @@ def _wait_for_resources(name, deadline, make_room=None):
     It says why it waits (once, on stderr). When `deadline` passes first it returns False, with the
     sentence naming the shortfall left in REFUSAL.
 
-    `make_room`, when given, is called while the disk is short, with `disk_is_enough`; it removes
-    what its caller can spare (and says so itself) and returns True when it removed anything.
-    Nothing else frees the disk while this caller holds the lock and waits (TL67), so the readings
-    are taken again at once after a call that removed something. It is called once a look at most,
-    so the deadline holds even when its removals never make the disk enough."""
+    `make_room`, when given (defaulting to `DEFAULT_MAKE_ROOM`), is called while the disk is short,
+    with `disk_is_enough`; it removes what can be spared (and says so itself) and returns True when
+    it removed anything. Nothing else frees the disk while this caller holds the lock and waits (TL67,
+    TL73), so the readings are taken again at once after a call that removed something. It is called
+    once a look at most, so the deadline holds even when its removals never make the disk enough."""
     global REFUSAL
     REFUSAL = None
+    if make_room is None:
+        make_room = DEFAULT_MAKE_ROOM
     told = False
     while True:
         now, limits = resource_guard.readings(), resource_guard.start_limits()
@@ -454,12 +431,12 @@ def release():
 
 
 @contextlib.contextmanager
-def held(name, wait_seconds, on_wait=None, first=False):
+def held(name, wait_seconds, on_wait=None, first=False, make_room=None):
     """Holds the lock for the `with` block, waiting first in line with `first`
     (see acquire). Yields True when the lock was taken and False when the wait
     ran out, in which case the block runs anyway: the caller decides whether
     to go on without it."""
-    taken = acquire(name, wait_seconds, on_wait, first)
+    taken = acquire(name, wait_seconds, on_wait, first, make_room=make_room)
     try:
         yield taken
     finally:

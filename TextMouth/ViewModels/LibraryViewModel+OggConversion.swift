@@ -97,11 +97,12 @@ enum OggConversionWording {
         InterfaceText.line("oggConversion.cancelled", "Conversion cancelled. “\(title)” is unchanged.")
     }
 
-    /// Said once iOS stopped the conversion of the book titled `title`, or
-    /// its Cancel on the lock screen did, which TextMouth can't tell apart.
+    /// Said once the conversion of the book titled `title` was stopped from
+    /// outside TextMouth: by iOS, or by the listener's Cancel on the lock
+    /// screen, which TextMouth can't tell apart, so it names neither (FU110).
     static func stoppedBySystem(title: String) -> String {
-        // Translators: What VoiceOver hears once iOS stopped the conversion of a book's audio to a format TextMouth plays. %@ is the book's title.
-        InterfaceText.line("oggConversion.stoppedBySystem", "iOS stopped converting the audio of “\(title)”. The book is unchanged.")
+        // Translators: What VoiceOver hears once the conversion of a book's audio to a format TextMouth plays was stopped from the lock screen, by the person or by the iPhone. %@ is the book's title.
+        InterfaceText.line("oggConversion.stoppedBySystem", "The conversion of the audio of “\(title)” was stopped. The book is unchanged.")
     }
 
     /// Said as TextMouth runs again, once it could not for a while and the

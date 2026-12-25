@@ -142,6 +142,10 @@ TOPIC_LIMIT = 200
 # After a remote train fails, how long the loop waits before it tries again, so that a
 # push that is refused or a GitHub that is down is not asked every few minutes.
 REMOTE_RETRY_MINUTES = 15
+# How many times a remote train puts its requests back in the queue when no test ran at all because GitHub gave its
+# jobs no runner even after the re-run (TL54). Two requeues (three trains, six GitHub attempts over ~2 hours) ride out
+# a runner shortage without looping forever.
+MAX_LOST_RUNNER_REQUEUES = 2
 # How often a loop with --soon looks at the queue, in seconds.
 SOON_POLL_SECONDS = 20
 # How long the loop waits after a train that found another train running or the heavy-work
@@ -683,6 +687,99 @@ def mark_what_the_runner_leaves_out(merged):
     return bool(asked) and asked <= whole
 
 
+# Matches a workflow iPhone job name ("tests / build the iPhone app (job 4 of 4)").
+IOS_JOB_NAME = re.compile(r"build the iPhone app \(job (\d+) of (\d+)\)")
+
+
+def recover_missing_ios_from_logs(train_dir, run_id):
+    """When an iPhone job ended in success on GitHub but its artifact upload failed (TL45, run 47489861131),
+    reads its build and test summary blocks from `gh api repos/<repo>/actions/jobs/<id>/logs` and folds them
+    into `ios-summary.txt` and `ios-ui-summary.txt` in `train_dir`. A job that did not end in success, or whose
+    log cannot be read or holds no summary block, stays NOT RUN so the verdict fails closed. Returns the sorted
+    labels of the jobs recovered from logs (such as ["iPhone job 4 of 4"])."""
+    build_path, ui_path = train_dir / "ios-summary.txt", train_dir / "ios-ui-summary.txt"
+    build_lines = merge_ios_shards.read_lines(build_path)
+    ui_lines = merge_ios_shards.read_lines(ui_path)
+    missing_build = set(merge_ios_shards.missing_jobs(build_lines))
+    missing_ui = set(merge_ios_shards.missing_jobs(ui_lines))
+    missing = missing_build | missing_ui
+    if not missing or not run_id:
+        return []
+    try:
+        jobs = github_run.jobs_of(run_id)
+    except github_run.RemoteFailure:
+        return []
+    # Match only missing iPhone jobs whose latest attempt ended in success.
+    candidates = {}
+    for job in jobs:
+        if job.get("conclusion") != "success":
+            continue
+        match = IOS_JOB_NAME.search(job.get("name", ""))
+        if not match:
+            continue
+        key = (int(match.group(1)), int(match.group(2)))
+        if key in missing and job.get("id") is not None:
+            candidates[key] = job["id"]
+    if not candidates:
+        return []
+    recovered_build, recovered_ui, labels = {}, {}, []
+    expected = max(total for _, total in missing)
+    for (number, total), job_id in sorted(candidates.items()):
+        try:
+            log_text = github_run.job_log(job_id)
+        except github_run.RemoteFailure:
+            log_text = None
+        if not log_text:
+            continue
+        b_block, u_block = merge_ios_shards.extract_log_summaries(log_text)
+        got_any = False
+        if (number, total) in missing_build and b_block:
+            recovered_build[number] = b_block
+            got_any = True
+        if (number, total) in missing_ui and u_block:
+            recovered_ui[number] = u_block
+            got_any = True
+        if got_any:
+            labels.append(f"iPhone job {number} of {total}")
+    if recovered_build and build_lines is not None:
+        folded = merge_ios_shards.fold_build(build_lines, recovered_build, expected)
+        build_path.write_text("\n".join(folded) + "\n", encoding="utf-8")
+    if recovered_ui and ui_lines is not None:
+        folded = merge_ios_shards.fold_tests(ui_lines, recovered_ui, expected)
+        ui_path.write_text("\n".join(folded) + "\n", encoding="utf-8")
+    return labels
+
+
+class LostRunnerFailure(github_run.RemoteFailure):
+    """Raised by remote_run_tests when no test ran at all because GitHub gave the run's jobs no runner (TL54)."""
+
+
+def lost_to_runner_pool(result, output, train_dir):
+    """Whether the remote run in `result` ran no test at all because GitHub never gave its jobs a runner, even after
+    the re-run (TL54). False when any Mac or iPhone test ran, any build failed (compile errors, failed iPhone build, or
+    a job that began and failed), or the failure cannot be tied to lost runners."""
+    rerun = result.get("rerun")
+    if not rerun or rerun.get("failed") or rerun.get("failed_after_rerun"):
+        return False
+    if not (rerun.get("lost_again") or (rerun.get("refused") and rerun.get("lost"))):
+        return False
+    mac_verdict, executed, failures, errors, crashed = summarize(output)
+    if not ran_no_tests(executed) or failures or errors or crashed:
+        return False
+    interface = remote_ios_ui_result(train_dir)
+    asked_ui = bool(interface) and interface[0] != IOS_UI_NOT_ASKED
+    if asked_ui:
+        ui_verdict, ui_executed, ui_failures, _ = interface
+        if ui_failures or (ui_executed and not ran_no_tests(ui_executed)):
+            return False
+    if mac_verdict == "PASSED" and (not asked_ui or interface[0] == "PASSED"):
+        return False
+    census = remote_ios_result(train_dir)
+    if census and (census[1] or ios_build_verdict(census) == "FAILED"):
+        return False
+    return True
+
+
 def remote_run_tests(merged, train_dir):
     """Runs the union of the merged requests' areas and classes on GitHub Actions;
     returns run-area's output, read from the run's summary, as run_tests does.
@@ -725,9 +822,9 @@ def remote_run_tests(merged, train_dir):
     (train_dir / "remote.json").write_text(json.dumps(result, indent=2) + "\n")
     if result["conclusion"] in UNFINISHED_RUNS:
         # Keep both runs in the failure record and in each agent's result.
-        if result.get("cancelled_by"):
-            raise github_run.RemoteFailure(f"run {result['url']} was cancelled by a newer push to {github_run.BRANCH} "
-                                           f"after {result['minutes']} minutes (new run {result['cancelled_by']})")
+        cancelled = github_run.cancelled_message(result)
+        if cancelled:
+            raise github_run.RemoteFailure(cancelled)
         raise github_run.RemoteFailure(f"the run ended {result['conclusion']} after {result['minutes']} minutes: "
                                        f"{result['url']}")
     if not result["downloaded"] or not (folder / "run-summary.txt").exists():
@@ -738,7 +835,20 @@ def remote_run_tests(merged, train_dir):
                  "ios-ui.log", mac_size.SUMMARY_FILE, mac_size.LOG_FILE):
         if (folder / name).exists():
             shutil.copyfile(folder / name, train_dir / name)
-    return (train_dir / "run-summary.txt").read_text(encoding="utf-8", errors="replace")
+    # TL45: if an iPhone job ended in success but its results artifact was not uploaded, recover its summary from its log.
+    from_log = recover_missing_ios_from_logs(train_dir, result.get("run_id"))
+    if from_log:
+        result["ios_from_log"] = from_log
+        (train_dir / "remote.json").write_text(json.dumps(result, indent=2) + "\n")
+    output = (train_dir / "run-summary.txt").read_text(encoding="utf-8", errors="replace")
+    # TL54: when no test ran at all because GitHub gave the jobs no runner even after the re-run, put the requests back
+    # in the queue up to MAX_LOST_RUNNER_REQUEUES times instead of reporting a bogus FAILED.
+    if lost_to_runner_pool(result, output, train_dir) and all(
+            int(r.get("lost_runner_requeues", 0)) < MAX_LOST_RUNNER_REQUEUES for r in merged):
+        lost = result["rerun"].get("lost_again") or result["rerun"].get("lost") or []
+        raise LostRunnerFailure(f"no tests ran because GitHub gave {counted(len(lost), 'job')} no runner "
+                                f"even after the re-run ({'; '.join(lost)}): {result['url']}")
+    return output
 
 
 def keep_aside(path, stem, suffix):
@@ -1020,21 +1130,33 @@ def in_words(parts):
     return " and ".join(parts) if len(parts) < 3 else f"{', '.join(parts[:-1])} and {parts[-1]}"
 
 
-def train_verdict(mac_verdict, interface, warnings=()):
+def ios_build_verdict(census):
+    """The verdict word of a remote iPhone build result ("PASSED", "FAILED", "NOT RUN"), or None for a local census
+    or when no iPhone build ran."""
+    if not census or len(census) <= 2:
+        return None
+    head = census[0].split(",", 1)[0].split("(", 1)[0].strip()
+    return head or None
+
+
+def train_verdict(mac_verdict, interface, warnings=(), ios_build=None):
     """The verdict of the whole train, for every place one is written (summary.md, each agent's result, the board post).
     `mac_verdict` is the Mac suite's ("PASSED", "FAILED", or "NOT RUN" for a train that ran nothing), `interface` is
-    remote_ios_ui_result's answer, and `warnings` is train_warnings' (by default, none found). The iPhone tests count
-    only when the run reported them: an answer that is neither None nor IOS_UI_NOT_ASKED. Any Swift warning counts,
-    since make check allows none (TL56), and so does a passing run that left no log to read them in, since make check
-    fails on a missing log too: its warnings are unknown. The train is PASSED only when every part that counts passed
-    (the iPhone tests pass only with their own verdict PASSED, so a job that reported nothing does not pass them).
-    Otherwise the verdict begins with FAILED, which readers match with startswith, and names the parts that failed in
-    brackets. A train with no iPhone tests and nothing to say of Swift warnings keeps the Mac suite's verdict, plain."""
+    remote_ios_ui_result's answer, `warnings` is train_warnings' (by default, none found), and `ios_build` is
+    ios_build_verdict's ("NOT RUN" when the iPhone build job never ran, TL35). The iPhone tests count only when the run
+    reported them: an answer that is neither None nor IOS_UI_NOT_ASKED. Any Swift warning counts, since make check allows
+    none (TL56), and so does a passing run that left no log to read them in, since make check fails on a missing log too:
+    its warnings are unknown. The train is PASSED only when every part that counts passed (the iPhone tests pass only with
+    their own verdict PASSED, and an iPhone build that did not run never passes the train even when no iPhone tests were
+    asked). Otherwise the verdict begins with FAILED, which readers match with startswith, and names the parts that failed
+    in brackets. A train with no iPhone tests, no missing iPhone build, and nothing to say of Swift warnings keeps the Mac
+    suite's verdict, plain."""
     asked = bool(interface) and interface[0] != IOS_UI_NOT_ASKED
+    build_not_run = ios_build == "NOT RUN"
     # The Swift warnings' part of the verdict, or "" when they pass. A failed Mac suite's missing log adds nothing to it.
     warned = ("Swift warnings" if warnings else
               "Swift warnings unknown" if warnings is None and mac_verdict == "PASSED" else "")
-    if mac_verdict == "NOT RUN" or not (asked or warned):
+    if mac_verdict == "NOT RUN" or not (asked or build_not_run or warned):
         # Nothing ran, or only the Mac suite counts: its verdict is the train's, as it always was.
         return mac_verdict
     failed = []
@@ -1042,6 +1164,8 @@ def train_verdict(mac_verdict, interface, warnings=()):
         failed.append("Mac suite")
     if asked and interface[0] != "PASSED":
         failed.append("iPhone tests")
+    elif build_not_run:
+        failed.append("iPhone build not run")
     if warned:
         failed.append(warned)
     return f"FAILED ({in_words(failed)})" if failed else "PASSED"
@@ -1201,10 +1325,18 @@ def remote_line(train_dir):
         return ""
     if run.get("collected"):
         # The run is an earlier train's of the same tree: no push was made, and the minutes are only this train's wait.
-        return (f"- Run on GitHub: {run['url']} (collected: the results are those of an earlier train's run of the same "
+        line = (f"- Run on GitHub: {run['url']} (collected: the results are those of an earlier train's run of the same "
                 f"tree and request; this train waited {run['minutes']} minutes for it)")
+        return line + ios_from_log_note(run.get("ios_from_log"))
     line = f"- Run on GitHub: {run['url']} ({run['minutes']} minutes from the push to its end)"
-    return line + rerun_note(run.get("rerun"))
+    return line + rerun_note(run.get("rerun")) + ios_from_log_note(run.get("ios_from_log"))
+
+
+def ios_from_log_note(jobs):
+    """What the summary adds when a passing iPhone job's results were read from its log after a missed upload (TL45)."""
+    if not jobs:
+        return ""
+    return f"\n- iPhone results read from the job's log (its artifact was missing): {', '.join(jobs)}"
 
 
 def rerun_note(rerun):
@@ -1225,6 +1357,34 @@ def rerun_note(rerun):
     return note
 
 
+def write_result(agent, text, written):
+    """Writes `text` to `RESULTS / f"{agent}.md"`, appending when the same train has already written another branch
+    for `agent` (tracked in `written`) so two branches of one agent never overwrite each other (TL72)."""
+    path = RESULTS / f"{agent}.md"
+    if agent in written:
+        path.write_text(path.read_text() + "\n" + text)
+    else:
+        path.write_text(text)
+        written.add(agent)
+    return path
+
+
+def allocate_train_dir(now=None):
+    """Creates and returns `(train_id, train_dir)` under `TRAINS`, appending `-2`, `-3`, ... when a train already
+    claimed that minute's folder so two trains started in the same minute never share one (TL72)."""
+    TRAINS.mkdir(parents=True, exist_ok=True)
+    base_id = (datetime.now() if now is None else now).strftime("%m%d-%H%M")
+    suffix = 1
+    while True:
+        train_id = base_id if suffix == 1 else f"{base_id}-{suffix}"
+        train_dir = TRAINS / train_id
+        try:
+            train_dir.mkdir(exist_ok=False)
+            return train_id, train_dir
+        except FileExistsError:
+            suffix += 1
+
+
 def result_post(train_id, verdict, yours, ios_note, result_path, executed):
     """The board post that tells an agent its train's result: the whole train's verdict and what is the agent's own, then
     the result file, then the Executed line, which goes last because the board's limit cuts the end off."""
@@ -1242,10 +1402,12 @@ def report(train_id, base, merged, conflicts, output, train_dir, census=None, br
     interface = remote_ios_ui_result(train_dir) if remote else None
     # The Swift warnings in the build: make check allows none, so neither does a train (TL56).
     warnings = train_warnings(train_dir) if merged else None
-    # The whole train's verdict counts the iPhone tests (TL23) and the Swift warnings too; the Mac suite's own stays on
-    # its own line.
-    verdict = train_verdict(mac_verdict, interface, warnings)
+    # The whole train's verdict counts the iPhone tests (TL23), an iPhone build that did not run (TL35), and the Swift
+    # warnings too; the Mac suite's own stays on its own line.
+    ios_build = ios_build_verdict(census)
+    verdict = train_verdict(mac_verdict, interface, warnings, ios_build)
     RESULTS.mkdir(parents=True, exist_ok=True)
+    written = set()
     summary = [f"# Train {train_id}", "", f"- Base: {base}",
                f"- Merged: {', '.join(r['branch'] + ' (' + r['agent'] + ')' for r in merged) or 'none'}",
                f"- Verdict: {verdict}", f"- Mac suite verdict: {mac_verdict}", f"- {executed}", f"- Crash: {'yes' if crashed else 'no'}",
@@ -1279,12 +1441,18 @@ def report(train_id, base, merged, conflicts, output, train_dir, census=None, br
         summary += ["## Swift warnings", *[f"- {w}" for w in warnings], ""]
     if failures:
         summary += ["## Failures", *[f"- {f}" for f in failures], ""]
-    if retried:
-        summary += ["## Passed on a later try", *[f"- {r}" for r in retried], ""]
+    passed_retry, skipped_retry = test_tries.split_retried(retried)
+    passed_ui, skipped_ui = test_tries.split_retried(retried_ui)
+    if passed_retry:
+        summary += ["## Passed on a later try", *[f"- {r}" for r in passed_retry], ""]
+    if skipped_retry:
+        summary += ["## Skipped on a later try", *[f"- {r}" for r in skipped_retry], ""]
     if interface_line and interface[2]:
         summary += ["## iPhone test failures", *[f"- {f}" for f in interface[2]], ""]
-    if retried_ui:
-        summary += ["## iPhone tests passed on a later try", *[f"- {r}" for r in retried_ui], ""]
+    if passed_ui:
+        summary += ["## iPhone tests passed on a later try", *[f"- {r}" for r in passed_ui], ""]
+    if skipped_ui:
+        summary += ["## iPhone tests skipped on a later try", *[f"- {r}" for r in skipped_ui], ""]
     for agent, (request, files) in conflicts.items():
         summary += [f"## Left out: {request['branch']} ({agent}) conflicts in", *[f"- {f}" for f in files], ""]
     for request, mine in broken:
@@ -1315,8 +1483,10 @@ def report(train_id, base, merged, conflicts, output, train_dir, census=None, br
         if warnings:
             lines += [f"- Swift warnings in files your branch changes: {len(my_warnings)}",
                       *[f"  - {w}" for w in my_warnings]]
-        # Tests of the train that passed only on a later try: shown, so that one that fails now and then is seen.
-        lines += [f"- Passed on a later try: {len(retried)}", *[f"  - {r}" for r in retried]]
+        # Tests of the train that passed or skipped on a later try: shown under separate headings (TL78).
+        lines += [f"- Passed on a later try: {len(passed_retry)}", *[f"  - {r}" for r in passed_retry]]
+        if skipped_retry:
+            lines += [f"- Skipped on a later try: {len(skipped_retry)}", *[f"  - {r}" for r in skipped_retry]]
         if any(request is other for other in taken_back):
             lines[2:2] = ["- Your branch first conflicted with a branch that broke the build, so it was left out; "
                           "the train then built again without that branch and your branch merged cleanly.", ""]
@@ -1342,8 +1512,10 @@ def report(train_id, base, merged, conflicts, output, train_dir, census=None, br
                         iphone_not_run = len(mine_ui_not_run)
                         lines += [f"- iPhone test classes you asked for that did not run (their job reported nothing): "
                                   f"{len(mine_ui_not_run)}", *[f"  - {name}" for name in mine_ui_not_run]]
-            # The iPhone tests that passed only on a second try, told to every agent, as the Mac suite's are.
-            lines += [f"- iPhone tests passed on a later try: {len(retried_ui)}", *[f"  - {r}" for r in retried_ui]]
+            # The iPhone tests that passed or skipped on a later try, told to every agent, as the Mac suite's are.
+            lines += [f"- iPhone tests passed on a later try: {len(passed_ui)}", *[f"  - {r}" for r in passed_ui]]
+            if skipped_ui:
+                lines += [f"- iPhone tests skipped on a later try: {len(skipped_ui)}", *[f"  - {r}" for r in skipped_ui]]
         elif explicit_ui or asks_all_ios_classes(request):
             asked_text = ", ".join(explicit_ui) if explicit_ui else "all of them"
             lines += [f"- iPhone test classes you asked for ({asked_text}) did not run: only GitHub's "
@@ -1356,7 +1528,7 @@ def report(train_id, base, merged, conflicts, output, train_dir, census=None, br
                       f"- iOS errors in files your branch changes: {len(my_ios)}", *[f"  - {e}" for e in my_ios[:30]]]
             if len(my_ios) > 30:
                 lines += [f"  - … and {len(my_ios) - 30} more, in {ios_file}"]
-            ios_note = f"; iOS errors in your files: {len(my_ios)}"
+            ios_note = "; iPhone build NOT RUN" if ios_build == "NOT RUN" else f"; iOS errors in your files: {len(my_ios)}"
             if runner_module_cache.stale_cache_only(census[1]):
                 # The board post is what an agent reads first, so it says whose fault the iPhone build's failure is.
                 ios_note += "; the iPhone build failed for the runner's stale module cache, not for your code"
@@ -1372,7 +1544,7 @@ def report(train_id, base, merged, conflicts, output, train_dir, census=None, br
         lines += [f"- Names left out, unknown to run-area.py on the merged tree: "
                   f"{', '.join(request.get('dropped', [])) or 'none'}",
                   f"- Every failure and error in the train: {train_dir / 'summary.md'}", ""]
-        (RESULTS / f"{agent}.md").write_text("\n".join(lines))
+        write_result(agent, "\n".join(lines), written)
         if request.get("not_run"):
             ios_note += f"; {len(request['not_run'])} of what you asked for NOT RUN on GitHub (see your result)"
         post(agent, result_post(train_id, verdict, yours_words(len(mine), len(mine_ui) if interface_line else None,
@@ -1380,41 +1552,56 @@ def report(train_id, base, merged, conflicts, output, train_dir, census=None, br
                                                                iphone_not_run=iphone_not_run),
                                 ios_note, short_path(RESULTS / (agent + ".md")), executed))
     for agent, (request, files) in conflicts.items():
-        (RESULTS / f"{agent}.md").write_text(
+        write_result(agent,
             f"# {agent}: train {train_id}\n\n- {request['branch']} was left out: it conflicts with the base "
             f"or a branch merged before it, in:\n" + "".join(f"  - {f}\n" for f in files) +
-            "- Rebase it onto the base, or ask the orchestrator, then request again.\n")
+            "- Rebase it onto the base, or ask the orchestrator, then request again.\n", written)
         post(agent, f"train {train_id}: {request['branch']} LEFT OUT; see {short_path(RESULTS / (agent + '.md'))}; "
                     f"conflicts in {', '.join(Path(f).name for f in files)}")
-    report_broken(train_id, train_dir, broken)
+    report_broken(train_id, train_dir, broken, written)
     print("\n".join(summary))
 
 
-def report_broken(train_id, train_dir, broken):
+def report_broken(train_id, train_dir, broken, written=None):
     """Give each excluded branch its own compile errors even if the retry never ran."""
+    if written is None:
+        written = set()
     for request, mine in broken:
         agent = request["agent"]
         build = "first build" if request["build_log"] == "run-with-all.log" else "retry"
-        (RESULTS / f"{agent}.md").write_text(
+        write_result(agent,
             f"# {agent}: train {train_id}\n\n- Your branch: {request['branch']} at {request['head'][:8]}\n"
             f"- The train's {build} failed to compile, with errors in files your branch changes. "
             "The train left your branch out.\n" + "".join(f"  - {e}\n" for e in mine) +
             f"- Build log: {train_dir / request['build_log']}\n"
-            "- Fix the errors, then request again.\n")
+            "- Fix the errors, then request again.\n", written)
         post(agent, f"train {train_id}: {request['branch']} LEFT OUT, {counted(len(mine), 'compile error')} in your files; "
                     f"see {short_path(RESULTS / (agent + '.md'))}")
 
 
-def requeue(train_dir, excluded):
-    """Restore the old queue order, leaving even superseded copies of excluded requests in the train's archive."""
+def requeue(train_dir, excluded, lost_runner=False):
+    """Restore the old queue order, leaving even superseded copies of excluded requests in the train's archive.
+    When `lost_runner` is True, each requeued request's `lost_runner_requeues` count is raised by one so a runner
+    outage cannot loop the same request forever (TL54)."""
     QUEUE.mkdir(parents=True, exist_ok=True)
-    for path in sorted((train_dir / "requests").glob("*.json")):
-        if excluded and request_key(json.loads(path.read_text())) in excluded:
+    loaded = [(path, json.loads(path.read_text())) for path in sorted((train_dir / "requests").glob("*.json"))]
+    counts = {}
+    if lost_runner:
+        # Keep the highest count for each (agent, branch) so an older superseded file cannot lower it.
+        for _, request in loaded:
+            key = request_key(request)
+            counts[key] = max(counts.get(key, 0), int(request.get("lost_runner_requeues", 0)))
+    for path, request in loaded:
+        key = request_key(request)
+        if excluded and key in excluded:
             continue
+        if lost_runner:
+            request["lost_runner_requeues"] = counts[key] + 1
+            path.write_text(json.dumps(request, indent=2))
         path.rename(QUEUE / path.name)
 
 
-def give_up_remote(train_id, train_dir, requests, reason, broken=()):
+def give_up_remote(train_id, train_dir, requests, reason, broken=(), lost_runner=False):
     """Ends a remote train whose push or run failed, leaving nothing half done:
     requests without known compile errors go back in the queue, each agent is told, and
     the orchestrator gets a notice, and a second one naming the branches left out for
@@ -1422,19 +1609,20 @@ def give_up_remote(train_id, train_dir, requests, reason, broken=()):
     is harmless; the next push replaces it."""
     excluded = {request_key(request) for request, _ in broken}
     waiting = [request for request in requests if request_key(request) not in excluded]
-    requeue(train_dir, excluded)
+    requeue(train_dir, excluded, lost_runner=lost_runner)
     (train_dir / "remote-failure.txt").write_text(reason + "\n")
     RESULTS.mkdir(parents=True, exist_ok=True)
+    written = set()
     for request in waiting:
         agent = request["agent"]
-        (RESULTS / f"{agent}.md").write_text(
+        write_result(agent,
             f"# {agent}: train {train_id}\n\n- Your branch: {request['branch']} at {request['head'][:8]}\n"
             f"- The train could not test it: the run on GitHub failed ({reason}).\n"
-            "- Your request is back in the queue and goes with the next train. You need not ask again.\n")
+            "- Your request is back in the queue and goes with the next train. You need not ask again.\n", written)
         post(agent, f"train {train_id}: the run on GitHub failed, so your request waits for the next train; "
                     f"see {short_path(RESULTS / (agent + '.md'))}")
-    # As in report(), leave the compile errors in the result file even if the agent requested another branch too.
-    report_broken(train_id, train_dir, broken)
+    # Append the compile errors alongside any waiting branch of the same agent rather than overwriting it (TL72).
+    report_broken(train_id, train_dir, broken, written)
     message = (f"build-train: remote train {train_id} failed ({reason}); "
                f"{counted(len(waiting), 'request')} queued for the next train")
     print(message)
@@ -1494,9 +1682,7 @@ def run_one_train(args):
                 return "skipped"
             # The requests are taken only now, so those made while the train
             # waited for the lock go with it.
-            train_id = datetime.now().strftime("%m%d-%H%M")
-            train_dir = TRAINS / train_id
-            train_dir.mkdir(parents=True, exist_ok=True)
+            train_id, train_dir = allocate_train_dir()
             set_state(f"train {train_id}: merging")
             requests = take_requests(train_dir)
             runner = remote_run_tests if remote else run_tests
@@ -1534,7 +1720,8 @@ def run_one_train(args):
                     # of that and reports the iPhone build its run made on GitHub, if the run made one.
                     census = remote_ios_result(train_dir) if remote else ios_census(train_dir)
             except github_run.RemoteFailure as failure:
-                give_up_remote(train_id, train_dir, requests, str(failure), broken)
+                give_up_remote(train_id, train_dir, requests, str(failure), broken,
+                               lost_runner=isinstance(failure, LostRunnerFailure))
                 return "failed"
         report(train_id, args.base, merged, conflicts, output, train_dir, census, broken, taken_back)
     finally:

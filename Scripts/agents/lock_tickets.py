@@ -67,8 +67,30 @@ def _live_record(handle, now):
     return record if now <= record["deadline"] else None
 
 
+# How old an unlocked `tmp*` file must be before it counts as left by a killed ticket maker (TL80). A maker locks its file at
+# once, but a Mac that sleeps or swaps can hold it up in between, and sweeping its file would end its wait with an error. An
+# hour is a guess; the file is empty, so waiting costs nothing.
+TMP_GRACE_SECONDS = 3600
+
+
+def _clean_orphan_temps(folder):
+    """Unlinks unlocked `tmp*` files older than `TMP_GRACE_SECONDS` left by a process killed before renaming its ticket."""
+    cutoff = time.time() - TMP_GRACE_SECONDS
+    for path in folder.glob("tmp*"):
+        try:
+            if path.stat().st_mtime > cutoff:
+                continue
+            with path.open() as handle:
+                if not locked(handle):
+                    path.unlink(missing_ok=True)
+        except OSError:
+            continue
+
+
 def line(folder, now, before=None, clean=True):
     """Yield live (path, record) pairs oldest first. A status display leaves stale files alone."""
+    if clean:
+        _clean_orphan_temps(folder)
     for path in sorted(folder.glob("*.ticket")):
         if before is not None and path.name >= before.name:
             break
