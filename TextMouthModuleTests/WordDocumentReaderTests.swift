@@ -207,6 +207,26 @@ final class WordDocumentReaderTests: XCTestCase {
         }
     }
 
+    /// A picture alone between two items, as a screenshot between the steps of
+    /// a guide, is part of the item before it, so the list goes on. After the
+    /// last item it stands after the list.
+    func testAPictureBetweenItemsKeepsTheList() throws {
+        let inList = WordDocumentBuilder.listProperties(instance: 1, level: 0)
+        var builder = WordDocumentBuilder()
+        builder.lists = [.init(identifier: 7, levels: Array(repeating: .init(0, "%1."), count: 9))]
+        builder.listInstances = [.init(listIdentifier: 7)]
+        builder.dataStream = inlinePicture("", isPicture: true)
+        let picture = Paragraph(runs: [pictureRun(at: 0)])
+        builder.paragraphs = [
+            .init("Open", modifiers: inList), picture, .init("Press", modifiers: inList), picture, .init("Done."),
+        ]
+        let note = "<p><img src=\"\"></p>\n"
+        XCTAssertEqual(
+            try body(of: builder.build()),
+            "<ol>\n<li>Open\(note)</li>\n<li>Press</li>\n</ol>\n\(note)<p>Done.</p>\n"
+        )
+    }
+
     /// Such a stand-in picture has no need to say that it has no description
     /// (FR62) where its shape has one or is no picture; a picture that only
     /// comes right after an anchor, in no field, has.

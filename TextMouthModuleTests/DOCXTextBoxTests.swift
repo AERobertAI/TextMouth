@@ -368,17 +368,37 @@ final class DOCXTextBoxTests: XCTestCase {
         XCTAssertEqual(reading, "A C\n\nB")
     }
 
+    /// The numbering of a document whose list 1 is numbered.
+    private let numbering = """
+        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+        <w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+        <w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/></w:lvl></w:abstractNum>
+        <w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>
+        """
+
+    /// An item of list 1 that holds the runs `content`.
+    private func item(_ content: String) -> String {
+        "<w:p><w:pPr><w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"1\"/></w:numPr></w:pPr>\(content)</w:p>"
+    }
+
+    /// A paragraph of pictures alone, as a screenshot between the steps of a
+    /// guide, doesn't start the numbers again, with a description or without,
+    /// nor when a page begins at it. Words beside the picture do.
+    func testAPictureBetweenItemsKeepsTheNumbers() throws {
+        let page = "<w:r><w:lastRenderedPageBreak/></w:r>"
+        for (paragraph, number) in [
+            (drawing(""), 2), (drawing("descr=\"A window\""), 2), (page + drawing(""), 2), (drawing("") + docxRun(" It opens."), 1),
+        ] {
+            let markdown = try docxMarkdown(
+                body: item(docxRun("Open")) + docxParagraph(paragraph) + item(docxRun("Press")), numbering: numbering, includesPages: true
+            )
+            XCTAssertTrue(markdown.contains("1. Open\n"), markdown)
+            XCTAssertTrue(markdown.contains("\n\n\(number). Press"), markdown)
+        }
+    }
+
     /// A box in a list item does not end the numbering of the list.
     func testABoxInAListItemKeepsTheListWhole() throws {
-        let numbering = """
-            <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-            <w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-            <w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/></w:lvl></w:abstractNum>
-            <w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>
-            """
-        func item(_ content: String) -> String {
-            "<w:p><w:pPr><w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"1\"/></w:numPr></w:pPr>\(content)</w:p>"
-        }
         let body = item(docxRun("One")) + item(docxRun("Two") + textBoxAlternate("Side")) + item(docxRun("Three"))
         let markdown = try docxMarkdown(body: body, numbering: numbering)
         XCTAssertEqual(compact(markdown), "1. One\n2. Two\n\nSide\n\n3. Three")

@@ -498,6 +498,21 @@ final class RTFReaderTests: XCTestCase {
         XCTAssertEqual(try heard("See " + shape + picture("A map") + " here.\\par").text, "See A map here.\n\nTwo arrows")
     }
 
+    /// A picture alone between two items, as a screenshot between the steps of
+    /// a guide, is part of the item before it, so the list goes on, outside a
+    /// table and in one. After the last item it stands after the list.
+    func testAPictureBetweenItemsKeepsTheList() throws {
+        func item(_ number: Int, _ words: String) -> String { "{\\pntext\\f0 \(number).\\tab}\(words)" }
+        let list = item(1, "Open") + "\\par " + picture("") + "\\par " + item(2, "Press") + "\\par " + picture("A window")
+        for words in ["{\\rtf1 \(list)\\par Done.\\par}", "{\\rtf1\\trowd\\cellx5000\\intbl \(list)\\par Done.\\cell\\row}"] {
+            let body = try rtfBody(try rtfHTML(words))
+            XCTAssertEqual(try body.select("ol").count, 1, try body.html())
+            XCTAssertEqual(try body.select("ol > li").array().map { try $0.text() }, ["Open", "Press"], try body.html())
+            XCTAssertEqual(try body.select("li:first-child img").count, 1, try body.html())
+            XCTAssertEqual(try body.select("ol + p > img").attr("alt"), "A window", try body.html())
+        }
+    }
+
     /// The picture that stands in for a drawing in the line has no need to say
     /// that it has no description (FR62) where the drawing has one or is a text
     /// box. A picture beside a text box, in no field, has.

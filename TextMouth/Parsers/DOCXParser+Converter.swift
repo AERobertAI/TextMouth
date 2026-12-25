@@ -937,10 +937,14 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         // TextMouth's policy for a list interrupted by other text: every
         // list starts again from its start value afterwards. (Word would
         // continue the list's count; DOCXEdgeCaseTests pins this policy.)
-        if !isListParagraph && paragraph.previousWasList {
+        // Pictures alone, as a screenshot between the steps of a guide, are no
+        // such text.
+        if !isListParagraph && paragraph.previousWasList && !PictureMarkdown.isPicturesAlone(text) {
             listCounter.restartAll()
+            paragraph.previousWasList = false
+        } else if isListParagraph {
+            paragraph.previousWasList = true
         }
-        paragraph.previousWasList = isListParagraph
 
         // Check if this paragraph is a heading
         if let headingLevel = paragraphHeadingLevel {

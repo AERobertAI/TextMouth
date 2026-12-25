@@ -570,7 +570,7 @@ package enum PictureMarkdown {
     /// is an ornament, whose place no note says.
     package static let ornamentCount = 3
 
-    /// Whether `range` of `bytes`, what stands between two pictures, reads as
+    /// Whether `range` of `bytes`, what stands beside a picture, reads as
     /// nothing and begins no page or chapter: white space, no-break spaces
     /// too, the marks of emphasis, of a list, of a quotation, and of a table,
     /// and the links that hold the pictures.
@@ -590,6 +590,15 @@ package enum PictureMarkdown {
             }
         }
         return true
+    }
+
+    /// Whether `markdown`, a paragraph, holds pictures and nothing else that is
+    /// read. The mark of a page that begins at one isn't read.
+    package static func isPicturesAlone(_ markdown: String) -> Bool {
+        let markdown = markdown.replacingOccurrences(of: "<!--.*?-->", with: "", options: .regularExpression)
+        let bytes = Array(markdown.utf8), images = images(in: markdown)
+        let starts = [0] + images.map(\.range.upperBound), ends = images.map(\.range.lowerBound) + [bytes.count]
+        return !images.isEmpty && zip(starts, ends).allSatisfy { readsAsNothing(bytes, in: $0..<$1) }
     }
 
     /// `markdown` with each of `lines` written at the picture of `images` it
