@@ -135,6 +135,8 @@ final class BritishBrailleTests: XCTestCase {
         try assertReads([
             (",,H5RY'S ,,H\\SE", "HENRY'S HOUSE"), (",,LEFT-,,H&", "LEFT-HAND"), (",,LEFT-H&", "LEFT-hand"), ("A ,,BBC-FUND$ %[", "a BBC-funded show"),
             (",,SELF-;,B", "SELF-B"), (",,K+--S", "KING -- so"),
+            // ⠤ that begins a word is "com", and no hyphen (8.4.19).
+            (",,-POSI;N", "COMPOSITION"), (",,-MON ,,LAW", "COMMON LAW"),
         ])
     }
 

@@ -231,13 +231,14 @@ package struct BritishBraille {
     }
 
     /// Whether the hyphen at `index` of `word` ends capitals that ⠠⠠ began,
-    /// and more of the word follows it without a capital sign of its own.
+    /// and more of the word follows it without a capital sign of its own. Right
+    /// after ⠠⠠ it is "com", "COMMON" ⠠⠠⠤⠍⠕⠝.
     private func endsCapitals(at index: Int, in word: Range<Int>) -> Bool {
         let next = cell(index + 1)
         guard !isInCapitals, ![Cell.blank, Cell.hyphen, Cell.capital].contains(next) else { return false }
         // After a letter ⠠ begins "ation" or "ally".
         let last = cells[word.lowerBound..<index].indices.last { cells[$0] == Cell.capital && ($0 == 0 || !Cell.isUpper(cells[$0 - 1])) }
-        return last.map { $0 > word.lowerBound && cells[$0 - 1] == Cell.capital } ?? false
+        return last.map { $0 > word.lowerBound && $0 + 1 < index && cells[$0 - 1] == Cell.capital } ?? false
     }
 
     /// Writes the first sign of a word's letters, at `index`, and in a passage
