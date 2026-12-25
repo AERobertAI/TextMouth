@@ -210,9 +210,17 @@ final class PDFImportReportTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: cache, encoding: .utf8), text("Notice", timetable))
 
         recognize("Notice of works", "The ferry")
-        XCTAssertNotNil(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
+        let index = try XCTUnwrap(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
+        try book.saveBookInfoThrowing(contentIndex: index)
         XCTAssertEqual(try String(contentsOf: cache, encoding: .utf8), text("Notice of works", timetable))
         XCTAssertTrue(PageReaderVersions.notesFailure(book.pageReaderVersion), book.pageReaderVersion ?? "no stamp")
+        // The next launch reads the book again without comparing the texts first, which would read every page twice more.
+        XCTAssertTrue(PageReaderVersions.isDueForPages(book))
+        PDFTextParser.defaultRecognizer = ScriptedTextRecognizer { _ in
+            XCTFail("a page was read to compare the texts")
+            return []
+        }
+        XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: book, access: .live), .readAgain)
 
         let library = Self.emptyLibrary()
         library.library = Library(books: [book])

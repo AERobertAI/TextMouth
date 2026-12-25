@@ -433,6 +433,21 @@ enum PageReaderVersions {
         stamp != nil && !notesFailure(stamp)
     }
 
+    /// Whether the content.md of `book` is certainly TextMouth's own while its
+    /// record describes it, so that the launch re-read needs no compare: a
+    /// page reader that read its pages wrote it (V05), or text recognition
+    /// did, whose pages a compare would read twice more. Pictures of pages
+    /// came after B12, so whatever their stamp notes; a PDF did not, and only
+    /// a reading that kept the text of a page (B225) notes it as failed once.
+    static func vouchesForText(of book: Book) -> Bool {
+        let stamp = book.pageReaderVersion
+        switch book.format {
+        case .picture, .comic: return true
+        case .pdf: return notesSuccess(stamp) || stamp?.hasSuffix(failedOnceNote) == true
+        default: return notesSuccess(stamp)
+        }
+    }
+
     /// The line logged for `title`'s book when its run for pages failed and
     /// `stamp` notes it, with what is known of the `problem`, saying whether
     /// the next launch reads it again.
