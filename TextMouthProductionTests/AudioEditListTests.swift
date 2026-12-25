@@ -366,7 +366,7 @@ final class AudioEditListTests: XCTestCase {
             let before = try XCTUnwrap(AudioEditPackage.checksum(of: old, in: package))
             let staged = package.appendingPathComponent("staged")
             try Data("edited".utf8).write(to: staged)
-            let edited = try FileDigest.sha256(of: staged)
+            let edited = try XCTUnwrap(AudioEditPackage.checksum(of: "staged", in: package))
             try AudioEditHistoryStore.replaceAudio(of: old, inPackage: package, bookFile: bookFile) { list in
                 let cut = list.record(.cut(AudioTimeRange(start: 1, end: 2)), at: self.moment(1), madeOn: before)
                 list.beginSave(putting: AudioEditedFile(path: new, checksum: edited), holding: [cut.id], over: before, at: self.moment(2))
