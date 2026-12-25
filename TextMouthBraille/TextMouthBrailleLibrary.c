@@ -941,6 +941,21 @@ is_one_of(widechar cell, const char *signs) {
 	return cell >= CELL_BLANK && cell <= CELL(0x3Fu) && strchr(signs, CELL_SIGNS[cell - CELL_BLANK]) != NULL;
 }
 
+/* The signs that stand for two letters in EBAE, British braille, and UEB alike, and those letters. */
+static const struct {
+	char sign;
+	const char *letters;
+} DIGRAPHS[] = {{'*', "ch"}, {'%', "sh"}, {'/', "st"}, {'?', "th"}, {':', "wh"}, {'\\', "ou"}, {'<', "gh"}};
+#define DIGRAPH_COUNT (sizeof DIGRAPHS / sizeof DIGRAPHS[0])
+
+/* The two letters that `cell` stands for, "ch" for ⠡ (`DIGRAPHS`); NULL for any other cell. */
+static const char *
+digraph_letters(widechar cell) {
+	for (size_t k = 0; k < DIGRAPH_COUNT; k++)
+		if (cell == letter_cell(DIGRAPHS[k].sign)) return DIGRAPHS[k].letters;
+	return NULL;
+}
+
 /* Whether `cell` is one of the letters a to z. */
 static int
 is_letter_cell(widechar cell) {
@@ -3204,10 +3219,6 @@ last_letter(widechar cell) {
  */
 static void
 spell_parts(const widechar *cells, int start, int stop, int is_quoted, cell_list *out) {
-	static const struct {
-		char sign;
-		const char *letters;
-	} digraphs[] = {{'*', "ch"}, {'%', "sh"}, {'/', "st"}, {'?', "th"}, {':', "wh"}};
 	int is_spelled = is_spelled_word(cells, start, stop);
 	/* The letter that the part before ends with, blank after a word sign; whether that part was a letter; and whether
 	   it was drawn out, "we-e-ek", as all single letters after it are then, "hel-l-l-p". */
@@ -3218,16 +3229,15 @@ spell_parts(const widechar *cells, int start, int stop, int is_quoted, cell_list
 		spoken_part part = part_at(cells, at, stop);
 		spoken_part next = part_at(cells, part.end < stop ? part.end + 1 : stop, stop);
 		widechar cell = part.first < part.end ? cells[part.first] : CELL_BLANK;
-		int is_digraph = part.is_one && !is_letter_cell(cell);
+		const char *digraph = part.is_one ? digraph_letters(cell) : NULL;
 		int is_letters;
 		is_drawn_out = part.is_one && (is_drawn_out || (last == cell && (was_letters || (next.first < next.end && cells[next.first] == cell))));
 		is_letters = part.is_one && cells[part.at] != CELL_56 && (is_spelled || is_drawn_out || is_stammer_part(cells, start, part, stop) ||
 				/* "Sh-h-h" */
-				(is_digraph && next.is_one && cells[next.first] == letter_cell('h')));
-		if (is_digraph && is_letters) {
+				(digraph != NULL && next.is_one && cells[next.first] == letter_cell('h')));
+		if (digraph != NULL && is_letters) {
 			put_cells(out, cells, part.at, part.first);
-			for (size_t k = 0; k < sizeof digraphs / sizeof digraphs[0]; k++)
-				if (cell == letter_cell(digraphs[k].sign)) put_letters(out, digraphs[k].letters);
+			put_letters(out, digraph);
 		} else if (is_letters && is_quoted && at == start) {
 			put_cell(out, CELL_56);
 			put_cells(out, cells, part.at, part.first + 1);
@@ -3904,19 +3914,14 @@ put_capitals_before_apostrophe(const char *table, const widechar *cells, int cor
 
 /*
  * The letters of the sign at `cells[i]` that liblouis reads wrongly where no letter is before it: "ing", and
- * "ch", "sh", "th", "wh", "ou", and "st" before a letter with a macron ⠈⠤ or a breve ⠈⠬, where it reads
- * their words, "Shallāh" for "Shāh" ⠠⠩⠈⠤⠁⠓. NULL for any other.
+ * a sign for two letters before a letter with a macron ⠈⠤ or a breve ⠈⠬, where it reads the sign's
+ * word, "Shallāh" for "Shāh" ⠠⠩⠈⠤⠁⠓. NULL for any other.
  */
 static const char *
 ueb_sign_in_letters(const widechar *cells, int i, int end) {
-	static const char signs[] = "*%?:\\/";
-	static const char *letters[] = {"ch", "sh", "th", "wh", "ou", "st"};
 	if (cells[i] == CELL_346) return "ing";
 	if (i + 2 >= end || cells[i + 1] != CELL_4 || !(cells[i + 2] == CELL_36 || cells[i + 2] == CELL_346)) return NULL;
-	for (int k = 0; signs[k] != '\0'; k++) {
-		if (cells[i] == letter_cell(signs[k])) return letters[k];
-	}
-	return NULL;
+	return digraph_letters(cells[i]);
 }
 
 /*
@@ -6127,10 +6132,10 @@ is_spoken_letter(const widechar *print, int i, int count) {
 /* Writes the letters `print[i..i + length)` of a stammer to `out`, "th" and the like in one cell. */
 static void
 put_stammer(const widechar *print, int i, int length, cell_list *out) {
-	static const char digraphs[] = "ch*gh<sh%st/th?wh:";
-	for (const char *digraph = digraphs; length > 1 && *digraph != '\0'; digraph += 3) {
-		if (!is_same_letter(print[i], (widechar)digraph[0]) || !is_same_letter(print[i + 1], (widechar)digraph[1])) continue;
-		put_cell(out, letter_cell(digraph[2]));
+	for (size_t k = 0; length > 1 && k < DIGRAPH_COUNT; k++) {
+		const char *letters = DIGRAPHS[k].letters;
+		if (!is_same_letter(print[i], (widechar)letters[0]) || !is_same_letter(print[i + 1], (widechar)letters[1])) continue;
+		put_cell(out, letter_cell(DIGRAPHS[k].sign));
 		i += 2;
 		length -= 2;
 		break;
