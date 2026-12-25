@@ -363,6 +363,20 @@ final class PhoneShortcutKeysTests: XCTestCase {
         XCTAssertNotNil(ShortcutAction.newFolder.refusal(of: PhoneShortcuts.settings))
     }
 
+    /// The list a screen shows at Command-Slash names the keys that can't be
+    /// changed: its own, and those of the screens it opens, which have no list
+    /// (FR123). Each is a key a button can have.
+    func testTheListNamesTheKeysThatCannotBeChanged() {
+        var library = screen(.library, PhoneShortcuts.library)
+        library.openSettings = {}
+        XCTAssertEqual(library.fixedKeys.map(\.name), ["Settings", "Search Library: Stop", "Book Information: Save"])
+        XCTAssertEqual(library.fixedKeys.map(\.key.accessibleDisplayString), ["Command + Comma", "Command + Period", "Command + Return"])
+        XCTAssertTrue(library.fixedKeys.allSatisfy { $0.key.keyboardShortcut != nil })
+
+        XCTAssertEqual(screen(.reader, PhoneShortcuts.reader).fixedKeys.map(\.name), ["Book Information: Save"])
+        XCTAssertEqual(screen(.recording, PhoneShortcuts.recording).fixedKeys.map(\.name), [])
+    }
+
     /// While a sheet covers the reader, a key does what the sheet has it do,
     /// and Play's does nothing. Once the sheet has gone, though no key closed
     /// it, Play's key is the book's again at its first press (FU89).

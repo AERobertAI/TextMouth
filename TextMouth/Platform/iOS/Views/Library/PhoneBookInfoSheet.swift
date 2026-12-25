@@ -356,7 +356,7 @@ private struct PhoneBookInfoForm<Fields: View>: View {
                 }
             }
             .phoneSheetEscape { if !isReadingAgain { dismiss() } }
-            .phoneButtonKey(PhoneAppWording.save, KeyboardShortcut(.return, modifiers: .command), isEnabled: isSaveEnabled) {
+            .phoneButtonKey(PhoneAppWording.save, PhoneShortcuts.saveBookInformation, isEnabled: isSaveEnabled) {
                 save { dismiss() }
             }
             .navigationTitle(PhoneLibraryVocabulary.bookInformation)

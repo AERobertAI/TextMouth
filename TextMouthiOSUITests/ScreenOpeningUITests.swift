@@ -402,9 +402,11 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
 
         try press("/")
         assertStaysOpen(shortcuts, in: app)
-        let row = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label BEGINSWITH 'Settings' AND label CONTAINS 'Command + Comma'")).firstMatch
-        XCTAssertTrue(row.exists, "The Library's list has no Settings:\n\(app.debugDescription)")
+        for (name, key) in [("Settings", "Comma"), ("Search Library: Stop", "Period"), ("Book Information: Save", "Return")] {
+            let row = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", name, "Command + \(key)")).firstMatch
+            XCTAssertTrue(row.exists, "The Library's list has no \(name):\n\(app.debugDescription)")
+        }
         try press(",")
         assertStaysOpen(shortcuts, in: app)
         shortcuts.buttons["Close"].tap()

@@ -76,7 +76,7 @@ struct PhoneLibrarySearchView: View {
             // covers the rows being read or touched.
             .scrollDismissesKeyboard(.immediately)
             // Stop's key, the Mac's.
-            .phoneButtonKey(LibrarySearchWording.stopButton, .phoneCancelButton, isEnabled: model.status.isSearching) {
+            .phoneButtonKey(LibrarySearchWording.stopButton, PhoneShortcuts.stopSearch, isEnabled: model.status.isSearching) {
                 model.stopSearch()
             }
             .modifier(LibrarySearchRotors(sections: sections))

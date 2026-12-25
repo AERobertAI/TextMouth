@@ -92,7 +92,7 @@ extension View {
     /// of a list, which then holds no such button. `isEnabled` says whether
     /// the button can be pressed now.
     func phoneButtonKey(
-        _ title: String, _ key: KeyboardShortcut, isEnabled: Bool, perform action: @escaping @MainActor () -> Void
+        _ title: String, _ key: KeyBinding, isEnabled: Bool, perform action: @escaping @MainActor () -> Void
     ) -> some View {
         background(PhoneButtonKey(title: title, key: key, isEnabled: isEnabled, action: action))
     }
@@ -107,7 +107,7 @@ extension View {
 private struct PhoneButtonKey: View {
     /// The name of the button the key presses.
     let title: String
-    let key: KeyboardShortcut
+    let key: KeyBinding
     let isEnabled: Bool
     let action: @MainActor () -> Void
     /// Where the button is, asked at each press.
@@ -117,7 +117,7 @@ private struct PhoneButtonKey: View {
         Button(title) {
             if place.view?.belongsToFrontScreen == true { action() }
         }
-        .keyboardShortcut(key)
+        .keyboardShortcut(key.keyboardShortcut)
         .disabled(!isEnabled)
         .frame(width: 0, height: 0)
         .opacity(0)
