@@ -565,6 +565,25 @@ final class DuplicateFinderTests: XCTestCase {
         XCTAssertFalse(try reading(cut).isCurrent(for: original))
     }
 
+    /// The second disc of an audiobook can't be listed now. It was passed over in silence, and the audiobook was the same
+    /// as one that never had it. Nothing says so now, before the comparison or after it (B254).
+    func testAnAudiobookWithADiscThatCannotBeListedIsNeverCalledIdentical() throws {
+        let audio = try makeSandboxDirectory("unreadable-disc")
+        let disc = audio.appendingPathComponent("CD2")
+        try FileManager.default.createDirectory(at: disc, withIntermediateDirectories: true)
+        try Data("one".utf8).write(to: audio.appendingPathComponent("01.mp3"))
+        try Data("two".utf8).write(to: disc.appendingPathComponent("02.mp3"))
+        let book = Book(title: "Two Discs", format: .audio, filePath: audio.path, md5Hash: "the archive's")
+        guard case .read(let whole) = try BookFileReading.read(book) else { return XCTFail("a readable audiobook wasn't read") }
+        XCTAssertEqual(Set(whole.stamps.keys), ["01.mp3", "CD2/02.mp3"])
+
+        XCTAssertEqual(chmod(disc.path, 0), 0)
+        defer { chmod(disc.path, 0o755) }
+
+        XCTAssertEqual(try BookFileReading.read(book), .unreadable)
+        XCTAssertFalse(whole.isCurrent(for: book))
+    }
+
     // MARK: - The Question Before a Removal (FR91)
 
     /// A selection that takes every copy of a book is told first, by the

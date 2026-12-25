@@ -446,14 +446,17 @@ struct BookFileReading: Equatable, Sendable {
         ///
         /// The manifest of a folder of tracks is left out: TextMouth writes the listener's titles and chapters there, and
         /// two copies of an audiobook are still the same sound.
+        /// - Throws: Also where some of the files can't be looked for, and the rest would pass for the whole book.
         init(of book: Book) throws {
             let file = book.bookFileURL
             if FolderContents.isFolder(file) {
                 let isRTFD = FolderContents.isRTFDFolder(file)
-                self = .folder(file, paths: FolderContents.regularFilePaths(in: file).filter {
+                self = .folder(file, paths: try FolderContents.allRegularFilePaths(in: file).filter {
                     isRTFD || ($0 as NSString).lastPathComponent != AudioManifest.fileName
                 })
             } else if let package = try FileImportService.daisyPackage(of: file, format: book.format) {
+                let missing = package.missingPaths.map { package.root.appendingPathComponent($0) }
+                guard missing.allSatisfy(MaintenanceFileAccess.live.isGone) else { throw CocoaError(.fileReadUnknown) }
                 self = .loose(package)
             } else {
                 self = .one(file)

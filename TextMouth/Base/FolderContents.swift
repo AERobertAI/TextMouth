@@ -48,6 +48,15 @@ package enum FolderContents {
         return paths
     }
 
+    /// `regularFilePaths(in:)`, or an error where a folder inside can't be
+    /// listed. That one passes over such a folder without a word, and an
+    /// audiobook whose second disc can't be read now would be the same as one
+    /// that never had it (B254).
+    package static func allRegularFilePaths(in folder: URL) throws -> [String] {
+        _ = try FileManager.default.subpathsOfDirectory(atPath: folder.path)
+        return regularFilePaths(in: folder)
+    }
+
     // MARK: - Removing an empty folder
 
     /// Removes the folder at `folder` if it is certainly empty (B253).
