@@ -462,6 +462,20 @@ final class RTFReaderTests: XCTestCase {
         XCTAssertEqual(try heard("Lead" + box + "\\par").text, "Lead\n\nIn a box")
     }
 
+    /// A drawing is read once, though the file holds it twice: a text box has a
+    /// copy of its words for older readers, and a drawing in the line (a SHAPE
+    /// field) is a shape and, right after, a picture of it.
+    func testADrawingWrittenTwiceIsReadOnce() throws {
+        let box = "{\\shp{\\*\\shpinst{\\shptxt{\\pard In a box\\par}}}"
+            + "{\\shprslt{\\*\\do\\dptxbx{\\dptxbxtext\\pard In a box\\par}\\dpx0}}}"
+        XCTAssertEqual(try heard("Lead" + box + "\\par").text, "Lead\n\nIn a box")
+        let shape = "{\\shp{\\*\\shpinst{\\sp{\\sn wzDescription}{\\sv Two arrows}}}}"
+        let field = "{\\field{\\*\\fldinst SHAPE  \\\\* MERGEFORMAT}{\\fldrslt " + shape + picture("Two arrows") + "}}"
+        XCTAssertEqual(try heard("See " + field + " here.\\par").text, "See Two arrows here.")
+        // A floating picture beside another in the line keeps its own words.
+        XCTAssertEqual(try heard("See " + shape + picture("A map") + " here.\\par").text, "See A map here.\n\nTwo arrows")
+    }
+
     /// A picture inside a text box leaves the shapes around it as they were.
     func testAPictureInsideATextBoxKeepsTheShapesAroundIt() throws {
         let box = "{\\shp{\\*\\shpinst{\\shptxt{\\pard " + picture("Inner picture") + "\\par}}}}"

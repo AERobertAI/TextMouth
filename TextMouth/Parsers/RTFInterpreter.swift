@@ -337,6 +337,8 @@ package struct RTFInterpreter {
             if !shapes.isEmpty { shapes[shapes.count - 1].holdsWords = true }
             return isReadingSideText ? .body : .box
         }
+        // A drawing's copy for older readers says the same again.
+        if state.destination == .shape, name == "shprslt" { return .skipped }
         // Each shape of a drawing begins with its own instructions, and its
         // properties, as a picture's, are a name and a value.
         if state.destination == .shape, name == "shpinst" { shapes.append(ShapeDescription()) }
@@ -384,12 +386,21 @@ package struct RTFInterpreter {
         shapes = []
         guard !words.isEmpty, !state.isUnreadRun else { return }
         if floating && !isReadingSideText {
-            let blocks = words.map { RTFBlock.paragraph(RTFParagraph(inlines: [.picture($0)])) }
-            pendingBoxBlocks.insert(contentsOf: blocks, at: min(shapeBoxIndex, pendingBoxBlocks.count))
+            pendingBoxBlocks.insert(contentsOf: words.map(Self.floatingBlock), at: min(shapeBoxIndex, pendingBoxBlocks.count))
         } else {
             lastParagraphProperties = state.paragraph
+            // A drawing in the line is stored twice (a SHAPE field): as a shape
+            // and, right after, as a picture of it.
+            while let last = pendingBoxBlocks.last, words.contains(where: { last == Self.floatingBlock($0) }) {
+                pendingBoxBlocks.removeLast()
+            }
             for words in words { try builder.appendPicture(words) }
         }
+    }
+
+    /// The paragraph of a floating shape read as `words`.
+    private static func floatingBlock(_ words: String) -> RTFBlock {
+        .paragraph(RTFParagraph(inlines: [.picture(words)]))
     }
 
     /// The group just begun is a destination of this kind.
