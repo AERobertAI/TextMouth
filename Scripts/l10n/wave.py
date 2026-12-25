@@ -188,6 +188,27 @@ def except_language(entry, code):
     return rest, translations
 
 
+def is_ancestor(root, older, newer):
+    """Whether `older` is already in `newer`'s history."""
+    result = subprocess.run(["git", "merge-base", "--is-ancestor", "--", older, newer],
+                            cwd=root, capture_output=True, text=True,
+                            env=l10n.repo_paths.git_environment(), timeout=120)
+    if result.returncode not in (0, 1):
+        raise l10n.Refused(f"git merge-base failed: {result.stderr or result.stdout}")
+    return result.returncode == 0
+
+
+def assigned_ids(cat, branch, files):
+    """The active IDs assigned to `branch` by `files`, or every active ID when `files` is empty."""
+    active = set(cat.translatable())
+    mine = {key for path in files for key in l10n.keys_from_file(path)} if files else active
+    if not mine:
+        raise l10n.Refused(f"{branch} needs at least one active ID")
+    if mine - active:
+        raise l10n.Refused(f"{branch} has unknown or inactive IDs: {l10n.describe(sorted(mine - active))}")
+    return mine
+
+
 def check_branch(root, base, branch, code, files):
     """Check the entire diff against the fork point and the assigned IDs at the tip.
 
@@ -205,12 +226,7 @@ def check_branch(root, base, branch, code, files):
         raise l10n.Refused(f"{branch} changed the catalog header")
     if before.strings.keys() != after.strings.keys():
         raise l10n.Refused(f"{branch} added or removed IDs")
-    active = set(before.translatable())
-    mine = {key for path in files for key in l10n.keys_from_file(path)} if files else active
-    if not mine:
-        raise l10n.Refused(f"{branch} needs at least one active ID")
-    if mine - active:
-        raise l10n.Refused(f"{branch} has unknown or inactive IDs: {l10n.describe(sorted(mine - active))}")
+    mine = assigned_ids(before, branch, files)
     changed = {key for key, entry in after.strings.items() if entry != before.strings[key]}
     if changed - mine:
         raise l10n.Refused(f"{branch} changed unassigned IDs: {l10n.describe(sorted(changed - mine))}")
@@ -514,7 +530,12 @@ def merge_review(args):
     language(code)
     path = args.root / "Scripts/l10n/reviews" / f"{code}.json"
     integration_tree(args, path)
-    tip, mine = check_branch(args.root, args.base, branch, code, files)
+    tip = git(args.root, "rev-parse", "--verify", "--end-of-options", f"{branch}^{{commit}}").strip()
+    already_merged = is_ancestor(args.root, tip, "HEAD")
+    if already_merged:
+        mine = assigned_ids(catalog_at(args.root, "HEAD"), branch, files)
+    else:
+        tip, mine = check_branch(args.root, args.base, branch, code, files)
     data = read_json(path, dict) if path.exists() else {"language": code, "reviews": []}
     if (data.get("language") != code or not isinstance(data.get("reviews"), list)
             or any(not isinstance(r, dict) or not isinstance(r.get("part"), int) for r in data["reviews"])):
@@ -527,7 +548,8 @@ def merge_review(args):
             raise l10n.Refused(f"unassigned review ID {fix['id']}")
         merged.setdefault(fix["id"], fix).update(after=fix["after"], why=fix["why"])
     described = args.area or [Path(path).stem for path in files] or ["the whole language"]
-    merge_tip(args, tip, branch, code)
+    if not already_merged:
+        merge_tip(args, tip, branch, code)
     # Replace this part only, omitting reversions and proposals the catalog did not take.
     cat = catalog.Catalog.load(args.root / ids.CATALOG_PATH)
     kept = [fix for key, fix in sorted(merged.items()) if fix["before"] != fix["after"]

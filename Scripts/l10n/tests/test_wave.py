@@ -300,6 +300,23 @@ class ReviewTests(WaveCase):
                 self.assertEqual(self.git("rev-parse", "HEAD").stdout, head)
                 self.assertEqual(read(self.repo / path)["reviews"][0]["fixes"], [{"id": "book.open"}])
 
+    def test_merge_review_can_be_rerun_once_its_merge_stands(self):
+        """Re-running merge-review after the branch merged skips re-merging and refreshes the part record."""
+        self.translator("review", {"book.open": {"de": plain("Aufmachen")}})
+        record = self.write("record.json", {"language": "de", "attempts": [
+            {"id": "book.open", "english": "Open", "before": "Öffnen", "after": "Aufmachen", "why": "natural: clearer"}]})
+        args = ["--branch", "review", "de", self.keys, "--part", "1", "--reviewer", "Team", "--record", record]
+        self.wave("merge-review", *args)
+        head = self.git("rev-parse", "HEAD").stdout
+        # Identical rerun leaves HEAD unchanged.
+        self.wave("merge-review", *args)
+        self.assertEqual(self.git("rev-parse", "HEAD").stdout, head)
+        # Rerun with updated metadata updates the record without a second merge commit.
+        self.wave("merge-review", *args, "--area", "library")
+        self.assertEqual(self.git("rev-parse", "HEAD^").stdout, head)
+        review = json.loads(self.git("show", "HEAD:Scripts/l10n/reviews/de.json").stdout)["reviews"][0]
+        self.assertEqual((review["areas"], [fix["id"] for fix in review["fixes"]]), (["library"], ["book.open"]))
+
 
 @unittest.skipUnless(HAS_GIT, "requires git")
 class ConsistencyTests(WaveCase):
