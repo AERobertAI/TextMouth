@@ -294,6 +294,52 @@ class GitTests(RepositoryCase):
         self.assertIn("<<<<<<< HEAD", self.read("Issues/B16.md"))
         self.assertEqual(self.run_cli("check")[0], 1)
 
+    def test_three_branches_sharing_lines_merge_cleanly_without_driver_via_resolve(self) -> None:
+        self.make_repository(driver=False)
+        work = [
+            ("fix/a", "agent-a", "2026-11-18", SHARED + "\nA's conclusion."),
+            ("fix/b", "agent-b", "2026-11-17", SHARED + "\nB's conclusion."),
+            ("fix/c", "agent-c", "2026-11-19", SHARED + "\nC's conclusion."),
+        ]
+        for branch, agent, date, text in work:
+            self.git("switch", "-q", "-c", branch, "main")
+            with self.on(date):
+                self.assertEqual(self.run_cli("comment", "B16", text, "--as", agent)[0], 0)
+            self.commit_all(f"{agent}: comment")
+        self.git("switch", "-q", "main")
+        for branch, _agent, _date, _text in work:
+            merge = self.merge(branch)
+            if merge.returncode != 0:
+                status, out, err = self.run_cli("resolve")
+                self.assertEqual(status, 0, out + err)
+                self.assertIn("resolved Issues/B16.md", out)
+                self.git("commit", "-q", "--no-edit")
+        self.assertEqual(self.comments(), [
+            ("2026-11-17", "agent-b", SHARED + "\nB's conclusion."),
+            ("2026-11-18", "agent-a", SHARED + "\nA's conclusion."),
+            ("2026-11-19", "agent-c", SHARED + "\nC's conclusion."),
+        ])
+        self.assertEqual(self.run_cli("check")[:2], (0, ""))
+
+    def test_resolve_leaves_real_header_conflict_marked_and_keeps_comments_whole(self) -> None:
+        self.make_repository(driver=False)
+        self.git("switch", "-q", "-c", "fix/float64-render")
+        self.as_agent("set", "B16", "status", "blocked")
+        self.as_agent("comment", "B16", "Blocked on reader.")
+        self.commit_all("floatrender: blocked")
+        self.git("switch", "-q", "main")
+        self.as_orchestrator("set", "B16", "status", "in-progress")
+        self.as_orchestrator("comment", "B16", "Triaged.")
+        self.commit_all("orchestrator: in-progress")
+        self.assertEqual(self.merge("fix/float64-render").returncode, 1)
+        status, _out, err = self.run_cli("resolve", "B16")
+        self.assertEqual(status, 1)
+        self.assertIn("1 conflict remain", err)
+        text = self.read("Issues/B16.md")
+        self.assertIn("<<<<<<< current\nstatus: in-progress\n=======\nstatus: blocked\n>>>>>>> other\n", text)
+        self.assertIn("Triaged.", text)
+        self.assertIn("Blocked on reader.", text)
+
     def test_the_make_target_defines_the_driver_in_the_repositorys_config(self) -> None:
         makefile = (issuemerge.Path(__file__).resolve().parents[4] / "Makefile").read_text(encoding="utf-8")
         target = makefile.split("\nissues-merge-driver:\n", 1)[1].split("\n\n", 1)[0]

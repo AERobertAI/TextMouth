@@ -32,6 +32,7 @@ from typing import Dict, Iterable, List, Optional, Set, Tuple
 
 import issueids
 import issuefile
+import issuemerge
 from issuefile import Issue, IssueFormatError, Problem
 
 # The folder of issue files in the repository's top folder, and the one file in it that is not an issue.
@@ -239,6 +240,22 @@ class Store:
             return None
         out = self._git("rev-parse", "--short", f"{ref}^{{commit}}")
         return out.strip() if out and out.strip() else None
+
+    def unmerged_issue_paths(self) -> List[str]:
+        """Relative paths of issue files with unresolved git merge conflicts, excluding Issues/README.md."""
+        if not self.in_git():
+            return []
+        out = self._git("diff", "--name-only", "--diff-filter=U", "--", f"{ISSUES_DIR}/")
+        paths = [line.strip() for line in (out or "").splitlines() if line.strip()]
+        return sorted(p for p in paths if p.endswith(".md") and Path(p).name != README_NAME)
+
+    def stage_text(self, stage: int, rel_path: str) -> Optional[str]:
+        """The text of ``rel_path`` at git index stage 1 (base), 2 (current), or 3 (other); None if absent."""
+        return self._git("show", f":{stage}:{rel_path}")
+
+    def stage_file(self, rel_path: str) -> bool:
+        """Stage ``rel_path`` in git after resolving its conflict."""
+        return self._git("add", "--", rel_path) is not None
 
     def changed_paths(self) -> Optional[Set[str]]:
         """The files that differ from HEAD (a merge's staged result included) and new ones; None outside git."""
@@ -628,6 +645,45 @@ def pointer_change(store: Store, issue_id: str, closed: bool) -> Optional[Change
         return None
     said = "ticked" if closed else "unticked"
     return Change(store.todo_path, new_text, f"{store.todo_path.name}: {issue_id}'s pointer line {said}")
+
+
+def resolve_conflicts(store: Store, issue_ids: List[str]) -> Tuple[List[str], List[str]]:
+    """Settle git merge conflicts on issue files through issuemerge, staging each file that merges cleanly.
+
+    Returns ``(resolved_paths, remaining_messages)``. When ``issue_ids`` is empty,
+    every conflicted issue file in git's index is tried.
+    """
+    if not store.in_git():
+        raise UsageError("resolve runs inside a git repository")
+    unmerged = store.unmerged_issue_paths()
+    if issue_ids:
+        unmerged_set = set(unmerged)
+        targets = []
+        for issue_id in issue_ids:
+            rel = store.relative(store.path_of(issue_id))
+            if rel not in unmerged_set:
+                raise Refused(f"{rel} has no merge conflict")
+            targets.append(rel)
+    else:
+        targets = unmerged
+    resolved: List[str] = []
+    remaining: List[str] = []
+    for rel in targets:
+        base = store.stage_text(1, rel)
+        current = store.stage_text(2, rel)
+        other = store.stage_text(3, rel)
+        if base is None or current is None or other is None:
+            remaining.append(f"{rel}: not a three-way content conflict; settle by hand")
+            continue
+        result, conflicts = issuemerge.merge_texts(base, current, other)
+        (store.root / rel).write_text(result, encoding="utf-8")
+        if conflicts == 0:
+            store.stage_file(rel)
+            resolved.append(rel)
+        else:
+            remaining.append(f"{rel}: {conflicts} {plural(conflicts, 'conflict')} remain; "
+                             f"fix by hand and git add {rel}")
+    return resolved, remaining
 
 
 def write(change: Change) -> None:

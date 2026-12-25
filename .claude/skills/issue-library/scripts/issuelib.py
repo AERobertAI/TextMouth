@@ -402,6 +402,19 @@ def cmd_merge_driver(args: Any) -> int:
     return issuemerge.merge_files(args.base, args.current, args.other, args.marker_size)
 
 
+def cmd_resolve(store: Store, args: Any) -> int:
+    """``resolve [ID ...]``: settle conflicted issue files from git's index stages through issuemerge."""
+    resolved, remaining = issuestore.resolve_conflicts(store, args.ids)
+    if not resolved and not remaining:
+        print("issuelib: no conflicted issue files")
+        return EXIT_OK
+    for path in resolved:
+        print(f"issuelib: resolved {path}")
+    for message in remaining:
+        print(f"issuelib: {message}", file=sys.stderr)
+    return EXIT_FAIL if remaining else EXIT_OK
+
+
 # ---------------------------------------------------------------------------
 # The command line.
 # ---------------------------------------------------------------------------
@@ -550,6 +563,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub = add("reopen", cmd_reopen, "open a closed issue again", writes=True)
     sub.add_argument("id", metavar="ID")
     sub.add_argument("--reason", required=True)
+    sub = add("resolve", cmd_resolve, "settle merge conflicts on issue files from git's index stages")
+    sub.add_argument("ids", nargs="*", metavar="ID", help="specific issue IDs (default: all conflicted issue files)")
     sub = commands.add_parser("merge-driver", help="git's merge driver for issue files (make issues-merge-driver defines it)",
                               description="Merge one issue file three ways, as git's merge driver: the header field "
                                           "by field, the description as git would, each comment whole.")
