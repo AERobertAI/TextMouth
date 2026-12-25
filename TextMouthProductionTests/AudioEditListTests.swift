@@ -673,6 +673,31 @@ final class AudioEditListTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: package.appendingPathComponent(discarded).path))
     }
 
+    /// Without edits.json, which someone deleted or the cloud has not brought
+    /// yet, nothing says which takes are used. The launch's sweep then leaves
+    /// them all, and a new history that doesn't use them has copies of them
+    /// set aside.
+    func testTakesWithoutAHistoryAreNeverLost() throws {
+        let package = try makePackage()
+        let source = package.deletingLastPathComponent().appendingPathComponent("take.caf")
+        try AudioTestFixtures.writeInt16Pattern(to: source, frames: 800)
+        let take = package.appendingPathComponent(try AudioEditPackage.keepTake(from: source, inPackage: package))
+        let sound = try Data(contentsOf: take)
+
+        _ = AudioOriginalSweep.sweep(
+            packages: [AudioOriginalSweep.Package(bookID: UUID(), url: package, bookFile: "Ferry.m4b")], global: .keep, now: moment(1)
+        )
+        XCTAssertEqual(try? Data(contentsOf: take), sound, "a launch deleted a recorded take")
+
+        try AudioEditHistoryStore.update(package: package, bookFile: "Ferry.m4b") { history in
+            var list = history.listOrNew(for: "Ferry.m4b")
+            list.record(.trimEnd(at: 5), at: self.moment(2))
+            history.setList(list)
+        }
+        let kept = package.appendingPathComponent("audioEdits/takes-set-aside").appendingPathComponent(take.lastPathComponent)
+        XCTAssertEqual(try? Data(contentsOf: kept), sound)
+    }
+
     // MARK: - Wording
 
     /// Lengths keep tenths, and each edit has a name for the Edit menu.

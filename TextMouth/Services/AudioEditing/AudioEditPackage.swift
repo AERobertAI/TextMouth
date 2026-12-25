@@ -106,6 +106,17 @@ enum AudioEditPackage {
         return copy.lastPathComponent
     }
 
+    /// Makes sure that a copy of the history of the package at `package`,
+    /// which can't be used, stands beside it before it is replaced. The read
+    /// that found it damaged made one, unless the disk was full then.
+    /// - Throws: when no copy can be made.
+    static func keepUnusableHistory(inPackage package: URL) throws {
+        let history = historyURL(in: package)
+        guard SavedFile.preserveUnusable(history, bytes: try? SavedFile.readWithoutDownloading(history)) != nil else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+    }
+
     /// Every take in the package at `package`, as paths inside it: what a
     /// history that can't be read may have used.
     static func allTakes(inPackage package: URL) throws -> [String] {

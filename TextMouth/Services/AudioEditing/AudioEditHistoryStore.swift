@@ -237,13 +237,19 @@ enum AudioEditHistoryStore {
     /// changed, all under the store's lock; then deletes the takes no edit
     /// can use any more. Returns what `change` returns.
     ///
-    /// With `startingOver`, a history that cannot be used, already preserved
-    /// beside itself, is replaced by an empty one, and copies of the takes it
-    /// recorded are set aside; otherwise it throws.
+    /// The takes are the user's recordings, and only edits.json says which of
+    /// them are used. Without it (it was deleted, or has not arrived from the
+    /// cloud), none is deleted until a new history is written, and copies of
+    /// those that one doesn't use are set aside first.
+    ///
+    /// With `startingOver`, a history that cannot be used is replaced by an
+    /// empty one, a copy of it beside it and its takes set aside in the same
+    /// way; otherwise it throws.
     /// - Throws: `AudioEditError.missingAudio` when the package is gone;
     ///   `.historyInCloud`, `.historyFromNewerVersion`, or
     ///   `.historyUnusable` when the history cannot be read; whatever
-    ///   `change` throws, writing nothing; or the write's error.
+    ///   `change` throws, writing nothing; or the error of a copy or of the
+    ///   write.
     static func update<Result>(
         package: URL,
         bookFile: String,
@@ -266,13 +272,16 @@ enum AudioEditHistoryStore {
         // file, already preserved, is replaced and not read again.
         var startedOver = false
         if case .unusable = lookup { startedOver = true }
-        // The takes are the user's recordings, and the history that used
-        // them can't say which: keep them all before any is removed.
-        if startedOver {
-            try AudioEditPackage.keepTakes(AudioEditPackage.allTakes(inPackage: package), inPackage: package)
-        }
+        let knowsTakesInUse = source == .editsFile && !startedOver
         if history != before || startedOver {
+            if startedOver { try AudioEditPackage.keepUnusableHistory(inPackage: package) }
+            if !knowsTakesInUse {
+                let unused = try AudioEditPackage.allTakes(inPackage: package).filter { !history.takesInUse.contains($0) }
+                try AudioEditPackage.keepTakes(unused, inPackage: package)
+            }
             try write(history, source: source, toPackage: package, bookFile: bookFile, loadOrigin: loadOrigin)
+        } else if !knowsTakesInUse {
+            return result
         }
         if startedOver {
             // The podcast chapters set aside for the old history's original
