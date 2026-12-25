@@ -106,9 +106,29 @@ final class SlideBookWriterTests: XCTestCase {
         XCTAssertFalse(words.contains("5.") || words.contains("1)") || words.contains("9."), words)
     }
 
-    /// A web page's own `start` is not TextMouth's: its list is numbered as before.
+    /// A list within an item sounds the same wherever its numbers start.
+    func testAListThatStartsPastOneIsReadAsAnyOther() throws {
+        /// The words of a slide whose inner list starts at `start`.
+        func words(startingAt start: Int) throws -> [String] {
+            let blocks = [
+                slideParagraph("Before sailing"), slideParagraph("Check", list: .numbered, number: 1),
+                slideParagraph("the ladder", level: 1, list: .numbered, number: start),
+                slideParagraph("the lamp", level: 1, list: .numbered, number: start + 1), slideParagraph("Cast off", list: .numbered, number: 2),
+            ]
+            let html = SlideBookWriter.html(of: SlideDeck(slides: [Slide(number: 1, blocks: blocks)]), includesPages: false)
+            return try MarkdownDocParser.parse(markdown: HTMLToMarkdownConverter.convert(html), title: "Deck").chapters.map(\.text)
+        }
+        XCTAssertEqual(try words(startingAt: 5), try words(startingAt: 1))
+    }
+
+    /// A web page's own `start` is not TextMouth's: its list is numbered as
+    /// before. A page that writes TextMouth's own attribute can name no number
+    /// a list can't have.
     func testAPagesOwnStartIsNumberedAsBefore() throws {
-        XCTAssertEqual(try HTMLToMarkdownConverter.convert("<ol start=\"5\"><li>A</li></ol>").trimmingCharacters(in: .newlines), "1. A")
+        for start in ["start=\"5\"", "data-textmouth-list=\"9223372036854775807.\"", "data-textmouth-list=\"-3.\"", "data-textmouth-list=\"100000000.\""] {
+            let markdown = try HTMLToMarkdownConverter.convert("<ol \(start)><li>A</li><li>B</li></ol>")
+            XCTAssertEqual(markdown.trimmingCharacters(in: .newlines), "1. A\n2. B", start)
+        }
     }
 
     /// Without pages the same words are written, and no page.
