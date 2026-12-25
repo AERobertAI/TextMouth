@@ -1484,11 +1484,13 @@ final class StoreUpdateTests: XCTestCase {
             // Offline, a book it knows nothing of waits, and stays as it is.
             if !isKnown {
                 world.drive.setOffline(true)
+                world.drive.setNotDownloaded(prior.manifestName)
                 do {
                     try await fetch.restoreRemnants(in: new, mayFetch: { _ in true }, mayReplace: { true })
                     XCTFail("it can't know what else the book has")
                 } catch { XCTAssertTrue(error is StoreFetch.UpdateDeferred) }
                 world.drive.setOffline(false)
+                world.drive.setNotDownloaded(prior.manifestName, false)
                 XCTAssertEqual(StoreFetch.storedPointer(in: new), stored)
             }
             try await fetch.restoreRemnants(in: new, mayFetch: { _ in true }, mayReplace: { true })
