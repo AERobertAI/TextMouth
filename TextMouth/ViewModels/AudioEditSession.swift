@@ -162,7 +162,8 @@ final class AudioEditSession: ObservableObject {
                 lease: lease
             )
         } catch AudioEditError.editDoesNotFit where startingOver {
-            lease.end()
+            // The book stays in use until the session opened next uses it.
+            defer { lease.end() }
             try await Self.setAsideEdits(of: file, place: place)
             return try await open(bookID: bookID, audioFile: audioFile, in: library, startingOver: false)
         } catch {
@@ -728,7 +729,10 @@ final class AudioEditSession: ObservableObject {
     }
 
     /// Takes the edits of `audioFile` out of the book's history, keeping a
-    /// copy of them in its package, with one line in the debug log.
+    /// copy of them in its package, with one line in the debug log. The
+    /// podcast chapters set aside for the audio as it was before those edits
+    /// go, as when a history is started over: they fit no audio that an undo
+    /// now reaches.
     private static func setAsideEdits(of audioFile: String, place: AudioBookPlace) async throws {
         try await changeHistory(place: place) { history in
             guard let list = history.list(for: audioFile) else { return }
@@ -738,6 +742,10 @@ final class AudioEditSession: ObservableObject {
                 .storage,
                 "AUDIO_EDITS_FILE: \(list.entries.count) edit(s) no longer fit the audio and were set aside; preserved copy: \(copy)"
             )
+        }
+        guard audioFile == place.bookFile else { return }
+        await OffMainWork.run {
+            StorageBoundary.shared.perform(.audioEditing) { _ in AudioEditPackage.discardSetAsidePodcastChapters(inPackage: place.package) }
         }
     }
 

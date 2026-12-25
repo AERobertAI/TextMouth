@@ -248,7 +248,9 @@ final class AudioEditorOpeningTests: XCTestCase {
     /// Saved edits that the book's audio no longer holds, another program
     /// having shortened the file since, are asked about, and set aside only
     /// when the user says so (B208): the audio stays as it is, and a copy of
-    /// the history and of the recorded take stays in the package.
+    /// the history and of the recorded take stays in the package. The podcast
+    /// chapters set aside for the audio before those edits go, so that no
+    /// later undo gives them to audio they don't fit.
     func testASavedEditThatNoLongerFitsCanBeStartedOver() async throws {
         let fixture = try AudioEditorTestBook.ramp(seconds: 10, for: self)
         let rate = AudioEditorTestBook.rate
@@ -270,6 +272,8 @@ final class AudioEditorOpeningTests: XCTestCase {
         let recorded = names(in: takes)
         XCTAssertEqual(recorded.count, 1)
         let old = try Data(contentsOf: history)
+        let chapters = TextMouthPaths.podcastChaptersSetAsidePath(in: package)
+        try Data("{}".utf8).write(to: chapters)
 
         let declining = LauncherScript()
         declining.startsOver = false
@@ -277,6 +281,7 @@ final class AudioEditorOpeningTests: XCTestCase {
         XCTAssertEqual(declined, .cancelled)
         XCTAssertEqual(declining.questions, ["set aside"])
         XCTAssertEqual(try Data(contentsOf: history), old, "declining changed the history")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: chapters.path))
 
         let script = LauncherScript()
         script.startsOver = true
@@ -290,6 +295,8 @@ final class AudioEditorOpeningTests: XCTestCase {
         opened.close()
         XCTAssertEqual(try Data(contentsOf: fixture.book.bookFileURL), audio)
         XCTAssertEqual(names(in: kept), recorded, "the recorded take was lost")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: chapters.path))
+        XCTAssertFalse(fixture.library.audioEditActivity.isBeingEdited(fixture.book.id))
         let copies = names(in: history.deletingLastPathComponent()).filter { $0.contains(".set-aside-") }
         XCTAssertEqual(copies.count, 1)
         let copy = history.deletingLastPathComponent().appendingPathComponent(try XCTUnwrap(copies.first))
