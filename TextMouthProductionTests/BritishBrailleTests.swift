@@ -73,9 +73,16 @@ final class BritishBrailleTests: XCTestCase {
         // An export still writes the British comma, ⠄.
         let comma = try BrailleTranslator.translate(["4,500"], table: british, direction: .printToBraille, workingIn: work)
         XCTAssertEqual(comma, [brailleCells("#D'EJJ")])
-        // The colon between two numbers is a second number sign (7.5.6), which may be another mark too.
-        let time = try BrailleTranslator.translate(["10:30"], table: british, direction: .printToBraille, workingIn: work)
-        XCTAssertEqual(try readings(time).map(\.text), ["10 30"])
+        try assertComeBack(["10:30", "At 8:05, or 23:59.", "3:32.68", "John 3:16", "(10:30-11:00)"])
+    }
+
+    /// "Where a colon is used as a separator, it is generally best to use a repeated numeral sign only" (7.5.6). A time was read
+    /// "10 30" (FU85). What can't be one keeps its space, for the sign parts the groups of dates and telephone numbers too.
+    func testATimeHasItsColon() throws {
+        try assertReads([
+            ("#C#CB1FH", "3:32.68"), ("AT #AJ#CJ ;PM4", "at 10:30 pm."), ("#AF#AE-#AG#CJ", "16:15-17:30"), ("#BD#JJ", "24:00"), ("#JH#CJ", "08:30"),
+            ("#H#FE", "8 65"), ("#BE#CJ", "25 30"), ("#H#I", "8 9"), ("#H#AB#CF", "8 12 36"), ("#DEF#CD", "456 34"), ("#A#AE16", "1 15/16"), ("#B#A2", "2 1/2"),
+        ])
     }
 
     // MARK: - Numbers

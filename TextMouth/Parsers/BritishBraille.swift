@@ -16,8 +16,8 @@ import Foundation
 /// - **Numbers.** The comma is ⠄ (6.5.1) and the decimal point ⠂ (6.3), which
 ///   are ⠂ and ⠨ in EBAE. A number sign right after a number begins the
 ///   print's next group of digits, whatever stood between: "8/9/36" and
-///   "8.9.36" are both ⠼⠓⠼⠊⠼⠉⠋ (6.1.5, 6.1.6), read here with spaces. A
-///   fraction's denominator is its digits lowered, "½" ⠼⠁⠆ (6.4.1), and ⠠
+///   "8.9.36" are both ⠼⠓⠼⠊⠼⠉⠋ (6.1.5, 6.1.6), read here with spaces, but a
+///   colon in a time, "10:30" ⠼⠁⠚⠼⠉⠚ (7.5.6). A fraction's denominator is its digits lowered, "½" ⠼⠁⠆ (6.4.1), and ⠠
 ///   parts a number from a mark that could be one (6.5.6).
 /// - **Symbols after a number.** The degree sign is ⠴, feet are ⠈⠔ and inches
 ///   ⠈⠔⠔, and per cent is ⠒⠏ (2.6).
@@ -269,15 +269,27 @@ package struct BritishBraille {
         return Cell.isDigit(cell(cell(next) == Cell.dot2 ? next + 1 : next))
     }
 
+    /// Whether the two groups of digits at `start` and `second`, and no more, are a time, whose colon British braille leaves out:
+    /// "where a colon is used as a separator, it is generally best to use a repeated numeral sign only" (7.5.6). The hours are at
+    /// most 24, and the minutes two digits below 60, which verses are too, "3:16". A date without its year, "8/12", has the same
+    /// cells, and is heard alike. Dots of a cell, "dots 456-34", are no time.
+    private func isTime(at start: Int, second: Int) -> Bool {
+        let hours = cells[(start + 1)..<second]
+        let minutes = cells[(second + 1)...].prefix(while: Cell.isDigit)
+        return hours.count <= 2 && hours.allSatisfy(Cell.isDigit) && Self.number(of: hours) <= 24
+            && minutes.count == 2 && Self.number(of: minutes) < 60
+            && cell(minutes.endIndex) != Cell.numberSign && denominator(under: minutes.indices, isAfterWhole: true) == nil
+    }
+
     /// Writes the number at `start` and every group of digits right after it,
-    /// with a blank between two, and the symbol after the last. Returns the
-    /// index after them.
+    /// with a blank between two, or a time's colon, and the symbol after the
+    /// last. Returns the index after them.
     private mutating func writeNumber(at start: Int) -> Int {
         let isAfterLetters = !isAtLetters
         var index = start
         var groups = 0
         while beginsNumber(at: index) {
-            if groups > 0 { written.append(Cell.blank) }
+            if groups > 0 { written.append(groups == 1 && isTime(at: start, second: index) ? Cell.con : Cell.blank) }
             index = writeGroup(at: index, isAfterWhole: groups == 1, isAfterLetters: isAfterLetters)
             groups += 1
         }
@@ -397,7 +409,12 @@ package struct BritishBraille {
     /// zero before it, as a fraction's are; nil for any other.
     private static func value(of digits: some Collection<UInt8>) -> Int? {
         guard (1...4).contains(digits.count), digits.first != Cell.digits.last else { return nil }
-        return digits.reduce(0) { value, cell in
+        return number(of: digits)
+    }
+
+    /// The number that `digits` write.
+    private static func number(of digits: some Collection<UInt8>) -> Int {
+        digits.reduce(0) { value, cell in
             value * 10 + ((Cell.digits.firstIndex(of: cell) ?? 9) + 1) % 10
         }
     }
