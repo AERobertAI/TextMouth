@@ -595,7 +595,7 @@ final class VoiceOverLandingTests: XCTestCase {
     /// A window with a web view in it, as a reader has that shows Formatted Text, and the cell of its zoom button. That cell is what AppKit names as
     /// VoiceOver lands in the web page (run 51685744115).
     private func placeWithAPage() throws -> (place: Place, page: WKWebView, zoom: NSCell) {
-        let place = Place(), page = WKWebView(frame: NSRect(x: 0, y: 0, width: 50, height: 50))
+        let place = Place(hasTitleBarButtons: true), page = WKWebView(frame: NSRect(x: 0, y: 0, width: 50, height: 50))
         place.window.contentView?.addSubview(page)
         return (place, page, try XCTUnwrap(place.window.standardWindowButton(.zoomButton)?.cell, "The window has no zoom button"))
     }
@@ -624,8 +624,8 @@ final class VoiceOverLandingTests: XCTestCase {
         }
     }
 
-    /// A landing that names the zoom button is one in the web page that has the keyboard, so that Space in a sheet that shows a page never presses
-    /// that button. Without a page in hand, VoiceOver is on the button.
+    /// A landing that names the zoom button is one in the web page that has the keyboard, so nothing that acts on the element in hand, as Space in
+    /// a sheet does, reaches that button. Without a page in hand, VoiceOver is on the button.
     func testInAPageVoiceOverIsOnNoButtonOfTheTitleBar() throws {
         let (place, page, zoom) = try placeWithAPage()
         defer { place.window.close() }
@@ -1319,10 +1319,12 @@ final class VoiceOverLandingTests: XCTestCase {
         let another = NSButton(title: "Another", target: nil, action: nil)
 
         /// A window with both controls, the first marked unless `marksControl` is false. An AppKit control takes the keyboard as it is
-        /// marked. With `takesKeyboard` false it can't, and stands for one that doesn't, as most of SwiftUI's buttons.
-        init(marksControl: Bool = true, takesKeyboard: Bool = true) {
+        /// marked. With `takesKeyboard` false it can't, and stands for one that doesn't, as most of SwiftUI's buttons. A window that is only titled
+        /// has no close, minimize or zoom button (macOS 27.2), so one that needs them says `hasTitleBarButtons`.
+        init(marksControl: Bool = true, takesKeyboard: Bool = true, hasTitleBarButtons: Bool = false) {
             window = FocusNamingWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 240, height: 120), styleMask: [.titled], backing: .buffered, defer: true
+                contentRect: NSRect(x: 0, y: 0, width: 240, height: 120),
+                styleMask: hasTitleBarButtons ? [.titled, .closable, .miniaturizable, .resizable] : [.titled], backing: .buffered, defer: true
             )
             // The test owns the window; AppKit must not release it again on close.
             window.isReleasedWhenClosed = false

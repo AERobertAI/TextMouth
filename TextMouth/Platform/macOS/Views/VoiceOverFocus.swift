@@ -898,7 +898,7 @@ final class VoiceOverLanding: NSObject {
     /// What VoiceOver is on when AppKit says that it landed on `element`: a cell's control, and in a web view that view. Of a page's own
     /// elements AppKit knows none. As VoiceOver came into Formatted Text it named a button of the window's title bar, mostly the zoom button,
     /// each time (run 51685744115). Taken for VoiceOver's place, that button was where Headings would have sent it back to (FU102), and what
-    /// Space would have pressed in a sheet that shows a page, such as Feed Info. The web view has the keyboard then.
+    /// a press of the element in hand (`pressElement()`) would have reached. The web view has the keyboard then.
     private static func landed(as element: NSObject) -> NSObject {
         let control = control(of: element) as? NSObject ?? element
         guard let window = (control as? NSButton)?.window,
