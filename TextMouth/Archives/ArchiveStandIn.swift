@@ -189,9 +189,13 @@ package enum ArchiveStandIn {
         return runtime.isHostedTest ? runtime.homeDirectory : FileManager.default.temporaryDirectory
     }
 
-    /// The one name all our on-disk stand-ins use, including 7z and tar.
+    /// What the name of every on-disk stand-in begins and ends with, 7z's and tar's too.
+    private static let temporaryPrefix = "rar-" // l10n: no (temporary file name)
+    private static let temporarySuffix = ".zip" // l10n: no (temporary file name)
+
+    /// The name of the stand-in known by `id`.
     private static func temporaryName(_ id: UUID) -> String {
-        "rar-\(id.uuidString).zip" // l10n: no (temporary file name)
+        temporaryPrefix + id.uuidString + temporarySuffix
     }
 
     /// Clears the temporary ZIPs a quit or crash left behind (B46).
@@ -199,17 +203,27 @@ package enum ArchiveStandIn {
         removeLeftovers(in: temporaryFolder)
     }
 
+    /// How old a file under its first name (`FileArchiveOutput.makingExtension`)
+    /// must be, in seconds, before the sweep takes it for one that a stop left:
+    /// a writer locks and renames its own at once.
+    private static let oldestBeingMade: time_t = 3_600
+
     /// Match only direct children with the exact spelling the writer generates.
     static func removeLeftovers(in folder: URL) {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        for name in names where name.hasPrefix("rar-") && name.hasSuffix(".zip") {
-            guard let id = UUID(uuidString: String(name.dropFirst(4).dropLast(4))),
-                  name == temporaryName(id) else { continue }
+        for name in names where name.hasPrefix(temporaryPrefix) {
+            let isBeingMade = name.hasSuffix("." + FileArchiveOutput.makingExtension)
+            let finalName = isBeingMade ? String(name.dropLast(FileArchiveOutput.makingExtension.count + 1)) : name
+            guard finalName.hasSuffix(temporarySuffix),
+                  let id = UUID(uuidString: String(finalName.dropFirst(temporaryPrefix.count).dropLast(temporarySuffix.count))),
+                  finalName == temporaryName(id) else { continue }
             let path = folder.appendingPathComponent(name, isDirectory: false).path
             // A writer or the minute-long cache here or in another copy
             // holds the lock. Never wait, follow a link or remove a tree.
             var info = stat()
             guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { continue }
+            // Its writer may not hold the lock yet (B89).
+            if isBeingMade, time(nil) - info.st_mtimespec.tv_sec < oldestBeingMade { continue }
             let descriptor = open(path, O_RDONLY | O_NOFOLLOW | O_EXLOCK | O_NONBLOCK | O_CLOEXEC)
             guard descriptor >= 0 else { continue }
             defer { close(descriptor) }

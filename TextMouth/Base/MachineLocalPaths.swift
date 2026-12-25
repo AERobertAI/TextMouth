@@ -61,6 +61,14 @@ package enum MachineLocalPaths {
         root.appendingPathComponent("Reread Journals", isDirectory: true)
     }
 
+    /// What is noted of the conversion of a library book while its converted
+    /// files lie beside the files they were made from
+    /// (`AudioConversionJournal`, FU107): this device's own, never in the data
+    /// directory. A launch that finds a note removes what a stop left there.
+    package static var conversionJournals: URL {
+        root.appendingPathComponent("Conversion Journals", isDirectory: true)
+    }
+
     /// Archives being extracted for import, while the data directory is on
     /// the startup volume.
     package static var archiveExtraction: URL {

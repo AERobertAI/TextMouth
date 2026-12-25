@@ -400,6 +400,7 @@ struct StoreRemoval: Sendable {
     /// a transcript, and not sent the deletion yet. It stays listed as here (`StorePointer.deleted`): the next download
     /// leaves it deleted, and the backup after that uploads the deletion (B38).
     private func writePointer(for manifest: StoreManifest, manifestName: String, in package: URL, previous: StorePointer) throws {
+        let previous = previous.listingFilesThatWaited(in: package)
         let held = manifest.files.filter { file in previous.unheld?.contains { $0.path == file.path } != true }
         let files = held.map { file -> StorePointer.File in
             let known = previous.files.first { $0.path == file.path }

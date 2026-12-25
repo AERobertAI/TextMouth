@@ -451,10 +451,6 @@ struct BookSearchView: View {
                 Spacer()
             } else {
                 resultList
-                    // The status line above gives the count, which "N matches
-                    // found" here would repeat, and misstate once the result
-                    // limit is reached.
-                    .accessibilityLabel(BookSearchWording.resultsLabel)
             }
         }
         .frame(width: 500, height: 450)
@@ -464,60 +460,16 @@ struct BookSearchView: View {
         .onDisappear { model.cancelSearch() }
     }
 
-    /// The results, as a list whose rows are all made at once, or, once there are too many for that, as one that draws only the
-    /// rows in view (B222).
+    /// The results, each a row that goes to its place. VoiceOver stays in the field as they come.
+    ///
+    /// The status line above gives the count, which "N matches found" as the list's name would repeat, and misstate once the
+    /// result limit is reached.
     @ViewBuilder private var resultList: some View {
         #if os(macOS)
-        if LongListRule.applies(rows: model.results.count, controlsInEach: 1) { longList } else { wholeList }
-        #else
-        wholeList
-        #endif
-    }
-
-    /// The results in rows that all stay alive while the sheet is open, as the headings and bookmarks panels' do: LazyVStack
-    /// recycles rows out of view, which can invalidate VoiceOver's current element and send its cursor back toward the top of a
-    /// long list (TODO A10).
-    private var wholeList: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(model.results) { result in
-                    // A native button exposes the same activation to
-                    // keyboard, VoiceOver, braille, and pointer users.
-                    Button {
-                        choose(result)
-                    } label: {
-                        row(for: result)
-                            .padding(.horizontal)
-                            .padding(.vertical, 6)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    // A focused button presses on Space by itself.
-                    // Return, which would otherwise look for a
-                    // default button, chooses the result too, as it
-                    // does a bookmark; a held key does not repeat.
-                    .onKeyPress(keys: [.return], phases: .down) { _ in
-                        choose(result)
-                        return .handled
-                    }
-                    Divider()
-                }
-            }
-        }
-        .modifier(ListRotor.searchResults(model.results))
-    }
-
-    #if os(macOS)
-    /// The height of a result's row in a long list: two lines of context and the line that says where it is.
-    static let longListRowHeight: CGFloat = 64
-
-    /// Hundreds of results, with the same words. VoiceOver stays in the field, as in a short list.
-    private var longList: some View {
         LongList(
             items: model.results,
             id: \.id,
-            rowHeight: Self.longListRowHeight,
+            name: BookSearchWording.resultsLabel,
             landing: LongListLanding(row: nil),
             rotorName: BookSearchWording.resultsRotor,
             rotorLabel: \.rotorLabel,
@@ -528,10 +480,13 @@ struct BookSearchView: View {
                     ownPress: { choose(result) }
                 )
             },
-            row: { row(for: $0).padding(.horizontal) }
+            row: { row(for: $0) }
         )
+        #else
+        // The iPhone's reader has a sheet of its own for searching a book (`PhoneSearchSheet`): it never draws this view.
+        EmptyView()
+        #endif
     }
-    #endif
 
     /// The row of `result`.
     private func row(for result: BookSearchResult) -> SearchResultRow {
@@ -578,8 +533,7 @@ struct SearchResultRow: View {
     var pages: BookPages = .none
 
     var body: some View {
-        // Counted, so a test can tell that the list draws every row, not
-        // only those in view (TODO A10).
+        // Counted, so a test can tell when the list draws its rows (TODO A10).
         let _ = ViewBodyCounter.record("SearchResultRow")
         VStack(alignment: .leading, spacing: 4) {
             Text(result.contextSnippet)

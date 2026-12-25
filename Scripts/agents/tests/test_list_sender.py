@@ -173,15 +173,17 @@ class ListSenderTests(remote_case.RemoteTestCase):
 
     def test_the_versions_of_the_app_that_a_part_measures_go_along_so_that_the_macs_can_fetch_them(self):
         self.asked = []
-        app = self.commit("App/New.swift")
+        app, beside = self.commit("App/New.swift"), self.commit("App/Beside.swift")
 
-        def pushed(commit):
-            """What would be pushed for a part that measures `commit`, with its parents."""
-            request = {"a_place": {"candidates": [{"name": "new", "commit": commit}]}}
+        def pushed(commit, **versions):
+            """What would be pushed for a part that measures `commit`, and `versions` beside it, with its parents."""
+            request = {"a_place": {"candidates": [{"name": "new", "commit": commit}], "versions": versions}}
             made = github_run.commit_with_request(self.repo, self.head, {"list": [{"name": "sheets", "kind": "voiceover", "request": request}]}, "run")
             return self.git("rev-list", "--parents", "-n", "1", made).split()
 
         self.assertEqual(pushed(app)[1:], [self.head, app])
+        # A version beside it that was only on this Mac was never built, and its 12 windows told nothing (B249).
+        self.assertEqual({*pushed(app, other=beside)[1:]}, {self.head, app, beside})
         with self.assertRaisesRegex(github_run.RemoteFailure, "rev-parse failed"):
             pushed("0" * 40)
 

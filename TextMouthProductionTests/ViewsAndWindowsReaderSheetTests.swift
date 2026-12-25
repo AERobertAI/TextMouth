@@ -114,7 +114,7 @@ final class ViewsAndWindowsReaderSheetTests: XCTestCase {
         ]
         for (name, ownDelay, sheet) in sheets {
             let hosted = hostOffscreen(sheet, size: NSSize(width: 600, height: 700))
-            let watched = [name, "HeadingNavigatorRow"]
+            let watched = [name, "HeadingRow"]
             readyForCounting(hosted.hostingView, watching: watched, ownDelay: ownDelay, reader: reader)
             XCTAssertGreaterThan(ViewBodyCounter.count(of: name), 0, "\(name) never drew")
 
@@ -130,7 +130,7 @@ final class ViewsAndWindowsReaderSheetTests: XCTestCase {
             // on a loaded Mac.
             let drawn = runs[name, default: 0]
             XCTAssertLessThanOrEqual(drawn, 1, "\(name) drew \(drawn) times for \(publishes) publishes that changed nothing it shows")
-            XCTAssertEqual(runs["HeadingNavigatorRow"], 0, "\(name): heading rows drew again")
+            XCTAssertEqual(runs["HeadingRow"], 0, "\(name): heading rows drew again")
             takeDown(hosted.window)
         }
     }
@@ -157,20 +157,20 @@ final class ViewsAndWindowsReaderSheetTests: XCTestCase {
             settle(hosted.hostingView, seconds: 0.2)
         }
         moveCursor(to: sections[0].characterOffset)
-        let watched = ["HeadingNavigatorView", "HeadingNavigatorRow"]
+        let watched = ["HeadingNavigatorView", "HeadingRow"]
         readyForCounting(hosted.hostingView, watching: watched, ownDelay: Self.headingsSheetOwnDelay, reader: reader)
 
         let withinTheHeading = bodyRuns(of: watched, in: hosted.hostingView, publishing: 1, warmUps: 0) { _ in
             moveCursor(to: sections[0].characterOffset + 1)
         }
         XCTAssertEqual(withinTheHeading["HeadingNavigatorView"], 0, "Moving within a heading drew the sheet again")
-        XCTAssertEqual(withinTheHeading["HeadingNavigatorRow"], 0, "Moving within a heading redrew rows")
+        XCTAssertEqual(withinTheHeading["HeadingRow"], 0, "Moving within a heading redrew rows")
 
         let intoTheNext = bodyRuns(of: watched, in: hosted.hostingView, publishing: 1, warmUps: 0) { _ in
             moveCursor(to: sections[1].characterOffset + 1)
         }
         XCTAssertGreaterThanOrEqual(intoTheNext["HeadingNavigatorView", default: 0], 1, "Crossing a heading did not draw the sheet")
-        XCTAssertEqual(intoTheNext["HeadingNavigatorRow"], 2, "Crossing a heading redrew other than the two rows whose badge moved")
+        XCTAssertEqual(intoTheNext["HeadingRow"], 2, "Crossing a heading redrew other than the two rows whose badge moved")
     }
 
     /// An open headings sheet rebuilds its rows when the reader's speed
@@ -193,18 +193,18 @@ final class ViewsAndWindowsReaderSheetTests: XCTestCase {
         defer { takeDown(hosted.window) }
         readyForCounting(
             hosted.hostingView,
-            watching: ["HeadingNavigatorView", "HeadingNavigatorRow"],
+            watching: ["HeadingNavigatorView", "HeadingRow"],
             ownDelay: Self.headingsSheetOwnDelay,
             reader: reader
         )
 
         // Rows redrawn by `change`, once the sheet has caught up with it.
         func rowRedraws(_ change: () -> Void) -> Int {
-            let runs = bodyRuns(of: ["HeadingNavigatorRow"], in: hosted.hostingView, publishing: 1, warmUps: 0) { _ in
+            let runs = bodyRuns(of: ["HeadingRow"], in: hosted.hostingView, publishing: 1, warmUps: 0) { _ in
                 change()
                 self.settle(hosted.hostingView, seconds: 0.4)
             }
-            return runs["HeadingNavigatorRow", default: 0]
+            return runs["HeadingRow", default: 0]
         }
         /// The Duration rows the sheet should show now.
         func durations() -> [String] {

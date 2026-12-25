@@ -394,6 +394,38 @@ final class SyncProjectionTests: XCTestCase {
         XCTAssertEqual(saved["fields"], .array([.string("future"), .string("title"), .string("author")]))
     }
 
+    // MARK: A text and its recording (B250)
+
+    /// A book whose new file has yet to go up reports none of its places, nor that they are gone, and one whose new file has
+    /// yet to come still sends what it saved in the text, which its words lead to in the recording.
+    func testPlacesOfTheOtherKindOfFileAreLeftOut() {
+        var row = Fixtures.book()
+        let words = TextAnchor(before: "the ferry", after: "left", fraction: 0.5)
+        row.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 17, anchor: words)]
+        row.readingPosition = ReadingPosition(characterOffset: 33, anchor: words)
+        row.localWPM = 230
+        let baseline = recording(Library(books: [row]))
+        var changed = row
+        changed.title = "A New Name"
+        changed.bookmarks = [Bookmark(number: 1, chapterIndex: 2, characterOffset: 5, anchor: words)]
+        changed.readingPosition = ReadingPosition(characterOffset: 900, anchor: words)
+        // The date tells a new place from one that moved with its words.
+        changed.readingPosition?.lastUpdated.addTimeInterval(60)
+        changed.localWPM = 280
+        func changes(replaced: Set<UUID> = [], awaited: Set<UUID> = [], in book: Book) -> Set<SyncKey> {
+            var projection = SyncProjection.of(Library(books: [book]), contents: [:])
+            projection.leaveOut(placesOf: replaced, settingsOf: awaited)
+            return Set(SyncMerge.changes(from: baseline, to: projection, atLaunch: false).keys)
+        }
+        let title = SyncKey.book(row.id, .title), position = SyncKey.book(row.id, .position)
+        let marks = Set((row.bookmarks + changed.bookmarks).map { SyncKey.bookmark(book: row.id, id: $0.id) })
+        XCTAssertEqual(changes(in: changed), marks.union([title, position, .book(row.id, .rate)]))
+        XCTAssertEqual(changes(replaced: [row.id], in: changed), [title])
+        XCTAssertEqual(changes(awaited: [row.id], in: changed), marks.union([title, position]))
+        changed.readingPosition?.anchor = nil
+        XCTAssertEqual(changes(awaited: [row.id], in: changed), marks.union([title]), "a time in the recording is no place in the text to come")
+    }
+
     // MARK: After the library's index was lost (B98)
 
     /// A library as the sync recorded it: a shelf with a folder inside it, a book in each, a book at the top, and a

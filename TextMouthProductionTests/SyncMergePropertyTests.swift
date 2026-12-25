@@ -566,6 +566,62 @@ extension SyncMergePropertyTests {
         }
     }
 
+    /// The Mac's clock is too far ahead for the iPhone's to follow. What a person takes away on the iPhone, a day and a
+    /// half after the Mac made it, stays away on both: a book, also when TextMouth quits before it is sent; six of seven
+    /// books, once Sync Now confirms them; a folder; a feed; and Keep on All Devices.
+    func testWhatIsTakenAwayStaysAwayAfterADeviceWhoseClockIsAhead() async throws {
+        let root = try makeSandboxDirectory("sync-removal-clock-ahead"), day: TimeInterval = 24 * 60 * 60, removal = 2.5 * day
+        // Two days ahead, the Mac's stamps are less than a day past the removal.
+        for ahead in [10 * day, 2 * day] {
+            for (quits, count) in [(false, 1), (true, 1), (false, 6), (true, 6)] {
+                let label = "\(ahead / day) days, \(count) books\(quits ? ", TextMouth quits" : "")"
+                let folder = root.appendingPathComponent(label), gone = (0..<count).map { _ in SyncTestFixtures.book() }, kept = SyncTestFixtures.book()
+                let shelf = BookFolder(id: UUID(), name: "Shelf")
+                let feed = Feed(feedURL: URL(fileURLWithPath: "/feed.xml"), folderID: UUID(), subscribedDate: Date(timeIntervalSince1970: 1_000))
+                let library = SyncTestFixtures.library(books: gone + [kept], folders: [shelf])
+                var mac = try SyncHistory.Device(1, root: folder, library: library, time: ahead + day)
+                var phone = try SyncHistory.Device(2, root: folder, library: Library(), time: day)
+                try await mac.engine.record(library: mac.library, feeds: [feed])
+                for row in library.books { try await mac.engine.recordContent(SyncTestFixtures.content(of: row), for: row.id) }
+                // The name is a later word on the folder than that it is there.
+                mac.library.folders[0].name = "Old Shelf"
+                try await mac.engine.record(library: mac.library, feeds: [feed])
+                try await mac.engine.recordKeep(true, for: [kept.id])
+                try await phone.receive(mac.entries, time: day)
+                XCTAssertEqual(phone.library.folders.map(\.name), ["Old Shelf"], label)
+
+                try phone.reopen(removal)
+                try await phone.engine.record(library: phone.library, feeds: [feed], removalIDs: [])
+                try await phone.engine.settleLaunch(library: phone.library, feeds: [feed])
+                // A folder missing at the launch is put back (R7), so it is deleted before the quit.
+                try phone.library.removeFolderThrowing(id: shelf.id)
+                try await phone.engine.record(library: phone.library, feeds: [], removalIDs: [])
+                try await phone.engine.recordKeep(false, for: [kept.id])
+                for book in gone {
+                    try phone.files.removing(book.id, at: Date(timeIntervalSince1970: removal)) {}
+                    phone.library.removeBook(id: book.id)
+                }
+                if quits { try phone.reopen(removal + 1) }
+                let result = try await phone.engine.record(library: phone.library, feeds: [], removalIDs: phone.files.removalIDs())
+                XCTAssertEqual(result.heldRemovals, count > 1 ? count : 0, label)
+                await phone.engine.confirmHeldRemovals()
+                try await phone.engine.record(library: phone.library, feeds: [], removalIDs: phone.files.removalIDs())
+
+                try await mac.receive(phone.entries, time: ahead + removal)
+                try await phone.receive(mac.entries, time: removal + 2)
+                for device in [mac, phone] {
+                    XCTAssertEqual(device.library.books.map(\.id), [kept.id], "\(label): a removed book came back")
+                    XCTAssertEqual(device.library.folders, [], "\(label): the folder came back")
+                    let ofFeed = device.entries.filter { $0.key.feedID == feed.id }.max { $0.stamp < $1.stamp }
+                    XCTAssertEqual(ofFeed?.key, .feed(feed.id, .presence), "\(label): the feed came back")
+                    XCTAssertEqual(ofFeed?.value, .null, label)
+                    let keptEverywhere = await device.engine.keptBookIDs()
+                    XCTAssertEqual(keptEverywhere, [], "\(label): the book is kept again")
+                }
+            }
+        }
+    }
+
     /// Each probe is already a single event, so it needs no shrinking.
     func testPartialDeliveryAndRecoveryHistories() async throws {
         for seed in UInt64(98111)..<98115 {

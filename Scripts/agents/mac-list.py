@@ -135,7 +135,7 @@ def of_macs(jobs, lost, marks, now):
 def lines(folder, now=None):
     """How the list of `folder` stands, by what is there and what GitHub says of the run that goes on: a sentence each."""
     folder = Path(folder)
-    listed, results = shared_list.parts(github_run.read_list(folder)["request"]), shared_list.results(folder)
+    listed, results = shared_list.parts(github_run.read_list(folder)["request"], most=None), shared_list.results(folder)
     run = github_run.read_record(folder / github_run.PENDING_FILE)
     marks, macs, at_work = marks_of([], listed), [], []
     if run:

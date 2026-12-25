@@ -288,8 +288,13 @@ enum PageReaderVersions {
             // place shares (`String.wordRange(at:within:)`): at "1.1.1" it
             // could begin inside a word, or at its phrase (B81). Every .mobi
             // book is read again once more. At "1.1.3" a picture alone in a
-            // table cell stays in the text (B171, `cellPictureReaders`), and
-            // at "1.1.4" one above its caption leaves its row whole (B195).
+            // table cell stays in the text (B171), and at "1.1.4" one above
+            // its caption leaves its row whole (B195). At
+            // "1.1.4" too a page from a page file after a space written as a
+            // reference (`&nbsp;`) begins at its own word, and the second of
+            // two pages in one run without spaces is kept (B82). Since "1.1.2"
+            // only a book with a page file, or with tables read with commas,
+            // reads otherwise, so others are only stamped (`changeToldByText(of:)`).
             return "1.1.4"
         case .kfx:
             // A KFX book (FMT52) has pages when it carries a print page
@@ -353,10 +358,11 @@ enum PageReaderVersions {
     /// its caption leaves its row whole (B195). Only the text of a table read
     /// with commas (B26) differs, so a book that records no such table is not
     /// read again: the older version is as good for it as the newer one
-    /// (`reader(named:format:tables:)`).
+    /// (`reader(named:format:tables:)`). A Kindle book's page file counts too,
+    /// so its rule is in `changeToldByText(of:)`.
     private static let cellPictureReaders: [BookFormat: (before: [String], now: String)] = [
         .epub: (["1.0.3", "1.0.4"], "1.0.5"), .html: (["1.0.5", "1.0.6"], "1.0.7"),
-        .mobi: (["1.1.2", "1.1.3"], "1.1.4"), .daisy: (["1.0.2"], "1.0.3"),
+        .daisy: (["1.0.2"], "1.0.3"),
     ]
 
     /// The page readers whose one change a stored text tells of, each with the
@@ -373,10 +379,23 @@ enum PageReaderVersions {
         .daisy: ("1.0.2", "1.0.3", TableRowMarkdown.hasRowEndingAtPicture(in:)),
     ]
 
+    /// The published Kindle page readers whose books read the same now, but
+    /// for a page file's pages (B82) and for pictures in tables read with
+    /// commas (B171, B195). "1.1.0" is not one: since then a KF8 book without
+    /// a page file can read otherwise too (B73), and nothing tells which.
+    private static let kindleReadersOfPageFiles: Set<String> = ["1.1.2", "1.1.3"]
+
     /// Whether the page reader of now would give a stored text other words,
     /// asked of the text itself, for a `book` that is behind it in such a
-    /// change alone (`toldByText`); nil for any other book.
+    /// change alone (`toldByText`); nil for any other book, which is read
+    /// again. A Kindle book is one of those when its package holds a page
+    /// file; without one, and without tables read with commas, its text is
+    /// what the reader of now would write.
     static func changeToldByText(of book: Book) -> (@Sendable (String) -> Bool)? {
+        if book.format == .mobi, let stamp = book.pageReaderVersion, kindleReadersOfPageFiles.contains(stamp) {
+            if KindlePageFile.companion(of: book.bookFileURL) != nil { return nil }
+            if book.tableReading != .commas { return { _ in false } }
+        }
         guard let reader = toldByText[book.format], book.pageReaderVersion == reader.before,
               current(for: book.format) == reader.now else { return nil }
         return reader.mark

@@ -1,4 +1,5 @@
 import AVFoundation
+import os
 import TextMouthBase
 import TextMouthParsers
 
@@ -85,6 +86,34 @@ enum AudioEditPackage {
         guard full.hasPrefix(base + "/") else { return nil }
         let relative = String(full.dropFirst(base.count + 1))
         return isInsidePackage(relative) ? relative : nil
+    }
+
+    /// The SHA-256 of the audio file at `path` inside the package at
+    /// `package`, by which an edit list knows it (`AudioEditedFile.checksum`);
+    /// nil when there is no such file, or it can't be read here: one only in
+    /// the cloud is left there.
+    static func checksum(of path: String, in package: URL) -> String? {
+        guard let file = url(of: path, in: package) else { return nil }
+        return try? DatalessFiles.withoutDownloading { try FileDigest.sha256(of: file) }
+    }
+
+    /// The checksums `knownChecksum(of:in:)` has read since TextMouth started,
+    /// by the files' paths, each with the stamp of the file it is of.
+    private static let known = OSAllocatedUnfairLock<[String: (stamp: FileStamp, checksum: String)]>(initialState: [:])
+
+    /// `checksum(of:in:)` without reading a file again whose size and date
+    /// are as they were: ten hours of uncompressed audio take seconds to
+    /// read, and the editor asks each time it opens. A file changed under the
+    /// same size and date would pass for the one before, so whatever replaces
+    /// or deletes audio asks for the checksum itself, as a save does.
+    static func knownChecksum(of path: String, in package: URL) -> String? {
+        guard let file = url(of: path, in: package) else { return nil }
+        let stamp = FileStamp(of: file)
+        if let stamp, let last = known.withLock({ $0[file.path] }), last.stamp == stamp { return last.checksum }
+        guard let checksum = checksum(of: path, in: package) else { return nil }
+        // Kept only when the file stayed the same while it was read.
+        if let stamp, FileStamp(of: file) == stamp { known.withLock { $0[file.path] = (stamp, checksum) } }
+        return checksum
     }
 
     // MARK: Setting Edits Aside
@@ -242,7 +271,9 @@ enum AudioEditPackage {
     /// of up to 24 bits, as the Record window writes, is stored as Apple
     /// Lossless, about half the size, decoding to the very same samples. A
     /// take of floating-point samples, which Apple Lossless cannot hold, or
-    /// one already compressed, is copied as it is.
+    /// one already compressed, is copied as it is. It is on the disk when this
+    /// returns, as the recorder's own file, all there was of it, goes next
+    /// (B174).
     /// - Throws: the error reading or writing the audio; nothing is left in
     ///   the package after a failure.
     static func keepTake(from source: URL, inPackage package: URL) throws -> String {
@@ -254,18 +285,17 @@ enum AudioEditPackage {
             && stored.mFormatFlags & kAudioFormatFlagIsFloat == 0
         let bits = Int(stored.mBitsPerChannel)
 
-        let name = UUID().uuidString
-        guard isIntegerPCM, [16, 20, 24].contains(bits) else {
-            let ext = source.pathExtension.isEmpty ? "caf" : source.pathExtension
-            let path = "\(takesFolder)/\(name).\(ext)"
-            try FileManager.default.copyItem(at: source, to: package.appendingPathComponent(path))
-            return path
-        }
-
-        let path = "\(takesFolder)/\(name).caf"
+        let compresses = isIntegerPCM && [16, 20, 24].contains(bits)
+        let ext = compresses || source.pathExtension.isEmpty ? "caf" : source.pathExtension
+        let path = "\(takesFolder)/\(UUID().uuidString).\(ext)"
         let destination = package.appendingPathComponent(path)
         do {
-            try compress(input, bits: bits, to: destination)
+            if compresses {
+                try compress(input, bits: bits, to: destination)
+            } else {
+                try FileManager.default.copyItem(at: source, to: destination)
+            }
+            try SavedFile.flushAllToDisk(at: destination)
         } catch {
             try? FileManager.default.removeItem(at: destination)
             throw error

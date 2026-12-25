@@ -22,7 +22,9 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
   In a PowerPoint file, a bullet or number that comes from the slide's layout or master counts as the slide's own.
   A list has the numbers the deck gives it: Formatted Text shows them, and they are not spoken, as in every other book.
 - A table is read a row at a time, each row one paragraph of its cells joined by ", ".
-- A picture is read by its description, and a picture without one says nothing.
+- A picture is read by its description, or else its title; one with neither, or with only its file's name, says nothing.
+  The "Pictures read" setting applies to it.
+  A chart without a description is read by its own title, whatever the setting.
   The note Office adds to a description it wrote itself ("Description automatically generated") is left out.
 - Text of a diagram (SmartArt) or chart that a slide links to is read where the slide holds it.
 - The speaker's notes follow the slide's text, after the line "Speaker notes:", so Next Heading skips them.
