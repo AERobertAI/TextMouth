@@ -552,6 +552,17 @@ final class SyncChangedContentTests: XCTestCase {
         device.host.library.books[index].filePath = new.appendingPathComponent(edition).path
     }
 
+    /// Moves the package of the book `id` to the library's folder `folder`, as the Move command does: under its own name.
+    private func move(_ id: UUID, toFolder folder: String, on device: Device) throws {
+        let index = try XCTUnwrap(device.host.library.books.firstIndex { $0.id == id })
+        let old = try package(of: id, on: device), file = device.host.library.books[index].bookFileURL.lastPathComponent
+        device.host.library.books[index].folderPath = folder
+        let new = try package(of: id, on: device)
+        try FileManager.default.createDirectory(at: new.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: old, to: new)
+        device.host.library.books[index].filePath = new.appendingPathComponent(file).path
+    }
+
     /// Replace Existing while the old files' copy is still on its way up. Recorded once it was there, that copy came
     /// back as the book on both devices; and after a book's first copy no pointer tracked the new files, which never
     /// went up at all.
@@ -643,6 +654,29 @@ final class SyncChangedContentTests: XCTestCase {
             try String(contentsOf: try XCTUnwrap(device.host.bookByID(id)).bookFileURL, encoding: .utf8)
         }
         XCTAssertEqual(opened[0], opened[1], "both devices open the same edition")
+    }
+
+    /// The book is moved to a folder at the moment its new files are all in. Its package is the same one, so the library
+    /// learns of the version: left out, the row would keep the old file's checksum and text for good, since the next sync
+    /// finds the package up to date (B227).
+    func testABookMovedAsAnotherVersionEndsMovingInIsUpdated() async throws {
+        let world = try await makeWorld(), id = world.bookID
+        let newest = "The book, with one chapter more."
+        try write(newest, as: Name.book, in: world.macPackage)
+        await sync(world.mac)
+        let before = StoreFetch.storedPointer(in: world.phonePackage)?.manifest
+        world.phone.host.asFilesMoveIn = {
+            // The files move in off the main thread, which waits here for the pointer that ends the update.
+            let deadline = Date(timeIntervalSinceNow: 20)
+            while StoreFetch.storedPointer(in: world.phonePackage)?.manifest == before, Date() < deadline { usleep(1_000) }
+            do { try self.move(id, toFolder: "Novels", on: world.phone) } catch { XCTFail("\(error)") }
+        }
+        await sync(world.phone)
+        XCTAssertNil(world.phone.host.asFilesMoveIn, "the book moved as the files came in")
+        let moved = try package(of: id, on: world.phone)
+        XCTAssertNotEqual(moved, world.phonePackage)
+        XCTAssertEqual(text(of: Name.book, in: moved), newest)
+        XCTAssertEqual(world.phone.host.updates.map(\.changedContent), [true], "the library was told of the new file, once")
     }
 
     /// A book replaced while sync is off goes up once this device joins its folder again: the new package has the old
