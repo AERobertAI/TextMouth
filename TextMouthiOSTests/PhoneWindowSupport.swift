@@ -1,8 +1,9 @@
 import SwiftUI
 import UIKit
 import XCTest
+@testable import TextMouth
 
-/// A sheet of the iPhone app in a window of its own, and the list UIKit draws there.
+/// A sheet of the iPhone app in a window of its own, the list UIKit draws there, and a window that takes the keyboard's keys.
 @MainActor
 extension XCTestCase {
     /// A window as wide as the iPhone the tests run on and `height` points high (that iPhone's height unless given), which
@@ -14,6 +15,21 @@ extension XCTestCase {
         window.traitOverrides.preferredContentSizeCategory = UIContentSizeCategory(size)
         window.rootViewController = UIHostingController(rootView: sheet)
         window.isHidden = false
+        return window
+    }
+
+    /// The app's own kind of window with `screen` in it, which has the keyboard until the test ends.
+    func keyWindow(showing screen: UIViewController) throws -> MagicTapWindow {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let former = scene.keyWindow
+        let window = MagicTapWindow(windowScene: scene)
+        window.rootViewController = screen
+        window.makeKeyAndVisible()
+        addTeardownBlock { @MainActor in
+            screen.dismiss(animated: false)
+            window.isHidden = true
+            former?.makeKey()
+        }
         return window
     }
 

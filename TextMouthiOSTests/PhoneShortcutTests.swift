@@ -770,17 +770,8 @@ final class PhoneShortcutTests: XCTestCase {
     /// the screen, where the reader's keys have no place. It never reaches
     /// what the sheet covers, and an alert keeps the key.
     func testSpacePressesOnlyWhatIsInTheSheetInFront() throws {
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let formerKeyWindow = scene.keyWindow
-        let window = MagicTapWindow(windowScene: scene)
         let screen = UIViewController(), editor = UIViewController(), sheet = UIViewController()
-        window.rootViewController = screen
-        window.makeKeyAndVisible()
-        defer {
-            screen.dismiss(animated: false)
-            window.isHidden = true
-            formerKeyWindow?.makeKey()
-        }
+        let window = try keyWindow(showing: screen)
         var presses = 0
         /// A button in `view` that counts its presses.
         func button(in view: UIView?) -> UIButton {
