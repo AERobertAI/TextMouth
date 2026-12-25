@@ -101,7 +101,7 @@ final class SlideBookWriterTests: XCTestCase {
             XCTAssertTrue(markdown.contains(marker), "\(marker) in \(markdown)")
         }
         // The formatted view shows each list's own start, and no number is a word.
-        let words = try MarkdownDocParser.parse(markdown: markdown, title: "Deck").chapters.map(\.content).joined(separator: " ")
+        let words = try MarkdownDocParser.parse(markdown: markdown, title: "Deck").chapters.map(\.text).joined(separator: " ")
         for word in ["Five", "Under", "Six", "One", "Two", "Nine"] { XCTAssertTrue(words.contains(word), words) }
         XCTAssertFalse(words.contains("5.") || words.contains("1)") || words.contains("9."), words)
     }

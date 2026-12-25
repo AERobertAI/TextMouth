@@ -271,7 +271,9 @@ struct PPTXListCounter {
 
 /// Reads a slide layout, a slide master, or a notes master for the list
 /// styles of its placeholders and, on a master, its text styles.
-final class PPTXStyleReader: PPTXXMLReader {
+/// `package`, as its superclass is: an internal subclass of it draws the compiler's
+/// false "infinite recursion" warning.
+package final class PPTXStyleReader: PPTXXMLReader {
     /// What the part holds.
     private(set) var styles = PPTXPartStyles()
 
@@ -292,7 +294,7 @@ final class PPTXStyleReader: PPTXXMLReader {
     }
 
     /// An element starts.
-    override func startElement(_ name: String, attributes: [String: String]) {
+    package override func startElement(_ name: String, attributes: [String: String]) {
         if collector != nil {
             collector?.start(name, attributes: attributes)
         } else if let kind = PPTXTextStyleKind(element: name) {
@@ -316,7 +318,7 @@ final class PPTXStyleReader: PPTXXMLReader {
     }
 
     /// An element ends.
-    override func endElement(_ name: String) {
+    package override func endElement(_ name: String) {
         if let kind = textStyleKind, PPTXTextStyleKind(element: name) == kind {
             styles.textStyles[kind] = collector?.style
             textStyleKind = nil
