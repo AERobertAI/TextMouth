@@ -31,7 +31,14 @@ extension TextMouthUITestCase {
     }
 
     /// Turns VoiceOver on, or stops the test with the record's lines. A test that turned it off may turn it on again.
+    ///
+    /// The test's end turns it off before anything that the test set up earlier is put back, such as the reader's Plain text
+    /// (`showTextAsButton`): under VoiceOver a tap presses nothing, and the next test would find what this one chose.
     func turnOn(_ service: XCUIVoiceOverService, record: VoiceOverProbeRecord) throws {
+        addTeardownBlock { @MainActor in
+            guard service.isEnabled else { return }
+            record.action("disable before the test's own ends", ignoringBudget: true) { try service.disable() }
+        }
         guard record.action("enable", { try service.enable() }) else {
             throw VoiceOverTestStopped(what: "VoiceOver did not start", lines: record.lines)
         }

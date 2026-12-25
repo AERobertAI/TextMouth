@@ -115,6 +115,19 @@ A DAISY 2.02 book with one content document, and an HTML book or a web archive h
 - A place in a hidden part is no place: a link to it, such as a footnote at the end of a DAISY book's one document, goes nowhere (`goToAnchor` answers not found).
 - The whole document loads for each chapter, so one over 2 MB is shown for no chapter.
 
+## One page of a document
+<!-- id: formatted-text-own-page; keys: edges(of:), part(in:), cutAfter, keepNumbers, data-tm-outside, hideOthers, goToAnchor, keepsTrying; src: TextMouth/Services/FormattedText/FormattedTextAlignment.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift, TextMouthProductionTests/FormattedTextOwnMarkupTests.swift -->
+
+One page at a time (FR95), the whole document is loaded and lined up at each turn, and the script hides what is not on the page.
+A turn takes about 30 ms on a Mac, and lining up alone about 190 ms in a 2 MB document that ten chapters share.
+- `FormattedTextAlignment.Result.part(in:)` gives the page's words and blocks, and `edges(of:)` where the last word before the page ends and the first after it begins.
+- `setupAligned` then cuts the text at both edges, inside a paragraph too: words outside go into a span with `data-tm-outside`.
+  Marks right after a word, such as a period or a closing quotation mark, stay with it (`cutAfter`), and an opening one goes with the word after it.
+- A list whose first items are hidden would count from 1 again, so its first item shown gets its number as `value` (`keepNumbers`).
+- What lined up with no word and stands between two pages, such as a picture or the printed page number, is shown on both rather than on neither.
+- `goToAnchor` answers where a place it can't show stands in the document (`at`), and the coordinator shows the page that holds it.
+- A page with none of the document's words is shown as TextMouth writes it, and only that page (`refuseOwnPage(why:keepsTrying:)`).
+
 ## The second policy and the script's part
 <!-- id: formatted-text-own-lockdown; keys: ownContentSecurityPolicy, maximumDocumentBytes, allowsNavigation, ownDocument, awaitsLoad, meta refresh, prepare, link message; src: TextMouth/Views/Reader/FormattedTextLockdown.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouthProductionTests/FormattedTextLockdownTests.swift, TextMouthProductionTests/FormattedTextOwnMarkupTests.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift -->
 

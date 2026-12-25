@@ -40,6 +40,11 @@ final class VoiceOverProbeRecord {
         self.budget = budget
     }
 
+    /// The seconds left in which VoiceOver may still be called: none, or fewer, once the budget is spent.
+    var secondsLeft: TimeInterval {
+        budget - Date().timeIntervalSince(began)
+    }
+
     /// The seconds since the probe began, as each line writes a time: two decimals.
     var elapsed: String {
         Self.seconds(Date().timeIntervalSince(began))
@@ -104,7 +109,7 @@ final class VoiceOverProbeRecord {
         _ body: () throws -> Result,
         describe: (Result) -> String
     ) -> Result? {
-        guard ignoringBudget || Date().timeIntervalSince(began) < budget else {
+        guard ignoringBudget || secondsLeft > 0 else {
             note("\(name): not called, the probe's \(Int(budget))-second budget was spent")
             return nil
         }

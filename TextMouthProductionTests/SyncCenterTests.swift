@@ -617,6 +617,29 @@ final class SyncCenterTests: XCTestCase {
         XCTAssertNil(recordedDuring, "put off while the merge was applied")
     }
 
+    /// The host asks for the merge again while one is still being applied, as when it finds just then that a row hid a new
+    /// book (B269). The end of that apply forgot it. The next sync makes the merge, and the one after it has none to make.
+    func testAMergeAskedForDuringAnApplyIsMadeByTheNextSync() async throws {
+        let world = try makeWorld()
+        let center = world.center, host = world.host
+        center.install(host: host, dataDirectory: world.dataDirectory)
+        try await center.setUp(in: world.parent)
+        await center.waitUntilIdle()
+        host.pauseApply = { [weak center] in center?.applyAtNextSync() }
+        center.applyAtNextSync()
+        center.moment(.active)
+        await center.waitUntilIdle()
+        host.pauseApply = nil
+        let applied = host.appliedCount
+
+        center.moment(.active)
+        await center.waitUntilIdle()
+        XCTAssertEqual(host.appliedCount, applied + 1)
+        center.moment(.active)
+        await center.waitUntilIdle()
+        XCTAssertEqual(host.appliedCount, applied + 1, "a merge was made that nobody asked for")
+    }
+
     /// What the listener changes while a merge is applied is recorded once the merge is in, though nothing changes
     /// after it and no sync runs: the library's own notice is enough.
     func testAChangeMadeWhileAMergeIsAppliedIsRecordedAfterIt() async throws {

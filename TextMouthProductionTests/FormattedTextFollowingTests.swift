@@ -8,8 +8,9 @@ import XCTest
 
 /// FR78's phase 2 in a hosted `WKWebView`, driven through the coordinator
 /// with made-up places and choices: Highlight each word, Move VoiceOver to
-/// the spoken paragraph, Play from VoiceOver's place, and Previous part and
-/// Next part in a chapter longer than the view shows at once.
+/// the spoken paragraph, Play from VoiceOver's place, Previous part and Next
+/// part in a chapter longer than the view shows at once, and the book shown
+/// one page at a time (FR95).
 ///
 /// "VoiceOver" here is the page's own focus, which VoiceOver's cursor
 /// follows, and the test's word for whether focus is in the view
@@ -319,6 +320,181 @@ final class FormattedTextFollowingTests: XCTestCase {
         XCTAssertEqual(host.coordinator.shown?.window.lowerBound, first.upperBound, "Return did not show the next part")
         XCTAssertEqual(window.keysNoViewTook, 0, "the page left Return to AppKit, which sounds the alert for it")
         XCTAssertFalse(host.coordinator.partButtonHasFocus, "the old page's button focus outlived its page")
+    }
+
+    // MARK: - One Page at a Time (FR95)
+
+    /// Two chapters of a book of four pages: page 2 begins in the middle of
+    /// the first chapter's second paragraph, page 3 with the second chapter,
+    /// after one without a word, and page 4 with its second paragraph.
+    private func pagedHost() -> FormattedTextHost {
+        let host = FormattedTextHost(chapters: [
+            Chapter(title: "Quay", text: "The ferry left at noon.\n\nHalf of them stayed below. The others stood at the rail."),
+            Chapter(title: "Blank", text: " \n"),
+            Chapter(title: "Island", text: "Nobody met the boat.\n\nThe road went up."),
+        ])
+        host.pages = BookPages(breaks: [
+            PageBreak(label: "1", chapterIndex: 0, characterOffset: 0),
+            PageBreak(label: "2", chapterIndex: 0, characterOffset: 52),
+            PageBreak(label: "3", chapterIndex: 2, characterOffset: 0),
+            PageBreak(label: "4", chapterIndex: 2, characterOffset: 22),
+        ])
+        return host
+    }
+
+    /// The words the page shows in its blocks, and each page break's name.
+    private func shownWords(in host: FormattedTextHost) async -> [String] {
+        let found = await host.script("""
+        return Array.from(document.querySelectorAll('[role=doc-pagebreak], [id^=b]'))
+          .map((element) => element.getAttribute('aria-label') || element.textContent.trim());
+        """)
+        return found as? [String] ?? []
+    }
+
+    /// The page turns as speech crosses into it, and holds still while
+    /// VoiceOver is in the text, as a chapter does.
+    func testThePageTurnsWithTheSpeechUnlessVoiceOverIsInTheText() async throws {
+        let host = pagedHost()
+        defer { host.takeDown() }
+        guard await host.load(place(3)) else { return }
+        XCTAssertEqual(host.coordinator.shown?.window, 0..<52)
+        var words = await shownWords(in: host)
+        XCTAssertEqual(words, ["Page 1", "The ferry left at noon.", "Half of them stayed below."])
+
+        // Within the page nothing loads.
+        host.coordinator.show(place(40))
+        var current = await host.coordinator.scriptState()["currentBlocks"] as? [String]
+        XCTAssertEqual(current, ["b1"])
+        XCTAssertEqual(host.settled.count, 1)
+
+        // Speech goes on to page 2 while VoiceOver is in the text: the page stays.
+        host.focusIsInView = true
+        host.coordinator.show(place(53))
+        current = await host.coordinator.scriptState()["currentBlocks"] as? [String]
+        XCTAssertEqual(current, [], "speech on another page was painted on this one")
+        XCTAssertEqual(host.settled.count, 1, "the page turned under VoiceOver")
+
+        // VoiceOver leaves: the page comes to the speech.
+        host.focusIsInView = false
+        guard await host.load(place(60)) else { return }
+        XCTAssertEqual(host.coordinator.shown?.window, 52..<host.chapters[0].text.utf16Length)
+        words = await shownWords(in: host)
+        XCTAssertEqual(words, ["Page 2", "The others stood at the rail."])
+
+        // Go to Spoken Passage turns the page whatever has focus.
+        host.focusIsInView = true
+        host.coordinator.show(place(25, chapter: 2))
+        XCTAssertEqual(host.settled.count, 2)
+        host.coordinator.goToSpokenPassage()
+        let turned = await host.wait { host.settled.count == 3 }
+        XCTAssertTrue(turned, "Go to Spoken Passage did not turn the page")
+        words = await shownWords(in: host)
+        XCTAssertEqual(words, ["Page 4", "The road went up."])
+        XCTAssertEqual(host.focusRequests, 1, "only Go to Spoken Passage asks for focus")
+    }
+
+    /// Next page and Previous page go through the pages, over the chapters'
+    /// ends and past a chapter without a word, and stand only where there is
+    /// a page to go to. They ask for no focus: where VoiceOver should go is
+    /// the user's to say.
+    func testNextPageAndPreviousPageGoThroughTheBookAndMoveNoFocus() async throws {
+        let host = pagedHost()
+        defer { host.takeDown() }
+        host.focusIsInView = true
+        guard await host.load(place(0)) else { return }
+        var buttons = await partButtons(in: host)
+        XCTAssertEqual(buttons, [false, true], "the book's first page has a page before it")
+        let title = await host.script("return document.getElementById(id).textContent", ["id": FormattedTextScript.nextPartID])
+        XCTAssertEqual(title as? String, "Next page")
+
+        let onward = ["The others stood at the rail.", "Nobody met the boat.", "The road went up."]
+        for expected in onward {
+            let loaded = await press(FormattedTextScript.nextPartID, in: host)
+            XCTAssertTrue(loaded, "Next page loaded nothing")
+            let words = await shownWords(in: host)
+            XCTAssertEqual(words.last, expected)
+        }
+        buttons = await partButtons(in: host)
+        XCTAssertEqual(buttons, [true, false], "the book's last page has a page after it")
+
+        for expected in onward.dropLast().reversed() + ["Half of them stayed below."] {
+            let loaded = await press(FormattedTextScript.previousPartID, in: host)
+            XCTAssertTrue(loaded, "Previous page loaded nothing")
+            let words = await shownWords(in: host)
+            XCTAssertEqual(words.last, expected)
+        }
+        XCTAssertEqual(host.focusRequests, 0, "a page turned by its button moved VoiceOver")
+        let active = await focused(in: host)
+        XCTAssertEqual(active, "")
+        XCTAssertTrue(host.played.isEmpty, "turning a page moved speech")
+    }
+
+    /// Choosing another amount shows it at once: around the paragraph
+    /// VoiceOver is on while it is in the text, and around the speech while
+    /// it is not. No focus moves.
+    func testChoosingHowMuchShowsKeepsThePlace() async throws {
+        let host = pagedHost()
+        defer { host.takeDown() }
+        let pages = host.pages
+        host.pages = nil
+        guard await host.load(place(3, chapter: 2)) else { return }
+        XCTAssertEqual(host.coordinator.shown?.window, 0..<39)
+
+        /// Makes the choice and waits for its page.
+        func choose(_ chosen: BookPages?) async -> Range<Int>? {
+            let before = host.settled.count
+            host.pages = chosen
+            host.coordinator.scopeChanged()
+            let settled = await host.wait { host.settled.count > before }
+            XCTAssertTrue(settled, "the choice loaded nothing")
+            return host.coordinator.shown?.window
+        }
+        // VoiceOver is on the chapter's second paragraph, speech in its first.
+        await moveVoiceOver(toBlock: 1, in: host)
+        host.focusIsInView = true
+        var window = await choose(pages)
+        XCTAssertEqual(window, 22..<39, "the page of VoiceOver's paragraph is not the one shown")
+        // Back to chapters, then to pages with VoiceOver elsewhere.
+        window = await choose(nil)
+        XCTAssertEqual(window, 0..<39)
+        host.focusIsInView = false
+        window = await choose(pages)
+        XCTAssertEqual(window, 0..<22, "the page of the speech is not the one shown")
+        XCTAssertEqual(host.focusRequests, 0)
+    }
+
+    /// A book read again may have other pages, or none any more, with the
+    /// same words. The text then shows what is there now, without waiting for
+    /// speech to move, but not under VoiceOver. A chapter's text that stayed
+    /// as it was still loads nothing.
+    func testABookReadAgainShowsItsNewPages() async throws {
+        let host = pagedHost()
+        defer { host.takeDown() }
+        guard await host.load(place(3)) else { return }
+
+        /// Gives the book `pages`, tells the coordinator of its new content,
+        /// and returns the window shown once `loads` pages have loaded.
+        func readAgain(_ pages: BookPages?, loads: Int) async -> Range<Int>? {
+            host.pages = pages
+            host.coordinator.contentChanged()
+            let settled = await host.wait { host.settled.count == loads }
+            XCTAssertTrue(settled, "the pages the book has now did not show")
+            return host.coordinator.shown?.window
+        }
+        var window = await readAgain(BookPages(breaks: [PageBreak(label: "2", chapterIndex: 0, characterOffset: 25)]), loads: 2)
+        XCTAssertEqual(window, 0..<25)
+        host.focusIsInView = true
+        window = await readAgain(nil, loads: 2)
+        XCTAssertEqual(window, 0..<25, "the page changed under VoiceOver")
+        host.focusIsInView = false
+        window = await readAgain(nil, loads: 3)
+        XCTAssertEqual(window, 0..<host.chapters[0].text.utf16Length)
+
+        // The same text and the same pages: nothing loads. The next load, of
+        // another chapter, is the fourth.
+        host.coordinator.contentChanged()
+        guard await host.load(place(0, chapter: 2)) else { return }
+        XCTAssertEqual(host.settled.count, 4, "a book read again with the same words and pages loaded its chapter again")
     }
 
     /// The part the person asked for is held as their own scroll is: under

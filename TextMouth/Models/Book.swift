@@ -124,6 +124,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         var localEndOfBookBehavior: String? = nil
         var localSkipForwardUnit: String? = nil
         var localSkipBackwardUnit: String? = nil
+        var formattedTextScope: String? = nil
         var manualSortOrder: Int? = nil
         var audioDuration: TimeInterval? = nil
         var audioAlbum: String? = nil
@@ -185,6 +186,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             c.localEndOfBookBehavior = localEndOfBookBehavior
             c.localSkipForwardUnit = localSkipForwardUnit
             c.localSkipBackwardUnit = localSkipBackwardUnit
+            c.formattedTextScope = formattedTextScope
             c.manualSortOrder = manualSortOrder
             c.audioDuration = audioDuration
             c.audioAlbum = audioAlbum
@@ -395,6 +397,15 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         get { storage.localSkipBackwardUnit }
         set { makeUnique(); storage.localSkipBackwardUnit = newValue }
         _modify { makeUnique(); yield &storage.localSkipBackwardUnit }
+    }
+    /// How much of the book's formatted text shows at once (FR95), as
+    /// `FormattedTextScope`'s raw value. Nil, or a value a later TextMouth
+    /// wrote, shows a chapter, and the value stays as it is until the
+    /// listener chooses another.
+    var formattedTextScope: String? {
+        get { storage.formattedTextScope }
+        set { makeUnique(); storage.formattedTextScope = newValue; storage.unknownKeys.unreadable["formattedTextScope"] = nil }
+        _modify { makeUnique(); yield &storage.formattedTextScope }
     }
     /// Manual sort order within folder (lower = earlier)
     var manualSortOrder: Int? {
@@ -736,7 +747,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// version knows can be listed (`knownKeyNames`) and tests can hold the
     /// hand-written encoder and decoder to them.
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case id, title, author, format, filePath, md5Hash, folderPath, dateAdded, lastOpened, readingPosition, bookmarks, totalWordCount, totalCharacterCount, tmbDirectoryName, sourceFilePath, lastPlaybackStarted, lastPlaybackStopped, localVoiceID, localWPM, localPitch, skippedHeadingIDs, skippedHeadings, waitingSkippedHeadings, localEndOfBookBehavior, localSkipForwardUnit, localSkipBackwardUnit, manualSortOrder, audioDuration, audioAlbum, audioGenre, audioYear, epubPublisher, epubPublicationDate, epubISBN, epubLanguage, epubIdentifier, epubVersion, cacheFormatVersion, contentIndexVersion, textCacheFingerprint, editedText, pageReaderVersion, metadataReaderVersion, handEdits, details, feedLink, brailleTable, brailleTableVersion, brailleTableOrigin, brailleFileCode, textEncoding, textEncodingSource, htmlReading, tableReading, webSource
+        case id, title, author, format, filePath, md5Hash, folderPath, dateAdded, lastOpened, readingPosition, bookmarks, totalWordCount, totalCharacterCount, tmbDirectoryName, sourceFilePath, lastPlaybackStarted, lastPlaybackStopped, localVoiceID, localWPM, localPitch, skippedHeadingIDs, skippedHeadings, waitingSkippedHeadings, localEndOfBookBehavior, localSkipForwardUnit, localSkipBackwardUnit, formattedTextScope, manualSortOrder, audioDuration, audioAlbum, audioGenre, audioYear, epubPublisher, epubPublicationDate, epubISBN, epubLanguage, epubIdentifier, epubVersion, cacheFormatVersion, contentIndexVersion, textCacheFingerprint, editedText, pageReaderVersion, metadataReaderVersion, handEdits, details, feedLink, brailleTable, brailleTableVersion, brailleTableOrigin, brailleFileCode, textEncoding, textEncodingSource, htmlReading, tableReading, webSource
     }
     /// The names of a row's keys that this version knows: every other member
     /// of a row is kept as it is (`unknownKeys`). Not private, so a test can
@@ -793,6 +804,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         try container.encodeIfPresent(storage.localEndOfBookBehavior, forKey: .localEndOfBookBehavior)
         try container.encodeIfPresent(storage.localSkipForwardUnit, forKey: .localSkipForwardUnit)
         try container.encodeIfPresent(storage.localSkipBackwardUnit, forKey: .localSkipBackwardUnit)
+        try container.encodeIfPresent(storage.formattedTextScope, forKey: .formattedTextScope)
         try container.encodeIfPresent(storage.manualSortOrder, forKey: .manualSortOrder)
         try container.encodeIfPresent(storage.audioDuration, forKey: .audioDuration)
         try container.encodeIfPresent(storage.audioAlbum, forKey: .audioAlbum)
@@ -851,6 +863,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             && lhs.storage.localEndOfBookBehavior == rhs.storage.localEndOfBookBehavior
             && lhs.storage.localSkipForwardUnit == rhs.storage.localSkipForwardUnit
             && lhs.storage.localSkipBackwardUnit == rhs.storage.localSkipBackwardUnit
+            && lhs.storage.formattedTextScope == rhs.storage.formattedTextScope
             && lhs.storage.manualSortOrder == rhs.storage.manualSortOrder
             && lhs.storage.audioDuration == rhs.storage.audioDuration
             && lhs.storage.audioAlbum == rhs.storage.audioAlbum
@@ -948,6 +961,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         localEndOfBookBehavior: String? = nil,
         localSkipForwardUnit: String? = nil,
         localSkipBackwardUnit: String? = nil,
+        formattedTextScope: String? = nil,
         manualSortOrder: Int? = nil,
         audioDuration: TimeInterval? = nil,
         audioAlbum: String? = nil,
@@ -1006,6 +1020,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         storage.localEndOfBookBehavior = localEndOfBookBehavior
         storage.localSkipForwardUnit = localSkipForwardUnit
         storage.localSkipBackwardUnit = localSkipBackwardUnit
+        storage.formattedTextScope = formattedTextScope
         storage.manualSortOrder = manualSortOrder
         storage.audioDuration = audioDuration
         storage.audioAlbum = audioAlbum
@@ -1049,7 +1064,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             switch key {
             case .localWPM, .localPitch, .skippedHeadings, .waitingSkippedHeadings, .handEdits, .details,
                  .brailleTable, .brailleTableVersion, .brailleFileCode, .brailleTableOrigin,
-                 .textEncoding, .textEncodingSource, .htmlReading, .tableReading, .webSource:
+                 .textEncoding, .textEncodingSource, .htmlReading, .tableReading, .webSource, .formattedTextScope:
                 unreadable[key.stringValue] = raw
             default: break
             }
@@ -1090,6 +1105,8 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         storage.localEndOfBookBehavior = try container.decodeIfPresent(String.self, forKey: .localEndOfBookBehavior)
         storage.localSkipForwardUnit = try container.decodeIfPresent(String.self, forKey: .localSkipForwardUnit)
         storage.localSkipBackwardUnit = try container.decodeIfPresent(String.self, forKey: .localSkipBackwardUnit)
+        // How the formatted text shows is never worth failing the library over.
+        storage.formattedTextScope = fields.optionalValue(.formattedTextScope) { $0 }
         storage.manualSortOrder = try container.decodeIfPresent(Int.self, forKey: .manualSortOrder)
         storage.audioDuration = try container.decodeIfPresent(TimeInterval.self, forKey: .audioDuration)
         storage.audioAlbum = try container.decodeIfPresent(String.self, forKey: .audioAlbum)
@@ -1544,7 +1561,8 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
                 localPitch: localPitch,
                 localEndOfBookBehavior: localEndOfBookBehavior,
                 localSkipForwardUnit: localSkipForwardUnit,
-                localSkipBackwardUnit: localSkipBackwardUnit
+                localSkipBackwardUnit: localSkipBackwardUnit,
+                formattedTextScope: formattedTextScope
             )
         }
         set {
@@ -1562,6 +1580,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             localEndOfBookBehavior = newValue.localEndOfBookBehavior
             localSkipForwardUnit = newValue.localSkipForwardUnit
             localSkipBackwardUnit = newValue.localSkipBackwardUnit
+            formattedTextScope = newValue.formattedTextScope
         }
     }
 
@@ -2054,6 +2073,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
                 localEndOfBookBehavior: localEndOfBookBehavior,
                 localSkipForwardUnit: localSkipForwardUnit,
                 localSkipBackwardUnit: localSkipBackwardUnit,
+                formattedTextScope: formattedTextScope,
                 manualSortOrder: manualSortOrder,
                 audioDuration: audioDuration,
                 cacheFormatVersion: cacheFormatVersion,
@@ -2125,6 +2145,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             localEndOfBookBehavior: state.localEndOfBookBehavior,
             localSkipForwardUnit: state.localSkipForwardUnit,
             localSkipBackwardUnit: state.localSkipBackwardUnit,
+            formattedTextScope: state.formattedTextScope,
             manualSortOrder: state.manualSortOrder,
             audioDuration: state.audioDuration,
             audioAlbum: metadata.audioAlbum,
