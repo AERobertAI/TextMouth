@@ -440,7 +440,164 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
         XCTAssertEqual(try Data(contentsOf: other), aac)
     }
 
+    // MARK: - A Stop During the Commit
+
+    /// A conversion that ends leaves no note for the next launch, and a note
+    /// stays while both files of a pair are there (FU107).
+    func testAConversionThatEndsLeavesNoNote() async throws {
+        let (world, _) = try makeWorld("MPEG-4 Note")
+        let (book, tracks) = try makeBookOfTracks(endingWith: "03.ogg", holding: Self.ogg, in: world)
+        let hidden = try writeConverted(from: tracks.appendingPathComponent("03.ogg"))
+        let journal = try XCTUnwrap(AudioConversionJournal.begin(for: book.id, [hidden], in: tracks))
+        let named = try ImportAudioConverter.givingFinalName(hidden)
+        journal.finishIfDone(in: tracks)
+        XCTAssertTrue(isNoted(book))
+        ImportAudioConverter.discard([named])
+        journal.finishIfDone(in: tracks)
+        XCTAssertFalse(isNoted(book))
+
+        let (elegy, _) = try makeElegy(in: world)
+        for converted in [book, elegy] {
+            let result = await convert(converted, in: world)
+            XCTAssertTrue(result.isConverted, converted.title)
+            XCTAssertFalse(isNoted(converted), converted.title)
+        }
+    }
+
+    /// TextMouth ends once the converted track has its name, before or after
+    /// the manifest names it and before the record does: the next launch puts
+    /// the book back as it was, and its next conversion takes the plain name
+    /// (FU107).
+    func testAConvertedTrackThatAStopLeftGoesAtTheNextLaunch() async throws {
+        let (world, _) = try makeWorld("MPEG-4 Stopped")
+        for isInManifest in [false, true] {
+            let (book, tracks) = try makeBookOfTracks(endingWith: "03.ogg", holding: Self.ogg, in: world)
+            let named = try stopConversion(of: tracks.appendingPathComponent("03.ogg"), in: tracks, of: book)
+            XCTAssertEqual(named.converted.lastPathComponent, "03.m4a")
+            if isInManifest { try ImportAudioConverter.renameTracks(of: [named], inManifestOf: tracks, bookID: nil) }
+
+            world.library.settleStoppedConversions()
+
+            XCTAssertEqual(OggTestFixtures.names(in: tracks), ["01.wav", "02.m4a", "03.ogg", "manifest.json"], "\(isInManifest)")
+            XCTAssertEqual(AudioManifest.read(inAudioFolder: tracks)?.manifest.order, ["03.ogg", "02.m4a", "01.wav"], "\(isInManifest)")
+            XCTAssertFalse(isNoted(book), "\(isInManifest)")
+            let result = await convert(book, in: world)
+            XCTAssertEqual(result, .converted(tracks: 2))
+            XCTAssertEqual(OggTestFixtures.names(in: tracks), ["01.wav", "02.m4a", "03.m4a", "manifest.json"], "\(isInManifest)")
+        }
+    }
+
+    /// A book of one file whose record named the converted one before the
+    /// library was saved goes back to the file the library names (FU107).
+    func testAConvertedFileThatAStopLeftGoesAtTheNextLaunch() async throws {
+        let (world, _) = try makeWorld("MPEG-4 Stopped Elegy")
+        let (book, file) = try makeElegy(in: world)
+        let named = try stopConversion(of: file, in: file.deletingLastPathComponent(), of: book)
+        var renamed = book
+        renamed.filePath = named.converted.path
+        LibraryPersistenceService.saveBookInfo(for: renamed)
+        LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
+
+        world.library.settleStoppedConversions()
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: named.converted.path))
+        XCTAssertEqual(try Data(contentsOf: file), Self.ogg)
+        XCTAssertEqual(try StoredBookRecord.read(from: book.tmbDirectory).info.metadata.originalFileName, "Elegy.ogg")
+        XCTAssertFalse(isNoted(book))
+    }
+
+    /// Only the very file TextMouth wrote goes, and only while the one it was
+    /// made from is there whole: a file of the listener's with the plain name,
+    /// a converted file changed since, and one whose source changed or went
+    /// all stay (FU107).
+    func testWhatIsNotProvenToBeALeftoverStays() async throws {
+        let files = FileManager.default
+        let changes: [(name: String, left: [String], act: (_ source: URL, _ converted: URL) throws -> Void)] = [
+            ("the listener's own file", ["03.m4a", "03.ogg"], { _, _ in }),
+            ("the converted file changed", ["03 2.m4a", "03.m4a", "03.ogg"], { try Data("edited".utf8).write(to: $1) }),
+            ("the source changed", ["03 2.m4a", "03.m4a", "03.ogg"], { source, _ in try Data("other".utf8).write(to: source) }),
+            ("the source went", ["03 2.m4a", "03.m4a"], { source, _ in try files.removeItem(at: source) }),
+        ]
+        let (world, aac) = try makeWorld("MPEG-4 Unproven")
+        for change in changes {
+            let (book, tracks) = try makeBookOfTracks(endingWith: "03.ogg", holding: Self.ogg, in: world)
+            let own = tracks.appendingPathComponent("03.m4a")
+            try aac.write(to: own)
+            let source = tracks.appendingPathComponent("03.ogg")
+            let named = try stopConversion(of: source, in: tracks, of: book)
+            XCTAssertEqual(named.converted.lastPathComponent, "03 2.m4a", change.name)
+            try change.act(source, named.converted)
+
+            world.library.settleStoppedConversions()
+
+            XCTAssertEqual(OggTestFixtures.names(in: tracks).filter { $0.hasPrefix("03") }, change.left, change.name)
+            XCTAssertEqual(try Data(contentsOf: own), aac, change.name)
+        }
+    }
+
+    /// While the book's record or manifest can't be read, nothing is known of
+    /// its files: all stay, and so does the note, for the next launch (FU107).
+    func testNothingGoesWhileTheRecordOrTheManifestCannotBeRead() async throws {
+        let (world, _) = try makeWorld("MPEG-4 Unread")
+        for isRecord in [true, false] {
+            let (book, tracks) = try makeBookOfTracks(endingWith: "03.ogg", holding: Self.ogg, in: world)
+            _ = try stopConversion(of: tracks.appendingPathComponent("03.ogg"), in: tracks, of: book)
+            let unread = isRecord ? TextMouthPaths.bookInfoPath(in: book.tmbDirectory) : tracks.appendingPathComponent("manifest.json")
+            let whole = try Data(contentsOf: unread)
+            try Data("{".utf8).write(to: unread)
+
+            world.library.settleStoppedConversions()
+
+            XCTAssertEqual(OggTestFixtures.names(in: tracks), ["01.wav", "02.m4a", "03.m4a", "03.ogg", "manifest.json"], "\(isRecord)")
+            XCTAssertTrue(isNoted(book), "\(isRecord)")
+
+            try whole.write(to: unread)
+            world.library.settleStoppedConversions()
+            XCTAssertEqual(OggTestFixtures.names(in: tracks), ["01.wav", "02.m4a", "03.ogg", "manifest.json"], "\(isRecord)")
+        }
+    }
+
+    /// TextMouth ends once the record names the converted track, before its
+    /// source went: the next launch moves the source among the kept originals,
+    /// so nothing converts it into the book a second time (FU107).
+    func testASourceThatAStopLeftIsKeptAsAnOriginal() async throws {
+        let (world, _) = try makeWorld("MPEG-4 Stopped Late")
+        let (book, tracks) = try makeBookOfTracks(endingWith: "03.ogg", holding: Self.ogg, in: world)
+        let hidden = try writeConverted(from: tracks.appendingPathComponent("03.ogg"))
+        _ = AudioConversionJournal.begin(for: book.id, [hidden], in: tracks)
+        XCTAssertNotNil(try LibraryViewModel.commitTracks([hidden], of: book, folder: tracks))
+
+        world.library.settleStoppedConversions()
+
+        XCTAssertEqual(OggTestFixtures.names(in: tracks), ["01.wav", "02.m4a", "03.m4a", "manifest.json"])
+        let kept = ImportAudioConverter.keptOriginals(inPackage: book.tmbDirectory)
+        XCTAssertEqual(try kept.map { try Data(contentsOf: $0) }, [Self.ogg])
+        XCTAssertFalse(isNoted(book))
+    }
+
     // MARK: - Fixtures
+
+    /// Leaves `book`, whose audio is in `base`, as a stop just after the file
+    /// made from `source` took its name does, and returns the two files.
+    private func stopConversion(of source: URL, in base: URL, of book: Book) throws -> ImportAudioConverter.Conversion {
+        let hidden = try writeConverted(from: source)
+        XCTAssertNotNil(AudioConversionJournal.begin(for: book.id, [hidden], in: base))
+        return try ImportAudioConverter.givingFinalName(hidden)
+    }
+
+    /// Writes a converted file for `source` beside it, under a hidden name.
+    private func writeConverted(from source: URL) throws -> ImportAudioConverter.Conversion {
+        let hidden = source.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString)\(ImportAudioConverter.temporarySuffix)")
+        try Data("converted".utf8).write(to: hidden)
+        return ImportAudioConverter.Conversion(
+            source: source, converted: hidden, duration: 1, secondsTaken: 1, bytesBefore: 1, bytesAfter: 1, bitRate: nil
+        )
+    }
+
+    /// Whether a conversion of `book` is noted for the next launch.
+    private func isNoted(_ book: Book) -> Bool {
+        AudioConversionJournal.leftovers().contains { $0.record.bookID == book.id }
+    }
 
     /// "Elegy", a book of one Ogg file, which takes a new name when it is
     /// converted, and that file.

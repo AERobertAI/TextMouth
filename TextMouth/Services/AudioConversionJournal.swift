@@ -1,0 +1,216 @@
+import Foundation
+import TextMouthBase
+import TextMouthParsers
+
+// MARK: - A Converted File Never Stays Beside Its Source (FU107)
+
+/// What this device notes of the conversion of a library book (B06) before
+/// the converted files take their names beside the files they were made from,
+/// until one of each two is gone.
+///
+/// iOS may end an app that left the screen, and a Mac can lose power, while
+/// both are there. A converted file that the book's record doesn't name would
+/// stay for good, and count as a track of its own once the folder is read
+/// again; so would a source whose converted file the book plays by then.
+/// Nothing in the package tells such a file from one the listener put there,
+/// so the next launch goes by this note
+/// (`LibraryViewModel.settleStoppedConversions(access:)`): a file counts as
+/// TextMouth's own only while its size and its time, to the nanosecond, are
+/// those of the file TextMouth wrote.
+struct AudioConversionJournal: Sendable {
+    /// One file of the book, and the one made from it.
+    struct File: Codable, Equatable, Sendable {
+        /// The source's path from the folder of the book's audio.
+        var source: String
+        /// The source as it was converted.
+        var sourceStamp: FileStamp
+        /// The converted file, whose stamp its new name leaves as it is.
+        var convertedStamp: FileStamp
+    }
+
+    /// The note, as it is kept in JSON.
+    struct Record: Codable, Equatable, Sendable {
+        var bookID: UUID
+        var files: [File]
+    }
+
+    /// Where the note is kept.
+    let url: URL
+    let record: Record
+
+    // MARK: Beginning and Finishing
+
+    /// Notes `conversions` of the book `bookID`, whose converted files are
+    /// about to take their names, in a file of its own in `folder`; `base` is
+    /// the folder of the book's audio. Nil when that can't be written, which
+    /// only the debug log says: a stop in the next moment could then leave a
+    /// file behind, as it did before there were notes.
+    static func begin(
+        for bookID: UUID,
+        _ conversions: [ImportAudioConverter.Conversion],
+        in base: URL,
+        folder: URL = MachineLocalPaths.conversionJournals
+    ) -> AudioConversionJournal? {
+        let files = conversions.compactMap { conversion -> File? in
+            guard let source = FileStamp(of: conversion.source), let converted = FileStamp(of: conversion.converted) else { return nil }
+            return File(
+                source: AudioBookParser.relativeName(of: conversion.source, in: base), sourceStamp: source, convertedStamp: converted
+            )
+        }
+        let journal = AudioConversionJournal(
+            url: folder.appendingPathComponent(UUID().uuidString).appendingPathExtension("json"),
+            record: Record(bookID: bookID, files: files)
+        )
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try JSONEncoder().encode(journal.record).write(to: journal.url, options: .atomic)
+            return journal
+        } catch {
+            DiagnosticLog.event(.storage, "CONVERSION_NOT_NOTED: \(LibraryViewModel.loggable(error))")
+            return nil
+        }
+    }
+
+    /// Removes the note once no source is left beside its converted file in
+    /// `base`: the book plays the converted files and the sources are gone,
+    /// or the other way round. Until then the next launch needs it.
+    func finishIfDone(in base: URL) {
+        if pairs(in: base).isEmpty { try? FileManager.default.removeItem(at: url) }
+    }
+
+    /// Every note in `folder`; none when there is no such folder.
+    static func leftovers(in folder: URL = MachineLocalPaths.conversionJournals) -> [AudioConversionJournal] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return names.sorted().compactMap { name in
+            let url = folder.appendingPathComponent(name)
+            guard let data = try? Data(contentsOf: url),
+                  let record = try? JSONDecoder().decode(Record.self, from: data) else { return nil }
+            return AudioConversionJournal(url: url, record: record)
+        }
+    }
+
+    // MARK: Settling
+
+    /// Each source in `base` and the file made from it, while both are there
+    /// just as they were noted.
+    private func pairs(in base: URL) -> [ImportAudioConverter.Conversion] {
+        record.files.compactMap { file in
+            let source = base.appendingPathComponent(file.source)
+            guard FileStamp(of: source) == file.sourceStamp,
+                  let converted = Self.convertedFile(beside: source, file.convertedStamp) else { return nil }
+            return ImportAudioConverter.Conversion(
+                source: source, converted: converted, duration: 0, secondsTaken: 0,
+                bytesBefore: file.sourceStamp.byteCount, bytesAfter: file.convertedStamp.byteCount, bitRate: nil
+            )
+        }
+    }
+
+    /// The file beside `source` that has the stamp `stamp` under one of the
+    /// names its converted file can have taken
+    /// (`ImportAudioConverter.givingFinalName(_:)`): "03.m4a", or, when others
+    /// had that and the next, "03 2.m4a", "03 3.m4a", ….
+    private static func convertedFile(beside source: URL, _ stamp: FileStamp) -> URL? {
+        let stem = source.deletingPathExtension().lastPathComponent
+        var number = 1
+        while true {
+            let name = ImportAudioConverter.candidateName(stem: stem, number: number)
+            let file = source.deletingLastPathComponent().appendingPathComponent(name)
+            guard let found = FileStamp(of: file) else { return nil }
+            if found == stamp { return file }
+            number += 1
+        }
+    }
+
+    /// Makes one file of each two that a stop left in the package of `book`,
+    /// the row of the note's book, by which of them the book plays:
+    ///
+    /// - The source: the converted file is removed, once the manifest and the
+    ///   record name the source again.
+    /// - The converted file: the source is moved among the package's kept
+    ///   originals, whatever Settings says, so nothing the listener had goes.
+    /// - Both, or neither, as once something else has changed the book: both
+    ///   files stay, and so does everything that isn't as it was noted.
+    /// - Throws: Why nothing is known, or something could not be done, now:
+    ///   the book's files are in the cloud, or its record or manifest can't be
+    ///   read. The note is then needed again.
+    @MainActor
+    func settle(_ book: Book, access: MaintenanceFileAccess) throws {
+        try access.requireOnThisMac(book, reading: [.content, .record])
+        let package = book.tmbDirectory
+        let isFolder = try book.bookFileURL.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true
+        let base = isFolder ? book.bookFileURL : book.bookFileURL.deletingLastPathComponent()
+        let index = try recorded(package, access).contentIndex
+        if isFolder, index == nil { throw CocoaError(.fileReadCorruptFile) }
+
+        /// Whether the book plays the file at `url`.
+        func isPlayed(_ url: URL) -> Bool {
+            guard isFolder else { return url.lastPathComponent == book.bookFileURL.lastPathComponent }
+            return index?.renamingAudioFiles([AudioBookParser.relativeName(of: url, in: base): ""]) != index
+        }
+        let both = pairs(in: base)
+        let strays = both.filter { isPlayed($0.source) && !isPlayed($0.converted) }
+        let replaced = both.filter { isPlayed($0.converted) && !isPlayed($0.source) }
+
+        if isFolder, !strays.isEmpty {
+            guard try ImportAudioConverter.renameTracks(of: strays.map(\.reversed), inManifestOf: base, bookID: book.id) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+        } else if let stray = strays.first {
+            // The record is written before library.json, which the row is from.
+            if try recorded(package, access).metadata.originalFileName == stray.converted.lastPathComponent {
+                LibraryPersistenceService.saveBookInfo(for: book)
+                LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
+            }
+            guard try recorded(package, access).metadata.originalFileName != stray.converted.lastPathComponent else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+        }
+        for stray in strays {
+            let path = AudioEditPackage.path(of: stray.converted, in: package)
+            try FileManager.default.removeItem(at: stray.converted)
+            StoreFetch.noteDeleted([path].compactMap { $0 }, in: package)
+        }
+        for conversion in replaced {
+            let path = AudioEditPackage.path(of: conversion.source, in: package)
+            try ImportAudioConverter.keepSources(of: [conversion], from: base, inPackage: package)
+            StoreFetch.noteDeleted(
+                [path].compactMap { $0 }, replacedBy: AudioEditPackage.path(of: conversion.converted, in: package) ?? "", in: package
+            )
+        }
+        try FileManager.default.removeItem(at: url)
+        DiagnosticLog.event(
+            .storage,
+            "CONVERSION_SETTLED: \(book.title): a stop left \(strays.count) converted file(s), removed, and \(replaced.count) original(s), kept"
+        )
+    }
+
+    /// The record in `package`, as it is on the disk now.
+    private func recorded(_ package: URL, _ access: MaintenanceFileAccess) throws -> BookInfo {
+        try access.read(TextMouthPaths.bookInfoPath(in: package)) { try BookInfo.load(from: package) }
+    }
+}
+
+// MARK: - At Launch
+
+extension LibraryViewModel {
+    /// Settles the conversions a stop left half-way (`AudioConversionJournal`)
+    /// before any other launch pass, or any reader, looks at the books: on the
+    /// calling thread, as `settleStoppedRereads(access:)` does. With no note,
+    /// as at nearly every launch, it only lists one folder of this device's
+    /// own. A note of a book this library doesn't hold waits for the library
+    /// that does.
+    func settleStoppedConversions(access: MaintenanceFileAccess = .live) {
+        for journal in AudioConversionJournal.leftovers() {
+            // One under way, as when another library opens, isn't a leftover.
+            guard let row = bookByID(journal.record.bookID), !oggConversion.isConverting(row.id) else { continue }
+            let boundary = StorageBoundary.shared
+            do {
+                try boundary.perform(.audioEditing) { _ in
+                    try journal.settle(boundary.rebasedToCurrent(row), access: access)
+                }
+            } catch {
+                DiagnosticLog.event(.storage, "CONVERSION_NOT_SETTLED: \(row.title): \(Self.loggable(error))")
+            }
+        }
+    }
+}

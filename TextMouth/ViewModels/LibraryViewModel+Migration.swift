@@ -649,7 +649,9 @@ extension LibraryViewModel {
     /// the calling thread, each re-read from Book Information that a stop
     /// left half-way has its book put back as it was, unless its record
     /// already holds the new reading (`settleStoppedRereads(access:)`,
-    /// `RereadJournal`). Then each pass on a
+    /// `RereadJournal`), and each conversion of audio that a stop left with a
+    /// converted file beside its source is settled
+    /// (`settleStoppedConversions(access:)`). Then each pass on a
     /// background queue: first, once for each library, the titles and
     /// authors edited by hand before FR17 kept in their books' manifests,
     /// queued at once on the manifest sessions' queue, so it comes before
@@ -676,6 +678,8 @@ extension LibraryViewModel {
         // A re-read a stop left half-way is settled first, here and now,
         // before any pass or reader looks at its book's text (FR33's review).
         settleStoppedRereads(access: access)
+        // So is a conversion that was stopped as its files took their places (FU107).
+        settleStoppedConversions(access: access)
         keepHandEditedTitlesInManifestsOnce(access: access)
         // Ogg audio is converted to AAC beside the other passes, a book at a
         // time, since a large book takes minutes (B06).

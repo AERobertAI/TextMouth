@@ -398,7 +398,8 @@ extension LibraryViewModel {
     /// (`retireSources(of:from:book:)`). A single file's book takes the .m4a
     /// as its file, as a save in the audio editor does. A conversion stopped
     /// before the commit leaves the book as it was, and the files it left are
-    /// removed when the book is converted again.
+    /// removed when the book is converted again; what a stop during the commit
+    /// leaves is settled at the next launch (`AudioConversionJournal`).
     ///
     /// A file with one of MPEG-4's names keeps it instead (B88): its
     /// converted file takes its place, so nothing about the book changes
@@ -493,9 +494,12 @@ extension LibraryViewModel {
         }
         var committed = OggBookConversionResult.noOggAudio
         if !renamed.isEmpty {
+            // Noted until only one of each two files is left: TextMouth may end before that (FU107).
+            let journal = await OffMainWork.run { [renamed] in AudioConversionJournal.begin(for: bookID, renamed, in: container) }
             committed = isFolder
                 ? await commitConvertedTracks(renamed, of: book, folder: bookURL)
                 : await commitConvertedFile(renamed, of: book)
+            await OffMainWork.run { journal?.finishIfDone(in: container) }
             // The files that keep their names may still fail (FU107).
             if committed.isConverted { oggConversion.noteChange(of: bookID) }
         }
