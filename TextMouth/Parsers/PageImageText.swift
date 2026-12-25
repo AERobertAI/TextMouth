@@ -141,13 +141,14 @@ package enum PageImageText {
     ///   (B252). It then keeps any letter it has: a PDF page's own text can
     ///   hide that a few words of its picture are missing.
     package static func lettersMissed(by text: String, of earlier: String, isUnread: Bool = false) -> Int? {
-        /// How many letters and digits `text` has.
-        func letters(in text: String) -> Int { text.count(where: { $0.isLetter || $0.isNumber }) }
         let before = letters(in: earlier), missed = before - letters(in: text)
         if isUnread { return before > 0 ? max(missed, 0) : nil }
         guard 20 * missed > before, !PageScripts.othersAre(in: text) || PageScripts.othersAre(in: earlier) else { return nil }
         return missed
     }
+
+    /// How many letters and digits `text` has.
+    static func letters(in text: String) -> Int { text.count(where: { $0.isLetter || $0.isNumber }) }
 
     // MARK: - The Book's Markdown
 

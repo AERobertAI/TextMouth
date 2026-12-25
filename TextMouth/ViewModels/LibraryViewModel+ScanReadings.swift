@@ -12,17 +12,21 @@ extension LibraryViewModel {
     /// What the reader that opened the book `bookID` is to ask about its
     /// pages: which text it is to have, when a new reading waits for that
     /// (B225), or whether to read them again, when an older reading made its
-    /// text. Nil when there is nothing to ask, as while other work reads the book.
+    /// text. Nil when there is nothing to ask, as while other work reads the
+    /// book, which may leave another question.
     ///
     /// Asked once for each better reading: a PDF whose pages have their own
     /// text has nothing to gain, and is stamped here so that it isn't looked
     /// at again.
     func scanQuestion(about bookID: UUID, access: MaintenanceFileAccess = .live) async -> ScanQuestion? {
+        guard textRereads.scansBeingRead[bookID] == nil, !textRereads.isReadingAgain(bookID), !isExtracting else { return nil }
         if let poorer = await poorerPagesQuestion(about: bookID, access: access) { return .lessText(poorer) }
-        guard textRereads.scansBeingRead[bookID] == nil, !textRereads.isReadingAgain(bookID), !isExtracting,
-              let book = bookByID(bookID), PageReaderVersions.offersBetterReading(of: book) else { return nil }
+        guard let book = bookByID(bookID), PageReaderVersions.offersBetterReading(of: book) else { return nil }
         let isScan = await OffMainWork.run(on: .global(qos: .utility)) {
-            Self.holdsItsReading(book, access: access) ? PDFTextParser.isScan(at: book.bookFileURL) : nil
+            let cache = MarkdownCacheService.cacheURL(for: book)
+            guard Self.holdsItsReading(book, access: access),
+                  let text = try? access.read(cache, { try String(contentsOf: cache, encoding: .utf8) }) else { return Bool?.none }
+            return PDFTextParser.isScan(at: book.bookFileURL, readAs: text)
         }
         if isScan == false { await leaveScan(bookID, access: access) }
         return isScan == true ? .readAgain : nil

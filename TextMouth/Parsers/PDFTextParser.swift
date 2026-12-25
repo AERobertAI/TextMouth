@@ -324,19 +324,23 @@ package enum PDFTextParser {
         return PageReading(markdown: recognition.lines.map(\.text).joined(separator: "\n"), diagnosis: diagnosis)
     }
 
-    /// Whether the PDF at `url` is a scan: at least half of its pages, of up
-    /// to two dozen looked at from its first to its last, have no text of
-    /// their own, so that text recognition reads them (FU98). Recognizes
-    /// nothing. Nil when the PDF can't be opened.
-    package static func isScan(at url: URL) -> Bool? {
-        guard let document = UnlockedSources.openPDF(at: url), !document.isLocked, document.pageCount > 0 else { return nil }
-        let looked = Array(stride(from: 0, to: document.pageCount, by: (document.pageCount + 23) / 24))
-        let scanned = looked.count { index in
-            autoreleasepool {
-                document.page(at: index).map { embeddedLines(of: $0, detectsHeadings: false).isEmpty } ?? false
-            }
+    /// Whether the PDF at `url`, whose book has the text `markdown`, is a scan:
+    /// at least half of the letters on its pages there came from text
+    /// recognition, and not from the PDF's own text (FU98). Looks at up to two
+    /// dozen pages, from the first to the last that has text, and recognizes
+    /// nothing. So a blank page tells nothing, and a page number or a stamp
+    /// printed over a scanned page doesn't hide that it is one.
+    /// Nil when the PDF can't be opened, or `markdown` isn't a text of its pages.
+    package static func isScan(at url: URL, readAs markdown: String) -> Bool? {
+        let texts = PageImageText.pageTexts(in: markdown)
+        guard let document = UnlockedSources.openPDF(at: url), !document.isLocked, document.pageCount == texts.count else { return nil }
+        let read = texts.indices.filter { !texts[$0].isEmpty }
+        var letters = (read: 0, own: 0)
+        for place in stride(from: 0, to: read.count, by: max(1, (read.count + 23) / 24)) {
+            letters.read += PageImageText.letters(in: texts[read[place]])
+            letters.own += autoreleasepool { PageImageText.letters(in: document.page(at: read[place])?.string ?? "") }
         }
-        return scanned * 2 >= looked.count
+        return letters.own * 2 <= letters.read
     }
 
     /// The page's embedded text as the lines the paragraph joiner reads,
