@@ -49,6 +49,11 @@ package struct XMLElementIndex {
         entriesByLocalName = entries
     }
 
+    /// Every `id` an element of the document has.
+    var ids: Set<String> {
+        Set(entriesByLocalName.values.joined().compactMap { $0.element.attribute(forName: "id")?.stringValue })
+    }
+
     /// The elements whose local name is `name`, in document order: what
     /// `//*[local-name()='name']` returns.
     package func elements(named name: String) -> [XMLElement] {

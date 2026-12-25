@@ -761,6 +761,10 @@ package enum EPUBParser {
                 metadataNode.addChild(newDublinCoreElement("date", holding: metadata.publicationDate, for: metadataNode))
             }
 
+            if let series = metadata.seriesToWrite {
+                apply(seriesEdits(for: series, in: XMLElementIndex(doc)), to: doc, metadata: metadataElement(in: doc))
+            }
+
             return doc.xmlString(options: [.nodePrettyPrint])
         }
     }

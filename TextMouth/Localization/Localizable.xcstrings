@@ -212684,157 +212684,157 @@
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "يكتب العنوان والمؤلف والناشر والتاريخ في نسخة المكتبة من هذا الكتاب."
+            "value" : "يكتب العنوان والمؤلف والناشر والتاريخ والسلسلة في نسخة المكتبة من هذا الكتاب."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "শিরোনাম, লেখক, প্রকাশক ও তারিখ এই বইয়ের লাইব্রেরি-কপিতে লেখে।"
+            "value" : "শিরোনাম, লেখক, প্রকাশক, তারিখ ও সিরিজ এই বইয়ের লাইব্রেরি-কপিতে লেখে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Schreibt Titel, Autor, Verlag und Datum in die Bibliothekskopie dieses Buchs."
+            "value" : "Schreibt Titel, Autor, Verlag, Datum und Reihe in die Bibliothekskopie dieses Buchs."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Writes the title, author, publisher, and date into the library's copy of this book."
+            "value" : "Writes the title, author, publisher, date, and series into the library's copy of this book."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Escribe el título, el autor, la editorial y la fecha en la copia que la biblioteca guarda de este libro."
+            "value" : "Escribe el título, el autor, la editorial, la fecha y la serie en la copia que la biblioteca guarda de este libro."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "عنوان، نویسنده، ناشر و تاریخ را در نسخه کتابخانه‌ای این کتاب می‌نویسد."
+            "value" : "عنوان، نویسنده، ناشر، تاریخ و مجموعه را در نسخه کتابخانه‌ای این کتاب می‌نویسد."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Écrit le titre, l’auteur, l’éditeur et la date dans la copie de ce livre de la bibliothèque."
+            "value" : "Écrit le titre, l’auteur, l’éditeur, la date et la série dans la copie de ce livre de la bibliothèque."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "כותב את שם היצירה, המחבר, המוציא לאור והתאריך לעותק הספרייה של ספר זה."
+            "value" : "כותב את שם היצירה, המחבר, המוציא לאור, התאריך והסדרה לעותק הספרייה של ספר זה."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "शीर्षक, लेखक, प्रकाशक और तिथि को इस पुस्तक की लाइब्रेरी वाली प्रति में लिखता है।"
+            "value" : "शीर्षक, लेखक, प्रकाशक, तिथि और श्रृंखला को इस पुस्तक की लाइब्रेरी वाली प्रति में लिखता है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Menulis judul, penulis, penerbit, dan tanggal ke salinan buku ini di pustaka."
+            "value" : "Menulis judul, penulis, penerbit, tanggal, dan seri ke salinan buku ini di pustaka."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Scrive titolo, autore, editore e data nella copia di questo libro nella libreria."
+            "value" : "Scrive titolo, autore, editore, data e serie nella copia di questo libro nella libreria."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "タイトル、著者、出版社、日付を、このブックのライブラリ内のコピーに書き込みます。"
+            "value" : "タイトル、著者、出版社、日付、シリーズを、このブックのライブラリ内のコピーに書き込みます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "제목, 저자, 출판사, 날짜를 이 책의 보관함 사본에 씁니다."
+            "value" : "제목, 저자, 출판사, 날짜, 시리즈를 이 책의 보관함 사본에 씁니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Schrijft de titel, auteur, uitgever en datum in de kopie van dit boek in de bibliotheek."
+            "value" : "Schrijft de titel, auteur, uitgever, datum en serie in de kopie van dit boek in de bibliotheek."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zapisuje tytuł, autora, wydawcę i datę w kopii tej książki w bibliotece."
+            "value" : "Zapisuje tytuł, autora, wydawcę, datę i serię w kopii tej książki w bibliotece."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Escreve o título, o autor, a editora e a data na cópia deste livro na biblioteca."
+            "value" : "Escreve o título, o autor, a editora, a data e a série na cópia deste livro na biblioteca."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Записывает название, автора, издателя и дату в копию этой книги в библиотеке."
+            "value" : "Записывает название, автора, издателя, дату и серию в копию этой книги в библиотеке."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Skriver titel, författare, utgivare och datum till bibliotekets kopia av den här boken."
+            "value" : "Skriver titel, författare, utgivare, datum och serie till bibliotekets kopia av den här boken."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "เขียนชื่อเรื่อง ผู้แต่ง สำนักพิมพ์ และวันที่ลงในสำเนาหนังสือเล่มนี้ในไลบรารี"
+            "value" : "เขียนชื่อเรื่อง ผู้แต่ง สำนักพิมพ์ วันที่ และชุดหนังสือลงในสำเนาหนังสือเล่มนี้ในไลบรารี"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Kitap adını, yazarı, yayıncıyı ve tarihi bu kitabın kitaplıktaki kopyasına yazar."
+            "value" : "Kitap adını, yazarı, yayıncıyı, tarihi ve seriyi bu kitabın kitaplıktaki kopyasına yazar."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Записує назву, автора, видавця й дату в копію цієї книги в бібліотеці."
+            "value" : "Записує назву, автора, видавця, дату й серію в копію цієї книги в бібліотеці."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "عنوان، مصنف، ناشر اور تاریخ اس کتاب کی لائبریری والی کاپی میں لکھتا ہے۔"
+            "value" : "عنوان، مصنف، ناشر، تاریخ اور سلسلہ اس کتاب کی لائبریری والی کاپی میں لکھتا ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ghi tiêu đề, tác giả, nhà xuất bản và ngày vào bản sao của thư viện cho sách này."
+            "value" : "Ghi tiêu đề, tác giả, nhà xuất bản, ngày và bộ sách vào bản sao của thư viện cho sách này."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "将书名、作者、出版者和日期写入资料库中此图书的副本。"
+            "value" : "将书名、作者、出版者、日期和系列写入资料库中此图书的副本。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "將書名、作者、出版者與日期寫入書庫中此書的副本。"
+            "value" : "將書名、作者、出版者、日期與系列寫入書庫中此書的副本。"
           }
         }
       }
     },
     "epubMetadataSave.writeBackToggleTitle" : {
-      "comment" : "Label of the metadata editor's switch that also writes the edited title, author, publisher and date into the library's own copy of the book's EPUB file.",
+      "comment" : "Label of the metadata editor's switch that also writes the edited title, author, publisher, date and series into the library's own copy of the book's EPUB file.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {

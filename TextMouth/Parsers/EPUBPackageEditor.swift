@@ -281,7 +281,8 @@ package enum EPUBPackageEditor {
     }
 
     /// The package document `package` with `metadata`'s title, author,
-    /// publisher, and publication date in it, and every other byte as it
+    /// publisher, publication date, and, when it says one, series
+    /// (`EPUBParser.seriesEdits`) in it, and every other byte as it
     /// was. A value the document already reads as, apart from the white
     /// space around it, is left exactly as written, so a save that changed
     /// nothing returns `document` itself.
@@ -311,13 +312,16 @@ package enum EPUBPackageEditor {
     ///   the result does not read back as written.
     package static func edited(_ document: Data, file: String, taking metadata: EPUBMetadata) throws -> Data {
         let text = try EPUBParser.decodedText(document)
-        let changes = try EPUBParser.readingXML(text, file: file) { plan(for: metadata, in: $0) }
-        guard !changes.isEmpty else { return document }
+        let (changes, series) = try EPUBParser.readingXML(text, file: file) { tree in
+            (plan(for: metadata, in: tree),
+             metadata.seriesToWrite.map { EPUBParser.seriesEdits(for: $0, in: XMLElementIndex(tree)) } ?? [])
+        }
+        guard !changes.isEmpty || !series.isEmpty else { return document }
 
         let markup = try PackageMarkup(Array(document))
         let writing = TextWriting(keepsUnicode: declaresUTF8(markup.bytes) && String(data: document, encoding: .utf8) != nil)
-        let (spliced, written) = try splices(for: changes, in: markup, writing: writing)
-        guard !written.isEmpty else { return document }
+        let (spliced, written) = try splices(for: changes, series: series, in: markup, writing: writing)
+        guard !spliced.isEmpty else { return document }
         let result = Data(apply(spliced, to: markup.bytes))
 
         // Nothing is written unless the tree reader finds every value where
@@ -325,6 +329,7 @@ package enum EPUBPackageEditor {
         let resultText = try EPUBParser.decodedText(result)
         let readsBack = try EPUBParser.readingXML(resultText, file: file) { document in
             let index = XMLElementIndex(document)
+            if let wanted = metadata.seriesToWrite, !series.isEmpty, !EPUBParser.packageNames(wanted, in: index) { return false }
             return written.allSatisfy { change in
                 let elements = index.elements(named: change.name)
                 // A new element is the last of its name; a changed one is
@@ -487,13 +492,15 @@ package enum EPUBPackageEditor {
     ///   on which element is which is proved afterwards, by reading the
     ///   result back.)
     static func splices(
-        for changes: [Change], in markup: PackageMarkup, writing: TextWriting
+        for changes: [Change], series: [SeriesEdit] = [], in markup: PackageMarkup, writing: TextWriting
     ) throws -> (splices: [Splice], written: [Change]) {
         typealias Ascii = PackageMarkup.Ascii
         var splices: [Splice] = []
         var written: [Change] = []
         // The new elements, in the order planned, which go in together.
         var added: [Change] = []
+        // Those of `series`, already written out.
+        var addedMetas: [[UInt8]] = []
 
         for change in changes {
             guard let ordinal = change.ordinal else {
@@ -504,20 +511,53 @@ package enum EPUBPackageEditor {
             guard named.indices.contains(ordinal) else {
                 throw EPUBParserError.writeFailed("The package document's elements could not be located") // l10n: no (a parser's damage reason)
             }
-            let element = named[ordinal].element
-            let content = writing.content(change.value)
-            if !element.isEmptyTag {
-                splices.append(Splice(range: element.startTagEnd..<element.contentEnd, replacement: content))
-            } else if !content.isEmpty {
-                // `<dc:date/>` becomes `<dc:date>…</dc:date>`: its `/>` is
-                // replaced, and everything before it kept.
-                let replacement = [Ascii.greater] + content + endTag(element.qualifiedName)
-                splices.append(Splice(range: (element.startTagEnd - 2)..<element.startTagEnd, replacement: replacement))
+            if let splice = contentSplice(writing.content(change.value), into: named[ordinal].element) {
+                splices.append(splice)
             }
             written.append(change)
         }
 
-        if !added.isEmpty, let metadata = markup.elements(named: "metadata").first {
+        let metas = markup.elements(named: "meta")
+        let metadata = markup.elements(named: "metadata").first
+        for edit in series {
+            if case .add(let attributes, let text) = edit {
+                if let metadata {
+                    // A new meta element is named as the metadata element is.
+                    let prefix = metadata.element.qualifiedName.split(separator: Ascii.colon).dropLast().first
+                    let qualified = prefix.map { Array($0) + [Ascii.colon] } ?? []
+                    addedMetas.append(metaElement(qualified + Array("meta".utf8), attributes, text: text, writing: writing))
+                }
+                continue
+            }
+            let place: Int
+            switch edit {
+            case .setText(let meta, _), .setContent(let meta, _, _), .identify(let meta, _), .remove(let meta): place = meta
+            case .add: continue
+            }
+            guard metas.indices.contains(place) else {
+                throw EPUBParserError.writeFailed("The package document's elements could not be located") // l10n: no (a parser's damage reason)
+            }
+            let element = metas[place].element
+            switch edit {
+            case .setText(_, let text):
+                if let splice = contentSplice(writing.content(text), into: element) { splices.append(splice) }
+            case .setContent(_, let name, let value):
+                let attributes = [MetaAttribute(name: "name", value: name), MetaAttribute(name: "content", value: value)]
+                splices.append(Splice(
+                    range: element.start..<end(of: element, in: markup),
+                    replacement: metaElement(element.qualifiedName, attributes, text: nil, writing: writing)
+                ))
+            case .identify(_, let id):
+                let at = element.startTagEnd - (element.isEmptyTag ? 2 : 1)
+                splices.append(Splice(range: at..<at, replacement: Array(" id=\"\(id)\"".utf8)))
+            case .remove:
+                splices.append(Splice(range: lineRange(of: element, in: markup), replacement: []))
+            case .add:
+                break
+            }
+        }
+
+        if !added.isEmpty || !addedMetas.isEmpty, let metadata {
             let name = newElementName(in: markup.namespacesInScope(ofElementAt: metadata.index))
             // The declaration a new start tag carries when the document
             // gives Dublin Core no name of its own there.
@@ -527,7 +567,7 @@ package enum EPUBPackageEditor {
                 return [Ascii.less] + qualified + Array(declaration.utf8) + [Ascii.greater]
                     + writing.content(change.value) + endTag(qualified)
             }
-            splices.append(insertion(of: newElements, into: metadata, in: markup))
+            splices.append(insertion(of: newElements + addedMetas, into: metadata, in: markup))
             written += added
         }
 
@@ -538,6 +578,54 @@ package enum EPUBPackageEditor {
             throw EPUBParserError.writeFailed("The package document's metadata elements overlap") // l10n: no (a parser's damage reason)
         }
         return (splices, written)
+    }
+
+    /// The splice that gives `element` the content `content`, or nil when it
+    /// is an empty-element tag and stays one.
+    private static func contentSplice(_ content: [UInt8], into element: PackageMarkup.Element) -> Splice? {
+        if !element.isEmptyTag {
+            return Splice(range: element.startTagEnd..<element.contentEnd, replacement: content)
+        }
+        guard !content.isEmpty else { return nil }
+        // `<dc:date/>` becomes `<dc:date>…</dc:date>`: its `/>` is replaced,
+        // and everything before it kept.
+        let replacement = [PackageMarkup.Ascii.greater] + content + endTag(element.qualifiedName)
+        return Splice(range: (element.startTagEnd - 2)..<element.startTagEnd, replacement: replacement)
+    }
+
+    /// A whole element named `qualifiedName`, with `attributes` and, when
+    /// given, `text`.
+    private static func metaElement(
+        _ qualifiedName: [UInt8], _ attributes: [MetaAttribute], text: String?, writing: TextWriting
+    ) -> [UInt8] {
+        typealias Ascii = PackageMarkup.Ascii
+        var bytes = [Ascii.less] + qualifiedName
+        for attribute in attributes {
+            let value = writing.content(attribute.value).split(separator: Ascii.quote, omittingEmptySubsequences: false)
+                .joined(separator: Array("&quot;".utf8))
+            bytes += Array(" \(attribute.name)=\"".utf8) + Array(value) + [Ascii.quote]
+        }
+        guard let text else { return bytes + [Ascii.slash, Ascii.greater] }
+        return bytes + [Ascii.greater] + writing.content(text) + endTag(qualifiedName)
+    }
+
+    /// The offset just past `element`'s end tag, or its one tag.
+    private static func end(of element: PackageMarkup.Element, in markup: PackageMarkup) -> Int {
+        if element.isEmptyTag { return element.startTagEnd }
+        let close = markup.bytes[element.contentEnd...].firstIndex(of: PackageMarkup.Ascii.greater)
+        return close.map { $0 + 1 } ?? element.contentEnd
+    }
+
+    /// The bytes that taking `element` out removes: with the line break and
+    /// indentation before it when it starts its line.
+    private static func lineRange(of element: PackageMarkup.Element, in markup: PackageMarkup) -> Range<Int> {
+        typealias Ascii = PackageMarkup.Ascii
+        let before = markup.bytes[..<element.start]
+        var start = element.start
+        if let last = before.lastIndex(where: { $0 != Ascii.space && $0 != Ascii.tab }), before[last] == Ascii.lineFeed {
+            start = last > 0 && before[last - 1] == Ascii.carriageReturn ? last - 1 : last
+        }
+        return start..<end(of: element, in: markup)
     }
 
     /// The end tag of the element named `qualifiedName`.

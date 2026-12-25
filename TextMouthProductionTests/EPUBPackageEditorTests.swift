@@ -515,6 +515,102 @@ final class EPUBPackageEditorTests: XCTestCase {
     }
 #endif
 
+    // MARK: - The Series
+
+    /// Packages that hold a series in each way, and one that holds none:
+    /// the metadata lines put into the EPUB 3 or EPUB 2 fixture.
+    private static let seriesShapes: [(name: String, source: String)] = [
+        ("EPUB 3, none", epub3),
+        ("EPUB 3, a collection and calibre's", holding(epub3, """
+            <meta property="belongs-to-collection" id="c9">Old Tales</meta>
+            <meta refines="#c9" property="collection-type">series</meta>
+            <meta refines="#c9" property="group-position">7</meta>
+            <meta name="calibre:series" content="Old Tales"/>
+            <meta name="calibre:series_index" content="7.0"/>
+        """)),
+        ("EPUB 3, a collection of no type and no ID", holding(epub3, "<meta property=\"belongs-to-collection\">Old Tales</meta>")),
+        ("EPUB 2, calibre's", holding(epub2, "<meta name=\"calibre:series\" content=\"Old Tales\"></meta>")),
+        ("EPUB 2, none", epub2)
+    ]
+
+    /// `package` with `lines` at the end of its metadata.
+    private static func holding(_ package: String, _ lines: String) -> String {
+        package.replacingOccurrences(of: "  </metadata>", with: "\(lines)\n  </metadata>")
+    }
+
+    /// How often `text` stands in `source`.
+    private func count(_ text: String, in source: String) -> Int {
+        source.components(separatedBy: text).count - 1
+    }
+
+    /// A save writes the series so that it reads back, never as a second one,
+    /// in an EPUB 3 as a collection and as calibre's meta, in an EPUB 2 as
+    /// calibre's alone; saved again, nothing changes (FU100). The Mac's
+    /// writer gives a package that reads the same.
+    func testASavedSeriesReadsBackAndIsNeverASecondOne() throws {
+        for shape in Self.seriesShapes {
+            for number in ["2", "1.5", "IV", ""] {
+                let label = "\(shape.name), number \(number)"
+                var typed = try metadata(of: shape.source)
+                typed.seriesToWrite = EPUBSeries(name: "Harbour \"& <Tales>", number: number)
+                let kept = try String(
+                    decoding: EPUBPackageEditor.edited(Data(shape.source.utf8), file: "content.opf", taking: typed), as: UTF8.self
+                )
+                let read = try metadata(of: kept).details
+                XCTAssertEqual(read.series, "Harbour \"& <Tales>", label)
+                XCTAssertEqual(read.seriesNumber, number == "IV" ? "" : number, label)
+                XCTAssertEqual(count("name=\"calibre:series\"", in: kept), 1, label)
+                XCTAssertEqual(count("belongs-to-collection", in: kept), shape.name.hasPrefix("EPUB 3") ? 1 : 0, label)
+                XCTAssertFalse(kept.contains("Old Tales"), label)
+                let again = try EPUBPackageEditor.edited(Data(kept.utf8), file: "content.opf", taking: typed)
+                XCTAssertEqual(String(decoding: again, as: UTF8.self), kept, label)
+#if os(macOS)
+                let rebuilt = try EPUBParser.updateOPFMetadata(opfXML: shape.source, file: "content.opf", metadata: typed)
+                XCTAssertEqual(try metadata(of: rebuilt).details, read, label)
+#endif
+            }
+        }
+    }
+
+    /// A cleared series leaves the package with none; a series nothing has
+    /// spoken of, and a set the book belongs to, stay as they were.
+    func testAClearedSeriesIsTakenOutAndAnUnknownOneStays() throws {
+        for shape in Self.seriesShapes {
+            var typed = try metadata(of: shape.source)
+            let untouched = try EPUBPackageEditor.edited(Data(shape.source.utf8), file: "content.opf", taking: typed)
+            XCTAssertEqual(String(decoding: untouched, as: UTF8.self), shape.source, shape.name)
+            typed.seriesToWrite = EPUBSeries(name: "", number: "")
+            let kept = try String(
+                decoding: EPUBPackageEditor.edited(Data(shape.source.utf8), file: "content.opf", taking: typed), as: UTF8.self
+            )
+            XCTAssertEqual(try metadata(of: kept).details.series, "", shape.name)
+            XCTAssertFalse(kept.contains("Old Tales"), shape.name)
+        }
+        let set = Self.holding(Self.epub3, """
+            <meta property="belongs-to-collection" id="box">The Box</meta>
+            <meta refines="#box" property="collection-type">set</meta>
+        """)
+        var typed = try metadata(of: set)
+        typed.seriesToWrite = EPUBSeries(name: "", number: "")
+        XCTAssertEqual(String(decoding: try EPUBPackageEditor.edited(Data(set.utf8), file: "content.opf", taking: typed), as: UTF8.self), set)
+    }
+
+    /// The row says what a save writes: nothing while nothing has named a
+    /// series, the row's once something has, and an empty one once cleared.
+    func testTheRowSaysWhichSeriesASaveWrites() throws {
+        var book = Book(title: "T", format: .epub, filePath: "/nonexistent/t.epub", md5Hash: "series-row")
+        var fromFile = try metadata(of: Self.epub3)
+        fromFile.details = NamedDetails(series: "File Tales", number: "3")
+        XCTAssertNil(book.mergingEditableEPUBMetadata(fromFile).seriesToWrite)
+        book.details[.series] = "File Tales"
+        XCTAssertEqual(book.mergingEditableEPUBMetadata(fromFile).seriesToWrite, EPUBSeries(name: "File Tales", number: "3"))
+        book.details[.series] = ""
+        XCTAssertEqual(book.mergingEditableEPUBMetadata(fromFile).seriesToWrite?.name, "")
+        book.details[.series] = nil
+        book.details[.seriesNumber] = "4"
+        XCTAssertEqual(book.mergingEditableEPUBMetadata(fromFile).seriesToWrite, EPUBSeries(name: "File Tales", number: "4"))
+    }
+
     // MARK: - The Scanner
 
     /// The scanner lists the elements the tree reader lists, in its order,

@@ -1602,6 +1602,11 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         if let epubPublisher { merged.publisher = epubPublisher }
         if let epubPublicationDate { merged.publicationDate = epubPublicationDate }
         merged.details = details.over(extracted.details)
+        // A save writes the series only once the row says something of it: a
+        // book whose series nothing has read keeps its file's (FU100).
+        if let series = details[.series] ?? (details[.seriesNumber] == nil ? nil : merged.details.series.nonBlank) {
+            merged.seriesToWrite = EPUBSeries(name: series, number: details[.seriesNumber] ?? merged.details.seriesNumber.nonBlank)
+        }
         return merged
     }
 
