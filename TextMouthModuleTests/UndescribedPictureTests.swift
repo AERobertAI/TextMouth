@@ -65,6 +65,22 @@ final class UndescribedPictureTests: XCTestCase {
         XCTAssertEqual(try heard(unnamed).components(separatedBy: Self.note).count - 1, 4)
     }
 
+    /// In a book of several texts an ornament is told by its file, not by its
+    /// address: one address leads from each chapter's own folder to another
+    /// picture, and one ornament has several addresses.
+    func testAnOrnamentIsToldByItsFile() {
+        let figure = "Words.\n\n![](<images/fig1.png>)", folders = ["one", "two", "three", "."]
+        let figures = PictureMarkdown.notingUndescribed(in: [figure, figure, figure, figure], words: Self.words) {
+            folders[$0] + "/" + $1
+        }
+        XCTAssertEqual(figures.texts, [String](repeating: noted(figure), count: 4))
+        XCTAssertTrue(figures.wroteAny)
+
+        let ornaments = ["![](<leaf.png>)", "![](<../leaf.png>)", "![](<./leaf.png>) ![](<a.png>)"]
+        let scenes = PictureMarkdown.notingUndescribed(in: ornaments, words: Self.words) { $1.split(separator: "/").last.map(String.init) ?? "" }
+        XCTAssertEqual(scenes.texts, Array(ornaments.prefix(2)) + ["![](<./leaf.png>) " + noted("![](<a.png>)")])
+    }
+
     /// Pictures with nothing to read between them are said once, with their
     /// number: in a row, on lines of their own, in a list, in a table, and
     /// each a link. Words, a described picture, a page, and a chapter end the row.

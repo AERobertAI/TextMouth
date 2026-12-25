@@ -105,6 +105,34 @@ final class BookPictureCountTests: XCTestCase {
         XCTAssertFalse(plain.contains("picture:"), plain)
     }
 
+    /// An EPUB whose chapters have folders of their own names each chapter's
+    /// first figure alike: each says that it has no description. The ornament
+    /// that every chapter shows says nothing, whatever its address is.
+    func testAnEPUBsPicturesAreToldByTheirFiles() throws {
+        var book = try book(.epub, text: "")
+        let folders = ["", "one/", "two/", "three/"]
+        let chapters = folders.enumerated().map { number, folder in
+            let up = folder.isEmpty ? "" : "../"
+            return IntegrationEPUBChapter(
+                fileName: "\(folder)chapter.xhtml",
+                body: "<h1>Mooring \(number)</h1><p>Words.</p><p><img src=\"fig1.png\"/></p><p>More.</p><p><img src=\"\(up)leaf.png\"/></p>"
+            )
+        }
+        try IntegrationEPUB.write(
+            title: "Moorings", chapters: chapters,
+            contents: chapters.enumerated().map { IntegrationTOCEntry(label: "Mooring \($0)", target: $1.fileName) }, to: book.bookFileURL
+        )
+
+        XCTAssertNotNil(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
+
+        let stored = try String(contentsOf: MarkdownCacheService.cacheURL(for: book), encoding: .utf8)
+        let pictures = PictureMarkdown.images(in: stored)
+        XCTAssertEqual(pictures.filter { $0.destination == "fig1.png" }.map(\.hasAlternativeText), [true, true, true, true], stored)
+        XCTAssertEqual(pictures.filter { $0.destination.hasSuffix("leaf.png") }.map(\.hasAlternativeText), [false, false, false, false], stored)
+        let words = try MarkdownCacheService.loadFromCache(for: book).chapters.map(\.text)
+        XCTAssertEqual(words.filter { $0.contains(PictureWording.noDescription) }.count, 4, "\(words)")
+    }
+
     /// The note is spoken under the setting's first choice alone, without the
     /// sound that a description starts with: there is none.
     func testTheNoteIsSpokenWithoutTheSound() throws {

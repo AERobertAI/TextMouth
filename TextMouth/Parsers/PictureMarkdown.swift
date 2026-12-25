@@ -449,12 +449,36 @@ package enum PictureMarkdown {
     package static func notingUndescribed(
         _ markdown: String, words: ((_ count: Int) -> String)?
     ) -> (markdown: String, wroteAny: Bool) {
-        let images = images(in: markdown)
+        let noted = notingUndescribed(in: [markdown], words: words) { _, source in source }
+        return (noted.texts.joined(), noted.wroteAny)
+    }
+
+    /// `notingUndescribed(_:words:)` for a book in several `texts`. `file`
+    /// tells which file the picture at `source` of the text numbered `text`
+    /// is: an address may lead from each text's folder to another file, and by
+    /// several addresses to one.
+    package static func notingUndescribed(
+        in texts: [String], words: ((_ count: Int) -> String)?, file: (_ text: Int, _ source: String) -> String
+    ) -> (texts: [String], wroteAny: Bool) {
+        let images = texts.map(images(in:))
+        let files = images.enumerated().map { text, images in
+            images.map { $0.destination.isEmpty ? "" : file(text, $0.destination) }
+        }
+        let uses = files.joined().reduce(into: [:]) { $0[$1, default: 0] += 1 }
+        let ornaments = Set(uses.filter { !$0.key.isEmpty && $0.value >= ornamentCount }.keys)
+        let noted = texts.indices.map { text in
+            notingUndescribed(texts[text], images: images[text], words: words) { ornaments.contains(files[text][$0]) }
+        }
+        return (noted.map(\.markdown), noted.contains(where: \.wroteAny))
+    }
+
+    /// `notingUndescribed(_:words:)` for a text with `images`, of which
+    /// `isOrnament` tells by its number whether one is an ornament.
+    private static func notingUndescribed(
+        _ markdown: String, images: [Image], words: ((_ count: Int) -> String)?, isOrnament: (Int) -> Bool
+    ) -> (markdown: String, wroteAny: Bool) {
         guard images.contains(where: { !$0.hasAlternativeText || $0.isDecoration }) else { return (markdown, false) }
         let bytes = Array(markdown.utf8)
-        var uses: [String: Int] = [:]
-        for image in images where !image.destination.isEmpty { uses[image.destination, default: 0] += 1 }
-
         /// How many pictures the note at each picture stands for.
         var counts = [Int](repeating: 0, count: images.count)
         /// The picture whose note stands for the ones that follow it.
@@ -467,7 +491,7 @@ package enum PictureMarkdown {
                 first = nil
                 continue
             }
-            if image.isDecoration || uses[image.destination, default: 0] >= ornamentCount { continue }
+            if image.isDecoration || isOrnament(number) { continue }
             let noted = first ?? number
             counts[noted] += 1
             first = noted

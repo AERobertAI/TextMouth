@@ -486,12 +486,11 @@ enum MarkdownCacheService {
                 earlierRecognizedText: earlierRecognizedText
             )
         }
-        // Each picture without a description says so (FR62). A read without
-        // pages gives the text of before, for the launch's compare, and a
-        // Markdown book is written by hand: it is read as it stands.
-        if book.format != .markdown {
-            let words: ((Int) -> String)? = includesPages ? { PictureWording.noDescription(ofPictures: $0) } : nil
-            let noted = PictureMarkdown.notingUndescribed(result.markdown, words: words)
+        // Each picture without a description says so (FR62). A Markdown book
+        // is written by hand, and read as it stands; an EPUB's chapters have
+        // their notes already (`extractFromEPUB`).
+        if book.format != .markdown, book.format != .epub {
+            let noted = PictureMarkdown.notingUndescribed(result.markdown, words: pictureNotes(includesPages: includesPages))
             result.markdown = noted.markdown
             // Then the chapters are read from the Markdown, as a later load reads them.
             if noted.wroteAny { result.chapters = nil }
@@ -1094,6 +1093,8 @@ enum MarkdownCacheService {
     /// chapters are then read from that Markdown, as a later load reads
     /// them, since the prepared chapters hold the text without it. A book
     /// with no description to write is read exactly as before, byte for byte.
+    /// The notes at pictures without a description (FR62) are written here,
+    /// where each chapter's document tells which file an address leads to.
     private static func extractFromEPUB(
         url: URL, includesPages: Bool, pictureDescriptions: PictureDescriptionRecord? = nil
     ) throws -> ExtractedCache {
@@ -1107,10 +1108,22 @@ enum MarkdownCacheService {
                 chapters = nil
             }
         }
+        let noted = PictureMarkdown.notingUndescribed(in: chapterMarkdown, words: pictureNotes(includesPages: includesPages)) {
+            EPUBPictures.path(ofPictureAt: $1, inDocument: book.chapters[$0].path) ?? $1
+        }
+        chapterMarkdown = noted.texts
+        if noted.wroteAny { chapters = nil }
         let markdown = zip(book.chapters, chapterMarkdown).map { prepared, markdown in
             "\(chapterMarker(title: prepared.chapter.title))\n\(markdown)"
         }.joined(separator: "\n\n")
         return ExtractedCache(markdown: markdown, chapters: chapters, report: book.report)
+    }
+
+    /// The words of the notes at pictures without a description
+    /// (`PictureMarkdown.notingUndescribed`); none for a text without pages,
+    /// which is the text of before, for the launch's compare.
+    private static func pictureNotes(includesPages: Bool) -> ((Int) -> String)? {
+        includesPages ? { PictureWording.noDescription(ofPictures: $0) } : nil
     }
 
     /// The picture descriptions `book`'s package holds, which its text is
