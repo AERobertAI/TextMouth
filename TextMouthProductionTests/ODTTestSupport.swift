@@ -95,6 +95,11 @@ extension XCTestCase {
             .map(String.init)
     }
 
+    /// The line of the body that reads a picture as `words`.
+    func odfPicture(_ words: String) -> String {
+        "<p><img alt=\"\(words)\"></p>"
+    }
+
     /// The body of the HTML the reader makes of a document with the given
     /// body and automatic styles, as lines.
     func odfLines(

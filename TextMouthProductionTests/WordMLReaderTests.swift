@@ -187,6 +187,44 @@ final class WordMLReaderTests: XCTestCase {
         ])
     }
 
+    /// A picture's description is read: in the line where it stands, and a
+    /// floating one after its paragraph; one without a description, or hidden,
+    /// leaves the text as it was (DR35).
+    func testAPicturesDescriptionIsRead() throws {
+        let picture = { (shape: String) in "<w:r><w:pict><v:shape \(shape)/></w:pict></w:r>" }
+        let body = "<w:p><w:r><w:t>Before</w:t></w:r>\(picture("alt=\"A red boat.\""))<w:r><w:t>after.</w:t></w:r></w:p>"
+            + "<w:p><w:r><w:t>The crew </w:t></w:r>\(picture("style=\"position:absolute\" alt=\"A crew\""))<w:r><w:t>sailed.</w:t></w:r></w:p>"
+            + "<w:p><w:r><w:t>No </w:t></w:r>\(picture(""))\(picture("alt=\"Unseen\" style=\"visibility:hidden\""))<w:r><w:t>words.</w:t></w:r></w:p>"
+        XCTAssertEqual(try bodyLines(of: document(body: body)), [
+            "<p>Before <img alt=\"A red boat.\"> after.</p>", "<p>The crew sailed.</p>", "<p><img alt=\"A crew\"></p>", "<p>No words.</p>",
+        ])
+    }
+
+    /// Text typed in a symbol font that only the table's style names is read as
+    /// the signs it shows (DR20): through the style it is based on and as the
+    /// default table style. A font that the paragraph's style names wins, one for
+    /// some of the table's cells alone isn't read, and ordinary words stay words.
+    func testATableStylesSymbolFontIsReadAsItsSigns() throws {
+        let symbol = "<w:rPr><w:rFonts w:ascii=\"Symbol\" w:h-ansi=\"Symbol\"/></w:rPr>"
+        let styles = "<w:styles><w:style w:type=\"table\" w:default=\"on\" w:styleId=\"Signs\">\(symbol)</w:style>"
+            + "<w:style w:type=\"table\" w:styleId=\"Based\"><w:basedOn w:val=\"Signs\"/></w:style>"
+            + "<w:style w:type=\"table\" w:styleId=\"Header\"><w:tblStylePr w:type=\"firstRow\">\(symbol)</w:tblStylePr></w:style>"
+            + "<w:style w:type=\"paragraph\" w:styleId=\"Plain\"><w:rPr><w:rFonts w:ascii=\"Arial\" w:h-ansi=\"Arial\"/></w:rPr></w:style></w:styles>"
+        // The words of a one-cell table of the style `table`, in a paragraph of the style `paragraph`.
+        func heard(_ words: String, table: String?, paragraph: String? = nil) throws -> String {
+            let look = paragraph.map { "<w:pPr><w:pStyle w:val=\"\($0)\"/></w:pPr>" } ?? ""
+            let body = "<w:tbl><w:tblPr>\(table.map { "<w:tblStyle w:val=\"\($0)\"/>" } ?? "")</w:tblPr>"
+                + "<w:tr><w:tc><w:p>\(look)<w:r><w:t>\(words)</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"
+            return try bodyLines(of: document(body: body, head: styles)).joined()
+        }
+        for table in [nil, "Signs", "Based"] {
+            XCTAssertTrue(try heard("\u{F061}", table: table).contains("\u{03B1}"), table ?? "the default")
+            XCTAssertTrue(try heard("a (b)", table: table).contains("a (b)"), table ?? "the default")
+        }
+        XCTAssertFalse(try heard("\u{F061}", table: "Header").contains("\u{03B1}"))
+        XCTAssertFalse(try heard("\u{F061}", table: "Signs", paragraph: "Plain").contains("\u{03B1}"))
+    }
+
     /// A paragraph that holds only hidden words begins no page, whatever its
     /// style says; a heading of only hidden words writes no heading and does
     /// not turn off the guess at headings.

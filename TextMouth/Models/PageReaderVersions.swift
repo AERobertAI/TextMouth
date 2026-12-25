@@ -130,8 +130,11 @@ enum PageReaderVersions {
             // break (w:br) is a line's end, as in an EPUB, where it was
             // written as the end of a wrapped line. That reads as a space, so
             // only a Chinese or Japanese document, whose lines would run
-            // together (B159), is read again for it (`toldByText`).
-            return "1.4.0"
+            // together (B159), was read again for it. At "1.5.0" a picture is
+            // read as its description (DR35), and a table style's symbol font
+            // is read as its signs (DR20), so every .docx book is read again
+            // once more.
+            return "1.5.0"
         case .rtf, .rtfd:
             // TextMouth's own reader reads rich text (FMT47) instead of
             // textutil: headings from the style sheet, bold and italic, and
@@ -141,8 +144,9 @@ enum PageReaderVersions {
             // read, a list item inside a table cell is a list in the Markdown
             // (the reading text leaves every list's number out), footnotes
             // and endnotes are read after the text, and a shape's text box
-            // right after the paragraph that holds it.
-            return "1.2.0"
+            // right after the paragraph that holds it. At "1.3.0" a picture or
+            // shape is read as its description (DR35).
+            return "1.3.0"
         case .doc:
             // Word 97-2003 is read by TextMouth's own reader (FMT47) from
             // "1.1.0", which finds the pages and the headings by the
@@ -157,15 +161,18 @@ enum PageReaderVersions {
             // the Mac): their headings from the style sheet, their hidden
             // text, tracked deletions, numbering and notes by the same
             // policy, and Far East and Cyrillic text in the code page their
-            // fonts name, so every .doc book is read again once more.
-            return "1.3.0"
+            // fonts name, so every .doc book is read again once more. At
+            // "1.4.0" a Word 97 picture is read as its description (DR35).
+            return "1.4.0"
         case .odt:
             // OpenDocument text (FMT27) is read by TextMouth's own reader from
             // "1.1.0": the document's own headings, the pages of its style
             // breaks, master pages, and soft page breaks, hidden text left
             // out, and notes after the text, so every such book is read again
-            // once.
-            return "1.1.0"
+            // once. At "1.2.0" a picture's description is marked as one, so
+            // that the Pictures setting applies to it (B257), and every such
+            // book is read again once more.
+            return "1.2.0"
         case .wordml:
             // Word 2003 XML (FMT53) is read by TextMouth's own reader from
             // "1.1.0", with the same policy for hidden text and notes. At
@@ -175,8 +182,10 @@ enum PageReaderVersions {
             // read again once more. At "1.3.0" a symbol (w:sym) and text
             // typed in a symbol font are read through the tables by font
             // that the Word 97 reader uses, so every such book is read again
-            // once more.
-            return "1.3.0"
+            // once more. At "1.4.0" a picture is read as its description
+            // (DR35), and a table style's symbol font is read as its signs
+            // (DR20).
+            return "1.4.0"
         case .braille:
             // Braille gained its pages later, each braille page of a BRF or
             // a PEF (PG12), so its own case reads again only braille books
@@ -309,9 +318,11 @@ enum PageReaderVersions {
             // slide reader or the writer changes what a deck's book holds.
             // At "1.1.0" a slide's heading says its number before its title
             // (FR63, `SlideWording.heading(number:title:)`), a deck that
-            // begins at another number is numbered from it, and a PowerPoint
-            // paragraph's bullet or number is its file's (FU17), so every
-            // such book is read again once.
+            // begins at another number is numbered from it, a picture's
+            // description is marked as one, so that the Pictures setting
+            // applies to it (B257), and a PowerPoint paragraph's bullet or
+            // number is its file's (FU17), so every such book is read again
+            // once.
             return "1.1.0"
         case .iworkKeynote:
             // A Keynote presentation's pages are its slides, from its first
@@ -342,11 +353,9 @@ enum PageReaderVersions {
     /// has the words the newer reader would give it, so its book is not read
     /// again: only its stamp is raised
     /// (`LibraryViewModel.pageUpgradeCheck(of:access:)`).
-    /// - DOCX writes a line break as one (B159): two lines run together.
-    /// - The others leave a row whole at a picture above its caption (B195): a
-    ///   row ends at one.
+    /// - These leave a row whole at a picture above its caption (B195): a row
+    ///   ends at one.
     private static let toldByText: [BookFormat: (before: String, now: String, mark: @Sendable (String) -> Bool)] = [
-        .docx: ("1.3.0", "1.4.0", { MarkdownTree.read($0) { $0.runsLinesTogether } }),
         .epub: ("1.0.4", "1.0.5", TableRowMarkdown.hasRowEndingAtPicture(in:)),
         .html: ("1.0.6", "1.0.7", TableRowMarkdown.hasRowEndingAtPicture(in:)),
         .mobi: ("1.1.3", "1.1.4", TableRowMarkdown.hasRowEndingAtPicture(in:)),

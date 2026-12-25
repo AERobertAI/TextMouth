@@ -13,6 +13,8 @@ package enum RTFInline: Equatable {
     /// The beginning of page `n`, written where the page's first letter or
     /// digit is (`TextutilPageBreaks`).
     case pageBreak(Int)
+    /// A picture, chart, or shape, with the words it is read as (DR35).
+    case picture(String)
 }
 
 /// Where a list item stands in its list.
@@ -38,7 +40,9 @@ package struct RTFParagraph: Equatable {
     /// item counted after the one before.
     package var listNumber: Int?
 
-    /// The paragraph's words with no markup: what a listener hears.
+    /// The paragraph's words with no markup: what a listener hears of the
+    /// document's own text. A picture's description is not of it, so it is
+    /// neither counted as the text's size nor ever makes a heading.
     package var plainText: String {
         plainText(stoppingAfter: .max)
     }
@@ -55,20 +59,22 @@ package struct RTFParagraph: Equatable {
             switch inline {
             case .text(let words, _, _, _): text += words
             case .lineBreak: text += " "
-            case .pageBreak: break
+            case .pageBreak, .picture: break
             }
             if text.utf8.count >= byteCount { break }
         }
         return text
     }
 
-    /// Whether the paragraph holds a character other than white space.
+    /// Whether the paragraph holds a character other than white space, or a
+    /// picture that is read.
     package var hasWords: Bool {
         inlines.contains { inline in
-            if case .text(let words, _, _, _) = inline {
-                return words.unicodeScalars.contains { !$0.properties.isWhitespace }
+            switch inline {
+            case .text(let words, _, _, _): return words.unicodeScalars.contains { !$0.properties.isWhitespace }
+            case .picture: return true
+            case .lineBreak, .pageBreak: return false
             }
-            return false
         }
     }
 }

@@ -391,6 +391,118 @@ final class RTFReaderTests: XCTestCase {
         XCTAssertEqual(try rtfBody(html).text(), "Before Plain words after.")
     }
 
+    // MARK: - Picture descriptions
+
+    /// What a listener hears of the rich text `body`: the reading text.
+    private func heard(_ body: String, includesPages: Bool = false) throws -> Chapter {
+        let html = try rtfHTML("{\\rtf1\\ansi" + body + "}", includesPages: includesPages)
+        let markdown = try HTMLToMarkdownConverter.convert(html, includesPages: includesPages)
+        return try MarkdownDocParser.parseChapter(markdown: markdown, title: "", includeNavigationHeadings: true)
+    }
+
+    /// A picture as Word writes one: the current form, holding its
+    /// description among its properties, and an older copy of the same.
+    private func picture(_ description: String) -> String {
+        "{\\*\\shppict{\\pict{\\*\\picprop{\\sp{\\sn shapeType}{\\sv 75}}{\\sp{\\sn wzDescription}{\\sv "
+            + description + "}}}\\pngblip 89504e47}}{\\nonshppict{\\pict\\wmetafile8 010203}}"
+    }
+
+    /// A picture in the line is read where it stands, once, apart from the
+    /// words beside it, and the Pictures setting knows it for a picture.
+    func testAPictureInTheLineIsRead() throws {
+        let chapter = try heard("Before" + picture("A red boat.") + "after.\\par")
+        XCTAssertEqual(chapter.text, "Before A red boat. after.")
+        XCTAssertEqual(chapter.pictures.map(\.source), [.author])
+    }
+
+    /// Escapes in a description are read as the text they stand for, the note
+    /// Office adds is left out, and a `\upr` value is read once.
+    func testADescriptionsEscapesAreRead() throws {
+        XCTAssertEqual(try heard(picture("Caf\\'e9 \\u8212? open") + "\\par").text, "Café \u{2014} open")
+        XCTAssertEqual(
+            try heard(picture("A dog Description automatically generated") + "\\par").text, "A dog"
+        )
+        XCTAssertEqual(try heard(picture("{\\upr{Plain}{\\*\\ud{Unicode}}}") + "\\par").text, "Plain")
+    }
+
+    /// Without a description, hidden, in a header, or given as an older copy
+    /// alone, a picture leaves the text as it is without it.
+    func testWhatIsNotDescribedLeavesTheRichTextAsItWas() throws {
+        let plain = try rtfHTML(#"{\rtf1\ansi One two.\par}"#)
+        let silent = [
+            #"{\pict\pngblip 89504e47}"#,
+            #"{\*\shppict{\pict{\*\picprop{\sp{\sn wzName}{\sv Picture 1}}}\pngblip 00}}"#,
+            #"{\nonshppict{\pict{\*\picprop{\sp{\sn wzDescription}{\sv Old copy}}}\pngblip 00}}"#,
+            #"{\v "# + picture("Unseen") + "}",
+            #"{\shp{\*\shpinst{\sp{\sn wzDescription}{\sv Unshown}}{\sp{\sn fHidden}{\sv 1}}}}"#,
+        ]
+        for hidden in silent {
+            XCTAssertEqual(try rtfHTML("{\\rtf1\\ansi One " + hidden + "two.\\par}"), plain, hidden)
+        }
+        let header = try rtfHTML("{\\rtf1\\ansi{\\header " + picture("Logo") + "}One two.\\par}")
+        XCTAssertEqual(header, plain)
+    }
+
+    /// A floating shape is read right after the paragraph that holds its
+    /// anchor, each shape of a group in turn, and one with a text box by its
+    /// words alone.
+    func testAFloatingShapesDescriptionIsRead() throws {
+        let shape = { (words: String) in
+            "{\\shp{\\*\\shpinst{\\sp{\\sn shapeType}{\\sv 75}}{\\sp{\\sn wzDescription}{\\sv " + words + "}}"
+                + "{\\sp{\\sn pib}{\\sv {\\pict\\pngblip 00}}}}{\\shprslt{\\pict\\wmetafile8 00}}}"
+        }
+        XCTAssertEqual(
+            try heard("The crew " + shape("A crew") + "sailed.\\par Next.\\par").text, "The crew sailed.\n\nA crew\n\nNext."
+        )
+        let group = "{\\shpgrp{\\*\\shpinst{\\sp{\\sn wzDescription}{\\sv Two signs}}"
+            + shape("Left") + shape("Right") + "}}"
+        XCTAssertEqual(try heard("Signs." + group + "\\par").text, "Signs.\n\nTwo signs\n\nLeft\n\nRight")
+        let box = "{\\shp{\\*\\shpinst{\\sp{\\sn wzDescription}{\\sv Repeats the box}}"
+            + "{\\shptxt{\\pard In a box\\par}}}}"
+        XCTAssertEqual(try heard("Lead" + box + "\\par").text, "Lead\n\nIn a box")
+    }
+
+    /// A drawing is read once, though the file holds it twice: a text box has a
+    /// copy of its words for older readers, and a drawing in the line (a SHAPE
+    /// field) is a shape and, right after, a picture of it.
+    func testADrawingWrittenTwiceIsReadOnce() throws {
+        let box = "{\\shp{\\*\\shpinst{\\shptxt{\\pard In a box\\par}}}"
+            + "{\\shprslt{\\*\\do\\dptxbx{\\dptxbxtext\\pard In a box\\par}\\dpx0}}}"
+        XCTAssertEqual(try heard("Lead" + box + "\\par").text, "Lead\n\nIn a box")
+        let shape = "{\\shp{\\*\\shpinst{\\sp{\\sn wzDescription}{\\sv Two arrows}}}}"
+        let field = "{\\field{\\*\\fldinst SHAPE  \\\\* MERGEFORMAT}{\\fldrslt " + shape + picture("Two arrows") + "}}"
+        XCTAssertEqual(try heard("See " + field + " here.\\par").text, "See Two arrows here.")
+        // A floating picture beside another in the line keeps its own words.
+        XCTAssertEqual(try heard("See " + shape + picture("A map") + " here.\\par").text, "See A map here.\n\nTwo arrows")
+    }
+
+    /// A picture inside a text box leaves the shapes around it as they were.
+    func testAPictureInsideATextBoxKeepsTheShapesAroundIt() throws {
+        let box = "{\\shp{\\*\\shpinst{\\shptxt{\\pard " + picture("Inner picture") + "\\par}}}}"
+        let group = "{\\shpgrp{\\*\\shpinst{\\sp{\\sn wzDescription}{\\sv Whole group}}" + box + "}}"
+        XCTAssertEqual(try heard("Lead" + group + "\\par").text, "Lead\n\nWhole group\n\nInner picture")
+    }
+
+    /// A picture's words are no evidence of headings, and a page that begins
+    /// before a picture begins with it.
+    func testAPictureIsNoHeadingAndBeginsAPage() throws {
+        let body = "\\fs24 A body paragraph of some words.\\par\\fs48 " + picture("A very large sign")
+            + "\\par\\fs24 More body words here.\\par"
+        XCTAssertEqual(try heard(body).headings.map(\.text), [])
+        let paged = try heard("One.\\par\\page" + picture("Second page sign") + "\\par\\page Three.\\par", includesPages: true)
+        XCTAssertEqual(paged.pages.map(\.label), ["2", "3"])
+        let text = paged.text as NSString
+        XCTAssertTrue(text.substring(from: try XCTUnwrap(paged.pages.first).characterOffset).hasPrefix("Second page sign"))
+    }
+
+    /// A picture in a table's cell and in a footnote is read too.
+    func testAPictureInACellAndANoteIsRead() throws {
+        let cell = try heard("\\trowd\\cellx3000\\cellx6000\\pard\\intbl Port\\cell " + picture("Anchor sign") + "\\cell\\row")
+        XCTAssertTrue(cell.text.contains("Anchor sign"), cell.text)
+        let note = try heard("Words{\\super\\chftn{\\footnote\\pard\\plain " + picture("Note picture") + "\\par}} end.\\par")
+        XCTAssertTrue(note.text.contains("Note picture"), note.text)
+    }
+
     // MARK: - Emphasis
 
     /// Bold and italic are strong and em; nested groups set and reset them.

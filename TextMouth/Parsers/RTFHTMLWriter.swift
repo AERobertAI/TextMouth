@@ -219,9 +219,16 @@ package enum RTFHTMLWriter {
         /// as `br`, and the page breaks as spans when pages are written.
         private func inline(_ paragraph: RTFParagraph, emphasis: Bool) -> String {
             var html = ""
+            // The last character written, so that a picture's words and the
+            // words beside it stay apart, and whether a picture was last.
+            var last: Unicode.Scalar?
+            var followsPicture = false
             for part in paragraph.inlines {
                 switch part {
                 case .text(let words, let bold, let italic, _):
+                    if followsPicture, let first = words.first, first.isLetter || first.isNumber { html += " " }
+                    followsPicture = false
+                    last = words.unicodeScalars.last ?? last
                     let escaped = XMLEscaping.text(words)
                     // White space alone carries no emphasis: it would add a
                     // mark that holds nothing.
@@ -236,6 +243,13 @@ package enum RTFHTMLWriter {
                     html += marked
                 case .lineBreak:
                     html += "<br>"
+                    last = nil
+                    followsPicture = false
+                case .picture(let words):
+                    if let last, !last.properties.isWhitespace { html += " " }
+                    html += PictureMarkdown.element(words)
+                    last = nil
+                    followsPicture = true
                 case .pageBreak(let number):
                     if writesPages { html += RTFHTMLWriter.pageBreakSpan(number) }
                 }

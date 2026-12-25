@@ -350,18 +350,24 @@ final class PPTXDeckReaderTests: XCTestCase {
 
     /// A picture is read by its alternative text; one without any, a
     /// decorative one, and a hidden one say nothing. A shape with words is
-    /// read by them and not by its alternative text; one without, by it.
+    /// read by them and not by its alternative text; one without, by it. A
+    /// picture with a title only is read by the title, and one whose
+    /// description Office wrote from its file's name says nothing, whatever
+    /// automatic name it has.
     func testAlternativeTextIsReadForWordlessShapes() throws {
         let decorative = "<p:pic><p:nvPicPr><p:cNvPr id=\"4\" name=\"P\" descr=\"Swirl\"><a:extLst><a:ext uri=\"{X}\">"
             + "<adec:decorative xmlns:adec=\"http://schemas.microsoft.com/office/drawing/2017/decorative\" val=\"1\"/>"
             + "</a:ext></a:extLst></p:cNvPr><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill/><p:spPr/></p:pic>"
         let hidden = "<p:pic><p:nvPicPr><p:cNvPr id=\"5\" name=\"P\" descr=\"Hidden chart\" hidden=\"1\"/><p:cNvPicPr/><p:nvPr/>"
             + "</p:nvPicPr><p:blipFill/><p:spPr/></p:pic>"
+        let titled = pptxPicture(description: "").replacingOccurrences(of: " descr=\"\"", with: " title=\"The north mole\"")
+        XCTAssertTrue(titled.contains("title="), "the picture has no title")
         let shapes = pptxPicture(description: "A tug beside the quay") + pptxPicture(description: "") + decorative + hidden
+            + titled + pptxPicture(description: "IMG_0034.JPG")
             + pptxShape(pptxParagraph("Words win"), attributes: " descr=\"Not read\"")
             + pptxShape("<a:p><a:endParaRPr/></a:p>", attributes: " descr=\"An arrow to berth nine\"")
         XCTAssertEqual(try blocks(ofSlideHolding: shapes), [
-            .picture(description: "A tug beside the quay"), slideParagraph("Words win"),
+            .picture(description: "A tug beside the quay"), .picture(description: "The north mole"), slideParagraph("Words win"),
             .picture(description: "An arrow to berth nine"),
         ])
     }
@@ -406,6 +412,8 @@ final class PPTXDeckReaderTests: XCTestCase {
 
     /// A chart is read by its own title, from its own part, unless its
     /// author gave it alternative text; the titles of its axes are not read.
+    /// The title is words the slide shows, so the Pictures setting can't silence
+    /// it (B257), and a description that only names a file doesn't replace it.
     func testAChartIsReadByItsTitle() throws {
         /// A frame holding the chart of relationship `id`, with `attributes` on its `p:cNvPr`.
         func chartFrame(_ id: String, attributes: String = "") -> String {
@@ -431,14 +439,15 @@ final class PPTXDeckReaderTests: XCTestCase {
             (id: "rId1", kind: "chart", target: "../charts/chart1.xml"), (id: "rId2", kind: "chart", target: "../charts/missing.xml"),
         ])
         let shapes = pptxTitle("Depths") + chartFrame("rId1") + chartFrame("rId1", attributes: " descr=\"The author's own words\"")
-            + chartFrame("rId2") + chartFrame("rId9")
+            + chartFrame("rId1", attributes: " descr=\"C:\\Charts\\berths.png\"") + chartFrame("rId2") + chartFrame("rId9")
         let read = try XCTUnwrap(deck(
             slides: [pptxSlideXML(shapes)],
             overrides: ["ppt/charts/chart1.xml": chart, "ppt/slides/_rels/slide1.xml.rels": relationships]
         ))
         XCTAssertEqual(read.slides, [
             Slide(number: 1, title: "Depths", blocks: [
-                .picture(description: "Berth depths by quay"), .picture(description: "The author's own words"),
+                slideParagraph("Berth depths by quay"), .picture(description: "The author's own words"),
+                slideParagraph("Berth depths by quay"),
             ]),
         ])
     }

@@ -61,6 +61,41 @@ final class DOCXSymbolTests: XCTestCase {
         return "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:fonts xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">\(entries)</w:fonts>"
     }
 
+    // MARK: - A table style's font
+
+    /// A one-cell table of the style `style` (none when nil) holding `run`.
+    private func table(_ run: String, style: String?) -> String {
+        let properties = style.map { "<w:tblPr><w:tblStyle w:val=\"\($0)\"/></w:tblPr>" } ?? ""
+        return "<w:tbl>\(properties)<w:tr><w:tc>\(docxParagraph(run))</w:tc></w:tr></w:tbl>"
+    }
+
+    /// Text typed in a symbol font that only the table's style names is read
+    /// as the signs it shows, through the styles it is based on and the
+    /// default table style, and a font the run or its paragraph names wins.
+    func testATableStylesSymbolFontIsReadAsItsSigns() throws {
+        let styles = stylesPart("""
+            <w:style w:type="table" w:styleId="Signs"><w:rPr><w:rFonts w:ascii="Symbol" w:hAnsi="Symbol"/></w:rPr></w:style>
+            <w:style w:type="table" w:styleId="Based"><w:basedOn w:val="Signs"/></w:style>
+            <w:style w:type="table" w:styleId="Header"><w:tblStylePr w:type="firstRow"><w:rPr><w:rFonts w:ascii="Symbol"/></w:rPr></w:tblStylePr></w:style>
+            <w:style w:type="paragraph" w:styleId="Plain"><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/></w:rPr></w:style>
+            """)
+        let typed = docxRun("\u{F061}")
+        for style in ["Signs", "Based"] {
+            XCTAssertEqual(try heard(table(typed, style: style), styles: styles), "\u{03B1}", style)
+            // Ordinary words in such a table stay the words they are.
+            XCTAssertEqual(try heard(table(docxRun("a (b)"), style: style), styles: styles), "a (b)", style)
+        }
+        // A look for some of the table's cells alone isn't read.
+        XCTAssertNotEqual(try heard(table(typed, style: "Header"), styles: styles), "\u{03B1}")
+        let inArial = docxRun("\u{F0E9}", "<w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/>")
+        XCTAssertNotEqual(try heard(table(inArial, style: "Signs"), styles: styles), try heard(table(docxRun("\u{F0E9}"), style: "Signs"), styles: styles))
+        let defaulted = stylesPart(
+            "<w:style w:type=\"table\" w:default=\"1\" w:styleId=\"Std\"><w:rPr><w:rFonts w:ascii=\"Symbol\"/></w:rPr></w:style>")
+        XCTAssertEqual(try heard(table(typed, style: nil), styles: defaulted), "\u{03B1}")
+        // Outside a table the table style's font has no say.
+        XCTAssertNotEqual(try heard(docxParagraph(typed), styles: defaulted), "\u{03B1}")
+    }
+
     // MARK: - w:sym
 
     /// A symbol of the font named Symbol, or a clone of it, is the character of the Adobe Symbol encoding:

@@ -66,17 +66,17 @@ Details: [EPUB books with a recorded narration](what-textmouth-reads.md#epub-boo
 
 Details: [What TextMouth reads: EPUB and word-processor documents](what-textmouth-reads.md).
 
-- Word document and its templates and macro documents (.docx, .dotx, .docm, .dotm): text, headings from styles, lists, tables, notes, emphasis, and pages; no macro runs; iPhone: yes; Tested with real files.
+- Word document and its templates and macro documents (.docx, .dotx, .docm, .dotm): text, headings from styles, lists, tables, notes, emphasis, picture descriptions, and pages; no macro runs; iPhone: yes; Tested with real files.
 - Word 97-2003 document and template (.doc, .dot): the same; iPhone: yes; Tested with real files.
 - Word 6 and Word 95 document (.doc, .dot, told from Word 97-2003 by its bytes): the same, except headers, footers, and pictures; iPhone: yes; Tested with real files.
 - Word 1 and Word 2 document (.doc): refused at once; iPhone: no.
 - Word document older than Word 6 that is a compound file: read on the Mac by Apple's textutil, with headings guessed from font sizes; iPhone: no; Basic.
-- Rich text (.rtf): text, headings, lists, tables, emphasis, and pages; iPhone: yes; Tested with real files.
+- Rich text (.rtf): text, headings, lists, tables, emphasis, picture descriptions, and pages; iPhone: yes; Tested with real files.
 - Rich text with attachments (.rtfd, a package): the text file TXT.rtf in it, with the attachments left alone; iPhone: yes; Tested with made samples.
 - OpenDocument text (.odt): text, headings, lists, tables, notes, and pages; iPhone: yes; Tested with real files.
 - OpenDocument text template (.ott): read as an .odt is; iPhone: yes; Tested with made samples.
 - Flat OpenDocument text (.fodt): read as an .odt is; iPhone: yes; Tested with made samples.
-- Word 2003 XML (.xml, known by its root element): text, headings, tables, and pages; iPhone: yes; Tested with made samples.
+- Word 2003 XML (.xml, known by its root element): text, headings, tables, picture descriptions, and pages; iPhone: yes; Tested with made samples.
 - OpenOffice 1.x (.sxw) files are not read.
 
 ## Presentations, spreadsheets, and iWork

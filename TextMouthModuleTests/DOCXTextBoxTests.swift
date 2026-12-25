@@ -7,8 +7,150 @@ import XCTest
 /// in a `mc:Choice` and again in the `mc:Fallback` for older readers, and
 /// loses no word of the paragraph that holds the box's anchor: the box's
 /// paragraphs are paragraphs in the middle of another, whose words are set
-/// aside while the box is read and are there when it goes on.
+/// aside while the box is read and are there when it goes on. A picture, chart,
+/// or shape with no words of its own is read by its description (DR35).
 final class DOCXTextBoxTests: XCTestCase {
+
+    // MARK: - Picture descriptions
+
+    /// A run holding a drawing: an inline picture (`wp:inline`) or a floating
+    /// one (`wp:anchor`), described on the drawing (`wp:docPr`) and, when
+    /// `pictureAttributes` are given, on the picture too (`pic:cNvPr`).
+    private func drawing(
+        _ attributes: String, floating: Bool = false, pictureAttributes: String? = nil, extensions: String = ""
+    ) -> String {
+        let element = floating ? "wp:anchor" : "wp:inline"
+        let picture = pictureAttributes ?? attributes
+        return "<w:r><w:drawing><\(element)><wp:docPr id=\"1\" name=\"Picture 1\" \(attributes)>\(extensions)</wp:docPr>"
+            + "<a:graphic><a:graphicData><pic:pic><pic:nvPicPr><pic:cNvPr id=\"0\" name=\"image1.png\" \(picture)/>"
+            + "</pic:nvPicPr></pic:pic></a:graphicData></a:graphic></\(element)></w:drawing></w:r>"
+    }
+
+    /// A picture in the line is read where it stands, once, though the file
+    /// describes it twice, and the words around it stay apart from its own.
+    func testAPictureInTheLineIsReadWhereItStands() throws {
+        let body = docxParagraph(docxRun("See") + drawing("descr=\"A red boat.\"") + docxRun("below."))
+        XCTAssertEqual(try docxReadingText(body: body), "See A red boat. below.")
+        XCTAssertEqual(occurrences(of: "A red boat", in: try docxReadingText(body: body)), 1)
+    }
+
+    /// A picture's words are a picture's: the Pictures setting can leave them
+    /// unspoken, as it does a web page's.
+    func testAPicturesDescriptionIsMarkedAsOne() throws {
+        let markdown = try docxMarkdown(body: docxParagraph(drawing("descr=\"A red boat\"")))
+        let chapter = try MarkdownDocParser.parseChapter(markdown: markdown)
+        XCTAssertEqual(chapter.text, "A red boat")
+        XCTAssertEqual(chapter.pictures.map(\.source), [.author])
+    }
+
+    /// A picture with no description, a title alone, the note Office adds, a
+    /// decorative one, and a hidden one: what is silent leaves the text as it
+    /// is without the picture, letter for letter.
+    func testWhatIsNotDescribedLeavesTheTextAsItWas() throws {
+        let plain = try docxMarkdown(body: docxParagraph(docxRun("One ") + docxRun("two.")))
+        let decorative = "<a:extLst><a:ext><adec:decorative val=\"1\"/></a:ext></a:extLst>"
+        let silent = [
+            drawing(""),
+            drawing("descr=\"  \""),
+            drawing("descr=\"Description automatically generated\""),
+            drawing("descr=\"A line\"", pictureAttributes: "descr=\"A line\"", extensions: decorative),
+            drawing("descr=\"A line\" hidden=\"1\""),
+            "<w:r><w:rPr><w:vanish/></w:rPr><w:drawing><wp:inline><wp:docPr id=\"1\" descr=\"Unseen\"/></wp:inline></w:drawing></w:r>",
+        ]
+        for picture in silent {
+            XCTAssertEqual(try docxMarkdown(body: docxParagraph(docxRun("One ") + picture + docxRun("two."))), plain, picture)
+        }
+    }
+
+    /// The title stands for a missing description, the picture's own for a
+    /// drawing that has none, and Office's note is left out of one that holds more.
+    func testTheTitleAndThePicturesOwnDescriptionAreRead() throws {
+        XCTAssertEqual(try docxReadingText(body: docxParagraph(drawing("title=\"Harbor map\""))), "Harbor map")
+        XCTAssertEqual(
+            try docxReadingText(body: docxParagraph(drawing("", pictureAttributes: "descr=\"Inner words\""))), "Inner words"
+        )
+        XCTAssertEqual(
+            try docxReadingText(body: docxParagraph(drawing("descr=\"A dog&#10;&#10;Description automatically generated\""))),
+            "A dog"
+        )
+    }
+
+    /// What Office writes by itself says nothing and is left out: the name or
+    /// path of the picture's file, and the labels of a description kept in the
+    /// title's place. The title is read where the description is only a name.
+    func testWhatOfficeWritesByItselfIsNotRead() {
+        let read = { (description: String, title: String?) in PictureMarkdown.words(description: description, title: title) }
+        for name in ["harbor.png", "Blue hills.jpg", "C:\\Users\\a\\Pictures\\IMG_0034.JPG", "file:///tmp/a%20b.jpeg", "Description: image001.gif"] {
+            XCTAssertEqual(read(name, nil), "", name)
+            XCTAssertEqual(read(name, "Harbor map"), "Harbor map", name)
+        }
+        for (written, words) in [
+            ("Title: A ball - Description: A red ball - on a lawn", "A red ball - on a lawn"), ("Title: A ball", "A ball"),
+            ("Title: A ball - Description: ball.png", "A ball"), ("Description: Description: A red ball", "A red ball"),
+            ("Description:", ""), ("Title:", ""),
+            // The author's own words that only look a little like those.
+            ("Titles on a shelf", "Titles on a shelf"), ("The logo of example.com", "The logo of example.com"),
+            ("The files a.png and b.png.", "The files a.png and b.png."), ("Description of a boat", "Description of a boat"),
+        ] {
+            XCTAssertEqual(read(written, nil), words, written)
+        }
+    }
+
+    /// A floating picture is read right after the paragraph that holds its
+    /// anchor, as a text box is, so the sentence stays whole.
+    func testAFloatingPictureIsReadAfterItsParagraph() throws {
+        let body = docxParagraph(docxRun("The crew ") + drawing("descr=\"A crew\"", floating: true) + docxRun("sailed."))
+            + docxParagraph(docxRun("Next."))
+        XCTAssertEqual(try docxReadingText(body: body), "The crew sailed.\n\nA crew\n\nNext.")
+    }
+
+    /// A group is read by its own description and then by each shape's, and a
+    /// chart or diagram by the drawing's.
+    func testAGroupAndAChartAreRead() throws {
+        let shape = { (words: String) in
+            "<pic:pic><pic:nvPicPr><pic:cNvPr id=\"2\" name=\"p\" descr=\"\(words)\"/></pic:nvPicPr></pic:pic>"
+        }
+        let group = "<w:r><w:drawing><wp:inline><wp:docPr id=\"1\" name=\"Group 1\" descr=\"Two signs\"/><a:graphic>"
+            + "<a:graphicData><wpg:wgp>\(shape("Left sign"))\(shape("Right sign"))</wpg:wgp></a:graphicData></a:graphic>"
+            + "</wp:inline></w:drawing></w:r>"
+        XCTAssertEqual(try docxReadingText(body: docxParagraph(group)), "Two signs Left sign Right sign")
+        let chart = "<w:r><w:drawing><wp:inline><wp:docPr id=\"1\" name=\"Chart 1\" descr=\"Sales by year\"/>"
+            + "<a:graphic><a:graphicData/></a:graphic></wp:inline></w:drawing></w:r>"
+        XCTAssertEqual(try docxReadingText(body: docxParagraph(chart)), "Sales by year")
+    }
+
+    /// A shape with words of its own is read by them, not by its description.
+    func testAShapeWithWordsIsNotAlsoDescribed() throws {
+        let box = "<w:r><w:drawing><wp:anchor><wp:docPr id=\"1\" name=\"Text Box 1\" descr=\"Repeats the box\"/>"
+            + "<wps:wsp><wps:txbx><w:txbxContent>\(docxParagraph(docxRun("Box words")))</w:txbxContent></wps:txbx></wps:wsp>"
+            + "</wp:anchor></w:drawing></w:r>"
+        let text = try docxReadingText(body: docxParagraph(docxRun("Lead") + box))
+        XCTAssertEqual(text, "Lead\n\nBox words")
+    }
+
+    /// The older form (VML) describes a picture in `alt`, and a picture written
+    /// in both forms is read once.
+    func testAnOlderPictureAndACopyInBothForms() throws {
+        let older = "<w:r><w:pict><v:shape id=\"s\" alt=\"Old map\"><v:imagedata o:title=\"image1\"/></v:shape></w:pict></w:r>"
+        XCTAssertEqual(try docxReadingText(body: docxParagraph(older)), "Old map")
+        let both = "<w:r><mc:AlternateContent><mc:Choice Requires=\"wps\">"
+            + "<w:drawing><wp:inline><wp:docPr id=\"1\" descr=\"Old map\"/></wp:inline></w:drawing></mc:Choice>"
+            + "<mc:Fallback><w:pict><v:shape alt=\"Old map\"/></w:pict></mc:Fallback></mc:AlternateContent></w:r>"
+        XCTAssertEqual(try docxReadingText(body: docxParagraph(both)), "Old map")
+    }
+
+    /// Pictures in a table's cell and in a footnote are read too.
+    func testPicturesInACellAndAFootnoteAreRead() throws {
+        let cell = { (runs: String) in "<w:tc>\(self.docxParagraph(runs))</w:tc>" }
+        let table = "<w:tbl><w:tr>\(cell(docxRun("Port")))\(cell(drawing("descr=\"Anchor sign\"", floating: true)))</w:tr></w:tbl>"
+        XCTAssertTrue(try docxReadingText(body: table).contains("Anchor sign"))
+        let reference = "<w:r><w:footnoteReference w:id=\"1\"/></w:r>"
+        let note = "<w:footnote w:id=\"1\">\(docxParagraph(drawing("descr=\"Note picture\"")))</w:footnote>"
+        let text = try docxReadingText(
+            body: docxParagraph(docxRun("Words") + reference), footnotes: docxNotesXML(root: "footnotes", note)
+        )
+        XCTAssertTrue(text.contains("Note picture"), text)
+    }
 
     // MARK: - Text boxes
 
