@@ -94,8 +94,11 @@ final class SheetCellFormatterTests: XCTestCase {
             (3.14159265358979, "General", "3.14159265358979"),
             (-0.000123456789012, "General", "-0.000123456789012"),
             (1.23456789012345e25, "General", "1.23456789012345E+25"),
-            (2.6749999999999998, "0.00", "2.68"),
+            (2.6749999999999994, "0.00", "2.68"),
         ], with: english())
+        // A number given digit for digit is not rounded to 15 of them first.
+        let exact = Decimal(string: "12345678901234.567")
+        XCTAssertEqual(english().text(of: 12345678901234.567, exactly: exact, formatCode: "0.00"), "12345678901234.57")
     }
 
     /// A whole number that a file writes with more digits than a `Double`

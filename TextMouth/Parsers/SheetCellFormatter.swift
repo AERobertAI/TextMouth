@@ -232,7 +232,7 @@ package final class SheetCellFormatter {
         // A picture of dozens of percent signs or commas shows no number.
         guard abs(picture.powerOfTen) <= 30 else { return general(value, exactly: exact) }
         // Excel rounds a number to the 15 digits it holds and then to its
-        // places: 2.6749999999999998, worked out, is 2.68 to two places.
+        // places: 2.6749999999999994, worked out, is 2.68 to two places.
         if exact == nil { shown = Self.rounded(shown, to: max(0, 15 - Self.digits(of: shown).beforePoint)) }
         shown = Decimal(sign: .plus, exponent: picture.powerOfTen, significand: shown)
         var digits = Self.halves(of: Self.rounded(shown, to: fractionPlaces.count))
