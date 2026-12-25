@@ -149,8 +149,8 @@ final class SyncBothFilesKeptTests: XCTestCase {
         for change in changes {
             let devices = try await makeDevices(3, texts: [minutes: "The first minutes.", pictures: "{\"pictures\":1}"])
             /// Every file of the book on `device`, by path.
-            func book(on device: Device) throws -> [String: String] {
-                try [minutes, "report.txt", pictures, words, extra].reduce(into: [:]) { found, path in
+            func book(on device: Device) -> [String: String] {
+                [minutes, "report.txt", pictures, words, extra].reduce(into: [:]) { found, path in
                     found[path] = try? String(contentsOf: device.package.appendingPathComponent(path), encoding: .utf8)
                 }
             }
@@ -164,16 +164,16 @@ final class SyncBothFilesKeptTests: XCTestCase {
                 XCTAssertFalse(outcome.changedContent, change.path)
                 XCTAssertEqual(outcome.contentPath, change.opens)
                 XCTAssertFalse(StoreFetch.isMissingFiles(device.package), change.path)
-                XCTAssertEqual(try book(on: device)[change.path], change.text)
+                XCTAssertEqual(book(on: device)[change.path], change.text)
                 XCTAssertTrue(hasChange(device, since: later), change.path)
             }
             let next = try send(from: devices[0], source: change.opens)
             for device in devices.dropFirst() { try await take(next, on: device, source: device.package == devices[1].package ? minutes : change.opens) }
             for device in devices {
-                XCTAssertEqual(try book(on: device), try book(on: devices[0]), change.path)
-                XCTAssertEqual(try book(on: device)[extra], "From the iPhone.")
-                XCTAssertEqual(try book(on: device)[change.path], change.text)
-                XCTAssertEqual(try book(on: device)[minutes] == nil, change.opens != minutes, "the package holds one book")
+                XCTAssertEqual(book(on: device), book(on: devices[0]), change.path)
+                XCTAssertEqual(book(on: device)[extra], "From the iPhone.")
+                XCTAssertEqual(book(on: device)[change.path], change.text)
+                XCTAssertEqual(book(on: device)[minutes] == nil, change.opens != minutes, "the package holds one book")
                 XCTAssertEqual(try keptFiles(in: device.package), [], change.path)
                 XCTAssertFalse(hasChange(device, since: next), change.path)
             }
