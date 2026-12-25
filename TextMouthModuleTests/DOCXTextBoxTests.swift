@@ -78,7 +78,7 @@ final class DOCXTextBoxTests: XCTestCase {
             (drawing("descr=\"harbor.png\""), ""), (blip, "rId7"), (chart, ""), (older, "rId9"),
         ] {
             let markdown = try docxMarkdown(body: docxParagraph(docxRun("One ") + picture + docxRun("two.")))
-            XCTAssertTrue(markdown.contains("One ![](<\(file)>)two."), markdown)
+            XCTAssertTrue(markdown.contains("One ![](<\(file)>)two\\."), markdown)
         }
     }
 

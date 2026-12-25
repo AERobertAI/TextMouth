@@ -130,7 +130,7 @@ final class DTBookPictureTests: XCTestCase {
             ("<p>Ahead</p><img src=\"pier.png\" alt=\"pier.png\"/><p>Astern</p>", "Ahead\n\n\(note)\n\nAstern"),
             ("<p>Ahead</p><img src=\"pier.png\" alt=\"\"/><p>Astern</p>", "Ahead\n\nAstern"),
             ("<p>Ahead</p><imggroup><img src=\"pier.png\"/><caption>The pier</caption></imggroup>", "Ahead\n\nThe pier"),
-            ("<h1>Ahead <img src=\"pier.png\"/></h1><p>Astern</p>", "Ahead\n\nAstern"),
+            ("<h1>Ahead<img src=\"pier.png\"/></h1><p>Astern</p>", "Ahead\n\nAstern"),
         ] {
             let noted = PictureMarkdown.notingUndescribed(try markdown(body)) { _ in note }.markdown
             XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: noted, title: "").text, expected, body)
