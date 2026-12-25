@@ -305,6 +305,8 @@ final class LeadingArticlesSortTests: XCTestCase {
             case .lastOpened: primary = compare(first.lastOpened ?? .distantPast, second.lastOpened ?? .distantPast)
             case .fileSize: primary = compare(fileSizes[first.id] ?? 0, fileSizes[second.id] ?? 0)
             case .manual: primary = compare(first.manualSortOrder ?? Int.max, second.manualSortOrder ?? Int.max)
+            // A later sort: no book here names a series, so all of them tie and fall by title.
+            case .series: primary = .orderedSame
             }
             if primary != .orderedSame {
                 return ascending ? primary == .orderedAscending : primary == .orderedDescending
