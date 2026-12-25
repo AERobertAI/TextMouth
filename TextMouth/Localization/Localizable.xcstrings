@@ -200473,6 +200473,162 @@
         }
       }
     },
+    "duplicateFinder.editedText" : {
+      "comment" : "Said and shown last in a book's row in Find Duplicate Books: the listener changed the text of this copy with the command Edit Text, so it is not the same as the other copies. Lower case, after a comma: \"Atlas, by Dorothy Vance, EPUB, in Travel, added October 6, 2026, 2 bookmarks, edited text\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نص محرر"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "সম্পাদিত টেক্সট"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "bearbeiteter Text"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "edited text"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "texto editado"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "متن ویرایش‌شده"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "texte modifié"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "טקסט ערוך"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "संपादित टेक्स्ट"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "teks hasil edit"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "testo modificato"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "編集済みテキスト"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "편집된 텍스트"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "bewerkte tekst"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "edytowany tekst"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "texto editado"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "изменённый текст"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "redigerad text"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ข้อความที่แก้ไข"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "düzenlenmiş metin"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "відредагований текст"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ترمیم شدہ متن"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "văn bản đã sửa"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已编辑文本"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "編輯過的文字"
+          }
+        }
+      }
+    },
     "duplicateFinder.emptiedGroup" : {
       "comment" : "First sentence of Find Duplicate Books' question before it removes the selected books, when the listener selected every book of one group, so that no copy is left. %@ is the group's heading, such as a title, \"ISBN: 9780000000000\", or an author.",
       "extractionState" : "manual",
@@ -686785,6 +686941,162 @@
         }
       }
     },
+    "removal.filesAreShared" : {
+      "comment" : "Why a book was not deleted, after the book's title and a colon: two books in the library are kept in one folder on the disk, so deleting one would delete the other too.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يستخدم كتاب آخر في مكتبتك الملفات نفسها، لذا لم يتم حذفها."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আপনার লাইব্রেরির আরেকটি বই একই ফাইলগুলো ব্যবহার করে, তাই সেগুলো মুছে ফেলা হয়নি।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ein anderes Buch in deiner Bibliothek verwendet dieselben Dateien, deshalb wurden sie nicht gelöscht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another book in your library uses the same files, so they were not deleted."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Otro libro de tu biblioteca usa los mismos archivos, así que no se eliminaron."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتاب دیگری در کتابخانه شما از همین فایل‌ها استفاده می‌کند، بنابراین حذف نشدند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un autre livre de votre bibliothèque utilise les mêmes fichiers, ils n’ont donc pas été supprimés."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ספר אחר בספרייה שלך משתמש באותם קבצים, ולכן הם לא נמחקו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "आपकी लाइब्रेरी की एक और पुस्तक इन्हीं फ़ाइलों का उपयोग करती है, इसलिए इन्हें डिलीट नहीं किया गया।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Buku lain di pustaka Anda menggunakan file yang sama, jadi file itu tidak dihapus."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un altro libro nella tua libreria usa gli stessi file, quindi non sono stati eliminati."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ライブラリ内の別のブックが同じファイルを使っているため、ファイルは削除されませんでした。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "보관함의 다른 책이 같은 파일을 사용하므로 파일을 삭제하지 않았습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Een ander boek in je bibliotheek gebruikt dezelfde bestanden, dus zijn ze niet verwijderd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Inna książka w Twojej bibliotece używa tych samych plików, więc nie zostały usunięte."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Outro livro da sua biblioteca usa os mesmos arquivos, então eles não foram apagados."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Другая книга в вашей библиотеке использует те же файлы, поэтому они не удалены."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "En annan bok i ditt bibliotek använder samma filer, så de raderades inte."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "หนังสืออีกเล่มในไลบรารีของคุณใช้ไฟล์ชุดเดียวกัน จึงไม่ได้ลบไฟล์เหล่านั้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitaplığınızdaki başka bir kitap aynı dosyaları kullanıyor, bu yüzden silinmediler."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Інша книга у вашій бібліотеці використовує ті самі файли, тому їх не видалено."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آپ کی لائبریری کی ایک اور کتاب یہی فائلیں استعمال کرتی ہے، اس لیے انہیں حذف نہیں کیا گیا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Một cuốn sách khác trong thư viện của bạn dùng cùng các tệp này, nên chúng không bị xóa."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "你资料库中的另一本图书使用相同的文件，因此这些文件未被删除。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "你書庫中的另一本書籍使用相同的檔案，因此這些檔案未被刪除。"
+          }
+        }
+      }
+    },
     "removal.playbackStops" : {
       "comment" : "Last sentence of the iPhone's question before books, podcast episodes, or a whole podcast feed are deleted, while one of them is playing: deleting it stops the playback. Also the last sentence of the VoiceOver hint of two buttons, Replace Existing and Remove Download, while the book in question is playing. %@ is the title of the one that is playing.",
       "extractionState" : "manual",
@@ -885645,6 +885957,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "已保留原始檔案。"
+          }
+        }
+      }
+    },
+    "zipImportResult.originalKeptUnproven" : {
+      "comment" : "Last sentence of the alert about a ZIP batch: the ZIP file was neither deleted nor offered for deletion, although the setting After Importing a Book asks for that, because a book in it was skipped as already in the library and TextMouth could not check that the library really has all of it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تم الاحتفاظ بالملف الأصلي، لأن TextMouth لم يتمكن من التأكد من أن مكتبتك تحتوي بالفعل على كل ما فيه."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "মূল ফাইলটি রাখা হয়েছে, কারণ এর সবকিছু আপনার লাইব্রেরিতে আগে থেকেই আছে কি না, TextMouth তা নিশ্চিত করতে পারেনি।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Originaldatei wurde behalten, weil TextMouth nicht sicherstellen konnte, dass deine Bibliothek schon alles daraus enthält."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The original file was kept, because TextMouth couldn't make sure that your library already has everything in it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se conservó el archivo original, porque TextMouth no pudo comprobar que tu biblioteca ya tenga todo lo que contiene."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فایل اصلی نگه داشته شد، چون TextMouth نتوانست مطمئن شود که کتابخانه شما همه محتوای آن را از قبل دارد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le fichier d’origine a été conservé, car TextMouth n’a pas pu vérifier que votre bibliothèque contient déjà tout ce qu’il renferme."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "קובץ המקור נשמר, כי TextMouth לא הצליח לוודא שכל מה שיש בו כבר נמצא בספרייה שלך."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "मूल फ़ाइल रखी गई, क्योंकि TextMouth यह पक्का नहीं कर सका कि इसका सब कुछ आपकी लाइब्रेरी में पहले से है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "File asli dipertahankan, karena TextMouth tidak dapat memastikan bahwa pustaka Anda sudah memiliki semua isinya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il file originale è stato conservato, perché TextMouth non ha potuto verificare che la tua libreria contenga già tutto ciò che c’è al suo interno."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "元のファイルは保持されました。その内容がすべてライブラリにすでにあることを TextMouth が確認できなかったためです。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 이 파일의 모든 내용이 보관함에 이미 있는지 확인할 수 없어 원본 파일을 유지했습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het originele bestand is bewaard, omdat TextMouth niet kon nagaan of je bibliotheek alles daaruit al bevat."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Oryginalny plik został zachowany, ponieważ TextMouth nie mógł upewnić się, że Twoja biblioteka ma już całą jego zawartość."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O arquivo original foi mantido, porque o TextMouth não conseguiu confirmar que a sua biblioteca já tem tudo o que há nele."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Исходный файл сохранён, так как TextMouth не удалось убедиться, что в вашей библиотеке уже есть всё его содержимое."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Originalfilen behölls, eftersom TextMouth inte kunde kontrollera att ditt bibliotek redan har allt som finns i den."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เก็บไฟล์ต้นฉบับไว้ เพราะ TextMouth ไม่สามารถยืนยันได้ว่าไลบรารีของคุณมีทุกอย่างในไฟล์นั้นอยู่แล้ว"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Orijinal dosya saklandı, çünkü TextMouth içindeki her şeyin kitaplığınızda zaten bulunduğundan emin olamadı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Оригінальний файл збережено, оскільки TextMouth не вдалося переконатися, що у вашій бібліотеці вже є весь його вміст."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اصل فائل رکھی گئی، کیونکہ TextMouth یہ یقینی نہیں بنا سکا کہ اس کا سب کچھ آپ کی لائبریری میں پہلے سے موجود ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tệp gốc đã được giữ lại, vì TextMouth không thể chắc chắn rằng thư viện của bạn đã có mọi thứ trong đó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "原始文件已保留，因为 TextMouth 无法确定你的资料库已包含其中的所有内容。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已保留原始檔案，因為 TextMouth 無法確定你的書庫已包含其中的所有內容。"
           }
         }
       }
