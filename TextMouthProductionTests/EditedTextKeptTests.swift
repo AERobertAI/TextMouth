@@ -253,6 +253,28 @@ final class EditedTextKeptTests: CloudMaintenanceTestCase {
         XCTAssertFalse(try BookTextEditSessions(access: cloud.access).permitTextRebuild(of: unedited, writing: Data()))
     }
 
+    /// An edit is kept beside content.md before the book's file is read over it, also when content.md can't be compared with the
+    /// record: one made while the file was away has no fingerprints there (FR115), and one that can't be read is kept by a link (B180).
+    func testEveryEditIsKeptBeforeItIsReplaced() throws {
+        let away = try makeEditedBook(title: "Away and back \(UUID().uuidString)", withoutItsFile: true)
+        XCTAssertNil(try BookInfo.load(from: away.book.tmbDirectory).state.textCacheFingerprint, "the record can describe content.md")
+        try Self.source.write(to: away.book.bookFileURL, atomically: true, encoding: .utf8)
+        let locked = try makeEditedBook(title: "Locked \(UUID().uuidString)")
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: MarkdownCacheService.cacheURL(for: locked.book).path)
+
+        for fixture in [away, locked] {
+            var book = fixture.book
+            XCTAssertNotNil(try MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(for: &book, replacingEditedText: true))
+            XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: book)), fixture.extracted, book.title)
+            let copies = keptCopies(of: book)
+            XCTAssertEqual(copies.count, 1, book.title)
+            for copy in copies {
+                try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: copy.path)
+                XCTAssertEqual(try Data(contentsOf: copy), fixture.edited, book.title)
+            }
+        }
+    }
+
     // MARK: - The Record Holds Only While It Matches
 
     /// A record whose digest content.md no longer has does not stop a
