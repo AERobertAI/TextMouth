@@ -189,7 +189,7 @@ final class TableCellPictureRereadTests: XCTestCase {
     /// again by the same rule.
     func testOnlyABookWithCommaTablesIsBehindForItsPictures() throws {
         for (format, before) in [
-            (BookFormat.epub, "1.0.3"), (.epub, "1.0.4"), (.html, "1.0.5"), (.html, "1.0.6"), (.mobi, "1.1.2"), (.mobi, "1.1.3"), (.daisy, "1.0.2"),
+            (BookFormat.epub, "1.0.3"), (.epub, "1.0.4"), (.html, "1.0.5"), (.html, "1.0.6"), (.daisy, "1.0.2"),
         ] {
             let now = try XCTUnwrap(PageReaderVersions.current(for: format))
             for (stamp, isBehindWithCommas, isBehindWithSpaces) in [

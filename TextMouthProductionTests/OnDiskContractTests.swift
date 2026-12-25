@@ -784,7 +784,7 @@ final class OnDiskContractTests: XCTestCase {
                     "braille": "1.3.0",
                     // B73 rebuilds Kindle text changed by a page file. At 1.1.2 such a
                     // page begins at its word in Chinese, Japanese, and Thai too (B81).
-                    "mobi": "1.1.4",
+                    "mobi": "1.1.5",
                     // Pictures of pages and comics are read again once at 1.1.0, for the lines whose
                     // letters touch (B56) and for a comic's words in the story's order (DR14).
                     "picture": "1.1.0", "comic": "1.1.0",

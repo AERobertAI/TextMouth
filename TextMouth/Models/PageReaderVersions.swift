@@ -281,7 +281,11 @@ enum PageReaderVersions {
             // book is read again once more. At "1.1.3" a picture alone in a
             // table cell stays in the text (B171, `cellPictureReaders`), and
             // at "1.1.4" one above its caption leaves its row whole (B195).
-            return "1.1.4"
+            // At "1.1.5" a page from a page file after a space written as a
+            // reference (`&nbsp;`) begins at its own word, and the second of
+            // two pages in one run without spaces is kept (B82). Every .mobi
+            // book is read again once more.
+            return "1.1.5"
         case .kfx:
             // A KFX book (FMT52) has pages when it carries a print page
             // list; one named APPROXIMATE_PAGE_LIST is a machine's guess and
@@ -333,7 +337,7 @@ enum PageReaderVersions {
     /// (`reader(named:format:tables:)`).
     private static let cellPictureReaders: [BookFormat: (before: [String], now: String)] = [
         .epub: (["1.0.3", "1.0.4"], "1.0.5"), .html: (["1.0.5", "1.0.6"], "1.0.7"),
-        .mobi: (["1.1.2", "1.1.3"], "1.1.4"), .daisy: (["1.0.2"], "1.0.3"),
+        .daisy: (["1.0.2"], "1.0.3"),
     ]
 
     /// The page readers whose one change a stored text tells of, each with the
@@ -348,7 +352,6 @@ enum PageReaderVersions {
         .docx: ("1.3.0", "1.4.0", { MarkdownTree.read($0) { $0.runsLinesTogether } }),
         .epub: ("1.0.4", "1.0.5", TableRowMarkdown.hasRowEndingAtPicture(in:)),
         .html: ("1.0.6", "1.0.7", TableRowMarkdown.hasRowEndingAtPicture(in:)),
-        .mobi: ("1.1.3", "1.1.4", TableRowMarkdown.hasRowEndingAtPicture(in:)),
         .daisy: ("1.0.2", "1.0.3", TableRowMarkdown.hasRowEndingAtPicture(in:)),
     ]
 

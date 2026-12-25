@@ -253,8 +253,10 @@ package enum MOBIMarkup {
 
     /// Places in ascending order, moved out of tags. A page file can name
     /// any byte, even inside a character, so its places also move to the
-    /// starts of their words (`WordsBetweenTags`). Links and contents
-    /// entries keep their exact text positions. An offset outside the text
+    /// starts of their words (`WordsBetweenTags`); a later page whose word
+    /// an earlier one already begins moves to that word's end, so that the
+    /// two keep two places (B82). Links and contents entries keep their
+    /// exact text positions. An offset outside the text
     /// names no place and is left out.
     package static func anchors(for offsets: [Int], in text: [UInt8], atWordStarts: Bool = false) -> [Anchor] {
         let wanted = offsets.filter { $0 >= 0 && $0 < text.count }
@@ -263,6 +265,8 @@ package enum MOBIMarkup {
         var next = 0
         // Where the text after the last tag begins.
         var textStart = 0
+        // The last page placed by its word.
+        var previous: Anchor?
 
         /// Moves each page in the text from `textStart` to `end`, which has
         /// no tag in it, to the start of its word.
@@ -270,7 +274,19 @@ package enum MOBIMarkup {
             guard next < anchors.count, anchors[next].offset < end else { return }
             var words = atWordStarts ? WordsBetweenTags(text[textStart..<end]) : nil
             while next < anchors.count, anchors[next].offset < end {
-                anchors[next].position = words?.wordStart(of: anchors[next].offset) ?? anchors[next].offset
+                let offset = anchors[next].offset
+                if let word = words?.word(at: offset) {
+                    var position = word.lowerBound
+                    // In a long run with no spaces, such as a web address, two pages would share
+                    // its start, and a page file keeps only the first of those: the later one
+                    // begins where the run ends. (Nothing is after the text's last byte.)
+                    if let previous, position <= previous.position {
+                        position = offset == previous.offset || word.upperBound >= text.count
+                            ? previous.position : max(previous.position, word.upperBound)
+                    }
+                    anchors[next].position = position
+                    previous = anchors[next]
+                }
                 next += 1
             }
         }
@@ -288,17 +304,49 @@ package enum MOBIMarkup {
         return anchors
     }
 
+    /// The names of HTML's character references for a space.
+    private static let spaceNames = ["nbsp", "ensp", "emsp", "thinsp"].map { Array($0.utf8) }
+
+    /// Where each character reference in `bytes` that writes white space is,
+    /// by name (`&nbsp;`) or by number (`&#160;`, `&#xA0;`), in order.
+    private static func spaceReferences(in bytes: ArraySlice<UInt8>) -> [Range<Int>] {
+        var found: [Range<Int>] = []
+        var start = bytes.startIndex
+        while let ampersand = bytes[start...].firstIndex(of: UInt8(ascii: "&")) {
+            start = ampersand + 1
+            // The longest one worth reading is "&#x0000202F;".
+            guard let end = bytes[start..<min(bytes.endIndex, start + 11)].firstIndex(of: UInt8(ascii: ";")) else { continue }
+            let name = bytes[start..<end]
+            if isSpaceReference(name) { found.append(ampersand..<(end + 1)) }
+        }
+        return found
+    }
+
+    /// Whether `name`, a reference without its `&` and `;`, writes white space.
+    private static func isSpaceReference(_ name: ArraySlice<UInt8>) -> Bool {
+        guard name.first == UInt8(ascii: "#") else { return spaceNames.contains { name.elementsEqual($0) } }
+        var digits = name.dropFirst()
+        let isHex = digits.first.map { lowercase($0) == UInt8(ascii: "x") } ?? false
+        if isHex { digits = digits.dropFirst() }
+        guard let number = UInt32(String(decoding: digits, as: UTF8.self), radix: isHex ? 16 : 10),
+              let scalar = Unicode.Scalar(number) else { return false }
+        return scalar.properties.isWhitespace
+    }
+
     /// The text between two tags, read for where its words begin by the rule
     /// every place shares (`String.wordRange(at:within:)`).
     ///
     /// A word is sought as far as the white space or the tag at its ends.
-    /// Among Chinese, Japanese, and Thai words a dictionary ends it, but
-    /// never between two ASCII characters, so a place is never put inside a
-    /// character or a character reference (`&amp;`, `&#233;`). Pages in one
-    /// word share its start, and the word is kept for the next page, so even
-    /// a page at every byte costs one pass.
+    /// A space written as a character reference (`&nbsp;`, `&#160;`) or as
+    /// Windows-1252's no-break space is white space too (B82). Among Chinese,
+    /// Japanese, and Thai words a dictionary ends a word, but never between
+    /// two ASCII characters, so a place is never put inside a character or a
+    /// character reference (`&amp;`, `&#233;`). The word is kept for the next
+    /// page, so even a page at every byte costs one pass.
     private struct WordsBetweenTags {
         private let bytes: ArraySlice<UInt8>
+        /// Where the references that write a space are, in order.
+        private let spaces: [Range<Int>]
         /// The bytes as text in which each character takes as many bytes.
         private let text: String
         /// The word last found.
@@ -306,21 +354,37 @@ package enum MOBIMarkup {
 
         init(_ bytes: ArraySlice<UInt8>) {
             self.bytes = bytes
-            var text = String(decoding: bytes, as: UTF8.self)
-            if text.utf8.count != bytes.count {
+            spaces = MOBIMarkup.spaceReferences(in: bytes)
+            // A reference to a space reads as that many spaces, so every byte keeps its place.
+            var readable = Array(bytes)
+            for space in spaces {
+                for index in space { readable[index - bytes.startIndex] = 0x20 }
+            }
+            var text = String(decoding: readable, as: UTF8.self)
+            if text.utf8.count != readable.count {
                 // Not UTF-8, so Windows-1252, where each byte is a character.
-                // A letter stands in for each beyond ASCII: only white space
-                // ends a word there, and ASCII has all of it but the no-break
-                // space.
-                text = String(decoding: bytes.map { $0 < 0x80 ? $0 : UInt8(ascii: "x") }, as: UTF8.self)
+                // A letter stands in for each beyond ASCII, but a space for
+                // the no-break space, byte 0xA0: only white space ends a word
+                // there.
+                text = String(decoding: readable.map { $0 < 0x80 ? $0 : $0 == 0xA0 ? 0x20 : UInt8(ascii: "x") }, as: UTF8.self)
             }
             self.text = text
             word = text.startIndex..<text.startIndex
         }
 
-        /// Where the word that holds byte `offset` of the markup begins; on
-        /// white space, where that character does.
-        mutating func wordStart(of offset: Int) -> Int {
+        /// The bytes of the word that holds byte `offset` of the markup; on
+        /// white space, none, where that character begins.
+        mutating func word(at offset: Int) -> Range<Int> {
+            // A place inside a reference to a space begins the reference.
+            var low = 0
+            var high = spaces.count
+            while low < high {
+                let middle = (low + high) / 2
+                if spaces[middle].upperBound <= offset { low = middle + 1 } else { high = middle }
+            }
+            if low < spaces.count, spaces[low].contains(offset) {
+                return spaces[low].lowerBound..<spaces[low].lowerBound
+            }
             let units = text.utf8
             var byte = units.index(units.startIndex, offsetBy: offset - bytes.startIndex)
             while UTF8.isContinuation(units[byte]) { byte = units.index(before: byte) }
@@ -328,7 +392,8 @@ package enum MOBIMarkup {
             if !word.contains(place) {
                 word = text[place].isWhitespace ? place..<place : text.wordRange(at: place, within: .max)
             }
-            return bytes.startIndex + units.distance(from: units.startIndex, to: word.lowerBound)
+            let start = bytes.startIndex + units.distance(from: units.startIndex, to: word.lowerBound)
+            return start..<(start + units.distance(from: word.lowerBound, to: word.upperBound))
         }
     }
 

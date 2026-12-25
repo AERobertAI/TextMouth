@@ -362,6 +362,50 @@ final class KindlePageFileTests: XCTestCase {
         }
     }
 
+    /// A page just after a no-break space written as a character reference, or as Windows-1252's byte, begins at
+    /// its own word, not at the one before the space; one inside a reference begins at the reference (B82).
+    func testAPageAfterANoBreakSpaceBeginsAtItsOwnWord() throws {
+        let references = ["&nbsp;", "&#160;", "&#xA0;", "&ensp;", "&#8195;"]
+        let texts = references.map { ($0, Array("<p>Mr.\($0)Smith</p>".utf8)) }
+            + [("byte A0", Array("<p>Mr.".utf8) + [0xA0] + Array("Smith</p>".utf8))]
+        for (space, text) in texts {
+            let spaceStart = "<p>Mr.".utf8.count
+            let smith = try XCTUnwrap(text.indices.first { text[$0] == UInt8(ascii: "S") }, space)
+            XCTAssertEqual(MOBIMarkup.anchors(for: [smith + 2], in: text, atWordStarts: true).map(\.position), [smith], space)
+            for offset in spaceStart..<smith {
+                XCTAssertEqual(MOBIMarkup.anchors(for: [offset], in: text, atWordStarts: true).map(\.position), [spaceStart],
+                               "byte \(offset - spaceStart) of \(space)")
+            }
+        }
+        // A reference that is no space stays inside its word.
+        let joined = "<p>AT&amp;T Mr&#46;Smith</p>"
+        for (inside, start) in [("T M", "AT"), ("Smith", "Mr")] {
+            let wanted = try offset(of: inside, in: joined)
+            XCTAssertEqual(MOBIMarkup.anchors(for: [wanted], in: Array(joined.utf8), atWordStarts: true).map(\.position),
+                           [try offset(of: start, in: joined)], inside)
+        }
+    }
+
+    /// Two pages inside one long run without spaces, such as a web address, keep two places: the first at the run's
+    /// start and the second just after its end, so neither is lost from Go to Page, in both kinds of book (B82).
+    func testTwoPagesInOneRunWithoutSpacesAreBothKept() throws {
+        let address = "https://example.org/harbour/tides/berths/two/summer/timetable"
+        let paragraphs = "<p>Read \(address) before sailing.</p>"
+        var mobi = MOBIFixture()
+        mobi.html = "<html><body>\(paragraphs)</body></html>"
+        let kf8 = KF8Fixture(body: paragraphs)
+        let joined = try XCTUnwrap(kf8.documents.first).html
+        for (format, bytes, html) in [("MOBI_7", mobi.data(), mobi.html), ("MOBI_8", kf8.data(), joined)] {
+            let start = try offset(of: address, in: html)
+            let alone = try XCTUnwrap(chapters(of: bytes, format: format).first)
+            let two = try XCTUnwrap(chapters(of: bytes, format: format, pagesAt: [start + 8, start + 30]).first)
+            XCTAssertEqual(two.pages.map(\.label), ["7", "8"], format)
+            XCTAssertTrue(words(from: 0, of: two).hasPrefix(address), words(from: 0, of: two))
+            XCTAssertTrue(words(from: 1, of: two).hasPrefix("before"), words(from: 1, of: two))
+            XCTAssertEqual(two.text, alone.text, format)
+        }
+    }
+
     /// Two pages in one Chinese paragraph, which has no space between its words, keep two anchors, so neither is
     /// lost from Go to Page, and each begins at its own word; and a page at any byte of a Chinese, a Japanese, a
     /// Latin or a Thai word changes no word and is kept, in both kinds of book. The KF8 cuts put two characters,
